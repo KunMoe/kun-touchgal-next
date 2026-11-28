@@ -154,8 +154,7 @@ export const applyModerationVerdict = async (
   const outcome = await kunTx('moderation.apply', async (ctx) => {
     const { tx } = ctx
     const contentId = task.content_id ?? 0
-    // user 级联删除先锁 user 行, 再删内容与 task; 普通删除与状态迁移则是
-    // 内容行 → task. 裁决统一按 user → 内容行 → task 取锁, 避免反向等待.
+    // 裁决按 user → 内容行 → task 取锁 (LOCK_PROTOCOL 规则 U、C、S).
     // 普通内容只需 FOR KEY SHARE 阻止 user 被删除; avatar/bio 会更新
     // user 行, 首次直接取 FOR UPDATE, 避免并发裁决从 KEY SHARE 升级时死锁.
     // dry_run 与 m=1 转人工不改内容行, 不参与排序; 内容行已被删除时锁空集,
