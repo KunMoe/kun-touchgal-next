@@ -94,24 +94,31 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     return client
   }
 
-  // 等到恰有一个会话排在锁上。观察用的连接不开事务: pg_stat_activity 在同一个事务里读到的
-  // 是第一次读取时的快照
-  const waitForLockWaiter = async (observer: pg.Client) => {
+  const backendPid = async (client: pg.Client) => {
+    const { rows } = await client.query<{ pid: number }>(
+      'SELECT pg_backend_pid() AS pid'
+    )
+    return rows[0].pid
+  }
+
+  // 等到有会话排在 blocker 这个后端拿着的锁上, 返回它们。只认被 blocker 挡住的
+  // (pg_blocking_pids), 库里别的等待者不算。观察用的连接不开事务: pg_stat_activity 在同一个
+  // 事务里读到的是第一次读取时的快照
+  const waitForBlockedBy = async (observer: pg.Client, blocker: number) => {
     for (let i = 0; ; i++) {
       const { rows } = await observer.query<Session>(
         `SELECT pid, wait_event_type, query
          FROM pg_stat_activity
-         WHERE datname = current_database() AND pid <> pg_backend_pid()`
+         WHERE datname = current_database()
+           AND $1::int = ANY(pg_blocking_pids(pid))`,
+        [blocker]
       )
-      const waiting = rows.filter((row) => row.wait_event_type === 'Lock')
-      if (waiting.length === 1) {
-        return waiting[0]
+      if (rows.length > 0) {
+        return rows
       }
       // 上限要低于用例的超时 (默认 5 秒), 否则先到的是超时, 这条带现场的错误出不来
       if (i > 150) {
-        throw new Error(
-          `等了 3 秒有 ${waiting.length} 个会话排在锁上: ${JSON.stringify(rows)}`
-        )
+        throw new Error(`等了 3 秒没有会话排在后端 ${blocker} 的锁上`)
       }
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
@@ -123,13 +130,14 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     run: () => Promise<T>
   ) => {
     const [rival, observer] = [await connect(), await connect()]
+    const rivalPid = await backendPid(rival)
     await rival.query('BEGIN')
     await rival.query(rivalLocks.first.text, rivalLocks.first.values)
 
     const pending = run()
     const settled = Promise.allSettled([pending])
     try {
-      await waitForLockWaiter(observer)
+      await waitForBlockedBy(observer, rivalPid)
       await rival.query(rivalLocks.second.text, rivalLocks.second.values)
       await rival.query('COMMIT')
     } catch (error) {
@@ -363,7 +371,71 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       ).toEqual({ status: 'approved' })
     })
 
-    // 上一条里任务被对手改成了有结论的。没有对手时, 待审的任务与待处理的申诉仍要被清掉
+    // 对手是对资源评论的申诉处理: 评论行 → 申诉行
+    it('评论的待处理申诉同样在删除之后才清: 对手锁着评论行去认领申诉时不互等', async () => {
+      const { deleteResource } = await import('~/app/api/patch/resource/delete')
+      const { kunTestActor } =
+        await import('~/app/api/utils/__tests__/kunTestActor')
+      const author = await newUser()
+      const patch = await newPatch(author.id)
+      const resource = await newResource(author.id, patch.id)
+      const comment = await prisma.patch_comment.create({
+        data: {
+          content: '资源评论',
+          status: 2,
+          user_id: author.id,
+          patch_id: patch.id,
+          resource_id: resource.id
+        }
+      })
+      const rejected = await prisma.moderation_task.create({
+        data: {
+          content_type: 'comment',
+          content_id: comment.id,
+          payload: {},
+          status: 'rejected',
+          user_id: author.id
+        }
+      })
+      const appeal = await prisma.moderation_appeal.create({
+        data: {
+          content_type: 'comment',
+          content_id: comment.id,
+          payload: { text: '改过的评论' },
+          task_id: rejected.id,
+          user_id: author.id
+        }
+      })
+
+      const result = await raceAgainst(
+        {
+          first: {
+            text: 'SELECT id FROM patch_comment WHERE id = $1 FOR UPDATE',
+            values: [comment.id]
+          },
+          second: {
+            text: `UPDATE moderation_appeal SET status = 'rejected' WHERE id = $1 AND status = 'pending'`,
+            values: [appeal.id]
+          }
+        },
+        () =>
+          deleteResource(
+            { resourceId: resource.id },
+            kunTestActor({ uid: author.id, role: 1 })
+          )
+      )
+
+      expect(result).toEqual({})
+      // 对手先认领了申诉: 它已有结论, 留作历史
+      expect(
+        await prisma.moderation_appeal.findUnique({
+          where: { id: appeal.id },
+          select: { status: true }
+        })
+      ).toEqual({ status: 'rejected' })
+    })
+
+    // 上两条里任务与申诉被对手改成了有结论的。没有对手时, 待审的任务与待处理的申诉仍要被清掉
     it('没有并发时资源评论的待审任务与待处理申诉随资源删除清掉', async () => {
       const { deleteResource } = await import('~/app/api/patch/resource/delete')
       const { kunTestActor } =
@@ -461,7 +533,6 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
     })
 
-    // 这两个入口自己先锁评论行、再调命令: 命令里的钉锁排在评论行之后就晚了, 入口要自己先钉
     it('作者删除自己的公开评论先钉住 patch 行', async () => {
       const { deleteComment } = await import('~/app/api/patch/comment/delete')
       const { kunTestActor } =
@@ -498,6 +569,8 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
     })
 
+    // 审核裁决与申诉处理自己先锁评论行、再调命令: 命令里的钉锁排在评论行之后就晚了,
+    // 这两个入口要自己先钉
     it('审核通过待审的评论先钉住 patch 行', async () => {
       const { applyModerationVerdict } =
         await import('~/server/moderation/apply')
@@ -537,6 +610,144 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         },
         () => applyModerationVerdict({ task, approved: true })
       )
+
+      expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+    })
+
+    it('通过隐藏评论的申诉先钉住 patch 行', async () => {
+      const { handleAppeal } = await import('~/app/api/admin/appeal/handle')
+      const admin = await newUser(4)
+      const author = await newUser()
+      const patch = await newPatch(author.id)
+      const comment = await prisma.patch_comment.create({
+        data: {
+          content: '被隐藏的补丁级评论',
+          status: 2,
+          user_id: author.id,
+          patch_id: patch.id
+        }
+      })
+      const rejected = await prisma.moderation_task.create({
+        data: {
+          content_type: 'comment',
+          content_id: comment.id,
+          payload: {},
+          status: 'rejected',
+          user_id: author.id
+        }
+      })
+      const appeal = await prisma.moderation_appeal.create({
+        data: {
+          content_type: 'comment',
+          content_id: comment.id,
+          payload: { text: '改过的评论' },
+          task_id: rejected.id,
+          user_id: author.id
+        }
+      })
+
+      const result = await raceAgainst(
+        {
+          first: {
+            text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
+            values: [patch.id]
+          },
+          second: {
+            text: 'DELETE FROM patch WHERE id = $1',
+            values: [patch.id]
+          }
+        },
+        () => handleAppeal({ appealId: appeal.id, approve: true }, admin.id)
+      )
+
+      // 游戏先删完, 申诉处理在锁下发现评论已经不在
+      expect(typeof result).toBe('string')
+      expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+    })
+
+    // 钉锁靠的是 PostgreSQL 的两条行为: KEY SHARE 与 FOR NO KEY UPDATE 相容; 已经拿着 KEY
+    // SHARE 的事务再取 NO KEY UPDATE 时, 不排到正在等这一行的 DELETE 后面。两条评论变更都钉着
+    // 同一个 patch 行、删游戏排在它们后面, 三方都要走得完。数据库升级后这里变红: 钉锁的做法
+    // 要重新评估
+    it('两条评论变更钉着同一个 patch 行、删游戏排在后面: 各自升级到写锁, 三方都走完', async () => {
+      const { updateCommentShadowBan } =
+        await import('~/app/api/admin/comment/shadow-ban/shadowBan')
+      const admin = await newUser(4)
+      const author = await newUser()
+      const patch = await newPatch(author.id)
+      const [first, second] = await Promise.all(
+        ['一', '二'].map((content) =>
+          prisma.patch_comment.create({
+            data: { content, user_id: author.id, patch_id: patch.id }
+          })
+        )
+      )
+
+      // 两个闸门各占一条评论行: 两次屏蔽都钉住 patch 行之后停在各自的评论行上
+      const [gateA, gateB, game, observer] = [
+        await connect(),
+        await connect(),
+        await connect(),
+        await connect()
+      ]
+      for (const [gate, comment] of [
+        [gateA, first],
+        [gateB, second]
+      ] as const) {
+        await gate.query('BEGIN')
+        await gate.query(
+          'SELECT id FROM patch_comment WHERE id = $1 FOR UPDATE',
+          [comment.id]
+        )
+      }
+      const banA = updateCommentShadowBan(
+        { commentId: first.id, status: 2 },
+        admin.id
+      )
+      const banB = updateCommentShadowBan(
+        { commentId: second.id, status: 2 },
+        admin.id
+      )
+      const settled = Promise.allSettled([banA, banB])
+      let gameDelete: Promise<unknown> | undefined
+      try {
+        const [[waiterA], [waiterB]] = [
+          await waitForBlockedBy(observer, await backendPid(gateA)),
+          await waitForBlockedBy(observer, await backendPid(gateB))
+        ]
+        // 删游戏排在两个钉锁者后面。一行上有多个持锁者时它逐个等, 这一刻等的是哪一个不定
+        const gamePid = await backendPid(game)
+        gameDelete = game.query('DELETE FROM patch WHERE id = $1', [patch.id])
+        for (let i = 0; ; i++) {
+          const { rows } = await observer.query<{ blockers: number[] }>(
+            'SELECT pg_blocking_pids($1::int) AS blockers',
+            [gamePid]
+          )
+          const { blockers } = rows[0]
+          if (blockers.length > 0) {
+            expect([waiterA.pid, waiterB.pid]).toEqual(
+              expect.arrayContaining(blockers)
+            )
+            break
+          }
+          if (i > 150) {
+            throw new Error('等了 3 秒删游戏的会话没有排在钉锁者后面')
+          }
+          await new Promise((resolve) => setTimeout(resolve, 20))
+        }
+
+        // 放行第一条: 它在别人还钉着、删游戏还等着的时候升级到写锁
+        await gateA.query('COMMIT')
+        await expect(banA).resolves.toEqual({})
+        await gateB.query('COMMIT')
+        await expect(banB).resolves.toEqual({})
+        await gameDelete
+      } finally {
+        await gateA.query('ROLLBACK').catch(() => undefined)
+        await gateB.query('ROLLBACK').catch(() => undefined)
+        await settled
+        await gameDelete?.catch(() => undefined)
+      }
 
       expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
     })

@@ -216,7 +216,8 @@ export const createPatchResource = async (
     })
     await recalcPatchType(patchId, prisma)
     // 发布奖励写作者的 user 行, 排在 patch 行之后 (LOCK_PROTOCOL 规则 U)。公开的资源在 INSERT 时
-    // 就由计数触发器拿到了 patch 行; 被拦截 / 待初审的不触发计数, 上面两句才是第一次碰它。
+    // 就由计数触发器拿到了 patch 行; 被拦截 / 待初审的不触发计数, 上面两句才是第一次写它
+    // (INSERT 的外键检查只取 KEY SHARE)。
     // 先发奖励的话, 与收回奖励的资源删除 (patch 行 → 作者的 user 行) 互等
     await creditPoints(prisma, uid, 'resource_publish')
     // 事务性入队：与补丁变更原子提交，关闭崩溃丢失窗口

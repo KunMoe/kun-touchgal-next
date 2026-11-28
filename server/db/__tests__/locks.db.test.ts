@@ -86,24 +86,27 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
     return client
   }
 
-  // 等到有一个会话排在锁上, 返回它。观察用的连接不开事务: pg_stat_activity 在同一个事务里
-  // 读到的是第一次读取时的快照
-  const waitForLockWaiter = async (observer: pg.Client) => {
+  // 等到有会话排在 holder 拿着的锁上, 返回它。只认被 holder 挡住的 (pg_blocking_pids), 库里
+  // 别的等待者不算。观察用的连接不开事务: pg_stat_activity 在同一个事务里读到的是第一次读取
+  // 时的快照
+  const waitForLockWaiter = async (observer: pg.Client, holder: pg.Client) => {
+    const { rows: self } = await holder.query<{ pid: number }>(
+      'SELECT pg_backend_pid() AS pid'
+    )
     for (let i = 0; ; i++) {
       const { rows } = await observer.query<Session>(
         `SELECT pid, wait_event_type, query
          FROM pg_stat_activity
-         WHERE datname = current_database() AND pid <> pg_backend_pid()`
+         WHERE datname = current_database()
+           AND $1::int = ANY(pg_blocking_pids(pid))`,
+        [self[0].pid]
       )
-      const waiting = rows.filter((row) => row.wait_event_type === 'Lock')
-      if (waiting.length === 1) {
-        return waiting[0]
+      if (rows.length > 0) {
+        return rows[0]
       }
       // 上限要低于用例的超时 (默认 5 秒), 否则先到的是超时, 这条带现场的错误出不来
       if (i > 150) {
-        throw new Error(
-          `等了 3 秒有 ${waiting.length} 个会话排在锁上: ${JSON.stringify(rows)}`
-        )
+        throw new Error('等了 3 秒没有会话排在持锁连接的锁上')
       }
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
@@ -159,7 +162,7 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
     const pending = recalcPatchType(patch.id)
     const settled = Promise.allSettled([pending])
     try {
-      const waiter = await waitForLockWaiter(observer)
+      const waiter = await waitForLockWaiter(observer, holder)
       // 停在锁语句上, 不是读完资源之后停在末尾的 UPDATE 上
       expect(waiter.query.replace(/\s+/g, ' ').trim()).toBe(
         'SELECT id FROM patch WHERE id = ANY($1::int[]) ORDER BY id FOR NO KEY UPDATE'
@@ -214,7 +217,7 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
       )
     let waiterPid: number
     try {
-      const waiter = await waitForLockWaiter(observer)
+      const waiter = await waitForLockWaiter(observer, holder)
       waiterPid = waiter.pid
       expect((await locksOf(waiterPid)).rows).toEqual([
         { objid: low, granted: true },

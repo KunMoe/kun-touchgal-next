@@ -92,7 +92,7 @@ export const planCommentRemoval = async (
   }
 
   // 公开的补丁级评论被删时, 计数触发器会去改 patch 行 (资源评论不计数)。评论行全部
-  // 锁完之后再锁 patch 行: 审核裁决是先锁评论行、再由触发器碰 patch 行
+  // 锁完之后再对 patch 行取写锁 (LOCK_PROTOCOL 规则 P)
   await lockPatchRows(tx, [
     ...new Set(
       subtree
