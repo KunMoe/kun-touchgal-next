@@ -41,7 +41,7 @@ export const seedResourceRemoval = (
   rec.on(
     'patch_resource.findMany',
     (args: { where: Record<string, unknown> }) => {
-      // 带 comment 条件的是 cleanupResourceCommentDerivatives
+      // 带 comment 条件的是 cleanupResourceCommentNotifications
       if ('comment' in args.where) {
         return rows
           .filter((item) => commentedIds.includes(item.id))

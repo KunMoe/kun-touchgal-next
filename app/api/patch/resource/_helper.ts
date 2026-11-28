@@ -17,8 +17,6 @@ import {
   readUploadToken,
   verifyStagedObject
 } from '~/server/storage/stagedUpload'
-import { deletePendingModerationTasks } from '~/server/moderation/submit'
-import { deletePendingAppeals } from '~/server/moderation/appeal'
 import { recordKunChanges } from '~/server/cache/publish'
 import { invalidateUserSession } from '~/app/api/user/session/cache'
 import {
@@ -117,17 +115,20 @@ export const bindUploadedResource = async (
   }
 }
 
-// 删除资源前调用 (评论行尚存时): FK 级联只会删掉该资源评论的 patch_comment 行,
-// 评论区站内信 (评论/点赞/提及, link 均为资源页 ?commentId= 前缀)、
-// 待裁决审核任务与申诉不会随级联清理, 须在此显式删除。
+// 删除资源前调用 (评论行尚存时, 资源行已锁住): FK 级联只会删掉该资源评论的 patch_comment 行,
+// 评论区站内信 (评论/点赞/提及, link 均为资源页 ?commentId= 前缀) 不会随级联清理, 在这里删。
+// 返回这些资源下的评论 id: 评论的待裁决审核任务与申诉由调用方在资源行删除之后按它清
+// (LOCK_PROTOCOL 规则 S: 级联删除先拿到评论行, 任务与申诉排在后面。在删除之前清的话, 与
+// 锁着评论行去认领任务 / 申诉的审核裁决、申诉处理互等)。资源行锁着, 新的资源评论插不进来,
+// 这份 id 在删除之前不会变。
 // 评论举报外键是 SET NULL: 调用方须在资源行删除后 deleteOrphanReports('comment')
 // 清理级联置空的孤儿 (保持全站「内容行→举报行」锁序)
-// 接受 id 数组: 管理端批量删除在一个事务里清理整批, 三条语句取代逐资源 N+1
+// 接受 id 数组: 管理端批量删除在一个事务里清理整批, 取代逐资源 N+1
 // (user_message.link 无索引, 前缀删除是全表扫描, 合并成一条 OR 只扫一遍)
-export const cleanupResourceCommentDerivatives = async (
+export const cleanupResourceCommentNotifications = async (
   tx: KunTx,
   resourceId: number | number[]
-) => {
+): Promise<number[]> => {
   const resourceIds = Array.isArray(resourceId) ? resourceId : [resourceId]
   const resources = await tx.patch_resource.findMany({
     where: { id: { in: resourceIds }, comment: { some: {} } },
@@ -138,12 +139,9 @@ export const cleanupResourceCommentDerivatives = async (
     }
   })
   if (resources.length === 0) {
-    return
+    return []
   }
 
-  const commentIds = resources.flatMap((resource) =>
-    resource.comment.map((comment) => comment.id)
-  )
   await tx.user_message.deleteMany({
     where: {
       OR: resources.map((resource) => ({
@@ -153,8 +151,9 @@ export const cleanupResourceCommentDerivatives = async (
       }))
     }
   })
-  await deletePendingModerationTasks('comment', commentIds, tx)
-  await deletePendingAppeals('comment', commentIds, tx)
+  return resources.flatMap((resource) =>
+    resource.comment.map((comment) => comment.id)
+  )
 }
 
 // 把一批对象存储链接的对象入删除写出箱。client 传业务删除所在事务的 tx，使删除意图与

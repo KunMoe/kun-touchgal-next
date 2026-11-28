@@ -1,11 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { deletePendingModerationTasksMock, deletePendingAppealsMock } =
-  vi.hoisted(() => ({
-    deletePendingModerationTasksMock: vi.fn(),
-    deletePendingAppealsMock: vi.fn()
-  }))
-
 vi.mock('~/prisma/index', () => ({
   prisma: {}
 }))
@@ -31,19 +25,11 @@ vi.mock('~/server/storage/s3Outbox', () => ({
   enqueueS3Deletion: vi.fn()
 }))
 
-vi.mock('~/server/moderation/submit', () => ({
-  deletePendingModerationTasks: deletePendingModerationTasksMock
-}))
-
-vi.mock('~/server/moderation/appeal', () => ({
-  deletePendingAppeals: deletePendingAppealsMock
-}))
-
 vi.mock('~/app/api/user/session/cache', () => ({
   invalidateUserSession: vi.fn()
 }))
 
-import { cleanupResourceCommentDerivatives } from '~/app/api/patch/resource/_helper'
+import { cleanupResourceCommentNotifications } from '~/app/api/patch/resource/_helper'
 
 type TxResource = {
   id: number
@@ -51,7 +37,9 @@ type TxResource = {
   comment: { id: number }[]
 }
 
-// findMany 带 comment: { some: {} } 过滤, 无评论 / 不存在的资源不会出现在结果里
+// findMany 带 comment: { some: {} } 过滤, 无评论 / 不存在的资源不会出现在结果里。
+// 假对象上只有这两张表: 函数若去碰审核任务或申诉 (它们要等评论行随资源删掉之后才清,
+// 由调用方做), 这里直接抛错
 const makeTx = (resources: TxResource[]) => ({
   patch_resource: {
     findMany: vi.fn().mockResolvedValue(resources)
@@ -65,8 +53,8 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-describe('cleanupResourceCommentDerivatives', () => {
-  it('资源有评论时清理站内信 (link 前缀) 与待裁决审核任务/申诉', async () => {
+describe('cleanupResourceCommentNotifications', () => {
+  it('资源有评论时清理站内信 (link 前缀), 返回评论 id 供删除之后清任务与申诉', async () => {
     const tx = makeTx([
       {
         id: 5,
@@ -75,7 +63,7 @@ describe('cleanupResourceCommentDerivatives', () => {
       }
     ])
 
-    await cleanupResourceCommentDerivatives(tx as any, 5)
+    const commentIds = await cleanupResourceCommentNotifications(tx as any, 5)
 
     expect(tx.patch_resource.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -87,16 +75,7 @@ describe('cleanupResourceCommentDerivatives', () => {
         OR: [{ link: { startsWith: '/patch-10/resource/5?commentId=' } }]
       }
     })
-    expect(deletePendingModerationTasksMock).toHaveBeenCalledWith(
-      'comment',
-      [11, 12],
-      tx
-    )
-    expect(deletePendingAppealsMock).toHaveBeenCalledWith(
-      'comment',
-      [11, 12],
-      tx
-    )
+    expect(commentIds).toEqual([11, 12])
   })
 
   it('批量: 一次查询 + 一条 OR 删除合并全部资源的评论派生', async () => {
@@ -105,7 +84,10 @@ describe('cleanupResourceCommentDerivatives', () => {
       { id: 8, patch: { unique_id: 'patch-20' }, comment: [{ id: 21 }] }
     ])
 
-    await cleanupResourceCommentDerivatives(tx as any, [5, 6, 8])
+    const commentIds = await cleanupResourceCommentNotifications(
+      tx as any,
+      [5, 6, 8]
+    )
 
     expect(tx.patch_resource.findMany).toHaveBeenCalledTimes(1)
     expect(tx.patch_resource.findMany).toHaveBeenCalledWith(
@@ -122,25 +104,16 @@ describe('cleanupResourceCommentDerivatives', () => {
         ]
       }
     })
-    expect(deletePendingModerationTasksMock).toHaveBeenCalledWith(
-      'comment',
-      [11, 21],
-      tx
-    )
-    expect(deletePendingAppealsMock).toHaveBeenCalledWith(
-      'comment',
-      [11, 21],
-      tx
-    )
+    expect(commentIds).toEqual([11, 21])
   })
 
-  it('资源无评论或不存在时不做任何清理', async () => {
+  it('资源无评论或不存在时不做任何清理, 返回空', async () => {
     const tx = makeTx([])
 
-    await cleanupResourceCommentDerivatives(tx as any, 5)
+    await expect(
+      cleanupResourceCommentNotifications(tx as any, 5)
+    ).resolves.toEqual([])
 
     expect(tx.user_message.deleteMany).not.toHaveBeenCalled()
-    expect(deletePendingModerationTasksMock).not.toHaveBeenCalled()
-    expect(deletePendingAppealsMock).not.toHaveBeenCalled()
   })
 })

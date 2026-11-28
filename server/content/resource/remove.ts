@@ -1,5 +1,5 @@
 import {
-  cleanupResourceCommentDerivatives,
+  cleanupResourceCommentNotifications,
   enqueueResourceLinkDeletions,
   recalcPatchType
 } from '~/app/api/patch/resource/_helper'
@@ -84,10 +84,14 @@ export const executeResourceRemoval = async (
   }
   const { tx } = ctx
 
-  // 资源评论随外键级联删除, 它们的站内信、审核任务与申诉须在删除前清 (之后无从收集)
-  await cleanupResourceCommentDerivatives(tx, deletedIds)
+  // 资源评论随外键级联删除。它们的站内信须在删除前清 (之后无从收集); 审核任务与申诉用删除前
+  // 收集的评论 id、在删除之后清 (LOCK_PROTOCOL 规则 S), 与资源自己的任务与申诉一起
+  const commentIds = await cleanupResourceCommentNotifications(tx, deletedIds)
   await tx.patch_resource.deleteMany({ where: { id: { in: deletedIds } } })
-  await purgeContentDerivatives(tx, { resource: deletedIds })
+  await purgeContentDerivatives(tx, {
+    resource: deletedIds,
+    ...(commentIds.length ? { comment: commentIds } : {})
+  })
   // 级联删掉的评论上的举报已被置空目标, 按 NULL 目标清理
   await deleteOrphanReports('comment', tx)
 

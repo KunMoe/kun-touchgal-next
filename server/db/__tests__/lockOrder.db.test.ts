@@ -304,4 +304,123 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       ).toEqual(before)
     })
   })
+
+  describe('R3 资源删除与资源评论的审核任务', () => {
+    // 对手是对资源评论的审核裁决: 评论行 → 任务行
+    it('评论的待审任务在评论行随资源级联删掉之后才清: 对手锁着评论行去认领任务时不互等', async () => {
+      const { deleteResource } = await import('~/app/api/patch/resource/delete')
+      const { kunTestActor } =
+        await import('~/app/api/utils/__tests__/kunTestActor')
+      const author = await newUser()
+      const patch = await newPatch(author.id)
+      const resource = await newResource(author.id, patch.id)
+      const comment = await prisma.patch_comment.create({
+        data: {
+          content: '资源评论',
+          status: 1,
+          user_id: author.id,
+          patch_id: patch.id,
+          resource_id: resource.id
+        }
+      })
+      const task = await prisma.moderation_task.create({
+        data: {
+          content_type: 'comment',
+          content_id: comment.id,
+          payload: {},
+          user_id: author.id
+        }
+      })
+
+      const result = await raceAgainst(
+        {
+          first: {
+            text: 'SELECT id FROM patch_comment WHERE id = $1 FOR UPDATE',
+            values: [comment.id]
+          },
+          second: {
+            text: `UPDATE moderation_task SET status = 'approved' WHERE id = $1 AND status = 'pending'`,
+            values: [task.id]
+          }
+        },
+        () =>
+          deleteResource(
+            { resourceId: resource.id },
+            kunTestActor({ uid: author.id, role: 1 })
+          )
+      )
+
+      expect(result).toEqual({})
+      expect(
+        await prisma.patch_comment.count({ where: { id: comment.id } })
+      ).toBe(0)
+      // 对手先认领了任务: 它已有结论, 留作历史
+      expect(
+        await prisma.moderation_task.findUnique({
+          where: { id: task.id },
+          select: { status: true }
+        })
+      ).toEqual({ status: 'approved' })
+    })
+
+    // 上一条里任务被对手改成了有结论的。没有对手时, 待审的任务与待处理的申诉仍要被清掉
+    it('没有并发时资源评论的待审任务与待处理申诉随资源删除清掉', async () => {
+      const { deleteResource } = await import('~/app/api/patch/resource/delete')
+      const { kunTestActor } =
+        await import('~/app/api/utils/__tests__/kunTestActor')
+      const author = await newUser()
+      const patch = await newPatch(author.id)
+      const resource = await newResource(author.id, patch.id)
+      const comment = await prisma.patch_comment.create({
+        data: {
+          content: '资源评论',
+          status: 2,
+          user_id: author.id,
+          patch_id: patch.id,
+          resource_id: resource.id
+        }
+      })
+      const task = await prisma.moderation_task.create({
+        data: {
+          content_type: 'comment',
+          content_id: comment.id,
+          payload: {},
+          user_id: author.id
+        }
+      })
+      // 申诉挂在一条已被拒绝的任务上
+      const rejected = await prisma.moderation_task.create({
+        data: {
+          content_type: 'comment',
+          content_id: comment.id,
+          payload: {},
+          status: 'rejected',
+          user_id: author.id
+        }
+      })
+      const appeal = await prisma.moderation_appeal.create({
+        data: {
+          content_type: 'comment',
+          content_id: comment.id,
+          payload: { text: '改过的评论' },
+          task_id: rejected.id,
+          user_id: author.id
+        }
+      })
+
+      await expect(
+        deleteResource(
+          { resourceId: resource.id },
+          kunTestActor({ uid: author.id, role: 1 })
+        )
+      ).resolves.toEqual({})
+
+      expect(
+        await prisma.moderation_task.count({ where: { id: task.id } })
+      ).toBe(0)
+      expect(
+        await prisma.moderation_appeal.count({ where: { id: appeal.id } })
+      ).toBe(0)
+    })
+  })
 })

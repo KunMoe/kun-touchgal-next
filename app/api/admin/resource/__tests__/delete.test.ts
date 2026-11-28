@@ -126,13 +126,14 @@ describe('deleteResource 批量删除', () => {
       // 一条语句升序锁住补丁 10、20 的行, 排在第一条写语句之前
       'lock patch',
       'patch.findMany',
-      // 评论派生清理整批一次, 且在行删除之前 (评论行尚存时)
+      // 评论区站内信整批清一次, 在行删除之前 (评论行尚存时)
       'patch_resource.findMany',
       'user_message.deleteMany',
+      'patch_resource.deleteMany',
+      // 评论的与资源自己的审核任务、申诉都在删除之后
+      'moderation_task.deleteMany',
       'moderation_task.deleteMany',
       'moderation_appeal.deleteMany',
-      'patch_resource.deleteMany',
-      'moderation_task.deleteMany',
       'moderation_appeal.deleteMany',
       'patch_report.deleteMany',
       // 删除之后按作者升序各收回 3 点

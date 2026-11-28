@@ -123,7 +123,7 @@ beforeEach(() => {
 })
 
 describe('资源删除的语句顺序', () => {
-  it('锁行 → 锁下重读 → 锁 patch 行 → 清评论派生物 → 删除 → 清任务与申诉 → 清孤儿举报 → 重算 → 两个出箱', async () => {
+  it('锁行 → 锁下重读 → 锁 patch 行 → 清评论区站内信 → 删除 → 清评论与资源的任务、申诉 → 清孤儿举报 → 重算 → 两个出箱', async () => {
     seed([row(1)], [1])
 
     const { deletedIds } = await remove([1])
@@ -135,14 +135,15 @@ describe('资源删除的语句顺序', () => {
       'patch_resource.findMany',
       // 删除公开资源会让计数触发器去改 patch 行: 先把它锁住
       'patch.lock',
-      // cleanupResourceCommentDerivatives: 评论区的站内信、评论的审核任务与申诉
+      // cleanupResourceCommentNotifications: 评论区的站内信; 评论 id 留给删除之后
       'patch_resource.findMany',
       'user_message.deleteMany',
+      'patch_resource.deleteMany',
+      // 评论行随级联删掉之后, 才清评论的与资源自己的审核任务、申诉 (LOCK_PROTOCOL 规则 S;
+      // 真库复现在 server/db/__tests__/lockOrder.db.test.ts 的 R3)
+      'moderation_task.deleteMany',
       'moderation_task.deleteMany',
       'moderation_appeal.deleteMany',
-      'patch_resource.deleteMany',
-      // 资源自己的审核任务与申诉
-      'moderation_task.deleteMany',
       'moderation_appeal.deleteMany',
       // 级联删掉的评论上的孤儿举报
       'patch_report.deleteMany',

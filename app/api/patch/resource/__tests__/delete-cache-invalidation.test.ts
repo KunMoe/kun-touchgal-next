@@ -199,10 +199,10 @@ describe('资源删除以锁下重读的 links 入队 S3 删除', () => {
 })
 
 describe('资源删除的清理顺序', () => {
-  // 资源评论随外键级联删除: 评论区的站内信、评论的审核任务与申诉须在删除前清;
-  // 举报外键是 SET NULL, 孤儿举报在删除后按 NULL 目标清;
-  // 资源自身的审核任务与申诉 content_id 无外键, 级联带不走, 须显式清理
-  it('用户删除: 评论派生物在删除前, 资源自身的任务 / 申诉与孤儿举报在删除后', async () => {
+  // 资源评论随外键级联删除: 评论区的站内信须在删除前清 (之后无从收集);
+  // 评论的与资源自身的审核任务、申诉 content_id 无外键, 级联带不走, 在删除之后按删除前
+  // 收集的 id 清 (评论行先于它的任务与申诉); 举报外键是 SET NULL, 孤儿举报在删除后按 NULL 目标清
+  it('用户删除: 评论区站内信在删除前, 评论与资源的任务 / 申诉与孤儿举报在删除后', async () => {
     seed(0, [resourceRow(1)])
 
     await deleteResource({ resourceId: 1 }, kunTestActor({ uid: 7, role: 2 }))
@@ -213,10 +213,10 @@ describe('资源删除的清理顺序', () => {
       'lock patch',
       'patch_resource.findMany',
       'user_message.deleteMany',
-      'moderation_task.deleteMany',
-      'moderation_appeal.deleteMany',
       'patch_resource.deleteMany',
       'moderation_task.deleteMany',
+      'moderation_task.deleteMany',
+      'moderation_appeal.deleteMany',
       'moderation_appeal.deleteMany',
       'patch_report.deleteMany',
       'user.update',
