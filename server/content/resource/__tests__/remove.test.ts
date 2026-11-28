@@ -235,7 +235,7 @@ describe('资源删除的语句顺序', () => {
 })
 
 describe('收回发布奖励', () => {
-  // 作者的 user 行排在内容行与 patch 行之后, 与点赞、发布公开资源同向 (LOCK_PROTOCOL 规则 U)。
+  // 作者的 user 行排在内容行与 patch 行之后, 与点赞、发布资源同向 (LOCK_PROTOCOL 规则 U)。
   // 先锁 user 行会与两者在真库上互等 (docs/tasks/t30 的实测)
   it('不预先锁作者行: 先锁资源行与 patch 行, 删除之后才扣分', async () => {
     seed([row(1)])

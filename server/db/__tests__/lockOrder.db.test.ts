@@ -43,6 +43,15 @@ const redis = await vi.hoisted(async () =>
 vi.mock('~/lib/redis', () => redis.module)
 vi.mock('~/lib/meilisearch', () => ({ getMeiliClient: () => null }))
 
+// 审核开关: 打开且不是试运行时, 带文本的新内容被拦截 (资源写成待审核)
+const moderation = vi.hoisted(() => ({ enabled: false }))
+vi.mock('~/server/moderation/config', () => ({
+  getModerationConfig: async () => ({
+    enabled: moderation.enabled,
+    dryRun: false
+  })
+}))
+
 interface Session {
   pid: number
   wait_event_type: string | null
@@ -71,6 +80,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     createdUserIds = []
     redis.reset()
     verifyHeaderCookieMock.mockReset()
+    moderation.enabled = false
   })
 
   afterAll(async () => {
@@ -226,6 +236,72 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         patch: { download: 1 },
         links: [{ download: 1 }]
       })
+    })
+  })
+
+  describe('R2 发布被拦截的资源', () => {
+    // 对手是收回发布奖励的资源删除: patch 行 → 作者的 user 行。被拦截的资源不触发计数,
+    // INSERT 之后第一次碰 patch 行是写 resource_update_time
+    it('发奖励排在 patch 行之后: 对手锁着 patch 行去扣作者的萌萌点时不互等', async () => {
+      const { createPatchResource } =
+        await import('~/app/api/patch/resource/create')
+      const { kunTestActor } =
+        await import('~/app/api/utils/__tests__/kunTestActor')
+      const author = await newUser()
+      const patch = await newPatch(author.id)
+      // 已有一条资源: 新发布的不走首个资源的人工初审, 而是送审并被拦截
+      await newResource(author.id, patch.id)
+      moderation.enabled = true
+      const before = await prisma.user.findUniqueOrThrow({
+        where: { id: author.id },
+        select: { moemoepoint: true }
+      })
+
+      const created = await raceAgainst(
+        {
+          first: {
+            text: 'SELECT id FROM patch WHERE id = $1 FOR NO KEY UPDATE',
+            values: [patch.id]
+          },
+          second: {
+            text: 'UPDATE "user" SET moemoepoint = moemoepoint - 3 WHERE id = $1',
+            values: [author.id]
+          }
+        },
+        () =>
+          createPatchResource(
+            {
+              patchId: patch.id,
+              section: 'patch',
+              name: '被拦截的资源',
+              note: '',
+              type: ['patch'],
+              language: ['zh-Hans'],
+              platform: ['windows'],
+              emulatorType: [],
+              modelName: '',
+              links: [
+                {
+                  storage: 'user',
+                  content: 'https://example.com/file',
+                  size: '1 GB',
+                  code: '',
+                  password: ''
+                }
+              ]
+            },
+            kunTestActor({ uid: author.id, role: 1 })
+          )
+      )
+
+      expect(created).toMatchObject({ status: 3 })
+      // 对手扣了 3 点, 发布奖励又加回来
+      expect(
+        await prisma.user.findUniqueOrThrow({
+          where: { id: author.id },
+          select: { moemoepoint: true }
+        })
+      ).toEqual(before)
     })
   })
 })

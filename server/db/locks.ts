@@ -56,10 +56,6 @@ import type { KunTx } from '~/prisma/index'
 // 连接按对面那条路径的先后取两把锁, 被测的真实入口夹在中间起跑。编号不重排, 关掉的挪到下面。
 //
 // 未关闭:
-//   R2 发布被拦截 / 待初审的资源 (app/api/patch/resource/create.ts): 作者 user 行 (发奖励) →
-//      patch 行 (resource_update_time), 违反 U。公开资源不在此列: INSERT 的计数触发器先拿到
-//      patch 行。对手: 收回发布奖励的资源删除 (patch 行 → user 行), 同一作者、同一补丁。
-//      读代码; T30 的真库实测只测了公开资源
 //   R3 资源删除 (server/content/resource/remove.ts): 先删资源评论的待审任务 / 待处理申诉,
 //      之后才经级联碰评论行, 违反 S。对手: 这些评论的审核裁决、申诉处理 (评论行 → 任务 /
 //      申诉)。同一窗口里提交的评论申诉会成为孤儿。读代码
@@ -84,6 +80,9 @@ import type { KunTx } from '~/prisma/index'
 //     清除加收尾。新实现没有再跑过探针
 //   - R1 下载计数 (patch 行 → 资源行) ↔ 资源编辑、删除、迁移、删游戏 (资源行 → patch 行):
 //     下载改成「资源行 → 链接行 → patch 行」。lockOrder.db.test.ts 的 R1, 改之前必现
+//   - R2 发布被拦截 / 待初审的资源 (作者 user 行 → patch 行; 这类资源不触发计数, 发奖励之后
+//     才第一次碰 patch 行) ↔ 收回发布奖励的资源删除 (patch 行 → user 行): 发奖励挪到 patch 行
+//     之后。lockOrder.db.test.ts 的 R2, 改之前必现
 
 // 锁只在事务里才持有到提交。KunTx 在类型上也接受顶层 prisma (它是结构超集), 而顶层客户端
 // 每条语句各用一条自动提交的连接: 锁在语句结束时就放了, 串行化静默失效、测试照样全绿。

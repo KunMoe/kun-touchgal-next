@@ -302,6 +302,11 @@ describe('资源审核预筛选: 送审标题、介绍、模型型号与各条�
         data: expect.objectContaining({ status: 3 })
       })
     )
+    // 被拦截的资源不触发计数: 写 resource_update_time 才第一次碰 patch 行, 发奖励 (作者的
+    // user 行) 要排在它之后 (真库复现在 server/db/__tests__/lockOrder.db.test.ts 的 R2)
+    expect(transactionPatchUpdateMock.mock.invocationCallOrder[0]).toBeLessThan(
+      transactionUserUpdateMock.mock.invocationCallOrder[0]
+    )
   })
 
   it('标题、介绍、模型型号各成一段; 未选 AI 类型时模型型号不落库也不送审', async () => {

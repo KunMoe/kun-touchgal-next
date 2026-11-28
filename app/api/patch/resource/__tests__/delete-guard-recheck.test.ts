@@ -204,7 +204,7 @@ describe('删除资源在行锁下复检守卫', () => {
 })
 
 describe('删除资源收回发布奖励', () => {
-  // 作者的 user 行排在资源行与 patch 行之后, 与点赞、发布公开资源同向 (LOCK_PROTOCOL 规则 U);
+  // 作者的 user 行排在资源行与 patch 行之后, 与点赞、发布资源同向 (LOCK_PROTOCOL 规则 U);
   // 审核裁决对资源只取 user 行的 FOR KEY SHARE, 不与扣分冲突
   it('先锁资源行, 删除之后扣 3 萌萌点并失效作者会话, 不预先锁作者行', async () => {
     seed(snapshot(), [resourceRow(1)])

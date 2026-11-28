@@ -127,9 +127,9 @@ export type PointRevokeReason = 'resource_publish'
 
 // 收回奖励: ownerIds 每个元素收回一份 (同一作者删了几个资源就出现几次), 按作者升序写。
 // user 行排在内容行与 patch 行之后 (LOCK_PROTOCOL 规则 U): 调用方要在这两层都锁好、删除之后
-// 再调, 与点赞 (资源行经外键 → 作者 user 行)、发布公开资源 (patch 行经计数触发器 → user 行)
-// 同向。若先锁 user 行, 两者在真库上都会与删除互等 (docs/tasks/t30)。发布被拦截 / 待初审的
-// 资源是反着的, 见已知逆序 R2。
+// 再调, 与点赞 (资源行经外键 → 作者 user 行)、发布资源 (patch 行 → user 行: 公开的经计数
+// 触发器, 被拦截 / 待初审的经 resource_update_time 的写) 同向。若先锁 user 行, 两者在真库上
+// 都会与删除互等 (docs/tasks/t30)。
 // 审核裁决对资源只取 user 行的 FOR KEY SHARE, 与这里的写不冲突。返回被收回的作者 (升序去重)
 export const revokeCredits = async (
   tx: PointDb,
