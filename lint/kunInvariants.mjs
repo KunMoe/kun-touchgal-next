@@ -1074,6 +1074,44 @@ export const KUN_INVARIANTS = [
     }
   },
   {
+    id: 'inv-lock-01',
+    aliases: ['T46'],
+    statement:
+      '通告锁只经 server/db/locks.ts 的 lockAdvisory 取, 域号只在它的 ADVISORY_DOMAIN 登记; 别处的字符串与模板里不写 pg_advisory*',
+    reason:
+      '域号曾是散在 6 个文件里的魔数 (481004 抄了三份), 新域取哪个号只能靠各文件的注释互相转述; 取锁的 helper 在类型上又接受顶层 prisma, 锁落到自动提交的连接上语句一结束就放了, 串行化静默失效而测试全绿。收进一处之后域用键名、撞不了号, 取锁前断言拿到的是事务客户端。看不到的: 拼接出来的 SQL 字符串',
+    removeWhen: '应用不再使用 PostgreSQL 的通告锁',
+    // 迁移执行器在自己的 pg 连接上取会话级的锁 (域号同样登记在 locks.ts); lint/ 自己的样例串会被 strings 命中
+    ignores: [
+      'server/db/locks.ts',
+      'migration/**',
+      'scripts/**',
+      'lint/**',
+      '**/__tests__/**'
+    ],
+    enforce: {
+      kind: 'syntax',
+      selectors: [],
+      strings: [/pg_(?:try_)?advisory_/i]
+    },
+    examples: {
+      file: 'app/api/kunInvariantExample.ts',
+      bad: [
+        'export const run = (tx: any, id: number) => tx.$executeRaw`SELECT pg_advisory_xact_lock(${481003}::int, ${id}::int)`',
+        'export const run = (tx: any, ids: number[]) => tx.$executeRaw`SELECT pg_advisory_xact_lock(${481002}::int, k) FROM unnest(${ids}::int[]) AS t(k) ORDER BY k`',
+        "export const run = (tx: any) => tx.$queryRawUnsafe('select PG_ADVISORY_XACT_LOCK(481004, 1)')",
+        "export const run = (client: any) => client.query('SELECT pg_try_advisory_lock($1::int, 0) AS locked', [481010])",
+        'export const run = (tx: any, id: number) => tx.$executeRaw`SELECT pg_advisory_lock(${id})`'
+      ],
+      good: [
+        "import { lockAdvisory } from '~/server/db/locks'\nexport const run = (tx: any, uid: number) => lockAdvisory(tx, 'likeToggle', uid)",
+        'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT id FROM patch WHERE id = ${id} FOR NO KEY UPDATE`',
+        '// pg_advisory_xact_lock 的域号登记在 server/db/locks.ts\nexport const a = 1',
+        "export const q = `SELECT pid FROM pg_locks WHERE locktype = 'advisory'`"
+      ]
+    }
+  },
+  {
     id: 'inv-fetch-01',
     aliases: ['T16'],
     statement:
