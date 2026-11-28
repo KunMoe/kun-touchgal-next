@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
+import { lockAdvisory } from '~/server/db/locks'
 import { creditPoints, reverseCredit } from '~/server/points/account'
 import { createDedupMessage } from '~/app/api/utils/message'
 import { recordKunChanges } from '~/server/cache/publish'
@@ -15,9 +16,6 @@ import type { ContentViewer } from '~/utils/content/policy'
 const resourceIdSchema = z.object({
   resourceId: kunId('资源 ID')
 })
-
-// 通告锁命名空间: 见 app/api/patch/rating/like/route.ts 的说明, 三条点赞路由共用
-const LIKE_LOCK_NAMESPACE = 481004
 
 const toggleResourceLike = async (
   input: z.infer<typeof resourceIdSchema>,
@@ -55,8 +53,8 @@ const toggleResourceLike = async (
     'resource.like',
     async (ctx) => {
       const { tx } = ctx
-      // 串行化同一用户的并发 toggle, 理由与 ::int 强转的必要性见 rating/like/route.ts
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LIKE_LOCK_NAMESPACE}::int, ${uid}::int)`
+      // 串行化同一用户的并发 toggle, 理由见 rating/like/route.ts
+      await lockAdvisory(tx, 'likeToggle', uid)
 
       const removed = await tx.user_patch_resource_like_relation.deleteMany({
         where: {

@@ -118,7 +118,7 @@ describe('deleteResource 批量删除', () => {
       '$queryRaw: SELECT id FROM patch_resource WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
     )
     expect(rec.argsOf(lock)).toEqual([[[3, 1, 2]]])
-    // 后台删除收回发布奖励, 不预先锁作者行: user 行是最后一层锁
+    // 后台删除收回发布奖励, 不预先锁作者行: user 行排在资源行与 patch 行之后
     expect(shortResourceLabels(rec)).toEqual([
       'lock resource',
       // 锁下重读的集合 (而非入参) 是删除与派生清理的事实源
@@ -139,13 +139,11 @@ describe('deleteResource 批量删除', () => {
       'user.update',
       'user.update',
       'user.update',
-      // 补丁 10、20 各重算一次: patch 行 → 通告锁
+      // 补丁 10、20 各重算一次: 先锁 patch 行 (已预锁, 重入) 再读
       'lock patch',
-      'recalc.lock',
       'patch_resource.findMany',
       'patch.update',
       'lock patch',
-      'recalc.lock',
       'patch_resource.findMany',
       'patch.update',
       'search_outbox.enqueue',
@@ -164,7 +162,7 @@ describe('deleteResource 批量删除', () => {
     expect(userSessionMock.mock.calls).toEqual([[5], [6], [7]])
   })
 
-  it('patch 通告锁与搜索入箱按 patchId 去重升序, S3 仅入队 s3 链接', async () => {
+  it('补丁聚合重算与搜索入箱按 patchId 去重升序, S3 仅入队 s3 链接', async () => {
     seedResourceRemoval(rec, [
       resourceRow(1, { patch_id: 20, links: [resourceLink(11, 's3')] }),
       resourceRow(2, { patch_id: 10, links: [resourceLink(21, 'user')] }),

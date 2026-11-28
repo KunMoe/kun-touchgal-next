@@ -90,11 +90,9 @@ const shortLabels = () =>
         ? 'lock resource'
         : label.includes('FROM patch WHERE')
           ? 'lock patch'
-          : label.includes('pg_advisory_xact_lock')
-            ? 'recalc.lock'
-            : label.includes('INSERT INTO search_outbox')
-              ? 'search_outbox.enqueue'
-              : label
+          : label.includes('INSERT INTO search_outbox')
+            ? 'search_outbox.enqueue'
+            : label
     )
 
 const logContent = () =>
@@ -144,13 +142,11 @@ describe('updateResourceHidden', () => {
       'lock patch',
       'patch_resource.updateMany',
       'moderation_task.deleteMany',
-      // 补丁按 id 升序: 10 再 20; 每次重算都是 patch 行 → 通告锁
+      // 补丁按 id 升序: 10 再 20; 每次重算先锁 patch 行 (已预锁, 重入) 再读
       'lock patch',
-      'recalc.lock',
       'patch_resource.findMany',
       'patch.update',
       'lock patch',
-      'recalc.lock',
       'patch_resource.findMany',
       'patch.update',
       'search_outbox.enqueue',

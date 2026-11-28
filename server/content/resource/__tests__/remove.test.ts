@@ -103,20 +103,18 @@ const remove = (
     return { plan, ...result }
   }) as Promise<{ plan: ResourceRemovalPlan; deletedIds: number[] }>
 
-// 通告锁与出箱的原生语句只看前缀
+// 出箱的原生语句只看前缀
 const shortLabels = () =>
   rec
     .labels()
     .map((label) =>
-      label.includes('pg_advisory_xact_lock')
-        ? 'recalc.lock'
-        : label.includes('INSERT INTO search_outbox')
-          ? 'search_outbox.enqueue'
-          : label.includes('INSERT INTO s3_deletion_outbox')
-            ? 's3_deletion_outbox.enqueue'
-            : label === PATCH_LOCK
-              ? 'patch.lock'
-              : label
+      label.includes('INSERT INTO search_outbox')
+        ? 'search_outbox.enqueue'
+        : label.includes('INSERT INTO s3_deletion_outbox')
+          ? 's3_deletion_outbox.enqueue'
+          : label === PATCH_LOCK
+            ? 'patch.lock'
+            : label
     )
 
 beforeEach(() => {
@@ -148,9 +146,8 @@ describe('资源删除的语句顺序', () => {
       'moderation_appeal.deleteMany',
       // 级联删掉的评论上的孤儿举报
       'patch_report.deleteMany',
-      // recalcPatchType: patch 行 → 通告锁 → 读公开资源 → 写补丁聚合
+      // recalcPatchType: patch 行 → 读公开资源 → 写补丁聚合
       'patch.lock',
-      'recalc.lock',
       'patch_resource.findMany',
       'patch.update',
       'search_outbox.enqueue',
@@ -238,7 +235,7 @@ describe('资源删除的语句顺序', () => {
 })
 
 describe('收回发布奖励', () => {
-  // 作者的 user 行是最后一层锁: 内容行 → patch 行 → user 行, 与点赞、发布资源同向。
+  // 作者的 user 行排在内容行与 patch 行之后, 与点赞、发布公开资源同向 (LOCK_PROTOCOL 规则 U)。
   // 先锁 user 行会与两者在真库上互等 (docs/tasks/t30 的实测)
   it('不预先锁作者行: 先锁资源行与 patch 行, 删除之后才扣分', async () => {
     seed([row(1)])

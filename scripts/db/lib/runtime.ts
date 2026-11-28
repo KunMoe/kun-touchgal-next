@@ -4,6 +4,7 @@ import { createRequire } from 'module'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import pg from 'pg'
+import { EXTERNAL_ADVISORY_DOMAIN } from '~/server/db/locks'
 import { KUN_DERIVED_COLUMN_CHECKS } from './derivedColumns'
 import {
   kunDiffObjects,
@@ -38,10 +39,9 @@ const PRISMA_DIFF_ALLOWLIST_PATH = path.join(
   'db/prisma-diff-allowlist.sql'
 )
 
-// 应用侧的事务级通告锁占用 481001~481005 五个域 (补丁类型 / 评分统计 / 收藏 / 点赞 /
-// 群发邮件任务),
+// 通告锁的域号统一登记在 server/db/locks.ts (那个模块只有类型导入, 不会把 ~/prisma 带进来)。
 // 迁移执行器独占 (481010, 0), 同一个库上同时只跑一个执行器
-const MIGRATION_LOCK_NAMESPACE = 481010
+const MIGRATION_LOCK_NAMESPACE = EXTERNAL_ADVISORY_DOMAIN.migrationRunner
 // 拿不到锁 (lock_timeout) 与死锁: 事务已整体回滚, 整个文件重试是安全的
 const RETRYABLE_CODES = ['55P03', '40P01']
 const MAX_ATTEMPTS = 3

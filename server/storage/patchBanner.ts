@@ -127,8 +127,9 @@ export const replacePatchBanner = async (
       const { tx } = ctx
       // 只取这一把 patch 行锁, 与删游戏 (先锁资源行、再删 patch 行) 不成环。删游戏先拿到锁的话这里读
       // 不到行, 新版本由 onRollback 回收; 这里先拿到的话, 删游戏的 RETURNING 读到的就是新指针。
-      // banner 不是键列: FOR NO KEY UPDATE 与并发换封面、删游戏、编辑互斥, 不挡评论、收藏这类经外键
-      // 对 patch 行取 KEY SHARE 的插入 (server/content/patchLock.ts 同一约定)
+      // banner 不是键列: FOR NO KEY UPDATE 与并发换封面、删游戏、编辑互斥, 不挡只经外键对 patch 行取
+      // KEY SHARE 的插入 (server/db/locks.ts 的 lockPatchRows 同一约定); 会让计数触发器去 UPDATE patch
+      // 的插入 (收藏、公开的补丁级评论、公开资源) 仍要等到本事务结束
       const [patch] = await tx.$queryRaw<
         Array<{ banner: string; unique_id: string }>
       >`SELECT banner, unique_id FROM patch WHERE id = ${patchId} FOR NO KEY UPDATE`

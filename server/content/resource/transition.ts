@@ -6,14 +6,14 @@ import {
 } from '~/server/search/sync'
 import { settleOpenTasks } from '~/server/content/derivatives'
 import { recordContentChanges } from '~/server/content/changes'
-import { lockPatchRows } from '~/server/content/patchLock'
+import { lockPatchRows } from '~/server/db/locks'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { ResourceStatus } from '~/constants/contentStatus'
 import type { OpenTasksPolicy } from '~/server/content/derivatives'
 import type { KunTxContext } from '~/server/db/tx'
 
 // 资源的状态迁移。返回锁下真正发生迁移的行 (连同迁移前的状态)。
-// 锁序固定为「资源行 → patch 行 → 审核任务 → patch 通告锁」, 与审核裁决、删除一致
+// 锁序固定为「资源行 → patch 行 → 审核任务」(LOCK_PROTOCOL 规则 C、P、S)
 export const transitionResources = async (
   ctx: KunTxContext,
   ids: number[],
@@ -45,8 +45,8 @@ export const transitionResources = async (
     return []
   }
   const movingIds = moving.map((row) => row.id)
-  // 去重升序: patch 行锁与 recalcPatchType 内的 patch 级通告锁都按这个顺序获取, 两个
-  // 批次不论资源行怎么交错都不会互等
+  // 去重升序: patch 行锁按这个顺序获取, 两个批次不论资源行怎么交错都不会互等;
+  // 之后 recalcPatchType 再锁同一行只是重入
   const patchIds = [...new Set(moving.map((row) => row.patch_id))].sort(
     (a, b) => a - b
   )

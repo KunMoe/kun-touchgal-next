@@ -12,7 +12,7 @@ import {
 import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 
 // 事务级通告锁在真实 PostgreSQL 上的样子 (运行方式见 server/db/__tests__/dbContract.ts)。
-// 四个点赞 / 收藏 toggle、评分统计、patch type 重算都靠同一种写法串行化:
+// 三条点赞与收藏的 toggle、建群发任务都靠同一种写法串行化 (server/db/locks.ts 的 lockAdvisory):
 // pg_advisory_xact_lock(域::int, id::int)。它们的单测全是 mock, 证明不了锁到底有没有拿到、
 // 拿的是哪个重载、持有到什么时候、后来者是不是真的在等。这里拿收藏 toggle 当金丝雀,
 // 从路由入口驱动, 在 pg_locks (谁拿着、谁在等哪把锁) 与 pg_stat_activity (各会话停在哪条
@@ -47,8 +47,8 @@ vi.mock('~/app/api/message/unread/cache', () => ({
   invalidateUnread: vi.fn(() => Promise.resolve())
 }))
 
-// 收藏 toggle 的锁域 (路由里的 FAVORITE_LOCK_NAMESPACE)。迁移执行器
-// (scripts/db/lib/runtime.ts) 也按 481001~481004 避让, 这个数是跨模块的约定
+// 收藏 toggle 的锁域 (server/db/locks.ts 的 ADVISORY_DOMAIN.favoriteFolder)。这里写字面量:
+// 它是落在库的锁表里的数, 登记表里改了号等于换了一把锁, 要在这里红出来
 const FAVORITE_LOCK_NAMESPACE = 481003
 
 interface AdvisoryLock {

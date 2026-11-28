@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
+import { lockAdvisory } from '~/server/db/locks'
 import { creditPoints, reverseCredit } from '~/server/points/account'
 import { createDedupMessage } from '~/app/api/utils/message'
 import { invalidateUserSession } from '~/app/api/user/session/cache'
@@ -15,12 +16,6 @@ import type { ContentViewer } from '~/utils/content/policy'
 const ratingIdSchema = z.object({
   ratingId: kunId('评价 ID')
 })
-
-// 通告锁命名空间 (pg_advisory_xact_lock 首参): 与 patch type (481001) / 评分统计
-// (481002) / 收藏 (481003) 分属不同域. 评价 / 评论 / 资源三条点赞路由共用 481004,
-// 第二参为点赞者 uid: toggle 键是 (user, target), 同一用户的并发请求必共享 uid, 故按
-// uid 串行即精确覆盖竞态, 且不牵连热门目标下其他用户的点赞
-const LIKE_LOCK_NAMESPACE = 481004
 
 const toggleRatingLike = async (
   input: z.infer<typeof ratingIdSchema>,
@@ -57,9 +52,8 @@ const toggleRatingLike = async (
     async ({ tx }) => {
       // 串行化同一用户的并发 toggle: 拿锁后 deleteMany 读到的是已提交状态, 使 toggle
       // 恢复可线性化 (READ COMMITTED 下删不存在的行不持锁, 无锁时两个并发请求会双双
-      // 落进 create 分支). ::int 显式定型以匹配 (int, int) 重载 (pg adapter 原生参数
-      // 默认 text, 缺 cast 会命中不存在的 (text, text) 重载报 42883)
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LIKE_LOCK_NAMESPACE}::int, ${uid}::int)`
+      // 落进 create 分支). 三条点赞路由共用 likeToggle 域, 键是点赞者 uid
+      await lockAdvisory(tx, 'likeToggle', uid)
 
       const removed = await tx.patch_rating_like.deleteMany({
         where: {

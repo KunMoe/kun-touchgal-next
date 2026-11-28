@@ -2,24 +2,15 @@ import { Prisma } from '~/prisma/generated/prisma/client'
 import type { KunTx } from '~/prisma/index'
 import { RATING_STATUS } from '~/constants/contentStatus'
 import { statusSql } from '~/server/content/visibility'
-
-// 通告锁命名空间: 与 patch type 锁 (recalcPatchType) 分属不同域, 同 patch 的评分统计
-// 重算按 (域, patchId) 串行
-const RATING_STAT_LOCK_NAMESPACE = 481002
+import { lockAdvisory } from '~/server/db/locks'
 
 const recomputePatchRatingStatsLocked = async (
   patchIds: number[],
   tx: KunTx
 ) => {
-  // 批量调用按 patch ID 的固定顺序取锁, 避免重叠批次形成锁顺序反转
-  await tx.$executeRaw`
-    SELECT pg_advisory_xact_lock(
-      ${RATING_STAT_LOCK_NAMESPACE}::int,
-      ordered.patch_id::int
-    )
-    FROM unnest(ARRAY[${Prisma.join(patchIds)}]::int[]) AS ordered(patch_id)
-    ORDER BY patch_id
-  `
+  // 同 patch 的评分统计重算按 (ratingStat, patchId) 串行; 批量调用按 patch ID 升序取锁,
+  // 避免重叠批次形成锁顺序反转
+  await lockAdvisory(tx, 'ratingStat', patchIds)
 
   // 从仍存在的 patch 出发: 已被级联删除的 patch 自动跳过, 无评价的 patch 写入零统计
   await tx.$executeRaw`

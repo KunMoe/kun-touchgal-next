@@ -91,13 +91,11 @@ const shortLabels = () =>
   rec
     .labels()
     .map((label) =>
-      label.includes('pg_advisory_xact_lock')
-        ? 'recalc.lock'
-        : label.includes('INSERT INTO search_outbox')
-          ? 'search_outbox.enqueue'
-          : label === PATCH_LOCK
-            ? 'patch.lock'
-            : label
+      label.includes('INSERT INTO search_outbox')
+        ? 'search_outbox.enqueue'
+        : label === PATCH_LOCK
+          ? 'patch.lock'
+          : label
     )
 
 const transition = (
@@ -130,9 +128,8 @@ describe('资源状态迁移', () => {
       'patch.lock',
       'patch_resource.updateMany',
       'moderation_task.deleteMany',
-      // recalcPatchType: patch 行 → 通告锁 → 读公开资源 → 写补丁聚合
+      // recalcPatchType: patch 行 → 读公开资源 → 写补丁聚合
       'patch.lock',
-      'recalc.lock',
       'patch_resource.findMany',
       'patch.update',
       'search_outbox.enqueue'

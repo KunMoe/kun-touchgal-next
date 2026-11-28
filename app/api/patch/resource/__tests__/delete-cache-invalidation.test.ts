@@ -221,7 +221,6 @@ describe('资源删除的清理顺序', () => {
       'patch_report.deleteMany',
       'user.update',
       'lock patch',
-      'recalc.lock',
       'patch_resource.findMany',
       'patch.update',
       'search_outbox.enqueue',

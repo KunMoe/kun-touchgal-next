@@ -1,5 +1,6 @@
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
+import { lockAdvisory } from '~/server/db/locks'
 import { sendKunEmail } from '~/app/api/utils/sendKunEmail'
 import {
   isCampaignTemplateId,
@@ -33,10 +34,6 @@ import type { AdminMailCampaign } from '~/types/api/admin'
 // 否则发得出去、记不下来, 每一拍都会把同一批人再发一遍。
 // 这些守卫必须平铺在 UPDATE 自己的 WHERE 里, 由 __tests__/campaign.sql.test.ts 守着
 
-// 通告锁命名空间 (pg_advisory_xact_lock 首参), 接续 481001~481004 (补丁类型 / 评分统计 /
-// 收藏 / 点赞); 第二个参数固定为 0: 全站同一时刻至多一个进行中的群发
-const MAIL_CAMPAIGN_LOCK_NAMESPACE = 481005
-
 // 还没有结束的任务: 发送中, 或因失败率过高自动暂停、等管理员决定继续还是取消
 const ACTIVE_STATUSES = ['sending', 'paused']
 
@@ -65,8 +62,9 @@ export const createCampaign = async (
 
   return kunTx('mail.campaign.create', async ({ tx, fail }) => {
     // 「没有进行中的任务才能新建」是查后插: 两个并发的创建各自都看不到对方还没提交的行,
-    // 先在通告锁上排队, 后到的那个拿到锁时前一个已经提交
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${MAIL_CAMPAIGN_LOCK_NAMESPACE}::int, 0)`
+    // 先在通告锁上排队, 后到的那个拿到锁时前一个已经提交。键固定为 0: 全站同一时刻至多
+    // 一个进行中的群发
+    await lockAdvisory(tx, 'mailCampaign', 0)
 
     const active = await tx.mail_campaign.findFirst({
       where: { status: { in: ACTIVE_STATUSES } },

@@ -3,7 +3,7 @@ import { deleteOrphanReports } from '~/server/report/pending'
 import { purgeContentDerivatives } from '~/server/content/derivatives'
 import { recordContentChanges } from '~/server/content/changes'
 import { applyContentGuard } from '~/server/content/guard'
-import { lockPatchRows } from '~/server/content/patchLock'
+import { lockPatchRows } from '~/server/db/locks'
 import { COMMENT_STATUS } from '~/constants/contentStatus'
 import type { CommentStatus } from '~/constants/contentStatus'
 import type { ContentGuard, SkippedContent } from '~/server/content/guard'
@@ -60,7 +60,8 @@ export const planCommentRemoval = async (
   rootIds: number[],
   guard?: CommentRemovalGuard
 ): Promise<CommentRemovalPlan> => {
-  // 升序锁根行: 与审核裁决、编辑的 FOR UPDATE 互斥, 批与批之间不会在评论行上反序。
+  // 升序锁根行: 与审核裁决、编辑的 FOR UPDATE 互斥, 批与批之间不会在根行上反序 (子树在根之后
+  // 锁, 见 lockSubtree 的说明与 LOCK_PROTOCOL 的已知逆序 R5)。
   // 守卫在锁下判定, 所以并发的隐藏 / 送审要么已提交 (这里看到新状态), 要么排在本事务之后
   const locked = await tx.$queryRaw<CommentRow[]>`
     SELECT id, user_id, patch_id, resource_id, status

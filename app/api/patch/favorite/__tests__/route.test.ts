@@ -166,7 +166,7 @@ describe('PUT /api/patch/favorite', () => {
     const [strings, ...values] = executeRawMock.mock.calls[0]
     expect(strings.join('')).toContain('pg_advisory_xact_lock')
     expect(strings.join('')).toContain('::int')
-    // [FAVORITE_LOCK_NAMESPACE, folderId]: 域常量隔离, 不与 patch type/rating 锁碰撞
+    // [收藏夹域, folderId]: 域号登记在 server/db/locks.ts 的 ADVISORY_DOMAIN, 与别的域不撞
     expect(values).toEqual([481003, 3])
     expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
       relationDeleteManyMock.mock.invocationCallOrder[0]

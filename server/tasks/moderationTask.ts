@@ -484,12 +484,12 @@ const processTask = async (
 }
 
 // resource/rating 裁决在 apply 后处理会读改写 patch 级聚合 (resource→recalcPatchType
-// 改 patch.type; rating→recomputePatchRatingStat 改 patch_rating_stat), 由 patch 级通告锁
-// 串行化; 序列化 key 把同 patch 的这两类归同组 (池里同一个键至多一条在途) 以降低锁争用与
+// 改 patch.type, 由 patch 行锁串行化; rating→recomputePatchRatingStat 改 patch_rating_stat,
+// 由评分统计的通告锁串行化); 序列化 key 把同 patch 的这两类归同组 (池里同一个键至多一条在途) 以降低锁争用与
 // 并发面: 同一 patch 串行、不同 patch 并行 (resource 与 rating 写不同聚合本不互斥, 合用
 // patch:<id> 键属保守简化); 旧任务无 patch_id 时降级按类型整体串行. avatar/bio 写同一
 // user 行, 按 user 分组; 评论各自独立, 全并发。正确性不靠它 (supersede、status CAS、patch
-// 通告锁与 user 行锁), 它只把争用维持在原来的水平
+// 行锁、评分统计的通告锁与 user 行锁), 它只把争用维持在原来的水平
 const serializationKey = (task: moderation_taskModel): string => {
   switch (task.content_type) {
     case 'resource':

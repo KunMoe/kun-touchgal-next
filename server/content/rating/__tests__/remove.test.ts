@@ -146,7 +146,7 @@ describe('评价删除的语句顺序', () => {
       .labels()
       .find((label) => label.startsWith(STAT_LOCK_PREFIX)) as string
     // 通告锁与重算的参数里只有补丁 10
-    expect(rec.argsOf(statLock)).toEqual([[481002, 10]])
+    expect(rec.argsOf(statLock)).toEqual([[481002, [10]]])
   })
 
   it('删掉的全是隐藏或待审评价时不重算统计', async () => {

@@ -779,8 +779,10 @@ describe('createCampaign', () => {
     await createCampaign(input, ADMIN)
 
     const [lock, ...rest] = rec.labels()
-    expect(lock).toBe('$executeRaw: SELECT pg_advisory_xact_lock(?::int, 0)')
-    expect(rec.argsOf(lock)).toEqual([[481005]])
+    expect(lock).toBe(
+      '$executeRaw: SELECT pg_advisory_xact_lock(?::int, ?::int)'
+    )
+    expect(rec.argsOf(lock)).toEqual([[481005, 0]])
     expect(rest[0]).toBe('mail_campaign.findFirst')
     expect(statementsNamed('mail_campaign.findFirst')[0].where).toEqual({
       status: { in: ['sending', 'paused'] }
@@ -793,7 +795,7 @@ describe('createCampaign', () => {
     await createCampaign(input, ADMIN)
 
     expect(rec.labels()).toEqual([
-      '$executeRaw: SELECT pg_advisory_xact_lock(?::int, 0)',
+      '$executeRaw: SELECT pg_advisory_xact_lock(?::int, ?::int)',
       'mail_campaign.findFirst',
       'mail_campaign.create',
       'admin_log.create'

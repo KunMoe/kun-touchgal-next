@@ -66,7 +66,7 @@ export const seedResourceRemoval = (
   )
 }
 
-// 通告锁与出箱的原生语句只看前缀, 取锁语句缩成一个词
+// 出箱的原生语句只看前缀, 取锁语句缩成一个词
 export const shortResourceLabels = (rec: RecordingTransaction) =>
   rec
     .labels()
@@ -77,13 +77,11 @@ export const shortResourceLabels = (rec: RecordingTransaction) =>
           ? 'lock resource'
           : label.includes('FROM patch WHERE')
             ? 'lock patch'
-            : label.includes('pg_advisory_xact_lock')
-              ? 'recalc.lock'
-              : label.includes('INSERT INTO search_outbox')
-                ? 'search_outbox.enqueue'
-                : label.includes('INSERT INTO s3_deletion_outbox')
-                  ? 's3_deletion_outbox.enqueue'
-                  : label
+            : label.includes('INSERT INTO search_outbox')
+              ? 'search_outbox.enqueue'
+              : label.includes('INSERT INTO s3_deletion_outbox')
+                ? 's3_deletion_outbox.enqueue'
+                : label
     )
 
 // 最近一次尝试里每次 S3 删除出箱入队的 key 列表 (原生 upsert 的唯一参数)

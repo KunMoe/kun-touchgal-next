@@ -1,0 +1,171 @@
+import type { KunTx } from '~/prisma/index'
+
+// LOCK_PROTOCOL —— 应用事务的加锁方向与已知逆序。全仓只写在这里
+//
+// 为什么只写在一处: 锁序曾经靠各站点互相引用的注释承载 (「task → 内容行, 与 worker apply
+// 对齐」)。apply 反转取锁顺序 (3ec49e2b) 时, 描述它的三处注释没有人改, 假话留在原地, 对应的
+// 互等也跟着回来。所以:
+//   - 站点注释只写本事务自己取了什么锁、为什么; 提到别的路径时引用这里的规则
+//     (「LOCK_PROTOCOL 规则 P」「已知逆序 R3」), 不复述对方的取锁顺序
+//   - 改了某条路径的取锁顺序, 改这里的规则或登记; 新发现的逆序先登记再修
+//   - 这里写的是代码现状, 不是愿望: 规则后面的「例外」与下面的登记都是真的
+//
+// 锁模式 (规则都靠这三条):
+//   - FOR KEY SHARE (KS): 外键检查对父行取的锁, 也用来钉住「这一行别被删」。与 NKU 相容,
+//     与 FOR UPDATE、DELETE、改键列 (唯一索引列) 的 UPDATE 冲突
+//   - FOR NO KEY UPDATE (NKU): 改非键列的 UPDATE 取的锁, lockPatchRows 取的也是它。NKU 之间互斥
+//   - FOR UPDATE (FU): 内容行的显式锁; DELETE 与改键列的 UPDATE 同级。与以上全部冲突
+//
+// 规则 (同一个事务里的先后):
+//
+//   C  内容行排在 patch 行、从属行与作者 user 行的写之前。patch_resource / patch_comment /
+//      patch_rating 用 FU, 一条语句 ORDER BY id, 守卫在这把锁下复检。删评论先锁根 (升序),
+//      再把整棵回复子树锁到不再变化。能排在内容行前面的只有: A 里作为事务首条的通告锁、
+//      U 里审核裁决对 user 行取的锁、P 的例外
+//   P  patch 行在内容行之后。写内容会让计数触发器 (公开资源、公开的补丁级评论、收藏) 在语句
+//      内部 UPDATE patch, 这把锁取在哪一刻由写语句决定, 调用方挪不动。所以:
+//        - 一批内容可能跨多个补丁时, 锁完内容行之后、第一条会触发计数的写语句之前调
+//          lockPatchRows (资源迁移 / 删除、评论删除)
+//        - 不要在碰内容行之前先锁 patch 行: 资源编辑是「资源行 FU → patch.update」
+//      例外: 评价删除在锁评价行之前对 patch 取 KS (与删游戏「patch → 级联的评价」同向;
+//      KS 与 NKU 相容, 不与本条的其它路径成环)
+//   S  内容行的从属行 (moderation_task、moderation_appeal、patch_report、patch_resource_link)
+//      只在持有它所属内容行的锁之后才写或删。要认领申诉 / 举报并删除或迁移内容的入口, 先锁
+//      内容行、再认领。从属行与 patch 行之间不排先后 (审核裁决先认领任务、后锁 patch 行,
+//      内容命令相反): 两边都先在同一条内容行上串行
+//   K  往内容行下面挂东西的插入 (回复、资源评论): 插入之前按「资源 → 补丁 → 父评论」取 KS,
+//      与级联删除同向
+//   U  作者 user 行的写 (萌萌点) 排在内容行与 patch 行之后, 不预先锁。审核裁决一开始就取
+//      user 行, 但内容类任务取的是 KS (与 NKU 的写相容), 取 FU 的头像 / 签名任务不碰内容行。
+//      删号的收尾先对被删用户取 FU, 但名下还有内容时不写、直接提交; 清除器调用的删除服务
+//      不碰 user 行
+//   A  通告锁: likeToggle / favoriteFolder / mailCampaign 是事务的第一条语句; ratingStat 排在
+//      评价行之后 (写完评价再重算统计), 一批补丁按 id 升序
+//   M  patch 行的显式锁用 lockPatchRows (NKU)。别的模式各有一处, 理由写在站点上:
+//      app/api/edit/update.ts 取 FU (要改唯一索引列, 先弱后强会与取 KS 的插入互等);
+//      app/api/patch/delete.ts 是 DELETE; server/content/rating/remove.ts 取 KS (P 的例外);
+//      server/storage/patchBanner.ts 读着列取 NKU
+//
+// 已知逆序: 两条路径按相反的先后取同一对互斥的锁。「读代码」指按语句顺序成环、没有在真库上
+// 复现过。修任何一条都先写真库的两事务复现, 新顺序不更差才合入 (「删号先锁 user 行」
+// 9aff4253 就是实测更糟之后撤回的)。
+//
+// 未关闭:
+//   R1 下载计数 (app/api/patch/resource/download/route.ts): patch 行 → 资源行, 违反 P。
+//      对手: 资源编辑、删除、迁移、删游戏 (资源行 → patch 行)。下载一侧没有重试。读代码
+//   R2 发布被拦截 / 待初审的资源 (app/api/patch/resource/create.ts): 作者 user 行 (发奖励) →
+//      patch 行 (resource_update_time), 违反 U。公开资源不在此列: INSERT 的计数触发器先拿到
+//      patch 行。对手: 收回发布奖励的资源删除 (patch 行 → user 行), 同一作者、同一补丁。
+//      读代码; T30 的真库实测只测了公开资源
+//   R3 资源删除 (server/content/resource/remove.ts): 先删资源评论的待审任务 / 待处理申诉,
+//      之后才经级联碰评论行, 违反 S。对手: 这些评论的审核裁决、申诉处理 (评论行 → 任务 /
+//      申诉)。同一窗口里提交的评论申诉会成为孤儿。读代码
+//   R4 删游戏 (app/api/patch/delete.ts): 只预锁资源行, 之后是 patch 行 → 级联的评论行, 违反 C。
+//      对手: 公开的补丁级评论的裁决、屏蔽、编辑、删除 (评论行 → patch 行)。读代码
+//   R5 评论批删: 根升序、子树在后, 不是全局升序。两批的根互相落在对方的子树里时互等。
+//      后台批删有 retry: 2, 前台删评论没有。读代码
+//   R6 级联不预锁 patch 行: 删收藏夹 (无重试) 与删号收尾的 user.delete (retry: 2) 经收藏计数
+//      触发器按级联的扫描顺序逐个锁 patch 行。对手: 按 id 升序持有多个 patch 行的批量,
+//      或另一次这样的级联。读代码
+//   R7 举报处理的「不删除」分支 (app/api/admin/report/handle/service.ts): 不锁内容行就认领
+//      举报行, 违反 S。对手: 把同一批举报级联置空的内容删除。处理入口有 retry: 2。读代码
+//
+// 已关闭 (复审时不要再立案; 数字是真库探针每 30 轮里数据库判定的死锁次数):
+//   - 481001 通告锁 ↔ patch 行: c346323c 统一成「patch 行 → 通告锁」, 随后 481001 退役
+//   - 隐藏 / 屏蔽 (任务 → 内容行) ↔ 审核裁决: fa91a5f1, 3–22 次 → 0
+//   - 申诉处理 (申诉行 → 内容行) ↔ 后台删除: f2957b70, 14–30 次 → 0; 两个分支的 retry: 2 留作兜底
+//   - 跨补丁的批量内容让触发器按内容行的顺序锁 patch 行: c346323c (规则 P), 7–14 次 → 0
+//   - 回复 / 资源评论 ↔ 删资源、删游戏: f4ff0bd8 (规则 K)
+//   - 收回奖励的删除先锁 user 行 ↔ 点赞、发布公开资源: b9415187 (规则 U), 2/2 → 0/2
+//   - 删号 (单个 Serializable 事务) ↔ 点赞、申诉处理、本人删资源、评分统计: 2afc86f1 改成分批
+//     清除加收尾。新实现没有再跑过探针
+
+// 锁只在事务里才持有到提交。KunTx 在类型上也接受顶层 prisma (它是结构超集), 而顶层客户端
+// 每条语句各用一条自动提交的连接: 锁在语句结束时就放了, 串行化静默失效、测试照样全绿。
+// 判据: Prisma 把 $connect 列在事务客户端的禁用键里, 事务客户端的代理对它答「没有」,
+// 顶层客户端有 ($transaction 两边都有, 不能拿来区分)。这是 Prisma 的内部行为, 由
+// __tests__/locks.sql.test.ts 对着真实的 PrismaClient 钉住, 升级后变红就先看这里
+export const assertInteractiveTx = (client: KunTx): void => {
+  if ('$connect' in client) {
+    throw new Error(
+      '[locks] 锁语句必须发在事务客户端上: 顶层 prisma 是自动提交, 语句一结束锁就放了'
+    )
+  }
+}
+
+// patch 聚合 (type / language / platform、resource_update_time 与触发器维护的计数列) 唯一的
+// 互斥量: patch 行上的 FOR NO KEY UPDATE, 按 id 升序。
+//
+// 两种用法:
+// 1. 重算聚合 (recalcPatchType) 的第一条语句: 拿到行锁之后的读是新语句、新快照, 看得见已提交
+//    的资源集, 「读全部公开资源 → 写三列」因此是原子的
+// 2. 批量写内容行之前的预锁: 计数触发器 (resource_count / comment_count) 是行级的, 语句改到
+//    哪一行内容, 就在那一刻去 UPDATE 它所属的 patch。一批内容跨多个补丁时, patch 行的加锁
+//    顺序于是跟着内容行的处理顺序走, 两个互不相交的批次会在 patch 行上反序互等。先按 patch id
+//    升序把这些行锁住, 触发器再来只是重入。须排在锁完内容行之后、第一条会触发计数触发器的
+//    写语句之前 (见 LOCK_PROTOCOL 的规则 P)
+//
+// 用 FOR NO KEY UPDATE: 与触发器里的 UPDATE 同级; FOR UPDATE 会和并发 INSERT 经外键对
+// patch 行取的 FOR KEY SHARE 冲突。顶层 SELECT 的加锁节点在排序之上, 先排后锁
+export const lockPatchRows = async (tx: KunTx, patchIds: number[]) => {
+  assertInteractiveTx(tx)
+  if (!patchIds.length) {
+    return
+  }
+  await tx.$executeRaw`
+    SELECT id
+    FROM patch
+    WHERE id = ANY(${patchIds}::int[])
+    ORDER BY id
+    FOR NO KEY UPDATE`
+}
+
+// 通告锁域 (pg_advisory_xact_lock 的首参)。全仓的域号只在这里分配: 新域取没用过的下一个号。
+// lockAdvisory 只收键名, 不收数字, 两个域撞号在调用点上写不出来
+export const ADVISORY_DOMAIN = {
+  // 第二参: patch.id。同一补丁的评分统计重算串行 (app/api/patch/rating/stat.ts)
+  ratingStat: 481002,
+  // 第二参: 收藏夹 id。同一收藏夹的 toggle 串行 (app/api/patch/favorite/route.ts)
+  favoriteFolder: 481003,
+  // 第二参: 点赞者 uid。评价 / 评论 / 资源三条点赞路由共用: toggle 的键是 (user, target),
+  // 同一用户的并发请求必共享 uid, 按 uid 串行即覆盖竞态, 且不牵连热门目标下其他用户的点赞
+  likeToggle: 481004,
+  // 第二参固定为 0: 全站同一时刻至多一个进行中的群发 (server/mail/campaign.ts)
+  mailCampaign: 481005
+} as const
+
+export type AdvisoryDomain = keyof typeof ADVISORY_DOMAIN
+
+// 不经 lockAdvisory 取的域。迁移执行器 (scripts/db/lib/runtime.ts) 在自己的 pg 连接上取
+// 会话级的 (481010, 0): 同一个库上同时只跑一个执行器
+export const EXTERNAL_ADVISORY_DOMAIN = {
+  migrationRunner: 481010
+} as const
+
+// 退役的域, 号不复用: 历史记录与排障时在 pg_locks 里看到的 classid 只该有一个含义。
+// patchType: 同一补丁的聚合重算曾按 (481001, patch.id) 串行, 现在由 lockPatchRows 的行锁承担
+// (两把总是相邻获取的锁并成一把)
+export const RETIRED_ADVISORY_DOMAIN = {
+  patchType: 481001
+} as const
+
+// 事务级通告锁: 提交 / 回滚时自动释放。用 $executeRaw 而不是 $queryRaw: pg adapter 无法
+// 反序列化 void 返回列。::int 显式定型以匹配 (int, int) 重载: adapter 的原生参数默认是 text,
+// 缺 cast 会命中不存在的 (text, text) 重载报 42883。
+// 传数组时按键升序逐个取: 重叠的两批不论各自的键怎么排都不会在这一个域里反序
+export const lockAdvisory = async (
+  tx: KunTx,
+  domain: AdvisoryDomain,
+  keys: number | readonly number[]
+): Promise<void> => {
+  assertInteractiveTx(tx)
+  const namespace = ADVISORY_DOMAIN[domain]
+  if (typeof keys === 'number') {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${namespace}::int, ${keys}::int)`
+    return
+  }
+  await tx.$executeRaw`
+    SELECT pg_advisory_xact_lock(${namespace}::int, ordered.key)
+    FROM unnest(${keys}::int[]) AS ordered(key)
+    ORDER BY ordered.key`
+}

@@ -302,13 +302,13 @@ describe('createCampaign 发出的 SQL', () => {
 
     const statements = recorder.take()
     const body = expectSameClientTransaction(statements, [
-      /^SELECT pg_advisory_xact_lock\(\$1::int, 0\)$/,
+      /^SELECT pg_advisory_xact_lock\(\$1::int, \$2::int\)$/,
       ACTIVE_CHECK,
       /^INSERT INTO "public"\."mail_campaign"/,
       INSERT_LOG
     ])
     expect(body[0].sql).toMatch(/^SELECT pg_advisory_xact_lock/)
-    expect(body[0].values).toEqual([481005])
+    expect(body[0].values).toEqual([481005, 0])
     expect(body.some(({ sql }) => COUNT_RECIPIENTS.test(sql))).toBe(false)
     expect(
       statements.find(({ sql }) => COUNT_RECIPIENTS.test(sql))

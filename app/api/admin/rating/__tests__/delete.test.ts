@@ -117,7 +117,7 @@ describe('deleteRating', () => {
     const statLock = rec
       .labels()
       .find((label) => label.includes('pg_advisory_xact_lock')) as string
-    expect(rec.argsOf(statLock)).toEqual([[481002, 10]])
+    expect(rec.argsOf(statLock)).toEqual([[481002, [10]]])
     // 公开评价被删 → ratingSummary 变; 隐藏评价所在的补丁 20 / 30 不失效
     expect(patchContentMock.mock.calls).toEqual([[[10]]])
     expect(logContent()).toContain('批量删除了 4 条评价')

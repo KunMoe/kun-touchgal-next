@@ -50,11 +50,12 @@ describe('patch rating statistics', () => {
 
     expect(executeRawMock).toHaveBeenCalledTimes(2)
 
+    // 评分统计域 (481002) 的通告锁, 键是去重升序后的 patch id (server/db/locks.ts 的 lockAdvisory)
     const lockCall = executeRawMock.mock.calls[0]
-    const lockSql = getSql(lockCall)
-    expect(lockSql).toContain('pg_advisory_xact_lock')
-    expect(lockSql).toContain('ORDER BY patch_id')
-    expect(getJoinedValues(lockCall)).toEqual([7, 42])
+    expect(getSql(lockCall)).toBe(
+      'SELECT pg_advisory_xact_lock(?::int, ordered.key) FROM unnest(?::int[]) AS ordered(key) ORDER BY ordered.key'
+    )
+    expect(lockCall.slice(1)).toEqual([481002, [7, 42]])
 
     const upsertCall = executeRawMock.mock.calls[1]
     const upsertSql = getSql(upsertCall)

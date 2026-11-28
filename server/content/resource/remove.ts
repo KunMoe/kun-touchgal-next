@@ -14,7 +14,7 @@ import { kickS3DeletionDrain } from '~/server/storage/s3Outbox'
 import { purgeContentDerivatives } from '~/server/content/derivatives'
 import { recordContentChanges } from '~/server/content/changes'
 import { applyContentGuard } from '~/server/content/guard'
-import { lockPatchRows } from '~/server/content/patchLock'
+import { lockPatchRows } from '~/server/db/locks'
 import { revokeCredits } from '~/server/points/account'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { ResourceStatus } from '~/constants/contentStatus'
@@ -43,7 +43,7 @@ export const planResourceRemoval = async (
   options: {
     guard?: ResourceRemovalGuard
     // 是否收回发布奖励。没有默认值: 每个入口都要表态。扣分在 execute 里删除之后才写,
-    // 守卫没过就不会发生; 作者的 user 行是最后一层锁 (见 revokeCredits), 这里不预先锁
+    // 守卫没过就不会发生; 作者的 user 行排在内容行与 patch 行之后 (见 revokeCredits), 这里不预先锁
     refundPublishReward: boolean
   }
 ): Promise<ResourceRemovalPlan> => {
@@ -104,8 +104,8 @@ export const executeResourceRemoval = async (
     }
   }
 
-  // 去重升序: recalcPatchType 内的 patch 级通告锁按确定的顺序获取, 与 plan 里预锁
-  // patch 行的顺序一致
+  // 去重: 每个补丁重算一次。这些 patch 行已在 plan 里按 id 升序预锁, recalcPatchType
+  // 再锁只是重入
   const patchIds = [...new Set(plan.rows.map((row) => row.patch_id))].sort(
     (a, b) => a - b
   )

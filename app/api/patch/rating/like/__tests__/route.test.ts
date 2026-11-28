@@ -129,7 +129,7 @@ describe('PUT /api/patch/rating/like', () => {
     const [strings, ...values] = executeRawMock.mock.calls[0]
     expect(strings.join('')).toContain('pg_advisory_xact_lock')
     expect(strings.join('')).toContain('::int')
-    // [LIKE_LOCK_NAMESPACE, uid]: 按点赞者串行, 与 patch type/rating/收藏 锁不碰撞
+    // [点赞域, uid]: 按点赞者串行; 域号登记在 server/db/locks.ts 的 ADVISORY_DOMAIN, 与别的域不撞
     expect(values).toEqual([481004, 99])
     expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
       likeDeleteManyMock.mock.invocationCallOrder[0]
