@@ -12,9 +12,9 @@ import {
 import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 
 // server/db/locks.ts 的两把锁在真实 PostgreSQL 上的样子 (运行方式见 dbContract.ts)。
-// 1. patch 聚合的重算只剩 patch 行锁这一把互斥量 (481001 通告锁已退役): 行锁被别人拿着时,
-//    重算必须停在它的第一条语句上, 放行之后读到的是对方提交后的资源集。先读后锁的话, 这里
-//    读到的是旧的资源集, 写回去就是丢更新
+// 1. patch 聚合的重算只剩 patch 行锁这一把互斥量: 行锁被别人拿着时, 重算必须停在它的第一条
+//    语句上, 放行之后读到的是对方提交后的资源集。先读后锁的话, 这里读到的是旧的资源集, 写回去
+//    就是丢更新。退役的 481001 通告锁全程被第三条连接占着: 重算要是还取它, 就永远走不完
 // 2. 一组键的通告锁按键升序逐个取, 与传进来的顺序无关
 // 单个键的通告锁 (重载、事务级、后来者在等) 以收藏 toggle 为金丝雀, 见
 // app/api/patch/favorite/__tests__/route.db.test.ts
@@ -109,7 +109,7 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
     }
   }
 
-  it('聚合重算停在 patch 行锁上: 对方提交之前不读资源, 放行后按提交后的资源集写三列', async () => {
+  it('聚合重算停在 patch 行锁上: 对方提交之前不读资源, 放行后按提交后的资源集写三列; 不取退役的 481001 通告锁', async () => {
     const user = await prisma.user.create({
       data: {
         name: randomUUID().slice(0, 17),
@@ -140,7 +140,17 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
       }
     })
 
-    const [holder, observer] = [await connect(), await connect()]
+    const [holder, observer, retired] = [
+      await connect(),
+      await connect(),
+      await connect()
+    ]
+    // 退役的域 (481001, patch.id) 从头到尾被占着 (连接在 afterEach 里才断开)。写字面量:
+    // 这是「重算不再取这把锁」的判据, 不跟着登记表走
+    await retired.query('BEGIN')
+    await retired.query('SELECT pg_advisory_xact_lock(481001, $1::int)', [
+      patch.id
+    ])
     await holder.query('BEGIN')
     await holder.query('SELECT id FROM patch WHERE id = $1 FOR NO KEY UPDATE', [
       patch.id
@@ -154,12 +164,6 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
       expect(waiter.query.replace(/\s+/g, ' ').trim()).toBe(
         'SELECT id FROM patch WHERE id = ANY($1::int[]) ORDER BY id FOR NO KEY UPDATE'
       )
-      // 这一个域已退役: 重算不再取任何通告锁
-      const { rows: advisory } = await observer.query(
-        `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND pid = $1`,
-        [waiter.pid]
-      )
-      expect(advisory).toEqual([])
 
       // 持锁的一方改掉资源的三列: 不改 status, 计数触发器不动
       await holder.query(
@@ -172,6 +176,7 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
       await holder.query('COMMIT')
       await settled
     }
+    // 481001 还被占着: 重算走得完, 说明它没有去等这把锁
     await pending
 
     expect(

@@ -13,7 +13,7 @@ import type { OpenTasksPolicy } from '~/server/content/derivatives'
 import type { KunTxContext } from '~/server/db/tx'
 
 // 资源的状态迁移。返回锁下真正发生迁移的行 (连同迁移前的状态)。
-// 锁序固定为「资源行 → patch 行 → 审核任务」(LOCK_PROTOCOL 规则 C、P、S)
+// 先锁资源行、再锁 patch 行 (LOCK_PROTOCOL 规则 C、P); 审核任务在资源行的锁下写 (规则 S)
 export const transitionResources = async (
   ctx: KunTxContext,
   ids: number[],

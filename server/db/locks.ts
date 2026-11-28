@@ -21,18 +21,21 @@ import type { KunTx } from '~/prisma/index'
 //   C  内容行排在 patch 行、从属行与作者 user 行的写之前。patch_resource / patch_comment /
 //      patch_rating 用 FU, 一条语句 ORDER BY id, 守卫在这把锁下复检。删评论先锁根 (升序),
 //      再把整棵回复子树锁到不再变化。能排在内容行前面的只有: A 里作为事务首条的通告锁、
-//      U 里审核裁决对 user 行取的锁、P 的例外
+//      U 里审核裁决对 user 行取的锁、P 的例外、K 里回复对补丁取的 KS (先于父评论)
 //   P  patch 行在内容行之后。写内容会让计数触发器 (公开资源、公开的补丁级评论、收藏) 在语句
 //      内部 UPDATE patch, 这把锁取在哪一刻由写语句决定, 调用方挪不动。所以:
 //        - 一批内容可能跨多个补丁时, 锁完内容行之后、第一条会触发计数的写语句之前调
-//          lockPatchRows (资源迁移 / 删除、评论删除)
+//          lockPatchRows (资源迁移 / 删除、评论删除)。评论迁移收数组却不预锁: 现有调用方
+//          都只传一条, 给它加批量调用方之前先补上
 //        - 不要在碰内容行之前先锁 patch 行: 资源编辑是「资源行 FU → patch.update」
 //      例外: 评价删除在锁评价行之前对 patch 取 KS (与删游戏「patch → 级联的评价」同向;
 //      KS 与 NKU 相容, 不与本条的其它路径成环)
-//   S  内容行的从属行 (moderation_task、moderation_appeal、patch_report、patch_resource_link)
-//      只在持有它所属内容行的锁之后才写或删。要认领申诉 / 举报并删除或迁移内容的入口, 先锁
-//      内容行、再认领。从属行与 patch 行之间不排先后 (审核裁决先认领任务、后锁 patch 行,
-//      内容命令相反): 两边都先在同一条内容行上串行
+//   S  内容行的从属行 (moderation_task、moderation_appeal、patch_report、patch_resource_link):
+//      同一个事务里还要取内容行或 patch 行锁的路径, 只在持有所属内容行的锁之后才写或删从属行。
+//      要认领申诉 / 举报并删除或迁移内容的入口, 先锁内容行、再认领。从属行与 patch 行之间
+//      不排先后 (审核裁决先认领任务、后锁 patch 行, 内容命令相反): 两边都先在同一条内容行上
+//      串行。全程只取从属行这一把锁的写者 (审核 worker 写任务行、试运行与转人工的裁决、提交
+//      举报) 不在此列, 一把锁成不了环
 //   K  往内容行下面挂东西的插入 (回复、资源评论): 插入之前按「资源 → 补丁 → 父评论」取 KS,
 //      与级联删除同向
 //   U  作者 user 行的写 (萌萌点) 排在内容行与 patch 行之后, 不预先锁。审核裁决一开始就取
@@ -41,10 +44,11 @@ import type { KunTx } from '~/prisma/index'
 //      不碰 user 行
 //   A  通告锁: likeToggle / favoriteFolder / mailCampaign 是事务的第一条语句; ratingStat 排在
 //      评价行之后 (写完评价再重算统计), 一批补丁按 id 升序
-//   M  patch 行的显式锁用 lockPatchRows (NKU)。别的模式各有一处, 理由写在站点上:
+//   M  patch 行的显式锁默认用 lockPatchRows (NKU)。自己写锁语句的只有这几处, 理由写在站点上:
 //      app/api/edit/update.ts 取 FU (要改唯一索引列, 先弱后强会与取 KS 的插入互等);
 //      app/api/patch/delete.ts 是 DELETE; server/content/rating/remove.ts 取 KS (P 的例外);
-//      server/storage/patchBanner.ts 读着列取 NKU
+//      app/api/patch/comment/create.ts 回复时取 KS (规则 K);
+//      server/storage/patchBanner.ts 取 NKU (同一条语句要在锁下读出 banner)
 //
 // 已知逆序: 两条路径按相反的先后取同一对互斥的锁。「读代码」指按语句顺序成环、没有在真库上
 // 复现过。修任何一条都先写真库的两事务复现, 新顺序不更差才合入 (「删号先锁 user 行」
@@ -61,7 +65,7 @@ import type { KunTx } from '~/prisma/index'
 //      之后才经级联碰评论行, 违反 S。对手: 这些评论的审核裁决、申诉处理 (评论行 → 任务 /
 //      申诉)。同一窗口里提交的评论申诉会成为孤儿。读代码
 //   R4 删游戏 (app/api/patch/delete.ts): 只预锁资源行, 之后是 patch 行 → 级联的评论行, 违反 C。
-//      对手: 公开的补丁级评论的裁决、屏蔽、编辑、删除 (评论行 → patch 行)。读代码
+//      对手: 公开的补丁级评论的裁决、屏蔽、被拦截的编辑、删除 (评论行 → patch 行)。读代码
 //   R5 评论批删: 根升序、子树在后, 不是全局升序。两批的根互相落在对方的子树里时互等。
 //      后台批删有 retry: 2, 前台删评论没有。读代码
 //   R6 级联不预锁 patch 行: 删收藏夹 (无重试) 与删号收尾的 user.delete (retry: 2) 经收藏计数
@@ -70,11 +74,11 @@ import type { KunTx } from '~/prisma/index'
 //   R7 举报处理的「不删除」分支 (app/api/admin/report/handle/service.ts): 不锁内容行就认领
 //      举报行, 违反 S。对手: 把同一批举报级联置空的内容删除。处理入口有 retry: 2。读代码
 //
-// 已关闭 (复审时不要再立案; 数字是真库探针每 30 轮里数据库判定的死锁次数):
+// 已关闭 (复审时不要再立案; 数字是真库探针每 30 轮里的死锁次数, 取自各提交的正文):
 //   - 481001 通告锁 ↔ patch 行: c346323c 统一成「patch 行 → 通告锁」, 随后 481001 退役
-//   - 隐藏 / 屏蔽 (任务 → 内容行) ↔ 审核裁决: fa91a5f1, 3–22 次 → 0
+//   - 隐藏 / 屏蔽 (任务 → 内容行) ↔ 审核裁决、后台批删: fa91a5f1, 4–29 次 → 0
 //   - 申诉处理 (申诉行 → 内容行) ↔ 后台删除: f2957b70, 14–30 次 → 0; 两个分支的 retry: 2 留作兜底
-//   - 跨补丁的批量内容让触发器按内容行的顺序锁 patch 行: c346323c (规则 P), 7–14 次 → 0
+//   - 跨补丁的批量内容让触发器按内容行的顺序锁 patch 行: c346323c (规则 P), 7–9 次 → 0
 //   - 回复 / 资源评论 ↔ 删资源、删游戏: f4ff0bd8 (规则 K)
 //   - 收回奖励的删除先锁 user 行 ↔ 点赞、发布公开资源: b9415187 (规则 U), 2/2 → 0/2
 //   - 删号 (单个 Serializable 事务) ↔ 点赞、申诉处理、本人删资源、评分统计: 2afc86f1 改成分批
