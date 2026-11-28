@@ -120,6 +120,19 @@ describe('PUT /api/patch/resource/download', () => {
       where: { id: 2 },
       data: { download: { increment: 1 } }
     })
+    // 资源行 → 链接行 → patch 行: patch 行先写的话, 与锁着资源行再去改 patch 行的路径互等
+    // (真库复现在 server/db/__tests__/lockOrder.db.test.ts)
+    expect([
+      resourceUpdateMock.mock.invocationCallOrder[0],
+      linkUpdateMock.mock.invocationCallOrder[0],
+      patchUpdateMock.mock.invocationCallOrder[0]
+    ]).toEqual(
+      [
+        resourceUpdateMock.mock.invocationCallOrder[0],
+        linkUpdateMock.mock.invocationCallOrder[0],
+        patchUpdateMock.mock.invocationCallOrder[0]
+      ].sort((a, b) => a - b)
+    )
     expect(invalidateStatsMock).toHaveBeenCalledTimes(1)
     // 锁定豁免: download 计数无 UI 消费方, 刻意不失效详情缓存;
     // 若有人恢复失效调用 (mock 仍拦截 cache 模块), 此断言变红提醒复议

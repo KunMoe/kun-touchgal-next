@@ -30,11 +30,8 @@ const downloadStats = async (
       fail('资源不存在')
     }
 
-    await tx.patch.update({
-      where: { id: input.patchId },
-      data: { download: { increment: 1 } }
-    })
-
+    // 资源行 → 链接行 → patch 行 (LOCK_PROTOCOL 规则 C、S、P)。patch 行放在最后: 先写它的话,
+    // 与锁着资源行再去改 patch 行的路径 (资源编辑、删除、迁移、删游戏) 互等
     await tx.patch_resource.update({
       where: { id: input.resourceId },
       data: { download: { increment: 1 } }
@@ -42,6 +39,11 @@ const downloadStats = async (
 
     await tx.patch_resource_link.update({
       where: { id: input.linkId },
+      data: { download: { increment: 1 } }
+    })
+
+    await tx.patch.update({
+      where: { id: input.patchId },
       data: { download: { increment: 1 } }
     })
     recordKunChanges(ctx, [

@@ -173,6 +173,7 @@ jobs:
           server/account/__tests__/deleteAccount.db.test.ts
           server/db/__tests__/tx.db.test.ts
           server/db/__tests__/locks.db.test.ts
+          server/db/__tests__/lockOrder.db.test.ts
           app/api/edit/__tests__/manualTag.db.test.ts
           app/api/edit/__tests__/update.db.test.ts
           prisma/__tests__/pgErrorFixtures.db.test.ts
