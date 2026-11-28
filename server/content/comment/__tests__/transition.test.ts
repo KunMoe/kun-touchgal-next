@@ -40,6 +40,11 @@ import { transitionComments } from '~/server/content/comment/transition'
 const LOCK =
   '$queryRaw: SELECT id, patch_id, resource_id, status FROM patch_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
 
+// 评论行之前先钉住 patch 行 (server/db/locks.ts 的 pinPatchRowsOfComments): 删游戏拿着 patch 行
+// 去级联删评论, 评论一侧不能先锁评论行再去改 patch 行
+const PATCH_PIN =
+  '$executeRaw: SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
+
 const row = (id: number, status: number, resourceId: number | null = null) => ({
   id,
   patch_id: 10,
@@ -59,7 +64,7 @@ beforeEach(() => {
 
 describe('评论状态迁移', () => {
   // 先锁行、再对锁下实际迁移的行作废任务: 反过来的话, 作废的是事务外快照里的行
-  it('锁行 → 写 status → 作废在途任务, 任务保留 dry_run', async () => {
+  it('钉住 patch 行 → 锁行 → 写 status → 作废在途任务, 任务保留 dry_run', async () => {
     rec.onRaw(/FOR UPDATE$/, [row(5, 0)])
 
     const moved = await transition([5], {
@@ -71,6 +76,7 @@ describe('评论状态迁移', () => {
     expect(moved).toEqual([{ id: 5, from: 0 }])
     expect(rec.attempts[0].committed).toBe(true)
     expect(rec.labels()).toEqual([
+      PATCH_PIN,
       LOCK,
       'patch_comment.updateMany',
       'moderation_task.deleteMany'
@@ -98,7 +104,7 @@ describe('评论状态迁移', () => {
 
     await transition([5], { from: [1], to: 0, openTasks: 'keep' })
 
-    expect(rec.labels()).toEqual([LOCK, 'patch_comment.updateMany'])
+    expect(rec.labels()).toEqual([PATCH_PIN, LOCK, 'patch_comment.updateMany'])
   })
 
   it('只迁移锁下状态在 from 里的行, 返回它们迁移前的状态', async () => {
@@ -138,7 +144,7 @@ describe('评论状态迁移', () => {
     })
 
     expect(moved).toEqual([])
-    expect(rec.labels()).toEqual([LOCK])
+    expect(rec.labels()).toEqual([PATCH_PIN, LOCK])
     expect(commentPageMock).not.toHaveBeenCalled()
   })
 

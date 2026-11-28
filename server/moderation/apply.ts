@@ -9,6 +9,7 @@ import { copyObject, deleteFileFromS3 } from '~/lib/s3'
 import { kunLog } from '~/lib/log.server'
 import { toDependencyFailure } from '~/lib/resilience/failure'
 import { kunTx } from '~/server/db/tx'
+import { pinPatchRowsOfComments } from '~/server/db/locks'
 import { transitionComments } from '~/server/content/comment/transition'
 import { transitionRatings } from '~/server/content/rating/transition'
 import { transitionResources } from '~/server/content/resource/transition'
@@ -167,6 +168,8 @@ export const applyModerationVerdict = async (
 
         switch (task.content_type) {
           case 'comment':
+            // 评论行之前先钉住 patch 行: 裁决让评论公开或下架时计数触发器要改它
+            await pinPatchRowsOfComments(tx, [contentId])
             await tx.$executeRaw`SELECT id FROM patch_comment WHERE id = ${contentId} FOR UPDATE`
             break
           case 'rating':

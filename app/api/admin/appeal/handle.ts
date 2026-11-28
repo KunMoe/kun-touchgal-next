@@ -8,6 +8,7 @@ import { createMessage } from '~/app/api/utils/message'
 import { invalidateUnread } from '~/app/api/message/unread/cache'
 import { prepareCommentContent } from '~/app/api/patch/comment/html'
 import { kunTx } from '~/server/db/tx'
+import { pinPatchRowsOfComments } from '~/server/db/locks'
 import {
   executeCommentRemoval,
   planCommentRemoval
@@ -47,6 +48,8 @@ const lockAppealedContent = async (
   contentId: number
 ) => {
   if (type === 'comment') {
+    // 评论行之前先钉住 patch 行: 通过申诉让评论恢复公开、驳回时删除它, 都要改 patch 行
+    await pinPatchRowsOfComments(tx, [contentId])
     await tx.$executeRaw`SELECT id FROM patch_comment WHERE id = ${contentId} FOR UPDATE`
   } else if (type === 'rating') {
     await tx.$executeRaw`SELECT id FROM patch_rating WHERE id = ${contentId} FOR UPDATE`

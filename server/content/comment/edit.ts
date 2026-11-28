@@ -2,13 +2,16 @@ import { COMMENT_STATUS } from '~/constants/contentStatus'
 import { enqueueTextModeration } from '~/server/moderation/submit'
 import { recordContentChanges } from '~/server/content/changes'
 import { applyContentGuard } from '~/server/content/guard'
+import { pinPatchRowsOfComments } from '~/server/db/locks'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { CommentStatus } from '~/constants/contentStatus'
 import type { ContentGuard } from '~/server/content/guard'
 import type { ModerationPlan } from '~/server/moderation/submit'
 import type { KunTxContext } from '~/server/db/tx'
 
-// 评论的编辑。锁行 → 行锁下判守卫 → 写入 → (需要时) 入审核队列。
+// 评论的编辑。钉住 patch 行 → 锁行 → 行锁下判守卫 → 写入 → (需要时) 入审核队列。
+// 被拦截的编辑把公开评论转为待审核, 计数触发器要改 patch 行, 所以先钉住它
+// (见 pinPatchRowsOfComments)。
 // 守卫在锁下判定: 入口事务外读到的快照与写入之间, 评论可能已被管理员隐藏; 不复检的话
 // 被拦截的编辑会把隐藏的评论写回待审核, 审核一放行就悄悄撤销了管理员的隐藏
 export const editComment = async (
@@ -24,6 +27,7 @@ export const editComment = async (
   }
 ) => {
   const { tx } = ctx
+  await pinPatchRowsOfComments(tx, [commentId])
   const locked = await tx.$queryRaw<
     Array<{
       id: number

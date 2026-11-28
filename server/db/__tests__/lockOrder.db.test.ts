@@ -423,4 +423,122 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       ).toBe(0)
     })
   })
+
+  describe('R4 删游戏与评论的变更', () => {
+    // 对手是删游戏: patch 行 → 级联的评论行。评论一侧先对 patch 行取 KEY SHARE 排在它后面,
+    // 不能先锁评论行、再经计数触发器去改 patch 行
+    it('屏蔽公开评论先钉住 patch 行: 对手拿着 patch 行去级联删评论时不互等', async () => {
+      const { updateCommentShadowBan } =
+        await import('~/app/api/admin/comment/shadow-ban/shadowBan')
+      const admin = await newUser(4)
+      const author = await newUser()
+      const patch = await newPatch(author.id)
+      const comment = await prisma.patch_comment.create({
+        data: {
+          content: '公开的补丁级评论',
+          user_id: author.id,
+          patch_id: patch.id
+        }
+      })
+
+      const result = await raceAgainst(
+        {
+          first: {
+            text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
+            values: [patch.id]
+          },
+          second: {
+            text: 'DELETE FROM patch WHERE id = $1',
+            values: [patch.id]
+          }
+        },
+        () =>
+          updateCommentShadowBan({ commentId: comment.id, status: 2 }, admin.id)
+      )
+
+      // 游戏先删完, 屏蔽在锁下发现评论已经不在
+      expect(result).toBe('未找到该评论')
+      expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+    })
+
+    // 这两个入口自己先锁评论行、再调命令: 命令里的钉锁排在评论行之后就晚了, 入口要自己先钉
+    it('作者删除自己的公开评论先钉住 patch 行', async () => {
+      const { deleteComment } = await import('~/app/api/patch/comment/delete')
+      const { kunTestActor } =
+        await import('~/app/api/utils/__tests__/kunTestActor')
+      const author = await newUser()
+      const patch = await newPatch(author.id)
+      const comment = await prisma.patch_comment.create({
+        data: {
+          content: '公开的补丁级评论',
+          user_id: author.id,
+          patch_id: patch.id
+        }
+      })
+
+      const result = await raceAgainst(
+        {
+          first: {
+            text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
+            values: [patch.id]
+          },
+          second: {
+            text: 'DELETE FROM patch WHERE id = $1',
+            values: [patch.id]
+          }
+        },
+        () =>
+          deleteComment(
+            { commentId: comment.id },
+            kunTestActor({ uid: author.id, role: 1 })
+          )
+      )
+
+      expect(typeof result).toBe('string')
+      expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+    })
+
+    it('审核通过待审的评论先钉住 patch 行', async () => {
+      const { applyModerationVerdict } =
+        await import('~/server/moderation/apply')
+      const author = await newUser()
+      const patch = await newPatch(author.id)
+      const comment = await prisma.patch_comment.create({
+        data: {
+          content: '待审的补丁级评论',
+          status: 1,
+          user_id: author.id,
+          patch_id: patch.id
+        }
+      })
+      const task = await prisma.moderation_task.create({
+        data: {
+          content_type: 'comment',
+          content_id: comment.id,
+          payload: {
+            v: 2,
+            segments: [{ label: '评论', kind: 'markdown', value: '待审' }]
+          },
+          user_id: author.id
+        }
+      })
+
+      // 不抛死锁即可: 游戏先删完, 裁决在锁下发现评论已经不在
+      await raceAgainst(
+        {
+          first: {
+            text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
+            values: [patch.id]
+          },
+          second: {
+            text: 'DELETE FROM patch WHERE id = $1',
+            values: [patch.id]
+          }
+        },
+        () => applyModerationVerdict({ task, approved: true })
+      )
+
+      expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+    })
+  })
 })

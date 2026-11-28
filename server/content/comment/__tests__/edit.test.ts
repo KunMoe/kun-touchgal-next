@@ -42,6 +42,11 @@ import { MODERATION_SKIP } from '~/server/moderation/submit'
 const LOCK =
   '$queryRaw: SELECT id, user_id, patch_id, resource_id, status FROM patch_comment WHERE id = ? FOR UPDATE'
 
+// 评论行之前先钉住 patch 行 (server/db/locks.ts 的 pinPatchRowsOfComments): 删游戏拿着 patch 行
+// 去级联删评论, 评论一侧不能先锁评论行再去改 patch 行
+const PATCH_PIN =
+  '$executeRaw: SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
+
 const row = (status: number, overrides: Record<string, unknown> = {}) => ({
   id: 5,
   user_id: 7,
@@ -82,7 +87,7 @@ describe('评论编辑', () => {
 
     expect(skipped).toBeUndefined()
     expect(edited).toMatchObject({ id: 5 })
-    expect(rec.labels()).toEqual([LOCK, 'patch_comment.updateMany'])
+    expect(rec.labels()).toEqual([PATCH_PIN, LOCK, 'patch_comment.updateMany'])
     expect(rec.argsOf('patch_comment.updateMany')).toEqual([
       { where: { id: 5 }, data: { ...data, status: 0 } }
     ])
@@ -98,6 +103,7 @@ describe('评论编辑', () => {
     await edit({ data, moderation: INTERCEPT })
 
     expect(rec.labels()).toEqual([
+      PATCH_PIN,
       LOCK,
       'patch_comment.updateMany',
       // 新任务顶掉同一内容上还在途的旧任务
@@ -168,7 +174,7 @@ describe('评论编辑的守卫在行锁下判定', () => {
 
     expect(edited).toBeUndefined()
     expect(skipped).toEqual({ id: 5, reason: 'status', status: 2 })
-    expect(rec.labels()).toEqual([LOCK])
+    expect(rec.labels()).toEqual([PATCH_PIN, LOCK])
     expect(commentPageMock).not.toHaveBeenCalled()
   })
 
@@ -194,7 +200,7 @@ describe('评论编辑的守卫在行锁下判定', () => {
     })
 
     expect(skipped).toEqual({ id: 5, reason: 'owner' })
-    expect(rec.labels()).toEqual([LOCK])
+    expect(rec.labels()).toEqual([PATCH_PIN, LOCK])
   })
 
   it('行已不存在', async () => {

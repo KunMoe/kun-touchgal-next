@@ -21,15 +21,18 @@ import type { KunTx } from '~/prisma/index'
 //   C  内容行排在 patch 行、从属行与作者 user 行的写之前。patch_resource / patch_comment /
 //      patch_rating 用 FU, 一条语句 ORDER BY id, 守卫在这把锁下复检。删评论先锁根 (升序),
 //      再把整棵回复子树锁到不再变化。能排在内容行前面的只有: A 里作为事务首条的通告锁、
-//      U 里审核裁决对 user 行取的锁、P 的例外、K 里回复对补丁取的 KS (先于父评论)
+//      U 里审核裁决对 user 行取的锁、P 的例外 (对 patch 取的 KS)、K 里回复对补丁取的 KS
 //   P  patch 行在内容行之后。写内容会让计数触发器 (公开资源、公开的补丁级评论、收藏) 在语句
 //      内部 UPDATE patch, 这把锁取在哪一刻由写语句决定, 调用方挪不动。所以:
 //        - 一批内容可能跨多个补丁时, 锁完内容行之后、第一条会触发计数的写语句之前调
 //          lockPatchRows (资源迁移 / 删除、评论删除)。评论迁移收数组却不预锁: 现有调用方
 //          都只传一条, 给它加批量调用方之前先补上
-//        - 不要在碰内容行之前先锁 patch 行: 资源编辑是「资源行 FU → patch.update」
-//      例外: 评价删除在锁评价行之前对 patch 取 KS (与删游戏「patch → 级联的评价」同向;
-//      KS 与 NKU 相容, 不与本条的其它路径成环)
+//        - 不要在碰内容行之前先对 patch 行取 NKU / FU: 资源编辑是「资源行 FU → patch.update」
+//      例外 (KS 钉住): 评论的变更 (迁移、编辑、删除, 以及先锁评论行的审核裁决与申诉处理) 和
+//      评价删除, 在锁内容行之前先对 patch 取 KS。删游戏是「patch 行 DELETE → 级联的评论 /
+//      评价」, 它只预锁资源行; 子表一侧钉住 patch 就排在它前面或后面, 不会各拿一把。KS 与
+//      NKU 相容, 不与本条的其它路径成环。不要反过来让删游戏预锁评论行: 回复是「补丁 KS →
+//      父评论 KS」(规则 K), 那样两边成环
 //   S  内容行的从属行 (moderation_task、moderation_appeal、patch_report、patch_resource_link):
 //      同一个事务里还要取内容行或 patch 行锁的路径, 只在持有所属内容行的锁之后才写或删从属行。
 //      要认领申诉 / 举报并删除或迁移内容的入口, 先锁内容行、再认领。从属行与 patch 行之间
@@ -46,7 +49,8 @@ import type { KunTx } from '~/prisma/index'
 //      评价行之后 (写完评价再重算统计), 一批补丁按 id 升序
 //   M  patch 行的显式锁默认用 lockPatchRows (NKU)。自己写锁语句的只有这几处, 理由写在站点上:
 //      app/api/edit/update.ts 取 FU (要改唯一索引列, 先弱后强会与取 KS 的插入互等);
-//      app/api/patch/delete.ts 是 DELETE; server/content/rating/remove.ts 取 KS (P 的例外);
+//      app/api/patch/delete.ts 是 DELETE; pinPatchRowsOfComments 与
+//      server/content/rating/remove.ts 取 KS (P 的例外);
 //      app/api/patch/comment/create.ts 回复时取 KS (规则 K);
 //      server/storage/patchBanner.ts 取 NKU (同一条语句要在锁下读出 banner)
 //
@@ -56,8 +60,6 @@ import type { KunTx } from '~/prisma/index'
 // 连接按对面那条路径的先后取两把锁, 被测的真实入口夹在中间起跑。编号不重排, 关掉的挪到下面。
 //
 // 未关闭:
-//   R4 删游戏 (app/api/patch/delete.ts): 只预锁资源行, 之后是 patch 行 → 级联的评论行, 违反 C。
-//      对手: 公开的补丁级评论的裁决、屏蔽、被拦截的编辑、删除 (评论行 → patch 行)。读代码
 //   R5 评论批删: 根升序、子树在后, 不是全局升序。两批的根互相落在对方的子树里时互等。
 //      后台批删有 retry: 2, 前台删评论没有。读代码
 //   R6 级联不预锁 patch 行: 删收藏夹 (无重试) 与删号收尾的 user.delete (retry: 2) 经收藏计数
@@ -65,6 +67,11 @@ import type { KunTx } from '~/prisma/index'
 //      或另一次这样的级联。读代码
 //   R7 举报处理的「不删除」分支 (app/api/admin/report/handle/service.ts): 不锁内容行就认领
 //      举报行, 违反 S。对手: 把同一批举报级联置空的内容删除。处理入口有 retry: 2。读代码
+//   R8 评价的迁移 / 编辑 (评价行 → 统计行的 upsert; 不钉 patch, 评价删除才钉) ↔ 删游戏。分情况:
+//      补丁没有统计行时 upsert 的外键检查要 patch 的 KS, 真库上必现 (发评价时就会建统计行, 只有
+//      早于统计表的存量才可能没有); 有统计行时取决于 patch 上各外键级联的先后 (RI 触发器按名字
+//      序): 先删评价行不成环, 先删统计行则读代码成环。按迁移回放出来的库是评价先于统计行;
+//      生产库建表早于迁移台账, 顺序没有查过。修法与 R4 相同 (评价一侧先钉 patch 行), 没有做
 //
 // 已关闭 (复审时不要再立案; 数字是真库探针每 30 轮里的死锁次数, 取自各提交的正文):
 //   - 481001 通告锁 ↔ patch 行: c346323c 统一成「patch 行 → 通告锁」, 随后 481001 退役
@@ -83,6 +90,9 @@ import type { KunTx } from '~/prisma/index'
 //   - R3 资源删除 (先删资源评论的待审任务 / 申诉, 之后才经级联碰评论行) ↔ 这些评论的审核裁决、
 //     申诉处理 (评论行 → 任务 / 申诉): 评论的任务与申诉改在资源删除之后按删除前收集的评论 id 清,
 //     同时关掉「删除途中提交的评论申诉成为孤儿」的窗口。lockOrder.db.test.ts 的 R3, 改之前必现
+//   - R4 删游戏 (patch 行 → 级联的评论行) ↔ 公开的补丁级评论的裁决、屏蔽、被拦截的编辑、删除
+//     (评论行 → 经计数触发器或 lockPatchRows 到 patch 行): 评论一侧先钉住 patch 行 (规则 P 的
+//     例外)。lockOrder.db.test.ts 的 R4 (屏蔽、前台删除、审核裁决三个入口), 改之前必现
 
 // 锁只在事务里才持有到提交。KunTx 在类型上也接受顶层 prisma (它是结构超集), 而顶层客户端
 // 每条语句各用一条自动提交的连接: 锁在语句结束时就放了, 串行化静默失效、测试照样全绿。
@@ -122,6 +132,30 @@ export const lockPatchRows = async (tx: KunTx, patchIds: number[]) => {
     WHERE id = ANY(${patchIds}::int[])
     ORDER BY id
     FOR NO KEY UPDATE`
+}
+
+// 评论的变更 (迁移、编辑、删除, 以及先锁评论行再调它们的入口) 在锁评论行之前, 先对所属的
+// patch 行取 FOR KEY SHARE (LOCK_PROTOCOL 规则 P 的例外)。删游戏是「patch 行 (DELETE) →
+// 级联的评论行」; 评论一侧若先锁评论行、再由计数触发器去改 patch 行, 两边互等。钉住之后删游戏
+// 排在本事务后面 (DELETE 与 KEY SHARE 冲突); 它先到的话这里等它提交, 之后评论行已经不在。
+// KEY SHARE 与随后触发器、lockPatchRows 取的 FOR NO KEY UPDATE 相容: 同一补丁下的两条评论
+// 变更不会因为都钉着 patch 行而互等。评价删除有同样的钉法 (server/content/rating/remove.ts)
+export const pinPatchRowsOfComments = async (
+  tx: KunTx,
+  commentIds: number[]
+) => {
+  assertInteractiveTx(tx)
+  if (!commentIds.length) {
+    return
+  }
+  await tx.$executeRaw`
+    SELECT id
+    FROM patch
+    WHERE id IN (
+      SELECT patch_id FROM patch_comment WHERE id = ANY(${commentIds}::int[])
+    )
+    ORDER BY id
+    FOR KEY SHARE`
 }
 
 // 通告锁域 (pg_advisory_xact_lock 的首参)。全仓的域号只在这里分配: 新域取没用过的下一个号。

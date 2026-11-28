@@ -48,6 +48,10 @@ const SUBTREE =
   '$queryRaw: WITH RECURSIVE subtree AS ( SELECT id FROM patch_comment WHERE id = ANY(?::int[]) UNION SELECT pc.id FROM patch_comment pc INNER JOIN subtree s ON pc.parent_id = s.id ) SELECT pc.id, pc.patch_id, pc.resource_id, pc.status FROM patch_comment pc WHERE pc.id IN (SELECT id FROM subtree) ORDER BY pc.id FOR UPDATE OF pc'
 const PATCH_LOCK =
   '$executeRaw: SELECT id FROM patch WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
+// 评论行之前先钉住 patch 行 (server/db/locks.ts 的 pinPatchRowsOfComments): 删游戏拿着 patch 行
+// 去级联删评论, 评论一侧不能先锁评论行再去改 patch 行
+const PATCH_PIN =
+  '$executeRaw: SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
 
 const row = (
   id: number,
@@ -93,7 +97,7 @@ beforeEach(() => {
 })
 
 describe('评论删除的语句顺序', () => {
-  it('锁根行 → 锁子树 (再收集一遍确认没有新行) → 锁 patch 行 → 清通知 → 删根 → 清任务与申诉 → 清孤儿举报', async () => {
+  it('钉住 patch 行 → 锁根行 → 锁子树 (再收集一遍确认没有新行) → 锁 patch 行 → 清通知 → 删根 → 清任务与申诉 → 清孤儿举报', async () => {
     seed([row(11)], [row(11), row(12)])
 
     const { deletedIds } = await remove([11])
@@ -101,6 +105,7 @@ describe('评论删除的语句顺序', () => {
     expect(deletedIds).toEqual([11, 12])
     expect(rec.attempts[0].committed).toBe(true)
     expect(rec.labels()).toEqual([
+      PATCH_PIN,
       LOCK,
       SUBTREE,
       SUBTREE,
@@ -263,7 +268,7 @@ describe('守卫在行锁下判定', () => {
       expect(plan.skipped).toEqual([{ id: 11, reason: 'status', status }])
       expect(deletedIds).toEqual([])
       // 内容保留时, 它的通知、审核任务、申诉、举报都要留着
-      expect(rec.labels()).toEqual([LOCK])
+      expect(rec.labels()).toEqual([PATCH_PIN, LOCK])
       expect(commentPageMock).not.toHaveBeenCalled()
     }
   )
@@ -274,7 +279,7 @@ describe('守卫在行锁下判定', () => {
     const { plan } = await remove([11], { statusIn: [0] })
 
     expect(plan.skipped).toEqual([{ id: 11, reason: 'gone' }])
-    expect(rec.labels()).toEqual([LOCK])
+    expect(rec.labels()).toEqual([PATCH_PIN, LOCK])
   })
 
   it('ownerUid 不是作者时报 owner', async () => {
@@ -283,7 +288,7 @@ describe('守卫在行锁下判定', () => {
     const { plan } = await remove([11], { statusIn: [0], ownerUid: 8 })
 
     expect(plan.skipped).toEqual([{ id: 11, reason: 'owner' }])
-    expect(rec.labels()).toEqual([LOCK])
+    expect(rec.labels()).toEqual([PATCH_PIN, LOCK])
   })
 
   it('作者本人、状态符合时放行', async () => {

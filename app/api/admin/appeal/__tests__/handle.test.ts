@@ -190,7 +190,11 @@ describe('handleAppeal 预检', () => {
 })
 
 // 删除命令的顺序是「内容行 → 待处理的申诉」。申诉处理若先认领申诉行再去锁内容行,
-// 与并发的删除就各拿一把、互等对方那把
+// 与并发的删除就各拿一把、互等对方那把。评论还要在评论行之前钉住 patch 行: 通过申诉让评论
+// 恢复公开、驳回时删除它都要改 patch 行, 而删游戏是拿着 patch 行去级联删评论
+const PATCH_PIN =
+  'SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
+
 describe('handleAppeal 锁序', () => {
   it.each([
     ['rating', 'patch_rating', { text: 'restored' }],
@@ -211,13 +215,22 @@ describe('handleAppeal 锁序', () => {
 
         expect(await handleAppeal({ appealId: 1, approve }, 99)).toEqual({})
 
-        expect(executeRawMock).toHaveBeenCalledTimes(1)
-        const [template, contentId] = executeRawMock.mock.calls[0]
-        expect(template.join('?')).toBe(
-          `SELECT id FROM ${table} WHERE id = ? FOR UPDATE`
+        const statements = executeRawMock.mock.calls.map(
+          ([template, ...values]) => ({
+            sql: (template as string[]).join('?').replace(/\s+/g, ' ').trim(),
+            values
+          })
         )
-        expect(contentId).toBe(5)
-        expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
+        const lock = {
+          sql: `SELECT id FROM ${table} WHERE id = ? FOR UPDATE`,
+          values: [5]
+        }
+        expect(statements).toEqual(
+          type === 'comment'
+            ? [{ sql: PATCH_PIN, values: [[5]] }, lock]
+            : [lock]
+        )
+        expect(executeRawMock.mock.invocationCallOrder.at(-1)).toBeLessThan(
           claimAppealMock.mock.invocationCallOrder[0]
         )
       }

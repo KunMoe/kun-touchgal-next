@@ -114,13 +114,15 @@ describe('deleteComment 删除', () => {
 
     expect(result).toEqual({})
     expect(rec.attempts[0].committed).toBe(true)
-    // 行删除后深链无从重建, 通知清理必须在删除之前; 孤儿举报在删除之后。开头四条是
-    // 取锁: 根、子树 (第二遍确认没有新回复)、patch 行
+    // 行删除后深链无从重建, 通知清理必须在删除之前; 孤儿举报在删除之后。开头五条是
+    // 取锁: 钉住 patch 行、根、子树 (第二遍确认没有新回复)、patch 行
     expect(
       rec
         .labels()
         .map((label) => label.replace(/^(\$queryRaw|\$executeRaw): .*$/, '$1'))
     ).toEqual([
+      // 评论行之前先钉住 patch 行 (FOR KEY SHARE)
+      '$executeRaw',
       '$queryRaw',
       '$queryRaw',
       '$queryRaw',

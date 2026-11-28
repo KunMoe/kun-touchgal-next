@@ -3,7 +3,7 @@ import { deleteOrphanReports } from '~/server/report/pending'
 import { purgeContentDerivatives } from '~/server/content/derivatives'
 import { recordContentChanges } from '~/server/content/changes'
 import { applyContentGuard } from '~/server/content/guard'
-import { lockPatchRows } from '~/server/db/locks'
+import { lockPatchRows, pinPatchRowsOfComments } from '~/server/db/locks'
 import { COMMENT_STATUS } from '~/constants/contentStatus'
 import type { CommentStatus } from '~/constants/contentStatus'
 import type { ContentGuard, SkippedContent } from '~/server/content/guard'
@@ -60,6 +60,9 @@ export const planCommentRemoval = async (
   rootIds: number[],
   guard?: CommentRemovalGuard
 ): Promise<CommentRemovalPlan> => {
+  // 先钉住这些评论所属的 patch 行: 删公开的补丁级评论最后要改它, 而删游戏是拿着 patch 行
+  // 去级联删评论 (见 pinPatchRowsOfComments)。回复与根同属一个补丁, 钉根的就够了
+  await pinPatchRowsOfComments(tx, rootIds)
   // 升序锁根行: 与审核裁决、编辑的 FOR UPDATE 互斥, 批与批之间不会在根行上反序 (子树在根之后
   // 锁, 见 lockSubtree 的说明与 LOCK_PROTOCOL 的已知逆序 R5)。
   // 守卫在锁下判定, 所以并发的隐藏 / 送审要么已提交 (这里看到新状态), 要么排在本事务之后

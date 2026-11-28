@@ -39,6 +39,11 @@ import { updateCommentShadowBan } from '~/app/api/admin/comment/shadow-ban/shado
 const LOCK =
   '$queryRaw: SELECT id, patch_id, resource_id, status FROM patch_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
 
+// 评论行之前先钉住 patch 行 (server/db/locks.ts 的 pinPatchRowsOfComments): 删游戏拿着 patch 行
+// 去级联删评论, 评论一侧不能先锁评论行再去改 patch 行
+const PATCH_PIN =
+  '$executeRaw: SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
+
 // snapshotStatus 是事务外预检读到的状态; lockedStatus 是行锁下读到的 (null 即已删除)
 const seed = (
   snapshotStatus: number,
@@ -106,7 +111,7 @@ describe('updateCommentShadowBan 行锁下复检', () => {
       '该评论已处于隐藏状态'
     )
     expect(rec.attempts[0].rolledBack).toBe(true)
-    expect(rec.labels()).toEqual([LOCK, 'patch_comment.findUnique'])
+    expect(rec.labels()).toEqual([PATCH_PIN, LOCK, 'patch_comment.findUnique'])
     expect(commentCacheMock).not.toHaveBeenCalled()
   })
 
@@ -121,14 +126,15 @@ describe('updateCommentShadowBan 行锁下复检', () => {
 })
 
 describe('updateCommentShadowBan 隐藏', () => {
-  // 锁序: 评论行 → 审核任务, 与审核裁决、删除一致
-  it('先锁评论行, 写 status, 再作废在途审核任务 (保留 dry_run), 记审计, 提交后失效两份缓存', async () => {
+  // 锁序: 钉住 patch 行 → 评论行 → 审核任务 (LOCK_PROTOCOL 规则 P 的例外、C、S)
+  it('先钉住 patch 行、锁评论行, 写 status, 再作废在途审核任务 (保留 dry_run), 记审计, 提交后失效两份缓存', async () => {
     const result = await updateCommentShadowBan({ commentId: 5, status: 2 }, 99)
 
     expect(result).toEqual({})
     expect(rec.attempts).toHaveLength(1)
     expect(rec.attempts[0].committed).toBe(true)
     expect(rec.labels()).toEqual([
+      PATCH_PIN,
       LOCK,
       'patch_comment.updateMany',
       'moderation_task.deleteMany',

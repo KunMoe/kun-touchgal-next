@@ -205,6 +205,27 @@ describe('applyModerationVerdict', () => {
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
   })
 
+  // 评论的裁决让它公开或下架, 计数触发器要改 patch 行; 删游戏是拿着 patch 行去级联删评论。
+  // 所以评论行之前先钉住 patch 行 (真库复现在 server/db/__tests__/lockOrder.db.test.ts 的 R4)
+  it('pins the patch row with FOR KEY SHARE before locking a comment row', async () => {
+    await expect(
+      applyModerationVerdict({
+        task: ratingTask({ content_type: 'comment', content_id: 7 }),
+        approved: true
+      })
+    ).resolves.toBe(true)
+
+    expect(executeRawMock.mock.calls.map(joinSql)).toEqual([
+      'SELECT id FROM "user" WHERE id = ? FOR KEY SHARE',
+      'SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE',
+      'SELECT id FROM patch_comment WHERE id = ? FOR UPDATE'
+    ])
+    expect(executeRawMock.mock.calls[1][1]).toEqual([7])
+    expect(executeRawMock.mock.invocationCallOrder[2]).toBeLessThan(
+      claimMock.mock.invocationCallOrder[0]
+    )
+  })
+
   it('locks the user once with FOR UPDATE for profile verdicts', async () => {
     await expect(
       applyModerationVerdict({
