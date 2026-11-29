@@ -111,7 +111,8 @@ const toggleCommentLike = async (
 
       return !isRemoved
     },
-    // 外键命中 = 引用行被并发删除, 取舍同 rating/like/route.ts
+    // 评论行已被钉住, 外键命中只剩用户行 (点赞者或评论作者被并发删号): 请求此时已无意义,
+    // 文案沿用, 取舍同 rating/like/route.ts
     { violations: { P2003: '未找到评论' } }
   )
 

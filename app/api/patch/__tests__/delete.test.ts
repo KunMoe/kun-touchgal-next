@@ -284,21 +284,26 @@ describe('deletePatchById', () => {
     expect(invalidatePendingMock.mock.calls).toEqual([[102], [103]])
   })
 
-  // 被数据库判死锁回滚时重放 (LOCK_PROTOCOL 里仍开着的 R6, 与删游戏自己写明的残留)。回调里
-  // 没有库外副作用, 重放不会留下上一轮的产物
+  // 被数据库判死锁回滚时重放 (LOCK_PROTOCOL 里仍开着的 R6, 与删游戏自己写明的残留)。第一轮
+  // 把回调跑完才在提交时被回滚: 它登记过的提交后动作不能带到第二轮之后再做一遍
   it('replays the transaction when the database rolls it back as a deadlock victim', async () => {
-    transactionMock.mockRejectedValueOnce(
-      Object.assign(new Error('deadlock detected'), { code: 'P2034' })
+    transactionMock.mockImplementationOnce(
+      async (callback: (tx: typeof transactionClient) => Promise<unknown>) => {
+        await callback(transactionClient)
+        throw Object.assign(new Error('deadlock detected'), { code: 'P2034' })
+      }
     )
 
     await expect(deletePatchById({ patchId: 7 })).resolves.toEqual({})
 
     expect(transactionMock).toHaveBeenCalledTimes(2)
-    expect(patchDeleteMock).toHaveBeenCalledTimes(1)
+    // 两轮都走到了删除
+    expect(patchDeleteMock).toHaveBeenCalledTimes(2)
     // 提交后的动作只做一次
     expect(queueSearchRemoveMock).toHaveBeenCalledTimes(1)
     expect(kickDrainMock).toHaveBeenCalledTimes(1)
     expect(invalidateContentMock).toHaveBeenCalledTimes(1)
+    expect(invalidateCacheMock).toHaveBeenCalledTimes(1)
   })
 
   it('gives up after two replays and lets the conflict surface', async () => {

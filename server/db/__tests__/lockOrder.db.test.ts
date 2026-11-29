@@ -17,7 +17,9 @@ import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 //
 // 写法: 「对手」是一条原生连接, 按对面那条路径的先后取两把锁; 被测的真实入口夹在两步之间
 // 起跑。入口得停在对手的第一把锁上, 而且此时手里没有对手第二步要的东西 —— 否则两边互等,
-// 数据库过 deadlock_timeout (1 秒) 判死锁回滚其一, 对手的语句或被测入口抛 40P01, 用例变红。
+// 由数据库判死锁回滚其一。发现死锁的是等待超过 deadlock_timeout 的那个会话, 它回滚自己:
+// 对手的这个值调到 100 毫秒 (入口用默认的 1 秒), 所以总是对手先发现、对手的语句抛 40P01,
+// 用例变红。不能指望入口来报: 带 retry 的入口被回滚之后重放一遍就过了, 用例照样绿。
 // 把入口的取锁顺序改回去, 对应的用例就会这样红
 
 const { verifyHeaderCookieMock } = vi.hoisted(() => ({
@@ -138,6 +140,8 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     const [rival, observer] = [await connect(), await connect()]
     const rivalPid = await backendPid(rival)
     await rival.query('BEGIN')
+    // 互等时让对手先发现 (见文件头): 入口比对手早开始等, 但它的 deadlock_timeout 是 1 秒
+    await rival.query(`SET LOCAL deadlock_timeout = '100ms'`)
     for (const statement of [rivalLocks.first].flat()) {
       await rival.query(statement.text, statement.values)
     }

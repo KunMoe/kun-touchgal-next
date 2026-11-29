@@ -25,7 +25,8 @@ export const deletePatchById = async (input: z.infer<typeof patchIdSchema>) => {
   }
 
   // retry: 2: 被数据库判死锁回滚时重放 (下面写的残留, 与 LOCK_PROTOCOL 里仍开着的 R6)。回调里
-  // 没有库外的副作用: S3、搜索、封面都走出箱, 缓存失效在提交之后, 重放是安全的
+  // 的写入都在库里: S3、搜索、封面都走出箱, 缓存失效在提交之后, 重放是安全的 (会重复的只有
+  // 两条告警日志)
   const failure = await kunTx(
     'patch.delete',
     async (ctx) => {
