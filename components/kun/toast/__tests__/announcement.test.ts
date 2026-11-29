@@ -179,29 +179,64 @@ describe('takeKunToastAnnouncements', () => {
     ).toHaveLength(1)
   })
 
-  it('一次快照里的多条按 store 顺序播报; 已不可见的不播', () => {
+  it('一次快照里的多条按调用先后播报 (store 里新的排在前面); 已不可见的不播', () => {
     expect(
       takeKunToastAnnouncements(
         [
           makeToast({ id: 'b', message: '第二条' }),
-          makeToast({ id: 'a', message: '第一条' }),
-          makeToast({ id: 'c', message: '已关', visible: false })
+          makeToast({ id: 'c', message: '已关', visible: false }),
+          makeToast({ id: 'a', message: '第一条' })
         ],
         new Map()
       ).map((item) => item.message)
-    ).toEqual(['第二条', '第一条'])
+    ).toEqual(['第一条', '第二条'])
   })
 
-  it('离开 store 的 id 从记录里删掉, custom 的文案一并清理', () => {
+  it('custom 的文案播报时取走; 离开 store 的 id 从记录里删掉', () => {
     const render = () => createElement('div')
     const id = kunToastCustom(render, { announce: '签到成功' })
     const custom = makeToast({ id, type: 'custom', message: render })
     const announced = new Map<string, number>()
 
     expect(takeKunToastAnnouncements([custom], announced)).toHaveLength(1)
+    expect(resolveKunToastAnnouncement(custom)).toBeNull()
     expect(takeKunToastAnnouncements([], announced)).toEqual([])
     expect(announced.size).toBe(0)
-    expect(resolveKunToastAnnouncement(custom)).toBeNull()
+  })
+
+  it('复用同一个 id 再登记的 custom, 不会被上一份快照的清理删掉文案', () => {
+    const render = () => createElement('div')
+    const announced = new Map<string, number>()
+    kunToastCustom(render, { announce: '第一次', id: 'fixed' })
+    takeKunToastAnnouncements(
+      [
+        makeToast({
+          id: 'fixed',
+          type: 'custom',
+          message: render,
+          createdAt: 1
+        })
+      ],
+      announced
+    )
+    kunToastCustom(render, { announce: '第二次', id: 'fixed' })
+
+    // 这份快照是它离开 store 的那一次, 晚于第二次登记才被处理
+    takeKunToastAnnouncements([], announced)
+
+    expect(
+      takeKunToastAnnouncements(
+        [
+          makeToast({
+            id: 'fixed',
+            type: 'custom',
+            message: render,
+            createdAt: 2
+          })
+        ],
+        announced
+      )
+    ).toEqual([{ message: '第二次', politeness: 'polite' }])
   })
 
   it('还没进快照的 custom 不会被别的快照清掉文案', () => {

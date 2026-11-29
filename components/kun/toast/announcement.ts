@@ -43,18 +43,22 @@ export const resolveKunToastAnnouncement = (
 // announced 记的是 id → 播报过的那次 toast() 调用的 createdAt。同一个 id 再调用一次 (loading
 // 换成 success、或带固定 id 的同一条再报一次) 会刷新 createdAt, 所以每次调用恰好播报一次;
 // 量高度、暂停、关闭这些更新不动 createdAt, 不会重播。已经离开 store 的 id 一并清掉。
-// 自定义文案只随「播报过、又离开 store」的 id 清理: 刚登记、还没进这次快照的 id 不能删
+// store 里新的排在前面, 倒着走才是调用的先后。自定义文案在播报时取走: 按「离开 store」清理的话,
+// 复用同一个 id 再登记的文案会被上一份快照的清理删掉
 export const takeKunToastAnnouncements = (
   toasts: readonly Toast[],
   announced: Map<string, number>
 ): KunToastAnnouncement[] => {
   const result: KunToastAnnouncement[] = []
-  for (const t of toasts) {
+  for (const t of [...toasts].reverse()) {
     if (!t.visible || announced.get(t.id) === t.createdAt) {
       continue
     }
     announced.set(t.id, t.createdAt)
     const announcement = resolveKunToastAnnouncement(t)
+    if (t.type === 'custom') {
+      customAnnouncements.delete(t.id)
+    }
     if (announcement) {
       result.push(announcement)
     }
@@ -63,7 +67,6 @@ export const takeKunToastAnnouncements = (
   for (const id of announced.keys()) {
     if (!present.has(id)) {
       announced.delete(id)
-      customAnnouncements.delete(id)
     }
   }
   return result
