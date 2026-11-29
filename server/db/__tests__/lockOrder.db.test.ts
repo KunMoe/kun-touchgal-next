@@ -814,6 +814,78 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     })
   })
 
+  describe('R6 取消收藏与删游戏', () => {
+    // 对手是删游戏: patch 行 → 级联的收藏关系行。取消收藏删关系行之后, 计数触发器要改 patch 行:
+    // 先对 patch 行取 KEY SHARE 排在删游戏后面, 不能先拿着关系行再去等 patch 行
+    it('取消收藏先钉住 patch 行: 对手拿着 patch 行去级联删收藏关系时不互等', async () => {
+      const { PUT } = await import('~/app/api/patch/favorite/route')
+      const owner = await newUser()
+      const fan = await newUser()
+      const patch = await newPatch(owner.id)
+      const folder = await prisma.user_patch_favorite_folder.create({
+        data: { name: 'lock order', user_id: fan.id }
+      })
+      await prisma.user_patch_favorite_folder_relation.create({
+        data: { folder_id: folder.id, patch_id: patch.id }
+      })
+      verifyHeaderCookieMock.mockResolvedValue({ uid: fan.id })
+
+      const response = await raceAgainst(
+        {
+          first: {
+            text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
+            values: [patch.id]
+          },
+          second: {
+            text: 'DELETE FROM patch WHERE id = $1',
+            values: [patch.id]
+          }
+        },
+        () =>
+          PUT(
+            new Request('http://localhost/api/patch/favorite', {
+              method: 'PUT',
+              body: JSON.stringify({ patchId: patch.id, folderId: folder.id })
+            }) as unknown as Parameters<typeof PUT>[0]
+          )
+      )
+
+      // 游戏先删完, 取消收藏在锁下发现它已经不在
+      expect(await response.json()).toBe('未找到 Galgame')
+      expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+    })
+
+    // 钉住之后同一条语句里触发器再把锁升到写锁: 游戏还在时照常取消
+    it('没有并发时照常取消收藏, 收藏数回到 0', async () => {
+      const { PUT } = await import('~/app/api/patch/favorite/route')
+      const owner = await newUser()
+      const fan = await newUser()
+      const patch = await newPatch(owner.id)
+      const folder = await prisma.user_patch_favorite_folder.create({
+        data: { name: 'lock order', user_id: fan.id }
+      })
+      await prisma.user_patch_favorite_folder_relation.create({
+        data: { folder_id: folder.id, patch_id: patch.id }
+      })
+      verifyHeaderCookieMock.mockResolvedValue({ uid: fan.id })
+
+      const response = await PUT(
+        new Request('http://localhost/api/patch/favorite', {
+          method: 'PUT',
+          body: JSON.stringify({ patchId: patch.id, folderId: folder.id })
+        }) as unknown as Parameters<typeof PUT>[0]
+      )
+
+      expect(await response.json()).toEqual({ added: false, isFavorite: false })
+      expect(
+        await prisma.patch.findUniqueOrThrow({
+          where: { id: patch.id },
+          select: { favorite_count: true }
+        })
+      ).toEqual({ favorite_count: 0 })
+    })
+  })
+
   describe('删游戏收集待清理内容的时机', () => {
     const INSERT_PENDING_RESOURCE = `
       INSERT INTO patch_resource

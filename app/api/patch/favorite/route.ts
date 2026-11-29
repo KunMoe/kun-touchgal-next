@@ -48,11 +48,21 @@ const togglePatchFavorite = async (
   // deleteMany + createMany(skipDuplicates) 使并发双击不会触发 P2002/P2025
   const response = await kunTx(
     'favorite.toggle',
-    async ({ tx }) => {
+    async (ctx) => {
+      const { tx } = ctx
       // 串行化同一收藏夹的并发 toggle: 拿锁后 deleteMany 读到的是已提交状态, 使 toggle
       // 恢复可线性化并顺带消除重复通知. folder 私有于用户, 同一 (folder, patch) 的并发
       // toggle 必共享 folderId, 故按 folderId 串行即精确覆盖竞态, 且不牵连跨用户/跨夹
       await lockAdvisory(tx, 'favoriteFolder', input.folderId)
+
+      // 取消收藏删掉关系行之后, 计数触发器在同一条语句里去改 patch 行: 先对 patch 行取
+      // KEY SHARE (LOCK_PROTOCOL 规则 P 的例外), 不拿着关系行去等它。游戏已被删掉的话在这里
+      // 就知道, 不再往下走
+      const pinned = await tx.$queryRaw<Array<{ id: number }>>`
+        SELECT id FROM patch WHERE id = ${input.patchId} FOR KEY SHARE`
+      if (!pinned.length) {
+        ctx.fail('未找到 Galgame')
+      }
 
       const removed = await tx.user_patch_favorite_folder_relation.deleteMany({
         where: {

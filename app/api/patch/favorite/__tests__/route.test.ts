@@ -14,6 +14,7 @@ const {
   relationCreateManyMock,
   messageDeleteManyMock,
   executeRawMock,
+  queryRawMock,
   transactionMock,
   createDedupMessageMock,
   invalidateFavoriteCacheMock,
@@ -32,6 +33,7 @@ const {
   relationCreateManyMock: vi.fn(),
   messageDeleteManyMock: vi.fn(),
   executeRawMock: vi.fn(),
+  queryRawMock: vi.fn(),
   transactionMock: vi.fn(),
   createDedupMessageMock: vi.fn(),
   invalidateFavoriteCacheMock: vi.fn(),
@@ -43,6 +45,7 @@ const events: string[] = []
 
 const transactionClient = {
   $executeRaw: executeRawMock,
+  $queryRaw: queryRawMock,
   user_patch_favorite_folder_relation: {
     deleteMany: relationDeleteManyMock,
     createMany: relationCreateManyMock,
@@ -116,6 +119,7 @@ beforeEach(() => {
   relationFindUniqueMock.mockResolvedValue(null)
   relationFindFirstMock.mockResolvedValue(null)
   executeRawMock.mockResolvedValue(1)
+  queryRawMock.mockResolvedValue([{ id: 7 }])
   relationDeleteManyMock.mockResolvedValue({ count: 0 })
   relationCreateManyMock.mockResolvedValue({ count: 1 })
   createDedupMessageMock.mockResolvedValue(undefined)
@@ -171,6 +175,37 @@ describe('PUT /api/patch/favorite', () => {
     expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
       relationDeleteManyMock.mock.invocationCallOrder[0]
     )
+  })
+
+  // 取消收藏删掉关系行之后计数触发器要改 patch 行: 先对它取 KEY SHARE, 不拿着关系行去等
+  // (LOCK_PROTOCOL 规则 P 的例外; 真库复现在 server/db/__tests__/lockOrder.db.test.ts 的 R6)
+  it('pins the patch row with FOR KEY SHARE after the advisory lock and before the relation row', async () => {
+    await PUT(mockRequest)
+
+    expect(queryRawMock).toHaveBeenCalledTimes(1)
+    const [strings, ...values] = queryRawMock.mock.calls[0]
+    expect((strings as string[]).join('?').replace(/\s+/g, ' ').trim()).toBe(
+      'SELECT id FROM patch WHERE id = ? FOR KEY SHARE'
+    )
+    expect(values).toEqual([7])
+    expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
+      queryRawMock.mock.invocationCallOrder[0]
+    )
+    expect(queryRawMock.mock.invocationCallOrder[0]).toBeLessThan(
+      relationDeleteManyMock.mock.invocationCallOrder[0]
+    )
+  })
+
+  it('stops with the not-found message when the patch is gone under the pin', async () => {
+    queryRawMock.mockResolvedValue([])
+
+    const res = await PUT(mockRequest)
+    await expect(res.json()).resolves.toBe('未找到 Galgame')
+
+    expect(relationDeleteManyMock).not.toHaveBeenCalled()
+    expect(relationCreateManyMock).not.toHaveBeenCalled()
+    expect(messageDeleteManyMock).not.toHaveBeenCalled()
+    expect(invalidateFavoriteCacheMock).not.toHaveBeenCalled()
   })
 
   it('removes via deleteMany count without issuing a create', async () => {
