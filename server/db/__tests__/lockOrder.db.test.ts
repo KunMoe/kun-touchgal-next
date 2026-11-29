@@ -130,15 +130,17 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     }
   }
 
-  // 对手先取 first, 被测入口起跑并停在它上面, 对手再取 second 并提交
+  // 对手先取 first (可以是依次执行的几条), 被测入口起跑并停在它上面, 对手再取 second 并提交
   const raceAgainst = async <T>(
-    rivalLocks: { first: Statement; second: Statement },
+    rivalLocks: { first: Statement | Statement[]; second: Statement },
     run: () => Promise<T>
   ) => {
     const [rival, observer] = [await connect(), await connect()]
     const rivalPid = await backendPid(rival)
     await rival.query('BEGIN')
-    await rival.query(rivalLocks.first.text, rivalLocks.first.values)
+    for (const statement of [rivalLocks.first].flat()) {
+      await rival.query(statement.text, statement.values)
+    }
 
     const pending = run()
     const settled = Promise.allSettled([pending])
@@ -883,6 +885,75 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           select: { favorite_count: true }
         })
       ).toEqual({ favorite_count: 0 })
+    })
+  })
+
+  describe('R10 取消评论点赞与删评论', () => {
+    // 对手是删评论 (删资源同形): 钉 patch 行并锁评论行 → 按链接删这条评论的站内信 → 删评论行,
+    // 级联到点赞行。取消点赞是点赞行 → 这条赞的站内信: 先对评论行取 KEY SHARE 排在对手后面,
+    // 不能拿着点赞行再去等站内信
+    it('取消点赞先钉住评论行: 对手删掉这条赞的站内信、再去级联删点赞行时不互等', async () => {
+      const { PUT } = await import('~/app/api/patch/comment/like/route')
+      const author = await newUser()
+      const fan = await newUser()
+      const patch = await newPatch(author.id)
+      const comment = await prisma.patch_comment.create({
+        data: {
+          content: '被点赞的评论',
+          user_id: author.id,
+          patch_id: patch.id
+        }
+      })
+      await prisma.user_patch_comment_like_relation.create({
+        data: { user_id: fan.id, comment_id: comment.id }
+      })
+      const notice = await prisma.user_message.create({
+        data: {
+          type: 'like',
+          content: '赞了您的评论：被点赞的评论',
+          sender_id: fan.id,
+          recipient_id: author.id,
+          link: `/${patch.unique_id}?tab=comments&commentId=${comment.id}`
+        }
+      })
+      verifyHeaderCookieMock.mockResolvedValue({ uid: fan.id })
+
+      const response = await raceAgainst(
+        {
+          first: [
+            {
+              text: `SELECT c.id
+                     FROM patch_comment AS c
+                     JOIN patch AS p ON p.id = c.patch_id
+                     WHERE c.id = $1
+                     FOR KEY SHARE OF p
+                     FOR UPDATE OF c`,
+              values: [comment.id]
+            },
+            {
+              text: 'DELETE FROM user_message WHERE id = $1',
+              values: [notice.id]
+            }
+          ],
+          second: {
+            text: 'DELETE FROM patch_comment WHERE id = $1',
+            values: [comment.id]
+          }
+        },
+        () =>
+          PUT(
+            new Request('http://localhost/api/patch/comment/like', {
+              method: 'PUT',
+              body: JSON.stringify({ commentId: comment.id })
+            }) as unknown as Parameters<typeof PUT>[0]
+          )
+      )
+
+      // 评论先删完, 取消点赞在锁下发现它已经不在
+      expect(await response.json()).toBe('未找到评论')
+      expect(
+        await prisma.patch_comment.count({ where: { id: comment.id } })
+      ).toBe(0)
     })
   })
 

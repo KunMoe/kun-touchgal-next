@@ -59,9 +59,19 @@ const toggleCommentLike = async (
   // deleteMany + createMany(skipDuplicates) 使并发双击不会触发 P2002/P2025
   const response = await kunTx(
     'comment.like',
-    async ({ tx }) => {
+    async (ctx) => {
+      const { tx } = ctx
       // 串行化同一用户的并发 toggle, 理由见 rating/like/route.ts
       await lockAdvisory(tx, 'likeToggle', uid)
+
+      // 点赞行与这条赞的站内信都挂在评论下面: 动它们之前先对评论行取 KEY SHARE
+      // (LOCK_PROTOCOL 规则 K), 与拿着评论行的删除在评论行上排队。评论已被删掉的话在这里
+      // 就知道, 不再往下走
+      const pinned = await tx.$queryRaw<Array<{ id: number }>>`
+        SELECT id FROM patch_comment WHERE id = ${commentId} FOR KEY SHARE`
+      if (!pinned.length) {
+        ctx.fail('未找到评论')
+      }
 
       const removed = await tx.user_patch_comment_like_relation.deleteMany({
         where: {

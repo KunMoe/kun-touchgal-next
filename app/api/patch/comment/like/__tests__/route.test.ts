@@ -13,6 +13,7 @@ const {
   messageDeleteManyMock,
   userUpdateMock,
   executeRawMock,
+  queryRawMock,
   transactionMock,
   createDedupMessageMock,
   invalidateUserSessionMock,
@@ -30,6 +31,7 @@ const {
   messageDeleteManyMock: vi.fn(),
   userUpdateMock: vi.fn(),
   executeRawMock: vi.fn(),
+  queryRawMock: vi.fn(),
   transactionMock: vi.fn(),
   createDedupMessageMock: vi.fn(),
   invalidateUserSessionMock: vi.fn(),
@@ -39,6 +41,7 @@ const {
 
 const transactionClient = {
   $executeRaw: executeRawMock,
+  $queryRaw: queryRawMock,
   user_patch_comment_like_relation: {
     deleteMany: likeDeleteManyMock,
     createMany: likeCreateManyMock,
@@ -116,6 +119,7 @@ beforeEach(() => {
     patch: { unique_id: 'kun123' }
   })
   executeRawMock.mockResolvedValue(1)
+  queryRawMock.mockResolvedValue([{ id: 8 }])
   likeDeleteManyMock.mockResolvedValue({ count: 0 })
   likeCreateManyMock.mockResolvedValue({ count: 1 })
   messageDeleteManyMock.mockResolvedValue({ count: 1 })
@@ -142,6 +146,38 @@ describe('PUT /api/patch/comment/like', () => {
     expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
       likeDeleteManyMock.mock.invocationCallOrder[0]
     )
+  })
+
+  // 点赞行与这条赞的站内信挂在评论下面: 先对评论行取 KEY SHARE, 与拿着评论行的删除排队
+  // (LOCK_PROTOCOL 规则 K; 真库复现在 server/db/__tests__/lockOrder.db.test.ts 的 R10)
+  it('pins the comment row with FOR KEY SHARE after the advisory lock and before the like row', async () => {
+    await PUT(mockRequest)
+
+    expect(queryRawMock).toHaveBeenCalledTimes(1)
+    const [strings, ...values] = queryRawMock.mock.calls[0]
+    expect((strings as string[]).join('?').replace(/\s+/g, ' ').trim()).toBe(
+      'SELECT id FROM patch_comment WHERE id = ? FOR KEY SHARE'
+    )
+    expect(values).toEqual([8])
+    expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
+      queryRawMock.mock.invocationCallOrder[0]
+    )
+    expect(queryRawMock.mock.invocationCallOrder[0]).toBeLessThan(
+      likeDeleteManyMock.mock.invocationCallOrder[0]
+    )
+  })
+
+  it('stops with the not-found message when the comment is gone under the pin', async () => {
+    queryRawMock.mockResolvedValue([])
+
+    const res = await PUT(mockRequest)
+    await expect(res.json()).resolves.toBe('未找到评论')
+
+    expect(likeDeleteManyMock).not.toHaveBeenCalled()
+    expect(likeCreateManyMock).not.toHaveBeenCalled()
+    expect(messageDeleteManyMock).not.toHaveBeenCalled()
+    expect(userUpdateMock).not.toHaveBeenCalled()
+    expect(invalidateCommentCacheMock).not.toHaveBeenCalled()
   })
 
   it('likes atomically via deleteMany + createMany(skipDuplicates) inside the transaction', async () => {
