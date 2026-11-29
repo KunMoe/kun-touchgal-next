@@ -387,6 +387,40 @@ describe('详情计数读触发器计数列', () => {
   })
 })
 
+// 作品页 og 的 article 时间原样取这两个字段 (P01-03); Prisma 给的是 Date
+describe('详情的 created / updated 是 ISO 8601', () => {
+  const iso = {
+    created: '2026-01-01T00:00:00.123Z',
+    updated: '2026-01-03T00:00:00.456Z'
+  }
+
+  beforeEach(() => {
+    findUniqueMock.mockResolvedValue({
+      ...patchRow,
+      created: new Date(iso.created),
+      updated: new Date(iso.updated)
+    })
+  })
+
+  it('getPatchById 回源与命中缓存都是 ISO', async () => {
+    const miss = await getPatchById(input, null)
+    const hit = await getPatchById(input, null)
+
+    expect(findUniqueMock).toHaveBeenCalledTimes(1)
+    expect(miss).toMatchObject(iso)
+    expect(hit).toMatchObject(iso)
+  })
+
+  it('getPatchPageData 回源与命中缓存都是 ISO', async () => {
+    const miss = await getPatchPageData(input, null)
+    const hit = await getPatchPageData(input, null)
+
+    expect(findUniqueMock).toHaveBeenCalledTimes(1)
+    expect(miss?.patch).toMatchObject(iso)
+    expect(hit?.patch).toMatchObject(iso)
+  })
+})
+
 describe('getPatchIntroduction', () => {
   it('缓存命中时不查询数据库、不加锁', async () => {
     await getPatchIntroduction(input)

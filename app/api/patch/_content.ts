@@ -117,8 +117,9 @@ export const buildCachedPatch = (patch: CachedPatchSource): CachedPatch => ({
     name: patch.user.name,
     avatar: patch.user.avatar
   },
-  created: String(patch.created),
-  updated: String(patch.updated),
+  // ISO 8601: 作品页 og 的 article 时间原样取它们, 公开的 GET /api/patch 也回它们
+  created: new Date(patch.created).toISOString(),
+  updated: new Date(patch.updated).toISOString(),
   // 读触发器维护的计数列 (db/migrations/0002_patch_counters.sql); 关系 _count 会被
   // Prisma 编译成子表整表 GROUP BY, 每次未命中多耗 ~75ms
   _count: toGalgameCardCount(patch)
