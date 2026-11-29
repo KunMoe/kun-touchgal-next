@@ -98,6 +98,42 @@ describe('deleteFolder', () => {
     expect(mocks.invalidateContent.mock.calls).toEqual([[patchIds]])
   })
 
+  // 级联经计数触发器去改 patch 行, 会与拿着 patch 行的事务互等 (LOCK_PROTOCOL 的 R6; 真库用例
+  // 在 server/db/__tests__/lockOrder.db.test.ts)。第一轮跑完回调才被回滚: 它读到的补丁与登记的
+  // 失效不带到第二轮
+  it('被数据库判死锁回滚时重放, 失效按重放那一轮读到的补丁做一次', async () => {
+    const conflict = Object.assign(new Error('deadlock detected'), {
+      code: 'P2034'
+    })
+    const run = mocks.transaction.getMockImplementation()!
+    mocks.transaction.mockImplementationOnce(async (callback) => {
+      await run(callback)
+      throw conflict
+    })
+    mocks.txRelationFindMany
+      .mockResolvedValueOnce(removedRelations([5, 3]))
+      .mockResolvedValueOnce(removedRelations([3]))
+
+    await expect(deleteFolder({ folderId: 1 }, 7)).resolves.toEqual({})
+
+    expect(mocks.transaction).toHaveBeenCalledTimes(2)
+    expect(mocks.folderDelete).toHaveBeenCalledTimes(2)
+    expect(mocks.invalidateContent.mock.calls).toEqual([[[3]]])
+  })
+
+  it('重放两次仍冲突就放弃, 把冲突抛出去', async () => {
+    const conflict = Object.assign(new Error('deadlock detected'), {
+      code: 'P2034'
+    })
+    mocks.transaction.mockRejectedValue(conflict)
+
+    await expect(deleteFolder({ folderId: 1 }, 7)).rejects.toBe(conflict)
+
+    expect(mocks.transaction).toHaveBeenCalledTimes(3)
+    expect(mocks.invalidateContent).not.toHaveBeenCalled()
+    expect(mocks.invalidateStatus).not.toHaveBeenCalled()
+  })
+
   it('详情失效失败不影响删除结果', async () => {
     mocks.invalidateContent.mockRejectedValue(new Error('redis down'))
 

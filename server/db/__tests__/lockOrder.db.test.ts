@@ -12,7 +12,8 @@ import {
 import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 
 // 取锁顺序在真实 PostgreSQL 上的两事务复现 (运行方式见 dbContract.ts)。每个用例对应
-// server/db/locks.ts 的 LOCK_PROTOCOL 里一条已关闭的逆序; 末尾一组不是逆序, 是删游戏在
+// server/db/locks.ts 的 LOCK_PROTOCOL 里一条已关闭的逆序。两组例外: 「删收藏夹与删游戏」守的是
+// 仍开着的 R6 (两边真的互等, 看的是被回滚的一方重放之后都做完); 末尾一组不是逆序, 是删游戏在
 // patch 行锁下才收集待清理内容 (同一种写法: 对手拿着锁, 被测入口停在它上面)。
 //
 // 写法: 「对手」是一条原生连接, 按对面那条路径的先后取两把锁; 被测的真实入口夹在两步之间
@@ -132,16 +133,21 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     }
   }
 
-  // 对手先取 first (可以是依次执行的几条), 被测入口起跑并停在它上面, 对手再取 second 并提交
+  // 对手先取 first (可以是依次执行的几条), 被测入口起跑并停在它上面, 对手再取 second 并提交。
+  // detector: 互等时由谁先发现。缺省是对手 (见文件头); 'entry' 留给要看「入口被回滚之后
+  // 重放」的用例: 对手也用默认的 1 秒, 先开始等的入口先发现
   const raceAgainst = async <T>(
     rivalLocks: { first: Statement | Statement[]; second: Statement },
-    run: () => Promise<T>
+    run: () => Promise<T>,
+    { detector = 'rival' }: { detector?: 'rival' | 'entry' } = {}
   ) => {
     const [rival, observer] = [await connect(), await connect()]
     const rivalPid = await backendPid(rival)
     await rival.query('BEGIN')
-    // 互等时让对手先发现 (见文件头): 入口比对手早开始等, 但它的 deadlock_timeout 是 1 秒
-    await rival.query(`SET LOCAL deadlock_timeout = '100ms'`)
+    if (detector === 'rival') {
+      // 入口比对手早开始等, 但它的 deadlock_timeout 是 1 秒
+      await rival.query(`SET LOCAL deadlock_timeout = '100ms'`)
+    }
     for (const statement of [rivalLocks.first].flat()) {
       await rival.query(statement.text, statement.values)
     }
@@ -889,6 +895,48 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           select: { favorite_count: true }
         })
       ).toEqual({ favorite_count: 0 })
+    })
+  })
+
+  describe('R6 删收藏夹与删游戏 (仍开着的逆序, 靠重试)', () => {
+    // 删收藏夹经级联删收藏关系行, 计数触发器随即去改 patch 行; 对手删游戏拿着 patch 行去级联删
+    // 同一条关系行。这一对没有关掉 (级联钉不住), 两边真的互等: 先开始等的删收藏夹被数据库回滚,
+    // 它带 retry, 重放时对手已经删完
+    it('删收藏夹被判死锁回滚之后重放: 游戏先删完, 收藏夹照常删掉', async () => {
+      const { deleteFolder } =
+        await import('~/app/api/user/profile/favorite/folder/delete')
+      const owner = await newUser()
+      const fan = await newUser()
+      const patch = await newPatch(owner.id)
+      const folder = await prisma.user_patch_favorite_folder.create({
+        data: { name: 'lock order', user_id: fan.id }
+      })
+      await prisma.user_patch_favorite_folder_relation.create({
+        data: { folder_id: folder.id, patch_id: patch.id }
+      })
+
+      const result = await raceAgainst(
+        {
+          first: {
+            text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
+            values: [patch.id]
+          },
+          second: {
+            text: 'DELETE FROM patch WHERE id = $1',
+            values: [patch.id]
+          }
+        },
+        () => deleteFolder({ folderId: folder.id }, fan.id),
+        { detector: 'entry' }
+      )
+
+      expect(result).toEqual({})
+      expect(
+        await prisma.user_patch_favorite_folder.count({
+          where: { id: folder.id }
+        })
+      ).toBe(0)
+      expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
     })
   })
 
