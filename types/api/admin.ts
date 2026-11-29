@@ -1,4 +1,4 @@
-import type { PatchResource } from '~/types/api/patch'
+import type { PatchResourceCore } from '~/types/api/patch'
 import type { PatchComment } from '~/types/api/comment'
 import type { Message } from '~/types/api/message'
 import type { PurgedUserReference } from '~/server/account/userReferences'
@@ -72,7 +72,8 @@ export interface AdminGalgame {
   created: Date | string
 }
 
-export interface AdminResource extends PatchResource {
+// 后台资源列表 (app/api/patch/resource/_dto.ts 的 toAdminResource): 不带点赞与上传者资源数
+export interface AdminResource extends PatchResourceCore {
   patchName: string
 }
 

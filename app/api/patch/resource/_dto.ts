@@ -1,7 +1,8 @@
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { PatchResource, PatchResourceCore } from '~/types/api/patch'
+import type { AdminResource } from '~/types/api/admin'
 
-// 资源 DTO 只在这里产出: 前台列表、详情、发布与编辑的响应, 取数用这里的
+// 资源 DTO 只在这里产出: 前台列表、详情、发布与编辑的响应、后台两个列表, 取数用这里的
 // include, 映射用这里的函数。前端拿发布 / 编辑的响应整条换进列表, 所以写接口的响应必须与
 // 列表的 GET 出自同一个投影、同一个映射, 不能另抄一份再给拿不到的字段填占位值 (P04-01)
 
@@ -43,12 +44,22 @@ export const resourceViewerInclude = (patchId: number, uid: number) =>
     like_by: { where: { user_id: uid }, select: { user_id: true } }
   }) satisfies Prisma.patch_resourceInclude
 
+// 后台列表: 共有字段加游戏名
+export const adminResourceInclude = {
+  ...resourceCoreInclude,
+  patch: { select: { unique_id: true, name: true } }
+} satisfies Prisma.patch_resourceInclude
+
 type ResourceCoreRow = Prisma.patch_resourceGetPayload<{
   include: typeof resourceCoreInclude
 }>
 
 type ResourceRow = Prisma.patch_resourceGetPayload<{
   include: typeof resourceInclude
+}>
+
+type AdminResourceRow = Prisma.patch_resourceGetPayload<{
+  include: typeof adminResourceInclude
 }>
 
 // 逐字段取, 不展开 Prisma 行: 行上的其他列 (链接的 s3_key 这类) 不会不经意进响应。
@@ -101,3 +112,8 @@ export const toPatchResource = (
     user: { ...core.user, patchCount: row.user._count.patch_resource }
   }
 }
+
+export const toAdminResource = (row: AdminResourceRow): AdminResource => ({
+  ...toResourceCore(row),
+  patchName: row.patch.name
+})

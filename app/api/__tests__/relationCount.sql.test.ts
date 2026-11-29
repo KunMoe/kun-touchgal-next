@@ -67,7 +67,6 @@ vi.mock('~/app/api/resource/cache', () => ({
 import { getComment as getAdminComment } from '~/app/api/admin/comment/get'
 import { getAdminCreator } from '~/app/api/admin/creator/service'
 import { getRating as getAdminRating } from '~/app/api/admin/rating/get'
-import { getPatchResource as getAdminResource } from '~/app/api/admin/resource/get'
 import { getUserInfo as getAdminUser } from '~/app/api/admin/user/get'
 import { getHomeData } from '~/app/api/home/service'
 import { getPatchComment } from '~/app/api/patch/comment/get'
@@ -174,7 +173,7 @@ const pushdownCases = [
 // 这些列表的关系 _count 没有被父表的键限定, 每次查询都把所列的表整个 GROUP BY 一遍。登记
 // 在这里是为了让它成为看得见的状态: 修掉一处 (聚合带上父表的键、改读计数列) 之后这里会红,
 // 把那一项删掉; 给这些查询再加一个也会红。只在子表自己的列上加条件 (比如只数 status 为 0
-// 的) 不算修掉, 那一项不会消失。后台五处还没有裁定; 前台五处在 C15 裁定过保留或不做
+// 的) 不算修掉, 那一项不会消失。后台四处还没有裁定; 前台五处在 C15 裁定过保留或不做
 const wholeTableCases = [
   {
     site: '后台评论列表的点赞数',
@@ -187,12 +186,6 @@ const wholeTableCases = [
     file: 'app/api/admin/rating/get.ts',
     run: () => getAdminRating({ ...page, searchType: 'content' }),
     wholeTable: ['patch_rating_like']
-  },
-  {
-    site: '后台资源列表的上传者资源数',
-    file: 'app/api/admin/resource/get.ts',
-    run: () => getAdminResource({ ...page, searchType: 'content' }, null),
-    wholeTable: ['patch_resource']
   },
   {
     site: '后台用户列表的资源数与 Galgame 数',
@@ -292,7 +285,6 @@ const relationCountSites: Record<
   'app/api/admin/creator/decline/route.ts': { uses: 1, kind: 'single' },
   'app/api/admin/creator/service.ts': { uses: 1, kind: 'list' },
   'app/api/admin/rating/get.ts': { uses: 1, kind: 'list' },
-  'app/api/admin/resource/get.ts': { uses: 1, kind: 'list' },
   'app/api/admin/user/get.ts': { uses: 1, kind: 'list' },
   'app/api/apply/route.ts': { uses: 1, kind: 'single' },
   'app/api/home/service.ts': { uses: 1, kind: 'list' },

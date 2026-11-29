@@ -1,6 +1,6 @@
 import type * as z from 'zod'
 import type { KunLinkStorage } from '~/constants/permission'
-import type { PatchResource } from '~/types/api/patch'
+import type { PatchResourceCore } from '~/types/api/patch'
 import type { patchResourceCreateSchema } from '~/validations/patch'
 
 // 发布 / 编辑资源表单里的「链接草稿」: 一条链接在表单里是什么形状、每个动作之后变成什么,
@@ -67,7 +67,9 @@ export const emptyLink = (storage: KunLinkStorage): ResourceLinkDraft => {
 }
 
 // 逐字段取, 不展开 resource: 读模型多出来的字段 (user、点赞数、下载数…) 不进表单
-export const fromResource = (resource: PatchResource): ResourceFormValues => ({
+export const fromResource = (
+  resource: PatchResourceCore
+): ResourceFormValues => ({
   patchId: resource.patchId,
   section: resource.section,
   name: resource.name,

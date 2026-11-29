@@ -19,7 +19,7 @@ import { fromResource, toRequest } from '../form/linkDraft'
 import { resourceFormResolver } from '../form/resolver'
 import { useResourceUploads } from '../form/useResourceUploads'
 import { RESOURCE_SECTION_TYPE_MAP } from '~/constants/resource'
-import type { PatchResource } from '~/types/api/patch'
+import type { PatchResource, PatchResourceCore } from '~/types/api/patch'
 import type { ResourceFormValues } from '../form/linkDraft'
 import { contentPhase } from '~/constants/contentStatus'
 
@@ -39,7 +39,8 @@ const editSuccessMessage = (status: number) => {
 }
 
 interface EditResourceDialogProps {
-  resource: PatchResource
+  // 表单只读共有字段: 后台列表的行 (AdminResource) 没有点赞与上传者资源数
+  resource: PatchResourceCore
   onClose: () => void
   onSuccess: (resource: PatchResource) => void
   type?: 'patch' | 'admin'
