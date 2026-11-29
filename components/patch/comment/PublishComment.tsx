@@ -80,10 +80,12 @@ export const PublishComment = ({
         </div>
       </CardHeader>
       <CardBody className="space-y-4">
+        {/* 编辑器只在点「发布评论」或「回复」时挂载, 原来那个按钮被整块换掉, 焦点直接交给输入框 */}
         <KunMarkdownEditor
           value={content}
           onChange={setContent}
           minHeight={180}
+          autoFocus
         />
 
         <div className="flex items-center justify-between gap-2 flex-wrap">

@@ -38,6 +38,7 @@ interface Props {
   placeholder?: string
   minHeight?: number
   className?: string
+  autoFocus?: boolean
 }
 
 interface ToolbarAction {
@@ -176,7 +177,8 @@ export const KunMarkdownEditor = ({
   onChange,
   placeholder = '输入 Markdown 内容...',
   minHeight = 200,
-  className
+  className,
+  autoFocus
 }: Props) => {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [activeTab, setActiveTab] = useState<'write' | 'preview'>('write')
@@ -484,6 +486,7 @@ export const KunMarkdownEditor = ({
           <>
             <textarea
               ref={textareaRef}
+              autoFocus={autoFocus}
               value={value}
               onChange={(e) => onChange(e.target.value)}
               onKeyDown={handleKeyDown}
