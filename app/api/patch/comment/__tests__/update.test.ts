@@ -6,17 +6,25 @@ const {
   editCommentMock,
   renderMock,
   planTextModerationMock,
-  hasPendingModerationMock
+  hasPendingModerationMock,
+  findWrittenMock,
+  rootQueryMock
 } = vi.hoisted(() => ({
   findCommentMock: vi.fn(),
   transactionMock: vi.fn(),
   editCommentMock: vi.fn(),
   renderMock: vi.fn(),
   planTextModerationMock: vi.fn(),
-  hasPendingModerationMock: vi.fn()
+  hasPendingModerationMock: vi.fn(),
+  findWrittenMock: vi.fn(),
+  rootQueryMock: vi.fn()
 }))
 
-const transactionClient = {}
+// 事务里只剩读回: 编辑命令之后按评论分页的投影读回这一行, 回复的回复再上溯求根
+const transactionClient = {
+  patch_comment: { findUniqueOrThrow: findWrittenMock },
+  $queryRaw: rootQueryMock
+}
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
@@ -42,6 +50,7 @@ vi.mock('~/server/content/comment/edit', () => ({
 
 import { commentSubject } from '~/server/moderation/subject'
 import { updateComment } from '~/app/api/patch/comment/update'
+import { commentWriteSelect } from '~/app/api/patch/comment/_dto'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 
 const stored = { id: 5, user_id: 7, content: 'before', status: 0 }
@@ -51,13 +60,46 @@ const INTERCEPT = { queue: true, intercept: true, dryRun: false }
 
 const txContext = expect.objectContaining({ tx: transactionClient })
 
+// 锁下通过守卫的那一行 (编辑命令的返回)
+const lockedRow = {
+  id: 5,
+  user_id: 7,
+  patch_id: 10,
+  resource_id: null,
+  status: 0
+}
+
+const author = { id: 7, name: 'author', avatar: 'a.webp' }
+
+// 编辑之后读回的那一行
+const writtenRow = (overrides: Record<string, unknown> = {}) => ({
+  id: 5,
+  content: 'after',
+  content_html: '<p>after</p>',
+  content_html_version: 1,
+  is_spoiler: false,
+  status: 0,
+  parent_id: null,
+  user_id: 7,
+  patch_id: 10,
+  created: new Date('2026-01-01T00:00:00.000Z'),
+  updated: new Date('2026-01-02T00:00:00.000Z'),
+  user: author,
+  patch: { unique_id: 'patch-10' },
+  _count: { like_by: 2 },
+  like_by: [],
+  parent: null,
+  ...overrides
+})
+
 beforeEach(() => {
   vi.resetAllMocks()
   findCommentMock.mockResolvedValue(stored)
   hasPendingModerationMock.mockResolvedValue(false)
   renderMock.mockResolvedValue({ html: '<p>after</p>', version: 1 })
   planTextModerationMock.mockResolvedValue(SKIP)
-  editCommentMock.mockResolvedValue({ row: { id: 5 }, skipped: undefined })
+  editCommentMock.mockResolvedValue({ row: lockedRow, skipped: undefined })
+  findWrittenMock.mockResolvedValue(writtenRow())
   transactionMock.mockImplementation(
     async (callback: (tx: typeof transactionClient) => unknown) =>
       callback(transactionClient)
@@ -111,10 +153,124 @@ describe('updateComment 送审', () => {
       },
       moderation: SKIP
     })
-    expect(result).toEqual({
-      contentHtml: '<p>after</p>',
+    expect(result).toMatchObject({
+      content: '<p>after</p>',
       contentPreview: 'after'
     })
+  })
+})
+
+// 前端拿编辑的响应整条换进评论树 (upsertComment), 所以它要与评论分页同形: 带作者、状态,
+// 树里的位置按分页的语义由服务端算 (P02-04: 原先只回两个字段, 被拦截后界面仍按公开展示)
+describe('updateComment 的响应与评论分页同一份投影', () => {
+  it('按锁下这一行的 patch_id 读回, 点赞关系取编辑者的; 响应带作者与点赞数', async () => {
+    findWrittenMock.mockResolvedValue(writtenRow({ like_by: [{ user_id: 9 }] }))
+
+    const result = await updateComment(input, kunTestActor({ uid: 9, role: 3 }))
+
+    expect(findWrittenMock).toHaveBeenCalledWith({
+      where: { id: 5 },
+      select: commentWriteSelect(10, 9)
+    })
+    expect(result).toEqual({
+      id: 5,
+      uniqueId: 'patch-10',
+      content: '<p>after</p>',
+      contentPreview: 'after',
+      isLike: true,
+      isSpoiler: false,
+      status: 0,
+      likeCount: 2,
+      parentId: null,
+      replyToId: null,
+      userId: 7,
+      patchId: 10,
+      created: String(new Date('2026-01-01T00:00:00.000Z')),
+      updated: String(new Date('2026-01-02T00:00:00.000Z')),
+      reply: [],
+      user: author,
+      quotedContent: null,
+      quotedUsername: null,
+      replyToUser: null,
+      // 过渡字段: 上线前打开的页面读它 (update.ts)
+      contentHtml: '<p>after</p>'
+    })
+  })
+
+  it('被审核拦截: 响应带读回的待审核状态', async () => {
+    planTextModerationMock.mockResolvedValue(INTERCEPT)
+    findWrittenMock.mockResolvedValue(writtenRow({ status: 1 }))
+
+    const result = await updateComment(input, kunTestActor({ uid: 7, role: 1 }))
+
+    expect(result).toMatchObject({ id: 5, status: 1 })
+    expect(editCommentMock.mock.invocationCallOrder[0]).toBeLessThan(
+      findWrittenMock.mock.invocationCallOrder[0]
+    )
+  })
+
+  it('回复根评论: parentId 是根评论, 不标「回复了谁」, 不上溯', async () => {
+    findWrittenMock.mockResolvedValue(
+      writtenRow({
+        parent_id: 3,
+        parent: {
+          id: 3,
+          parent_id: null,
+          patch_id: 10,
+          user: { ...author, id: 8 }
+        }
+      })
+    )
+
+    const result = await updateComment(input, kunTestActor({ uid: 7, role: 1 }))
+
+    expect(result).toMatchObject({
+      parentId: 3,
+      replyToId: 3,
+      replyToUser: null
+    })
+    expect(rootQueryMock).not.toHaveBeenCalled()
+  })
+
+  it('回复的回复: parentId 是上溯到的根评论, replyToUser 是直接父评论的作者', async () => {
+    const parentAuthor = { id: 8, name: 'parent', avatar: 'p.webp' }
+    findWrittenMock.mockResolvedValue(
+      writtenRow({
+        parent_id: 4,
+        parent: { id: 4, parent_id: 3, patch_id: 10, user: parentAuthor }
+      })
+    )
+    rootQueryMock.mockResolvedValue([
+      {
+        id: 1,
+        patch_id: 10,
+        parent_id: null,
+        resource_id: null,
+        created: new Date(0)
+      }
+    ])
+
+    const result = await updateComment(input, kunTestActor({ uid: 7, role: 1 }))
+
+    expect(result).toMatchObject({
+      parentId: 1,
+      replyToId: 4,
+      replyToUser: parentAuthor
+    })
+    // 从父评论起、在这个补丁里上溯
+    expect(rootQueryMock.mock.calls[0].slice(1, 3)).toEqual([4, 10])
+  })
+
+  it('锁下守卫未通过: 不读回', async () => {
+    editCommentMock.mockResolvedValue({
+      row: undefined,
+      skipped: { id: 5, reason: 'gone' }
+    })
+
+    expect(await updateComment(input, kunTestActor({ uid: 7, role: 1 }))).toBe(
+      '未找到该评论'
+    )
+    expect(findWrittenMock).not.toHaveBeenCalled()
   })
 })
 

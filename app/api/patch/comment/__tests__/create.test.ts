@@ -34,10 +34,11 @@ const transactionClient = {
   }
 }
 
-// 事务里各条取锁语句读到的行, 按表区分
-const locked: { resource: unknown[]; parent: unknown[] } = {
+// 事务里各条取锁语句读到的行, 按表区分; root 是回复的回复上溯求根读到的行
+const locked: { resource: unknown[]; parent: unknown[]; root: unknown[] } = {
   resource: [],
-  parent: []
+  parent: [],
+  root: []
 }
 
 vi.mock('~/prisma/index', () => ({
@@ -72,21 +73,33 @@ vi.mock('~/app/api/patch/cache', () => ({
 import { Prisma } from '~/prisma/generated/prisma/client'
 import { commentSubject } from '~/server/moderation/subject'
 import { createPatchComment } from '~/app/api/patch/comment/create'
+import { commentWriteSelect } from '~/app/api/patch/comment/_dto'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 
 const created = new Date('2026-01-01T00:00:00.000Z')
+// 插入之后按评论分页的投影读回的行 (commentWriteSelect)
 const comment = {
   id: 11,
   content: 'comment',
+  content_html: '<p>comment</p>',
+  content_html_version: 1,
   is_spoiler: false,
   status: 0,
   user_id: 7,
   patch_id: 10,
-  parent_id: null,
+  parent_id: null as number | null,
   created,
   updated: created,
-  patch: { name: 'Patch', unique_id: 'patch-10' },
-  user: { name: 'user' }
+  patch: { unique_id: 'patch-10' },
+  user: { id: 7, name: 'user', avatar: 'u.webp' },
+  _count: { like_by: 0 },
+  like_by: [],
+  parent: null as {
+    id: number
+    parent_id: number | null
+    patch_id: number
+    user: KunUser
+  } | null
 }
 const input = {
   patchId: 10,
@@ -100,13 +113,16 @@ beforeEach(() => {
   createCommentMock.mockResolvedValue(comment)
   locked.resource = [{ id: 5 }]
   locked.parent = [{ status: 0 }]
+  locked.root = []
   lockMock.mockImplementation(async (template: string[]) => {
     const sql = template.join('?')
-    return sql.includes('FROM patch_resource')
-      ? locked.resource
-      : sql.includes('FROM patch_comment')
-        ? locked.parent
-        : [{ id: 10 }]
+    return sql.includes('WITH RECURSIVE ancestors')
+      ? locked.root
+      : sql.includes('FROM patch_resource')
+        ? locked.resource
+        : sql.includes('FROM patch_comment')
+          ? locked.parent
+          : [{ id: 10 }]
   })
   renderForWriteMock.mockResolvedValue({ html: '<p>comment</p>', version: 1 })
   planTextModerationMock.mockResolvedValue({
@@ -477,5 +493,104 @@ describe('createPatchComment 资源评论', () => {
     )
 
     expect(resourceFindFirstMock).not.toHaveBeenCalled()
+  })
+})
+
+// 前端拿发布的响应整条换进评论树 (upsertComment), 所以它要与评论分页同形: 带作者, 树里的
+// 位置按分页的语义由服务端算 (原先作者由前端补, 回复的回复的根与「回复了谁」由前端覆写)
+describe('createPatchComment 的响应与评论分页同一份投影', () => {
+  const parentAuthor = { id: 8, name: 'parent', avatar: 'p.webp' }
+
+  beforeEach(() => {
+    parentFindFirstMock.mockResolvedValue({ status: 0, resource_id: null })
+  })
+
+  it('一级评论: 按本补丁读回, 响应带作者、状态与点赞数, 不在任何楼里', async () => {
+    const result = await createPatchComment(
+      input,
+      kunTestActor({ uid: 7, role: 2 })
+    )
+
+    expect(createCommentMock.mock.calls[0][0].select).toEqual(
+      commentWriteSelect(10, 7)
+    )
+    expect(result).toEqual({
+      id: 11,
+      uniqueId: 'patch-10',
+      content: '<p>comment</p>',
+      contentPreview: 'comment',
+      isLike: false,
+      isSpoiler: false,
+      status: 0,
+      likeCount: 0,
+      parentId: null,
+      replyToId: null,
+      userId: 7,
+      patchId: 10,
+      created: String(created),
+      updated: String(created),
+      reply: [],
+      user: { id: 7, name: 'user', avatar: 'u.webp' },
+      quotedContent: null,
+      quotedUsername: null,
+      replyToUser: null
+    })
+  })
+
+  it('回复根评论: parentId 是根评论, 不标「回复了谁」, 不上溯', async () => {
+    createCommentMock.mockResolvedValue({
+      ...comment,
+      parent_id: 6,
+      parent: { id: 6, parent_id: null, patch_id: 10, user: parentAuthor }
+    })
+
+    const result = await createPatchComment(
+      { ...input, parentId: 6 },
+      kunTestActor({ uid: 7, role: 2 })
+    )
+
+    expect(result).toMatchObject({
+      parentId: 6,
+      replyToId: 6,
+      replyToUser: null
+    })
+    expect(
+      lockMock.mock.calls.some(([template]) =>
+        (template as string[]).join('?').includes('WITH RECURSIVE ancestors')
+      )
+    ).toBe(false)
+  })
+
+  it('回复的回复: 拿着父评论的锁上溯求根; parentId 是根评论, replyToUser 是父评论的作者', async () => {
+    createCommentMock.mockResolvedValue({
+      ...comment,
+      parent_id: 6,
+      parent: { id: 6, parent_id: 3, patch_id: 10, user: parentAuthor }
+    })
+    locked.root = [
+      { id: 1, patch_id: 10, parent_id: null, resource_id: null, created }
+    ]
+
+    const result = await createPatchComment(
+      { ...input, parentId: 6 },
+      kunTestActor({ uid: 7, role: 2 })
+    )
+
+    expect(result).toMatchObject({
+      parentId: 1,
+      replyToId: 6,
+      replyToUser: parentAuthor
+    })
+    const rootQuery = lockMock.mock.calls.findIndex(([template]) =>
+      (template as string[]).join('?').includes('WITH RECURSIVE ancestors')
+    )
+    // 从父评论起、在这个补丁里上溯; 排在插入之后, 仍在事务里
+    expect(lockMock.mock.calls[rootQuery].slice(1, 3)).toEqual([6, 10])
+    expect(createCommentMock.mock.invocationCallOrder[0]).toBeLessThan(
+      lockMock.mock.invocationCallOrder[rootQuery]
+    )
+    expect(lockMock.mock.invocationCallOrder[rootQuery]).toBeLessThan(
+      onCommentPublishedMock.mock.invocationCallOrder[0]
+    )
   })
 })

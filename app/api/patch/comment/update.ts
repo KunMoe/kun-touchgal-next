@@ -1,5 +1,4 @@
 import * as z from 'zod'
-import { convert } from 'html-to-text'
 import { prisma } from '~/prisma/index'
 import { patchCommentUpdateSchema } from '~/validations/patch'
 import {
@@ -10,6 +9,7 @@ import { commentSubject } from '~/server/moderation/subject'
 import { kunTx } from '~/server/db/tx'
 import { editComment } from '~/server/content/comment/edit'
 import { prepareCommentContent } from './html'
+import { commentWriteSelect, toWrittenComment } from './_dto'
 import type { KunActor } from '~/constants/role'
 import {
   contentGuard,
@@ -67,7 +67,7 @@ export const updateComment = async (
   const guard = contentGuard('comment', actor)
 
   const result = await kunTx('comment.update', async (ctx) => {
-    const { skipped } = await editComment(ctx, commentId, {
+    const { row, skipped } = await editComment(ctx, commentId, {
       guard,
       data: {
         ...prepared,
@@ -76,16 +76,23 @@ export const updateComment = async (
       },
       moderation
     })
-    if (skipped) {
-      ctx.fail(contentSkipMessage('comment', 'edit', skipped))
+    if (!row) {
+      return ctx.fail(contentSkipMessage('comment', 'edit', skipped))
     }
+
+    // 读回这一行, 与评论分页同一份投影: 响应会被前端整条换进评论树。status 是这次编辑
+    // 写入之后的 (被审核拦截时已转待审核); 计数按行自己的 patch_id 过滤 (取自行锁下)
+    const written = await ctx.tx.patch_comment.findUniqueOrThrow({
+      where: { id: commentId },
+      select: commentWriteSelect(row.patch_id, actor.uid)
+    })
+    return toWrittenComment(ctx.tx, written, prepared.content_html)
   })
   if (typeof result === 'string') {
     return result
   }
 
-  return {
-    contentHtml: prepared.content_html,
-    contentPreview: convert(prepared.content_html).trim()
-  }
+  // 过渡: 上线前打开、没有刷新的页面 (旧的 CommentDropdown) 从 contentHtml 取编辑后的正文,
+  // 没有它就把这条评论显示成空白。上线满一个发布周期后删
+  return { ...result, contentHtml: result.content }
 }

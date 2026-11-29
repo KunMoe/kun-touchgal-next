@@ -1,5 +1,4 @@
 import * as z from 'zod'
-import { convert } from 'html-to-text'
 import { prisma } from '~/prisma/index'
 import { patchCommentCreateSchema } from '~/validations/patch'
 import {
@@ -12,8 +11,8 @@ import { kunTx } from '~/server/db/tx'
 import { getResourceVisibilityWhere } from '~/app/api/utils/contentVisibility'
 import { invalidatePatchCommentCache } from './cache'
 import { prepareCommentContent } from './html'
+import { commentWriteSelect, toWrittenComment } from './_dto'
 import { invalidatePatchContentCache } from '~/app/api/patch/cache'
-import type { PatchComment } from '~/types/api/patch'
 import type { KunActor } from '~/constants/role'
 import { COMMENT_STATUS } from '~/constants/contentStatus'
 import { decideContentAction } from '~/utils/content/policy'
@@ -125,13 +124,8 @@ export const createPatchComment = async (
           parent_id: input.parentId,
           resource_id: resourceId
         },
-        include: {
-          patch: {
-            select: {
-              unique_id: true
-            }
-          }
-        }
+        // 与评论分页同一份投影: 响应会被前端整条换进评论树
+        select: commentWriteSelect(input.patchId, uid)
       })
 
       if (moderation.queue) {
@@ -141,7 +135,8 @@ export const createPatchComment = async (
         })
       }
 
-      return created
+      // 回复的回复要上溯求根: 在事务里、拿着父评论的锁求
+      return toWrittenComment(tx, created, prepared.content_html)
     },
     // 外键命中几乎都是 patch_id: 补丁的一级评论不取行锁, 补丁不存在或被并发删除时由
     // INSERT 发现。评论者自己被并发删号时 user_id 外键也会命中, 那时请求本身已无意义
@@ -151,31 +146,11 @@ export const createPatchComment = async (
     return data
   }
 
-  const newComment: Omit<PatchComment, 'user'> = {
-    id: data.id,
-    uniqueId: data.patch?.unique_id ?? '',
-    content: prepared.content_html,
-    contentPreview: convert(prepared.content_html).trim(),
-    isLike: false,
-    isSpoiler: data.is_spoiler,
-    status: data.status,
-    likeCount: 0,
-    parentId: data.parent_id,
-    replyToId: data.parent_id,
-    userId: data.user_id,
-    patchId: data.patch_id,
-    reply: [],
-    created: String(data.created),
-    updated: String(data.updated)
-  }
-
   await invalidatePatchCommentCache(input.patchId)
   // 新增评论改变 _count.comment, 失效补丁详情缓存 (M-05);
   // 资源评论不计入 _count.comment, 无需失效
   if (!resourceId) {
-    await invalidatePatchContentCache(data.patch.unique_id).catch(
-      () => undefined
-    )
+    await invalidatePatchContentCache(data.uniqueId).catch(() => undefined)
   }
 
   // 缓存先、通知后。被审核拦截的评论不发通知, 等它对他人可见时
@@ -184,5 +159,5 @@ export const createPatchComment = async (
     await onCommentPublished(data.id)
   }
 
-  return newComment
+  return data
 }

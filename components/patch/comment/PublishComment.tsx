@@ -50,10 +50,7 @@ export const PublishComment = ({
       }
     )
     kunErrorHandler(res, (value) => {
-      setNewComment({
-        ...value,
-        user: { id: user.uid, name: user.name, avatar: user.avatar }
-      })
+      setNewComment(value)
       toast.success('评论发布成功')
       setContent('')
       setIsSpoiler(false)

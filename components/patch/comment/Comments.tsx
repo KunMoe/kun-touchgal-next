@@ -15,6 +15,7 @@ import { PublishComment } from './PublishComment'
 import { CommentLikeButton } from './CommentLike'
 import { CommentDropdown } from './CommentDropdown'
 import { removeComment } from './removeComment'
+import { upsertComment } from './upsertComment'
 import { CommentContent } from './CommentContent'
 import { CommentReplyPager } from './CommentReplyPager'
 import {
@@ -172,9 +173,9 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
       ?.scrollIntoView({ block: 'nearest' })
   }, [comments])
 
+  // 发布的响应与评论分页同形 (作者、所在根评论、回复了谁都由服务端给), 整条写进树里
   const handleNewComment = async (newComment: PatchComment) => {
     if (newComment.parentId === null) {
-      setComments((prev) => [newComment, ...prev])
       setTotal((prev) => prev + 1)
     } else {
       // 新回复按时间排在楼内末尾: 展开到末页并滚到可见,
@@ -185,18 +186,8 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
         [rootId]: { expanded: true, page: REPLY_LAST_PAGE }
       }))
       postedReplyIdRef.current = newComment.id
-      setComments((prev) =>
-        prev.map((comment) => {
-          if (comment.id === newComment.parentId) {
-            return {
-              ...comment,
-              reply: [...comment.reply, newComment]
-            }
-          }
-          return comment
-        })
-      )
     }
+    setComments((prev) => upsertComment(prev, newComment))
     setReplyTo(null)
   }
 
@@ -425,13 +416,7 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
                               parentId={reply.id}
                               receiverUsername={replyTo.username}
                               onSuccess={() => setReplyTo(null)}
-                              setNewComment={(newComment) => {
-                                handleNewComment({
-                                  ...newComment,
-                                  parentId: comment.id,
-                                  replyToUser: reply.user
-                                })
-                              }}
+                              setNewComment={handleNewComment}
                             />
                           </div>
                         )}

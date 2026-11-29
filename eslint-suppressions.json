@@ -72,11 +72,6 @@
       "count": 1
     }
   },
-  "app/api/patch/comment/create.ts": {
-    "kun/inv-content-01": {
-      "count": 1
-    }
-  },
   "app/api/patch/comment/delete.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -84,11 +79,6 @@
   },
   "app/api/patch/comment/report/route.ts": {
     "kun/inv-status-01": {
-      "count": 1
-    }
-  },
-  "app/api/patch/comment/update.ts": {
-    "kun/inv-content-01": {
       "count": 1
     }
   },
@@ -322,7 +312,7 @@
   },
   "components/patch/comment/Comments.tsx": {
     "@typescript-eslint/no-floating-promises": {
-      "count": 3
+      "count": 2
     },
     "kun/inv-list-01": {
       "count": 1

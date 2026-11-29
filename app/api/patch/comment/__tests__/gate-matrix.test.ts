@@ -17,6 +17,25 @@ import type { GateRow, GateViewer } from '~/utils/content/__tests__/gateCases'
 
 const PASSED = '__passed_snapshot_gate__'
 
+const writtenComment = {
+  id: 5,
+  content: '改后',
+  content_html: '<p>改后</p>',
+  content_html_version: 1,
+  is_spoiler: false,
+  status: 0,
+  parent_id: null,
+  user_id: GATE_OWNER_UID,
+  patch_id: 3,
+  created: new Date(0),
+  updated: new Date(0),
+  user: { id: GATE_OWNER_UID, name: 'owner', avatar: '' },
+  patch: { unique_id: 'kun123' },
+  _count: { like_by: 0 },
+  like_by: [],
+  parent: null
+}
+
 const {
   findUniqueMock,
   findFirstMock,
@@ -50,7 +69,11 @@ vi.mock('~/prisma/index', () => ({
   prisma: {
     patch_comment: { findUnique: findUniqueMock, findFirst: findFirstMock },
     patch_report: { findFirst: reportFindFirstMock },
-    $transaction: (callback: (tx: object) => unknown) => callback({})
+    $transaction: (callback: (tx: object) => unknown) =>
+      callback({
+        // 编辑通过锁下守卫之后读回这一行, 映射成响应
+        patch_comment: { findUniqueOrThrow: async () => writtenComment }
+      })
   }
 }))
 

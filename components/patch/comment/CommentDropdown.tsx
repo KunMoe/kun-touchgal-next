@@ -32,6 +32,7 @@ import toast from 'react-hot-toast'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { useUserStore } from '~/store/userStore'
 import { can } from '~/constants/permission'
+import { upsertComment } from './upsertComment'
 import type { PatchComment } from '~/types/api/patch'
 import { isPendingStatus } from '~/constants/contentStatus'
 
@@ -73,45 +74,22 @@ export const CommentDropdown = ({ comment, setComments, onDeleted }: Props) => {
     }
 
     setUpdating(true)
-    const res = await kunFetchPut<
-      KunResponse<{ contentHtml: string; contentPreview: string }>
-    >('/patch/comment', {
+    const res = await kunFetchPut<KunResponse<PatchComment>>('/patch/comment', {
       commentId,
       content: editContent.trim(),
       isSpoiler: editIsSpoiler
     })
     kunErrorHandler(res, (data) => {
       setEditContent('')
-      setComments((prev) =>
-        prev.map((c) => {
-          if (c.id === commentId) {
-            return {
-              ...c,
-              content: data.contentHtml,
-              contentPreview: data.contentPreview,
-              isSpoiler: editIsSpoiler
-            }
-          }
-          if (c.reply.some((r) => r.id === commentId)) {
-            return {
-              ...c,
-              reply: c.reply.map((r) =>
-                r.id === commentId
-                  ? {
-                      ...r,
-                      content: data.contentHtml,
-                      contentPreview: data.contentPreview,
-                      isSpoiler: editIsSpoiler
-                    }
-                  : r
-              )
-            }
-          }
-          return c
-        })
-      )
+      // 响应与评论分页同形 (含状态), 整条换进树里
+      setComments((prev) => upsertComment(prev, data))
       onCloseEdit()
-      toast.success('更新评论成功!')
+      // 编辑被预审拦下时评论转为待审核、别人暂时看不到, 不能只说更新成功
+      toast.success(
+        isPendingStatus('comment', data.status)
+          ? '评论已更新，正在审核中，通过前仅你和管理员可见'
+          : '更新评论成功!'
+      )
     })
 
     setUpdating(false)

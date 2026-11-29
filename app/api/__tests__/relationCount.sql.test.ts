@@ -315,6 +315,11 @@ const sharedCountArguments: Record<string, string[]> = {
   'app/api/patch/comment/_dto.ts#commentDtoSelect': [
     'app/api/patch/comment/get.ts'
   ],
+  // 上一项加父评论与操作者的点赞关系: 发布与编辑写入之后按主键读回的那一行
+  'app/api/patch/comment/_dto.ts#commentWriteSelect': [
+    'app/api/patch/comment/create.ts',
+    'app/api/patch/comment/update.ts'
+  ],
   // 资源详情: 按 id 只取一行
   'app/api/patch/resource/_dto.ts#resourceInclude': [
     'app/api/patch/resource/detail.ts'
