@@ -752,4 +752,56 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
     })
   })
+
+  describe('R9 资源删除与它下面的评论', () => {
+    // 对手是一批里既有这个资源下的评论、又有同一补丁公开补丁级评论的评论批删:
+    // 钉住 patch 行 (KS) 并锁评论行 → patch 行的写锁
+    it('先锁资源下的评论行、再拿 patch 行: 对手锁着资源评论去拿 patch 行的写锁时不互等', async () => {
+      const { deleteResource } = await import('~/app/api/patch/resource/delete')
+      const { kunTestActor } =
+        await import('~/app/api/utils/__tests__/kunTestActor')
+      const author = await newUser()
+      const patch = await newPatch(author.id)
+      const resource = await newResource(author.id, patch.id)
+      const comment = await prisma.patch_comment.create({
+        data: {
+          content: '资源评论',
+          user_id: author.id,
+          patch_id: patch.id,
+          resource_id: resource.id
+        }
+      })
+
+      const result = await raceAgainst(
+        {
+          first: {
+            text: `SELECT c.id
+                   FROM patch_comment AS c
+                   JOIN patch AS p ON p.id = c.patch_id
+                   WHERE c.id = $1
+                   FOR KEY SHARE OF p
+                   FOR UPDATE OF c`,
+            values: [comment.id]
+          },
+          second: {
+            text: 'SELECT id FROM patch WHERE id = $1 FOR NO KEY UPDATE',
+            values: [patch.id]
+          }
+        },
+        () =>
+          deleteResource(
+            { resourceId: resource.id },
+            kunTestActor({ uid: author.id, role: 1 })
+          )
+      )
+
+      expect(result).toEqual({})
+      expect(
+        await prisma.patch_resource.count({ where: { id: resource.id } })
+      ).toBe(0)
+      expect(
+        await prisma.patch_comment.count({ where: { id: comment.id } })
+      ).toBe(0)
+    })
+  })
 })

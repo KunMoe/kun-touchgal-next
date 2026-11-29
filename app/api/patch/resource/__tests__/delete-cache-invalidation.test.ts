@@ -210,6 +210,8 @@ describe('资源删除的清理顺序', () => {
     expect(shortResourceLabels(rec)).toEqual([
       'lock resource',
       'patch_resource.findMany',
+      // 资源下的评论行排在 patch 行之前 (LOCK_PROTOCOL 规则 C)
+      'lock resource comments',
       'lock patch',
       'patch_resource.findMany',
       'user_message.deleteMany',

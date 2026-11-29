@@ -123,6 +123,8 @@ describe('deleteResource 批量删除', () => {
       'lock resource',
       // 锁下重读的集合 (而非入参) 是删除与派生清理的事实源
       'patch_resource.findMany',
+      // 这些资源下的评论行, 排在 patch 行之前
+      'lock resource comments',
       // 一条语句升序锁住补丁 10、20 的行, 排在第一条写语句之前
       'lock patch',
       'patch.findMany',

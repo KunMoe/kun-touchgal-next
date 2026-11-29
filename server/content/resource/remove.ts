@@ -67,6 +67,16 @@ export const planResourceRemoval = async (
     current,
     options.guard
   )
+  // 资源下的评论随外键级联删除, 先把它们升序锁住、再去拿 patch 行 (LOCK_PROTOCOL 规则 C)。
+  // 资源行锁着, 新评论挂不到这些资源下面 (插入要资源行的 KS), 这个集合不会再变
+  if (rows.length) {
+    await tx.$executeRaw`
+      SELECT id
+      FROM patch_comment
+      WHERE resource_id = ANY(${rows.map((row) => row.id)}::int[])
+      ORDER BY id
+      FOR UPDATE`
+  }
   // 删除公开资源会触发计数触发器去改 patch 行, 之后还要逐个补丁重算聚合
   await lockPatchRows(tx, [...new Set(rows.map((row) => row.patch_id))])
   return { rows, skipped, refundPublishReward: options.refundPublishReward }

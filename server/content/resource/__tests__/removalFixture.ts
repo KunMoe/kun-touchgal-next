@@ -75,13 +75,15 @@ export const shortResourceLabels = (rec: RecordingTransaction) =>
         ? 'lock user'
         : label.includes('FROM patch_resource') && label.includes('FOR UPDATE')
           ? 'lock resource'
-          : label.includes('FROM patch WHERE')
-            ? 'lock patch'
-            : label.includes('INSERT INTO search_outbox')
-              ? 'search_outbox.enqueue'
-              : label.includes('INSERT INTO s3_deletion_outbox')
-                ? 's3_deletion_outbox.enqueue'
-                : label
+          : label.includes('FROM patch_comment') && label.includes('FOR UPDATE')
+            ? 'lock resource comments'
+            : label.includes('FROM patch WHERE')
+              ? 'lock patch'
+              : label.includes('INSERT INTO search_outbox')
+                ? 'search_outbox.enqueue'
+                : label.includes('INSERT INTO s3_deletion_outbox')
+                  ? 's3_deletion_outbox.enqueue'
+                  : label
     )
 
 // 最近一次尝试里每次 S3 删除出箱入队的 key 列表 (原生 upsert 的唯一参数)

@@ -84,6 +84,8 @@ import type { ResourceRowFixture } from './removalFixture'
 
 const RESOURCE_LOCK =
   '$queryRaw: SELECT id FROM patch_resource WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+const COMMENT_LOCK =
+  '$executeRaw: SELECT id FROM patch_comment WHERE resource_id = ANY(?::int[]) ORDER BY id FOR UPDATE'
 const PATCH_LOCK =
   '$executeRaw: SELECT id FROM patch WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
 
@@ -123,7 +125,7 @@ beforeEach(() => {
 })
 
 describe('资源删除的语句顺序', () => {
-  it('锁行 → 锁下重读 → 锁 patch 行 → 清评论区站内信 → 删除 → 清评论与资源的任务、申诉 → 清孤儿举报 → 重算 → 两个出箱', async () => {
+  it('锁行 → 锁下重读 → 锁资源下的评论行 → 锁 patch 行 → 清评论区站内信 → 删除 → 清评论与资源的任务、申诉 → 清孤儿举报 → 重算 → 两个出箱', async () => {
     seed([row(1)], [1])
 
     const { deletedIds } = await remove([1])
@@ -133,6 +135,9 @@ describe('资源删除的语句顺序', () => {
     expect(shortLabels()).toEqual([
       RESOURCE_LOCK,
       'patch_resource.findMany',
+      // 资源下的评论随级联删除: 排在 patch 行之前锁住 (LOCK_PROTOCOL 规则 C; 真库复现在
+      // server/db/__tests__/lockOrder.db.test.ts 的 R9)
+      COMMENT_LOCK,
       // 删除公开资源会让计数触发器去改 patch 行: 先把它锁住
       'patch.lock',
       // cleanupResourceCommentNotifications: 评论区的站内信; 评论 id 留给删除之后
@@ -154,6 +159,7 @@ describe('资源删除的语句顺序', () => {
       'search_outbox.enqueue',
       's3_deletion_outbox.enqueue'
     ])
+    expect(rec.argsOf(COMMENT_LOCK)).toEqual([[[1]]])
     expect(rec.argsOf('user_message.deleteMany')).toEqual([
       {
         where: {
@@ -228,7 +234,8 @@ describe('资源删除的语句顺序', () => {
     const [[patchIds]] = rec.argsOf(PATCH_LOCK) as number[][][]
     expect([...patchIds].sort((a, b) => a - b)).toEqual([10, 30])
     const labels = rec.labels()
-    expect(labels.indexOf(PATCH_LOCK)).toBe(2)
+    // 排在资源行、资源下的评论行之后
+    expect(labels.indexOf(PATCH_LOCK)).toBe(3)
     expect(labels.indexOf(PATCH_LOCK)).toBeLessThan(
       labels.indexOf('patch_resource.deleteMany')
     )
@@ -238,15 +245,16 @@ describe('资源删除的语句顺序', () => {
 describe('收回发布奖励', () => {
   // 作者的 user 行排在内容行与 patch 行之后, 与点赞、发布资源同向 (LOCK_PROTOCOL 规则 U)。
   // 先锁 user 行会与两者在真库上互等 (docs/tasks/t30 的实测)
-  it('不预先锁作者行: 先锁资源行与 patch 行, 删除之后才扣分', async () => {
+  it('不预先锁作者行: 先锁资源行、评论行与 patch 行, 删除之后才扣分', async () => {
     seed([row(1)])
 
     await remove([1], { refundPublishReward: true })
 
     const labels = shortLabels()
-    expect(labels.slice(0, 3)).toEqual([
+    expect(labels.slice(0, 4)).toEqual([
       RESOURCE_LOCK,
       'patch_resource.findMany',
+      COMMENT_LOCK,
       'patch.lock'
     ])
     expect(labels.some((label) => label.includes('FROM "user"'))).toBe(false)
