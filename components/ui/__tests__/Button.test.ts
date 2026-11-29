@@ -96,11 +96,13 @@ describe('KunButton 的 isPending 契约', () => {
     }
   )
 
-  it('类型上不收 isLoading 与 disabled', () => {
+  it('类型上不收 isLoading、disabled 与 onClick', () => {
     // @ts-expect-error 在途状态只写 isPending
     const loading: KunButtonProps = { isLoading: true }
     // @ts-expect-error 禁用只写 isDisabled
     const disabled: KunButtonProps = { disabled: true }
-    expect([loading, disabled]).toHaveLength(2)
+    // @ts-expect-error 在途时 onClick 仍会被键盘与读屏触发, 只用 onPress
+    const click: KunButtonProps = { onClick: () => undefined }
+    expect([loading, disabled, click]).toHaveLength(3)
   })
 })

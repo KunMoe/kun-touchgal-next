@@ -10,8 +10,13 @@ import type { ButtonProps } from '@heroui/button'
 // aria-disabled + aria-busy, 按钮于是仍可聚焦。这依赖 use-button 里 filterDOMProps(otherProps)
 // 排在 ariaButtonProps 之后的合并顺序, 由 components/ui/__tests__/Button.test.ts 锁住。
 // 两者同真按 isDisabled 处理 (原生禁用)。不收 isLoading 与 disabled: 前者绕开这层,
-// 后者与 isDisabled 互相覆盖 (调用点同时写两个时 isDisabled 的原生 disabled 会丢)
-export type KunButtonProps = Omit<ButtonProps, 'isLoading' | 'disabled'> & {
+// 后者与 isDisabled 互相覆盖 (调用点同时写两个时 isDisabled 的原生 disabled 会丢)。
+// 也不收 onClick (HeroUI 已标 deprecated): usePress 在键盘 keyup 与读屏的虚拟点击上调 onClick
+// 时不看 isDisabled, 按钮可聚焦之后在途期间按回车 / 空格会再跑一次; 只有 onPress 被挡住
+export type KunButtonProps = Omit<
+  ButtonProps,
+  'isLoading' | 'disabled' | 'onClick'
+> & {
   isPending?: boolean
 }
 
