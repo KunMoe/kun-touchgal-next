@@ -209,7 +209,10 @@ describe('getPatchResource', () => {
       patch_id: 123,
       status: { in: [0, 2, 3] }
     })
-    expect(args.include.like_by).toEqual({ where: { user_id: 9 } })
+    expect(args.include.like_by).toEqual({
+      where: { user_id: 9 },
+      select: { user_id: true }
+    })
   })
 
   // C15: patch_id 过滤对返回行恒真, 看似冗余但勿删——无外层条件时 Prisma 7 把

@@ -280,8 +280,8 @@ export const ResourceDetail = ({ detail, isLoggedIn }: Props) => {
           isKeyboardDismissDisabled={true}
         >
           {/* 关闭即卸载, 每次打开都以最新的 detail.resource 作表单初值;
-              保存后走 router.refresh() 而非回写接口返回值 —— PUT 的响应体
-              把 likeCount/isLike 硬编码为 0/false, 直接采信会清空点赞展示 */}
+              保存后走 router.refresh() 而非回写接口返回值 —— PUT 的响应不带
+              渲染好的备注 (noteHtml), 侧栏的其他资源也可能随分区改变 */}
           <EditResourceDialog
             resource={resource}
             onClose={onCloseEdit}

@@ -5,7 +5,7 @@ import {
   type KunViewer
 } from '~/app/api/utils/contentVisibility'
 import { GalgameCardSelectField, toGalgameCard } from '~/constants/api/select'
-import { mapResource, resourceInclude } from './get'
+import { resourceInclude, toPatchResource } from './_dto'
 import type { PatchResource } from '~/types/api/patch'
 
 export interface ResourceDetailOther {
@@ -90,7 +90,7 @@ export const getPatchResourceDetail = async (
 
   return {
     resource: {
-      ...mapResource(data, data.like_by.length > 0),
+      ...toPatchResource(data, { isLike: data.like_by.length > 0 }),
       noteHtml: noteRender?.html ?? ''
     },
     patchName: gal.name,

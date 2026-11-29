@@ -124,6 +124,7 @@ vi.mock('~/app/api/utils/message', () => ({
 
 import { createPatchResource } from '~/app/api/patch/resource/create'
 import { updatePatchResource } from '~/app/api/patch/resource/update'
+import { resourceViewerInclude } from '~/app/api/patch/resource/_dto'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 import type { KunRole } from '~/constants/role'
 
@@ -188,7 +189,9 @@ const storedResource = {
     role: 2,
     _count: { patch_resource: 1 }
   },
-  patch: { unique_id: 'patch-10' }
+  patch: { unique_id: 'patch-10' },
+  _count: { like_by: 0 },
+  like_by: []
 }
 
 beforeEach(() => {
@@ -348,5 +351,59 @@ describe('资源写入 patch 绑定', () => {
     expect(recalcPatchTypeMock).toHaveBeenCalledWith(10, transactionClient)
     expect(enqueueSearchOutboxMock).toHaveBeenCalledWith(transactionClient, 10)
     expect(queueSearchSyncMock).toHaveBeenCalledWith(10)
+  })
+})
+
+// 前端拿发布 / 编辑的响应整条换进资源列表 (Resource.tsx), 所以响应要与列表的 GET 同一份
+// 投影、同一个映射: 点赞数与访客的点赞状态取事务里这一行的真值, 不是占位值 (P04-01)
+describe('发布与编辑的响应与资源 tab 列表同一份投影', () => {
+  it('编辑: 点赞数与操作者的点赞状态取事务里这一行的值', async () => {
+    resourceFindUniqueMock.mockResolvedValue({ ...storedResource, links: [] })
+    patchFindUniqueMock.mockResolvedValue({ id: 10 })
+    transactionResourceUpdateMock.mockResolvedValue({
+      ...storedResource,
+      _count: { like_by: 5 },
+      like_by: [{ user_id: 7 }]
+    })
+
+    const result = await updateResource(
+      { ...resourceInput, resourceId: 1 },
+      7,
+      2
+    )
+
+    expect(result).toMatchObject({
+      likeCount: 5,
+      isLike: true,
+      user: { id: 7, patchCount: 1 }
+    })
+    // 计数按资源自己的 patch 过滤, 点赞关系取操作者的
+    expect(transactionResourceUpdateMock.mock.calls[0][0].include).toEqual(
+      resourceViewerInclude(10, 7)
+    )
+  })
+
+  it('发布: 与列表同一份 include, 新资源的点赞数为 0、未点赞', async () => {
+    patchFindUniqueMock.mockResolvedValue({
+      id: 10,
+      unique_id: 'patch-10',
+      name: 'Game'
+    })
+    resourceCountMock.mockResolvedValue(1)
+
+    const result = await createPatchResource(
+      resourceInput,
+      kunTestActor({ uid: 7, role: 2 })
+    )
+
+    expect(result).toMatchObject({
+      likeCount: 0,
+      isLike: false,
+      uniqueId: 'patch-10',
+      user: { id: 7, patchCount: 1 }
+    })
+    expect(transactionResourceCreateMock.mock.calls[0][0].include).toEqual(
+      resourceViewerInclude(10, 7)
+    )
   })
 })

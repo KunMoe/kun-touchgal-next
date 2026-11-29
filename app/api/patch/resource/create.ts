@@ -22,11 +22,11 @@ import {
 import { renderKunMarkdownForWrite } from '~/app/api/utils/render/renderKunMarkdown'
 import { can } from '~/constants/permission'
 import { linkStorageGateError } from './storageGate'
+import { resourceViewerInclude, toPatchResource } from './_dto'
 import { kunTx } from '~/server/db/tx'
 import { creditPoints } from '~/server/points/account'
 import { formatResourceSize } from '~/utils/resourceSize'
 import { recordKunChanges } from '~/server/cache/publish'
-import type { PatchResource } from '~/types/api/patch'
 import type { ResourceStatus } from '~/constants/contentStatus'
 import type { KunActor } from '~/constants/role'
 import type { KunTxContext } from '~/server/db/tx'
@@ -187,18 +187,8 @@ export const createPatchResource = async (
           create: preparedLinks
         }
       },
-      include: {
-        user: {
-          include: {
-            _count: {
-              select: { patch_resource: true }
-            }
-          }
-        },
-        links: {
-          orderBy: { sort_order: 'asc' }
-        }
-      }
+      // 与资源 tab 列表同一份投影: 响应会被前端整条换进列表
+      include: resourceViewerInclude(patchId, uid)
     })
 
     if (moderation.queue) {
@@ -223,43 +213,9 @@ export const createPatchResource = async (
     // 事务性入队：与补丁变更原子提交，关闭崩溃丢失窗口
     await enqueueSearchOutbox(prisma, patchId)
 
-    const resource: PatchResource = {
-      id: newResource.id,
-      name: newResource.name,
-      section: newResource.section,
-      uniqueId: currentPatch.unique_id,
-      type: newResource.type,
-      language: newResource.language,
-      note: newResource.note,
-      platform: newResource.platform,
-      emulatorType: newResource.emulator_type,
-      modelName: newResource.model_name,
-      download: newResource.download,
-      links: newResource.links.map((link) => ({
-        id: link.id,
-        storage: link.storage,
-        size: link.size,
-        code: link.code,
-        password: link.password,
-        hash: link.hash,
-        content: link.content,
-        sortOrder: link.sort_order,
-        download: link.download
-      })),
-      likeCount: 0,
-      isLike: false,
-      status: newResource.status,
-      userId: newResource.user_id,
-      patchId: newResource.patch_id,
-      created: String(newResource.created),
-      user: {
-        id: newResource.user.id,
-        name: newResource.user.name,
-        avatar: newResource.user.avatar,
-        patchCount: newResource.user._count.patch_resource,
-        role: newResource.user.role
-      }
-    }
+    const resource = toPatchResource(newResource, {
+      isLike: newResource.like_by.length > 0
+    })
 
     recordKunChanges(ctx, [
       { kind: 'patch', patchId, uniqueId: currentPatch.unique_id },

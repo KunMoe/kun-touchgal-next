@@ -23,11 +23,11 @@ import { renderKunMarkdownForWrite } from '~/app/api/utils/render/renderKunMarkd
 import { RESOURCE_STATUS } from '~/constants/contentStatus'
 import { markResourcePendingReview } from '~/server/content/resource/edit'
 import { linkStorageGateError } from './storageGate'
+import { resourceViewerInclude, toPatchResource } from './_dto'
 import { kunTx } from '~/server/db/tx'
 import { recordKunChanges } from '~/server/cache/publish'
 import { formatResourceSize } from '~/utils/resourceSize'
 import type { ResourceStatus } from '~/constants/contentStatus'
-import type { PatchResource } from '~/types/api/patch'
 import type { KunActor } from '~/constants/role'
 import type { KunTxContext } from '~/server/db/tx'
 import { decideContentAction, pendingTaskBlocks } from '~/utils/content/policy'
@@ -351,23 +351,8 @@ export const updatePatchResource = async (
           create: preparedLinks
         }
       },
-      include: {
-        user: {
-          include: {
-            _count: {
-              select: { patch_resource: true }
-            }
-          }
-        },
-        patch: {
-          select: {
-            unique_id: true
-          }
-        },
-        links: {
-          orderBy: { sort_order: 'asc' }
-        }
-      }
+      // 与资源 tab 列表同一份投影: 响应会被前端整条换进列表
+      include: resourceViewerInclude(patchId, actor.uid)
     })
 
     // 被审核拦截的编辑把资源转为待审核。须在重算聚合之前: 重算只读公开资源
@@ -396,43 +381,11 @@ export const updatePatchResource = async (
       })
     }
 
-    const resourceResponse: PatchResource = {
-      id: newResource.id,
-      name: newResource.name,
-      section: newResource.section,
-      uniqueId: newResource.patch.unique_id,
-      type: newResource.type,
-      language: newResource.language,
-      note: newResource.note,
-      platform: newResource.platform,
-      emulatorType: newResource.emulator_type,
-      modelName: newResource.model_name,
-      download: newResource.download,
-      links: newResource.links.map((link) => ({
-        id: link.id,
-        storage: link.storage,
-        size: link.size,
-        code: link.code,
-        password: link.password,
-        hash: link.hash,
-        content: link.content,
-        sortOrder: link.sort_order,
-        download: link.download
-      })),
-      likeCount: 0,
-      isLike: false,
-      status,
-      userId: newResource.user_id,
-      patchId: newResource.patch_id,
-      created: String(newResource.created),
-      user: {
-        id: newResource.user.id,
-        name: newResource.user.name,
-        avatar: newResource.user.avatar,
-        patchCount: newResource.user._count.patch_resource,
-        role: newResource.user.role
-      }
-    }
+    // status 取上面转待审核那次写入之后的值
+    const resourceResponse = toPatchResource(
+      { ...newResource, status },
+      { isLike: newResource.like_by.length > 0 }
+    )
 
     // 改之前的状态取行锁下读到的 previous, 不取事务外快照
     recordKunChanges(ctx, [

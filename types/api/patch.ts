@@ -84,7 +84,8 @@ export interface PatchResourceLink {
   download: number
 }
 
-export interface PatchResource {
+// 资源各种 DTO 共有的字段 (后台列表只到这一层), 由 app/api/patch/resource/_dto.ts 产出
+export interface PatchResourceCore {
   id: number
   name: string
   section: string
@@ -97,15 +98,21 @@ export interface PatchResource {
   modelName: string
   download: number
   links: PatchResourceLink[]
-  likeCount: number
-  isLike: boolean
   status: number
   userId: number
   patchId: number
   created: string
   user: KunUser & {
-    patchCount: number
     role: number
+  }
+}
+
+// 前台的资源 DTO: 资源 tab 列表、资源详情, 以及发布与编辑的响应
+export interface PatchResource extends PatchResourceCore {
+  likeCount: number
+  isLike: boolean
+  user: PatchResourceCore['user'] & {
+    patchCount: number
   }
 }
 

@@ -132,14 +132,14 @@ const pushdownCases = [
   {
     // 上传者的资源总数没有可下推的条件, C15 裁定保留
     site: '资源 tab (公开视角)',
-    file: 'app/api/patch/resource/get.ts',
+    file: 'app/api/patch/resource/_dto.ts',
     run: () => getPatchResource({ patchId: PATCH_ID }, null),
     pushdown: { ...resourceLikes, predicateColumn: 'patch_id' },
     wholeTable: ['patch_resource']
   },
   {
     site: '资源 tab (可见待审核内容的视角)',
-    file: 'app/api/patch/resource/get.ts',
+    file: 'app/api/patch/resource/_dto.ts',
     run: () => getPatchResource({ patchId: PATCH_ID }, moderator),
     pushdown: { ...resourceLikes, predicateColumn: 'patch_id' },
     wholeTable: ['patch_resource']
@@ -299,11 +299,9 @@ const relationCountSites: Record<
   'app/api/patch/comment/get.ts': { uses: 1, kind: 'list' },
   'app/api/patch/rating/get.ts': { uses: 1, kind: 'list' },
   'app/api/patch/rating/update.ts': { uses: 1, kind: 'single' },
-  'app/api/patch/resource/create.ts': { uses: 1, kind: 'single' },
   // resourceInclude 上两处: 上传者资源数由资源 tab 的列表与资源详情共用; 点赞数只有详情
-  // (按 id 取一行) 在用, 列表用 listInclude 里带过滤的第三处盖掉它
-  'app/api/patch/resource/get.ts': { uses: 3, kind: 'list' },
-  'app/api/patch/resource/update.ts': { uses: 1, kind: 'single' },
+  // (按 id 取一行) 在用, 列表用 resourceListInclude 里带过滤的第三处盖掉它
+  'app/api/patch/resource/_dto.ts': { uses: 3, kind: 'list' },
   // 一处在 select 里, 一处是按点赞数排序的 orderBy
   'app/api/resource/service.ts': { uses: 2, kind: 'list' },
   'app/api/user/follow/follower/route.ts': { uses: 1, kind: 'list' },
@@ -322,8 +320,19 @@ const relationCountSites: Record<
 // 对象去查列表 (那会把对象里不带过滤的聚合整个带过去), 再登记
 const sharedCountArguments: Record<string, string[]> = {
   // 资源详情: 按 id 只取一行
-  'app/api/patch/resource/get.ts#resourceInclude': [
+  'app/api/patch/resource/_dto.ts#resourceInclude': [
     'app/api/patch/resource/detail.ts'
+  ],
+  // 资源 tab 的公开列表, 由上面的用例驱动
+  'app/api/patch/resource/_dto.ts#resourceListInclude': [
+    'app/api/patch/resource/get.ts'
+  ],
+  // 上一项加访客的点赞关系: 列表的绕缓存分支 (由上面的用例驱动), 以及发布与编辑写入之后
+  // 按主键读回的那一行
+  'app/api/patch/resource/_dto.ts#resourceViewerInclude': [
+    'app/api/patch/resource/create.ts',
+    'app/api/patch/resource/get.ts',
+    'app/api/patch/resource/update.ts'
   ]
 }
 
@@ -424,9 +433,45 @@ const exportedCarrierOf = (node: ts.Node) => {
   return undefined
 }
 
+// 文件顶层导出的声明 (名字与值), 给下面认「转手」用
+const exportedDeclarations = (source: ts.SourceFile) =>
+  source.statements.flatMap((statement): Array<[string, ts.Node]> => {
+    if (ts.isVariableStatement(statement) && isExported(statement)) {
+      return statement.declarationList.declarations.flatMap(
+        (declaration): Array<[string, ts.Node]> =>
+          ts.isIdentifier(declaration.name) && declaration.initializer
+            ? [[declaration.name.text, declaration.initializer]]
+            : []
+      )
+    }
+    return ts.isFunctionDeclaration(statement) &&
+      statement.name &&
+      statement.body &&
+      isExported(statement)
+      ? [[statement.name.text, statement.body]]
+      : []
+  })
+
+// 值里引用到的标识符 (类型位置上的不算: 由行类型推导出来的映射函数不带参数对象)
+const referencedNames = (value: ts.Node) => {
+  const names = new Set<string>()
+  const visit = (node: ts.Node) => {
+    if (ts.isTypeNode(node)) {
+      return
+    }
+    if (ts.isIdentifier(node)) {
+      names.add(node.text)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(value)
+  return names
+}
+
 const scanRelationCountArguments = (file: string, text: string) => {
   let uses = 0
   const carriers = new Set<string>()
+  const source = parse(file, text)
   const visit = (node: ts.Node) => {
     if (isRelationCountArgument(node)) {
       uses += 1
@@ -437,7 +482,25 @@ const scanRelationCountArguments = (file: string, text: string) => {
     }
     ts.forEachChild(node, visit)
   }
-  visit(parse(file, text))
+  visit(source)
+  // 转手: 同一文件里导出的、在某个共享参数对象上再包一层的声明 (自己不写 _count) 也算,
+  // 导入它的文件拿到的是同一批聚合
+  const declarations = exportedDeclarations(source).map(
+    ([name, value]) => [name, referencedNames(value)] as const
+  )
+  let grew = carriers.size > 0
+  while (grew) {
+    grew = false
+    for (const [name, names] of declarations) {
+      if (
+        !carriers.has(name) &&
+        [...carriers].some((carrier) => names.has(carrier))
+      ) {
+        carriers.add(name)
+        grew = true
+      }
+    }
+  }
   return { uses, carriers: [...carriers] }
 }
 
@@ -597,6 +660,16 @@ describe('源码里的关系 _count 都已登记', () => {
     [
       '导出的函数声明',
       'export function inc() { return { _count: { select: {} } } }',
+      ['inc']
+    ],
+    [
+      '导出的、在共享参数对象上再包一层的函数',
+      'export const inc = { _count: { select: {} } }\nexport const wrap = (id: number) => ({ ...inc, like_by: { where: { id } } })',
+      ['inc', 'wrap']
+    ],
+    [
+      '只在类型位置上引用共享参数对象',
+      'export const inc = { _count: { select: {} } }\nexport const map = (row: Payload<typeof inc>) => row.id',
       ['inc']
     ],
     ['没有导出的对象', 'const inc = { _count: { select: {} } }', []],

@@ -249,17 +249,10 @@ export const Resources = ({
           onClose={onCloseEdit}
           resource={editResource!}
           onSuccess={(res) => {
-            // 编辑接口的应答把点赞写死成 0 / 未点赞 (P04-01, 归 T47), 点赞按钮受控之后
-            // 会当场显示出来, 再点一次就是服务端取消点赞: 点赞两项沿用列表里的值
+            // 编辑的响应与这份列表出自同一份投影与映射 (点赞两项也是真值), 整条换进去
             setResources((prevResources) =>
               prevResources.map((resource) =>
-                resource.id === res.id
-                  ? {
-                      ...res,
-                      isLike: resource.isLike,
-                      likeCount: resource.likeCount
-                    }
-                  : resource
+                resource.id === res.id ? res : resource
               )
             )
             onCloseEdit()

@@ -196,6 +196,9 @@ const buildStoredResource = (overrides: Record<string, unknown> = {}) => ({
     _count: { patch_resource: 1 }
   },
   patch: { unique_id: 'patch-10' },
+  // 发布 / 编辑的响应与资源列表同一份 include: 点赞数与访客自己的点赞关系
+  _count: { like_by: 0 },
+  like_by: [],
   ...overrides
 })
 
