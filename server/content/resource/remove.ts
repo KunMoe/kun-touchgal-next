@@ -68,7 +68,9 @@ export const planResourceRemoval = async (
     options.guard
   )
   // 资源下的评论随外键级联删除, 先把它们升序锁住、再去拿 patch 行 (LOCK_PROTOCOL 规则 C)。
-  // 资源行锁着, 新评论挂不到这些资源下面 (插入要资源行的 KS), 这个集合不会再变
+  // 资源行锁着, 新评论挂不到这些资源下面 (插入要资源行的 KS), 这个集合不会再变。回复的
+  // resource_id 取自父评论 (comment/create.ts), 所以按 resource_id 锁得到整棵子树; 库里没有
+  // 这条约束, 生产库 2026-11-29 核对过没有不一致的行
   if (rows.length) {
     await tx.$executeRaw`
       SELECT id
