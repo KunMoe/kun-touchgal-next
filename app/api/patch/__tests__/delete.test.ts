@@ -284,6 +284,36 @@ describe('deletePatchById', () => {
     expect(invalidatePendingMock.mock.calls).toEqual([[102], [103]])
   })
 
+  // 被数据库判死锁回滚时重放 (LOCK_PROTOCOL 里仍开着的 R6, 与删游戏自己写明的残留)。回调里
+  // 没有库外副作用, 重放不会留下上一轮的产物
+  it('replays the transaction when the database rolls it back as a deadlock victim', async () => {
+    transactionMock.mockRejectedValueOnce(
+      Object.assign(new Error('deadlock detected'), { code: 'P2034' })
+    )
+
+    await expect(deletePatchById({ patchId: 7 })).resolves.toEqual({})
+
+    expect(transactionMock).toHaveBeenCalledTimes(2)
+    expect(patchDeleteMock).toHaveBeenCalledTimes(1)
+    // 提交后的动作只做一次
+    expect(queueSearchRemoveMock).toHaveBeenCalledTimes(1)
+    expect(kickDrainMock).toHaveBeenCalledTimes(1)
+    expect(invalidateContentMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives up after two replays and lets the conflict surface', async () => {
+    const conflict = Object.assign(new Error('deadlock detected'), {
+      code: 'P2034'
+    })
+    transactionMock.mockRejectedValue(conflict)
+
+    await expect(deletePatchById({ patchId: 7 })).rejects.toBe(conflict)
+
+    expect(transactionMock).toHaveBeenCalledTimes(3)
+    expect(queueSearchRemoveMock).not.toHaveBeenCalled()
+    expect(kickDrainMock).not.toHaveBeenCalled()
+  })
+
   it('returns an error message when the patch does not exist', async () => {
     findPatchMock.mockResolvedValue(null)
 

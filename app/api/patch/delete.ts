@@ -24,85 +24,91 @@ export const deletePatchById = async (input: z.infer<typeof patchIdSchema>) => {
     return '未找到该游戏'
   }
 
-  const failure = await kunTx('patch.delete', async (ctx) => {
-    const { tx: prisma } = ctx
-    // 升序锁全部资源行, 再锁 patch 行 (LOCK_PROTOCOL 规则 C、P: 资源行在前, 不可先锁 patch 行)。
-    // links 必须锁下重读: 事务外快照与级联删除之间的并发重绑会换 s3 对象, 快照入队漏删新对象
-    // (级联删除绕过应用层, 永无二次机会)
-    await prisma.$queryRaw`
+  // retry: 2: 被数据库判死锁回滚时重放 (下面写的残留, 与 LOCK_PROTOCOL 里仍开着的 R6)。回调里
+  // 没有库外的副作用: S3、搜索、封面都走出箱, 缓存失效在提交之后, 重放是安全的
+  const failure = await kunTx(
+    'patch.delete',
+    async (ctx) => {
+      const { tx: prisma } = ctx
+      // 升序锁全部资源行, 再锁 patch 行 (LOCK_PROTOCOL 规则 C、P: 资源行在前, 不可先锁 patch 行)。
+      // links 必须锁下重读: 事务外快照与级联删除之间的并发重绑会换 s3 对象, 快照入队漏删新对象
+      // (级联删除绕过应用层, 永无二次机会)
+      await prisma.$queryRaw`
       SELECT id FROM patch_resource WHERE patch_id = ${patchId} ORDER BY id FOR UPDATE`
-    // patch 行取 FOR UPDATE (规则 M): 往这个游戏下面插资源 / 评论 / 评价都要它的 KS, 拿到之后
-    // 新内容进不来, 排在前面的已经提交、下面的读是新语句看得见。级联会带走的内容因此要在这把
-    // 锁之后才收集: 之前收集的话, 其间提交的内容随级联删掉, 它的待审任务与 s3 对象却不在
-    // 清理集合里。
-    // 已知残留: 上一条锁语句取快照之后、这把锁到手之前提交的新资源, 读得到却没有被行锁住。
-    // 先锁住它、再去碰 patch 行的事务 (编辑、删除、下载计数、审核裁决、申诉处理、在它下面
-    // 发评论) 会与随后的级联互等, 由数据库判死锁回滚其一 (须删游戏、新建资源与这样一个事务
-    // 三者同刻, 发生率极低)
-    await prisma.$executeRaw`SELECT id FROM patch WHERE id = ${patchId} FOR UPDATE`
-    const patchResources = await prisma.patch_resource.findMany({
-      where: { patch_id: patchId },
-      include: {
-        links: true
-      }
-    })
-
-    const s3Links = patchResources.flatMap((resource) =>
-      resource.links
-        .filter((link) => link.storage === 's3')
-        .map((link) => ({ s3Key: link.s3_key }))
-    )
-
-    // 级联删除会带走该游戏的全部资源/评论/评价, 先收集 id 供删除后清理未决审核任务与申诉
-    // (patch 行已锁, 这个集合不会再多出行)
-    const [comments, ratings] = await Promise.all([
-      prisma.patch_comment.findMany({
+      // patch 行取 FOR UPDATE (规则 M): 往这个游戏下面插资源 / 评论 / 评价都要它的 KS, 拿到之后
+      // 新内容进不来, 排在前面的已经提交、下面的读是新语句看得见。级联会带走的内容因此要在这把
+      // 锁之后才收集: 之前收集的话, 其间提交的内容随级联删掉, 它的待审任务与 s3 对象却不在
+      // 清理集合里。
+      // 已知残留: 上一条锁语句取快照之后、这把锁到手之前提交的新资源, 读得到却没有被行锁住。
+      // 先锁住它、再去碰 patch 行的事务 (编辑、删除、下载计数、审核裁决、申诉处理、在它下面
+      // 发评论) 会与随后的级联互等, 由数据库判死锁回滚其一 (须删游戏、新建资源与这样一个事务
+      // 三者同刻, 发生率极低)
+      await prisma.$executeRaw`SELECT id FROM patch WHERE id = ${patchId} FOR UPDATE`
+      const patchResources = await prisma.patch_resource.findMany({
         where: { patch_id: patchId },
-        select: { id: true }
-      }),
-      prisma.patch_rating.findMany({
-        where: { patch_id: patchId },
-        select: { id: true }
+        include: {
+          links: true
+        }
       })
-    ])
 
-    // delete 是单条 DELETE … RETURNING: 返回的 banner 就是删除那一刻的指针 (换封面在同一行锁下
-    // 改它, 不会漏掉并发换上的新版本)
-    const deleted = await prisma.patch.delete({
-      where: { id: patchId }
-    })
-    // 事务性入队：与补丁变更原子提交，关闭崩溃丢失窗口
-    await enqueueSearchOutbox(prisma, patchId)
-    // 事务性入队 S3 删除：与行删除原子提交，取代提交后 Promise.all 的不可恢复删除
-    await enqueueResourceLinkDeletions(prisma, s3Links)
-    // 封面随游戏立即回收 (X06-01): 不留宽限期, 下架即生效
-    await enqueuePatchBannerDeletion(prisma, patchId, deleted.banner)
+      const s3Links = patchResources.flatMap((resource) =>
+        resource.links
+          .filter((link) => link.storage === 's3')
+          .map((link) => ({ s3Key: link.s3_key }))
+      )
 
-    // 内容已级联删除, 删除后再清理其未决审核任务与未处理申诉 (content_id 无外键, 用删除前收集的 id);
-    // 清理置于删除后, 与 submitAppeal 的内容行锁配合, 杜绝并发申诉提交造成的 TOCTOU 孤儿。
-    // 评论区的站内信这里不清: 整游戏删除留下的通知死链已裁定另案处理
-    await purgeContentDerivatives(prisma, {
-      comment: comments.map((comment) => comment.id),
-      rating: ratings.map((rating) => rating.id),
-      resource: patchResources.map((resource) => resource.id)
-    })
+      // 级联删除会带走该游戏的全部资源/评论/评价, 先收集 id 供删除后清理未决审核任务与申诉
+      // (patch 行已锁, 这个集合不会再多出行)
+      const [comments, ratings] = await Promise.all([
+        prisma.patch_comment.findMany({
+          where: { patch_id: patchId },
+          select: { id: true }
+        }),
+        prisma.patch_rating.findMany({
+          where: { patch_id: patchId },
+          select: { id: true }
+        })
+      ])
 
-    // 资源行的状态取自上面锁下的重读
-    recordKunChanges(ctx, [
-      { kind: 'patchDeleted', patchId, uniqueId: patch.unique_id },
-      ...patchResources.map((resource) => ({
-        kind: 'resource' as const,
-        id: resource.id,
-        patchId,
-        ownerId: resource.user_id,
-        before: {
-          status: resource.status as ResourceStatus,
-          section: resource.section
-        },
-        after: null
-      }))
-    ])
-  })
+      // delete 是单条 DELETE … RETURNING: 返回的 banner 就是删除那一刻的指针 (换封面在同一行锁下
+      // 改它, 不会漏掉并发换上的新版本)
+      const deleted = await prisma.patch.delete({
+        where: { id: patchId }
+      })
+      // 事务性入队：与补丁变更原子提交，关闭崩溃丢失窗口
+      await enqueueSearchOutbox(prisma, patchId)
+      // 事务性入队 S3 删除：与行删除原子提交，取代提交后 Promise.all 的不可恢复删除
+      await enqueueResourceLinkDeletions(prisma, s3Links)
+      // 封面随游戏立即回收 (X06-01): 不留宽限期, 下架即生效
+      await enqueuePatchBannerDeletion(prisma, patchId, deleted.banner)
+
+      // 内容已级联删除, 删除后再清理其未决审核任务与未处理申诉 (content_id 无外键, 用删除前收集的 id);
+      // 清理置于删除后, 与 submitAppeal 的内容行锁配合, 杜绝并发申诉提交造成的 TOCTOU 孤儿。
+      // 评论区的站内信这里不清: 整游戏删除留下的通知死链已裁定另案处理
+      await purgeContentDerivatives(prisma, {
+        comment: comments.map((comment) => comment.id),
+        rating: ratings.map((rating) => rating.id),
+        resource: patchResources.map((resource) => resource.id)
+      })
+
+      // 资源行的状态取自上面锁下的重读
+      recordKunChanges(ctx, [
+        { kind: 'patchDeleted', patchId, uniqueId: patch.unique_id },
+        ...patchResources.map((resource) => ({
+          kind: 'resource' as const,
+          id: resource.id,
+          patchId,
+          ownerId: resource.user_id,
+          before: {
+            status: resource.status as ResourceStatus,
+            section: resource.section
+          },
+          after: null
+        }))
+      ])
+    },
+    { retry: 2 }
+  )
   if (typeof failure === 'string') {
     return failure
   }
