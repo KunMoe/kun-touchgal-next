@@ -58,6 +58,9 @@ type ResourceRow = Prisma.patch_resourceGetPayload<{
   include: typeof resourceInclude
 }>
 
+// 带着访客自己点赞关系的行 (resourceViewerInclude, 或详情页另加的 like_by)
+type ResourceViewerRow = ResourceRow & { like_by: { user_id: number }[] }
+
 type AdminResourceRow = Prisma.patch_resourceGetPayload<{
   include: typeof adminResourceInclude
 }>
@@ -99,7 +102,8 @@ export const toResourceCore = (row: ResourceCoreRow): PatchResourceCore => ({
   }
 })
 
-// isLike 由调用方给: 共享缓存里的公开列表一律 false, 带了访客点赞关系的查询看 like_by
+// isLike 由调用方给: 只有共享缓存里的公开列表这样用 (一律 false, 读出之后再叠加);
+// 带着访客点赞关系的查询 (发布、编辑、绕缓存的列表、详情) 用下面的 toViewerResource
 export const toPatchResource = (
   row: ResourceRow,
   viewer: { isLike: boolean }
@@ -112,6 +116,10 @@ export const toPatchResource = (
     user: { ...core.user, patchCount: row.user._count.patch_resource }
   }
 }
+
+// 行类型要求 like_by: 写路径的 include 漏了访客的点赞关系就 tsc 报错, 不会再填占位值
+export const toViewerResource = (row: ResourceViewerRow): PatchResource =>
+  toPatchResource(row, { isLike: row.like_by.length > 0 })
 
 export const toAdminResource = (row: AdminResourceRow): AdminResource => ({
   ...toResourceCore(row),

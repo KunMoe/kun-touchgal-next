@@ -16,7 +16,8 @@ import {
 import {
   resourceListInclude,
   resourceViewerInclude,
-  toPatchResource
+  toPatchResource,
+  toViewerResource
 } from './_dto'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { PatchResource } from '~/types/api/patch'
@@ -80,9 +81,7 @@ export const getPatchResource = async (
       include: resourceViewerInclude(patchId, uid),
       orderBy: listOrderBy
     })
-    return data.map((resource) =>
-      toPatchResource(resource, { isLike: resource.like_by.length > 0 })
-    )
+    return data.map(toViewerResource)
   }
 
   const cacheKey = await getPatchResourceDetailCacheKey(patchId)

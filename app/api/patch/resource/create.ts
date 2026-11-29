@@ -22,7 +22,7 @@ import {
 import { renderKunMarkdownForWrite } from '~/app/api/utils/render/renderKunMarkdown'
 import { can } from '~/constants/permission'
 import { linkStorageGateError } from './storageGate'
-import { resourceViewerInclude, toPatchResource } from './_dto'
+import { resourceViewerInclude, toViewerResource } from './_dto'
 import { kunTx } from '~/server/db/tx'
 import { creditPoints } from '~/server/points/account'
 import { formatResourceSize } from '~/utils/resourceSize'
@@ -213,9 +213,7 @@ export const createPatchResource = async (
     // 事务性入队：与补丁变更原子提交，关闭崩溃丢失窗口
     await enqueueSearchOutbox(prisma, patchId)
 
-    const resource = toPatchResource(newResource, {
-      isLike: newResource.like_by.length > 0
-    })
+    const resource = toViewerResource(newResource)
 
     recordKunChanges(ctx, [
       { kind: 'patch', patchId, uniqueId: currentPatch.unique_id },

@@ -23,7 +23,7 @@ import { renderKunMarkdownForWrite } from '~/app/api/utils/render/renderKunMarkd
 import { RESOURCE_STATUS } from '~/constants/contentStatus'
 import { markResourcePendingReview } from '~/server/content/resource/edit'
 import { linkStorageGateError } from './storageGate'
-import { resourceViewerInclude, toPatchResource } from './_dto'
+import { resourceViewerInclude, toViewerResource } from './_dto'
 import { kunTx } from '~/server/db/tx'
 import { recordKunChanges } from '~/server/cache/publish'
 import { formatResourceSize } from '~/utils/resourceSize'
@@ -382,10 +382,7 @@ export const updatePatchResource = async (
     }
 
     // status 取上面转待审核那次写入之后的值
-    const resourceResponse = toPatchResource(
-      { ...newResource, status },
-      { isLike: newResource.like_by.length > 0 }
-    )
+    const resourceResponse = toViewerResource({ ...newResource, status })
 
     // 改之前的状态取行锁下读到的 previous, 不取事务外快照
     recordKunChanges(ctx, [
