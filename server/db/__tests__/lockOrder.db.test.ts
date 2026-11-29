@@ -43,6 +43,11 @@ const redis = await vi.hoisted(async () =>
 )
 vi.mock('~/lib/redis', () => redis.module)
 vi.mock('~/lib/meilisearch', () => ({ getMeiliClient: () => null }))
+// 删除出箱照常入队; 提交后的即时消费不跑: 它会去删对象存储, 还会把要断言的出箱行消费掉
+vi.mock('~/server/storage/s3Outbox', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/server/storage/s3Outbox')>()),
+  kickS3DeletionDrain: vi.fn()
+}))
 
 // 审核开关: 打开且不是试运行时, 带文本的新内容被拦截 (资源写成待审核)
 const moderation = vi.hoisted(() => ({ enabled: false }))
@@ -314,6 +319,9 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     })
   })
 
+  // R9 之后资源删除一开始就锁住资源下的评论行, 在那条锁语句上就排到对手后面。这一组现在守的
+  // 是「不互等」与清理结果, 不再区分任务与申诉清在删除之前还是之后: 那个先后由
+  // server/content/resource/__tests__/remove.test.ts 的语句序列钉着
   describe('R3 资源删除与资源评论的审核任务', () => {
     // 对手是对资源评论的审核裁决: 评论行 → 任务行
     it('评论的待审任务在评论行随资源级联删掉之后才清: 对手锁着评论行去认领任务时不互等', async () => {
@@ -807,6 +815,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
   })
 
   describe('删游戏收集待清理内容的时机', () => {
+    const INSERT_PENDING_RESOURCE = `
+      INSERT INTO patch_resource
+        (section, type, language, platform, emulator_type, status, user_id, patch_id, updated)
+      VALUES ('patch', '{patch}', '{zh-Hans}', '{windows}', '{}', 3, $1, $2, now())`
+
     // 对手是一次还没提交的发布: 内容行的 INSERT 经外键检查拿着 patch 行的 KS, 随后写它的
     // 待审任务、提交。删游戏要是在锁住 patch 行之前就收集了 id, 这条内容随级联删掉,
     // 任务却不在清理集合里, 留成孤儿
@@ -829,9 +842,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       },
       {
         kind: '资源',
-        insert: `INSERT INTO patch_resource
-                   (section, type, language, platform, emulator_type, status, user_id, patch_id, updated)
-                 VALUES ('patch', '{patch}', '{zh-Hans}', '{windows}', '{}', 3, $1, $2, now())`,
+        insert: INSERT_PENDING_RESOURCE,
         task: `INSERT INTO moderation_task (content_type, content_id, patch_id, payload, user_id, updated)
                SELECT 'resource', id, patch_id, '{}'::jsonb, user_id, now()
                FROM patch_resource WHERE patch_id = $1`
@@ -858,5 +869,41 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         ).toBe(0)
       }
     )
+
+    // 链接同理: 对手发布的新资源带一条 s3 链接。资源与链接读在 patch 行锁之前的话, 对象随级联
+    // 失去最后一个引用, 却没有进删除出箱
+    it('锁住 patch 行之后才读资源与链接: 排在前面提交的新资源的 s3 对象进删除出箱', async () => {
+      const { deletePatchById } = await import('~/app/api/patch/delete')
+      const author = await newUser()
+      const patch = await newPatch(author.id)
+      const s3Key = `patch/lock-order/${randomUUID()}.zip`
+
+      try {
+        const result = await raceAgainst(
+          {
+            first: {
+              text: INSERT_PENDING_RESOURCE,
+              values: [author.id, patch.id]
+            },
+            second: {
+              text: `INSERT INTO patch_resource_link (storage, s3_key, content, resource_id, updated)
+                     SELECT 's3', $2, 'https://example.com/window.zip', id, now()
+                     FROM patch_resource WHERE patch_id = $1`,
+              values: [patch.id, s3Key]
+            }
+          },
+          () => deletePatchById({ patchId: patch.id })
+        )
+
+        expect(result).toEqual({})
+        expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+        expect(
+          await prisma.s3_deletion_outbox.count({ where: { s3_key: s3Key } })
+        ).toBe(1)
+      } finally {
+        // 出箱行不随 user 级联
+        await prisma.s3_deletion_outbox.deleteMany({ where: { s3_key: s3Key } })
+      }
+    })
   })
 })

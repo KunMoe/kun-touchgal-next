@@ -351,6 +351,19 @@ describe('守卫在行锁下判定', () => {
     expect(plan.skipped).toEqual([{ id: 1, reason: 'owner' }])
   })
 
+  // 没过守卫的资源保留, 它下面的评论不随着锁
+  it('一批里只锁通过守卫的资源下面的评论行', async () => {
+    seed([row(1), row(2, { status: 1 })])
+
+    const { plan } = await remove([1, 2], {
+      guard: { statusIn: [0] },
+      refundPublishReward: false
+    })
+
+    expect(plan.skipped).toEqual([{ id: 2, reason: 'status', status: 1 }])
+    expect(rec.argsOf(COMMENT_LOCK)).toEqual([[[1]]])
+  })
+
   // 后台删除不设守卫: 隐藏、待审的资源都能删
   it('不传守卫时任何状态都删', async () => {
     seed([row(1, { status: 1 }), row(2, { status: 2 }), row(3, { status: 3 })])

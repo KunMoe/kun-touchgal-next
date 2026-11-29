@@ -41,7 +41,8 @@ export interface AccountPurger {
 const PATCH_PURGE_BATCH = 10
 
 // 并发的另一个删号请求 (504 之后重点、两位管理员同时删) 已经删掉这个游戏: deletePatchById 事务外
-// 的预检还看得到它, 事务内的 patch.delete 等到锁后命中 0 行抛 P2025。与其余服务返回字符串同义
+// 的预检还看得到它, 事务内等到 patch 行锁之后行已不在, patch.delete 命中 0 行抛 P2025。与其余
+// 服务返回字符串同义
 const deletePatchIfPresent = async (patchId: number) => {
   try {
     await deletePatchById({ patchId })

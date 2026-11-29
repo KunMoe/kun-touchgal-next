@@ -41,8 +41,9 @@ import type { KunChange } from '~/server/cache/changes'
 // __tests__/deleteAccount.db.test.ts)。所以锁下计数为 0 就意味着此后不会再出现新的 purge 类行:
 // 在途的插入要么已提交 (被计数看到, 回到第 2 步), 要么排在收尾之后、因 user 行已不存在而外键失败
 // (新建资源由 patch/resource/create.ts 的 abandonBoundResourceObjects 回收已复制的对象)。
-// 这只覆盖引用该用户的行: 别人在他建档的游戏下并发新建的资源不归这里管, 随 deletePatchById 的级联
-// 消失, 那是 patch/delete.ts 自己写明的已知残留 (从后台删游戏也一样), 修在那里会自动覆盖删号。
+// 这只覆盖引用该用户的行: 别人在他建档的游戏下并发新建的资源不归这里管, 由 deletePatchById 在
+// patch 行锁下收集 (排在那把锁后面的插入外键失败, 走同一个回收); 剩下的残留写在 patch/delete.ts
+// (从后台删游戏也一样)。
 //
 // 锁序: 收尾是唯一一处先锁被删用户 user 行的删除步骤, 之后才由级联碰其余子行; 清除器调用的服务
 // 都不碰 user 行。走到收尾时该用户已没有评论 / 评价 / 资源 / 游戏, 「先碰内容行、后写作者 user 行」

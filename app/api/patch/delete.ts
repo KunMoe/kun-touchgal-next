@@ -35,8 +35,10 @@ export const deletePatchById = async (input: z.infer<typeof patchIdSchema>) => {
     // 新内容进不来, 排在前面的已经提交、下面的读是新语句看得见。级联会带走的内容因此要在这把
     // 锁之后才收集: 之前收集的话, 其间提交的内容随级联删掉, 它的待审任务与 s3 对象却不在
     // 清理集合里。
-    // 已知残留: 等这把锁期间才提交的新资源读得到、却没有被行锁住, 并发编辑它的事务会与随后的
-    // 级联互等, 由数据库判死锁回滚其一 (须删游戏、新建资源与编辑它三者同刻, 发生率极低)
+    // 已知残留: 上一条锁语句取快照之后、这把锁到手之前提交的新资源, 读得到却没有被行锁住。
+    // 先锁住它、再去碰 patch 行的事务 (编辑、删除、下载计数、审核裁决、申诉处理、在它下面
+    // 发评论) 会与随后的级联互等, 由数据库判死锁回滚其一 (须删游戏、新建资源与这样一个事务
+    // 三者同刻, 发生率极低)
     await prisma.$executeRaw`SELECT id FROM patch WHERE id = ${patchId} FOR UPDATE`
     const patchResources = await prisma.patch_resource.findMany({
       where: { patch_id: patchId },
