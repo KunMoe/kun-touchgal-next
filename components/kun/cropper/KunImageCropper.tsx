@@ -67,13 +67,8 @@ export const KunImageCropper = ({
   }
 
   // 打码只是换源的子步骤: 换掉画面, id 不变, 不通知调用方
-  const handleMosaicComplete = async (dataUrl: string, id: number) => {
-    try {
-      const next = await loadEditSource(dataUrl, id)
-      setSource((prev) => (prev && prev.id === id ? next : prev))
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : '图片加载失败')
-    }
+  const handleMosaicApply = (next: KunEditSource) => {
+    setSource((prev) => (prev && prev.id === next.id ? next : prev))
   }
 
   return (
@@ -119,10 +114,8 @@ export const KunImageCropper = ({
 
           <KunImageMosaicModal
             isOpen={isOpenMosaic}
-            imgSrc={source.url}
-            onMosaicComplete={(dataUrl: string) =>
-              void handleMosaicComplete(dataUrl, source.id)
-            }
+            source={source}
+            onApply={handleMosaicApply}
             onClose={onCloseMosaic}
           />
         </>
