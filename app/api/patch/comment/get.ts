@@ -1,5 +1,4 @@
 import * as z from 'zod'
-import { convert } from 'html-to-text'
 import { prisma } from '~/prisma/index'
 import { Prisma } from '~/prisma/generated/prisma/client'
 import { getPatchCommentSchema } from '~/validations/patch'
@@ -14,17 +13,10 @@ import { can } from '~/constants/permission'
 import type { PatchComment } from '~/types/api/patch'
 import { COMMENT_STATUS } from '~/constants/contentStatus'
 import { visibleSql, visibleWhere } from '~/server/content/visibility'
+import { commentDtoSelect, findCommentRoot, toPatchComment } from './_dto'
 
 // 共享缓存基线视角: status=0 公开可见, isLike 一律 false
 const PUBLIC_VIEWER: KunViewer = { uid: 0, role: 0 }
-
-type CommentLocator = {
-  id: number
-  patch_id: number
-  parent_id: number | null
-  resource_id: number | null
-  created: Date
-}
 
 // 管理员可见他人待审核内容, 有自己待审 (status=1) 评论的用户可见自己的待审,
 // 两者响应都不同于公开基线, 必须绕过共享缓存走完整视角
@@ -57,25 +49,7 @@ const resolveCurrentPage = async (
     return page
   }
 
-  const rows = await prisma.$queryRaw<CommentLocator[]>`
-    WITH RECURSIVE ancestors AS (
-      SELECT id, patch_id, parent_id, resource_id, created
-      FROM patch_comment
-      WHERE id = ${commentId} AND patch_id = ${patchId}
-        AND ${visibleSql('comment', viewer, 'patch_comment')}
-      UNION ALL
-      SELECT pc.id, pc.patch_id, pc.parent_id, pc.resource_id, pc.created
-      FROM patch_comment pc
-      INNER JOIN ancestors a ON pc.id = a.parent_id
-      WHERE pc.patch_id = ${patchId}
-        AND ${visibleSql('comment', viewer, 'pc')}
-    )
-    SELECT id, patch_id, parent_id, resource_id, created
-    FROM ancestors
-    WHERE parent_id IS NULL
-    LIMIT 1
-  `
-  const rootComment = rows[0] ?? null
+  const rootComment = await findCommentRoot(prisma, commentId, patchId, viewer)
   if (!rootComment) {
     return page
   }
@@ -120,36 +94,7 @@ const buildCommentPage = async (
 ): Promise<{ comments: PatchComment[]; total: number }> => {
   const visibilityWhere = visibleWhere('comment', viewer)
 
-  const commentSelect = {
-    id: true,
-    content: true,
-    content_html: true,
-    content_html_version: true,
-    is_spoiler: true,
-    status: true,
-    parent_id: true,
-    user_id: true,
-    patch_id: true,
-    created: true,
-    updated: true,
-    user: {
-      select: {
-        id: true,
-        name: true,
-        avatar: true
-      }
-    },
-    patch: {
-      select: {
-        unique_id: true
-      }
-    },
-    // patch_id 过滤对根评论与后代评论恒真, 勿删: 无外层条件时 Prisma 把 _count
-    // 编译成点赞表整表 GROUP BY, 有它才下推成按本 patch 聚合
-    _count: {
-      select: { like_by: { where: { comment: { patch_id: patchId } } } }
-    }
-  } satisfies Prisma.patch_commentSelect
+  const commentSelect = commentDtoSelect(patchId)
 
   const rootWhere = {
     patch_id: patchId,
@@ -256,65 +201,24 @@ const buildCommentPage = async (
         const directParent = commentMap.get(reply.parent_id!)
         const isReplyToRoot = reply.parent_id === comment.id
 
-        return {
-          id: reply.id,
-          uniqueId: reply.patch.unique_id,
-          content: htmlMap.get(reply.id) ?? '',
-          contentPreview: convert(htmlMap.get(reply.id) ?? '').trim(),
+        return toPatchComment(reply, {
+          html: htmlMap.get(reply.id) ?? '',
           isLike: false,
-          isSpoiler: reply.is_spoiler,
-          status: reply.status,
-          likeCount: reply._count.like_by,
-          parentId: comment.id,
-          replyToId: reply.parent_id,
-          userId: reply.user_id,
-          patchId: reply.patch_id,
-          created: String(reply.created),
-          updated: String(reply.updated),
-          reply: [],
-          user: {
-            id: reply.user.id,
-            name: reply.user.name,
-            avatar: reply.user.avatar
-          },
-          quotedContent: null,
-          quotedUsername: null,
-          replyToUser:
-            !isReplyToRoot && directParent
-              ? {
-                  id: directParent.user.id,
-                  name: directParent.user.name,
-                  avatar: directParent.user.avatar
-                }
-              : null
-        }
+          rootId: comment.id,
+          replyToUser: !isReplyToRoot && directParent ? directParent.user : null
+        })
       })
 
-    return {
-      id: comment.id,
-      uniqueId: comment.patch.unique_id,
-      content: htmlMap.get(comment.id) ?? '',
-      contentPreview: convert(htmlMap.get(comment.id) ?? '').trim(),
-      isLike: false,
-      isSpoiler: comment.is_spoiler,
-      status: comment.status,
-      likeCount: comment._count.like_by,
-      parentId: null,
-      replyToId: null,
-      userId: comment.user_id,
-      patchId: comment.patch_id,
-      created: String(comment.created),
-      updated: String(comment.updated),
-      reply: replyComments,
-      user: {
-        id: comment.user.id,
-        name: comment.user.name,
-        avatar: comment.user.avatar
+    return toPatchComment(
+      comment,
+      {
+        html: htmlMap.get(comment.id) ?? '',
+        isLike: false,
+        rootId: null,
+        replyToUser: null
       },
-      quotedContent: null,
-      quotedUsername: null,
-      replyToUser: null
-    }
+      replyComments
+    )
   })
 
   return { comments, total }

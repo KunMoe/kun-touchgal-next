@@ -112,7 +112,7 @@ const resourceLikes = {
 const pushdownCases = [
   {
     site: '评论列表',
-    file: 'app/api/patch/comment/get.ts',
+    file: 'app/api/patch/comment/_dto.ts',
     run: () => getPatchComment({ patchId: PATCH_ID, ...page }, guest),
     pushdown: { ...commentLikes, predicateColumn: 'patch_id' },
     wholeTable: []
@@ -288,7 +288,7 @@ const relationCountSites: Record<
   'app/api/admin/user/get.ts': { uses: 1, kind: 'list' },
   'app/api/apply/route.ts': { uses: 1, kind: 'single' },
   'app/api/home/service.ts': { uses: 1, kind: 'list' },
-  'app/api/patch/comment/get.ts': { uses: 1, kind: 'list' },
+  'app/api/patch/comment/_dto.ts': { uses: 1, kind: 'list' },
   'app/api/patch/rating/get.ts': { uses: 1, kind: 'list' },
   'app/api/patch/rating/update.ts': { uses: 1, kind: 'single' },
   // resourceInclude 上两处: 上传者资源数由资源 tab 的列表与资源详情共用; 点赞数只有详情
@@ -311,6 +311,10 @@ const relationCountSites: Record<
 // 代码自己不写 `_count`, 上面那张表看不到, 所以新增一个导入者这里会红: 先确认它不是拿这个
 // 对象去查列表 (那会把对象里不带过滤的聚合整个带过去), 再登记
 const sharedCountArguments: Record<string, string[]> = {
+  // 评论分页, 由上面的用例驱动
+  'app/api/patch/comment/_dto.ts#commentDtoSelect': [
+    'app/api/patch/comment/get.ts'
+  ],
   // 资源详情: 按 id 只取一行
   'app/api/patch/resource/_dto.ts#resourceInclude': [
     'app/api/patch/resource/detail.ts'

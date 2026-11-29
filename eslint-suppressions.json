@@ -67,6 +67,11 @@
       "count": 1
     }
   },
+  "app/api/patch/comment/_dto.ts": {
+    "kun/inv-content-01": {
+      "count": 1
+    }
+  },
   "app/api/patch/comment/create.ts": {
     "kun/inv-content-01": {
       "count": 1
@@ -74,11 +79,6 @@
   },
   "app/api/patch/comment/delete.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "app/api/patch/comment/get.ts": {
-    "kun/inv-content-01": {
       "count": 1
     }
   },
