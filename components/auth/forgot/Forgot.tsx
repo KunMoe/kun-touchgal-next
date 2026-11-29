@@ -1,15 +1,29 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Card, CardBody, CardHeader } from '@heroui/card'
 import { Button, Divider } from '@heroui/react'
 import { LockKeyhole, MailCheck } from 'lucide-react'
 import { useRouter } from '@bprogress/next/app'
 import { RequestForm } from './RequestForm'
+import { kunAnnounce } from '~/components/kun/toast/announcement'
 
 export const ForgotPassword = () => {
   const router = useRouter()
   const [sent, setSent] = useState(false)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+
+  // 请求成功后持有焦点的表单 (连同验证码弹窗) 整块换成结果面板: 焦点移到标题, 结果经 live region
+  // 播报。要等这次提交之后再移: 弹窗还挂着的时候它的 FocusScope 会把移出去的焦点拉回弹窗
+  useEffect(() => {
+    if (!sent) {
+      return
+    }
+    headingRef.current?.focus()
+    kunAnnounce(
+      '重置密码请求已提交。如果该邮箱已注册，则将很快收到一封包含重置密码链接的邮件。'
+    )
+  }, [sent])
 
   return (
     <Card className="m-auto w-80">
@@ -21,7 +35,13 @@ export const ForgotPassword = () => {
             <LockKeyhole className="size-6 text-primary" />
           )}
         </div>
-        <h1 className="text-center text-2xl font-bold">重置密码</h1>
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-center text-2xl font-bold outline-none"
+        >
+          重置密码
+        </h1>
         <p className="text-center text-sm text-default-500">
           {sent ? '重置密码请求已提交' : '输入您的邮箱以发送重置密码链接'}
         </p>
