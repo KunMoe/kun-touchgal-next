@@ -50,16 +50,7 @@ export const PublishComment = ({
       }
     )
     kunErrorHandler(res, (value) => {
-      // 过渡: 发布之后回滚到旧版时, 旧服务端的响应不带作者, 不补的话评论区渲染作者时崩掉。
-      // 上线满一个发布周期后与编辑响应的 contentHtml 一起删
-      setNewComment(
-        value.user
-          ? value
-          : {
-              ...value,
-              user: { id: user.uid, name: user.name, avatar: user.avatar }
-            }
-      )
+      setNewComment(value)
       toast.success('评论发布成功')
       setContent('')
       setIsSpoiler(false)

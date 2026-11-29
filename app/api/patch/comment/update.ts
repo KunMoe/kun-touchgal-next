@@ -66,7 +66,7 @@ export const updateComment = async (
   // 评论不会被这次编辑写回待审核
   const guard = contentGuard('comment', actor)
 
-  const result = await kunTx('comment.update', async (ctx) => {
+  return kunTx('comment.update', async (ctx) => {
     const { row, skipped } = await editComment(ctx, commentId, {
       guard,
       data: {
@@ -88,11 +88,4 @@ export const updateComment = async (
     })
     return toWrittenComment(ctx.tx, written, prepared.content_html)
   })
-  if (typeof result === 'string') {
-    return result
-  }
-
-  // 过渡: 上线前打开、没有刷新的页面 (旧的 CommentDropdown) 从 contentHtml 取编辑后的正文,
-  // 没有它就把这条评论显示成空白。上线满一个发布周期后删
-  return { ...result, contentHtml: result.content }
 }

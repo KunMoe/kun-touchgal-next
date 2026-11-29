@@ -191,9 +191,7 @@ describe('updateComment 的响应与评论分页同一份投影', () => {
       user: author,
       quotedContent: null,
       quotedUsername: null,
-      replyToUser: null,
-      // 过渡字段: 上线前打开的页面读它 (update.ts)
-      contentHtml: '<p>after</p>'
+      replyToUser: null
     })
   })
 

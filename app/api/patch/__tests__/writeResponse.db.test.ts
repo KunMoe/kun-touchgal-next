@@ -230,7 +230,6 @@ describe.skipIf(!dbContractUrl)(
           actor
         )) as PatchComment
 
-      // 编辑的响应多带一个过渡字段 contentHtml (update.ts), 列表里没有
       const edit = async (
         actor: ReturnType<typeof kunTestActor>,
         commentId: number,
@@ -243,9 +242,7 @@ describe.skipIf(!dbContractUrl)(
         if (typeof result === 'string') {
           throw new Error(result)
         }
-        const { contentHtml, ...dto } = result
-        expect(contentHtml).toBe(dto.content)
-        return dto
+        return result
       }
 
       it('一级评论、回复、回复的回复: 响应等于分页里的那一条, 树的位置按分页的语义', async () => {
