@@ -293,6 +293,10 @@ describe('fitWithin', () => {
       width: 2160,
       height: 3840
     })
+    expect(fitWithin({ width: 6250, height: 5000 }, working)).toEqual({
+      width: 3840,
+      height: 3072
+    })
   })
 
   it('面积超限时缩到 iOS Safari 的 canvas 上限以内', () => {

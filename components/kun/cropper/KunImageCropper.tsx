@@ -6,7 +6,7 @@ import { Button, Card, CardBody, Image, useDisclosure } from '@heroui/react'
 import { KunImageUploader } from './KunImageUploader'
 import { KunImageCropperModal } from './KunImageCropperModal'
 import { KunImageMosaicModal } from './KunImageMosaicModal'
-import { loadEditSource } from './render'
+import { loadEditSource, releaseKunCanvas } from './render'
 import type { KunEditSource, KunImageEditResult } from './render'
 import type { KunAspect } from './types'
 
@@ -51,6 +51,17 @@ export const KunImageCropper = ({
     }
   }, [sourceUrl])
 
+  // 被换下的打码画布 (每张 3840 级约 33 MB) 及时归还: iOS Safari 按总量限制 canvas 内存。
+  // 换下时没有在途的渲染: 裁剪在途时打码入口是锁住的, 选新文件要先关掉裁剪弹窗
+  const drawable = source?.drawable
+  useEffect(() => {
+    return () => {
+      if (drawable instanceof HTMLCanvasElement) {
+        releaseKunCanvas(drawable)
+      }
+    }
+  }, [drawable])
+
   const handleImageSelect = async (dataUrl: string) => {
     const id = ++latestIdRef.current
     try {
@@ -62,7 +73,9 @@ export const KunImageCropper = ({
       setSource(next)
       onOpenCropper()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : '图片加载失败')
+      if (id === latestIdRef.current) {
+        toast.error(error instanceof Error ? error.message : '图片加载失败')
+      }
     }
   }
 

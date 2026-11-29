@@ -30,7 +30,10 @@ export const loadEditSource = async (
   try {
     await image.decode()
   } catch {
-    throw new Error('图片加载失败, 图片可能已损坏或格式不受支持')
+    // 部分引擎的 decode() 会拒绝 onload 能拿到尺寸的图 (如某些 SVG), 以加载结果为准
+    if (!image.complete) {
+      throw new Error('图片加载失败, 图片可能已损坏或格式不受支持')
+    }
   }
   if (!image.naturalWidth || !image.naturalHeight) {
     throw new Error('图片加载失败, 图片可能已损坏或格式不受支持')
@@ -81,24 +84,49 @@ export const canvasToBlob = (
     )
   })
 
-// 原图槽的编码阶梯。Safari (含 iOS 上的所有浏览器) 不会把 canvas 编码成 webp, 会静默交出
-// PNG; 3840 级的 PNG 几乎必然超出预算, 所以编码器不出 webp 时改用 jpeg (透明区域会变黑)
-const encodeOriginal = async (canvas: HTMLCanvasElement, maxBytes: number) => {
-  let type = 'image/webp'
-  for (const quality of [0.85, 0.7]) {
-    let blob = await canvasToBlob(canvas, type, quality)
-    if (blob.type !== type) {
-      type = 'image/jpeg'
-      blob = await canvasToBlob(canvas, type, quality)
+// Safari (含 iOS 上的所有浏览器) 不会把 canvas 编码成 webp, 按规范静默交出 PNG。用 1×1 画布
+// 探测一次: 拿全尺寸的编码结果来探测, 在那里每次都要白编一张 3840 级的 PNG
+let webpEncoding: Promise<boolean> | undefined
+const supportsWebpEncoding = () => {
+  webpEncoding ??= (async () => {
+    const probe = document.createElement('canvas')
+    probe.width = 1
+    probe.height = 1
+    try {
+      return (await canvasToBlob(probe, 'image/webp')).type === 'image/webp'
+    } catch {
+      return false
     }
+  })()
+  return webpEncoding
+}
+
+// 有损编码: 不支持 webp 时用 jpeg (透明区域会变黑)
+const lossyType = async () =>
+  (await supportsWebpEncoding()) ? 'image/webp' : 'image/jpeg'
+
+// 封面与原图的编码阶梯 0.85 → 0.7, 仍超预算就拒绝。两张都有上限, 请求体不会逼近 proxy 的
+// 10 MiB 截断 (Safari 的 PNG 封面原先没有上限)
+const encodeWithinBudget = async (
+  canvas: HTMLCanvasElement,
+  maxBytes: number,
+  label: string
+) => {
+  const type = await lossyType()
+  for (const quality of [0.85, 0.7]) {
+    const blob = await canvasToBlob(canvas, type, quality)
     if (blob.size <= maxBytes) {
       return blob
     }
   }
 
   const limitMb = (maxBytes / 1024 / 1024).toFixed(1)
-  throw new Error(`压缩后原图体积仍超过 ${limitMb} MB, 请选择更小的图片`)
+  throw new Error(`压缩后${label}体积仍超过 ${limitMb} MB, 请选择更小的图片`)
 }
+
+// 只给 <img> 显示的预览: 导出另从 drawable 画, 不必无损
+export const encodePreview = async (canvas: HTMLCanvasElement) =>
+  canvasToBlob(canvas, await lossyType(), 0.92)
 
 // 两张画布先后创建、用完即释放, 峰值只占一张
 const drawAndEncode = async (
@@ -135,7 +163,7 @@ export const renderEditResult = async (
       ctx.setTransform(...cropTransform(region, natural, scale, rotate))
       ctx.drawImage(drawable, 0, 0, natural.width, natural.height)
     },
-    (canvas) => canvasToBlob(canvas, 'image/webp')
+    (canvas) => encodeWithinBudget(canvas, limits.croppedMaxBytes, '封面')
   )
 
   const originalSize = fitWithin(natural, {
@@ -146,7 +174,7 @@ export const renderEditResult = async (
     originalSize,
     (ctx) =>
       ctx.drawImage(drawable, 0, 0, originalSize.width, originalSize.height),
-    (canvas) => encodeOriginal(canvas, limits.originalMaxBytes)
+    (canvas) => encodeWithinBudget(canvas, limits.originalMaxBytes, '原图')
   )
 
   return { cropped, original }

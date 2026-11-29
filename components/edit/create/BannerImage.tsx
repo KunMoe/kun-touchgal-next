@@ -37,20 +37,23 @@ export const BannerImage = ({ errors }: Props) => {
     setPreviewUrl('')
   }
 
-  // 两个键成对写入: 写了一半就两个都删掉, 不留新封面配旧原图; 抛出后裁剪弹窗提示并留着
+  // 两个键成对写入: 写了一半就两个都删掉, 不留新封面配旧原图; 一个都没写进去时上一对仍然成对,
+  // 留着。抛出后裁剪弹窗提示并留着
   const onComplete = async ({ cropped, original }: KunImageEditResult) => {
-    try {
-      await Promise.all([
-        localforage.setItem('kun-patch-banner', cropped),
-        localforage.setItem('kun-patch-banner-original', original)
-      ])
-    } catch {
-      await Promise.allSettled([
-        localforage.removeItem('kun-patch-banner'),
-        localforage.removeItem('kun-patch-banner-original')
-      ])
-      setPreviewUrl('')
-      throw new Error('封面保存失败, 请重试')
+    const writes = await Promise.allSettled([
+      localforage.setItem('kun-patch-banner', cropped),
+      localforage.setItem('kun-patch-banner-original', original)
+    ])
+    const failed = writes.find((write) => write.status === 'rejected')
+    if (failed) {
+      if (writes.some((write) => write.status === 'fulfilled')) {
+        await Promise.allSettled([
+          localforage.removeItem('kun-patch-banner'),
+          localforage.removeItem('kun-patch-banner-original')
+        ])
+        setPreviewUrl('')
+      }
+      throw new Error('封面保存失败, 请重试', { cause: failed.reason })
     }
     setPreviewUrl(URL.createObjectURL(cropped))
   }

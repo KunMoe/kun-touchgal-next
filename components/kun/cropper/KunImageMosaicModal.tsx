@@ -20,7 +20,7 @@ import {
   toBackingPoint
 } from './geometry'
 import type { KunSize } from './geometry'
-import { canvasToBlob, createKunCanvas, releaseKunCanvas } from './render'
+import { createKunCanvas, encodePreview, releaseKunCanvas } from './render'
 import type { KunEditSource } from './render'
 import { KunMosaicController } from './KunMosaicController'
 
@@ -99,11 +99,15 @@ const KunMosaicWorkspace = ({
     fitWithin(base.natural, BANNER_EDIT_LIMITS.working)
   )
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const layerRef = useRef<{ block: number; canvas: HTMLCanvasElement } | null>(
-    null
-  )
+  const layerRef = useRef<{
+    block: number
+    canvas: HTMLCanvasElement
+    pattern: CanvasPattern
+  } | null>(null)
   const strokeRef = useRef<Stroke | null>(null)
   const appliedRef = useRef(false)
+  // 底图画上了才允许「完成」: iOS 超出 canvas 内存上限时 getContext 返回 null, 画布是透明的
+  const drawnRef = useRef(false)
   const [mosaicSize, setMosaicSize] = useState(24)
 
   useLayoutEffect(() => {
@@ -118,6 +122,7 @@ const KunMosaicWorkspace = ({
       ctx.imageSmoothingQuality = 'high'
       ctx.drawImage(base.drawable, 0, 0, backing.width, backing.height)
     }
+    drawnRef.current = !!ctx
 
     return () => {
       if (layerRef.current) {
@@ -131,8 +136,9 @@ const KunMosaicWorkspace = ({
     }
   }, [base, backing])
 
-  // 像素化层按块大小从底图生成一次, 之后每个指针事件只描当前线段, 不再整帧 putImageData
-  const patternFor = (ctx: CanvasRenderingContext2D, block: number) => {
+  // 像素化层按块大小从底图生成一次, 之后每个指针事件只描当前线段, 不再整帧 putImageData。
+  // pattern 随层缓存: createPattern 会复制一份层的位图, 不必每一笔都复制
+  const patternFor = (block: number) => {
     if (layerRef.current?.block !== block) {
       const layer = layerRef.current?.canvas ?? createKunCanvas(backing).canvas
       const layerCtx = layer.getContext('2d')
@@ -153,16 +159,21 @@ const KunMosaicWorkspace = ({
         0,
         0
       )
-      layerRef.current = { block, canvas: layer }
+      const pattern = layerCtx.createPattern(layer, 'no-repeat')
+      if (!pattern) {
+        return null
+      }
+      layerRef.current = { block, canvas: layer, pattern }
     }
-    return ctx.createPattern(layerRef.current.canvas, 'no-repeat')
+    return layerRef.current.pattern
   }
 
   const handlePointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
     if (pending || appliedRef.current || strokeRef.current) {
       return
     }
-    if (e.pointerType === 'mouse' && e.button !== 0) {
+    // 只认主键: 鼠标右键、笔的橡皮头 (button 5) 不涂
+    if (e.button !== 0) {
       return
     }
     const canvas = e.currentTarget
@@ -173,7 +184,7 @@ const KunMosaicWorkspace = ({
     }
     // 块大小与笔宽都按 CSS 像素给出, 滑块只影响之后的笔迹
     const width = brushToBacking(mosaicSize, rect.width, backing.width)
-    const pattern = patternFor(ctx, width)
+    const pattern = patternFor(width)
     if (!pattern) {
       return
     }
@@ -191,6 +202,11 @@ const KunMosaicWorkspace = ({
   const handlePointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
     const stroke = strokeRef.current
     if (!stroke || stroke.pointerId !== e.pointerId) {
+      return
+    }
+    // 丢了 pointerup (按住时切走了窗口) 之后不按键移动, 结束这一笔
+    if (e.buttons === 0) {
+      strokeRef.current = null
       return
     }
     const canvas = e.currentTarget
@@ -222,16 +238,20 @@ const KunMosaicWorkspace = ({
     }
   }
 
-  // 工作画布无损回灌为新源; 另编一份 PNG 只给裁剪弹窗的 <img> 显示
+  // 工作画布无损回灌为新源; 另编一份有损预览只给裁剪弹窗的 <img> 显示
   const handleMosaicComplete = async () => {
     const canvas = canvasRef.current
     if (!canvas) {
       return
     }
+    if (!drawnRef.current) {
+      toast.error('图片过大, 无法创建打码画布')
+      return
+    }
     strokeRef.current = null
     onPendingChange(true)
     try {
-      const preview = await canvasToBlob(canvas)
+      const preview = await encodePreview(canvas)
       appliedRef.current = true
       onApply({
         id: base.id,

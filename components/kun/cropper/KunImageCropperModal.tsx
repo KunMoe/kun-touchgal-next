@@ -48,7 +48,8 @@ export const KunImageCropperModal = ({
   const [rotate, setRotate] = useState(0)
   const [pending, setPending] = useState(false)
 
-  // 在途时不让关: 关掉之后结果照样写给调用方, 取消就不再是取消
+  // 在途时不让关: 关掉之后结果照样写给调用方, 取消就不再是取消。选框、缩放、旋转与打码入口
+  // 也锁住: 在途期间改的不会进这次结果, 打开的打码在提交之后已经没有出口
   const handleClose = () => {
     if (!pending) {
       onClose()
@@ -94,6 +95,7 @@ export const KunImageCropperModal = ({
               onChange={(_, percentCrop) => setCrop(percentCrop)}
               aspect={aspect}
               minHeight={100}
+              disabled={pending}
             >
               <img
                 alt="Crop me"
@@ -109,6 +111,7 @@ export const KunImageCropperModal = ({
               onScaleChange={setScale}
               onRotateChange={setRotate}
               onOpenMosaic={onOpenMosaic}
+              isDisabled={pending}
             />
           </div>
         </ModalBody>

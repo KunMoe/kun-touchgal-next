@@ -29,8 +29,12 @@ export const BANNER_EDIT_LIMITS = {
   // 弹窗文案「固定为 1920 × 1080」
   cropped: { width: 1920, height: 1080 },
   originalMaxEdge: 3840,
-  // 打码工作画布: 面积不超过 iOS Safari 的 canvas 上限 4096²
+  // 打码工作画布。起作用的是长边 3840 (面积因此至多 3840², 已在 iOS Safari 的 canvas 上限
+  // 4096² 以内), maxArea 只是兜底。代价: 长边超过 3840 又比 16:9 竖长得多的图, 打码后封面
+  // 会低于 1920 宽 (2000×6000 打码后 1152×648, 不打码 1800×1013)
   working: { maxEdge: 3840, maxArea: 16_777_216 },
+  // 两张都封顶, 请求体至多约 8 MB, 在 proxy 的 10 MiB 截断以内
+  croppedMaxBytes: 4 * 1024 * 1024,
   originalMaxBytes: 4 * 1024 * 1024
 } as const
 
@@ -107,7 +111,7 @@ export const cropTransform = (
 }
 
 // 等比缩小到长边与面积都不超限, 不放大。floor 之前加的 1e-9 抵消浮点误差
-// (8000 × 0.48 得到 2159.9999… 会被 floor 成 2159)
+// (6250×5000 缩到长边 3840 时短边算出 3071.9999…, 不加会被 floor 成 3071)
 export const fitWithin = (
   size: KunSize,
   limit: { maxEdge: number; maxArea: number }
