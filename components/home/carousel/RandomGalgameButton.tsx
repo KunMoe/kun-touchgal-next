@@ -44,6 +44,7 @@ export const RandomGalgameButton = (props: KunButtonProps) => {
   return (
     <Button
       {...props}
+      // eslint-disable-next-line kun/inv-button-01 -- 随机按钮 (C45) 的改动单独提交, 等站长确认
       isLoading={isLoading}
       onPress={handleRandomJump}
       startContent={props.isIconOnly || isLoading ? '' : <Dices size={18} />}

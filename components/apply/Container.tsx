@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import { KunHeader } from '~/components/kun/Header'
 import {
-  Button,
   Card,
   CardBody,
   CardHeader,
@@ -18,6 +17,7 @@ import { kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { Link } from '@heroui/react'
 import toast from 'react-hot-toast'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   count: number
@@ -113,17 +113,17 @@ export const ApplyContainer = ({ count }: Props) => {
             </div>
           </div>
 
-          <Button
+          <KunButton
             color="primary"
             size="lg"
             startContent={<BadgeCheck className="size-5" />}
-            isLoading={applying}
-            isDisabled={!canApply || applying}
+            isPending={applying}
+            isDisabled={!canApply}
             onPress={handleApply}
             className="w-full"
           >
             {applying ? '申请处理中...' : '申请成为创作者'}
-          </Button>
+          </KunButton>
         </CardBody>
       </Card>
     </div>

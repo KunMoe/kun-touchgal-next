@@ -31,6 +31,7 @@ import { can, defaultLinkStorage } from '~/constants/permission'
 import type { PatchResource } from '~/types/api/patch'
 import type { ResourceFormValues } from '../form/linkDraft'
 import { contentPhase } from '~/constants/contentStatus'
+import { KunButton } from '~/components/ui/Button'
 
 interface CreateResourceProps {
   patchId: number
@@ -236,15 +237,15 @@ export const PublishResource = ({
             取消
           </Button>
           {(sectionConfirmed || !needsSectionPreselection) && (
-            <Button
+            <KunButton
               color="primary"
-              disabled={creating || uploads.uploading}
-              isLoading={creating}
+              isPending={creating}
+              isDisabled={uploads.uploading}
               endContent={<Upload className="size-4" />}
               onPress={handleRewriteResource}
             >
               提交资源
-            </Button>
+            </KunButton>
           )}
         </div>
 

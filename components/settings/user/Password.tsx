@@ -6,7 +6,6 @@ import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Card, CardBody, CardFooter, CardHeader } from '@heroui/card'
 import { Input } from '@heroui/input'
-import { Button } from '@heroui/button'
 import { Divider } from '@heroui/divider'
 import { Link } from '@heroui/link'
 import toast from 'react-hot-toast'
@@ -14,6 +13,7 @@ import { passwordSchema } from '~/validations/user'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { useKunSignOut } from '~/hooks/useKunSession'
+import { KunButton } from '~/components/ui/Button'
 type PasswordFormData = z.infer<typeof passwordSchema>
 
 export const Password = () => {
@@ -97,15 +97,15 @@ export const Password = () => {
             密码长度为 6 到 1000 个字符，至少包含数字和英语字母，可包含
             @!#$%^&*()_-+=\/ 等特殊字符。
           </p>
-          <Button
+          <KunButton
             color="primary"
             variant="solid"
             className="w-full sm:ml-auto sm:w-auto"
             type="submit"
-            isLoading={loading}
+            isPending={loading}
           >
             保存
-          </Button>
+          </KunButton>
         </CardFooter>
 
         <Divider />

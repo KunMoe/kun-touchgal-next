@@ -18,6 +18,7 @@ import { kunFetchPost, kunFetchPut } from '~/utils/kunFetch'
 import toast from 'react-hot-toast'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import type { UserFavoritePatchFolder } from '~/types/api/user'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   action: 'create' | 'update'
@@ -129,13 +130,13 @@ export const EditFolderModal = ({
             <Button color="danger" variant="light" onPress={onClose}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
               onPress={handleCreateFolder}
-              isLoading={isPending}
+              isPending={isPending}
             >
               {action === 'create' ? '创建' : '更新'}
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

@@ -21,6 +21,7 @@ import { resetEmailSchema } from '~/validations/user'
 import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import toast from 'react-hot-toast'
+import { KunButton } from '~/components/ui/Button'
 
 type EmailFormData = z.infer<typeof resetEmailSchema>
 
@@ -169,16 +170,16 @@ export const Email = () => {
             <p className="min-w-0 flex-1 leading-6 text-default-500">
               如果新邮箱未收到验证码，请检查垃圾邮件或全部邮件。
             </p>
-            <Button
+            <KunButton
               color="primary"
               variant="solid"
               className="w-full sm:ml-auto sm:w-auto"
               type="submit"
-              isLoading={checkingAuthMode}
+              isPending={checkingAuthMode}
               isDisabled={loading}
             >
               保存
-            </Button>
+            </KunButton>
           </CardFooter>
         </form>
       </Card>
@@ -282,9 +283,9 @@ export const Email = () => {
               <Button variant="light" onPress={closeAuthModal}>
                 取消
               </Button>
-              <Button color="primary" type="submit" isLoading={loading}>
+              <KunButton color="primary" type="submit" isPending={loading}>
                 确认修改
-              </Button>
+              </KunButton>
             </ModalFooter>
           </form>
         </ModalContent>

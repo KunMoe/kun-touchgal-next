@@ -27,6 +27,7 @@ import {
 import { DELETED_USER_NAME } from '~/constants/user'
 import { kunFetchGet, kunFetchPut } from '~/utils/kunFetch'
 import type { AdminMailCampaign } from '~/types/api/admin'
+import { KunButton } from '~/components/ui/Button'
 
 // 有任务在发送时多久读一次进度。发信在定时任务进程里每分钟推进一拍, 这里只是读任务行
 const POLL_INTERVAL_MS = 5000
@@ -246,19 +247,19 @@ export const CampaignProgress = ({ refreshKey }: Props) => {
                   {isActive(campaign) && (
                     <div className="flex gap-2">
                       {campaign.status === 'paused' && (
-                        <Button
+                        <KunButton
                           size="sm"
                           color="primary"
                           variant="flat"
                           isDisabled={pending !== null}
-                          isLoading={
+                          isPending={
                             pending?.id === campaign.id &&
                             pending.action === 'resume'
                           }
                           onPress={() => transition(campaign.id, 'resume')}
                         >
                           继续发送
-                        </Button>
+                        </KunButton>
                       )}
                       <Button
                         size="sm"
@@ -293,10 +294,10 @@ export const CampaignProgress = ({ refreshKey }: Props) => {
             <Button variant="light" onPress={onClose}>
               先不取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               isDisabled={pending !== null}
-              isLoading={pending?.action === 'cancel'}
+              isPending={pending?.action === 'cancel'}
               onPress={() => {
                 if (cancelTargetId !== null) {
                   void transition(cancelTargetId, 'cancel')
@@ -304,7 +305,7 @@ export const CampaignProgress = ({ refreshKey }: Props) => {
               }}
             >
               取消任务
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

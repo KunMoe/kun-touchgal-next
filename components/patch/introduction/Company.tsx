@@ -4,7 +4,6 @@ import { type FC, useState, useTransition } from 'react'
 import { Chip } from '@heroui/chip'
 import { Tooltip } from '@heroui/tooltip'
 import { Link } from '@heroui/link'
-import { Button } from '@heroui/button'
 import { Download } from 'lucide-react'
 import { Company } from '~/types/api/company'
 import dynamic from 'next/dynamic'
@@ -12,6 +11,7 @@ import { useUserStore } from '~/store/userStore'
 import { can } from '~/constants/permission'
 import { kunFetchPost } from '~/utils/kunFetch'
 import toast from 'react-hot-toast'
+import { KunButton } from '~/components/ui/Button'
 
 const PatchTermEditor = dynamic(
   () => import('./term/PatchTermEditor').then((mod) => mod.PatchTermEditor),
@@ -78,16 +78,16 @@ export const PatchCompany: FC<Props> = ({
 
         {showFetchButton && (
           <Tooltip content="从 VNDB / Bangumi / Steam / DLsite 获取并关联会社信息">
-            <Button
+            <KunButton
               size="sm"
               color="secondary"
               variant="flat"
-              isLoading={isFetching}
+              isPending={isFetching}
               onPress={handleFetchCompanies}
               startContent={!isFetching && <Download size={16} />}
             >
               获取关联会社
-            </Button>
+            </KunButton>
           </Tooltip>
         )}
       </div>

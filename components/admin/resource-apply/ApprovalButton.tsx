@@ -18,6 +18,7 @@ import { kunFetchPut } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import type { AdminResource } from '~/types/api/admin'
 import type { PatchResource } from '~/types/api/patch'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   resource: AdminResource
@@ -139,14 +140,13 @@ export const ResourceApprovalButton = ({
             <Button variant="light" onPress={onCloseApprove}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
               onPress={handleApprove}
-              isDisabled={approving}
-              isLoading={approving}
+              isPending={approving}
             >
               确认通过
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>
@@ -167,14 +167,14 @@ export const ResourceApprovalButton = ({
             <Button variant="light" onPress={onCloseDecline}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={handleDecline}
-              isDisabled={declining || !reason.trim()}
-              isLoading={declining}
+              isDisabled={!reason.trim()}
+              isPending={declining}
             >
               确认拒绝
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

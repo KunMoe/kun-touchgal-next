@@ -2,7 +2,6 @@
 
 import { Card, CardBody, CardFooter, CardHeader } from '@heroui/card'
 import { Textarea } from '@heroui/input'
-import { Button } from '@heroui/button'
 import { useUserStore } from '~/store/userStore'
 import { patchKunUser } from '~/store/session'
 import { useModerationPending } from '~/hooks/useModerationPending'
@@ -11,6 +10,7 @@ import { kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { bioSchema } from '~/validations/user'
 import toast from 'react-hot-toast'
+import { KunButton } from '~/components/ui/Button'
 
 export const Bio = () => {
   const user = useUserStore((state) => state.user)
@@ -81,16 +81,16 @@ export const Bio = () => {
           签名最大长度为 107，可以是任意字符。
         </p>
 
-        <Button
+        <KunButton
           color="primary"
           variant="solid"
           className="w-full sm:ml-auto sm:w-auto"
           onPress={handleSave}
-          isLoading={loading}
+          isPending={loading}
           isDisabled={bio.trim() === user.bio}
         >
           保存
-        </Button>
+        </KunButton>
       </CardFooter>
     </Card>
   )

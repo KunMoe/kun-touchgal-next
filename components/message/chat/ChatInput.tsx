@@ -1,11 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@heroui/react'
 import { Textarea } from '@heroui/input'
 import { Send } from 'lucide-react'
 import { kunFetchPost } from '~/utils/kunFetch'
 import toast from 'react-hot-toast'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   conversationId: number
@@ -88,15 +88,15 @@ export const ChatInput = ({ conversationId, onMessageSent }: Props) => {
           inputWrapper: 'bg-default-100'
         }}
       />
-      <Button
+      <KunButton
         color="primary"
         isIconOnly
-        isLoading={sending}
+        isPending={sending}
         isDisabled={!content.trim()}
         onPress={handleSend}
       >
         <Send className="size-4" />
-      </Button>
+      </KunButton>
     </div>
   )
 }

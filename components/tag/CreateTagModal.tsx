@@ -20,6 +20,7 @@ import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { aliasKey } from '~/utils/term/normalize'
 import toast from 'react-hot-toast'
 import type { Tag } from '~/types/api/tag'
+import { KunButton } from '~/components/ui/Button'
 
 type FormData = z.infer<typeof createTagSchema>
 
@@ -148,14 +149,13 @@ export const CreateTagModal = ({ isOpen, onClose, onSuccess }: Props) => {
             <Button variant="flat" onPress={handleClose}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
-              isDisabled={isSubmitting}
-              isLoading={isSubmitting}
+              isPending={isSubmitting}
               onPress={handleCreateTag}
             >
               创建
-            </Button>
+            </KunButton>
           </ModalFooter>
         </form>
       </ModalContent>

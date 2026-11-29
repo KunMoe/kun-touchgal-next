@@ -6,6 +6,7 @@ import { Textarea } from '@heroui/input'
 import { ModalBody, ModalFooter } from '@heroui/modal'
 import toast from 'react-hot-toast'
 import { kunFetchPost } from '~/utils/kunFetch'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   patchId: number
@@ -58,14 +59,13 @@ export const FeedbackDialog = ({
         <Button variant="light" onPress={onClose}>
           取消
         </Button>
-        <Button
+        <KunButton
           color="primary"
           onPress={handleSubmitFeedback}
-          isDisabled={submitting}
-          isLoading={submitting}
+          isPending={submitting}
         >
           提交
-        </Button>
+        </KunButton>
       </ModalFooter>
     </>
   )

@@ -15,6 +15,7 @@ import { kunFetchPut } from '~/utils/kunFetch'
 import type { AdminCreator } from '~/types/api/admin'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import toast from 'react-hot-toast'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   creator: AdminCreator
@@ -93,14 +94,13 @@ export const ActionButton = ({ creator, onUpdate }: Props) => {
             <Button variant="light" onPress={onCloseApprove}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
               onPress={handleApprove}
-              isDisabled={approving}
-              isLoading={approving}
+              isPending={approving}
             >
               同意
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>
@@ -121,14 +121,14 @@ export const ActionButton = ({ creator, onUpdate }: Props) => {
             <Button variant="light" onPress={onCloseDecline}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={handleDecline}
-              isDisabled={declining || !reason.trim()}
-              isLoading={declining}
+              isDisabled={!reason.trim()}
+              isPending={declining}
             >
               拒绝
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

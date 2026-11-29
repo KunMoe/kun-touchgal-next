@@ -21,6 +21,7 @@ import { KunMarkdownEditor } from '~/components/kun/editor/MarkdownEditor'
 import { MODERATION_CONTENT_TYPE_MAP } from '~/constants/moderation'
 import { SUPPORTED_RESOURCE_LINK_MAP } from '~/constants/resource'
 import type { AppealLink, UserAppealItem } from '~/types/api/appeal'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   item: UserAppealItem
@@ -131,14 +132,9 @@ export const AppealDialog = ({ item, onClose, onSuccess }: Props) => {
   }
 
   const submitButton = (
-    <Button
-      color="primary"
-      onPress={handleSubmit}
-      isDisabled={submitting}
-      isLoading={submitting}
-    >
+    <KunButton color="primary" onPress={handleSubmit} isPending={submitting}>
       提交申诉
-    </Button>
+    </KunButton>
   )
 
   if (!isResource) {

@@ -29,6 +29,7 @@ import {
   formatModerationFailureKind
 } from '~/constants/moderation'
 import type { AdminModerationTask } from '~/types/api/admin'
+import { KunButton } from '~/components/ui/Button'
 
 const KunImageLightbox = dynamic(
   () =>
@@ -303,15 +304,15 @@ export const ModerationTaskCard = ({
                 </Button>
               )}
               {canRetry && (
-                <Button
+                <KunButton
                   size="sm"
                   color="warning"
                   variant="flat"
-                  isLoading={retrying}
+                  isPending={retrying}
                   onPress={handleRetry}
                 >
                   重试
-                </Button>
+                </KunButton>
               )}
               {canReview && (
                 <>
@@ -359,14 +360,13 @@ export const ModerationTaskCard = ({
             <Button variant="light" onPress={onClose}>
               取消
             </Button>
-            <Button
+            <KunButton
               color={pendingApprove ? 'success' : 'danger'}
-              isLoading={reviewing}
-              isDisabled={reviewing}
+              isPending={reviewing}
               onPress={handleReview}
             >
               {pendingApprove ? '确认改判通过' : '确认改判拒绝'}
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

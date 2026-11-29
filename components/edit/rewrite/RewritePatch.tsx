@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react'
 import { useStore } from 'zustand'
-import { Button, Card, CardBody, CardHeader } from '@heroui/react'
+import { Card, CardBody, CardHeader } from '@heroui/react'
 import { createRewriteFormStore } from '~/store/rewriteStore'
 import { KunDualEditorProvider } from '~/components/kun/milkdown/DualEditorProvider'
 import toast from 'react-hot-toast'
@@ -25,6 +25,7 @@ import { SteamInput } from '../create/SteamInput'
 import { DLSiteInput } from '../create/DLSiteInput'
 import type * as z from 'zod'
 import type { GalgameRewriteInitial } from '~/types/api/edit'
+import { KunButton } from '~/components/ui/Button'
 
 type SubmitErrors = Partial<
   Record<keyof z.infer<typeof patchUpdateSchema>, string>
@@ -202,15 +203,14 @@ export const RewritePatch = ({ initial }: Props) => {
             errors={errors.contentLimit}
           />
 
-          <Button
+          <KunButton
             color="primary"
             className="w-full mt-4"
             onPress={handleSubmit}
-            isLoading={rewriting}
-            isDisabled={rewriting}
+            isPending={rewriting}
           >
             提交
-          </Button>
+          </KunButton>
         </CardBody>
       </Card>
     </form>

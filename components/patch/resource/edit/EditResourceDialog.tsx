@@ -22,6 +22,7 @@ import { RESOURCE_SECTION_TYPE_MAP } from '~/constants/resource'
 import type { PatchResource, PatchResourceCore } from '~/types/api/patch'
 import type { ResourceFormValues } from '../form/linkDraft'
 import { contentPhase } from '~/constants/contentStatus'
+import { KunButton } from '~/components/ui/Button'
 
 // 按阶段穷举: 编辑被预审拦下时资源转为待审核、别人暂时看不到, 不能只说更新成功 (P26-04)
 const editSuccessMessage = (status: number) => {
@@ -131,10 +132,9 @@ export const EditResourceDialog = ({
         <Button color="danger" variant="light" onPress={onClose}>
           取消
         </Button>
-        <Button
+        <KunButton
           color="primary"
-          disabled={editing || uploadingResource}
-          isLoading={editing || uploadingResource}
+          isPending={editing || uploadingResource}
           onPress={handleUpdateResource}
         >
           {editing
@@ -142,7 +142,7 @@ export const EditResourceDialog = ({
             : uploadingResource
               ? '正在上传资源中...'
               : '保存'}
-        </Button>
+        </KunButton>
       </ModalFooter>
     </ModalContent>
   )

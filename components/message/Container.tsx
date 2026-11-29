@@ -9,10 +9,10 @@ import { KunNull } from '~/components/kun/Null'
 import { MESSAGE_TYPE } from '~/constants/message'
 import toast from 'react-hot-toast'
 import { KunPagination } from '~/components/kun/Pagination'
-import { Button } from '@heroui/react'
 import { Trash2 } from 'lucide-react'
 import { useKunPagedList } from '~/hooks/useKunPagedList'
 import type { Message } from '~/types/api/message'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   initialMessages: Message[]
@@ -82,17 +82,17 @@ export const MessageContainer = ({ initialMessages, total, type }: Props) => {
 
   return (
     <div className="space-y-4">
-      <Button
+      <KunButton
         color="danger"
         variant="flat"
         startContent={<Trash2 className="size-4" />}
-        isDisabled={loading || clearing || !list.total}
-        isLoading={clearing}
+        isDisabled={loading || !list.total}
+        isPending={clearing}
         onPress={handleClearReadMessages}
         fullWidth
       >
         清理已读信息
-      </Button>
+      </KunButton>
 
       {loading ? (
         <KunLoading hint="正在获取消息数据..." />

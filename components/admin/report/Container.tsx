@@ -25,6 +25,7 @@ import { useKunPagedList } from '~/hooks/useKunPagedList'
 import { ReportCard } from './ReportCard'
 import { KunPagination } from '~/components/kun/Pagination'
 import type { AdminReport, AdminReportTargetType } from '~/types/api/admin'
+import { KunButton } from '~/components/ui/Button'
 
 type ReportTab = 'pending' | 'handled'
 
@@ -312,14 +313,13 @@ export const Report = ({ initialReports, total, title, targetType }: Props) => {
             >
               取消
             </Button>
-            <Button
+            <KunButton
               color={batchAction === 'reject' ? 'warning' : 'danger'}
               onPress={handleBatch}
-              isDisabled={batching}
-              isLoading={batching}
+              isPending={batching}
             >
               {batchAction === 'reject' ? '确认批量驳回' : '确认批量删除'}
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

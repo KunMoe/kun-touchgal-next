@@ -21,6 +21,7 @@ import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { aliasKey } from '~/utils/term/normalize'
 import toast from 'react-hot-toast'
 import type { TagDetail } from '~/types/api/tag'
+import { KunButton } from '~/components/ui/Button'
 
 type UpdateTagData = z.infer<typeof updateTagSchema>
 
@@ -183,14 +184,13 @@ export const EditTagModal = ({ tag, isOpen, onClose, onSuccess }: Props) => {
             <Button variant="flat" onPress={handleClose}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
-              isDisabled={isSubmitting}
-              isLoading={isSubmitting}
+              isPending={isSubmitting}
               onPress={handleUpdateTag}
             >
               保存
-            </Button>
+            </KunButton>
           </ModalFooter>
         </form>
       </ModalContent>

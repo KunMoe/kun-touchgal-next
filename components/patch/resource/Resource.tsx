@@ -22,6 +22,7 @@ import { useUserStore } from '~/store/userStore'
 import { enterResourceView, getResourceView } from './resourceView'
 import toast from 'react-hot-toast'
 import type { PatchResource } from '~/types/api/patch'
+import { KunButton } from '~/components/ui/Button'
 
 // 发布 / 编辑表单连带 zod / RHF / Select / 上传与人机验证, 只有发布者和作者 / 管理员
 // 用得到; 静态导入会让每位打开资源 tab 的访客在资源列表出现前多下约 107KB gz.
@@ -275,14 +276,13 @@ export const Resources = ({
             <Button variant="light" onPress={onCloseDelete}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={handleDeleteResource}
-              disabled={deleting}
-              isLoading={deleting}
+              isPending={deleting}
             >
               删除
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

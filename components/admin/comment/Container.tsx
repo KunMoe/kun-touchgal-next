@@ -24,6 +24,7 @@ import { useDebounce } from 'use-debounce'
 import { KunPagination } from '~/components/kun/Pagination'
 import type { AdminComment } from '~/types/api/admin'
 import toast from 'react-hot-toast'
+import { KunButton } from '~/components/ui/Button'
 
 type AdminCommentSearchType = 'content' | 'user'
 
@@ -312,16 +313,15 @@ export const Comment = ({ initialComments, initialTotal }: Props) => {
                 取消
               </Button>
             )}
-            <Button
+            <KunButton
               color="danger"
               onPress={handleBatchDelete}
-              isLoading={batch.isRunning}
-              isDisabled={batch.isRunning}
+              isPending={batch.isRunning}
             >
               {batch.progress
                 ? `删除中 ${batch.progress.sent} / ${batch.progress.total}`
                 : '删除'}
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

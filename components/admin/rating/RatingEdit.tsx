@@ -22,6 +22,7 @@ import { kunFetchDelete, kunFetchGet, kunFetchPut } from '~/utils/kunFetch'
 import type { AdminRating } from '~/types/api/admin'
 import toast from 'react-hot-toast'
 import { RATING_STATUS } from '~/constants/contentStatus'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   initialRating: AdminRating
@@ -198,14 +199,13 @@ export const RatingEdit = ({ initialRating, onUpdated, onDeleted }: Props) => {
             >
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={handleUpdateRating}
-              disabled={updating}
-              isLoading={updating}
+              isPending={updating}
             >
               确定
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>
@@ -220,14 +220,13 @@ export const RatingEdit = ({ initialRating, onUpdated, onDeleted }: Props) => {
             <Button variant="light" onPress={onCloseDelete}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={handleDeleteRating}
-              disabled={deleting}
-              isLoading={deleting}
+              isPending={deleting}
             >
               删除
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

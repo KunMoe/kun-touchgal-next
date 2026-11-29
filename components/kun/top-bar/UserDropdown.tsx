@@ -36,6 +36,7 @@ import toast from 'react-hot-toast'
 import { showKunSooner } from '~/components/kun/Sooner'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { NSFWSwitcher } from './NSFWSwitcher'
+import { KunButton } from '~/components/ui/Button'
 
 const NESTED_DROPDOWN_EXIT_MS = 50
 const OPEN_OVERLAY_MENU_SELECTOR =
@@ -397,17 +398,16 @@ export const UserDropdown = () => {
                 <Button color="danger" variant="light" onPress={onClose}>
                   关闭
                 </Button>
-                <Button
+                <KunButton
                   color="primary"
                   onPress={() => {
                     handleLogOut()
                     onClose()
                   }}
-                  isLoading={loading}
-                  disabled={loading}
+                  isPending={loading}
                 >
                   确定
-                </Button>
+                </KunButton>
               </ModalFooter>
             </>
           )}

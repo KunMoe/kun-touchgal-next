@@ -19,6 +19,7 @@ import { can } from '~/constants/permission'
 import { Trash2 } from 'lucide-react'
 import type { CompanyDetail } from '~/types/api/company'
 import type { FC } from 'react'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   company: CompanyDetail
@@ -70,14 +71,13 @@ export const DeleteCompanyModal: FC<Props> = ({ company }) => {
             <Button variant="light" onPress={onClose}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={handleDeleteCompany}
-              disabled={deleting}
-              isLoading={deleting}
+              isPending={deleting}
             >
               删除
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

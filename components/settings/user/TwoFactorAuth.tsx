@@ -22,6 +22,7 @@ import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import toast from 'react-hot-toast'
 import { useMounted } from '~/hooks/useMounted'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
+import { KunButton } from '~/components/ui/Button'
 
 interface AuthStatus {
   isEnabled2FA: boolean
@@ -278,9 +279,9 @@ export const TwoFactorAuth = () => {
               >
                 取消
               </Button>
-              <Button color="primary" type="submit" isLoading={isPending}>
+              <KunButton color="primary" type="submit" isPending={isPending}>
                 继续
-              </Button>
+              </KunButton>
             </ModalFooter>
           </form>
         </ModalContent>
@@ -356,14 +357,14 @@ export const TwoFactorAuth = () => {
             <Button color="danger" variant="light" onPress={onClose}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
               onPress={verifyAndEnable}
-              isLoading={isPending}
-              isDisabled={isPending || !authStatus.token}
+              isPending={isPending}
+              isDisabled={!authStatus.token}
             >
               验证并启用
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>
@@ -425,14 +426,14 @@ export const TwoFactorAuth = () => {
             >
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={disable2FA}
-              isLoading={isPending}
-              isDisabled={isPending || !disableToken.trim()}
+              isPending={isPending}
+              isDisabled={!disableToken.trim()}
             >
               验证并关闭
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

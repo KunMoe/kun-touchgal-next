@@ -10,6 +10,7 @@ import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { KunImageCropper } from '~/components/kun/cropper/KunImageCropper'
 import { dataURItoBlob } from '~/utils/dataURItoBlob'
 import { compressDataURLToWebp } from '~/utils/resizeImage'
+import { KunButton } from '~/components/ui/Button'
 
 const MAX_ORIGINAL_BANNER_SIZE = 4 * 1024 * 1024
 
@@ -115,14 +116,13 @@ export const RewritePatchBanner = ({ patchId, onClose }: Props) => {
         <Button variant="light" onPress={onClose}>
           取消
         </Button>
-        <Button
+        <KunButton
           color="danger"
           onPress={handleUpdateBanner}
-          disabled={updating}
-          isLoading={updating}
+          isPending={updating}
         >
           更改
-        </Button>
+        </KunButton>
       </ModalFooter>
     </>
   )

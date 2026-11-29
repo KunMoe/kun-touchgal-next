@@ -7,6 +7,7 @@ import { kunFetchPut } from '~/utils/kunFetch'
 import { errorReporter } from '~/utils/kunErrorHandler'
 import toast from 'react-hot-toast'
 import type { AdminRedirectConfig } from '~/types/api/admin'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   setting: AdminRedirectConfig
@@ -144,15 +145,14 @@ export const RedirectSetting = ({ setting }: Props) => {
         <p className="text-default-500">
           外链设置需要点击应用设置才能使设置生效
         </p>
-        <Button
+        <KunButton
           variant="shadow"
           color="primary"
           onPress={handleApplyRedirect}
-          isLoading={isSetting}
-          isDisabled={isSetting}
+          isPending={isSetting}
         >
           应用设置
-        </Button>
+        </KunButton>
       </div>
     </div>
   )

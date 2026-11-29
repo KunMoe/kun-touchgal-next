@@ -19,6 +19,7 @@ import toast from 'react-hot-toast'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { centerAspectCrop } from '~/components/kun/cropper/utils'
 import { resolveAvatarCropRegion } from '~/components/settings/user/avatarCropRegion'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   image: string
@@ -123,14 +124,14 @@ export const AvatarCropModal = ({
           <Button color="danger" variant="light" onPress={onClose}>
             取消
           </Button>
-          <Button
+          <KunButton
             color="primary"
             onPress={getCroppedImg}
-            isLoading={loading}
-            isDisabled={loading || !crop}
+            isPending={loading}
+            isDisabled={!crop}
           >
             确定
-          </Button>
+          </KunButton>
         </ModalFooter>
       </ModalContent>
     </Modal>

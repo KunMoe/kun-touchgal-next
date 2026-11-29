@@ -39,6 +39,7 @@ import { useDebounce } from 'use-debounce'
 import { KunPagination } from '~/components/kun/Pagination'
 import type { AdminResource } from '~/types/api/admin'
 import { RESOURCE_STATUS } from '~/constants/contentStatus'
+import { KunButton } from '~/components/ui/Button'
 
 type ResourceSearchType = 'content' | 'info' | 'id' | 'user'
 // 批量修改只在公开与隐藏之间切换, 待初审 / 待审是系统态
@@ -227,6 +228,8 @@ export const Resource = ({ initialResources, initialTotal }: Props) => {
         <div className="flex items-center gap-2">
           {selectedCount > 0 && (
             <>
+              {/* DropdownTrigger 按组件身份认 HeroUI 自己的 Button, 换成 KunButton 会让它改走
+                  通用元素的分支、按压被处理两次, 所以这里仍用 Button 的 isLoading */}
               <Dropdown>
                 <DropdownTrigger>
                   <Button
@@ -234,6 +237,7 @@ export const Resource = ({ initialResources, initialTotal }: Props) => {
                     variant="flat"
                     size="sm"
                     endContent={<ChevronDown size={14} />}
+                    // eslint-disable-next-line kun/inv-button-01 -- 见上方 Dropdown 的注释
                     isLoading={batchHiding}
                   >
                     修改状态 ({selectedCount})
@@ -417,13 +421,13 @@ export const Resource = ({ initialResources, initialTotal }: Props) => {
                 取消
               </Button>
             )}
-            <Button
+            <KunButton
               color="danger"
               onPress={handleBatchDelete}
-              isLoading={batch.isRunning}
+              isPending={batch.isRunning}
             >
               确认删除
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

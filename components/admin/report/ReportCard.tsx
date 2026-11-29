@@ -27,6 +27,7 @@ import { kunFetchPost } from '~/utils/kunFetch'
 import { errorReporter } from '~/utils/kunErrorHandler'
 import toast from 'react-hot-toast'
 import type { AdminReport } from '~/types/api/admin'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   report: AdminReport
@@ -255,14 +256,13 @@ export const ReportCard = ({
             >
               取消
             </Button>
-            <Button
+            <KunButton
               color={actionType === 'reject' ? 'warning' : 'danger'}
               onPress={handleUpdateReport}
-              isDisabled={updating}
-              isLoading={updating}
+              isPending={updating}
             >
               {actionType === 'reject' ? '确认驳回' : '确认删除'}
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

@@ -14,6 +14,7 @@ import { kunFetchPost } from '~/utils/kunFetch'
 import { Check, Plus } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
+import { KunButton } from '~/components/ui/Button'
 
 // 受控: 关注状态归宿主, 只在关注 / 取消关注成功后经 onChange 上报.
 // 要不要刷新路由由宿主决定: /[id] 上每次刷新都会重跑页面读取器、多计一次浏览量
@@ -76,7 +77,7 @@ export const UserFollow = ({
 
   return (
     <>
-      <Button
+      <KunButton
         startContent={
           isFollow ? <Check className="size-4" /> : <Plus className="size-4" />
         }
@@ -85,11 +86,11 @@ export const UserFollow = ({
         fullWidth={fullWidth}
         size={size}
         onPress={handleFollow}
-        isDisabled={following || user.uid === uid || !user.uid}
-        isLoading={following}
+        isDisabled={user.uid === uid || !user.uid}
+        isPending={following}
       >
         {isFollow ? '已关注' : '关注'}
-      </Button>
+      </KunButton>
 
       <Modal isOpen={isOpen} onClose={onClose} placement="center">
         <ModalContent>
@@ -101,14 +102,13 @@ export const UserFollow = ({
             <Button variant="light" onPress={onClose}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={handleUnfollow}
-              isDisabled={following}
-              isLoading={following}
+              isPending={following}
             >
               取消关注
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

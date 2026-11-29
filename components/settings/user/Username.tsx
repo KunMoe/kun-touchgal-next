@@ -23,6 +23,7 @@ import {
   POINT_GATE_MESSAGE,
   POINT_RULES
 } from '~/constants/points'
+import { KunButton } from '~/components/ui/Button'
 
 export const Username = () => {
   const user = useUserStore((state) => state.user)
@@ -123,17 +124,16 @@ export const Username = () => {
                   <Button color="danger" variant="light" onPress={onClose}>
                     关闭
                   </Button>
-                  <Button
+                  <KunButton
                     color="primary"
                     onPress={() => {
                       handleSave()
                       onClose()
                     }}
-                    isLoading={loading}
-                    disabled={loading}
+                    isPending={loading}
                   >
                     确定
-                  </Button>
+                  </KunButton>
                 </ModalFooter>
               </>
             )}

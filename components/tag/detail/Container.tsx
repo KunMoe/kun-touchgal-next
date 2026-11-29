@@ -38,6 +38,7 @@ import {
 } from '~/utils/galgameFilter'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import toast from 'react-hot-toast'
+import { KunButton } from '~/components/ui/Button'
 
 // 表单连带 zod 全量 / RHF, 只有管理员用得到, 静态导入会让每位访客 (含只看到
 // 登录占位的游客) 首屏多下约 110KB gz. 首次打开后保持挂载, 保留关闭动画
@@ -274,15 +275,15 @@ export const TagDetailContainer = ({
             )}
 
             <div className="flex items-center gap-2">
-              <Button
+              <KunButton
                 variant="flat"
                 color={isBlocked ? 'default' : 'danger'}
-                isLoading={updatingBlockedTag}
+                isPending={updatingBlockedTag}
                 onPress={handleToggleBlockedTag}
                 startContent={<CircleOff />}
               >
                 {isBlocked ? '取消屏蔽' : '屏蔽该标签'}
-              </Button>
+              </KunButton>
 
               <DeleteTagModal tag={tag} />
 

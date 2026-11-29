@@ -1,6 +1,5 @@
 import { SetStateAction, useState } from 'react'
 import { kunFetchPut } from '~/utils/kunFetch'
-import { Button } from '@heroui/button'
 import { Tooltip } from '@heroui/tooltip'
 import { ThumbsUp } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
@@ -9,6 +8,7 @@ import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { cn } from '~/utils/cn'
 import { updateCommentLike } from './updateCommentLike'
 import type { PatchComment } from '~/types/api/patch'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   comment: PatchComment
@@ -49,19 +49,19 @@ export const CommentLikeButton = ({
 
   return (
     <Tooltip key="like" color="default" content="点赞" placement="bottom">
-      <Button
+      <KunButton
         variant="ghost"
         size="sm"
         className="gap-2"
         isDisabled={isDisabled}
-        isLoading={loading}
+        isPending={loading}
         onPress={toggleLike}
       >
         <ThumbsUp
           className={cn('w-4 h-4', comment.isLike ? 'text-danger-500' : '')}
         />
         {comment.likeCount}
-      </Button>
+      </KunButton>
     </Tooltip>
   )
 }

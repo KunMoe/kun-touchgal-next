@@ -12,6 +12,7 @@ import {
 } from '@heroui/modal'
 import toast from 'react-hot-toast'
 import { kunFetchDelete } from '~/utils/kunFetch'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   patchId: number
@@ -53,14 +54,9 @@ export const DeletePatchDialog = ({ patchId, isOpen, onClose }: Props) => {
           <Button variant="light" onPress={onClose}>
             取消
           </Button>
-          <Button
-            color="danger"
-            onPress={handleDelete}
-            isDisabled={deleting}
-            isLoading={deleting}
-          >
+          <KunButton color="danger" onPress={handleDelete} isPending={deleting}>
             删除
-          </Button>
+          </KunButton>
         </ModalFooter>
       </ModalContent>
     </Modal>

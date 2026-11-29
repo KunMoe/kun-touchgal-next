@@ -14,6 +14,7 @@ import {
 import { Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { kunFetchDelete } from '~/utils/kunFetch'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   conversationId: number
@@ -74,14 +75,13 @@ export const DeleteConversationButton = ({
             <Button variant="light" onPress={onClose} isDisabled={isDeleting}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={handleDeleteConversation}
-              isLoading={isDeleting}
-              isDisabled={isDeleting}
+              isPending={isDeleting}
             >
               删除
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

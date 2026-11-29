@@ -20,6 +20,7 @@ import type {
   AdminUserDeletionRemaining,
   AdminUserDeletionResult
 } from '~/types/api/admin'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   user: AdminUser
@@ -117,14 +118,13 @@ export const UserDelete = ({ user, onUpdated, onDeleted }: Props) => {
             <Button variant="light" onPress={onClose}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
-              isDisabled={deleting}
-              isLoading={deleting}
+              isPending={deleting}
               onPress={handleUpdateUserInfo}
             >
               {remaining ? '继续删除' : '永久删除用户'}
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

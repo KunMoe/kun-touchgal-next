@@ -2,7 +2,6 @@
 
 import { useShallow } from 'zustand/react/shallow'
 import { useRef, useState } from 'react'
-import { Button } from '@heroui/react'
 import localforage from 'localforage'
 import { useCreatePatchStore } from '~/store/editStore'
 import toast from 'react-hot-toast'
@@ -15,6 +14,7 @@ import { normalizeStringArray } from '~/utils/normalizeStringArray'
 import { removePatchNameFromAlias } from '~/utils/removePatchNameFromAlias'
 import type { Dispatch, SetStateAction } from 'react'
 import type { CreatePatchRequestData } from '~/store/editStore'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   setErrors: Dispatch<
@@ -149,14 +149,13 @@ export const PublishButton = ({ setErrors, className }: Props) => {
   }
 
   return (
-    <Button
+    <KunButton
       color="primary"
       onPress={handleSubmit}
       className={cn('w-full mt-4', className)}
-      isDisabled={creating}
-      isLoading={creating}
+      isPending={creating}
     >
       提交
-    </Button>
+    </KunButton>
   )
 }

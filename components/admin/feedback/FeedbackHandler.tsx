@@ -22,6 +22,7 @@ import { kunFetchPost } from '~/utils/kunFetch'
 import { errorReporter } from '~/utils/kunErrorHandler'
 import type { AdminFeedback } from '~/types/api/admin'
 import toast from 'react-hot-toast'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   initialFeedback: AdminFeedback
@@ -104,14 +105,13 @@ export const FeedbackHandler = ({ initialFeedback, onHandled }: Props) => {
             >
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
               onPress={handleUpdateFeedback}
-              disabled={updating}
-              isLoading={updating}
+              isPending={updating}
             >
               标记为已处理
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

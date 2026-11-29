@@ -17,6 +17,7 @@ import { errorReporter } from '~/utils/kunErrorHandler'
 import { EditResourceDialog } from '~/components/patch/resource/edit/EditResourceDialog'
 import type { AdminResource } from '~/types/api/admin'
 import type { PatchResource } from '~/types/api/patch'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   initialResource: AdminResource
@@ -123,14 +124,13 @@ export const ResourceEdit = ({
             <Button variant="light" onPress={onCloseDelete}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={handleDeleteResource}
-              disabled={deleting}
-              isLoading={deleting}
+              isPending={deleting}
             >
               删除
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

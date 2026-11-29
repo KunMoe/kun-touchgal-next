@@ -8,6 +8,7 @@ import localforage from 'localforage'
 import { createPatchEditStoreKey, useCreatePatchStore } from '~/store/editStore'
 import { kunFetchGet } from '~/utils/kunFetch'
 import { normalizeExternalId } from '~/utils/normalizeExternalId'
+import { KunButton } from '~/components/ui/Button'
 
 interface DuplicateResponse {
   uniqueId: string
@@ -80,15 +81,14 @@ export const DuplicateCheckButton = () => {
 
   return (
     <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
-      <Button
+      <KunButton
         color="secondary"
         size="sm"
         onPress={handleCheckDuplicate}
-        isDisabled={checking}
-        isLoading={checking}
+        isPending={checking}
       >
         检查重复
-      </Button>
+      </KunButton>
 
       <Button
         color="danger"

@@ -32,6 +32,7 @@ import type {
   AdminOidcClient,
   AdminOidcClientWithSecret
 } from '~/types/api/oidc'
+import { KunButton } from '~/components/ui/Button'
 
 const ALL_SCOPES = ['openid', 'profile', 'email', 'offline_access']
 const AUTH_METHODS = [
@@ -362,14 +363,13 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
             <Button variant="light" onPress={formModal.onClose}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
               onPress={handleSubmit}
-              isLoading={saving}
-              isDisabled={saving}
+              isPending={saving}
             >
               保存
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>
@@ -389,14 +389,13 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
             <Button variant="light" onPress={deleteModal.onClose}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
-              isLoading={deleting}
-              isDisabled={deleting}
+              isPending={deleting}
               onPress={handleDelete}
             >
               确认删除
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

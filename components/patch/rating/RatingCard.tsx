@@ -28,6 +28,7 @@ import {
 } from '~/constants/galgame'
 import type { KunPatchRating } from '~/types/api/galgame'
 import { isPendingStatus } from '~/constants/contentStatus'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   rating: KunPatchRating
@@ -311,14 +312,13 @@ export const RatingCard = memo(function RatingCard({
             <Button variant="light" onPress={onCloseDelete}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={handleDeleteRating}
-              disabled={deleting}
-              isLoading={deleting}
+              isPending={deleting}
             >
               删除
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>
@@ -339,14 +339,13 @@ export const RatingCard = memo(function RatingCard({
             <Button variant="light" onPress={onCloseReport}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
               onPress={handleSubmitReport}
-              isDisabled={reporting}
-              isLoading={reporting}
+              isPending={reporting}
             >
               提交
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

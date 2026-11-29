@@ -15,6 +15,7 @@ import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { errorReporter } from '~/utils/kunErrorHandler'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   targetUserId: number
@@ -100,16 +101,16 @@ export const StartChatButton = ({ targetUserId }: Props) => {
 
   return (
     <>
-      <Button
+      <KunButton
         startContent={<MessageSquare className="size-4" />}
         color="default"
         variant="flat"
         fullWidth
-        isLoading={loading}
+        isPending={loading}
         onPress={handleStartChat}
       >
         私聊
-      </Button>
+      </KunButton>
 
       <Modal isOpen={isOpen} onClose={onClose} placement="center">
         <ModalContent>
@@ -152,13 +153,13 @@ export const StartChatButton = ({ targetUserId }: Props) => {
             <Button variant="light" onPress={onClose}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
               onPress={handleConfirmCreate}
-              isLoading={loading}
+              isPending={loading}
             >
               确认
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

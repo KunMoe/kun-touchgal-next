@@ -25,6 +25,7 @@ import toast from 'react-hot-toast'
 import { KunPagination } from '~/components/kun/Pagination'
 import { useKunPagedList } from '~/hooks/useKunPagedList'
 import type { UserFavoritePatchFolder } from '~/types/api/user'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   initialFolders: UserFavoritePatchFolder[]
@@ -277,14 +278,13 @@ export const UserFavorite = ({
             <Button variant="light" onPress={onCloseDelete}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={handleDeleteFolder}
-              disabled={isPending}
-              isLoading={isPending}
+              isPending={isPending}
             >
               删除
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

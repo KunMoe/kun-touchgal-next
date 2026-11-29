@@ -23,6 +23,7 @@ import { markdownToText } from '~/utils/markdownToText'
 import type { AdminComment } from '~/types/api/admin'
 import toast from 'react-hot-toast'
 import { COMMENT_STATUS } from '~/constants/contentStatus'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   initialComment: AdminComment
@@ -210,14 +211,13 @@ export const CommentEdit = ({
             >
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={handleUpdateComment}
-              disabled={updating}
-              isLoading={updating}
+              isPending={updating}
             >
               确定
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>
@@ -235,14 +235,13 @@ export const CommentEdit = ({
             <Button variant="light" onPress={onCloseDelete}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={handleDeleteComment}
-              disabled={deleting}
-              isLoading={deleting}
+              isPending={deleting}
             >
               删除
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

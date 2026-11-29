@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react'
 import {
-  Button,
   Chip,
   Modal,
   ModalBody,
@@ -16,6 +15,7 @@ import toast from 'react-hot-toast'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { EditFolderModal } from '~/components/user/favorite/EditFolderModal'
 import type { UserFavoritePatchFolder } from '~/types/api/user'
+import { KunButton } from '~/components/ui/Button'
 
 const LIMIT = 5
 
@@ -112,15 +112,14 @@ export const FavoriteModal = ({
                   <Skeleton key={i} className="h-10 w-full rounded-xl" />
                 ))
               : folders.map((folder) => (
-                  <Button
+                  <KunButton
                     key={folder.id}
                     startContent={<Folder className="w-4 h-4" />}
                     variant="bordered"
                     fullWidth
                     className="justify-between"
                     onPress={() => handleAddToFolder(folder.id)}
-                    isLoading={isPending}
-                    isDisabled={isPending}
+                    isPending={isPending}
                   >
                     <span>{folder.name}</span>
                     <Chip size="sm">
@@ -128,7 +127,7 @@ export const FavoriteModal = ({
                         ? '本游戏已添加'
                         : `${folder._count.patch} 个游戏`}
                     </Chip>
-                  </Button>
+                  </KunButton>
                 ))}
 
             {totalPages > 1 && (

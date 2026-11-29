@@ -30,6 +30,7 @@ import {
   type TermItem
 } from './draft'
 import { PATCH_TERM_KINDS, type PatchTermKind } from './kinds'
+import { KunButton } from '~/components/ui/Button'
 
 // 标签与会社的详情页条目同形 (types/api/tag.ts 与 types/api/company.ts)
 export interface PatchTermItem extends TermItem {
@@ -239,14 +240,13 @@ export const PatchTermEditor = ({
               <Button variant="flat" onPress={onClose}>
                 取消
               </Button>
-              <Button
+              <KunButton
                 color="primary"
                 onPress={handleSubmit}
-                isLoading={submitting}
-                isDisabled={submitting}
+                isPending={submitting}
               >
                 确定更改
-              </Button>
+              </KunButton>
             </div>
             <div>
               {config.text.footerPrompt}

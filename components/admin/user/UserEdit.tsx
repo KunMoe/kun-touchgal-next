@@ -25,6 +25,7 @@ import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { useUserStore } from '~/store/userStore'
 import { kunAdminUserChanges } from '~/components/admin/user/changes'
 import type { AdminUser, AdminUserPatchResult } from '~/types/api/admin'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   initialUser: AdminUser
@@ -250,32 +251,27 @@ export const UserEdit = ({ initialUser, onUpdated }: Props) => {
             </div>
           </ModalBody>
           <ModalFooter>
-            <Button
+            <KunButton
               color="warning"
               variant="flat"
               className="mr-auto"
-              isDisabled={
-                updating ||
-                disabling2FA ||
-                !formUser.enable2FA ||
-                superAdminTarget
-              }
-              isLoading={disabling2FA}
+              isDisabled={updating || !formUser.enable2FA || superAdminTarget}
+              isPending={disabling2FA}
               onPress={handleDisable2FA}
             >
               关闭两步验证
-            </Button>
+            </KunButton>
             <Button color="danger" variant="light" onPress={handleClose}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
-              isDisabled={updating || disabling2FA || !hasChanges}
-              isLoading={updating}
+              isDisabled={disabling2FA || !hasChanges}
+              isPending={updating}
               onPress={handleUpdateUserInfo}
             >
               保存
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

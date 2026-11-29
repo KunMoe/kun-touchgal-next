@@ -1831,6 +1831,36 @@ export const KUN_INVARIANTS = [
         'export const run = (theme: { custom: string }) => theme.custom'
       ]
     }
+  },
+  {
+    id: 'inv-button-01',
+    aliases: ['T49'],
+    statement:
+      'HeroUI 的 <Button> 上不写 isLoading 与 disabled: 按钮自己发起的请求在途用 components/ui/Button 的 <KunButton isPending>, 状态禁用 (倒计时、边界、没选东西) 用 isDisabled',
+    reason:
+      'HeroUI 2.8.1 把 isLoading 并进 isDisabled 落成原生 disabled, 持有焦点的按钮一进在途焦点就掉到 body, 弹窗关闭时也还不回触发它的按钮 (找回密码、登录、验证码发码都是这样丢的焦点)。KunButton 在途时改用 aria-disabled + aria-busy, 仍挡住按压与隐式提交。disabled 是 DOM 属性, 与 isDisabled 同时写时会盖掉后者落下的原生 disabled',
+    removeWhen:
+      'HeroUI 升级到 isPending 本身就不落原生 disabled 的版本 (HeroUI 3 / React Aria Components), 届时只改 components/ui/Button.tsx',
+    ignores: ['components/ui/Button.tsx', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        "JSXOpeningElement[name.name='Button'] > JSXAttribute:matches([name.name='isLoading'], [name.name='disabled'])"
+      ]
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        'export const A = (p: { saving: boolean }) => <Button isLoading={p.saving}>保存</Button>',
+        'export const A = (p: { saving: boolean }) => <Button disabled={p.saving} isDisabled={p.saving}>保存</Button>'
+      ],
+      good: [
+        'export const A = (p: { saving: boolean }) => <KunButton isPending={p.saving}>保存</KunButton>',
+        'export const A = (p: { left: number }) => <Button isDisabled={p.left > 0}>重发</Button>',
+        'export const A = (p: { busy: boolean }) => <button disabled={p.busy}>x</button>',
+        'export const A = (p: { busy: boolean }) => <Autocomplete isLoading={p.busy} />'
+      ]
+    }
   }
 ]
 

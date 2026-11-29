@@ -2,19 +2,13 @@
 
 import { useState } from 'react'
 import { kunMoyuMoe } from '~/config/moyu-moe'
-import {
-  Alert,
-  Button,
-  Card,
-  CardBody,
-  CardFooter,
-  Snippet
-} from '@heroui/react'
+import { Alert, Card, CardBody, CardFooter, Snippet } from '@heroui/react'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { Mail } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import toast from 'react-hot-toast'
+import { KunButton } from '~/components/ui/Button'
 
 export const KunEmailNoticeCard = () => {
   const searchParams = useSearchParams()
@@ -76,16 +70,16 @@ export const KunEmailNoticeCard = () => {
       </CardBody>
 
       <CardFooter className="justify-center">
-        <Button
+        <KunButton
           size="lg"
           color={success ? 'success' : 'primary'}
           variant="shadow"
           onPress={handleDisableEmailNotice}
-          isDisabled={loading || success}
-          isLoading={loading}
+          isDisabled={success}
+          isPending={loading}
         >
           {success ? '取消订阅成功' : '取消邮件订阅'}
-        </Button>
+        </KunButton>
       </CardFooter>
     </Card>
   )

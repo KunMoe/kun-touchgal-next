@@ -35,6 +35,7 @@ import { can } from '~/constants/permission'
 import { upsertComment } from './upsertComment'
 import type { PatchComment } from '~/types/api/patch'
 import { isPendingStatus } from '~/constants/contentStatus'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   comment: PatchComment
@@ -209,14 +210,13 @@ export const CommentDropdown = ({ comment, setComments, onDeleted }: Props) => {
             <Button variant="light" onPress={onCloseEdit}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
               onPress={() => handleUpdateComment(comment.id)}
-              isDisabled={updating}
-              isLoading={updating}
+              isPending={updating}
             >
               保存
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>
@@ -237,14 +237,13 @@ export const CommentDropdown = ({ comment, setComments, onDeleted }: Props) => {
             <Button variant="light" onPress={onCloseDelete}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={handleDeleteComment}
-              disabled={deleting}
-              isLoading={deleting}
+              isPending={deleting}
             >
               删除
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>
@@ -265,14 +264,13 @@ export const CommentDropdown = ({ comment, setComments, onDeleted }: Props) => {
             <Button variant="light" onPress={onCloseReport}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
               onPress={handleSubmitReport}
-              isDisabled={reporting}
-              isLoading={reporting}
+              isPending={reporting}
             >
               提交
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

@@ -25,6 +25,7 @@ import type {
   KunPatchRatingInput,
   KunPatchRatingUpdateInput
 } from '~/types/api/galgame'
+import { KunButton } from '~/components/ui/Button'
 
 interface PropsBase {
   isOpen: boolean
@@ -204,14 +205,9 @@ export const RatingModal = ({
         <Button variant="light" onPress={onClose}>
           取消
         </Button>
-        <Button
-          color="primary"
-          onPress={handleSubmit}
-          isDisabled={loading}
-          isLoading={loading}
-        >
+        <KunButton color="primary" onPress={handleSubmit} isPending={loading}>
           {initial ? '保存修改' : '提交评分'}
-        </Button>
+        </KunButton>
       </ModalFooter>
     </ModalContent>
   )

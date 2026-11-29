@@ -27,6 +27,7 @@ import type {
   MessageUpdateData,
   PrivateMessage
 } from '~/types/api/conversation'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   message: PrivateMessage
@@ -216,13 +217,13 @@ export const ChatMessage = memo(function ChatMessage({
             <Button variant="light" onPress={onClose}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
-              isLoading={isSubmitting}
+              isPending={isSubmitting}
               onPress={handleEdit}
             >
               保存
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

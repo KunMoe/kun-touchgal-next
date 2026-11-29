@@ -33,6 +33,7 @@ import {
 } from '~/constants/admin'
 import toast from 'react-hot-toast'
 import type { CampaignTemplateId } from '~/constants/email/campaign'
+import { KunButton } from '~/components/ui/Button'
 
 const emptyVars = { title: '', content: '' }
 
@@ -180,14 +181,13 @@ export const EmailTemplate = ({ onSubmitted }: Props) => {
             <Button variant="light" onPress={onClose}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
               onPress={handleSendEmails}
-              isDisabled={isSending}
-              isLoading={isSending}
+              isPending={isSending}
             >
               发送
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

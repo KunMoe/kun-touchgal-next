@@ -45,6 +45,7 @@ import type {
   AdminModerationStats,
   AdminModerationTask
 } from '~/types/api/admin'
+import { KunButton } from '~/components/ui/Button'
 
 const statusFilterOptions = [
   { key: 'all', label: '全部' },
@@ -464,14 +465,13 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
             >
               取消
             </Button>
-            <Button
+            <KunButton
               color={batchActionConfig[batchAction].color}
-              isLoading={batching}
-              isDisabled={batching}
+              isPending={batching}
               onPress={handleBatch}
             >
               确认{batchActionConfig[batchAction].title}
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>
@@ -517,13 +517,13 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
                   </SelectItem>
                 ))}
               </Select>
-              <Button
+              <KunButton
                 color="primary"
-                isLoading={blacklistLoading}
+                isPending={blacklistLoading}
                 onPress={handleAddBlacklist}
               >
                 添加
-              </Button>
+              </KunButton>
             </div>
             <div className="max-h-80 space-y-2 overflow-y-auto">
               {blacklist.map((item) => (

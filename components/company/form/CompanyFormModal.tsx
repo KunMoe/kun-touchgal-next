@@ -25,6 +25,7 @@ import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { aliasKey } from '~/utils/term/normalize'
 import type { Company, CompanyDetail } from '~/types/api/company'
 import type { FC } from 'react'
+import { KunButton } from '~/components/ui/Button'
 
 type Condition<T, X, Y> = T extends 'create' ? X : Y
 
@@ -295,14 +296,13 @@ export const CompanyFormModal: FC<Props> = ({
             <Button variant="flat" onPress={handleClose}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="primary"
-              isDisabled={isSubmitting}
-              isLoading={isSubmitting}
+              isPending={isSubmitting}
               onPress={handleSubmit}
             >
               {isEdit ? '保存' : '创建'}
-            </Button>
+            </KunButton>
           </ModalFooter>
         </form>
       </ModalContent>
