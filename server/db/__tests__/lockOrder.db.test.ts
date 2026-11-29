@@ -12,7 +12,8 @@ import {
 import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 
 // 取锁顺序在真实 PostgreSQL 上的两事务复现 (运行方式见 dbContract.ts)。每个用例对应
-// server/db/locks.ts 的 LOCK_PROTOCOL 里一条已关闭的逆序。
+// server/db/locks.ts 的 LOCK_PROTOCOL 里一条已关闭的逆序; 末尾一组不是逆序, 是删游戏在
+// patch 行锁下才收集待清理内容 (同一种写法: 对手拿着锁, 被测入口停在它上面)。
 //
 // 写法: 「对手」是一条原生连接, 按对面那条路径的先后取两把锁; 被测的真实入口夹在两步之间
 // 起跑。入口得停在对手的第一把锁上, 而且此时手里没有对手第二步要的东西 —— 否则两边互等,
@@ -803,5 +804,59 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         await prisma.patch_comment.count({ where: { id: comment.id } })
       ).toBe(0)
     })
+  })
+
+  describe('删游戏收集待清理内容的时机', () => {
+    // 对手是一次还没提交的发布: 内容行的 INSERT 经外键检查拿着 patch 行的 KS, 随后写它的
+    // 待审任务、提交。删游戏要是在锁住 patch 行之前就收集了 id, 这条内容随级联删掉,
+    // 任务却不在清理集合里, 留成孤儿
+    it.each([
+      {
+        kind: '评论',
+        insert: `INSERT INTO patch_comment (content, status, user_id, patch_id, updated)
+                 VALUES ('窗口里提交的评论', 1, $1, $2, now())`,
+        task: `INSERT INTO moderation_task (content_type, content_id, payload, user_id, updated)
+               SELECT 'comment', id, '{}'::jsonb, user_id, now()
+               FROM patch_comment WHERE patch_id = $1`
+      },
+      {
+        kind: '评价',
+        insert: `INSERT INTO patch_rating (recommend, overall, status, user_id, patch_id, updated)
+                 VALUES ('yes', 8, 1, $1, $2, now())`,
+        task: `INSERT INTO moderation_task (content_type, content_id, patch_id, payload, user_id, updated)
+               SELECT 'rating', id, patch_id, '{}'::jsonb, user_id, now()
+               FROM patch_rating WHERE patch_id = $1`
+      },
+      {
+        kind: '资源',
+        insert: `INSERT INTO patch_resource
+                   (section, type, language, platform, emulator_type, status, user_id, patch_id, updated)
+                 VALUES ('patch', '{patch}', '{zh-Hans}', '{windows}', '{}', 3, $1, $2, now())`,
+        task: `INSERT INTO moderation_task (content_type, content_id, patch_id, payload, user_id, updated)
+               SELECT 'resource', id, patch_id, '{}'::jsonb, user_id, now()
+               FROM patch_resource WHERE patch_id = $1`
+      }
+    ])(
+      '锁住 patch 行之后才收集 ($kind): 排在前面提交的待审内容随游戏删掉, 它的任务一并清掉',
+      async ({ insert, task }) => {
+        const { deletePatchById } = await import('~/app/api/patch/delete')
+        const author = await newUser()
+        const patch = await newPatch(author.id)
+
+        const result = await raceAgainst(
+          {
+            first: { text: insert, values: [author.id, patch.id] },
+            second: { text: task, values: [patch.id] }
+          },
+          () => deletePatchById({ patchId: patch.id })
+        )
+
+        expect(result).toEqual({})
+        expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+        expect(
+          await prisma.moderation_task.count({ where: { user_id: author.id } })
+        ).toBe(0)
+      }
+    )
   })
 })

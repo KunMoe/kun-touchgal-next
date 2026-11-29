@@ -5,6 +5,7 @@ const {
   findResourcesMock,
   transactionMock,
   txQueryRawMock,
+  txExecuteRawMock,
   findCommentsMock,
   findRatingsMock,
   resourceDeleteMock,
@@ -23,6 +24,7 @@ const {
   findResourcesMock: vi.fn(),
   transactionMock: vi.fn(),
   txQueryRawMock: vi.fn(),
+  txExecuteRawMock: vi.fn(),
   findCommentsMock: vi.fn(),
   findRatingsMock: vi.fn(),
   resourceDeleteMock: vi.fn(),
@@ -44,7 +46,8 @@ const transactionClient = {
   // findMany 挂在事务客户端上: links 与清理 id 集在行锁下重读, 不再用事务外快照
   patch_resource: { delete: resourceDeleteMock, findMany: findResourcesMock },
   patch: { delete: patchDeleteMock },
-  $queryRaw: txQueryRawMock
+  $queryRaw: txQueryRawMock,
+  $executeRaw: txExecuteRawMock
 }
 
 vi.mock('~/prisma/index', () => ({
@@ -121,6 +124,7 @@ const resource = (id: number, status: number, section: string) => ({
 beforeEach(() => {
   vi.clearAllMocks()
   txQueryRawMock.mockResolvedValue([])
+  txExecuteRawMock.mockResolvedValue(1)
   findPatchMock.mockResolvedValue({ id: 7, unique_id: 'abcd1234' })
   findResourcesMock.mockResolvedValue([
     resource(1, 0, 'patch'),
@@ -182,6 +186,30 @@ describe('deletePatchById', () => {
     expect(invalidateContentMock).toHaveBeenCalledTimes(1)
     expect(invalidateContentMock).toHaveBeenCalledWith('abcd1234')
     expect(queueSearchRemoveMock).toHaveBeenCalledWith(7)
+  })
+
+  // 资源行在前、patch 行在后 (LOCK_PROTOCOL 规则 C、P); 级联会带走的内容在 patch 行锁下才收集,
+  // 之前收集的话其间提交的内容不在清理集合里 (真库用例在 server/db/__tests__/lockOrder.db.test.ts)
+  it('locks the resource rows, then the patch row, and only then collects what the cascade takes', async () => {
+    await expect(deletePatchById({ patchId: 7 })).resolves.toEqual({})
+
+    const sqlOf = (mock: typeof txQueryRawMock) =>
+      (mock.mock.calls[0][0] as string[]).join('?').replace(/\s+/g, ' ').trim()
+    const orderOf = (mock: typeof txQueryRawMock) =>
+      mock.mock.invocationCallOrder[0]
+    expect(txQueryRawMock).toHaveBeenCalledTimes(1)
+    expect(sqlOf(txQueryRawMock)).toBe(
+      'SELECT id FROM patch_resource WHERE patch_id = ? ORDER BY id FOR UPDATE'
+    )
+    expect(txExecuteRawMock).toHaveBeenCalledTimes(1)
+    expect(sqlOf(txExecuteRawMock)).toBe(
+      'SELECT id FROM patch WHERE id = ? FOR UPDATE'
+    )
+    expect(orderOf(txQueryRawMock)).toBeLessThan(orderOf(txExecuteRawMock))
+    for (const read of [findResourcesMock, findCommentsMock, findRatingsMock]) {
+      expect(orderOf(txExecuteRawMock)).toBeLessThan(orderOf(read))
+      expect(orderOf(read)).toBeLessThan(orderOf(patchDeleteMock))
+    }
   })
 
   // 封面没有链接行, 只能按 delete 返回的指针推出那个版本的对象 (X06-01)

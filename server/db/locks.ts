@@ -32,8 +32,8 @@ import type { KunTx } from '~/prisma/index'
 //          都只传一条, 给它加批量调用方之前先补上
 //        - 不要在碰内容行之前先对 patch 行取 NKU / FU: 资源编辑是「资源行 FU → patch.update」
 //      例外 (KS 钉住): 评论的变更 (迁移、编辑、删除, 以及先锁评论行的审核裁决与申诉处理) 和
-//      放行公开评价的评价删除 (只删非公开评价的不改统计, 不钉), 在锁内容行之前先对 patch 取 KS。删游戏是「patch 行 DELETE → 级联的评论 /
-//      评价」, 它只预锁资源行; 子表一侧钉住 patch 就排在它前面或后面, 不会各拿一把。KS 与
+//      放行公开评价的评价删除 (只删非公开评价的不改统计, 不钉), 在锁内容行之前先对 patch 取 KS。删游戏是「资源行 → patch 行 FU → 级联的评论 /
+//      评价」, 评论 / 评价行它不预锁; 子表一侧钉住 patch 就排在它前面或后面, 不会各拿一把。KS 与
 //      NKU 相容, 不与本条的其它路径成环。不要反过来让删游戏预锁评论行: 回复是「补丁 KS →
 //      父评论 KS」(规则 K), 那样两边成环
 //   S  内容行的从属行 (moderation_task、moderation_appeal、patch_report、patch_resource_link):
@@ -52,7 +52,9 @@ import type { KunTx } from '~/prisma/index'
 //      评价行之后 (写完评价再重算统计), 一批补丁按 id 升序
 //   M  patch 行的显式锁默认用 lockPatchRows (NKU)。自己写锁语句的只有这几处, 理由写在站点上:
 //      app/api/edit/update.ts 取 FU (要改唯一索引列, 先弱后强会与取 KS 的插入互等);
-//      app/api/patch/delete.ts 是 DELETE; pinPatchRowsOfComments 与
+//      app/api/patch/delete.ts 在 DELETE 之前先取 FU (挡住往这个游戏下面插内容的 KS, 拿到之后
+//      才收集级联会带走的内容: 之前收集的话, 其间提交的内容的待审任务清不到);
+//      pinPatchRowsOfComments 与
 //      server/content/rating/remove.ts 取 KS (P 的例外);
 //      app/api/patch/comment/create.ts 回复时取 KS (规则 K);
 //      server/storage/patchBanner.ts 取 NKU (同一条语句要在锁下读出 banner)
@@ -142,9 +144,10 @@ export const lockPatchRows = async (tx: KunTx, patchIds: number[]) => {
 }
 
 // 评论的变更 (迁移、编辑、删除, 以及先锁评论行再调它们的入口) 在锁评论行之前, 先对所属的
-// patch 行取 FOR KEY SHARE (LOCK_PROTOCOL 规则 P 的例外)。删游戏是「patch 行 (DELETE) →
-// 级联的评论行」; 评论一侧若先锁评论行、再由计数触发器去改 patch 行, 两边互等。钉住之后删游戏
-// 排在本事务后面 (DELETE 与 KEY SHARE 冲突); 它先到的话这里等它提交, 之后评论行已经不在。
+// patch 行取 FOR KEY SHARE (LOCK_PROTOCOL 规则 P 的例外)。删游戏是「patch 行 (FOR UPDATE,
+// 随后 DELETE) → 级联的评论行」; 评论一侧若先锁评论行、再由计数触发器去改 patch 行, 两边互等。
+// 钉住之后删游戏排在本事务后面 (FOR UPDATE 与 KEY SHARE 冲突); 它先到的话这里等它提交, 之后
+// 评论行已经不在。
 // KEY SHARE 与随后触发器、lockPatchRows 取的 FOR NO KEY UPDATE 相容: 同一补丁下的两条评论
 // 变更不会因为都钉着 patch 行而互等。评价删除有同样的钉法 (server/content/rating/remove.ts)
 export const pinPatchRowsOfComments = async (

@@ -26,14 +26,18 @@ export const deletePatchById = async (input: z.infer<typeof patchIdSchema>) => {
 
   const failure = await kunTx('patch.delete', async (ctx) => {
     const { tx: prisma } = ctx
-    // 升序锁全部资源行: 与 update 的 FOR UPDATE 互斥, 锁序 (先 patch_resource 后
-    // patch) 与 update 的「锁资源行 → patch.update」一致 —— 不可先锁 patch 行,
-    // 会与 update 构成 AB-BA 死锁. links 必须锁下重读: 事务外快照与级联删除之间的
-    // 并发重绑会换 s3 对象, 快照入队漏删新对象 (级联删除绕过应用层, 永无二次机会).
-    // 已知残留: 锁不住尚不存在的行, 此后并发 createResource 的新资源仍会随级联
-    // 删除孤儿化其 s3 对象 (须 patch 删除与资源新建同刻并发, 发生率极低)
+    // 升序锁全部资源行, 再锁 patch 行 (LOCK_PROTOCOL 规则 C、P: 资源行在前, 不可先锁 patch 行)。
+    // links 必须锁下重读: 事务外快照与级联删除之间的并发重绑会换 s3 对象, 快照入队漏删新对象
+    // (级联删除绕过应用层, 永无二次机会)
     await prisma.$queryRaw`
       SELECT id FROM patch_resource WHERE patch_id = ${patchId} ORDER BY id FOR UPDATE`
+    // patch 行取 FOR UPDATE (规则 M): 往这个游戏下面插资源 / 评论 / 评价都要它的 KS, 拿到之后
+    // 新内容进不来, 排在前面的已经提交、下面的读是新语句看得见。级联会带走的内容因此要在这把
+    // 锁之后才收集: 之前收集的话, 其间提交的内容随级联删掉, 它的待审任务与 s3 对象却不在
+    // 清理集合里。
+    // 已知残留: 等这把锁期间才提交的新资源读得到、却没有被行锁住, 并发编辑它的事务会与随后的
+    // 级联互等, 由数据库判死锁回滚其一 (须删游戏、新建资源与编辑它三者同刻, 发生率极低)
+    await prisma.$executeRaw`SELECT id FROM patch WHERE id = ${patchId} FOR UPDATE`
     const patchResources = await prisma.patch_resource.findMany({
       where: { patch_id: patchId },
       include: {
@@ -48,6 +52,7 @@ export const deletePatchById = async (input: z.infer<typeof patchIdSchema>) => {
     )
 
     // 级联删除会带走该游戏的全部资源/评论/评价, 先收集 id 供删除后清理未决审核任务与申诉
+    // (patch 行已锁, 这个集合不会再多出行)
     const [comments, ratings] = await Promise.all([
       prisma.patch_comment.findMany({
         where: { patch_id: patchId },
