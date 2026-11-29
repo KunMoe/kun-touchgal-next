@@ -1,16 +1,16 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@heroui/react'
 import { Dices } from 'lucide-react'
 import { useRouter } from '@bprogress/next/app'
 import toast from 'react-hot-toast'
 import { kunFetchGet } from '~/utils/kunFetch'
-import type { ButtonProps } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import type { KunButtonProps } from '~/components/ui/Button'
 
-type KunButtonProps = Omit<ButtonProps, 'startContent' | 'onPress'>
+type Props = Omit<KunButtonProps, 'startContent' | 'onPress' | 'isPending'>
 
-export const RandomGalgameButton = (props: KunButtonProps) => {
+export const RandomGalgameButton = (props: Props) => {
   const router = useRouter()
   // 进度条要等 push 才启动, 取随机 id 这一个往返期间由按钮自身显示 loading
   const [isLoading, setIsLoading] = useState(false)
@@ -42,10 +42,9 @@ export const RandomGalgameButton = (props: KunButtonProps) => {
   }
 
   return (
-    <Button
+    <KunButton
       {...props}
-      // eslint-disable-next-line kun/inv-button-01 -- 随机按钮 (C45) 的改动单独提交, 等站长确认
-      isLoading={isLoading}
+      isPending={isLoading}
       onPress={handleRandomJump}
       startContent={props.isIconOnly || isLoading ? '' : <Dices size={18} />}
       aria-label={props.isIconOnly ? '随机一部游戏' : undefined}
@@ -55,6 +54,6 @@ export const RandomGalgameButton = (props: KunButtonProps) => {
       ) : (
         '随机一部游戏'
       )}
-    </Button>
+    </KunButton>
   )
 }
