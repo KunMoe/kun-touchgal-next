@@ -1,7 +1,8 @@
 'use client'
 
-import { useRef, useState } from 'react'
-import ReactCrop, { type Crop, type PixelCrop } from 'react-image-crop'
+import { useState } from 'react'
+import toast from 'react-hot-toast'
+import ReactCrop, { type PercentCrop } from 'react-image-crop'
 import {
   Button,
   Modal,
@@ -10,60 +11,77 @@ import {
   ModalFooter,
   ModalHeader
 } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 import { KunCropControls } from './KunCropControls'
-import { centerAspectCrop, createCroppedImage } from './utils'
+import { BANNER_EDIT_LIMITS, centerAspectCrop } from './geometry'
+import { renderEditResult } from './render'
+import type { KunEditSource, KunImageEditResult } from './render'
 import type { KunAspect } from './types'
 import 'react-image-crop/dist/ReactCrop.css'
 
 interface Props {
   isOpen: boolean
-  imgSrc: string
+  source: KunEditSource
   initialAspect?: KunAspect
   description?: string
-  onCropComplete?: (croppedImage: string) => void
-  onOriginalImageComplete?: (originalImage: string) => void
+  onComplete: (result: KunImageEditResult) => Promise<void> | void
   onOpenMosaic: () => void
   onClose: () => void
 }
 
+// 调用方按 key={source.id} 渲染: 换图即重建组件, 选框、缩放、旋转随之复位
 export const KunImageCropperModal = ({
   isOpen,
-  imgSrc,
+  source,
   initialAspect = { x: 16, y: 9 },
   description,
-  onCropComplete,
-  onOriginalImageComplete,
+  onComplete,
   onOpenMosaic,
   onClose
 }: Props) => {
-  const imgRef = useRef<HTMLImageElement>(null)
-  const [crop, setCrop] = useState<Crop>()
-  const [completedCrop, setCompletedCrop] = useState<PixelCrop>()
+  const aspect = initialAspect.x / initialAspect.y
+  // 选框只有这一份百分比状态, 从 natural 初始化, 不等 <img> 的 onLoad
+  const [crop, setCrop] = useState<PercentCrop>(() =>
+    centerAspectCrop(source.natural.width, source.natural.height, aspect)
+  )
   const [scale, setScale] = useState(1)
   const [rotate, setRotate] = useState(0)
-  const aspect = initialAspect
+  const [pending, setPending] = useState(false)
 
-  const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
-    const { width, height } = e.currentTarget
-    setCrop(centerAspectCrop(width, height, aspect.x / aspect.y))
-  }
-
-  const handleCropComplete = async () => {
-    if (completedCrop && imgRef.current) {
-      const croppedImage = await createCroppedImage(
-        imgRef.current,
-        completedCrop,
-        scale,
-        rotate
-      )
-      onCropComplete?.(croppedImage)
-      onOriginalImageComplete?.(imgSrc)
+  // 在途时不让关: 关掉之后结果照样写给调用方, 取消就不再是取消
+  const handleClose = () => {
+    if (!pending) {
       onClose()
     }
   }
 
+  // 唯一的提交出口: 画出成对的结果、等调用方写完再关; 任何一步失败都留在弹窗里
+  const handleCropComplete = async () => {
+    setPending(true)
+    try {
+      const result = await renderEditResult(
+        source,
+        crop,
+        scale,
+        rotate,
+        BANNER_EDIT_LIMITS
+      )
+      await onComplete(result)
+      onClose()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '图片处理失败')
+    } finally {
+      setPending(false)
+    }
+  }
+
   return (
-    <Modal isOpen={isOpen} onClose={onClose} size="3xl" scrollBehavior="inside">
+    <Modal
+      isOpen={isOpen}
+      onClose={handleClose}
+      size="3xl"
+      scrollBehavior="inside"
+    >
       <ModalContent>
         <ModalHeader className="flex-col">
           <h2>裁剪图片</h2>
@@ -71,24 +89,19 @@ export const KunImageCropperModal = ({
         </ModalHeader>
         <ModalBody>
           <div className="flex flex-col items-center gap-4">
-            {!!imgSrc && (
-              <ReactCrop
-                crop={crop}
-                onChange={(_, percentCrop) => setCrop(percentCrop)}
-                onComplete={(c) => setCompletedCrop(c)}
-                aspect={aspect.x / aspect.y}
-                minHeight={100}
-              >
-                <img
-                  ref={imgRef}
-                  alt="Crop me"
-                  src={imgSrc}
-                  style={{ transform: `scale(${scale}) rotate(${rotate}deg)` }}
-                  onLoad={onImageLoad}
-                  className="max-h-[60vh] object-contain"
-                />
-              </ReactCrop>
-            )}
+            <ReactCrop
+              crop={crop}
+              onChange={(_, percentCrop) => setCrop(percentCrop)}
+              aspect={aspect}
+              minHeight={100}
+            >
+              <img
+                alt="Crop me"
+                src={source.url}
+                style={{ transform: `scale(${scale}) rotate(${rotate}deg)` }}
+                className="max-h-[60vh] object-contain"
+              />
+            </ReactCrop>
 
             <KunCropControls
               scale={scale}
@@ -100,12 +113,21 @@ export const KunImageCropperModal = ({
           </div>
         </ModalBody>
         <ModalFooter>
-          <Button color="danger" variant="light" onPress={onClose}>
+          <Button
+            color="danger"
+            variant="light"
+            onPress={handleClose}
+            isDisabled={pending}
+          >
             取消
           </Button>
-          <Button color="primary" onPress={handleCropComplete}>
+          <KunButton
+            color="primary"
+            onPress={handleCropComplete}
+            isPending={pending}
+          >
             裁剪图片
-          </Button>
+          </KunButton>
         </ModalFooter>
       </ModalContent>
     </Modal>

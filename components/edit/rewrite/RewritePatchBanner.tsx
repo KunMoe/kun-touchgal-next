@@ -8,11 +8,8 @@ import { ModalBody, ModalFooter } from '@heroui/modal'
 import { kunFetchFormData } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { KunImageCropper } from '~/components/kun/cropper/KunImageCropper'
-import { dataURItoBlob } from '~/utils/dataURItoBlob'
-import { compressDataURLToWebp } from '~/utils/resizeImage'
+import type { KunImageEditResult } from '~/components/kun/cropper/render'
 import { KunButton } from '~/components/ui/Button'
-
-const MAX_ORIGINAL_BANNER_SIZE = 4 * 1024 * 1024
 
 interface Props {
   patchId: number
@@ -20,8 +17,8 @@ interface Props {
 }
 
 export const RewritePatchBanner = ({ patchId, onClose }: Props) => {
-  const [banner, setBanner] = useState<Blob | null>(null)
-  const [bannerOriginal, setBannerOriginal] = useState<Blob | null>(null)
+  // 封面与原图只作为一对存取
+  const [edited, setEdited] = useState<KunImageEditResult | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string>('')
   const [discardOld, setDiscardOld] = useState(false)
 
@@ -35,23 +32,20 @@ export const RewritePatchBanner = ({ patchId, onClose }: Props) => {
 
   const removeBanner = async () => {
     setPreviewUrl('')
-    setBanner(null)
-    setBannerOriginal(null)
+    setEdited(null)
   }
 
   const [updating, setUpdating] = useState(false)
   const handleUpdateBanner = async () => {
-    if (!banner) {
+    if (!edited) {
       toast.error('请选择一张新的预览图片')
       return
     }
 
     const formData = new FormData()
     formData.append('patchId', patchId.toString())
-    formData.append('image', banner)
-    if (bannerOriginal) {
-      formData.append('imageOriginal', bannerOriginal)
-    }
+    formData.append('image', edited.cropped)
+    formData.append('imageOriginal', edited.original)
     if (discardOld) {
       formData.append('discardOld', 'true')
     }
@@ -64,7 +58,7 @@ export const RewritePatchBanner = ({ patchId, onClose }: Props) => {
         formData
       )
       kunErrorHandler(res, () => {
-        setBanner(null)
+        setEdited(null)
         setPreviewUrl('')
         toast.success('更新图片成功, 刷新页面即可看到新图片')
         onClose()
@@ -76,22 +70,9 @@ export const RewritePatchBanner = ({ patchId, onClose }: Props) => {
     }
   }
 
-  const onImageComplete = async (croppedImage: string) => {
-    const imageBlob = dataURItoBlob(croppedImage)
-    setPreviewUrl(URL.createObjectURL(imageBlob))
-    setBanner(imageBlob)
-  }
-
-  const onOriginalImageComplete = async (originalImage: string) => {
-    try {
-      const imageBlob = await compressDataURLToWebp(originalImage, {
-        maxSizeBytes: MAX_ORIGINAL_BANNER_SIZE
-      })
-      setBannerOriginal(imageBlob)
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '原图处理失败')
-      setBannerOriginal(null)
-    }
+  const onComplete = (result: KunImageEditResult) => {
+    setEdited(result)
+    setPreviewUrl(URL.createObjectURL(result.cropped))
   }
 
   return (
@@ -99,11 +80,10 @@ export const RewritePatchBanner = ({ patchId, onClose }: Props) => {
       <ModalBody>
         <KunImageCropper
           aspect={{ x: 16, y: 9 }}
-          initialImage={previewUrl}
+          previewUrl={previewUrl}
           description="您的预览图片将会被固定为 1920 × 1080 分辨率"
-          onImageComplete={onImageComplete}
-          onOriginalImageComplete={onOriginalImageComplete}
-          removeImage={removeBanner}
+          onComplete={onComplete}
+          onRemove={removeBanner}
         />
 
         <p>更改后刷新页面即可看到新图片</p>

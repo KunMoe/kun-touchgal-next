@@ -17,7 +17,7 @@ import { dataURItoBlob } from '~/utils/dataURItoBlob'
 import { kunFetchFormData } from '~/utils/kunFetch'
 import toast from 'react-hot-toast'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
-import { centerAspectCrop } from '~/components/kun/cropper/utils'
+import { centerAspectCrop } from '~/components/kun/cropper/geometry'
 import { resolveAvatarCropRegion } from '~/components/settings/user/avatarCropRegion'
 import { KunButton } from '~/components/ui/Button'
 

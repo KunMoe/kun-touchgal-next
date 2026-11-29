@@ -2,34 +2,30 @@
 
 import { useEffect, useState } from 'react'
 import localforage from 'localforage'
-import toast from 'react-hot-toast'
-import { dataURItoBlob } from '~/utils/dataURItoBlob'
-import { compressDataURLToWebp } from '~/utils/resizeImage'
 import { KunImageCropper } from '~/components/kun/cropper/KunImageCropper'
-
-const MAX_ORIGINAL_BANNER_SIZE = 4 * 1024 * 1024
+import type { KunImageEditResult } from '~/components/kun/cropper/render'
 
 interface Props {
   errors: string | undefined
 }
 
 export const BannerImage = ({ errors }: Props) => {
-  const [initialUrl, setInitialUrl] = useState<string>('')
+  const [previewUrl, setPreviewUrl] = useState<string>('')
 
   useEffect(() => {
     return () => {
-      if (initialUrl) {
-        URL.revokeObjectURL(initialUrl)
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl)
       }
     }
-  }, [initialUrl])
+  }, [previewUrl])
 
   useEffect(() => {
     const fetchData = async () => {
       const localeBannerBlob: Blob | null =
         await localforage.getItem('kun-patch-banner')
       if (localeBannerBlob) {
-        setInitialUrl(URL.createObjectURL(localeBannerBlob))
+        setPreviewUrl(URL.createObjectURL(localeBannerBlob))
       }
     }
     fetchData()
@@ -38,24 +34,25 @@ export const BannerImage = ({ errors }: Props) => {
   const removeBanner = async () => {
     await localforage.removeItem('kun-patch-banner')
     await localforage.removeItem('kun-patch-banner-original')
-    setInitialUrl('')
+    setPreviewUrl('')
   }
 
-  const onImageComplete = async (croppedImage: string) => {
-    const imageBlob = dataURItoBlob(croppedImage)
-    await localforage.setItem('kun-patch-banner', imageBlob)
-  }
-
-  const onOriginalImageComplete = async (originalImage: string) => {
+  // 两个键成对写入: 写了一半就两个都删掉, 不留新封面配旧原图; 抛出后裁剪弹窗提示并留着
+  const onComplete = async ({ cropped, original }: KunImageEditResult) => {
     try {
-      const imageBlob = await compressDataURLToWebp(originalImage, {
-        maxSizeBytes: MAX_ORIGINAL_BANNER_SIZE
-      })
-      await localforage.setItem('kun-patch-banner-original', imageBlob)
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : '原图处理失败')
-      await localforage.removeItem('kun-patch-banner-original')
+      await Promise.all([
+        localforage.setItem('kun-patch-banner', cropped),
+        localforage.setItem('kun-patch-banner-original', original)
+      ])
+    } catch {
+      await Promise.allSettled([
+        localforage.removeItem('kun-patch-banner'),
+        localforage.removeItem('kun-patch-banner-original')
+      ])
+      setPreviewUrl('')
+      throw new Error('封面保存失败, 请重试')
     }
+    setPreviewUrl(URL.createObjectURL(cropped))
   }
 
   return (
@@ -65,11 +62,10 @@ export const BannerImage = ({ errors }: Props) => {
 
       <KunImageCropper
         aspect={{ x: 16, y: 9 }}
-        initialImage={initialUrl}
+        previewUrl={previewUrl}
         description="您的预览图片将会被固定为 1920 × 1080 分辨率"
-        onImageComplete={onImageComplete}
-        onOriginalImageComplete={onOriginalImageComplete}
-        removeImage={removeBanner}
+        onComplete={onComplete}
+        onRemove={removeBanner}
       />
     </div>
   )

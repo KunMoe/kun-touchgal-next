@@ -1,31 +1,35 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import toast from 'react-hot-toast'
 import { Button, Card, CardBody, Image, useDisclosure } from '@heroui/react'
 import { KunImageUploader } from './KunImageUploader'
 import { KunImageCropperModal } from './KunImageCropperModal'
 import { KunImageMosaicModal } from './KunImageMosaicModal'
+import { loadEditSource } from './render'
+import type { KunEditSource, KunImageEditResult } from './render'
 import type { KunAspect } from './types'
 
 interface Props {
   aspect?: KunAspect
-  initialImage?: string
   description?: string
-  onImageComplete?: (croppedImage: string) => void
-  onOriginalImageComplete?: (originalImage: string) => void
-  removeImage?: () => void
+  // 预览由调用方受控: 它持有提交出去的那一份结果
+  previewUrl?: string
+  // 唯一的提交出口, 只在「裁剪图片」时调用一次; 抛错即视为没有提交, 弹窗留着
+  onComplete: (result: KunImageEditResult) => Promise<void> | void
+  onRemove?: () => void
 }
 
+// 编辑会话的持有者: 会话按图片源存活 (每选一次文件一个新 id), 不按组件挂载期存活
 export const KunImageCropper = ({
   aspect,
-  initialImage,
   description,
-  onImageComplete,
-  onOriginalImageComplete,
-  removeImage
+  previewUrl,
+  onComplete,
+  onRemove
 }: Props) => {
-  const [imgSrc, setImgSrc] = useState(initialImage ?? '')
-  const [previewImage, setPreviewImage] = useState<string>(initialImage ?? '')
+  const [source, setSource] = useState<KunEditSource | null>(null)
+  const latestIdRef = useRef(0)
   const {
     isOpen: isOpenCropper,
     onOpen: onOpenCropper,
@@ -37,44 +41,52 @@ export const KunImageCropper = ({
     onClose: onCloseMosaic
   } = useDisclosure()
 
+  // 打码回灌的 object URL 在换源或卸载时撤销 (选文件得到的是 data URL, 不用撤销)
+  const sourceUrl = source?.url
   useEffect(() => {
-    if (initialImage) {
-      setPreviewImage(initialImage)
+    return () => {
+      if (sourceUrl?.startsWith('blob:')) {
+        URL.revokeObjectURL(sourceUrl)
+      }
     }
-  }, [initialImage])
+  }, [sourceUrl])
 
-  const handleCropComplete = (image: string) => {
-    setImgSrc(image)
-    setPreviewImage(image)
-    onImageComplete?.(image)
+  const handleImageSelect = async (dataUrl: string) => {
+    const id = ++latestIdRef.current
+    try {
+      const next = await loadEditSource(dataUrl, id)
+      // 解码期间又选了别的图, 以后选的为准
+      if (id !== latestIdRef.current) {
+        return
+      }
+      setSource(next)
+      onOpenCropper()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '图片加载失败')
+    }
   }
 
-  const handleMosaicComplete = (mosaicImage: string) => {
-    setImgSrc(mosaicImage)
-    setPreviewImage(mosaicImage)
-    onImageComplete?.(mosaicImage)
-  }
-
-  const handleRemoveImage = () => {
-    setPreviewImage('')
-    setImgSrc('')
-    removeImage?.()
+  // 打码只是换源的子步骤: 换掉画面, id 不变, 不通知调用方
+  const handleMosaicComplete = async (dataUrl: string, id: number) => {
+    try {
+      const next = await loadEditSource(dataUrl, id)
+      setSource((prev) => (prev && prev.id === id ? next : prev))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '图片加载失败')
+    }
   }
 
   return (
     <div className="gap-6 size-full">
       <KunImageUploader
-        onImageSelect={(dataUrl: string) => {
-          setImgSrc(dataUrl)
-          onOpenCropper()
-        }}
+        onImageSelect={(dataUrl: string) => void handleImageSelect(dataUrl)}
       />
 
-      {previewImage && (
+      {previewUrl && (
         <Card className="w-full max-w-md mx-auto">
           <CardBody>
             <Image
-              src={previewImage}
+              src={previewUrl}
               alt="Cropped image"
               className="object-contain w-full h-auto"
             />
@@ -84,7 +96,7 @@ export const KunImageCropper = ({
               variant="bordered"
               size="sm"
               className="absolute z-10 right-2 top-2"
-              onPress={handleRemoveImage}
+              onPress={onRemove}
             >
               移除
             </Button>
@@ -92,23 +104,29 @@ export const KunImageCropper = ({
         </Card>
       )}
 
-      <KunImageCropperModal
-        isOpen={isOpenCropper}
-        imgSrc={imgSrc}
-        initialAspect={aspect}
-        description={description}
-        onCropComplete={handleCropComplete}
-        onOriginalImageComplete={onOriginalImageComplete}
-        onOpenMosaic={onOpenMosaic}
-        onClose={onCloseCropper}
-      />
+      {source && (
+        <>
+          <KunImageCropperModal
+            key={source.id}
+            isOpen={isOpenCropper}
+            source={source}
+            initialAspect={aspect}
+            description={description}
+            onComplete={onComplete}
+            onOpenMosaic={onOpenMosaic}
+            onClose={onCloseCropper}
+          />
 
-      <KunImageMosaicModal
-        isOpen={isOpenMosaic}
-        imgSrc={imgSrc}
-        onMosaicComplete={handleMosaicComplete}
-        onClose={onCloseMosaic}
-      />
+          <KunImageMosaicModal
+            isOpen={isOpenMosaic}
+            imgSrc={source.url}
+            onMosaicComplete={(dataUrl: string) =>
+              void handleMosaicComplete(dataUrl, source.id)
+            }
+            onClose={onCloseMosaic}
+          />
+        </>
+      )}
     </div>
   )
 }
