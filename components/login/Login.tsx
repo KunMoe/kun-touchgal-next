@@ -15,6 +15,7 @@ import toast from 'react-hot-toast'
 import { KunCaptchaModal } from '~/components/kun/auth/CaptchaModal'
 import { KunTextDivider } from '~/components/kun/TextDivider'
 import type { UserState } from '~/types/api/session'
+import { KunButton } from '~/components/ui/Button'
 
 type LoginFormData = z.infer<typeof loginSchema>
 
@@ -98,16 +99,15 @@ export const LoginForm = () => {
           />
         )}
       />
-      <Button
+      <KunButton
         color="primary"
         className="w-full"
         type="submit"
-        isDisabled={isPending}
-        isLoading={isPending}
+        isPending={isPending}
         onPress={onOpen}
       >
         登录
-      </Button>
+      </KunButton>
 
       <KunCaptchaModal
         isOpen={isOpen}

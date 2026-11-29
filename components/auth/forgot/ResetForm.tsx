@@ -3,7 +3,7 @@
 import type { z } from 'zod'
 import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
-import { Button, Input } from '@heroui/react'
+import { Input } from '@heroui/react'
 import { Card, CardBody, CardHeader } from '@heroui/card'
 import { Divider } from '@heroui/react'
 import { LockKeyhole } from 'lucide-react'
@@ -12,6 +12,7 @@ import { kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import toast from 'react-hot-toast'
 import { useRouter } from '@bprogress/next/app'
+import { KunButton } from '~/components/ui/Button'
 
 type ResetFormData = z.infer<typeof forgotPasswordResetSchema>
 
@@ -96,14 +97,14 @@ export const ResetForm = ({ token }: Props) => {
               />
             )}
           />
-          <Button
+          <KunButton
             color="primary"
             className="w-full"
-            isLoading={loading}
+            isPending={loading}
             onPress={() => handleResetPassword(watch())}
           >
             确认重置密码
-          </Button>
+          </KunButton>
         </form>
       </CardBody>
     </Card>

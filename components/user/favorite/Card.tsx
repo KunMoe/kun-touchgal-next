@@ -20,6 +20,7 @@ import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { kunFetchPut } from '~/utils/kunFetch'
 import { bannerVariantUrl } from '~/utils/imageVariant'
 import toast from 'react-hot-toast'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   galgame: GalgameCard
@@ -65,7 +66,7 @@ export const UserGalgameCard = ({
   return (
     <Card className="relative w-full border border-default-100 dark:border-default-200">
       {pageUid === currentUserUid && (
-        <Button
+        <KunButton
           isIconOnly
           size="sm"
           radius="full"
@@ -74,11 +75,10 @@ export const UserGalgameCard = ({
           aria-label="从收藏夹移除"
           className="absolute right-1.5 top-1.5 z-20 opacity-70 hover:opacity-100"
           onPress={onOpenDelete}
-          isDisabled={isPending}
-          isLoading={isPending}
+          isPending={isPending}
         >
           <Trash2 className="size-4" />
-        </Button>
+        </KunButton>
       )}
 
       <Link
@@ -121,14 +121,13 @@ export const UserGalgameCard = ({
             <Button variant="light" onPress={onCloseDelete}>
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
               onPress={handleRemoveFavorite}
-              disabled={isPending}
-              isLoading={isPending}
+              isPending={isPending}
             >
               移除
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

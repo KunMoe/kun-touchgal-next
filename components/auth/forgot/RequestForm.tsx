@@ -4,12 +4,13 @@ import { useState } from 'react'
 import * as z from 'zod'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Button, Input, useDisclosure } from '@heroui/react'
+import { Input, useDisclosure } from '@heroui/react'
 import { Mail } from 'lucide-react'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { forgotPasswordRequestSchema } from '~/validations/forgot'
 import { KunCaptchaModal } from '~/components/kun/auth/CaptchaModal'
+import { KunButton } from '~/components/ui/Button'
 
 type RequestFormData = z.infer<typeof forgotPasswordRequestSchema>
 
@@ -71,15 +72,14 @@ export const RequestForm = ({ setSent }: Props) => {
           />
         )}
       />
-      <Button
+      <KunButton
         color="primary"
         className="w-full"
-        isLoading={loading}
-        isDisabled={loading || isOpen}
+        isPending={loading}
         onPress={handleOpenCaptcha}
       >
         发送重置链接
-      </Button>
+      </KunButton>
 
       <KunCaptchaModal
         isOpen={isOpen}

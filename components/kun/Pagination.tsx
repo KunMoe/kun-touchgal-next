@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Input } from '@heroui/react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   total: number
@@ -65,16 +66,16 @@ export const KunPagination = ({
 
   return (
     <div className="inline-flex items-center gap-2 p-2 rounded-2xl">
-      <Button
+      <KunButton
         isIconOnly
         variant="light"
         color="primary"
         onPress={() => handlePageChange(page - 1)}
-        isDisabled={page <= 1 || isLoading}
-        isLoading={isLoading}
+        isDisabled={page <= 1}
+        isPending={isLoading}
       >
         <ChevronLeft className="w-4 h-4" />
-      </Button>
+      </KunButton>
 
       <div className="flex items-center min-w-[90px] justify-center px-2">
         {isEditing ? (
@@ -102,16 +103,16 @@ export const KunPagination = ({
         )}
       </div>
 
-      <Button
+      <KunButton
         isIconOnly
         variant="light"
         color="primary"
         onPress={() => handlePageChange(page + 1)}
-        isDisabled={page >= total || isLoading}
-        isLoading={isLoading}
+        isDisabled={page >= total}
+        isPending={isLoading}
       >
         <ChevronRight className="w-4 h-4" />
-      </Button>
+      </KunButton>
     </div>
   )
 }

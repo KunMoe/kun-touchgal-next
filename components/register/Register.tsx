@@ -22,6 +22,7 @@ import { useRouter } from '@bprogress/next/app'
 import { KunTextDivider } from '~/components/kun/TextDivider'
 import { KUN_EMAIL_DOMAIN_WHITELIST } from '~/constants/email/whitelist'
 import type { UserState } from '~/types/api/session'
+import { KunButton } from '~/components/ui/Button'
 
 type RegisterFormData = z.infer<typeof registerSchema>
 
@@ -174,14 +175,14 @@ export const RegisterForm = () => {
         </Link>
       </div>
 
-      <Button
+      <KunButton
         color="primary"
         className="w-full"
-        isLoading={loading}
+        isPending={loading}
         onPress={handleRegister}
       >
         注册
-      </Button>
+      </KunButton>
 
       <KunTextDivider text="或" dividerClass="my-4" />
 

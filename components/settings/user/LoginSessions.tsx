@@ -40,6 +40,7 @@ import type {
   RevokeLoginSessionResponse,
   RevokeOtherLoginSessionsResponse
 } from '~/types/api/session'
+import { KunButton } from '~/components/ui/Button'
 
 const USER_AGENT_PREVIEW_LENGTH = 140
 const SESSION_SKELETON_COUNT = 2
@@ -232,18 +233,18 @@ const LoginSessionCard = ({
         </div>
 
         {!session.isCurrent && (
-          <Button
+          <KunButton
             color="danger"
             variant="flat"
             size="sm"
             startContent={<Trash2 className="size-4" />}
             isDisabled={!!revokingSessionId || revokingOthers}
-            isLoading={revokingSessionId === session.id}
+            isPending={revokingSessionId === session.id}
             onPress={() => onRevoke(session)}
             aria-label={`撤销 ${device.label} 登录会话`}
           >
             撤销
-          </Button>
+          </KunButton>
         )}
       </div>
 
@@ -431,27 +432,27 @@ export const LoginSessions = () => {
 
         <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
           <Tooltip showArrow content="刷新登录会话" closeDelay={0}>
-            <Button
+            <KunButton
               isIconOnly
               variant="flat"
-              isDisabled={loading || isRevoking}
-              isLoading={loading}
+              isDisabled={isRevoking}
+              isPending={loading}
               onPress={refreshSessions}
               aria-label="刷新登录会话"
             >
               <RefreshCw className="size-4" />
-            </Button>
+            </KunButton>
           </Tooltip>
-          <Button
+          <KunButton
             color="danger"
             variant="flat"
             startContent={<Trash2 className="size-4" />}
             isDisabled={loading || isRevoking || !otherSessionCount}
-            isLoading={revokingOthers}
+            isPending={revokingOthers}
             onPress={openRevokeOthersModal}
           >
             撤销其它会话
-          </Button>
+          </KunButton>
         </div>
       </CardHeader>
 
@@ -568,13 +569,13 @@ export const LoginSessions = () => {
             >
               取消
             </Button>
-            <Button
+            <KunButton
               color="danger"
-              isLoading={isRevoking}
+              isPending={isRevoking}
               onPress={handleConfirmRevoke}
             >
               {confirmMode === 'others' ? '撤销其它会话' : '确认撤销'}
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

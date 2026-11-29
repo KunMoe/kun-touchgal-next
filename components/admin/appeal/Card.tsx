@@ -20,6 +20,7 @@ import { withUnchangedFields } from '~/utils/appealPayload'
 import { APPEAL_STATUS_MAP } from '~/constants/appeal'
 import { MODERATION_CONTENT_TYPE_MAP } from '~/constants/moderation'
 import type { AdminAppealItem } from '~/types/api/appeal'
+import { KunButton } from '~/components/ui/Button'
 
 const statusColorMap: Record<string, 'warning' | 'success' | 'danger'> = {
   pending: 'warning',
@@ -145,25 +146,25 @@ export const AppealCard = ({ appeal, onHandled }: Props) => {
 
         {appeal.status === 'pending' && (
           <div className="flex justify-end gap-2">
-            <Button
+            <KunButton
               size="sm"
               color="success"
               variant="flat"
-              isLoading={handling}
+              isPending={handling}
               isDisabled={!appeal.original}
               onPress={() => handle(true)}
             >
               通过
-            </Button>
-            <Button
+            </KunButton>
+            <KunButton
               size="sm"
               color="danger"
               variant="flat"
-              isLoading={handling}
+              isPending={handling}
               onPress={onOpen}
             >
               拒绝
-            </Button>
+            </KunButton>
           </div>
         )}
 
@@ -181,13 +182,13 @@ export const AppealCard = ({ appeal, onHandled }: Props) => {
               <Button variant="light" onPress={onClose}>
                 取消
               </Button>
-              <Button
+              <KunButton
                 color="danger"
-                isLoading={handling}
+                isPending={handling}
                 onPress={() => handle(false)}
               >
                 拒绝并删除
-              </Button>
+              </KunButton>
             </ModalFooter>
           </ModalContent>
         </Modal>

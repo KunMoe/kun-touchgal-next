@@ -14,6 +14,7 @@ import { resolveKunLoginRedirect } from '~/utils/loginRedirect'
 import type { UserState } from '~/types/api/session'
 import { KunTextDivider } from '~/components/kun/TextDivider'
 import type { KunGalgameStatelessPayload } from '~/types/api/session'
+import { KunButton } from '~/components/ui/Button'
 
 export const TwoFactor = () => {
   const [token, setToken] = useState('')
@@ -82,15 +83,14 @@ export const TwoFactor = () => {
         maxLength={isUsingBackupCode ? 10 : 6}
       />
 
-      <Button
+      <KunButton
         type="submit"
         color="primary"
         className="w-full"
-        isLoading={isPending}
-        isDisabled={isPending}
+        isPending={isPending}
       >
         {isPending ? '验证中...' : '验证'}
-      </Button>
+      </KunButton>
 
       <KunTextDivider dividerClass="my-4" text="或" />
 

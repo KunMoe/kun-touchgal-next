@@ -12,6 +12,7 @@ import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { KunAvatar } from '~/components/kun/floating-card/KunAvatar'
 import { KunMarkdownEditor } from '~/components/kun/editor/MarkdownEditor'
 import type { PatchComment } from '~/types/api/patch'
+import { KunButton } from '~/components/ui/Button'
 
 interface CreateCommentProps {
   patchId: number
@@ -102,15 +103,15 @@ export const PublishComment = ({
                 取消
               </Button>
             )}
-            <Button
+            <KunButton
               color="primary"
               startContent={<Send className="size-4" />}
-              isDisabled={!content.trim() || loading}
-              isLoading={loading}
+              isDisabled={!content.trim()}
+              isPending={loading}
               onPress={handlePublishComment}
             >
               发布评论
-            </Button>
+            </KunButton>
           </div>
         </div>
       </CardBody>

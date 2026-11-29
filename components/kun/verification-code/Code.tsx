@@ -1,12 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@heroui/button'
 import { KunCaptchaModal } from '~/components/kun/auth/CaptchaModal'
 import toast from 'react-hot-toast'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { useDisclosure } from '@heroui/modal'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   username: string
@@ -72,9 +72,11 @@ export const EmailVerification = ({ username, email, type }: Props) => {
 
   return (
     <>
-      <Button
+      <KunButton
         onPress={onOpen}
-        isDisabled={countdown > 0 || loading}
+        isPending={loading}
+        isDisabled={countdown > 0}
+        spinner={null}
         size="sm"
         variant="light"
       >
@@ -83,7 +85,7 @@ export const EmailVerification = ({ username, email, type }: Props) => {
           : countdown > 0
             ? `${countdown}秒后重试`
             : '发送验证码'}
-      </Button>
+      </KunButton>
 
       <KunCaptchaModal
         isOpen={isOpen}

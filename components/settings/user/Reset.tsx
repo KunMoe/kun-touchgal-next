@@ -19,6 +19,7 @@ import { useState } from 'react'
 import { isKunTransportFailure, kunFetchPost } from '~/utils/kunFetch'
 import { useSettingStore } from '~/store/settingStore'
 import { endKunClientSession } from '~/store/session'
+import { KunButton } from '~/components/ui/Button'
 
 export const Reset = () => {
   const { isOpen, onOpen, onClose } = useDisclosure()
@@ -77,15 +78,15 @@ export const Reset = () => {
           注意，清除操作无法撤销。
         </p>
 
-        <Button
+        <KunButton
           color="danger"
           variant="solid"
           className="w-full sm:ml-auto sm:w-auto"
           onPress={onOpen}
-          isLoading={loading}
+          isPending={loading}
         >
           清除
-        </Button>
+        </KunButton>
       </CardFooter>
 
       <Modal isOpen={isOpen} onClose={onClose} placement="center">
@@ -103,13 +104,13 @@ export const Reset = () => {
             <Button color="danger" variant="light" onPress={onClose}>
               关闭
             </Button>
-            <Button
-              isLoading={loading}
+            <KunButton
+              isPending={loading}
               color="primary"
               onPress={handleResetData}
             >
               确定
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>
