@@ -178,6 +178,9 @@ importers:
       '@prisma/client':
         specifier: ^7.10.1
         version: 7.10.1(prisma@7.10.1(@types/node@26.6.6)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3))(typescript@6.0.3)
+      '@react-aria/live-announcer':
+        specifier: 3.4.3
+        version: 3.4.3
       '@tailwindcss/postcss':
         specifier: ^4.3.5
         version: 4.3.5

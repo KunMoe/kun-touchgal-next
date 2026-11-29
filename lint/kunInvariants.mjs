@@ -1770,6 +1770,67 @@ export const KUN_INVARIANTS = [
         "import * as auth from '~/server/auth/session'"
       ]
     }
+  },
+  {
+    id: 'inv-toast-01',
+    aliases: ['T49'],
+    statement:
+      'react-hot-toast 的渲染器 (Toaster、ToastBar、useToaster) 只许 components/kun/toast/KunToaster.tsx 导入, 全站只有 app/layout.tsx 里那一个 KunToaster; 发 toast 照旧用默认导出的 toast',
+    reason:
+      'HeroUI 的 Modal 打开时给弹窗以外的 DOM 打 aria-hidden, 只放过 data-react-aria-top-layer 与 live-announcer: 原来那个直接写在布局里的 <Toaster /> 因此在任何弹窗打开期间都不播报 (48 个弹窗文件里的校验与服务端错误对读屏全部失声)。KunToaster 包了 top-layer 标记、把视觉层静音、统一经 live-announcer 播报; 另起一个渲染器就绕开了这三点 (而且同一条 toast 会显示两次)',
+    removeWhen:
+      '换掉 react-hot-toast (例如改用 HeroUI 3 / React Aria 的 Toast), KunToaster 随之删除',
+    ignores: ['components/kun/toast/KunToaster.tsx', '**/__tests__/**'],
+    enforce: {
+      kind: 'import',
+      sources: ['react-hot-toast', 'react-hot-toast/headless'],
+      importNames: ['Toaster', 'ToastBar', 'useToaster']
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        "import { Toaster } from 'react-hot-toast'",
+        "import toast, { ToastBar } from 'react-hot-toast'",
+        "import { useToaster } from 'react-hot-toast/headless'",
+        "export { Toaster } from 'react-hot-toast'"
+      ],
+      good: [
+        "import toast from 'react-hot-toast'",
+        "import { toast } from 'react-hot-toast'",
+        "import type { Toast } from 'react-hot-toast'",
+        "import { KunToaster } from '~/components/kun/toast/KunToaster'"
+      ]
+    }
+  },
+  {
+    id: 'inv-toast-02',
+    aliases: ['T49'],
+    statement:
+      'toast.custom 只经 components/kun/toast/announcement.ts 的 kunToastCustom(render, { announce, ...options }) 调用',
+    reason:
+      'custom 类型的内容是渲染函数, react-hot-toast 不给它套 role / aria-live, KunToaster 也读不出要播报的文字 (签到结果因此对读屏无声, F05-04)。kunToastCustom 先按 id 登记播报文案再发出; 直接调 toast.custom 就没有文案可播',
+    removeWhen: '同 inv-toast-01',
+    ignores: ['components/kun/toast/announcement.ts', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        "MemberExpression[object.name='toast']:matches([property.name='custom'][computed=false], [property.value='custom'])",
+        "VariableDeclarator[init.name='toast'] > ObjectPattern > Property[key.name='custom']"
+      ]
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        'export const run = (render: any) => toast.custom(render)',
+        "export const run = (render: any) => toast['custom'](render)",
+        'export const run = (render: any) => { const { custom } = toast; return custom(render) }'
+      ],
+      good: [
+        "export const run = () => toast.error('评论内容不可为空')",
+        "export const run = (render: any) => kunToastCustom(render, { announce: '签到成功' })",
+        'export const run = (theme: { custom: string }) => theme.custom'
+      ]
+    }
   }
 ]
 

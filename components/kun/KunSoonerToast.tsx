@@ -66,6 +66,7 @@ export const KunSoonerToast = ({ message, t }: ToastProps) => {
           <Button
             isIconOnly
             variant="light"
+            aria-label="关闭"
             className="flex items-center justify-center"
             onPress={() => toast.remove(t.id)}
           >

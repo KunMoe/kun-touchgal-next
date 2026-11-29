@@ -1,4 +1,3 @@
-import { Toaster } from 'react-hot-toast'
 import { Suspense } from 'react'
 import { Providers } from './providers'
 import { KunTopBar } from '~/components/kun/top-bar/TopBar'
@@ -7,6 +6,7 @@ import { KunFooter } from '~/components/kun/Footer'
 import { KunNavigationBreadcrumb } from '~/components/kun/NavigationBreadcrumb'
 import { generateKunMetadata, kunViewport } from './metadata'
 import { KunBackToTop } from '~/components/kun/BackToTop'
+import { KunToaster } from '~/components/kun/toast/KunToaster'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import { preconnect, prefetchDNS } from 'react-dom'
 import { getServerUserSession } from '~/app/api/user/session/service'
@@ -51,7 +51,7 @@ export default function RootLayout({
             {/* 流式外置的 Suspense 边界由内联 $RC 延迟揭示; 揭示前隐藏页脚, 长内容揭示时就不会把可见的页脚推下去 */}
             <div className="flex min-h-[calc(100dvh-256px)] w-full max-w-7xl grow px-3 sm:px-6 [&:has(template[id^=B])~footer]:invisible">
               {children}
-              <Toaster />
+              <KunToaster />
             </div>
             <KunBackToTop />
             <KunFooter />

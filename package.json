@@ -75,6 +75,7 @@
     "@noble/hashes": "^2.4.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "@react-aria/live-announcer": "3.4.3",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/mdx": "^2.0.14",
     "@types/node-cron": "^3.0.11",
