@@ -10,7 +10,6 @@ import {
   vi
 } from 'vitest'
 import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
-import { RETIRED_ADVISORY_DOMAIN } from '~/server/db/locks'
 
 // 收藏 / 取消收藏在真实 PostgreSQL 上的并发契约 (运行方式见 server/db/__tests__/dbContract.ts)。
 // 请求带期望状态 isAdd, 事务内的通知增删只在关系行的 count 为 1 时做。同一 (收藏夹, Galgame)
@@ -21,10 +20,11 @@ import { RETIRED_ADVISORY_DOMAIN } from '~/server/db/locks'
 //
 // 写法: 闸门把先到的请求冻在关系行已写、还没提交的位置 —— 收藏写通知时对作者做外键检查,
 // 停在占住的作者 user 行上; 取消收藏删通知, 停在占住的那条通知上。请求一个一个发: 前一个
-// 停在锁上 (或已经返回) 之后才发下一个, 先后是确定的。全部停下之后放行。断言只写与先后无关的
-// 不变量 (末态是某一种串行顺序的结果), 同一份契约在带锁与不带锁的实现上都成立。
+// 停在锁上 (或已经返回) 之后才发下一个, 先后是确定的。全部停下之后放行。每种先后的末态都由
+// 上面的库语义定死, 逐例写出; 不论哪种, 通知数都跟着关系行走。
 // 退役的 481003 通告锁 (收藏夹 id 为键) 由第三条连接全程占着: 收藏要是还取它, 放行之后仍停在
-// 它上面, 用例超时变红
+// 它上面, 用例超时变红。它的键比 (收藏夹, Galgame) 粗, 去掉之后同一收藏夹里不同 Galgame 的
+// 收藏也并行了, 有一例看这一种
 
 const { verifyHeaderCookieMock } = vi.hoisted(() => ({
   verifyHeaderCookieMock: vi.fn()
@@ -53,6 +53,11 @@ vi.mock('~/app/api/patch/cache', () => ({
 vi.mock('~/app/api/message/unread/cache', () => ({
   invalidateUnread: vi.fn(() => Promise.resolve())
 }))
+
+// 退役的收藏锁域 (server/db/locks.ts 的 RETIRED_ADVISORY_DOMAIN.favoriteFolder)。写字面量:
+// 从登记表读的话, 有人把它挪回在用的域, 这里取到 undefined, 传进库里是 NULL;
+// pg_advisory_xact_lock 是 STRICT 函数, 什么也不锁, 用例照样全绿
+const RETIRED_FAVORITE_LOCK_NAMESPACE = 481003
 
 describe.skipIf(!dbContractUrl)('favorite on real PostgreSQL', () => {
   let prisma: Awaited<ReturnType<typeof openDbContract>>
@@ -195,9 +200,14 @@ describe.skipIf(!dbContractUrl)('favorite on real PostgreSQL', () => {
     ]
     await retired.query('BEGIN')
     await retired.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [
-      RETIRED_ADVISORY_DOMAIN.favoriteFolder,
+      RETIRED_FAVORITE_LOCK_NAMESPACE,
       folderId
     ])
+    const { rows: held } = await retired.query<{ held: number }>(
+      `SELECT count(*)::int AS held FROM pg_locks
+       WHERE locktype = 'advisory' AND pid = pg_backend_pid()`
+    )
+    expect(held).toEqual([{ held: 1 }])
     await holder.query('BEGIN')
     await holder.query(gate.text, gate.values)
 
@@ -260,17 +270,23 @@ describe.skipIf(!dbContractUrl)('favorite on real PostgreSQL', () => {
     await expect(noticesFor(folder.id)).resolves.toBe(0)
   })
 
-  // 两种串行顺序都合法: 先收藏后取消是 0 行, 先取消后收藏是 1 行; 通知跟着关系行走。
-  // 起点已收藏时闸门占住那条通知 (取消收藏停在删它上面), 起点未收藏时占住作者 (收藏停在
-  // 写通知上); 先到者已处于目标状态时直接返回
+  // 四种先后各有确定的末态。起点未收藏、收藏先到: 收藏被冻在提交之前, 取消看不见它、什么也
+  // 不做, 末态 1 行。起点已收藏、取消先到: 取消被冻住, 收藏在唯一约束上等它提交后重新插入,
+  // 末态 1 行。另两种先到者已处于目标状态、直接返回, 末态是后到者的意图。闸门: 起点已收藏时
+  // 占住那条通知 (取消收藏停在删它上面), 起点未收藏时占住作者 (收藏停在写通知上)
   it.each([
-    { start: '未收藏', favoritedBefore: false, firstIsAdd: true },
-    { start: '未收藏', favoritedBefore: false, firstIsAdd: false },
-    { start: '已收藏', favoritedBefore: true, firstIsAdd: true },
-    { start: '已收藏', favoritedBefore: true, firstIsAdd: false }
+    { start: '未收藏', favoritedBefore: false, firstIsAdd: true, rowsAfter: 1 },
+    {
+      start: '未收藏',
+      favoritedBefore: false,
+      firstIsAdd: false,
+      rowsAfter: 1
+    },
+    { start: '已收藏', favoritedBefore: true, firstIsAdd: true, rowsAfter: 0 },
+    { start: '已收藏', favoritedBefore: true, firstIsAdd: false, rowsAfter: 1 }
   ])(
-    '起点$start, isAdd:$firstIsAdd 先到、相反的意图后到: 末态是某一种串行顺序的结果, 通知数等于关系行数',
-    async ({ favoritedBefore, firstIsAdd }) => {
+    '起点$start, isAdd:$firstIsAdd 先到、相反的意图后到: 末态 $rowsAfter 行, 通知数跟着关系行走',
+    async ({ favoritedBefore, firstIsAdd, rowsAfter }) => {
       const { owner, patch, folder } = await newScene()
       if (favoritedBefore) {
         await setFavorite(folder.id, patch.id, true)
@@ -287,11 +303,36 @@ describe.skipIf(!dbContractUrl)('favorite on real PostgreSQL', () => {
       expect(
         results.map((result) => (result as { added: boolean }).added)
       ).toEqual([firstIsAdd, !firstIsAdd])
-      const rows = await favoritesIn(folder.id)
-      expect([0, 1]).toContain(rows)
-      await expect(noticesFor(folder.id)).resolves.toBe(rows)
+      await expect(favoritesIn(folder.id)).resolves.toBe(rowsAfter)
+      await expect(noticesFor(folder.id)).resolves.toBe(rowsAfter)
     }
   )
+
+  // 退役锁曾把同一收藏夹的全部收藏串行。两部 Galgame 的关系行互不相干, 共享的只有收藏夹行上
+  // 外键检查取的 KEY SHARE (彼此相容); 通知的 link 带各自的 Galgame, 不会互相去重。两个请求
+  // 都冻在写通知的外键检查上, 放行后一起走完
+  it('同一收藏夹同时收藏同一作者的两部 Galgame: 两行、两条通知', async () => {
+    const { owner, patch, folder } = await newScene()
+    const another = await prisma.patch.create({
+      data: {
+        unique_id: randomUUID().slice(0, 8),
+        name: 'favorite contract 2',
+        user_id: owner.id
+      }
+    })
+
+    const results = await raceInOrder(ownerRowGate(owner.id), folder.id, [
+      () => setFavorite(folder.id, patch.id, true),
+      () => setFavorite(folder.id, another.id, true)
+    ])
+
+    expect(results).toEqual([
+      { added: true, isFavorite: true },
+      { added: true, isFavorite: true }
+    ])
+    await expect(favoritesIn(folder.id)).resolves.toBe(2)
+    await expect(noticesFor(folder.id)).resolves.toBe(2)
+  })
 
   // count 门的守护。收藏的通知有 createDedupMessage 的全字段去重兜着, 上面几例去掉 count 门
   // 也红不了; 去重兜不住的是通知已经不在了的时候: 作者把已读通知清掉 (DELETE

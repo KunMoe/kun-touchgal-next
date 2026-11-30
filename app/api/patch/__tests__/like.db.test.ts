@@ -10,7 +10,6 @@ import {
   vi
 } from 'vitest'
 import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
-import { RETIRED_ADVISORY_DOMAIN } from '~/server/db/locks'
 
 // 三种点赞在真实 PostgreSQL 上的并发契约 (运行方式见 server/db/__tests__/dbContract.ts)。
 // 请求带期望状态 isLike, 事务内的副作用 (通知、萌萌点) 只在点赞行的 count 为 1 时做
@@ -24,10 +23,11 @@ import { RETIRED_ADVISORY_DOMAIN } from '~/server/db/locks'
 // 写法: 一条原生连接先对作者的 user 行取 FOR UPDATE (闸门)。点赞写站内信时对收件人做外键
 // 检查、取消点赞改作者的萌萌点, 都停在这一行上: 先到的请求被冻在「点赞行已写、还没提交」
 // 的位置。请求一个一个发: 前一个停在锁上 (或已经返回) 之后才发下一个, 先后是确定的, 后到的
-// 撞上还没提交的先到者。全部停下之后放行。断言只写与先后无关的不变量 (末态是某一种串行
-// 顺序的结果), 同一份契约在带锁与不带锁的实现上都成立。
+// 撞上还没提交的先到者。全部停下之后放行。每种先后的末态都由上面的库语义定死, 逐例写出;
+// 不论哪种, 萌萌点与通知数都跟着点赞行走。
 // 退役的 481004 通告锁 (点赞者 uid 为键) 由第三条连接全程占着: 点赞要是还取它, 放行之后
-// 仍停在它上面, 用例超时变红
+// 仍停在它上面, 用例超时变红。它的键比 (用户, 目标) 粗, 去掉之后同一用户对不同目标的
+// 点赞也并行了, 末尾一例看这一种
 
 const { verifyHeaderCookieMock } = vi.hoisted(() => ({
   verifyHeaderCookieMock: vi.fn()
@@ -51,6 +51,11 @@ const redis = await vi.hoisted(async () =>
   (await import('~/server/auth/__tests__/_redisFake')).createRedisFake()
 )
 vi.mock('~/lib/redis', () => redis.module)
+
+// 退役的点赞锁域 (server/db/locks.ts 的 RETIRED_ADVISORY_DOMAIN.likeToggle)。写字面量:
+// 从登记表读的话, 有人把它挪回在用的域, 这里取到 undefined, 传进库里是 NULL;
+// pg_advisory_xact_lock 是 STRICT 函数, 什么也不锁, 用例照样全绿
+const RETIRED_LIKE_LOCK_NAMESPACE = 481004
 
 type Kind = 'rating' | 'comment' | 'resource'
 
@@ -177,6 +182,21 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
     return { authorId: author.id, fanId: fan.id, targetId }
   }
 
+  // 同一作者在另一部 Galgame 下的同类目标 (一部 Galgame 每人只能写一条评价)
+  const anotherTarget = async (kind: Kind, scene: Scene): Promise<Scene> => {
+    const patch = await prisma.patch.create({
+      data: {
+        unique_id: randomUUID().slice(0, 8),
+        name: 'like contract 2',
+        user_id: scene.authorId
+      }
+    })
+    return {
+      ...scene,
+      targetId: await targets[kind].create(scene.authorId, patch.id)
+    }
+  }
+
   const setLike = async (kind: Kind, scene: Scene, isLike: boolean) => {
     const { PUT } = await targets[kind].route()
     const request = new Request('http://localhost/api/patch/like', {
@@ -246,9 +266,14 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
     ]
     await retired.query('BEGIN')
     await retired.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [
-      RETIRED_ADVISORY_DOMAIN.likeToggle,
+      RETIRED_LIKE_LOCK_NAMESPACE,
       scene.fanId
     ])
+    const { rows: held } = await retired.query<{ held: number }>(
+      `SELECT count(*)::int AS held FROM pg_locks
+       WHERE locktype = 'advisory' AND pid = pg_backend_pid()`
+    )
+    expect(held).toEqual([{ held: 1 }])
     await holder.query('BEGIN')
     await holder.query('SELECT 1 FROM "user" WHERE id = $1 FOR UPDATE', [
       scene.authorId
@@ -315,18 +340,18 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
       })
     })
 
-    // 两种串行顺序都合法: 先赞后取消是 0 行, 先取消后赞是 1 行。不论哪种, 萌萌点与通知都跟着
-    // 点赞行走。四种组合里先到者各停在不同的位置: 起点未赞、赞先到, 赞被冻在提交之前, 取消
-    // 看不见它、什么也不做; 起点已赞、取消先到, 取消被冻住, 赞在唯一约束上等它提交后重新插入;
-    // 另两种先到者已处于目标状态、直接返回 (有门时不碰作者的 user 行)
+    // 四种先后各有确定的末态。起点未赞、赞先到: 赞被冻在提交之前, 取消看不见它、什么也不做,
+    // 末态 1 行。起点已赞、取消先到: 取消被冻住, 赞在唯一约束上等它提交后重新插入, 末态 1 行
+    // (赞若没等、把已提交的旧行当成已赞, 末态会是 0)。另两种先到者已处于目标状态、直接返回
+    // (有门时不碰作者的 user 行), 末态是后到者的意图
     it.each([
-      { start: '未赞', likedBefore: false, firstIsLike: true },
-      { start: '未赞', likedBefore: false, firstIsLike: false },
-      { start: '已赞', likedBefore: true, firstIsLike: true },
-      { start: '已赞', likedBefore: true, firstIsLike: false }
+      { start: '未赞', likedBefore: false, firstIsLike: true, likesAfter: 1 },
+      { start: '未赞', likedBefore: false, firstIsLike: false, likesAfter: 1 },
+      { start: '已赞', likedBefore: true, firstIsLike: true, likesAfter: 0 },
+      { start: '已赞', likedBefore: true, firstIsLike: false, likesAfter: 1 }
     ])(
-      '起点$start, isLike:$firstIsLike 先到、相反的意图后到: 末态是某一种串行顺序的结果, 萌萌点与通知数都等于点赞行数',
-      async ({ likedBefore, firstIsLike }) => {
+      '起点$start, isLike:$firstIsLike 先到、相反的意图后到: 末态 $likesAfter 行, 萌萌点与通知数跟着点赞行走',
+      async ({ likedBefore, firstIsLike, likesAfter }) => {
         const scene = await newScene(kind)
         if (likedBefore) {
           await expect(setLike(kind, scene, true)).resolves.toBe(true)
@@ -338,14 +363,33 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
         ])
 
         expect(results).toEqual([firstIsLike, !firstIsLike])
-        const state = await stateOf(kind, scene)
-        expect([0, 1]).toContain(state.likes)
-        expect(state).toEqual({
-          likes: state.likes,
-          notices: state.likes,
-          points: state.likes
+        await expect(stateOf(kind, scene)).resolves.toEqual({
+          likes: likesAfter,
+          notices: likesAfter,
+          points: likesAfter
         })
       }
     )
+
+    // 退役锁曾把同一用户的全部点赞串行。两个目标不同, 点赞行互不相干; 共享的只有作者的
+    // user 行 (萌萌点是单条自增的 UPDATE, 排在事务最后) 与通知表 (link 带目标 id, 不会互相
+    // 去重)。两个请求都冻在写通知的外键检查上, 放行后一起走完
+    it('同一用户同时赞同一作者的两个目标: 两行点赞、萌萌点 +2、两条通知', async () => {
+      const scene = await newScene(kind)
+      const second = await anotherTarget(kind, scene)
+
+      const results = await raceInOrder(scene, [
+        () => setLike(kind, scene, true),
+        () => setLike(kind, second, true)
+      ])
+
+      expect(results).toEqual([true, true])
+      await expect(targets[kind].likes(second.targetId)).resolves.toBe(1)
+      await expect(stateOf(kind, scene)).resolves.toEqual({
+        likes: 1,
+        notices: 2,
+        points: 2
+      })
+    })
   })
 })

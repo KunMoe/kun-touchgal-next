@@ -341,26 +341,22 @@ describe('事务级通告锁', () => {
   // (::int 的两参数重载); 锁是否真的互斥、是否持有到提交要在真库上看
   it('$executeRaw 的通告锁与 BEGIN / COMMIT 以及随后的写入在同一条连接上', async () => {
     await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${481003}::int, ${5}::int)`
-      await tx.user_patch_favorite_folder_relation.deleteMany({
-        where: { folder_id: 5, patch_id: 9 }
-      })
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${481002}::int, ${5}::int)`
+      await tx.patch_rating_stat.deleteMany({ where: { patch_id: 5 } })
     })
 
     const [lock] = expectSameClientTransaction(recorder.take(), [
       /^SELECT pg_advisory_xact_lock\(\$1::int, \$2::int\)$/,
-      /^DELETE FROM "public"\."user_patch_favorite_folder_relation"/
+      /^DELETE FROM "public"\."patch_rating_stat"/
     ])
-    expect(lock.values).toEqual([481003, 5])
+    expect(lock.values).toEqual([481002, 5])
   })
 
   // 负对照: 回调里误用了全局的 prisma 而不是 tx, 锁就取在另一条连接上, 语句结束即释放
   it('通告锁没有发在事务的连接上时断言不通过', async () => {
     await prisma.$transaction(async (tx) => {
-      await prisma.$executeRaw`SELECT pg_advisory_xact_lock(${481003}::int, ${5}::int)`
-      await tx.user_patch_favorite_folder_relation.deleteMany({
-        where: { folder_id: 5, patch_id: 9 }
-      })
+      await prisma.$executeRaw`SELECT pg_advisory_xact_lock(${481002}::int, ${5}::int)`
+      await tx.patch_rating_stat.deleteMany({ where: { patch_id: 5 } })
     })
 
     expect(() =>
