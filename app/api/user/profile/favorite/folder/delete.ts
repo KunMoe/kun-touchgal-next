@@ -63,22 +63,22 @@ export const deleteFolder = async (
     { retry: 2 }
   )
 
-  try {
-    if (truncated) {
-      await bumpPatchFavoriteCacheVersion(uid)
-    } else {
+  // 缓存失效失败不影响删除结果 (版本跳变永不抛, 失败自己记日志)
+  if (truncated) {
+    await bumpPatchFavoriteCacheVersion(uid)
+  } else {
+    try {
       await invalidatePatchFavoriteCaches(
         relations.map((relation) => relation.patch.unique_id),
         uid
       )
+    } catch (error) {
+      kunLog(
+        'cache.invalidate_failed',
+        { ns: 'patch:favorite', op: 'del' },
+        error
+      )
     }
-  } catch (error) {
-    // 缓存失效失败不影响删除结果
-    kunLog(
-      'cache.invalidate_failed',
-      { ns: 'patch:favorite', op: truncated ? 'bump_version' : 'del' },
-      error
-    )
   }
 
   return {}

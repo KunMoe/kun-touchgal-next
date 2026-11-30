@@ -1,14 +1,20 @@
-import { randomUUID } from 'crypto'
 import { PATCH_FAVORITE_CACHE_DURATION } from '~/config/cache'
 import { KUN_MARKDOWN_PROFILES } from '~/app/api/utils/render/profiles'
-import { delKv, delKvs, getKv, getKvs, setKv } from '~/lib/redis'
+import { delKv, delKvs, getKvs, setKv } from '~/lib/redis'
 import { kunLog } from '~/lib/log.server'
 import { prisma } from '~/prisma/index'
+import {
+  bumpKunVersions,
+  KUN_PERSISTENT_VERSION,
+  kunVersionScope,
+  persistentVersionOf,
+  readKunVersion
+} from '~/server/cache/versionScope'
 
 const PATCH_CACHE_KEY = 'patch'
 const PATCH_INTRODUCTION_CACHE_KEY = 'patch:introduction'
 const PATCH_FAVORITE_CACHE_KEY = 'patch:favorite'
-const PATCH_FAVORITE_VERSION_KEY = 'patch:favorite:version'
+// 匿名与读故障时的占位: 这两种结果都不写缓存, 版本号不会被用到
 const PATCH_FAVORITE_DEFAULT_VERSION = '0'
 
 export const getPatchCacheKey = (uniqueId: string) =>
@@ -20,31 +26,15 @@ export const getPatchIntroductionCacheKey = (uniqueId: string) =>
 const getPatchFavoriteCacheKey = (uniqueId: string, uid: number) =>
   `${PATCH_FAVORITE_CACHE_KEY}:${uid}:${uniqueId}`
 
-const getPatchFavoriteVersionKey = (uid: number) =>
-  `${PATCH_FAVORITE_VERSION_KEY}:${uid}`
-
-const getPatchFavoriteCacheVersion = async (uid: number) => {
-  if (uid <= 0) {
-    return PATCH_FAVORITE_DEFAULT_VERSION
-  }
-
-  return (
-    (await getKv(getPatchFavoriteVersionKey(uid))) ??
-    PATCH_FAVORITE_DEFAULT_VERSION
-  )
-}
+// 按 uid 分片、不带 TTL (volatile-lfu 下不会被驱逐); 删收藏夹而收藏太多、逐个删不完时整体跳一次。
+// 收藏状态与它同一次 MGET 读出 (persistentVersionOf 只收 persistent: 要改成 expiring 得先改读法)
+const patchFavoriteVersion = (uid: number) =>
+  kunVersionScope(`patch:favorite:version:${uid}`, KUN_PERSISTENT_VERSION)
 
 const serializePatchFavoriteStatus = (version: string, isFavorite: boolean) =>
   `${version}:${isFavorite ? '1' : '0'}`
 
 const parsePatchFavoriteStatus = (cachedStatus: string) => {
-  if (cachedStatus === '1' || cachedStatus === '0') {
-    return {
-      version: PATCH_FAVORITE_DEFAULT_VERSION,
-      isFavorite: cachedStatus === '1'
-    }
-  }
-
   const separatorIndex = cachedStatus.lastIndexOf(':')
   if (separatorIndex === -1) {
     return null
@@ -89,7 +79,7 @@ export const getCachedPatchFavoriteStatus = async (
   try {
     cached = await getKvs([
       getPatchFavoriteCacheKey(uniqueId, uid),
-      getPatchFavoriteVersionKey(uid)
+      patchFavoriteVersion(uid).key
     ])
   } catch (error) {
     // Redis 读失败降级为回源数据库: isFavorite=null 使调用方走 Prisma 查询,
@@ -103,7 +93,7 @@ export const getCachedPatchFavoriteStatus = async (
   }
 
   const [cachedStatus, currentVersion] = cached
-  const version = currentVersion ?? PATCH_FAVORITE_DEFAULT_VERSION
+  const version = persistentVersionOf(patchFavoriteVersion(uid), currentVersion)
 
   if (cachedStatus === null) {
     return {
@@ -140,9 +130,12 @@ export const setCachedPatchFavoriteStatus = async (
   }
 
   // 写缓存失败不应使请求失败; 版本落后的写入会在下次读时被版本比对判为不匹配而回源
+  const cacheVersion =
+    version ?? (await readKunVersion(patchFavoriteVersion(uid)))
+  if (cacheVersion === null) {
+    return
+  }
   try {
-    const cacheVersion = version ?? (await getPatchFavoriteCacheVersion(uid))
-
     await setKv(
       getPatchFavoriteCacheKey(uniqueId, uid),
       serializePatchFavoriteStatus(cacheVersion, isFavorite),
@@ -228,5 +221,5 @@ export const bumpPatchFavoriteCacheVersion = async (uid: number) => {
     return
   }
 
-  await setKv(getPatchFavoriteVersionKey(uid), randomUUID())
+  await bumpKunVersions([patchFavoriteVersion(uid)])
 }
