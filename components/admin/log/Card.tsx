@@ -5,6 +5,7 @@ import { Chip } from '@heroui/chip'
 import { formatDate } from '~/utils/time'
 import { ADMIN_LOG_TYPE_MAP } from '~/constants/admin'
 import { DELETED_USER_NAME } from '~/constants/user'
+import type { AdminLogType } from '~/constants/admin'
 import type { AdminLog } from '~/types/api/admin'
 
 interface Props {
@@ -39,7 +40,7 @@ export const LogCard = ({ log }: Props) => {
               </span>
 
               <Chip color="primary" variant="flat" size="sm">
-                {ADMIN_LOG_TYPE_MAP[log.type]}
+                {ADMIN_LOG_TYPE_MAP[log.type as AdminLogType]}
               </Chip>
             </div>
           </div>

@@ -5,7 +5,8 @@ export const ADMIN_COMMENT_DELETE_LIMIT = 100
 export const ADMIN_RATING_DELETE_LIMIT = 100
 export const ADMIN_RESOURCE_DELETE_LIMIT = 100
 
-// admin_log.content 列宽 (VarChar), 超限写入触发 22001 回滚整个事务
+// admin_log.content 的列宽 (VarChar)。唯一的写入口 server/audit/adminAudit.ts 无条件把正文截到
+// 它以内, 所以调用点不必自己截; 改这个数要连列宽一起改 (迁移)
 export const ADMIN_LOG_CONTENT_LIMIT = 10007
 
 // 群发邮件标题与正文的长度上限, 即 mail_campaign 对应两列的列宽
@@ -40,13 +41,16 @@ export const APPLICANT_STATUS_MAP: Record<number, string> = {
   3: '已拒绝'
 }
 
-export const ADMIN_LOG_TYPE_MAP: Record<string, string> = {
+// admin_log.type 的取值与日志页的类型标签。写入时由动作查表得出 (ADMIN_AUDIT_ACTIONS)
+export const ADMIN_LOG_TYPE_MAP = {
   create: '创建',
   delete: '删除',
   approve: '通过',
   decline: '拒绝',
   update: '更新'
-}
+} as const
+
+export type AdminLogType = keyof typeof ADMIN_LOG_TYPE_MAP
 
 export const ADMIN_STATS_MAP: Record<keyof OverviewData, string> = {
   newUser: '新注册用户',
