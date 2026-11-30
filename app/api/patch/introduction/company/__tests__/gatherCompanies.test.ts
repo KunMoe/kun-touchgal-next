@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
   getVndbSnapshotMock,
-  fetchSteamAppDataMock,
-  fetchDlsiteDataMock,
+  getSteamSnapshotMock,
+  getDlsiteSnapshotMock,
   getBangumiSnapshotMock,
   companyFindManyMock,
   companyCreateManyMock,
@@ -14,8 +14,8 @@ const {
   invalidateCompanyCacheMock
 } = vi.hoisted(() => ({
   getVndbSnapshotMock: vi.fn(),
-  fetchSteamAppDataMock: vi.fn(),
-  fetchDlsiteDataMock: vi.fn(),
+  getSteamSnapshotMock: vi.fn(),
+  getDlsiteSnapshotMock: vi.fn(),
   getBangumiSnapshotMock: vi.fn(),
   companyFindManyMock: vi.fn(),
   companyCreateManyMock: vi.fn(),
@@ -30,12 +30,12 @@ vi.mock('~/server/integrations/vndb', () => ({
   getVndbSnapshot: getVndbSnapshotMock
 }))
 
-vi.mock('~/lib/arnebiae/steam', () => ({
-  fetchSteamAppData: fetchSteamAppDataMock
+vi.mock('~/server/integrations/steam', () => ({
+  getSteamSnapshot: getSteamSnapshotMock
 }))
 
-vi.mock('~/lib/arnebiae/dlsite', () => ({
-  fetchDlsiteData: fetchDlsiteDataMock
+vi.mock('~/server/integrations/dlsite', () => ({
+  getDlsiteSnapshot: getDlsiteSnapshotMock
 }))
 
 vi.mock('~/server/integrations/bangumi', () => ({
@@ -67,13 +67,14 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
+import { DependencyFailure } from '~/lib/resilience/failure'
 import { gatherAndEnsurePatchCompanies } from '~/app/api/patch/introduction/company/_gatherCompanies'
 
 beforeEach(() => {
   vi.clearAllMocks()
   getVndbSnapshotMock.mockResolvedValue({ developers: [] })
-  fetchSteamAppDataMock.mockResolvedValue({ developers: [] })
-  fetchDlsiteDataMock.mockResolvedValue({})
+  getSteamSnapshotMock.mockResolvedValue({ developers: [] })
+  getDlsiteSnapshotMock.mockResolvedValue(null)
   getBangumiSnapshotMock.mockResolvedValue(null)
   companyFindManyMock.mockResolvedValue([])
   companyCreateManyMock.mockResolvedValue({ count: 1 })
@@ -91,12 +92,11 @@ describe('gatherAndEnsurePatchCompanies', () => {
     getBangumiSnapshotMock.mockResolvedValue({
       developers: [{ name: 'Key' }]
     })
-    fetchSteamAppDataMock.mockResolvedValue({
-      developers: [{ name: 'Navel', link: 'https://navel.example.com' }]
+    getSteamSnapshotMock.mockResolvedValue({
+      developers: [{ name: 'Navel', website: 'https://navel.example.com' }]
     })
-    fetchDlsiteDataMock.mockResolvedValue({
-      circle_name: 'Key',
-      circle_link: 'https://key.example.com'
+    getDlsiteSnapshotMock.mockResolvedValue({
+      developers: [{ name: 'Key', website: 'https://key.example.com' }]
     })
 
     const result = await gatherAndEnsurePatchCompanies(
@@ -131,8 +131,8 @@ describe('gatherAndEnsurePatchCompanies', () => {
 
     expect(getVndbSnapshotMock).toHaveBeenCalledTimes(1)
     expect(getBangumiSnapshotMock).not.toHaveBeenCalled()
-    expect(fetchSteamAppDataMock).not.toHaveBeenCalled()
-    expect(fetchDlsiteDataMock).not.toHaveBeenCalled()
+    expect(getSteamSnapshotMock).not.toHaveBeenCalled()
+    expect(getDlsiteSnapshotMock).not.toHaveBeenCalled()
     expect(companyCreateManyMock).toHaveBeenCalledTimes(1)
   })
 
@@ -143,7 +143,46 @@ describe('gatherAndEnsurePatchCompanies', () => {
       7
     )
 
-    expect(result).toEqual({ changed: false, fetched: 0 })
+    expect(result).toEqual({ changed: false, fetched: 0, unavailable: [] })
     expect(companyCreateManyMock).not.toHaveBeenCalled()
+  })
+
+  it('reports a failed source and still links what the others returned', async () => {
+    getVndbSnapshotMock.mockRejectedValue(
+      new DependencyFailure({
+        dependency: 'vndb',
+        scope: 'transient',
+        message: 'down'
+      })
+    )
+    getSteamSnapshotMock.mockResolvedValue({
+      developers: [{ name: 'Navel' }]
+    })
+
+    const result = await gatherAndEnsurePatchCompanies(
+      1,
+      { vndbId: 'v1', bangumiId: null, steamId: 200, dlsiteCode: null },
+      7
+    )
+
+    expect(result).toMatchObject({ fetched: 1, unavailable: ['vndb'] })
+    const data = companyCreateManyMock.mock.calls[0][0].data as {
+      name: string
+    }[]
+    expect(data.map((c) => c.name)).toEqual(['Navel'])
+  })
+
+  // 代码缺陷不该被说成「这个来源暂不可用」
+  it('rethrows a failure that is not an upstream failure', async () => {
+    const bug = new TypeError('boom')
+    getSteamSnapshotMock.mockRejectedValue(bug)
+
+    await expect(
+      gatherAndEnsurePatchCompanies(
+        1,
+        { vndbId: null, bangumiId: null, steamId: 200, dlsiteCode: null },
+        7
+      )
+    ).rejects.toBe(bug)
   })
 })

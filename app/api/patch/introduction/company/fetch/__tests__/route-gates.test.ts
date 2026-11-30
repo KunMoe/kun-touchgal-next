@@ -70,7 +70,7 @@ beforeEach(() => {
     steam_id: null,
     dlsite_code: ''
   })
-  gatherMock.mockResolvedValue({ fetched: 1, changed: false })
+  gatherMock.mockResolvedValue({ fetched: 1, changed: false, unavailable: [] })
   companyFindManyMock.mockResolvedValue(COMPANIES)
 })
 
@@ -115,5 +115,42 @@ describe('POST /api/patch/introduction/company/fetch 闸门 (company.manage)', (
     })
     expect(gatherMock).toHaveBeenCalledTimes(1)
     expect(gatherMock.mock.calls[0][0]).toBe(PATCH_ID)
+  })
+})
+
+// 「来源暂不可用」与「确实没有会社」原先是同一句话 (T56)
+describe('POST /api/patch/introduction/company/fetch 文案', () => {
+  it('一个会社名都没拿到: 有来源失败时说出是哪几个, 否则说没有', async () => {
+    gatherMock.mockResolvedValueOnce({
+      fetched: 0,
+      changed: false,
+      unavailable: ['vndb', 'dlsite']
+    })
+    const failed = await POST(postRequest({ patchId: PATCH_ID }))
+    expect(await failed.json()).toBe(
+      'VNDB、DLsite 暂不可用, 未能获取到会社信息, 请稍后重试'
+    )
+
+    gatherMock.mockResolvedValueOnce({
+      fetched: 0,
+      changed: false,
+      unavailable: []
+    })
+    const none = await POST(postRequest({ patchId: PATCH_ID }))
+    expect(await none.json()).toBe('未能从外部来源获取到会社信息')
+  })
+
+  it('部分来源失败时照常关联其余来源的会社, 并在提示里带上不可用的来源', async () => {
+    gatherMock.mockResolvedValueOnce({
+      fetched: 1,
+      changed: false,
+      unavailable: ['steam']
+    })
+    const res = await POST(postRequest({ patchId: PATCH_ID }))
+
+    expect(await res.json()).toEqual({
+      message: '成功关联 1 个会社 (Steam 暂不可用)',
+      companies: COMPANIES
+    })
   })
 })

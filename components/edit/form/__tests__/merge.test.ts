@@ -65,6 +65,15 @@ const vndbResult = {
   developers: [{ name: 'Key' }]
 }
 
+const dlsiteResult = {
+  titleDefault: 'DL',
+  titleJp: '',
+  titleEn: '',
+  released: '',
+  tags: [],
+  developers: []
+}
+
 const bangumiResult = {
   name: 'バンガミ',
   nameCn: '番组名',
@@ -89,16 +98,13 @@ describe('抓取结果只并入发起请求时的那个 ID', () => {
       mergeSteamFetch(form({ steamId: '2' }), '1', {
         name: 'Steam',
         aliases: {},
-        releaseDate: '',
+        released: '',
         tags: [],
         developers: []
       })
     ).toBeNull()
     expect(
-      mergeDlsiteFetch(form({ dlsiteCode: 'RJ2' }), 'RJ1', {
-        rj_code: 'RJ1',
-        title_default: 'DL'
-      })
+      mergeDlsiteFetch(form({ dlsiteCode: 'RJ2' }), 'RJ1', dlsiteResult)
     ).toBeNull()
   })
 
@@ -107,10 +113,11 @@ describe('抓取结果只并入发起请求时的那个 ID', () => {
       mergeVndbFetch(form({ vndbId: ' V1 ' }), 'v1', vndbResult)
     ).toMatchObject({ vndbId: 'v1' })
     expect(
-      mergeDlsiteFetch(form({ dlsiteCode: 'rj01405813' }), 'RJ01405813', {
-        rj_code: 'RJ01405813',
-        title_default: 'DL'
-      })
+      mergeDlsiteFetch(
+        form({ dlsiteCode: 'rj01405813' }),
+        'RJ01405813',
+        dlsiteResult
+      )
     ).toMatchObject({ dlsiteCode: 'RJ01405813' })
   })
 
@@ -127,7 +134,7 @@ describe('抓取结果只并入发起请求时的那个 ID', () => {
       mergeSteamFetch(form({ steamId: ' 3655150 ' }), '3655150', {
         name: 'Steam',
         aliases: {},
-        releaseDate: '',
+        released: '',
         tags: [],
         developers: []
       })
@@ -210,9 +217,9 @@ describe('并入规则', () => {
       mergeSteamFetch(form({ steamId: '1', alias: ['A'] }), '1', {
         name: 'Steam 名',
         aliases: { english: 'EN', japanese: ' JP ', tchinese: '' },
-        releaseDate: '2022-03-03',
+        released: '2022-03-03',
         tags: ['Visual Novel'],
-        developers: [{ name: 'Navel', link: 'https://example.com' }]
+        developers: [{ name: 'Navel', website: 'https://example.com' }]
       })
     ).toEqual({
       steamId: '1',
@@ -223,16 +230,15 @@ describe('并入规则', () => {
     })
   })
 
-  it('DLsite: 标签串按半角与全角逗号拆开, 社团名与链接一并写入', () => {
+  it('DLsite: 社团名与链接一并写入, 日文与英文标题并入别名 (默认标题不并入)', () => {
     expect(
       mergeDlsiteFetch(form({ dlsiteCode: 'RJ1', alias: ['A'] }), 'RJ1', {
-        rj_code: 'RJ1',
-        title_default: '默认标题',
-        title_jp: ' 日文标题 ',
-        release_date: '2023-04-04',
-        tags: '純愛, 学園，純愛',
-        circle_name: ' 社团 ',
-        circle_link: ' https://example.com '
+        titleDefault: '默认标题',
+        titleJp: '日文标题',
+        titleEn: '',
+        released: '2023-04-04',
+        tags: ['純愛', '学園'],
+        developers: [{ name: '社团', website: 'https://example.com' }]
       })
     ).toEqual({
       dlsiteCode: 'RJ1',

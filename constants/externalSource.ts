@@ -42,3 +42,19 @@ export interface VndbSnapshot extends ExternalTerms {
   // 日文标题在前, 其次是主标题、其余语言的标题与别名
   titles: string[]
 }
+
+export interface SteamSnapshot extends ExternalTerms {
+  // 上游偶尔给 null (appdetails 的返回键与请求的 appid 不一致时); 抓取路由据此拒绝, 会社抓取照用开发商
+  name: string | null
+  aliases: {
+    english?: string
+    japanese?: string
+    tchinese?: string
+  }
+}
+
+export interface DlsiteSnapshot extends ExternalTerms {
+  titleDefault: string
+  titleJp: string
+  titleEn: string
+}

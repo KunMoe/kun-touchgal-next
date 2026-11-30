@@ -156,6 +156,8 @@ export const KUN_LOG_EVENTS = {
     level: 'warn',
     fields: ['source', 'id', 'status', 'scope']
   },
+  // 上游答复了「拿不到」(Steam 代理的 success: false: 不存在、锁区), 当作没有这个条目; reason 是上游给的原因
+  'external.not_found': { level: 'info', fields: ['source', 'id', 'reason'] },
   'cdn.purge_failed': { level: 'warn', fields: ['via', 'status', 'files'] },
   // 中继的原始响应体不写: 里面可能带收件地址
   'email.send_failed': {

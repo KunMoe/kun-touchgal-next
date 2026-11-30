@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 import { createFixtureFetch } from '~/server/integrations/__tests__/support/fixtureFetch'
 
-// T56 迁移之前的特征化用例: 用开发机上录下的上游应答 (server/integrations/__tests__/__fixtures__/)
-// 钉住五条抓取路由今天的输出。断言逐字段写, 线上的应答形状改了只需机械地改字段名;
-// 标了「今天」的几条是裁决要改的现状 (D21-01、D21-02、DLsite 不存在被说成请求失败), 改的那一片
-// 连同说明一起改断言
+// 用开发机上录下的上游应答 (server/integrations/__tests__/__fixtures__/, 录制脚本见
+// support/fixtureFetch.ts) 钉住五条抓取路由的输出。这些用例先在迁移前的代码上写成 (T56),
+// 迁到 server/integrations 的适配器时只改了裁决要改的几处: D21-01 (Bangumi 的非 2xx 不再一律
+// 「未找到」)、DLsite 不存在的作品报「未找到」、应答形状 (开发商带官网、发售日期缺省为空串、
+// DLsite 不再转发上游原始对象)。断言逐字段写
 
 const { verifyHeaderCookieMock, abuseGateMock } = vi.hoisted(() => ({
   verifyHeaderCookieMock: vi.fn(),
@@ -380,8 +381,9 @@ describe('POST /api/edit/vndb/relation', () => {
   })
 })
 
-describe('POST /api/edit/steam (今天)', () => {
-  it('名称、别名、发售日期、标签与开发商 (带链接) 原样给出', async () => {
+// 适配器 server/integrations/steam.ts (T56 S4)
+describe('POST /api/edit/steam', () => {
+  it('名称、别名、发售日期、标签与开发商 (链接作官网) 原样给出', async () => {
     serve('steam/app-3655150')
 
     const result = await call(steamPost, 'steam', { steamId: '3655150' })
@@ -392,8 +394,8 @@ describe('POST /api/edit/steam (今天)', () => {
       japanese: 'NEKOPARA After',
       tchinese: 'NEKOPARA After'
     })
-    expect(result.releaseDate).toBe('2025-06-30')
-    // lib/steamDirtyTag.ts 是空表, 在线路径今天也没用它
+    expect(result.released).toBe('2025-06-30')
+    // lib/steamDirtyTag.ts 现在在线路径也用, 只是表还是空的
     expect(result.tags).toEqual([
       '可爱',
       '视觉小说',
@@ -419,7 +421,7 @@ describe('POST /api/edit/steam (今天)', () => {
     expect(result.developers).toEqual([
       {
         name: 'NEKO WORKs',
-        link: 'https://store.steampowered.com/developer/nekoworks'
+        website: 'https://store.steampowered.com/developer/nekoworks'
       }
     ])
   })
@@ -430,25 +432,46 @@ describe('POST /api/edit/steam (今天)', () => {
     const result = await call(steamPost, 'steam', { steamId: '2957880' })
 
     expect(result.name).toBe('Witch Potions - Craft of Lust')
-    expect(result.releaseDate).toBe('2026-11-23')
+    expect(result.released).toBe('2026-11-23')
     expect(result.developers).toEqual([
       {
         name: 'LovePotion',
-        link: 'https://store.steampowered.com/curator/45221803'
+        website: 'https://store.steampowered.com/curator/45221803'
       }
     ])
   })
 
-  it('上游的 releaseDate 为 null 时原样给出 null', async () => {
+  it('上游的 releaseDate 为 null 时给空串', async () => {
     serve('steam/app-250820')
 
     const result = await call(steamPost, 'steam', { steamId: '250820' })
 
     expect(result.name).toBe('SteamVR')
-    expect(result.releaseDate).toBeNull()
+    expect(result.released).toBe('')
   })
 
-  it('不存在的 appid: 代理回 504 纯文本, 今天报请求失败并记一行', async () => {
+  // 是否允许只导入标签与会社待站长裁定; 在那之前不导入, 但要与「没有这个游戏」分开说
+  it('名称为空时报数据不完整, 不当「未找到」', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: { name: null, tags: ['视觉小说'], developers: [] }
+            })
+          )
+      )
+    )
+
+    const result = await call(steamPost, 'steam', { steamId: '2957880' })
+
+    expect(result).toBe('Steam 数据不完整 (名称为空)')
+  })
+
+  // 应答体不进日志: 504 的错误页按请求头不同可能是带调用方 IP 的 HTML
+  it('不存在的 appid: 代理回 504 纯文本, 报请求失败并记一行 (不带应答体)', async () => {
     serve('steam/app-999999999')
 
     const result = await call(steamPost, 'steam', { steamId: '999999999' })
@@ -456,30 +479,44 @@ describe('POST /api/edit/steam (今天)', () => {
     expect(result).toBe('Steam API 请求失败')
     expect(kunLog).toHaveBeenCalledExactlyOnceWith(
       'external.request_failed',
-      { source: 'steam', id: '999999999' },
-      expect.objectContaining({ message: 'STEAM_FETCH_FAILED' })
+      { source: 'steam', id: '999999999', status: 504, scope: 'transient' },
+      expect.objectContaining({
+        message: 'steam responded with status 504'
+      })
     )
   })
 })
 
-describe('POST /api/edit/dlsite (今天)', () => {
-  it('上游对象原样转给浏览器, 标签仍是逗号串', async () => {
+// 适配器 server/integrations/dlsite.ts (T56 S4): 不再把上游对象原样转给浏览器
+describe('POST /api/edit/dlsite', () => {
+  it('标签在服务端拆好, 社团作会社、社团页作官网', async () => {
     serve('dlsite/RJ01405813')
 
     const result = await call(dlsitePost, 'dlsite', { code: 'RJ01405813' })
 
-    expect(result.rj_code).toBe('RJ01405813')
-    expect(result.title_default).toBe('CYANBRAIN')
-    expect(result.title_jp).toBe('CYANBRAIN/シアンブレイン')
-    expect(result.title_en).toBe('CYANBRAIN')
-    expect(result.release_date).toBe('2025-08-12')
-    expect(result.tags).toBe(
-      '特殊癖好/变态,科幻,暴力,肛交,异种X,机械X,虫X,虐待/ryona'
-    )
-    expect(result.circle_name).toBe('NEKOUJI')
-    expect(result.circle_link).toBe(
-      'https://www.dlsite.com/maniax/circle/profile/=/maker_id/RG01013627.html'
-    )
+    expect(result).toEqual({
+      titleDefault: 'CYANBRAIN',
+      titleJp: 'CYANBRAIN/シアンブレイン',
+      titleEn: 'CYANBRAIN',
+      released: '2025-08-12',
+      tags: [
+        '特殊癖好/变态',
+        '科幻',
+        '暴力',
+        '肛交',
+        '异种X',
+        '机械X',
+        '虫X',
+        '虐待/ryona'
+      ],
+      developers: [
+        {
+          name: 'NEKOUJI',
+          website:
+            'https://www.dlsite.com/maniax/circle/profile/=/maker_id/RG01013627.html'
+        }
+      ]
+    })
   })
 
   it('小写的 VJ 编号先转大写再查', async () => {
@@ -487,24 +524,25 @@ describe('POST /api/edit/dlsite (今天)', () => {
 
     const result = await call(dlsitePost, 'dlsite', { code: 'vj01000452' })
 
-    expect(result.rj_code).toBe('VJ01000452')
-    expect(result.title_jp).toBe('創神のアルスマグナ')
-    expect(result.circle_name).toBe('ninetail/dualtail')
-    expect(result.tags).toBe(
-      '青梅竹马,女王/公主,室外,学校/学园,奇幻,野外/野战,兽耳'
-    )
+    expect(result.titleJp).toBe('創神のアルスマグナ')
+    expect(result.developers[0].name).toBe('ninetail/dualtail')
+    expect(result.tags).toEqual([
+      '青梅竹马',
+      '女王/公主',
+      '室外',
+      '学校/学园',
+      '奇幻',
+      '野外/野战',
+      '兽耳'
+    ])
   })
 
-  it('今天: 不存在的作品 (404 DLSITE_PRODUCT_NOT_FOUND) 被说成请求失败并记一行', async () => {
+  it('不存在的作品 (404 DLSITE_PRODUCT_NOT_FOUND) 报「未找到」, 不记日志', async () => {
     serve('dlsite/RJ99999999')
 
     const result = await call(dlsitePost, 'dlsite', { code: 'RJ99999999' })
 
-    expect(result).toBe('DLSite API 请求失败, 请稍后重试')
-    expect(kunLog).toHaveBeenCalledExactlyOnceWith(
-      'external.request_failed',
-      { source: 'dlsite', id: 'RJ99999999' },
-      expect.objectContaining({ message: 'DLSITE_FETCH_FAILED' })
-    )
+    expect(result).toBe('未找到对应的 DLSite 数据')
+    expect(kunLog).not.toHaveBeenCalled()
   })
 })

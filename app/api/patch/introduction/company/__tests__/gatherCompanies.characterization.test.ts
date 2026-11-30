@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFixtureFetch } from '~/server/integrations/__tests__/support/fixtureFetch'
 
-// T56 迁移之前的特征化用例: 会社抓取是第二条抽取管线, 服务端自己再抓一次四个来源。
-// 用录下的上游应答钉住今天交给 ensureCompanies 的名字与官网; 标了「今天」的是裁决要改的现状
+// 会社抓取服务端自己再抓一次四个来源 (与编辑页抓取同一套适配器)。用录下的上游应答钉住交给
+// ensureCompanies 的名字与官网。用例先在迁移前的代码上写成 (T56), 迁移只改了裁决要改的一处:
+// 原先四个来源各自 catch 成空值, 「全挂了」与「确实没有会社」分不出来, 现在报出哪些来源不可用
 
 const { ensureCompaniesMock } = vi.hoisted(() => ({
   ensureCompaniesMock: vi.fn()
@@ -34,7 +35,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('gatherAndEnsurePatchCompanies (今天)', () => {
+describe('gatherAndEnsurePatchCompanies', () => {
   it('四个来源按 vndb → bangumi → steam → dlsite 拼名字, 官网只来自 Steam 与 DLsite、按名字首次出现记', async () => {
     serve(
       'vndb/vn-v1894-slim',
@@ -86,11 +87,11 @@ describe('gatherAndEnsurePatchCompanies (今天)', () => {
         ]
       ])
     )
-    expect(result).toEqual({ changed: true, fetched: 11 })
+    expect(result).toEqual({ changed: true, fetched: 11, unavailable: [] })
     expect(kunLog).not.toHaveBeenCalled()
   })
 
-  it('今天: 四个来源全部失败 (VNDB 400、Bangumi 401、Steam 504、DLsite 404) 时不落库、不留日志', async () => {
+  it('来源失败与「确实没有」分开报: VNDB 400、Bangumi 401、Steam 504 暂不可用, DLsite 404 是没有这部作品', async () => {
     serve(
       'vndb/vn-v99999999-slim',
       'bangumi/subject-172612-bearer-undefined',
@@ -109,13 +110,21 @@ describe('gatherAndEnsurePatchCompanies (今天)', () => {
       7
     )
 
-    expect(result).toEqual({ changed: false, fetched: 0 })
+    expect(result).toEqual({
+      changed: false,
+      fetched: 0,
+      unavailable: ['vndb', 'bangumi', 'steam']
+    })
     expect(ensureCompaniesMock).not.toHaveBeenCalled()
-    // 已经换成适配器的 VNDB 与 Bangumi 各在边界上记了一行
-    expect(kunLog).toHaveBeenCalledTimes(2)
+    // 每个失败的来源在边界上记一行
+    expect(vi.mocked(kunLog).mock.calls.map(([, fields]) => fields)).toEqual([
+      { source: 'vndb', id: 'v99999999', status: 400, scope: 'request' },
+      { source: 'bangumi', id: '172612', status: 401, scope: 'misconfigured' },
+      { source: 'steam', id: '999999999', status: 504, scope: 'transient' }
+    ])
   })
 
-  it('今天: 来源确实没有会社 (VNDB 结果为空) 与全部失败得到同一个结果, 路由无法区分', async () => {
+  it('来源确实没有会社 (VNDB 结果为空) 时没有不可用的来源', async () => {
     serve('vndb/vn-v9999999-slim')
 
     const result = await gatherAndEnsurePatchCompanies(
@@ -124,7 +133,7 @@ describe('gatherAndEnsurePatchCompanies (今天)', () => {
       7
     )
 
-    expect(result).toEqual({ changed: false, fetched: 0 })
+    expect(result).toEqual({ changed: false, fetched: 0, unavailable: [] })
     expect(ensureCompaniesMock).not.toHaveBeenCalled()
   })
 })
