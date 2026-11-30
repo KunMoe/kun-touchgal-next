@@ -51,17 +51,15 @@ vi.mock('~/app/api/patch/comment/cache', () => ({
   ) => query()
 }))
 
-vi.mock('~/app/api/patch/resource/cache', () => ({
-  getPatchResourceDetailCacheKey: async () => null,
-  getCachedPatchResourceDetail: async () => ({
-    response: null,
-    canWrite: false
-  })
+// 键算不出来 (null) 时读穿透缓存不碰 Redis, 直接回源
+vi.mock('~/app/api/patch/resource/cache', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/app/api/patch/resource/cache')>()),
+  getPatchResourceDetailCacheKey: async () => null
 }))
 
-vi.mock('~/app/api/resource/cache', () => ({
-  getResourceListCacheKey: async () => null,
-  getCachedResourceList: async () => ({ response: null, canWrite: false })
+vi.mock('~/app/api/resource/cache', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/app/api/resource/cache')>()),
+  getResourceListCacheKey: async () => null
 }))
 
 import { getComment as getAdminComment } from '~/app/api/admin/comment/get'

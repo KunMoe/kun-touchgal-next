@@ -1,80 +1,68 @@
-import { createHash, randomUUID } from 'crypto'
+import { createHash } from 'crypto'
 import * as z from 'zod'
 import { RESOURCE_LIST_CACHE_DURATION } from '~/config/cache'
-import { delKv, getKv, getKvs, setKv, setKvIfAbsent } from '~/lib/redis'
-import { kunLog } from '~/lib/log.server'
+import { createKunJsonCache } from '~/server/cache/jsonCache'
+import {
+  bumpKunVersions,
+  KUN_PERSISTENT_VERSION,
+  kunVersionScope,
+  readKunVersions
+} from '~/server/cache/versionScope'
 import { resourceSchema } from '~/validations/resource'
 import type { ResourceListResponse } from '~/types/api/resource'
 
 const RESOURCE_LIST_CACHE_KEY_PREFIX = 'resource:list'
 // 仅列表缓存自用: patch 详情缓存的版本键已按 patch 分片, 不再复用这两个全局键
-const RESOURCE_LIST_CACHE_CONTENT_VERSION_KEY = 'resource:list:version:content'
-const RESOURCE_LIST_CACHE_STATS_VERSION_KEY = 'resource:list:version:stats'
+const RESOURCE_LIST_CONTENT_VERSION = kunVersionScope(
+  'resource:list:version:content',
+  KUN_PERSISTENT_VERSION
+)
+const RESOURCE_LIST_STATS_VERSION = kunVersionScope(
+  'resource:list:version:stats',
+  KUN_PERSISTENT_VERSION
+)
 
-const logResourceListCacheError = (message: string, error: unknown) => {
-  kunLog('cache.degraded', { ns: 'resource:list', op: message }, error)
-}
+const usesStatsVersion = (input: z.infer<typeof resourceSchema>) =>
+  input.sortField === 'download' || input.sortField === 'like'
 
-const deleteResourceListCache = async (cacheKey: string) => {
-  try {
-    await delKv(cacheKey)
-  } catch (error) {
-    logResourceListCacheError(
-      'Failed to delete invalid resource list cache:',
-      error
-    )
-  }
-}
+const cacheSpec = {
+  ttlSeconds: RESOURCE_LIST_CACHE_DURATION,
+  singleflight: true
+} as const
+// 键带全站 stats 版本的两种排序单独记度量, 供决定它们是否改用纯 TTL
+const resourceListCache = createKunJsonCache<ResourceListResponse>({
+  namespace: 'resource:list',
+  ...cacheSpec
+})
+const resourceStatsListCache = createKunJsonCache<ResourceListResponse>({
+  namespace: 'resource:list:stats',
+  ...cacheSpec
+})
 
-export const invalidateResourceListCache = async () => {
-  try {
-    await setKv(RESOURCE_LIST_CACHE_CONTENT_VERSION_KEY, randomUUID())
-  } catch (error) {
-    logResourceListCacheError(
-      'Failed to invalidate resource list cache:',
-      error
-    )
-  }
-}
+export const getResourceListCache = (input: z.infer<typeof resourceSchema>) =>
+  usesStatsVersion(input) ? resourceStatsListCache : resourceListCache
 
-export const invalidateResourceStatsListCache = async () => {
-  try {
-    await setKv(RESOURCE_LIST_CACHE_STATS_VERSION_KEY, randomUUID())
-  } catch (error) {
-    logResourceListCacheError(
-      'Failed to invalidate resource stats list cache:',
-      error
-    )
-  }
-}
+export const invalidateResourceListCache = () =>
+  bumpKunVersions([RESOURCE_LIST_CONTENT_VERSION])
+
+export const invalidateResourceStatsListCache = () =>
+  bumpKunVersions([RESOURCE_LIST_STATS_VERSION])
 
 export const getResourceListCacheKey = async (
   input: z.infer<typeof resourceSchema>,
   cacheVariant: string
 ) => {
-  const shouldUseStatsVersion =
-    input.sortField === 'download' || input.sortField === 'like'
-  const versionKeys = shouldUseStatsVersion
-    ? [
-        RESOURCE_LIST_CACHE_CONTENT_VERSION_KEY,
-        RESOURCE_LIST_CACHE_STATS_VERSION_KEY
-      ]
-    : [RESOURCE_LIST_CACHE_CONTENT_VERSION_KEY]
-  let contentVersion = '0'
-  let statsVersion = '0'
-
-  try {
-    const versions = await getKvs(versionKeys)
-    contentVersion = versions[0] ?? contentVersion
-    statsVersion = versions[1] ?? statsVersion
-  } catch (error) {
-    logResourceListCacheError(
-      'Failed to read resource list cache version:',
-      error
-    )
+  const versions = await readKunVersions(
+    usesStatsVersion(input)
+      ? [RESOURCE_LIST_CONTENT_VERSION, RESOURCE_LIST_STATS_VERSION]
+      : [RESOURCE_LIST_CONTENT_VERSION]
+  )
+  if (!versions) {
     return null
   }
 
+  // 不按下载 / 点赞排序的键不读 stats 版本, 这一段固定写 '0' (键的格式, 不是版本回落)
+  const [contentVersion, statsVersion = '0'] = versions
   const parts = [
     contentVersion,
     statsVersion,
@@ -86,64 +74,4 @@ export const getResourceListCacheKey = async (
   ].join('|')
   const hash = createHash('sha1').update(parts).digest('hex').slice(0, 16)
   return `${RESOURCE_LIST_CACHE_KEY_PREFIX}:${hash}`
-}
-
-export const getCachedResourceList = async (cacheKey: string | null) => {
-  if (!cacheKey) {
-    return { response: null, canWrite: false }
-  }
-
-  let cached: string | null
-
-  try {
-    cached = await getKv(cacheKey)
-  } catch (error) {
-    logResourceListCacheError('Failed to read resource list cache:', error)
-    return { response: null, canWrite: false }
-  }
-
-  if (!cached) {
-    return { response: null, canWrite: true }
-  }
-
-  try {
-    return {
-      response: JSON.parse(cached) as ResourceListResponse,
-      canWrite: true
-    }
-  } catch (error) {
-    logResourceListCacheError('Failed to parse resource list cache:', error)
-    await deleteResourceListCache(cacheKey)
-    return { response: null, canWrite: true }
-  }
-}
-
-export const setResourceListCache = async (
-  cacheKey: string,
-  response: ResourceListResponse
-) => {
-  try {
-    await setKv(
-      cacheKey,
-      JSON.stringify(response),
-      RESOURCE_LIST_CACHE_DURATION
-    )
-  } catch (error) {
-    logResourceListCacheError('Failed to write resource list cache:', error)
-  }
-}
-
-export const setResourceListCacheIfAbsent = async (
-  cacheKey: string,
-  response: ResourceListResponse
-) => {
-  try {
-    await setKvIfAbsent(
-      cacheKey,
-      JSON.stringify(response),
-      RESOURCE_LIST_CACHE_DURATION
-    )
-  } catch (error) {
-    logResourceListCacheError('Failed to write resource list cache:', error)
-  }
 }
