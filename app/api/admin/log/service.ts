@@ -29,6 +29,7 @@ export const getLog = async (input: z.infer<typeof adminPaginationSchema>) => {
     id: log.id,
     type: log.type,
     user: log.user,
+    actorName: log.actor_name,
     content: log.content,
     created: log.created
   }))

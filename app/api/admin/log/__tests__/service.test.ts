@@ -1,0 +1,90 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { findLogsMock, countLogsMock } = vi.hoisted(() => ({
+  findLogsMock: vi.fn(),
+  countLogsMock: vi.fn()
+}))
+
+vi.mock('~/prisma/index', () => ({
+  prisma: { admin_log: { findMany: findLogsMock, count: countLogsMock } }
+}))
+
+import { getLog } from '~/app/api/admin/log/service'
+
+const created = new Date('2026-11-30T00:00:00Z')
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  countLogsMock.mockResolvedValue(3)
+})
+
+describe('getLog', () => {
+  it('按时间倒序分页, 带出操作者与写入时记下的名字', async () => {
+    findLogsMock.mockResolvedValue([
+      {
+        id: 3,
+        type: 'update',
+        content: '在任管理员的操作',
+        created,
+        actor_name: 'root',
+        user: { id: 1, name: 'root-改名之后', avatar: 'a.avif' }
+      },
+      // 账号已删除: user 为空, 认人靠名称快照
+      {
+        id: 2,
+        type: 'delete',
+        content: '已离任管理员的操作',
+        created,
+        actor_name: 'former-admin',
+        user: null
+      },
+      // 迁移 0022 之前写入、账号又已删除: 两样都没有
+      {
+        id: 1,
+        type: 'create',
+        content: '很早的一行',
+        created,
+        actor_name: null,
+        user: null
+      }
+    ])
+
+    const result = await getLog({ page: 2, limit: 30 })
+
+    expect(findLogsMock).toHaveBeenCalledWith({
+      take: 30,
+      skip: 30,
+      orderBy: { created: 'desc' },
+      include: { user: { select: { id: true, name: true, avatar: true } } }
+    })
+    expect(result).toEqual({
+      total: 3,
+      logs: [
+        {
+          id: 3,
+          type: 'update',
+          content: '在任管理员的操作',
+          created,
+          actorName: 'root',
+          user: { id: 1, name: 'root-改名之后', avatar: 'a.avif' }
+        },
+        {
+          id: 2,
+          type: 'delete',
+          content: '已离任管理员的操作',
+          created,
+          actorName: 'former-admin',
+          user: null
+        },
+        {
+          id: 1,
+          type: 'create',
+          content: '很早的一行',
+          created,
+          actorName: null,
+          user: null
+        }
+      ]
+    })
+  })
+})

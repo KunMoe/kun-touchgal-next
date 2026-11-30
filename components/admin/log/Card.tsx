@@ -26,7 +26,11 @@ export const LogCard = ({ log }: Props) => {
               }}
             />
           ) : (
-            <Avatar className="shrink-0" alt={DELETED_USER_NAME} />
+            <Avatar
+              className="shrink-0"
+              name={log.actorName ?? undefined}
+              alt={log.actorName ?? DELETED_USER_NAME}
+            />
           )}
           <div className="w-full min-w-0">
             <pre className="whitespace-pre-wrap break-all">{log.content}</pre>
@@ -42,6 +46,15 @@ export const LogCard = ({ log }: Props) => {
               <Chip color="primary" variant="flat" size="sm">
                 {ADMIN_LOG_TYPE_MAP[log.type as AdminLogType]}
               </Chip>
+
+              {/* 账号已删除: 头像点不进主页, 用写入时记下的名字说明是谁 */}
+              {!log.user && (
+                <span className="text-small text-default-500">
+                  {log.actorName
+                    ? `${log.actorName} (${DELETED_USER_NAME})`
+                    : DELETED_USER_NAME}
+                </span>
+              )}
             </div>
           </div>
         </div>
