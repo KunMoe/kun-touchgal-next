@@ -857,7 +857,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           PUT(
             new Request('http://localhost/api/patch/favorite', {
               method: 'PUT',
-              body: JSON.stringify({ patchId: patch.id, folderId: folder.id })
+              body: JSON.stringify({
+                patchId: patch.id,
+                folderId: folder.id,
+                isAdd: false
+              })
             }) as unknown as Parameters<typeof PUT>[0]
           )
       )
@@ -884,7 +888,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const response = await PUT(
         new Request('http://localhost/api/patch/favorite', {
           method: 'PUT',
-          body: JSON.stringify({ patchId: patch.id, folderId: folder.id })
+          body: JSON.stringify({
+            patchId: patch.id,
+            folderId: folder.id,
+            isAdd: false
+          })
         }) as unknown as Parameters<typeof PUT>[0]
       )
 

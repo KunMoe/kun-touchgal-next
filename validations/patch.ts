@@ -300,9 +300,15 @@ export const createPatchRatingReportSchema = z.object({
     .max(5000, { message: '举报原因最多 5000 个字符' })
 })
 
-export const togglePatchFavoriteSchema = z.object({
+// 收藏与点赞的请求带期望状态, 服务端按它执行, 不按读到的当前状态翻转: 重试、陈旧页面、
+// 另一个标签页发来的同一意图都是空操作。缺字段的是上线前打开的旧页面, 不写库, 提示刷新;
+// 不用 z.coerce.boolean (它把 'false' 解析成 true)
+const desiredStateSchema = z.boolean({ message: '页面已更新, 请刷新后重试' })
+
+export const setPatchFavoriteSchema = z.object({
   patchId: kunId('游戏 ID'),
-  folderId: kunId('收藏文件夹 ID')
+  folderId: kunId('收藏文件夹 ID'),
+  isAdd: desiredStateSchema
 })
 
 export const patchRatingCreateSchema = z.object({

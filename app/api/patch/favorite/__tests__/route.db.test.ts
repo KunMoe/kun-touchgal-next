@@ -12,9 +12,9 @@ import {
 import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 
 // 事务级通告锁在真实 PostgreSQL 上的样子 (运行方式见 server/db/__tests__/dbContract.ts)。
-// 三条点赞与收藏的 toggle、建群发任务都靠同一种写法串行化 (server/db/locks.ts 的 lockAdvisory):
+// 三条点赞与收藏的写入、建群发任务都靠同一种写法串行化 (server/db/locks.ts 的 lockAdvisory):
 // pg_advisory_xact_lock(域::int, id::int)。它们的单测全是 mock, 证明不了锁到底有没有拿到、
-// 拿的是哪个重载、持有到什么时候、后来者是不是真的在等。这里拿收藏 toggle 当金丝雀,
+// 拿的是哪个重载、持有到什么时候、后来者是不是真的在等。这里拿收藏当金丝雀,
 // 从路由入口驱动, 在 pg_locks (谁拿着、谁在等哪把锁) 与 pg_stat_activity (各会话停在哪条
 // 语句上) 里看。pg_locks 分不出事务级与会话级的锁, 「事务级」 是从两件事合起来看的:
 // 事务中途锁还在, 提交之后连接还开着而锁没了
@@ -47,7 +47,7 @@ vi.mock('~/app/api/message/unread/cache', () => ({
   invalidateUnread: vi.fn(() => Promise.resolve())
 }))
 
-// 收藏 toggle 的锁域 (server/db/locks.ts 的 ADVISORY_DOMAIN.favoriteFolder)。这里写字面量:
+// 收藏的锁域 (server/db/locks.ts 的 ADVISORY_DOMAIN.favoriteFolder)。这里写字面量:
 // 它是落在库的锁表里的数, 登记表里改了号等于换了一把锁, 要在这里红出来
 const FAVORITE_LOCK_NAMESPACE = 481003
 
@@ -66,7 +66,7 @@ interface LockWaiter {
   query: string
 }
 
-describe.skipIf(!dbContractUrl)('favorite toggle on real PostgreSQL', () => {
+describe.skipIf(!dbContractUrl)('favorite on real PostgreSQL', () => {
   let prisma: Awaited<ReturnType<typeof openDbContract>>
   let PUT: typeof import('~/app/api/patch/favorite/route').PUT
   let kunTx: typeof import('~/server/db/tx').kunTx
@@ -141,10 +141,14 @@ describe.skipIf(!dbContractUrl)('favorite toggle on real PostgreSQL', () => {
     return { owner, fan, patch, folder, otherFolder }
   }
 
-  const toggle = async (folderId: number, patchId: number) => {
+  const setFavorite = async (
+    folderId: number,
+    patchId: number,
+    isAdd: boolean
+  ) => {
     const request = new Request('http://localhost/api/patch/favorite', {
       method: 'PUT',
-      body: JSON.stringify({ patchId, folderId })
+      body: JSON.stringify({ patchId, folderId, isAdd })
     }) as unknown as Parameters<typeof PUT>[0]
     const response = await PUT(request)
     return response.json() as Promise<unknown>
@@ -232,13 +236,13 @@ describe.skipIf(!dbContractUrl)('favorite toggle on real PostgreSQL', () => {
   }
 
   // 占住收藏夹这一行: 收藏关系的 INSERT 要对它做外键检查 (FOR KEY SHARE), 会停在这里。
-  // 用来把一个已经拿到通告锁的 toggle 冻在事务中途
+  // 用来把一个已经拿到通告锁的收藏冻在事务中途
   const folderRowGate = (folderId: number) => ({
     text: 'SELECT 1 FROM user_patch_favorite_folder WHERE id = $1 FOR UPDATE',
     values: [folderId]
   })
 
-  it('toggle 拿的是 (481003, 收藏夹 id) 两个 int 键的通告锁: 事务走到后面的语句时仍在手里, 提交后连接上不留锁; 同一收藏夹的后来者排在它上面, 别的收藏夹不受牵连', async () => {
+  it('收藏拿的是 (481003, 收藏夹 id) 两个 int 键的通告锁: 事务走到后面的语句时仍在手里, 提交后连接上不留锁; 同一收藏夹的后来者排在它上面, 别的收藏夹不受牵连', async () => {
     const { patch, folder, otherFolder } = await newScene()
     const key = {
       classid: FAVORITE_LOCK_NAMESPACE,
@@ -249,7 +253,10 @@ describe.skipIf(!dbContractUrl)('favorite toggle on real PostgreSQL', () => {
 
     const { results, observer } = await raceBehind(
       folderRowGate(folder.id),
-      () => [toggle(folder.id, patch.id), toggle(folder.id, patch.id)],
+      () => [
+        setFavorite(folder.id, patch.id, true),
+        setFavorite(folder.id, patch.id, true)
+      ],
       async (waiters, observer) => {
         const locks = await advisoryLocks(observer)
         expect(locks.map(({ pid: _pid, ...lock }) => lock)).toEqual([
@@ -271,31 +278,34 @@ describe.skipIf(!dbContractUrl)('favorite toggle on real PostgreSQL', () => {
           query: expect.stringContaining('pg_advisory_xact_lock')
         })
 
-        // 锁键细到收藏夹: 同一用户、同一 Galgame 在另一个收藏夹上的 toggle 不用等。
-        // 这一步若超时, 先看被冻住的那个 toggle 是不是已经写过 Galgame 这一行: 它停在
+        // 锁键细到收藏夹: 同一用户、同一 Galgame 在另一个收藏夹上的收藏不用等。
+        // 这一步若超时, 先看被冻住的那个收藏是不是已经写过 Galgame 这一行: 它停在
         // 外键检查上, 而收藏数的触发器排在外键检查之后 (触发器按名字的字节序执行,
         // RI_ConstraintTrigger_* 在 patch_favorite_count_trg 之前), 所以此刻还没有动那一行
-        await expect(toggle(otherFolder.id, patch.id)).resolves.toEqual({
+        await expect(
+          setFavorite(otherFolder.id, patch.id, true)
+        ).resolves.toEqual({
           added: true,
           isFavorite: true
         })
       }
     )
 
-    // 后来者等到先行者提交才拿到锁, 所以读到了那一行并把它删掉: 双击回到原状。
-    // isFavorite 是跨收藏夹的聚合, 另一个夹里还有, 所以仍为 true
-    expect(results).toHaveLength(2)
-    expect(results).toContainEqual({ added: true, isFavorite: true })
-    expect(results).toContainEqual({ added: false, isFavorite: true })
-    await expect(favoritesIn(folder.id)).resolves.toBe(0)
-    await expect(noticesFor(folder.id)).resolves.toBe(0)
+    // 两次都是「收藏」: 后来者等到先行者提交才拿到锁, 插入撞上已提交的那一行, count 为 0,
+    // 不再发第二条通知。双击不会再像 toggle 那样回到原状
+    expect(results).toEqual([
+      { added: true, isFavorite: true },
+      { added: true, isFavorite: true }
+    ])
+    await expect(favoritesIn(folder.id)).resolves.toBe(1)
+    await expect(noticesFor(folder.id)).resolves.toBe(1)
     await expect(favoritesIn(otherFolder.id)).resolves.toBe(1)
 
     // 事务结束锁就没了。池里的连接都还开着, 会话级的锁会留在这里
     await expect(advisoryLocks(observer)).resolves.toEqual([])
   })
 
-  it('同一 (收藏夹, Galgame) 上 5 个并发 toggle 都排在手工占住的同一把锁后面, 放行后逐个交替: 3 次收藏 2 次取消, 留下一行、一条通知', async () => {
+  it('同一 (收藏夹, Galgame) 上 5 个并发收藏都排在手工占住的同一把锁后面, 放行后只有第一个真的加入: 留下一行、一条通知', async () => {
     const { patch, folder } = await newScene()
 
     // 闸门就是这把锁本身, 按 (int, int) 的写法手工占住。应用取的若不是同一把
@@ -305,7 +315,8 @@ describe.skipIf(!dbContractUrl)('favorite toggle on real PostgreSQL', () => {
         text: 'SELECT pg_advisory_xact_lock($1::int, $2::int)',
         values: [FAVORITE_LOCK_NAMESPACE, folder.id]
       },
-      () => Array.from({ length: 5 }, () => toggle(folder.id, patch.id)),
+      () =>
+        Array.from({ length: 5 }, () => setFavorite(folder.id, patch.id, true)),
       async (waiters) => {
         expect(waiters.map((waiter) => waiter.wait_event)).toEqual(
           Array.from({ length: 5 }, () => 'advisory')
@@ -313,47 +324,36 @@ describe.skipIf(!dbContractUrl)('favorite toggle on real PostgreSQL', () => {
       }
     )
 
-    const added = { added: true, isFavorite: true }
-    const removed = { added: false, isFavorite: false }
-    expect(results.filter((result) => typeof result === 'string')).toEqual([])
-    expect(
-      results.filter((result) => (result as { added: boolean }).added)
-    ).toEqual([added, added, added])
-    expect(
-      results.filter((result) => !(result as { added: boolean }).added)
-    ).toEqual([removed, removed])
+    expect(results).toEqual(
+      Array.from({ length: 5 }, () => ({ added: true, isFavorite: true }))
+    )
     await expect(favoritesIn(folder.id)).resolves.toBe(1)
     await expect(noticesFor(folder.id)).resolves.toBe(1)
   })
 
-  // 负对照: 同样的两步 (deleteMany + createMany skipDuplicates), 只是不拿通告锁, 放进与
-  // 第一条用例相同的闸门。两个事务都没读到对方的行, 都去插入, 后到的那个被 ON CONFLICT
-  // 吞掉: 两次都报 「已收藏」, 双击没有回到原状。skipDuplicates 只保证不抛 P2002,
-  // 可线性化是那把锁给的
-  it('不拿锁的同一套写法在同样的并发下: 两个 toggle 都报收藏成功, 留下一行', async () => {
+  // 不拿通告锁、只靠 count 门控的写法放进与第一条用例相同的闸门: 两个事务都插入, 后到的那个
+  // 在 ON CONFLICT 上等先到的提交, 之后什么也不做, count 为 0。路由里的「count 为 0 不发通知」
+  // 靠的就是这一点。这只是去锁所需真库契约 (T54 切片 4) 的一例, 不足以据此删锁
+  it('不拿锁时并发的两次收藏: 只有一个 count 为 1, 另一个在唯一约束上等它提交后得到 0', async () => {
     const { patch, folder } = await newScene()
 
-    const toggleWithoutLock = () =>
-      kunTx('favorite.toggle.unlocked', async ({ tx }) => {
-        const removed = await tx.user_patch_favorite_folder_relation.deleteMany(
-          { where: { folder_id: folder.id, patch_id: patch.id } }
-        )
-        if (removed.count > 0) {
-          return { added: false }
-        }
-        await tx.user_patch_favorite_folder_relation.createMany({
-          data: { folder_id: folder.id, patch_id: patch.id },
-          skipDuplicates: true
-        })
-        return { added: true }
+    const addWithoutLock = () =>
+      kunTx('favorite.set.unlocked', async ({ tx }) => {
+        const { count } =
+          await tx.user_patch_favorite_folder_relation.createMany({
+            data: { folder_id: folder.id, patch_id: patch.id },
+            skipDuplicates: true
+          })
+        return { count }
       })
 
     const { results } = await raceBehind(folderRowGate(folder.id), () => [
-      toggleWithoutLock(),
-      toggleWithoutLock()
+      addWithoutLock(),
+      addWithoutLock()
     ])
 
-    expect(results).toEqual([{ added: true }, { added: true }])
+    expect(results).toContainEqual({ count: 1 })
+    expect(results).toContainEqual({ count: 0 })
     await expect(favoritesIn(folder.id)).resolves.toBe(1)
   })
 })

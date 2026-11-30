@@ -4,7 +4,7 @@ import { kunLog } from '~/lib/log.server'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { lockAdvisory } from '~/server/db/locks'
-import { togglePatchFavoriteSchema } from '~/validations/patch'
+import { setPatchFavoriteSchema } from '~/validations/patch'
 import { createDedupMessage } from '~/app/api/utils/message'
 import { isFavoriteFolderVisibleTo } from '~/app/api/utils/contentVisibility'
 import { invalidateUnread } from '~/app/api/message/unread/cache'
@@ -13,8 +13,8 @@ import {
   invalidatePatchContentCache
 } from '../cache'
 
-const togglePatchFavorite = async (
-  input: z.infer<typeof togglePatchFavoriteSchema>,
+const setPatchFavorite = async (
+  input: z.infer<typeof setPatchFavoriteSchema>,
   uid: number
 ) => {
   const [patch, folder] = await Promise.all([
@@ -45,14 +45,14 @@ const togglePatchFavorite = async (
     link: `/${patch.unique_id}?folderId=${input.folderId}`
   }
 
-  // deleteMany + createMany(skipDuplicates) 使并发双击不会触发 P2002/P2025
+  // 按请求里的 isAdd 执行: 已在 / 已不在收藏夹里时 count 为 0, 是空操作, 通知不增不删。
+  // createMany(skipDuplicates) / deleteMany 使并发的同一意图不会触发 P2002/P2025
   const response = await kunTx(
-    'favorite.toggle',
+    'favorite.set',
     async (ctx) => {
       const { tx } = ctx
-      // 串行化同一收藏夹的并发 toggle: 拿锁后 deleteMany 读到的是已提交状态, 使 toggle
-      // 恢复可线性化并顺带消除重复通知. folder 私有于用户, 同一 (folder, patch) 的并发
-      // toggle 必共享 folderId, 故按 folderId 串行即精确覆盖竞态, 且不牵连跨用户/跨夹
+      // 串行化同一收藏夹的并发写入。期望状态加上 count 门控, 理论上不靠这把锁也不会重复记账,
+      // 去掉它要先有真库的并发契约 (T54 切片 4)。folder 私有于用户, 按 folderId 串行不牵连跨用户/跨夹
       await lockAdvisory(tx, 'favoriteFolder', input.folderId)
 
       // 取消收藏删掉关系行之后, 计数触发器在同一条语句里去改 patch 行: 先对 patch 行取
@@ -64,14 +64,16 @@ const togglePatchFavorite = async (
         ctx.fail('未找到 Galgame')
       }
 
-      const removed = await tx.user_patch_favorite_folder_relation.deleteMany({
-        where: {
-          folder_id: input.folderId,
-          patch_id: input.patchId
-        }
-      })
-      if (removed.count > 0) {
-        if (patch.user_id !== uid) {
+      if (!input.isAdd) {
+        const removed = await tx.user_patch_favorite_folder_relation.deleteMany(
+          {
+            where: {
+              folder_id: input.folderId,
+              patch_id: input.patchId
+            }
+          }
+        )
+        if (removed.count > 0 && patch.user_id !== uid) {
           await tx.user_message.deleteMany({
             where: {
               type: 'favorite',
@@ -81,7 +83,7 @@ const togglePatchFavorite = async (
             }
           })
         }
-        // 按钮态是「在用户任一收藏夹内」的跨夹聚合, 单夹 toggle 结果推不出, 事务内回查
+        // 按钮态是「在用户任一收藏夹内」的跨夹聚合, 单夹的结果推不出, 事务内回查
         const remaining =
           await tx.user_patch_favorite_folder_relation.findFirst({
             where: { patch_id: input.patchId, folder: { user_id: uid } },
@@ -90,7 +92,7 @@ const togglePatchFavorite = async (
         return { added: false, isFavorite: Boolean(remaining) }
       }
 
-      await tx.user_patch_favorite_folder_relation.createMany({
+      const created = await tx.user_patch_favorite_folder_relation.createMany({
         data: {
           folder_id: input.folderId,
           patch_id: input.patchId
@@ -100,6 +102,7 @@ const togglePatchFavorite = async (
       // 通知带着收藏者的身份: 作者看不到这个收藏夹 (私密) 就不发。取消收藏时上面按链接
       // 删通知不看这一条, 收藏之后才改成私密的那条通知也照样清掉
       if (
+        created.count > 0 &&
         patch.user_id !== uid &&
         isFavoriteFolderVisibleTo(folder, patch.user_id)
       ) {
@@ -119,7 +122,7 @@ const togglePatchFavorite = async (
     invalidatePatchFavoriteCache(patch.unique_id, uid).catch((error) =>
       kunLog(
         'cache.invalidate_failed',
-        { ns: 'patch:favorite', op: 'toggle' },
+        { ns: 'patch:favorite', op: 'set' },
         error
       )
     ),
@@ -137,6 +140,6 @@ const togglePatchFavorite = async (
 
 export const PUT = kunRoute.put({
   auth: 'user',
-  input: togglePatchFavoriteSchema,
-  handler: ({ input, actor }) => togglePatchFavorite(input, actor.uid)
+  input: setPatchFavoriteSchema,
+  handler: ({ input, actor }) => setPatchFavorite(input, actor.uid)
 })

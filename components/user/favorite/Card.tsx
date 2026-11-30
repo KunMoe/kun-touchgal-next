@@ -50,7 +50,7 @@ export const UserGalgameCard = ({
       try {
         const res = await kunFetchPut<KunResponse<{ added: boolean }>>(
           `/patch/favorite`,
-          { patchId: galgame.id, folderId }
+          { patchId: galgame.id, folderId, isAdd: false }
         )
         kunErrorHandler(res, () => {
           onCloseDelete()
