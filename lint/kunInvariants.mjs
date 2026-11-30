@@ -337,7 +337,9 @@ export const KUN_INVARIANTS = [
       'app/api/patch/comment/html.ts',
       'utils/markdownPreview.ts',
       'components/patch/resource/kun/KunResourceDownload.tsx',
-      'lib/mdx/element/KunCode.tsx'
+      'lib/mdx/element/KunCode.tsx',
+      // 测试只造夹具, 不产出给用户看的 HTML
+      '**/__tests__/**'
     ],
     enforce: {
       kind: 'syntax',

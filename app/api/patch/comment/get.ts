@@ -14,6 +14,7 @@ import type { PatchComment } from '~/types/api/patch'
 import { COMMENT_STATUS } from '~/constants/contentStatus'
 import { visibleSql, visibleWhere } from '~/server/content/visibility'
 import { commentDtoSelect, findCommentRoot, toPatchComment } from './_dto'
+import { KUN_EMPTY_SAFE_HTML } from '~/app/api/utils/render/renderKunMarkdown'
 
 // 共享缓存基线视角: status=0 公开可见, isLike 一律 false
 const PUBLIC_VIEWER: KunViewer = { uid: 0, role: 0 }
@@ -183,7 +184,7 @@ const buildCommentPage = async (
       return [c.id, html] as const
     })
   )
-  const htmlMap = new Map<number, string>(htmlEntries)
+  const htmlMap = new Map(htmlEntries)
 
   // 写回自愈不阻塞本次响应, 失败时下次请求幂等重试
   if (staleRenders.length > 0) {
@@ -202,7 +203,7 @@ const buildCommentPage = async (
         const isReplyToRoot = reply.parent_id === comment.id
 
         return toPatchComment(reply, {
-          html: htmlMap.get(reply.id) ?? '',
+          html: htmlMap.get(reply.id) ?? KUN_EMPTY_SAFE_HTML,
           isLike: false,
           rootId: comment.id,
           replyToUser: !isReplyToRoot && directParent ? directParent.user : null
@@ -212,7 +213,7 @@ const buildCommentPage = async (
     return toPatchComment(
       comment,
       {
-        html: htmlMap.get(comment.id) ?? '',
+        html: htmlMap.get(comment.id) ?? KUN_EMPTY_SAFE_HTML,
         isLike: false,
         rootId: null,
         replyToUser: null

@@ -1,6 +1,7 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Patch, PatchIntroduction } from '~/types/api/patch'
+import type { KunSafeHtml } from '~/types/content'
 
 vi.mock('~/components/patch/header/Tabs', () => ({
   PatchHeaderTabs: () => null
@@ -63,7 +64,7 @@ const createPatch = (): Patch => ({
 
 const createIntro = (): PatchIntroduction => ({
   vndbId: 'v1',
-  introduction: '<h1>kun</h1><p>简介原文</p>',
+  introduction: '<h1>kun</h1><p>简介原文</p>' as KunSafeHtml,
   released: '2026-01-01',
   alias: ['别名'],
   tag: [

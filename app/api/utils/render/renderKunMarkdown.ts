@@ -27,6 +27,9 @@ export type { KunMarkdownProfile } from './profiles'
 // 它是全函数: 任何输入都得到一个结果, 不会 reject。渲染不出来的内容由这里统一降级成
 // 转义纯文本并说明原因, 调用方不需要、也不应该再各自 try/catch 后自定失败语义
 
+// 没有内容可渲染时的占位 (没写备注的资源等): 空串不需要净化
+export const KUN_EMPTY_SAFE_HTML = '' as KunSafeHtml
+
 // too-large / too-deep 是渲染预算的确定性结论: 同一版本下重渲染结果不变, 可以按当前
 // 版本落库。render-error 是没预料到的渲染缺陷, 不落库, 只做短 TTL 负缓存
 export type KunRenderFailure = 'too-large' | 'too-deep' | 'render-error'
