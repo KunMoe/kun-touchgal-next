@@ -2,42 +2,8 @@
 
 import { useEffect } from 'react'
 import { getKunUserSnapshot } from '~/store/userStore'
-import {
-  getHttpUrlHostname,
-  isHostnameExcluded,
-  isRedirectableUrl,
-  sanitizeUserHref
-} from '~/utils/safeUrl'
+import { resolveKunLinkNavigation } from '~/utils/kunLinkNavigation'
 import type { RefObject } from 'react'
-
-type ExternalLinkNavigation = {
-  href: string
-  shouldOpenExternal: boolean
-}
-
-const getExternalLinkNavigation = (
-  href: string
-): ExternalLinkNavigation | null => {
-  const safeHref = sanitizeUserHref(href)
-  if (!safeHref) {
-    return null
-  }
-
-  const { enableRedirect, excludedDomains } = getKunUserSnapshot()
-  const hostname = getHttpUrlHostname(safeHref)
-  const isExcludedDomain = hostname
-    ? isHostnameExcluded(hostname, excludedDomains)
-    : false
-  const shouldRedirect =
-    !isExcludedDomain && enableRedirect && isRedirectableUrl(safeHref)
-
-  return {
-    href: shouldRedirect
-      ? `/redirect?url=${encodeURIComponent(safeHref)}`
-      : safeHref,
-    shouldOpenExternal: !enableRedirect && isRedirectableUrl(safeHref)
-  }
-}
 
 const getClosestExternalLink = (
   target: EventTarget | null,
@@ -68,7 +34,9 @@ export const useKunExternalLinkNavigation = (
     const applyExternalLinkNavigation = (anchor: HTMLAnchorElement) => {
       const href =
         anchor.getAttribute('data-href') || anchor.getAttribute('href')
-      const navigation = href ? getExternalLinkNavigation(href) : null
+      const navigation = href
+        ? resolveKunLinkNavigation(href, getKunUserSnapshot())
+        : null
       if (!navigation) {
         anchor.removeAttribute('href')
         anchor.removeAttribute('target')
@@ -77,7 +45,7 @@ export const useKunExternalLinkNavigation = (
       }
 
       anchor.setAttribute('href', navigation.href)
-      if (navigation.shouldOpenExternal) {
+      if (navigation.openInNewTab) {
         anchor.setAttribute('target', '_blank')
         anchor.setAttribute('rel', 'noopener noreferrer')
       } else {

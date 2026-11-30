@@ -78,7 +78,10 @@ export const normalizeDomain = (domain: string) =>
     .replace(/\/.*$/, '')
     .replace(/^\.+/, '')
 
-export const isHostnameExcluded = (hostname: string, domains?: string[]) => {
+export const isHostnameExcluded = (
+  hostname: string,
+  domains?: readonly string[]
+) => {
   return (
     domains?.some((domain) => {
       const normalizedDomain = normalizeDomain(domain)
