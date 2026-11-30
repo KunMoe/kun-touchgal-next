@@ -5,7 +5,7 @@ import { Link } from '@heroui/link'
 import { Cloud, Database, Link as LinkIcon } from 'lucide-react'
 import { SUPPORTED_RESOURCE_LINK_MAP } from '~/constants/resource'
 import type { JSX } from 'react'
-import type { KunMoyuPatchResource } from '~/types/api/kun/moyu-moe'
+import type { KunMoyuRenderedResource } from '~/types/api/kun/moyu-moe'
 
 const storageIcons: { [key: string]: JSX.Element } = {
   s3: <Cloud className="size-3" />,
@@ -13,7 +13,7 @@ const storageIcons: { [key: string]: JSX.Element } = {
 }
 
 interface Props {
-  resource: KunMoyuPatchResource
+  resource: KunMoyuRenderedResource
 }
 
 export const KunResourceDownloadCard = ({ resource }: Props) => {
