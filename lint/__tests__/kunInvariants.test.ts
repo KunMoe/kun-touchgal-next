@@ -209,6 +209,58 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     }
   })
 
+  // 富文本的落点与「另起 root」各只留登记的那几个文件 (T59)。每个豁免文件旁边都配了一个同目录的
+  // 虚构路径: 名单少一个、或被放宽成整个目录, 这条都会变红
+  it('inv-richtext-01/02 只放行登记的文件', async () => {
+    const cases = [
+      {
+        id: 'inv-richtext-01',
+        allowed: [
+          'components/kun/rich-text/KunRichText.tsx',
+          'components/kun/editor/MarkdownEditor.tsx',
+          'lib/mdx/element/KunCode.tsx',
+          'components/admin/email/EmailPreview.tsx'
+        ],
+        banned: [
+          'components/patch/comment/CommentContent.tsx',
+          'components/patch/introduction/IntroductionTab.tsx',
+          'components/patch/resource-detail/ResourceDetail.tsx',
+          'components/patch/resource/kun/KunResourceDownload.tsx',
+          'components/kun/rich-text/KunInvariantExample.tsx',
+          'components/kun/editor/KunInvariantExample.tsx',
+          'lib/mdx/element/KunInvariantExample.tsx',
+          'components/admin/email/KunInvariantExample.tsx',
+          'app/(main)/kunInvariantExample/page.tsx'
+        ]
+      },
+      {
+        id: 'inv-richtext-02',
+        allowed: ['components/patch/introduction/IntroductionTab.tsx'],
+        banned: [
+          'components/patch/comment/CommentContent.tsx',
+          'components/kun/rich-text/KunRichText.tsx',
+          'components/kun/milkdown/plugins/components/video/videoPlugin.tsx',
+          'components/patch/introduction/KunInvariantExample.tsx'
+        ]
+      }
+    ]
+    for (const { id, allowed, banned } of cases) {
+      const inv = KUN_INVARIANTS.find((item) => item.id === id)
+      const [bad] = inv?.examples.bad ?? []
+      for (const file of allowed) {
+        expect(await reportsOf(eslint, bad, file, `kun/${id}`), file).toEqual(
+          []
+        )
+      }
+      for (const file of banned) {
+        expect(
+          (await reportsOf(eslint, bad, file, `kun/${id}`)).length,
+          file
+        ).toBeGreaterThan(0)
+      }
+    }
+  })
+
   // KunActor 只在服务端流动: 客户端的表单与 store 更新 ({ ...user, role }) 不归这条管。
   // 作用域收窄或放宽都会让这条变红
   it('inv-authz-03 只在服务端目录执法', async () => {

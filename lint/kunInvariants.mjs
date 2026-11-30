@@ -36,6 +36,11 @@ const MEILI_INDEX_ADMIN =
 // inv-content-05/06 共用。三张内容表的 Prisma delegate 名, user 上的同名关系字段与 _count 计数也叫这个名字
 const CONTENT_DELEGATE = '/^patch_(comment|rating|resource)$/'
 const CONTENT_UPDATE_METHODS = 'update|updateMany|updateManyAndReturn|upsert'
+
+// inv-richtext-02: 能拿到 createRoot / hydrateRoot 的入口。react-dom/profiling 导出同样两个函数,
+// next/dist/compiled 是 Next 给 react-dom 起的别名目标。分隔符写成 . 是为了不在选择器里转义斜杠
+const REACT_ROOT_SOURCE =
+  '/^(next.dist.compiled.)?react-dom.(client|profiling)(\\.js)?$/'
 // 键名按标识符或字符串字面量认 (prettier 会去掉多余的引号, 带引号的键只在 prettier-ignore 下出现);
 // 用在不拦计算键的位置时, 连模板字符串计算键 ([`patch_comment`]) 一起认
 const keyIs = (re) => `:matches([key.name=${re}], [key.value=${re}])`
@@ -2057,6 +2062,108 @@ export const KUN_INVARIANTS = [
         'export const A = (p: { left: number }) => <Button isDisabled={p.left > 0}>重发</Button>',
         'export const A = (p: { busy: boolean }) => <button disabled={p.busy}>x</button>',
         'export const A = (p: { busy: boolean }) => <Autocomplete isLoading={p.busy} />'
+      ]
+    }
+  },
+  {
+    id: 'inv-richtext-01',
+    aliases: ['T59'],
+    statement:
+      '把 HTML 字符串写进页面只许在 components/kun/rich-text/KunRichText.tsx: 简介、评论、备注这类已净化的富文本一律渲染成 <KunRichText html={…} />, 别处不写 dangerouslySetInnerHTML 与 iframe 的 srcDoc (JSX 属性、对象键或赋值), 不给 innerHTML / outerHTML 赋值, 不调 insertAdjacentHTML / setHTMLUnsafe / createContextualFragment / document.write',
+    reason:
+      '用户内容里的链接要按访客的设置走跳转页、认排除域名, 这件事原先靠每个注入 HTML 的组件自己记得接一个可选的 hook: 四个宿主里后加的两个上线时都漏接 (资源备注三周后才补, 鲲补丁备注一直没接); 评论另用一套「把链接换成 React 组件」的做法, 只有图片的链接不受约束、图文混排丢图、行内链接被顶成单独一行, 为它的非幂等修过两轮。KunRichText 自己渲染这个元素、把监听绑在它的生命周期上, 没有「不接」的写法; 在别处注入 HTML 就绕开了它。本条按常见写法认, 不求穷尽 (Reflect.set、模板字符串计算键这类认不出)',
+    removeWhen: '页面不再以 HTML 字符串的形式渲染富文本',
+    // 编辑器预览是另一套渲染器, 内容是作者自己正在写的, 链接写死新标签打开;
+    // KunCode 高亮的是仓库里的 MDX 代码块;
+    // 群发邮件的预览把管理员自己正在写的模板放进独立的 iframe 文档, 不是页面上的用户内容
+    ignores: [
+      'components/kun/rich-text/KunRichText.tsx',
+      'components/kun/editor/MarkdownEditor.tsx',
+      'lib/mdx/element/KunCode.tsx',
+      'components/admin/email/EmailPreview.tsx'
+    ],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        'JSXAttribute[name.name=/^(dangerouslySetInnerHTML|srcDoc)$/]',
+        // 对象字面量里的同名键: 展开进 JSX、createElement 的 props、Object.assign 的来源。
+        // 解构出来丢掉 (const { dangerouslySetInnerHTML, ...rest } = props) 不是写入, 不报
+        `Property${keyIs('/^(dangerouslySetInnerHTML|srcDoc|srcdoc|innerHTML|outerHTML)$/')}:not(ObjectPattern > Property)`,
+        'AssignmentExpression > MemberExpression.left:matches([property.name=/^((inner|outer)HTML|srcdoc)$/], [property.value=/^((inner|outer)HTML|srcdoc)$/])',
+        'CallExpression[callee.property.name=/^(insertAdjacentHTML|setHTMLUnsafe|createContextualFragment)$/]',
+        "CallExpression[callee.object.name='document'][callee.property.name=/^(write|writeln)$/]"
+      ]
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        'export const A = ({ html }: { html: KunSafeHtml }) => <div dangerouslySetInnerHTML={kunInnerHtml(html)} />',
+        'export const A = ({ html }: { html: KunSafeHtml }) => <div {...{ dangerouslySetInnerHTML: kunInnerHtml(html) }} />',
+        'export const A = ({ html }: { html: string }) => <iframe srcDoc={html} />',
+        'export const fill = (el: HTMLElement, html: string) => { el.innerHTML = html }',
+        "export const fill = (el: HTMLElement, html: string) => { el['outerHTML'] = html }",
+        'export const fill = (el: HTMLElement, html: string) => Object.assign(el, { innerHTML: html })',
+        'export const fill = (el: HTMLIFrameElement, html: string) => { el.srcdoc = html }',
+        "export const fill = (el: HTMLElement, html: string) => el.insertAdjacentHTML('beforeend', html)",
+        'export const fill = (el: HTMLElement, html: string) => el.setHTMLUnsafe(html)',
+        'export const parse = (html: string) => document.createRange().createContextualFragment(html)',
+        'export const fill = (html: string) => document.write(html)'
+      ],
+      good: [
+        'export const A = ({ html }: { html: KunSafeHtml }) => <KunRichText html={html} className="max-w-none" />',
+        'export const A = ({ dangerouslySetInnerHTML, ...rest }: any) => <div {...rest} />',
+        'export const size = (el: HTMLElement) => el.innerHTML.length',
+        "export const clear = (el: HTMLElement) => { el.textContent = '' }",
+        "export const log = (stream: { write: (s: string) => void }) => stream.write('x')"
+      ]
+    }
+  },
+  {
+    id: 'inv-richtext-02',
+    aliases: ['T59'],
+    statement:
+      'react-dom/client (以及同样导出 createRoot 的 react-dom/profiling) 只许 components/patch/introduction/IntroductionTab.tsx 导入 (静态、动态 import 与 require 都算, 纯类型的导入导出除外): 组件不在 React 树之外另起 root',
+    reason:
+      '在 effect 里 createRoot 就是在改 React 不知道的 DOM: 评论曾这样把链接换成组件, effect 不幂等 (StrictMode 双调用、切换剧透标记之后链接消失), 卸载得推迟到下一轮, root 泄漏修过一次; 编辑器在 toDOM 里这样渲染播放器, root 永不卸载, 每复制一次选区多漏一个。只剩简介里「点了才挂载」的视频还这样做, 它持有并卸载自己的 root',
+    removeWhen:
+      '不撤; 简介的视频改成不另起 root 的做法 (如 createPortal) 之后只删这条豁免',
+    ignores: ['components/patch/introduction/IntroductionTab.tsx'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        // 全部成员都带 type 的行内写法与整句 import type / export type 一样会被整句擦除, 不报
+        `ImportDeclaration[source.value=${REACT_ROOT_SOURCE}][importKind!='type'][specifiers.length=0]`,
+        `ImportDeclaration[source.value=${REACT_ROOT_SOURCE}][importKind!='type'] > :matches(ImportDefaultSpecifier, ImportNamespaceSpecifier, ImportSpecifier[importKind!='type'])`,
+        `ImportExpression[source.value=${REACT_ROOT_SOURCE}]`,
+        `ImportExpression[source.type='TemplateLiteral'][source.expressions.length=0][source.quasis.0.value.cooked=${REACT_ROOT_SOURCE}]`,
+        `ExportNamedDeclaration[source.value=${REACT_ROOT_SOURCE}][exportKind!='type'] > ExportSpecifier[exportKind!='type']`,
+        `ExportAllDeclaration[source.value=${REACT_ROOT_SOURCE}][exportKind!='type']`,
+        `CallExpression[callee.name='require'][arguments.0.value=${REACT_ROOT_SOURCE}]`
+      ]
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        "import { createRoot } from 'react-dom/client'",
+        "import { createRoot, type Root } from 'react-dom/client'",
+        "import ReactDOMClient from 'react-dom/client'",
+        "import * as ReactDOMClient from 'react-dom/client'",
+        "import 'react-dom/client'",
+        "import { createRoot } from 'react-dom/profiling'",
+        "import { createRoot } from 'next/dist/compiled/react-dom/client'",
+        "export const load = () => import('react-dom/client')",
+        'export const load = () => import(`react-dom/client`)',
+        "export { hydrateRoot } from 'react-dom/client'",
+        "export * from 'react-dom/client'",
+        "const { createRoot } = require('react-dom/client')"
+      ],
+      good: [
+        "import { createPortal } from 'react-dom'",
+        "import type { Root } from 'react-dom/client'",
+        "import { type Root } from 'react-dom/client'",
+        "export type { Root } from 'react-dom/client'",
+        "export { type Root } from 'react-dom/client'",
+        "export type * from 'react-dom/client'"
       ]
     }
   }
