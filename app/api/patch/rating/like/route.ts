@@ -1,15 +1,10 @@
-import * as z from 'zod'
-import { kunId } from '~/validations/primitives'
 import { NextResponse } from 'next/server'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
-import { defineLikeTarget, toggleLike } from '~/app/api/patch/_like'
+import { defineLikeTarget, setLike } from '~/app/api/patch/_like'
+import { patchRatingLikeSchema } from '~/validations/patch'
 import { PatchRefSelectField } from '~/constants/api/select'
 import { decideContentAction } from '~/utils/content/policy'
-
-const ratingIdSchema = z.object({
-  ratingId: kunId('评价 ID')
-})
 
 const ratingLikeTarget = defineLikeTarget({
   name: 'rating.like',
@@ -44,10 +39,15 @@ const ratingLikeTarget = defineLikeTarget({
 export const PUT = kunRoute.put({
   auth: 'user',
   legacyDeny: { unauthenticated: '请先登录' },
-  input: ratingIdSchema,
+  input: patchRatingLikeSchema,
   handler: async ({ input, actor }) => {
     // 成功时是点赞后的布尔状态, kunRoute 的返回类型不收布尔, 在这里序列化
-    const response = await toggleLike(ratingLikeTarget, input.ratingId, actor)
+    const response = await setLike(
+      ratingLikeTarget,
+      input.ratingId,
+      actor,
+      input.isLike
+    )
     return NextResponse.json(response)
   }
 })

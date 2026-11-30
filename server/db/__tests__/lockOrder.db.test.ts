@@ -1004,7 +1004,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           PUT(
             new Request('http://localhost/api/patch/comment/like', {
               method: 'PUT',
-              body: JSON.stringify({ commentId: comment.id })
+              body: JSON.stringify({ commentId: comment.id, isLike: false })
             }) as unknown as Parameters<typeof PUT>[0]
           )
       )

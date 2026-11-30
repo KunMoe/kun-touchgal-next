@@ -1,15 +1,10 @@
-import * as z from 'zod'
-import { kunId } from '~/validations/primitives'
 import { NextResponse } from 'next/server'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
-import { defineLikeTarget, toggleLike } from '~/app/api/patch/_like'
+import { defineLikeTarget, setLike } from '~/app/api/patch/_like'
+import { patchResourceLikeSchema } from '~/validations/patch'
 import { recordKunChanges } from '~/server/cache/publish'
 import { decideContentAction } from '~/utils/content/policy'
-
-const resourceIdSchema = z.object({
-  resourceId: kunId('资源 ID')
-})
 
 const resourceLikeTarget = defineLikeTarget({
   name: 'resource.like',
@@ -51,13 +46,14 @@ const resourceLikeTarget = defineLikeTarget({
 
 export const PUT = kunRoute.put({
   auth: 'user',
-  input: resourceIdSchema,
+  input: patchResourceLikeSchema,
   handler: async ({ input, actor }) => {
     // 成功时是点赞后的布尔状态, kunRoute 的返回类型不收布尔, 在这里序列化
-    const response = await toggleLike(
+    const response = await setLike(
       resourceLikeTarget,
       input.resourceId,
-      actor
+      actor,
+      input.isLike
     )
     return NextResponse.json(response)
   }

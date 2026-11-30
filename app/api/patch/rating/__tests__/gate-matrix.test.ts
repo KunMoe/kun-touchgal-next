@@ -131,7 +131,7 @@ const runGate = async (
   })
   switch (action) {
     case 'like':
-      parseBodyMock.mockResolvedValue({ ratingId: RATING_ID })
+      parseBodyMock.mockResolvedValue({ ratingId: RATING_ID, isLike: true })
       return (await likeRating(request)).json()
     case 'report':
       parseBodyMock.mockResolvedValue({

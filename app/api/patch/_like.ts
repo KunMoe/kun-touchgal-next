@@ -13,6 +13,10 @@ import type { CreateMessageType } from '~/types/api/message'
 // 评价 / 评论 / 资源三种点赞共用的一份流程 (T54)。三条路由各写一个描述符, 目标之间的差异
 // (闸门的状态码、钉锁、通知的清理条件、各自的缓存) 都显式写在描述符里, 流程本身只在这里:
 // 读目标并过闸门 → 通告锁 → 钉锁 → 点赞行 → 通知 → 萌萌点 → 登记失效 → 提交 → 会话与未读失效
+//
+// 请求带期望状态 isLike, 不按服务端读到的当前状态翻转: 重试、陈旧按钮、另一个标签页发来的同一
+// 意图到这里是空操作。所以事务内的副作用 (通知的增删、萌萌点) 一律以点赞行的 count 为门,
+// 已处于目标状态时 count 为 0, 一样也不做; 提交后的失效不门控 (多一次 DEL 无害)
 export interface LikeTarget<Row extends { id: number; user_id: number }> {
   // kunTx 的名字
   name: string
@@ -41,11 +45,12 @@ export const defineLikeTarget = <Row extends { id: number; user_id: number }>(
   target: LikeTarget<Row>
 ) => target
 
-// 成功时返回点赞后的状态, 失败时返回文案
-export const toggleLike = async <Row extends { id: number; user_id: number }>(
+// 成功时返回点赞后的状态 (恒等于 isLike), 失败时返回文案
+export const setLike = async <Row extends { id: number; user_id: number }>(
   target: LikeTarget<Row>,
   id: number,
-  viewer: ContentViewer
+  viewer: ContentViewer,
+  isLike: boolean
 ): Promise<boolean | string> => {
   const { uid } = viewer
   const decision = await target.load(id, viewer)
@@ -60,41 +65,39 @@ export const toggleLike = async <Row extends { id: number; user_id: number }>(
     ...target.notice(row)
   }
 
-  // deleteMany + createMany(skipDuplicates) 使并发双击不会触发 P2002/P2025
+  // createMany(skipDuplicates) / deleteMany 使并发的同一意图不会触发 P2002/P2025
   const response = await kunTx(
     target.name,
     async (ctx) => {
       const { tx } = ctx
-      // 串行化同一用户的并发 toggle: 拿锁后 deleteMany 读到的是已提交状态, 使 toggle
-      // 恢复可线性化 (READ COMMITTED 下删不存在的行不持锁, 无锁时两个并发请求会双双
-      // 落进 create 分支). 三种点赞共用 likeToggle 域, 键是点赞者 uid
+      // 串行化同一用户的并发点赞。期望状态加上 count 门控, 理论上不靠这把锁也不会重复记账,
+      // 去掉它要先有真库的并发契约 (T54 切片 4)。三种点赞共用 likeToggle 域, 键是点赞者 uid
       await lockAdvisory(tx, 'likeToggle', uid)
       await target.pin?.(ctx, row)
 
-      const removed = await target.deleteLike(tx, uid, row)
-      const isRemoved = removed.count > 0
-      if (isRemoved) {
-        await tx.user_message.deleteMany({
-          where: {
-            type: 'like',
-            sender_id: uid,
-            recipient_id: row.user_id,
-            ...(target.noticeMatch?.(row, notice) ?? { link: notice.link })
-          }
-        })
+      if (isLike) {
+        const { count } = await target.insertLike(tx, uid, row)
+        if (count > 0) {
+          await createDedupMessage(notice, tx)
+          await creditPoints(tx, row.user_id, 'like_received')
+        }
       } else {
-        await target.insertLike(tx, uid, row)
-        await createDedupMessage(notice, tx)
-      }
-
-      if (isRemoved) {
-        await reverseCredit(tx, row.user_id, 'like_received')
-      } else {
-        await creditPoints(tx, row.user_id, 'like_received')
+        const { count } = await target.deleteLike(tx, uid, row)
+        if (count > 0) {
+          await tx.user_message.deleteMany({
+            where: {
+              type: 'like',
+              sender_id: uid,
+              recipient_id: row.user_id,
+              ...(target.noticeMatch?.(row, notice) ?? { link: notice.link })
+            }
+          })
+          await reverseCredit(tx, row.user_id, 'like_received')
+        }
       }
       target.invalidate(ctx, row)
 
-      return !isRemoved
+      return isLike
     },
     { violations: { P2003: target.notFound } }
   )

@@ -38,7 +38,8 @@ export const CommentLikeButton = ({
 
     setLoading(true)
     const res = await kunFetchPut<KunResponse<boolean>>('/patch/comment/like', {
-      commentId: comment.id
+      commentId: comment.id,
+      isLike: !comment.isLike
     })
 
     setLoading(false)

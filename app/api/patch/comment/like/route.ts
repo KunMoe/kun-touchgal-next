@@ -1,19 +1,14 @@
-import * as z from 'zod'
-import { kunId } from '~/validations/primitives'
 import { NextResponse } from 'next/server'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
-import { defineLikeTarget, toggleLike } from '~/app/api/patch/_like'
+import { defineLikeTarget, setLike } from '~/app/api/patch/_like'
+import { patchCommentLikeSchema } from '~/validations/patch'
 import { buildCommentLink } from '~/utils/patch/buildCommentLink'
 import { invalidatePatchCommentCache } from '~/app/api/patch/comment/cache'
 import {
   decideContentAction,
   isCommentContainerVisible
 } from '~/utils/content/policy'
-
-const commentIdSchema = z.object({
-  commentId: kunId('评论 ID')
-})
 
 const commentLikeTarget = defineLikeTarget({
   name: 'comment.like',
@@ -78,10 +73,15 @@ const commentLikeTarget = defineLikeTarget({
 
 export const PUT = kunRoute.put({
   auth: 'user',
-  input: commentIdSchema,
+  input: patchCommentLikeSchema,
   handler: async ({ input, actor }) => {
     // 成功时是点赞后的布尔状态, kunRoute 的返回类型不收布尔, 在这里序列化
-    const response = await toggleLike(commentLikeTarget, input.commentId, actor)
+    const response = await setLike(
+      commentLikeTarget,
+      input.commentId,
+      actor,
+      input.isLike
+    )
     return NextResponse.json(response)
   }
 })

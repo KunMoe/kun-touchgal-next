@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   patchResourceCreateSchema,
   patchResourceUpdateSchema,
+  patchCommentLikeSchema,
+  patchRatingLikeSchema,
+  patchResourceLikeSchema,
   setPatchFavoriteSchema
 } from '~/validations/patch'
 
@@ -474,5 +477,47 @@ describe('setPatchFavoriteSchema 的 isAdd', () => {
     expect(
       setPatchFavoriteSchema.parse({ patchId: 1, folderId: 2, isAdd: false })
     ).toEqual({ patchId: 1, folderId: 2, isAdd: false })
+  })
+})
+
+describe('三种点赞的 schema', () => {
+  const schemas = [
+    [
+      'patchRatingLikeSchema',
+      patchRatingLikeSchema,
+      'ratingId',
+      '评价 ID 无效'
+    ],
+    [
+      'patchCommentLikeSchema',
+      patchCommentLikeSchema,
+      'commentId',
+      '评论 ID 无效'
+    ],
+    [
+      'patchResourceLikeSchema',
+      patchResourceLikeSchema,
+      'resourceId',
+      '资源 ID 无效'
+    ]
+  ] as const
+
+  it.each(schemas)('%s 的 isLike 必填且只收布尔', (_name, schema, idKey) => {
+    for (const input of [{ [idKey]: 1 }, { [idKey]: 1, isLike: 'false' }]) {
+      const result = schema.safeParse(input)
+      expect(result.success ? '' : result.error.issues[0].message).toBe(
+        '页面已更新, 请刷新后重试'
+      )
+    }
+    expect(schema.parse({ [idKey]: 1, isLike: false })).toEqual({
+      [idKey]: 1,
+      isLike: false
+    })
+  })
+
+  // ID 文案沿用迁移前各路由私有的 schema
+  it.each(schemas)('%s 的 ID 必须是整数', (_name, schema, idKey, message) => {
+    const result = schema.safeParse({ [idKey]: 1.5, isLike: true })
+    expect(result.success ? '' : result.error.issues[0].message).toBe(message)
   })
 })

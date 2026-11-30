@@ -46,7 +46,7 @@ export const ResourceLikeButton = ({
 
     const res = await kunFetchPut<KunResponse<boolean>>(
       '/patch/resource/like',
-      { resourceId }
+      { resourceId, isLike: !isLike }
     )
 
     setLoading(false)

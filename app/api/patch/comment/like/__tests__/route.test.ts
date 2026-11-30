@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as z from 'zod'
 import { Prisma } from '~/prisma/generated/prisma/client'
 
 const {
@@ -107,7 +108,7 @@ const COMMENT_LINK = '/kun123?tab=comments&commentId=8'
 
 beforeEach(() => {
   vi.clearAllMocks()
-  parsePutBodyMock.mockResolvedValue({ commentId: 8 })
+  parsePutBodyMock.mockResolvedValue({ commentId: 8, isLike: true })
   verifyHeaderCookieMock.mockResolvedValue({ uid: 99 })
   commentFindUniqueMock.mockResolvedValue({
     id: 8,
@@ -144,28 +145,33 @@ describe('PUT /api/patch/comment/like', () => {
     expect(strings.join('')).toContain('::int')
     expect(values).toEqual([481004, 99])
     expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
-      likeDeleteManyMock.mock.invocationCallOrder[0]
+      likeCreateManyMock.mock.invocationCallOrder[0]
     )
   })
 
   // 点赞行与这条赞的站内信挂在评论下面: 先对评论行取 KEY SHARE, 与拿着评论行的删除排队
   // (LOCK_PROTOCOL 规则 K; 真库复现在 server/db/__tests__/lockOrder.db.test.ts 的 R10)
-  it('pins the comment row with FOR KEY SHARE after the advisory lock and before the like row', async () => {
-    await PUT(mockRequest)
+  it.each([true, false])(
+    'pins the comment row with FOR KEY SHARE after the advisory lock and before the like row (isLike=%s)',
+    async (isLike) => {
+      parsePutBodyMock.mockResolvedValue({ commentId: 8, isLike })
+      const likeWrite = isLike ? likeCreateManyMock : likeDeleteManyMock
+      await PUT(mockRequest)
 
-    expect(queryRawMock).toHaveBeenCalledTimes(1)
-    const [strings, ...values] = queryRawMock.mock.calls[0]
-    expect((strings as string[]).join('?').replace(/\s+/g, ' ').trim()).toBe(
-      'SELECT id FROM patch_comment WHERE id = ? FOR KEY SHARE'
-    )
-    expect(values).toEqual([8])
-    expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
-      queryRawMock.mock.invocationCallOrder[0]
-    )
-    expect(queryRawMock.mock.invocationCallOrder[0]).toBeLessThan(
-      likeDeleteManyMock.mock.invocationCallOrder[0]
-    )
-  })
+      expect(queryRawMock).toHaveBeenCalledTimes(1)
+      const [strings, ...values] = queryRawMock.mock.calls[0]
+      expect((strings as string[]).join('?').replace(/\s+/g, ' ').trim()).toBe(
+        'SELECT id FROM patch_comment WHERE id = ? FOR KEY SHARE'
+      )
+      expect(values).toEqual([8])
+      expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
+        queryRawMock.mock.invocationCallOrder[0]
+      )
+      expect(queryRawMock.mock.invocationCallOrder[0]).toBeLessThan(
+        likeWrite.mock.invocationCallOrder[0]
+      )
+    }
+  )
 
   it('stops with the not-found message when the comment is gone under the pin', async () => {
     queryRawMock.mockResolvedValue([])
@@ -180,7 +186,7 @@ describe('PUT /api/patch/comment/like', () => {
     expect(invalidateCommentCacheMock).not.toHaveBeenCalled()
   })
 
-  it('likes atomically via deleteMany + createMany(skipDuplicates) inside the transaction', async () => {
+  it('isLike=true likes via createMany(skipDuplicates) inside the transaction, never deleting', async () => {
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe(true)
 
@@ -189,9 +195,8 @@ describe('PUT /api/patch/comment/like', () => {
     expect(likeCreateMock).not.toHaveBeenCalled()
     expect(likeDeleteMock).not.toHaveBeenCalled()
 
-    expect(likeDeleteManyMock).toHaveBeenCalledWith({
-      where: { user_id: 99, comment_id: 8 }
-    })
+    // 期望状态: 意图来自请求, 不先删一次看 count 再决定加还是减
+    expect(likeDeleteManyMock).not.toHaveBeenCalled()
     expect(likeCreateManyMock).toHaveBeenCalledWith({
       data: { user_id: 99, comment_id: 8 },
       skipDuplicates: true
@@ -222,7 +227,8 @@ describe('PUT /api/patch/comment/like', () => {
     )
   })
 
-  it('unlikes via the deleteMany count and still clears the legacy notification link', async () => {
+  it('isLike=false unlikes via deleteMany and still clears the legacy notification link', async () => {
+    parsePutBodyMock.mockResolvedValue({ commentId: 8, isLike: false })
     likeDeleteManyMock.mockResolvedValue({ count: 1 })
 
     const res = await PUT(mockRequest)
@@ -249,6 +255,48 @@ describe('PUT /api/patch/comment/like', () => {
     expect(invalidateUnreadMock).toHaveBeenCalledWith(1)
     // 取消点赞同样改变 likeCount
     expect(invalidateCommentCacheMock).toHaveBeenCalledWith(7)
+  })
+
+  // 重试、陈旧按钮、另一个标签页发来的同一意图: 已处于目标状态, count 为 0, 通知与萌萌点都不动
+  it('isLike=true when already liked is a no-op: no notice, no point, still answers true', async () => {
+    likeCreateManyMock.mockResolvedValue({ count: 0 })
+
+    const res = await PUT(mockRequest)
+    await expect(res.json()).resolves.toBe(true)
+    expect(likeDeleteManyMock).not.toHaveBeenCalled()
+    expect(createDedupMessageMock).not.toHaveBeenCalled()
+    expect(userUpdateMock).not.toHaveBeenCalled()
+    // 提交后的失效不按 count 门控, 多一次 DEL 无害
+    expect(invalidateUnreadMock).toHaveBeenCalledWith(1)
+    expect(invalidateCommentCacheMock).toHaveBeenCalledWith(7)
+  })
+
+  // D09-01: 陈旧按钮把「已取消」再发一次, 不会扣作者第二次萌萌点
+  it('isLike=false when not liked is a no-op: nothing created, no notice touched, no point', async () => {
+    parsePutBodyMock.mockResolvedValue({ commentId: 8, isLike: false })
+    likeDeleteManyMock.mockResolvedValue({ count: 0 })
+
+    const res = await PUT(mockRequest)
+    await expect(res.json()).resolves.toBe(false)
+    expect(likeCreateManyMock).not.toHaveBeenCalled()
+    expect(createDedupMessageMock).not.toHaveBeenCalled()
+    expect(messageDeleteManyMock).not.toHaveBeenCalled()
+    expect(userUpdateMock).not.toHaveBeenCalled()
+  })
+
+  // 上线前打开的旧页面不带 isLike: 按路由声明的 schema 校验, 回中文提示, 不碰会话也不写库
+  it('rejects a body without isLike before authenticating or writing', async () => {
+    parsePutBodyMock.mockImplementation(
+      async (_req: unknown, schema: z.ZodType) => {
+        const result = schema.safeParse({ commentId: 8 })
+        return result.success ? result.data : result.error.issues[0].message
+      }
+    )
+
+    const res = await PUT(mockRequest)
+    await expect(res.json()).resolves.toBe('页面已更新, 请刷新后重试')
+    expect(verifyHeaderCookieMock).not.toHaveBeenCalled()
+    expect(transactionMock).not.toHaveBeenCalled()
   })
 
   it('returns a business message when the comment vanishes concurrently (P2003)', async () => {

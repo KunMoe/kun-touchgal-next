@@ -311,6 +311,21 @@ export const setPatchFavoriteSchema = z.object({
   isAdd: desiredStateSchema
 })
 
+export const patchRatingLikeSchema = z.object({
+  ratingId: kunId('评价 ID'),
+  isLike: desiredStateSchema
+})
+
+export const patchCommentLikeSchema = z.object({
+  commentId: kunId('评论 ID'),
+  isLike: desiredStateSchema
+})
+
+export const patchResourceLikeSchema = z.object({
+  resourceId: kunId('资源 ID'),
+  isLike: desiredStateSchema
+})
+
 export const patchRatingCreateSchema = z.object({
   patchId: kunId('游戏 ID'),
   recommend: z
