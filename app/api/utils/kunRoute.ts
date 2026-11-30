@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { verifyHeaderCookie } from '~/middleware/_verifyHeaderCookie'
+import { viewerSessionOfRequest } from '~/server/viewer/fromRequest'
 import {
   kunParseDeleteQuery,
   kunParseFormData,
@@ -33,6 +34,8 @@ import type { AdminAuditAction } from '~/server/audit/adminAudit'
 // - 解析函数只在用到的分支里引用: 测试 mock parseQuery 时只给本路由用的那一个, 访问工厂里
 //   没有的导出会抛错, 所以不能在模块顶层建函数表
 // - 除解析与鉴权 helper 外不读 req; 路由的第二个参数允许缺省
+// - 会话结论只经 viewerSessionOfRequest 读已建好的上下文, 不为此新建: 只 mock 了
+//   verifyHeaderCookie 的路由测试没有上下文, 未登录的分支照旧走到底
 
 // public: 不读会话; optional: 读会话, 游客也放行; user: 必须登录, 可再要求一项能力
 export type KunRouteAuth = 'public' | 'optional' | 'user'
@@ -132,6 +135,7 @@ type KunRouteAnyDef = KunRouteDefBase<KunRouteAuth, unknown, unknown> & {
 } & KunRouteBodyBudget
 
 const KUN_UNAUTHENTICATED = '用户未登录'
+const KUN_SESSION_UNAVAILABLE = '会话服务暂时不可用'
 
 // 能力表只回答是否 (表里不放文案); 拒绝文案按这项能力的最低角色给出
 const forbiddenMessage = (capability: KunCapability) =>
@@ -180,6 +184,17 @@ const authorize = async (
     return { ok: true, actor: payload }
   }
   if (!payload) {
+    // 没拿到会话服务的答复 (Redis 或库不可用) 不是「未登录」: 回 503, 不回 200 的业务错误。
+    // 客户端的 kunFetch 把非 2xx 当作请求没有得到应答, 登出据此保留登录态。optional 的入口
+    // 不走到这里, 不可用时照旧按游客放行
+    const session = await viewerSessionOfRequest(req)
+    if (session?.kind === 'unavailable') {
+      kunLog('auth.session_unavailable', { source: 'route' }, session.cause)
+      return {
+        ok: false,
+        response: NextResponse.json(KUN_SESSION_UNAVAILABLE, { status: 503 })
+      }
+    }
     const deny = def.legacyDeny
     return {
       ok: false,
