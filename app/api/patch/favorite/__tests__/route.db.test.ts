@@ -291,8 +291,9 @@ describe.skipIf(!dbContractUrl)('favorite on real PostgreSQL', () => {
       }
     )
 
-    // 两次都是「收藏」: 后来者等到先行者提交才拿到锁, 插入撞上已提交的那一行, count 为 0,
-    // 不再发第二条通知。双击不会再像 toggle 那样回到原状
+    // 两次都是「收藏」: 后来者等到先行者提交才拿到锁, 插入撞上已提交的那一行, count 为 0。
+    // 双击不会再像 toggle 那样回到原状。通知只有一条在这里分不出 count 门: 锁把两次串行化,
+    // createDedupMessage 按全字段去重也会挡住第二条; count 门由单测 (route.test.ts) 钉住
     expect(results).toEqual([
       { added: true, isFavorite: true },
       { added: true, isFavorite: true }
@@ -332,8 +333,8 @@ describe.skipIf(!dbContractUrl)('favorite on real PostgreSQL', () => {
   })
 
   // 不拿通告锁、只靠 count 门控的写法放进与第一条用例相同的闸门: 两个事务都插入, 后到的那个
-  // 在 ON CONFLICT 上等先到的提交, 之后什么也不做, count 为 0。路由里的「count 为 0 不发通知」
-  // 靠的就是这一点。这只是去锁所需真库契约 (T54 切片 4) 的一例, 不足以据此删锁
+  // 在 ON CONFLICT 上等先到的提交, 之后什么也不做, count 为 0。没有锁时路由里的「count 为 0
+  // 不发通知」靠的就是这一点。这只是去锁所需真库契约 (T54 切片 4) 的一例, 不足以据此删锁
   it('不拿锁时并发的两次收藏: 只有一个 count 为 1, 另一个在唯一约束上等它提交后得到 0', async () => {
     const { patch, folder } = await newScene()
 
