@@ -1,7 +1,7 @@
 import { fetchVndbVn, type VndbProducer } from '~/lib/arnebiae/vndb'
 import { fetchSteamAppData } from '~/lib/arnebiae/steam'
 import { fetchDlsiteData } from '~/lib/arnebiae/dlsite'
-import { fetchBangumiDeveloperNames } from '~/app/api/edit/bangumi/_developers'
+import { getBangumiSnapshot } from '~/server/integrations/bangumi'
 import { ensureCompanies } from '~/app/api/edit/processExternalData'
 
 export interface PatchExternalIds {
@@ -25,6 +25,17 @@ const fetchVndbDeveloperNames = async (vndbId: string): Promise<string[]> => {
       )
       .map((d) => d.name ?? '')
       .filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+const fetchBangumiDeveloperNames = async (
+  bangumiId: number
+): Promise<string[]> => {
+  try {
+    const snapshot = await getBangumiSnapshot(bangumiId)
+    return snapshot?.developers.map((developer) => developer.name) ?? []
   } catch {
     return []
   }

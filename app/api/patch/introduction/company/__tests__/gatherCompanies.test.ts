@@ -4,7 +4,7 @@ const {
   fetchVndbVnMock,
   fetchSteamAppDataMock,
   fetchDlsiteDataMock,
-  fetchBangumiDeveloperNamesMock,
+  getBangumiSnapshotMock,
   companyFindManyMock,
   companyCreateManyMock,
   companyUpdateManyMock,
@@ -16,7 +16,7 @@ const {
   fetchVndbVnMock: vi.fn(),
   fetchSteamAppDataMock: vi.fn(),
   fetchDlsiteDataMock: vi.fn(),
-  fetchBangumiDeveloperNamesMock: vi.fn(),
+  getBangumiSnapshotMock: vi.fn(),
   companyFindManyMock: vi.fn(),
   companyCreateManyMock: vi.fn(),
   companyUpdateManyMock: vi.fn(),
@@ -38,8 +38,8 @@ vi.mock('~/lib/arnebiae/dlsite', () => ({
   fetchDlsiteData: fetchDlsiteDataMock
 }))
 
-vi.mock('~/app/api/edit/bangumi/_developers', () => ({
-  fetchBangumiDeveloperNames: fetchBangumiDeveloperNamesMock
+vi.mock('~/server/integrations/bangumi', () => ({
+  getBangumiSnapshot: getBangumiSnapshotMock
 }))
 
 vi.mock('~/app/api/edit/batchTag', () => ({
@@ -74,7 +74,7 @@ beforeEach(() => {
   fetchVndbVnMock.mockResolvedValue({ results: [{ developers: [] }] })
   fetchSteamAppDataMock.mockResolvedValue({ developers: [] })
   fetchDlsiteDataMock.mockResolvedValue({})
-  fetchBangumiDeveloperNamesMock.mockResolvedValue([])
+  getBangumiSnapshotMock.mockResolvedValue(null)
   companyFindManyMock.mockResolvedValue([])
   companyCreateManyMock.mockResolvedValue({ count: 1 })
   companyUpdateManyMock.mockResolvedValue({ count: 1 })
@@ -88,7 +88,9 @@ describe('gatherAndEnsurePatchCompanies', () => {
     fetchVndbVnMock.mockResolvedValue({
       results: [{ developers: [{ name: 'Key', type: 'co' }] }]
     })
-    fetchBangumiDeveloperNamesMock.mockResolvedValue(['Key'])
+    getBangumiSnapshotMock.mockResolvedValue({
+      developers: [{ name: 'Key' }]
+    })
     fetchSteamAppDataMock.mockResolvedValue({
       developers: [{ name: 'Navel', link: 'https://navel.example.com' }]
     })
@@ -128,7 +130,7 @@ describe('gatherAndEnsurePatchCompanies', () => {
     )
 
     expect(fetchVndbVnMock).toHaveBeenCalledTimes(1)
-    expect(fetchBangumiDeveloperNamesMock).not.toHaveBeenCalled()
+    expect(getBangumiSnapshotMock).not.toHaveBeenCalled()
     expect(fetchSteamAppDataMock).not.toHaveBeenCalled()
     expect(fetchDlsiteDataMock).not.toHaveBeenCalled()
     expect(companyCreateManyMock).toHaveBeenCalledTimes(1)

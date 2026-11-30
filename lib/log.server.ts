@@ -150,9 +150,11 @@ export const KUN_LOG_EVENTS = {
   'image.encode_failed': { level: 'warn', fields: [] },
 
   // —— 出站调用 ——
+  // 外部元数据来源的失败只由 server/integrations/core.ts 记 (scope 是 lib/resilience/failure.ts
+  // 的范围); moyu 在自己的 catch 里记
   'external.request_failed': {
     level: 'warn',
-    fields: ['source', 'id', 'status']
+    fields: ['source', 'id', 'status', 'scope']
   },
   'cdn.purge_failed': { level: 'warn', fields: ['via', 'status', 'files'] },
   // 中继的原始响应体不写: 里面可能带收件地址

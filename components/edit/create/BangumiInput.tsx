@@ -14,10 +14,8 @@ import {
   mergeBangumiFetch
 } from '~/components/edit/form/merge'
 import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
-import type {
-  BangumiFetchResult,
-  KunFetchedFor
-} from '~/components/edit/form/merge'
+import type { KunFetchedFor } from '~/components/edit/form/merge'
+import type { BangumiSnapshot } from '~/constants/externalSource'
 
 interface Props {
   errors?: string
@@ -27,8 +25,9 @@ interface Props {
 }
 
 export const BangumiInput = ({ errors, data, update, excludeId }: Props) => {
-  const [fetched, setFetched] =
-    useState<KunFetchedFor<BangumiFetchResult> | null>(null)
+  const [fetched, setFetched] = useState<KunFetchedFor<BangumiSnapshot> | null>(
+    null
+  )
   const [duplicate, setDuplicate] = useState<KunFetchedFor<string> | null>(null)
   // 只认最后一次发起的抓取, 较早的应答晚到时丢弃
   const tokenRef = useRef(0)
@@ -73,7 +72,7 @@ export const BangumiInput = ({ errors, data, update, excludeId }: Props) => {
 
     try {
       toast('正在从 Bangumi 获取数据...')
-      const result = await kunFetchPost<KunResponse<BangumiFetchResult>>(
+      const result = await kunFetchPost<KunResponse<BangumiSnapshot>>(
         '/edit/bangumi',
         { bangumiId: requestedId }
       )
@@ -148,7 +147,10 @@ export const BangumiInput = ({ errors, data, update, excludeId }: Props) => {
             { label: '中文名', value: preview.nameCn },
             { label: '发售日期', value: preview.released },
             { label: '标签', value: preview.tags },
-            { label: '开发商', value: preview.developers }
+            {
+              label: '开发商',
+              value: preview.developers.map((d) => d.name)
+            }
           ]}
         />
       )}

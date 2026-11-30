@@ -111,7 +111,8 @@ describe('gatherAndEnsurePatchCompanies (今天)', () => {
 
     expect(result).toEqual({ changed: false, fetched: 0 })
     expect(ensureCompaniesMock).not.toHaveBeenCalled()
-    expect(kunLog).not.toHaveBeenCalled()
+    // 只有已经换成适配器的 Bangumi 在边界上记了一行
+    expect(kunLog).toHaveBeenCalledTimes(1)
   })
 
   it('今天: 来源确实没有会社 (VNDB 结果为空) 与全部失败得到同一个结果, 路由无法区分', async () => {

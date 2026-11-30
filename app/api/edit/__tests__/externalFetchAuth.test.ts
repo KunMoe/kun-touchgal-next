@@ -107,8 +107,13 @@ describe('外部元数据抓取路由鉴权', () => {
       // 抓取失败记一行, id 是请求里的条目号
       expect(kunLog).toHaveBeenCalledWith(
         'external.request_failed',
-        { source: route.source, id: Object.values(route.body)[0] },
-        expect.objectContaining({ message: 'network down' })
+        expect.objectContaining({
+          source: route.source,
+          id: Object.values(route.body)[0]
+        }),
+        expect.objectContaining({
+          message: expect.stringContaining('network down')
+        })
       )
     })
 

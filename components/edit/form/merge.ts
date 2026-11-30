@@ -3,6 +3,10 @@ import { normalizeExternalId } from '~/utils/normalizeExternalId'
 import { parseCommaSeparatedStringArray } from '~/utils/normalizeStringArray'
 import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
 import type { KunExternalIdSource } from '~/utils/normalizeExternalId'
+import type {
+  BangumiSnapshot,
+  ExternalDeveloper
+} from '~/constants/externalSource'
 
 // 外部数据源抓取结果并入表单的规则。全部是纯函数: 入参是「响应到达时」表单的最新状态,
 // 不是点击按钮那一刻的快照, 所以请求期间的输入与另一路抓取的结果都还在。
@@ -26,6 +30,9 @@ const isRequestedIdCurrent = (
   requestedId: string
 ) =>
   normalizeExternalId(source, prev[EXTERNAL_ID_FIELD[source]]) === requestedId
+
+const developerNames = (developers: ExternalDeveloper[]) =>
+  developers.map((developer) => developer.name)
 
 export interface VndbFetchResult {
   titles: string[]
@@ -82,18 +89,10 @@ export const mergeVndbRelationFetch = (
       }
     : null
 
-export interface BangumiFetchResult {
-  name: string
-  nameCn: string
-  released: string
-  tags: string[]
-  developers: string[]
-}
-
 export const mergeBangumiFetch = (
   prev: Form,
   requestedId: string,
-  result: BangumiFetchResult
+  result: BangumiSnapshot
 ): Partial<Form> | null =>
   isRequestedIdCurrent(prev, 'bangumi', requestedId)
     ? {
@@ -106,7 +105,7 @@ export const mergeBangumiFetch = (
         ),
         released: result.released || prev.released,
         bangumiTags: result.tags,
-        bangumiDevelopers: result.developers
+        bangumiDevelopers: developerNames(result.developers)
       }
     : null
 

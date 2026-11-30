@@ -53,6 +53,10 @@ const rawEnvSchema = z.object({
 
   KUN_VISUAL_NOVEL_INDEX_NOW_KEY: z.string(),
 
+  // Bangumi 的访问令牌: 留空则匿名请求 (只看得到全年龄条目, 其余条目匿名回 404,
+  // 抓取提示「Bangumi 暂不可用, 请联系站长」)
+  KUN_BANGUMI_TOKEN: z.string().optional(),
+
   // NextMoe 开放平台 (/v2/moyu 补丁面): 密钥仅限服务端, 留空即关闭鲲补丁资源查询
   KUN_NEXTMOE_API_BASE: kunWebUrlSchema,
   KUN_NEXTMOE_API_KEY: z.string(),

@@ -60,9 +60,17 @@ afterEach(() => {
   // 每个用例只登记它要用的样本, 发出去的请求必须都认得出来
   expect(unmatched).toEqual([])
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
-describe('POST /api/edit/bangumi (今天)', () => {
+const names = (...values: string[]) => values.map((name) => ({ name }))
+
+// 适配器 server/integrations/bangumi.ts (T56 S2)。令牌按用例显式给或清空, 不依赖本机 .env
+describe('POST /api/edit/bangumi', () => {
+  beforeEach(() => {
+    vi.stubEnv('KUN_BANGUMI_TOKEN', '')
+  })
+
   it('游戏条目: 名称、中文名、发售日期原样给出, 标签剔除脏词表、保留顺序', async () => {
     serve('bangumi/subject-200763')
 
@@ -99,7 +107,7 @@ describe('POST /api/edit/bangumi (今天)', () => {
       '高森奈津美'
     ])
     // 只按「、」拆, 「VISUAL ARTS / Key」整串是一个会社名
-    expect(result.developers).toEqual(['VISUAL ARTS / Key'])
+    expect(result.developers).toEqual(names('VISUAL ARTS / Key'))
     expect(kunLog).not.toHaveBeenCalled()
   })
 
@@ -108,14 +116,16 @@ describe('POST /api/edit/bangumi (今天)', () => {
 
     const result = await call(bangumiPost, 'bangumi', { bangumiId: '7708' })
 
-    expect(result.developers).toEqual([
-      'SEGA',
-      '株式会社レッド・エンタテインメント',
-      'Акелла',
-      '天人互动',
-      '大新資訊股份有限公司',
-      'YBM Sisa'
-    ])
+    expect(result.developers).toEqual(
+      names(
+        'SEGA',
+        '株式会社レッド・エンタテインメント',
+        'Акелла',
+        '天人互动',
+        '大新資訊股份有限公司',
+        'YBM Sisa'
+      )
+    )
     expect(result.tags).not.toContain('PC')
     expect(result.tags).not.toContain('PSP')
     expect(result.tags).toHaveLength(26)
@@ -126,44 +136,78 @@ describe('POST /api/edit/bangumi (今天)', () => {
 
     const result = await call(bangumiPost, 'bangumi', { bangumiId: '2134' })
 
-    expect(result.developers).toEqual(['黄昏フロンティア', '上海アリス幻樂団'])
+    expect(result.developers).toEqual(
+      names('黄昏フロンティア', '上海アリス幻樂団')
+    )
   })
 
-  it('带 k 的数组项只取 v; 今天不按标签热度过滤 (count 为 1 的也保留, D21-02)', async () => {
+  it('带 k 的数组项只取 v; 热度阈值待裁定期间不按热度过滤 (count 为 1 的也保留, D21-02)', async () => {
     serve('bangumi/subject-7885')
 
     const result = await call(bangumiPost, 'bangumi', { bangumiId: '7885' })
 
-    expect(result.developers).toEqual([
-      'Dwango',
-      'スクウェア・エニックス',
-      '大宇資訊',
-      '易玩通网'
-    ])
+    expect(result.developers).toEqual(
+      names('Dwango', 'スクウェア・エニックス', '大宇資訊', '易玩通网')
+    )
     expect(result.tags).toContain('雪山')
     expect(result.tags).toContain('SQUARE_ENIX')
     expect(result.tags).not.toContain('神作')
   })
 
-  it.each([
-    ['NSFW 条目的匿名应答', 'bangumi/subject-172612-anonymous', '172612'],
-    ['不存在的条目', 'bangumi/subject-999999999-anonymous', '999999999']
-  ])('404 (%s) 报「未找到」且不记日志', async (_label, fixture, id) => {
-    serve(fixture)
+  it('配了令牌时 404 报「未找到」且不记日志', async () => {
+    vi.stubEnv('KUN_BANGUMI_TOKEN', 'token')
+    serve('bangumi/subject-999999999-anonymous')
 
-    const result = await call(bangumiPost, 'bangumi', { bangumiId: id })
+    const result = await call(bangumiPost, 'bangumi', {
+      bangumiId: '999999999'
+    })
 
     expect(result).toBe('未找到对应的 Bangumi 条目')
     expect(kunLog).not.toHaveBeenCalled()
   })
 
-  it('今天: 令牌无效的 401 也报「未找到」且不记日志 (D21-01)', async () => {
+  // 匿名请求看不到非全年龄的条目, 与不存在的条目一样回 404: 分不出来, 按凭据问题报
+  it.each([
+    ['NSFW 条目的匿名应答', 'bangumi/subject-172612-anonymous', '172612'],
+    ['不存在的条目', 'bangumi/subject-999999999-anonymous', '999999999']
+  ])('没配令牌时 404 (%s) 报暂不可用并记一行', async (_label, fixture, id) => {
+    serve(fixture)
+
+    const result = await call(bangumiPost, 'bangumi', { bangumiId: id })
+
+    expect(result).toBe('Bangumi 暂不可用, 请联系站长')
+    expect(kunLog).toHaveBeenCalledExactlyOnceWith(
+      'external.request_failed',
+      { source: 'bangumi', id, status: 404, scope: 'misconfigured' },
+      expect.anything()
+    )
+  })
+
+  it('令牌无效的 401 不再报「未找到」, 记一行 (D21-01)', async () => {
+    vi.stubEnv('KUN_BANGUMI_TOKEN', 'expired')
     serve('bangumi/subject-172612-bearer-undefined')
 
     const result = await call(bangumiPost, 'bangumi', { bangumiId: '172612' })
 
-    expect(result).toBe('未找到对应的 Bangumi 条目')
-    expect(kunLog).not.toHaveBeenCalled()
+    expect(result).toBe('Bangumi 暂不可用, 请联系站长')
+    expect(kunLog).toHaveBeenCalledExactlyOnceWith(
+      'external.request_failed',
+      { source: 'bangumi', id: '172612', status: 401, scope: 'misconfigured' },
+      expect.anything()
+    )
+  })
+
+  it('没配令牌就不带 Authorization 头 (空令牌的 `Bearer ` 会被当成无效凭据)', async () => {
+    serve('bangumi/subject-200763')
+
+    await call(bangumiPost, 'bangumi', { bangumiId: '200763' })
+    vi.stubEnv('KUN_BANGUMI_TOKEN', 'token')
+    await call(bangumiPost, 'bangumi', { bangumiId: '200763' })
+
+    const headersOf = (index: number) =>
+      vi.mocked(fetch).mock.calls[index][1]?.headers as Record<string, string>
+    expect(headersOf(0)).not.toHaveProperty('Authorization')
+    expect(headersOf(1)).toMatchObject({ Authorization: 'Bearer token' })
   })
 })
 

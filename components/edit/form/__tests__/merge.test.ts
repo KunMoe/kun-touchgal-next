@@ -70,7 +70,7 @@ const bangumiResult = {
   nameCn: '番组名',
   released: '2021-02-02',
   tags: ['纯爱'],
-  developers: ['AliceSoft']
+  developers: [{ name: 'AliceSoft' }]
 }
 
 describe('抓取结果只并入发起请求时的那个 ID', () => {
