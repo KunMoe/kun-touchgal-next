@@ -96,7 +96,7 @@ export const setCachedUserSession = async (
 
 // 鉴权热点路径 (verifyAndLoadUser) 专用的轻量用户缓存: 只存封禁判定与
 // payload 覆盖需要的字段, 复用 UserState 会话缓存的 generation+version 失效,
-// 与 getUserSessionByToken 路径共享同一套写路径 invalidate 接线
+// 与 resolveUserSessionByToken 路径共享同一套写路径 invalidate 接线
 export interface AuthUserCache {
   id: number
   name: string

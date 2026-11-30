@@ -35,7 +35,7 @@ pnpm deploy:build [ref] / deploy:rollback [id] / deploy:list  # 生产发布 (�
 - Server Component（`app/**/page.tsx`）→ `app/**/actions.ts` → service → `prisma` / `redis`。`actions.ts` 是只在服务端被 await 的页面读取器，首行 `import 'server-only'`，不写 `'use server'`（会把导出登记成可被直接 POST 的 Server Function；lint 的 `kun/inv-server-01` 执法）。
 - Client Component → `utils/kunFetch.ts` → `app/api/**/route.ts`（`kunRoute`：Zod 校验 → 会话与能力门）→ service/cache → Prisma。
 - `proxy.ts`（Next 16 前身为 `middleware.ts`）：对 `/api/*` 的写方法做 CSRF（唯一豁免 `/api/user/setting/email/revert`，靠邮件里的一次性令牌）；对 `/admin`、`/user`、`/edit` 做登录保护。应用与 Cloudflare / nginx 的安全分工（谁下发安全头、谁保证客户端 IP 可信）见 `decision-making/7.edge-security-contract.md`。
-- 认证：JWT cookie 名 `kun-galgame-patch-moe-token`；proxy 用 `app/api/utils/jwtEdge.ts`，服务端的签发与解析只在 `server/auth/session.ts`（`establishKunSession` / `resolveKunSiteSession`），路由从 `kunRoute` 的 `actor` 取身份。
+- 认证：JWT cookie 名 `kun-galgame-patch-moe-token`；proxy 用 `app/api/utils/jwtEdge.ts`，服务端的签发与解析只在 `server/auth/session.ts`（`establishKunSession` / `resolveKunSiteSession`），路由从 `kunRoute` 的 `actor` 取身份。会话解析是三态：解析途中 Redis 或库抛错（会话不可用）时 `auth: 'user'` 的入口由 `kunRoute` 回 503，不回「用户未登录」（未登录只能出自正面证据，登出按钮靠这一点判断会话是否还在）；`optional` 的入口与页面按游客降级（详见 `AGENTS.md`）。
 - 数据层入口：`prisma/index.ts`（Prisma 7 + pg pool）、`lib/redis.ts`、`lib/s3.ts`。`PrismaClient` 带 `prisma/columnPolicy.ts` 分级表派生的全局 omit：user 的 email / password / 2FA 两列 / ip / last_login_time 与 `oidc_client.client_secret` 默认不读，要读就 select 写出或 `omit: { 列: false }`；helper 参数类型写 `KunTx`，不写 `Prisma.TransactionClient`（详见 `AGENTS.md`）。Prisma model 拆分在 `prisma/schema/*.prisma`，生成到 `prisma/generated/prisma`。
 - 库的结构与数据变更只走 `db/migrations/`（线性、只追加，已合入的文件不可改）；改 `prisma/schema` 必须同时新增迁移并刷新 `db/objects.snapshot.sql`，CI 的 `db-replay` job 执法。
 
