@@ -113,9 +113,8 @@ const postVndb = <S extends z.ZodType>(
       headers: VNDB_HEADERS,
       body: JSON.stringify({ filters: ['id', '=', id], fields, results: 1 })
     },
-    schema,
-    // 查无此条是 200 加空结果; 404 只能是地址不对
-    notFoundStatuses: []
+    schema
+    // 查无此条是 200 加空结果, 不登记「没有」的状态码: 404 只能是地址不对
   })
 
 export const getVndbSnapshot = async (

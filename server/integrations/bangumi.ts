@@ -12,10 +12,15 @@ const BANGUMI_USER_AGENT = 'touchgal/1.0 (https://www.touchgal.ink)'
 // 导入策略 (decision-making/3.bangumi-tag-sync.md): 剔除低质量标签。热度阈值 minCount 待站长裁定
 // (文档写的是 count >= 10, 3-22 改成编辑页抓取后这一条就没再执行过, D21-02), 裁定之前为 null、
 // 不按热度过滤, 与之前的行为一致
-export const BANGUMI_TAG_POLICY = {
-  dirty: new Set(lowQualityTags),
-  minCount: null as number | null
+export interface BangumiTagPolicy {
+  dirty: ReadonlySet<string>
+  minCount: number | null
 }
+
+export const BANGUMI_TAG_POLICY: Readonly<BangumiTagPolicy> = Object.freeze({
+  dirty: new Set(lowQualityTags),
+  minCount: null
+})
 
 // infobox 里表示开发 / 发行方的键
 const DEVELOPER_KEYS = new Set([
@@ -74,9 +79,9 @@ export const extractDevelopers = (
 }
 
 export const toBangumiImportedTags = (
-  tags: BangumiSubject['tags']
+  tags: BangumiSubject['tags'],
+  { dirty, minCount }: BangumiTagPolicy = BANGUMI_TAG_POLICY
 ): string[] => {
-  const { dirty, minCount } = BANGUMI_TAG_POLICY
   return (tags ?? [])
     .filter((tag) => !dirty.has(tag.name))
     .filter((tag) => minCount === null || (tag.count ?? 0) >= minCount)

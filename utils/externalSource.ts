@@ -123,7 +123,8 @@ export const officialWebsitesByName = (
   )
 
 // 按名字从所有来源剔除 (与 collectExternalTerms 同一个去重键), 否则同名项会以下一个来源的身份重新
-// 出现并照常提交。删掉 DLsite 社团时连同链接一起清空 (链接只用作新建会社的官网)。只返回改了的字段
+// 出现并照常提交。删掉 DLsite 社团时连同链接一起清空 (链接只用作新建会社的官网)。只返回这一类
+// (标签或会社) 的字段, 交给表单的 update 合并
 export const removeExternalTerm = (
   data: ExternalFieldsShape,
   kind: ExternalTermKind,

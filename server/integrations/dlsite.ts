@@ -4,7 +4,8 @@ import { requestIntegrationJson } from './core'
 import type { DlsiteSnapshot } from '~/constants/externalSource'
 
 // DLsite (经自建的 dlapi 代理) 的唯一客户端 (T56): 编辑页抓取与会社抓取共用。
-// 代理对不存在的作品回 404 (DLSITE_PRODUCT_NOT_FOUND)
+// 代理对不存在的作品回 404 加错误码 DLSITE_PRODUCT_NOT_FOUND; 不带这个错误码的 404 (代理换了路由之类)
+// 按地址或凭据问题报, 不当「没有」
 
 const DLSITE_API = 'https://dlapi.arnebiae.com/api/dlsite'
 
@@ -30,7 +31,11 @@ export const getDlsiteSnapshot = async (
     source: 'dlsite',
     ref: normalized,
     url: `${DLSITE_API}?code=${encodeURIComponent(normalized)}`,
-    schema: dlsiteResponseSchema
+    schema: dlsiteResponseSchema,
+    notFoundStatuses: [404],
+    notFoundBody: z.looseObject({
+      error: z.literal('DLSITE_PRODUCT_NOT_FOUND')
+    })
   })
   if (!body) {
     return null

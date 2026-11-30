@@ -17,7 +17,7 @@ import type { KunOutboundInit } from '~/lib/http/kunOutboundFetch'
 // 解释一次。原先每个调用点各解释一份: Bangumi 路由把 401 / 429 / 5xx 一律报成「未找到」且不留日志,
 // 会社抓取的四个来源各自 catch 成空值, 「四个来源全挂」与「确实没有会社」分不出来。
 //
-// - 上游确实没有这个条目 (默认 404) 返回 null; 其余失败一律抛带范围的 DependencyFailure
+// - 上游确实没有这个条目返回 null (哪些应答算「没有」由适配器登记); 其余失败一律抛带范围的 DependencyFailure
 //   (lib/resilience/failure.ts 的词表): 状态码按 classifyHttpStatus, 超时与连不上按
 //   toDependencyFailure, 应答不是 JSON 或形状不符归 request
 // - 每种失败只在这里记一次 external.request_failed, 调用方不再记
@@ -33,9 +33,12 @@ export interface IntegrationRequest<S extends z.ZodType> {
   url: string
   init?: KunOutboundInit
   schema: S
-  // 表示「上游没有这个条目」的状态码。默认 [404]; 用应答体表示没有的来源 (VNDB 的空结果)
-  // 传 [], 404 就按地址或凭据不对处理
+  // 表示「上游没有这个条目」的状态码, 默认没有: 代理换了路由、地址写错也是 404, 一律当「没有」就是
+  // 原先 Bangumi 把故障报成「未找到」的老问题。只登记确认过上游语义的 (Bangumi 带令牌时的 404)
   notFoundStatuses?: readonly number[]
+  // 给了它, 状态码命中之后应答体还要对得上才算「没有」(DLsite 的 DLSITE_PRODUCT_NOT_FOUND);
+  // 对不上按状态码报失败
+  notFoundBody?: z.ZodType
 }
 
 const recordFailure = (ref: string, failure: DependencyFailure) => {
@@ -70,13 +73,24 @@ const transportFailure = (source: ExternalSource, error: unknown) => {
   })
 }
 
+const isNotFoundResponse = async (res: Response, notFoundBody?: z.ZodType) => {
+  if (!notFoundBody) {
+    await res.body?.cancel()
+    return true
+  }
+  // 读不出来 (不是 JSON、读到一半超时) 就是对不上, 按状态码报失败
+  const body: unknown = await res.json().catch(() => undefined)
+  return notFoundBody.safeParse(body).success
+}
+
 export const requestIntegrationJson = async <S extends z.ZodType>({
   source,
   ref,
   url,
   init,
   schema,
-  notFoundStatuses = [404]
+  notFoundStatuses = [],
+  notFoundBody
 }: IntegrationRequest<S>): Promise<z.output<S> | null> => {
   let res: Response
   try {
@@ -85,13 +99,17 @@ export const requestIntegrationJson = async <S extends z.ZodType>({
     throw recordFailure(ref, transportFailure(source, error))
   }
 
-  if (notFoundStatuses.includes(res.status)) {
-    await res.body?.cancel()
+  if (
+    notFoundStatuses.includes(res.status) &&
+    (await isNotFoundResponse(res, notFoundBody))
+  ) {
     return null
   }
   if (!res.ok) {
-    // 上游的原始应答体不进日志, 只释放
-    await res.body?.cancel()
+    // 上游的原始应答体不进日志, 只释放 (核对「没有」时已经读掉的不用再释放)
+    if (!res.bodyUsed) {
+      await res.body?.cancel()
+    }
     throw recordFailure(
       ref,
       new DependencyFailure({

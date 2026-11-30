@@ -23,8 +23,9 @@ export interface PatchCompanyGathering {
   changed: boolean
   // 合并去重之后的会社名个数
   fetched: number
-  // 这次没拿到结果的来源。失败已由 server/integrations 在边界上记过日志; 「确实没有」不在其中
-  unavailable: ExternalSource[]
+  // 这次没拿到结果的来源各自的失败 (dependency 即来源)。已由 server/integrations 在边界上记过日志;
+  // 「确实没有」不在其中
+  failures: DependencyFailure[]
 }
 
 // 并行抓取四个来源 (与编辑页抓取同一套适配器、同一套导入策略), 跨来源同名合并去重后复用
@@ -57,7 +58,7 @@ export const gatherAndEnsurePatchCompanies = async (
   )
 
   const bySource: ExternalTermsBySource = {}
-  const unavailable: ExternalSource[] = []
+  const failures: DependencyFailure[] = []
   settled.forEach((result, index) => {
     if (result.status === 'fulfilled') {
       if (result.value) {
@@ -69,13 +70,13 @@ export const gatherAndEnsurePatchCompanies = async (
     if (!(result.reason instanceof DependencyFailure)) {
       throw result.reason
     }
-    unavailable.push(requests[index].source)
+    failures.push(result.reason)
   })
 
   // 与编辑页提交同一个函数合并: 优先级、去重与官网取首见只在 utils/externalSource.ts
   const { companies } = collectExternalTerms(bySource)
   if (!companies.length) {
-    return { changed: false, fetched: 0, unavailable }
+    return { changed: false, fetched: 0, failures }
   }
 
   const mutationState = { tagChanged: false, companyChanged: false }
@@ -87,5 +88,5 @@ export const gatherAndEnsurePatchCompanies = async (
     officialWebsitesByName(companies)
   )
 
-  return { changed, fetched: companies.length, unavailable }
+  return { changed, fetched: companies.length, failures }
 }

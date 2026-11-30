@@ -6,7 +6,8 @@ vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 import { DependencyFailure } from '~/lib/resilience/failure'
 import {
   BANGUMI_TAG_POLICY,
-  getBangumiSnapshot
+  getBangumiSnapshot,
+  toBangumiImportedTags
 } from '~/server/integrations/bangumi'
 import { integrationFailureMessage } from '~/server/integrations/core'
 
@@ -60,27 +61,28 @@ describe('getBangumiSnapshot', () => {
     expect(headersOf(1)).not.toHaveProperty('Authorization')
   })
 
-  it('热度阈值是一个常量: 设了就只留 count 不低于它的标签', async () => {
+  // 裁定之前 minCount 为 null; 裁定后只改 BANGUMI_TAG_POLICY 这一个常量
+  it('热度阈值: 设了就只留 count 不低于它的标签, 脏词照样剔除', () => {
     const fixture = loadUpstreamFixture('bangumi/subject-7885')
     const tags = (fixture.body as { tags: { name: string; count: number }[] })
       .tags
-    respond(fixture.body, 200)
 
-    const previous = BANGUMI_TAG_POLICY.minCount
-    BANGUMI_TAG_POLICY.minCount = 10
-    try {
-      const snapshot = await getBangumiSnapshot(7885)
-      expect(snapshot?.tags).toEqual(
-        tags
-          .filter((tag) => tag.count >= 10)
-          .map((tag) => tag.name)
-          .filter((name) => !BANGUMI_TAG_POLICY.dirty.has(name))
-      )
-      expect(snapshot?.tags.length).toBeGreaterThan(0)
-      expect(snapshot?.tags.length).toBeLessThan(tags.length)
-    } finally {
-      BANGUMI_TAG_POLICY.minCount = previous
-    }
+    const imported = toBangumiImportedTags(tags, {
+      ...BANGUMI_TAG_POLICY,
+      minCount: 10
+    })
+
+    expect(imported).toEqual(
+      tags
+        .filter((tag) => tag.count >= 10)
+        .map((tag) => tag.name)
+        .filter((name) => !BANGUMI_TAG_POLICY.dirty.has(name))
+    )
+    expect(imported.length).toBeGreaterThan(0)
+    expect(imported.length).toBeLessThan(tags.length)
+    expect(toBangumiImportedTags(tags)).toHaveLength(
+      tags.filter((tag) => !BANGUMI_TAG_POLICY.dirty.has(tag.name)).length
+    )
   })
 
   it('infobox 里与开发商无关的键不管值长什么样都不影响抓取', async () => {

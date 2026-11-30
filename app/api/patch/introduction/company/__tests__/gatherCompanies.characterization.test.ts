@@ -87,7 +87,7 @@ describe('gatherAndEnsurePatchCompanies', () => {
         ]
       ])
     )
-    expect(result).toEqual({ changed: true, fetched: 11, unavailable: [] })
+    expect(result).toEqual({ changed: true, fetched: 11, failures: [] })
     expect(kunLog).not.toHaveBeenCalled()
   })
 
@@ -110,11 +110,14 @@ describe('gatherAndEnsurePatchCompanies', () => {
       7
     )
 
-    expect(result).toEqual({
-      changed: false,
-      fetched: 0,
-      unavailable: ['vndb', 'bangumi', 'steam']
-    })
+    expect(result).toMatchObject({ changed: false, fetched: 0 })
+    expect(
+      result.failures.map(({ dependency, scope }) => ({ dependency, scope }))
+    ).toEqual([
+      { dependency: 'vndb', scope: 'request' },
+      { dependency: 'bangumi', scope: 'misconfigured' },
+      { dependency: 'steam', scope: 'transient' }
+    ])
     expect(ensureCompaniesMock).not.toHaveBeenCalled()
     // 每个失败的来源在边界上记一行
     expect(vi.mocked(kunLog).mock.calls.map(([, fields]) => fields)).toEqual([
@@ -133,7 +136,7 @@ describe('gatherAndEnsurePatchCompanies', () => {
       7
     )
 
-    expect(result).toEqual({ changed: false, fetched: 0, unavailable: [] })
+    expect(result).toEqual({ changed: false, fetched: 0, failures: [] })
     expect(ensureCompaniesMock).not.toHaveBeenCalled()
   })
 })

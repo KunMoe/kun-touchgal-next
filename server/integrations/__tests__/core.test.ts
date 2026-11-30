@@ -14,13 +14,15 @@ const fetchMock = vi.fn<typeof fetch>()
 
 const schema = z.looseObject({ name: z.string(), count: z.number().nullish() })
 
-const request = (notFoundStatuses?: readonly number[]) =>
+const request = (
+  notFound: { notFoundStatuses?: number[]; notFoundBody?: z.ZodType } = {}
+) =>
   requestIntegrationJson({
     source: 'bangumi',
     ref: '42',
     url: 'https://upstream.test/subjects/42',
     schema,
-    ...(notFoundStatuses ? { notFoundStatuses } : {})
+    ...notFound
   })
 
 const json = (body: unknown, status = 200) =>
@@ -58,15 +60,53 @@ describe('requestIntegrationJson', () => {
     expect(kunLog).not.toHaveBeenCalled()
   })
 
-  it('404 默认表示上游没有这个条目: 返回 null, 不记日志', async () => {
+  it('登记过的状态码表示上游没有这个条目: 返回 null, 不记日志', async () => {
     const response = json({ title: 'Not Found' }, 404)
     fetchMock.mockResolvedValue(response)
 
-    await expect(request()).resolves.toBeNull()
+    await expect(request({ notFoundStatuses: [404] })).resolves.toBeNull()
     expect(kunLog).not.toHaveBeenCalled()
     // 不读的应答体要释放, 否则连接一直占着
     expect(response.bodyUsed).toBe(true)
   })
+
+  const productNotFound = z.looseObject({
+    error: z.literal('PRODUCT_NOT_FOUND')
+  })
+
+  it('登记了应答体: 状态码与应答体都对得上才算「没有」', async () => {
+    fetchMock.mockResolvedValue(json({ error: 'PRODUCT_NOT_FOUND' }, 404))
+
+    await expect(
+      request({ notFoundStatuses: [404], notFoundBody: productNotFound })
+    ).resolves.toBeNull()
+    expect(kunLog).not.toHaveBeenCalled()
+  })
+
+  // 代理换了路由、网关的错误页也是 404: 当成「没有」就把故障报成了「未找到」
+  it.each([
+    ['别的错误码', json({ error: 'ROUTE_NOT_FOUND' }, 404)],
+    ['不是 JSON', new Response('Cannot GET /api/x', { status: 404 })]
+  ])(
+    '登记了应答体: 404 的应答体对不上 (%s) 时按状态码报失败并记一行',
+    async (_label, response) => {
+      fetchMock.mockResolvedValue(response)
+
+      const failure = await failureOf(
+        request({ notFoundStatuses: [404], notFoundBody: productNotFound })
+      )
+
+      expect(failure).toMatchObject({ scope: 'misconfigured', status: 404 })
+      expect(kunLog).toHaveBeenCalledExactlyOnceWith(
+        'external.request_failed',
+        { source: 'bangumi', id: '42', status: 404, scope: 'misconfigured' },
+        failure
+      )
+      // 上游的应答体不进日志
+      expect(failure.message).not.toContain('NOT_FOUND')
+      expect(failure.message).not.toContain('Cannot GET')
+    }
+  )
 
   it.each([
     [401, 'misconfigured'],
@@ -95,10 +135,10 @@ describe('requestIntegrationJson', () => {
     }
   )
 
-  it('notFoundStatuses 为空时 404 不当「没有」, 按凭据或地址问题报', async () => {
+  it('默认不登记「没有」: 404 按凭据或地址问题报', async () => {
     fetchMock.mockResolvedValue(json({ title: 'Not Found' }, 404))
 
-    const failure = await failureOf(request([]))
+    const failure = await failureOf(request())
 
     expect(failure).toMatchObject({ scope: 'misconfigured', status: 404 })
     expect(kunLog).toHaveBeenCalledTimes(1)

@@ -148,7 +148,7 @@ describe('gatherAndEnsurePatchCompanies', () => {
       7
     )
 
-    expect(result).toEqual({ changed: false, fetched: 0, unavailable: [] })
+    expect(result).toEqual({ changed: false, fetched: 0, failures: [] })
     expect(companyCreateManyMock).not.toHaveBeenCalled()
   })
 
@@ -171,7 +171,10 @@ describe('gatherAndEnsurePatchCompanies', () => {
       7
     )
 
-    expect(result).toMatchObject({ fetched: 1, unavailable: ['vndb'] })
+    expect(result.fetched).toBe(1)
+    expect(result.failures.map((failure) => failure.dependency)).toEqual([
+      'vndb'
+    ])
     const data = companyCreateManyMock.mock.calls[0][0].data as {
       name: string
     }[]

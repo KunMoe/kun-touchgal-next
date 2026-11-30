@@ -46,6 +46,8 @@ export const getSteamSnapshot = async (
     ref,
     url: `${STEAM_API_BASE}/app/${appId}/tags?lang=schinese`,
     schema: steamResponseSchema
+    // 不登记「没有」的状态码: 代理对不存在的 appid 回的是 Cloudflare 504, 没见过用 404 表示没有,
+    // 404 只能是地址不对
   })
   if (!body) {
     return null

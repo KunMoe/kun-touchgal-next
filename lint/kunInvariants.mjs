@@ -142,6 +142,11 @@ const HTTP_METHOD = '/^(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)$/'
 const KUN_ROUTE_CALL =
   "CallExpression[callee.type='MemberExpression'][callee.object.name='kunRoute']"
 const ROUTE_EXPORT = `ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name=${HTTP_METHOD}]`
+// inv-outbound-01。带 'use client' 指令的文件在浏览器里跑; 只看其余文件 (Server Component、路由、服务)
+const SERVER_PROGRAM =
+  "Program:not(:has(> ExpressionStatement[directive='use client']))"
+const GLOBAL_OBJECT = '/^(globalThis|global|self)$/'
+
 // inv-fetch-01。客户端 API 适配器 (utils/kunFetch.ts) 的五个导出
 const KUN_FETCH_CALL =
   'CallExpression[callee.name=/^kunFetch(Get|Post|Put|Delete|FormData)$/]'
@@ -1651,27 +1656,29 @@ export const KUN_INVARIANTS = [
     id: 'inv-outbound-01',
     aliases: ['T56'],
     statement:
-      '服务端出站 HTTP 只经 lib/http/kunOutboundFetch.ts 的 kunOutboundFetch (每次都带超时, 不给就取默认 10 秒, 调用方的 signal 与超时合并); 服务端代码里不直接调全局 fetch, 也不把它取下来另用',
+      "服务端出站 HTTP 只经 lib/http/kunOutboundFetch.ts 的 kunOutboundFetch (每次都带超时, 不给就取默认 10 秒, 调用方的 signal 与超时合并); 服务端代码里不直接调全局 fetch, 也不把它取下来另用。带 'use client' 指令的文件在浏览器里跑, 不归本条管",
     reason:
-      '超时原先由每个调用点各自声明: 按路由列清单补超时时漏了第二个 Bangumi 调用点 (没有超时、挂住的请求占着连接直到对端断开), 收口发信时漏了第四份手写副本。逐点补的做法已经漏过两次, 下一个新增的出站调用照样会漏。按名字认 fetch 这个标识符 (调用、当值传走、本地重新声明) 与 globalThis / global / self 上的 fetch 成员; 只在类型里出现的 (typeof fetch) 不算',
+      '超时原先由每个调用点各自声明: 按路由列清单补超时时漏了第二个 Bangumi 调用点 (没有超时、挂住的请求占着连接直到对端断开), 收口发信时漏了第四份手写副本。逐点补的做法已经漏过两次, 下一个新增的出站调用照样会漏。按名字认 fetch 这个标识符 (调用、当值传走、本地重新声明)、globalThis / global / self 上的 fetch 成员与从它们解构出来的 fetch; 只在类型里出现的 (typeof fetch、typeof globalThis.fetch) 不算, Reflect.get 这类反射写法看不到',
     removeWhen:
       '运行时为全局 fetch 提供进程级的默认超时, 或服务端不再发出站 HTTP',
+    // app 下的页面与布局默认是 Server Component, 带 'use client' 的由选择器前缀排除
     files: [
-      'app/api/**',
-      'app/**/route.ts',
-      'app/**/route.tsx',
-      'app/**/actions.ts',
+      'app/**',
       'server/**',
       'lib/**',
       'middleware/**',
-      'instrumentation.ts'
+      'utils/actions/**',
+      'prisma/**',
+      'instrumentation.ts',
+      'proxy.ts'
     ],
     ignores: ['lib/http/kunOutboundFetch.ts', '**/__tests__/**'],
     enforce: {
       kind: 'syntax',
       selectors: [
-        "Identifier[name='fetch']:not(MemberExpression[computed=false] > Identifier.property, Property[computed=false] > Identifier.key, MethodDefinition > Identifier.key, PropertyDefinition > Identifier.key, TSPropertySignature > Identifier.key, TSMethodSignature > Identifier.key, TSTypeQuery > Identifier)",
-        "MemberExpression[object.name=/^(globalThis|global|self)$/]:matches([computed=false][property.name='fetch'], [computed=true][property.value='fetch'])"
+        `${SERVER_PROGRAM} Identifier[name='fetch']:not(MemberExpression[computed=false] > Identifier.property, Property[computed=false] > Identifier.key, MethodDefinition > Identifier.key, PropertyDefinition > Identifier.key, TSPropertySignature > Identifier.key, TSMethodSignature > Identifier.key, TSTypeQuery > Identifier, TSQualifiedName > Identifier.right)`,
+        `${SERVER_PROGRAM} MemberExpression[object.name=${GLOBAL_OBJECT}]:matches([computed=false][property.name='fetch'], [computed=true][property.value='fetch'], [computed=true][property.quasis.0.value.cooked='fetch'])`,
+        `${SERVER_PROGRAM} VariableDeclarator[init.name=${GLOBAL_OBJECT}] > ObjectPattern > Property${keyOrTemplateIs("'fetch'")}`
       ]
     },
     examples: {
@@ -1683,14 +1690,18 @@ export const KUN_INVARIANTS = [
         "export const run = () => globalThis['fetch']('https://example.test')",
         'export const impl = fetch',
         'export const deps = { request: fetch }',
-        'export const deps = { fetch }'
+        'export const deps = { fetch }',
+        "export const run = () => globalThis[`fetch`]('https://example.test')",
+        "const { fetch: request } = globalThis\nexport const run = () => request('https://example.test')"
       ],
       good: [
         "import { kunOutboundFetch } from '~/lib/http/kunOutboundFetch'\nexport const run = () => kunOutboundFetch('https://example.test', { timeoutMs: 3000 })",
         "export const run = (client: { fetch: (u: string) => void }) => client.fetch('x')",
         'export type Init = Parameters<typeof fetch>[1]',
+        'export type Init = Parameters<typeof globalThis.fetch>[1]',
+        "'use client'\nexport const run = () => fetch('/api/x')",
         "export const meta = { fetch: 'lazy' }",
-        "export const run = () => fetchVndbVn('v1')"
+        "export const run = () => getVndbSnapshot('v1')"
       ]
     }
   },

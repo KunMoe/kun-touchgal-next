@@ -162,33 +162,46 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
   })
 
   // 浏览器里的 fetch (kunFetch、Cap 的求解请求、Alist 取大小) 由浏览器自己管超时与取消, 不归这条管;
-  // 服务端的每个落点都要拦。作用域收窄或放宽都会让这条变红
-  it('inv-outbound-01 只在服务端代码执法, 封装自身放行', async () => {
+  // 服务端代码 (含 app 下默认是 Server Component 的页面与布局) 都要拦。作用域收窄或放宽都会让这条变红
+  it('inv-outbound-01 只在服务端代码执法, 带 use client 的文件与封装自身放行', async () => {
     const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-outbound-01')
     const [bad] = inv?.examples.bad ?? []
-    const reportsAt = (file: string) =>
-      reportsOf(eslint, bad, file, 'kun/inv-outbound-01')
+    const reportsAt = (file: string, code = bad) =>
+      reportsOf(eslint, code, file, 'kun/inv-outbound-01')
 
     for (const file of [
       'utils/kunFetch.ts',
       'components/kun/auth/useKunCap.ts',
       'hooks/useKunKeyedQuery.ts',
-      'app/(main)/kunInvariantExample/page.tsx',
+      'config/kunInvariantExample.ts',
       'scripts/release/smoke.ts',
       'lib/http/kunOutboundFetch.ts',
       'server/__tests__/kunInvariantExample.test.ts'
     ]) {
       expect(await reportsAt(file), file).toEqual([])
     }
+    expect(
+      await reportsAt(
+        'app/(main)/kunInvariantExample/page.tsx',
+        `'use client'\n${bad}`
+      )
+    ).toEqual([])
     for (const file of [
       'app/api/kunInvariantExample/route.ts',
       'app/oidc/kunInvariantExample/route.ts',
       'app/feed/route.tsx',
       'app/(main)/kunInvariantExample/actions.ts',
+      'app/(main)/kunInvariantExample/page.tsx',
+      'app/(main)/kunInvariantExample/layout.tsx',
+      'app/(main)/kunInvariantExample/_data.ts',
+      'app/sitemap.ts',
       'server/integrations/kunInvariantExample.ts',
       'lib/kunInvariantExample.ts',
       'middleware/kunInvariantExample.ts',
-      'instrumentation.ts'
+      'utils/actions/kunInvariantExample.ts',
+      'prisma/kunInvariantExample.ts',
+      'instrumentation.ts',
+      'proxy.ts'
     ]) {
       expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
     }

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import * as z from 'zod'
 import { kunId } from '~/validations/primitives'
 import { kunRoute } from '~/app/api/utils/kunRoute'
-import { EXTERNAL_SOURCE_META } from '~/constants/externalSource'
+import { integrationFailureMessage } from '~/server/integrations/core'
 import { prisma } from '~/prisma/index'
 import { gatherAndEnsurePatchCompanies } from '../_gatherCompanies'
 import { invalidateCompanyListCache } from '~/app/api/company/cache'
@@ -54,14 +54,15 @@ export const POST = kunRoute.post({
       actor.uid
     )
 
-    // 有来源没拿到结果时说出是哪几个: 「它们暂不可用」与「确实没有会社」不是一回事
-    const unavailable = result.unavailable
-      .map((source) => EXTERNAL_SOURCE_META[source].label)
-      .join('、')
+    // 有来源没拿到结果时逐个说明 (文案与编辑页抓取同出 integrationFailureMessage): 来源故障、凭据
+    // 不对与「确实没有会社」不是一回事, 该怎么处理也不一样
+    const failureText = result.failures
+      .map(integrationFailureMessage)
+      .join('; ')
     if (result.fetched === 0) {
       return NextResponse.json(
-        unavailable
-          ? `${unavailable} 暂不可用, 未能获取到会社信息, 请稍后重试`
+        failureText
+          ? `未能获取到会社信息: ${failureText}`
           : '未能从外部来源获取到会社信息'
       )
     }
@@ -90,8 +91,8 @@ export const POST = kunRoute.post({
     })
 
     return NextResponse.json({
-      message: unavailable
-        ? `成功关联 ${companies.length} 个会社 (${unavailable} 暂不可用)`
+      message: failureText
+        ? `成功关联 ${companies.length} 个会社 (${failureText})`
         : `成功关联 ${companies.length} 个会社`,
       companies
     })

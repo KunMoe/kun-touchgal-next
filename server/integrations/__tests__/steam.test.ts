@@ -55,6 +55,17 @@ describe('getSteamSnapshot', () => {
     })
   })
 
+  // 没见过代理用 404 表示「没有这个游戏」(不存在的 appid 回的是 504), 404 只能是地址不对
+  it('404 不当「没有」, 按地址问题报', async () => {
+    respond({ error: 'not found' }, 404)
+
+    await expect(getSteamSnapshot(1)).rejects.toMatchObject({
+      dependency: 'steam',
+      scope: 'misconfigured',
+      status: 404
+    })
+  })
+
   // 名称为空的那批应答 (返回键与 appid 不一致) 里标签与开发商仍有值, 会社抓取照用
   it('名称为 null 时快照照常给出, 名称留 null', async () => {
     respond({

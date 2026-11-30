@@ -53,6 +53,18 @@ describe('getDlsiteSnapshot', () => {
     })
   })
 
+  it('404 只有带 DLSITE_PRODUCT_NOT_FOUND 才是没有这部作品, 别的 404 按地址问题报', async () => {
+    respond({ error: 'DLSITE_PRODUCT_NOT_FOUND' }, 404)
+    await expect(getDlsiteSnapshot('RJ1')).resolves.toBeNull()
+
+    respond({ message: 'Cannot GET /api/dlsite' }, 404)
+    await expect(getDlsiteSnapshot('RJ1')).rejects.toMatchObject({
+      dependency: 'dlsite',
+      scope: 'misconfigured',
+      status: 404
+    })
+  })
+
   // 原先缺了 data 会被当成「未找到」
   it('应答缺了 data: 形状不符', async () => {
     respond({ result: {} })
