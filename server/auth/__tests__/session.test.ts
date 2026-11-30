@@ -413,6 +413,34 @@ describe('安全戳', () => {
     expect(redis.get(tokenKey(jti))).toBe(token)
   })
 
+  // 判定重签竞态的那次读只决定记不记日志, 读失败不改变结论 (也不把会话判成不可用)
+  it.each([
+    ['影子模式', false, 'authenticated'],
+    ['强制模式', true, 'anonymous']
+  ] as const)(
+    '%s: 判定重签竞态的读失败时照常记日志, 结论不变',
+    async (_label, enforce, kind) => {
+      stampMode.enforce = enforce
+      const { token, jti } = await establish(row({ security_stamp: STAMP }))
+      findUniqueMock.mockResolvedValue(row({ security_stamp: LATER }))
+      // 前三次 getKv 是鉴权缓存 (作用域两次 + 条目一次), 第四次才是这次读
+      redis.beforeNext('getKv', () => undefined)
+      redis.beforeNext('getKv', () => undefined)
+      redis.beforeNext('getKv', () => undefined)
+      redis.beforeNext('getKv', () => {
+        throw new Error('redis down')
+      })
+
+      expect((await resolveKunSiteSession(token)).kind).toBe(kind)
+      expect(rejectOnStampMismatch).toHaveBeenCalledWith(
+        'site',
+        expect.objectContaining({ jti }),
+        { quiet: false }
+      )
+      expect(redis.has(tokenKey(jti))).toBe(!enforce)
+    }
+  )
+
   it('鉴权缓存里没有安全戳的旧条目当作未命中, 回源读库', async () => {
     const { token } = await establish()
     await resolveKunSiteSession(token)

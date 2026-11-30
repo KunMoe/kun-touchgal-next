@@ -556,8 +556,12 @@ export const resolveKunSiteSession = async (
     if (tokenStamp !== user.securityStamp) {
       const tokenKey = getAccessTokenKey(payload.uid, payload.jti)
       // 同一会话的并发请求: 重签已把存储里的令牌换成新的, 这个请求手里还是重签之前的 cookie。
-      // 这是重签的正常竞态, 不记成可疑的不一致
-      const superseded = (await getKv(tokenKey)) !== token
+      // 这是重签的正常竞态, 不记成可疑的不一致。这次读只决定记不记日志: 读不到就照常记,
+      // 不因此把会话判成不可用
+      const superseded = await getKv(tokenKey).then(
+        (stored) => stored !== token,
+        () => false
+      )
       if (
         rejectOnStampMismatch(
           'site',
