@@ -9,8 +9,9 @@ export const PATCH_RESOURCE_DETAIL_CACHE_DURATION = 60
 export const MOYU_PATCH_RESOURCE_CACHE_DURATION = 30 * 60
 // 详情缓存按 patch 分片的版本键 TTL: 生产 Redis 为 volatile-lfu, 无 TTL 键永不被
 // 驱逐, 分片键会随 patch 数无界积累; 带 TTL 即进入可驱逐集合, 过期与驱逐的安全性
-// 均靠读侧 miss 时铸造随机新命名空间 (见 getPatchResourceDetailCacheKey), 不靠
-// TTL 大小关系
+// 均靠读侧 miss 时铸造随机新命名空间 (expiring 策略, 见 server/cache/versionScope.ts),
+// 不靠 TTL 大小关系。别的版本键要带 TTL 也得改成 expiring: 只补 TTL 而缺失仍回落 '0',
+// 被驱逐后已失效的条目会复活
 export const PATCH_RESOURCE_DETAIL_VERSION_DURATION = 24 * 60 * 60
 export const USER_PENDING_RESOURCE_CACHE_DURATION = 60
 // 跳转配置缓存 (写侧与两级读回填共用): 事实源在 admin_setting 表, 驱逐后回源 DB
