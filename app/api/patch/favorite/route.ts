@@ -3,7 +3,6 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { kunLog } from '~/lib/log.server'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
-import { lockAdvisory } from '~/server/db/locks'
 import { setPatchFavoriteSchema } from '~/validations/patch'
 import { createDedupMessage } from '~/app/api/utils/message'
 import { isFavoriteFolderVisibleTo } from '~/app/api/utils/contentVisibility'
@@ -46,15 +45,14 @@ const setPatchFavorite = async (
   }
 
   // 按请求里的 isAdd 执行: 已在 / 已不在收藏夹里时 count 为 0, 是空操作, 通知不增不删。
-  // createMany(skipDuplicates) / deleteMany 使并发的同一意图不会触发 P2002/P2025
+  // createMany(skipDuplicates) / deleteMany 使并发的同一意图不会触发 P2002/P2025。并发的请求
+  // 不另加锁: 同一 (收藏夹, Galgame) 上 count 为 1 的事务由关系表的复合唯一约束排成先后, 前一个
+  // 提交之后后一个才动通知 (真库契约在 __tests__/route.db.test.ts)。原来按收藏夹串行的 481003
+  // 通告锁是为 toggle 留的, 已退役, 不要加回来
   const response = await kunTx(
     'favorite.set',
     async (ctx) => {
       const { tx } = ctx
-      // 串行化同一收藏夹的并发写入。期望状态加上 count 门控, 理论上不靠这把锁也不会重复记账,
-      // 去掉它要先有真库的并发契约 (T54 切片 4)。folder 私有于用户, 按 folderId 串行不牵连跨用户/跨夹
-      await lockAdvisory(tx, 'favoriteFolder', input.folderId)
-
       // 取消收藏删掉关系行之后, 计数触发器在同一条语句里去改 patch 行: 先对 patch 行取
       // KEY SHARE (LOCK_PROTOCOL 规则 P 的例外), 不拿着关系行去等它。游戏已被删掉的话在这里
       // 就知道, 不再往下走

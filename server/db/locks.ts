@@ -54,8 +54,9 @@ import type { KunTx } from '~/prisma/index'
 //      user 行, 但内容类任务取的是 KS (与 NKU 的写相容), 取 FU 的头像 / 签名任务不碰内容行。
 //      删号的收尾先对被删用户取 FU, 但名下还有内容时不写、直接提交; 清除器调用的删除服务
 //      不碰 user 行
-//   A  通告锁: likeToggle / favoriteFolder / mailCampaign 是事务的第一条语句; ratingStat 排在
-//      评价行之后 (写完评价再重算统计), 一批补丁按 id 升序
+//   A  通告锁: mailCampaign 是事务的第一条语句; ratingStat 排在评价行之后 (写完评价再重算
+//      统计), 一批补丁按 id 升序。点赞与收藏不取通告锁 (481003 / 481004 已退役, 见下面的
+//      RETIRED_ADVISORY_DOMAIN), 第一条语句是各自的钉锁 (P 的例外、K)
 //   M  patch 行的显式锁默认用 lockPatchRows (NKU)。自己写锁语句的只有这几处, 理由写在站点上:
 //      app/api/edit/update.ts 取 FU (要改唯一索引列, 先弱后强会与取 KS 的插入互等);
 //      app/api/patch/delete.ts 在 DELETE 之前先取 FU (挡住往这个游戏下面插内容的 KS, 拿到之后
@@ -194,14 +195,6 @@ export const pinPatchRowsOfComments = async (
 export const ADVISORY_DOMAIN = {
   // 第二参: patch.id。同一补丁的评分统计重算串行 (app/api/patch/rating/stat.ts)
   ratingStat: 481002,
-  // 第二参: 收藏夹 id。同一收藏夹的收藏 / 取消收藏串行 (app/api/patch/favorite/route.ts)。
-  // 原本是让 toggle 可线性化; 请求改成期望状态 (T54) 之后, 事务内副作用以 count 为门,
-  // 这把锁在真库的并发契约证明可以去掉之前保留
-  favoriteFolder: 481003,
-  // 第二参: 点赞者 uid。评价 / 评论 / 资源三种点赞共用 (app/api/patch/_like.ts), 键名是 toggle
-  // 时代留下的。同一 (user, target) 的并发请求必共享 uid, 按 uid 串行即覆盖竞态, 且不牵连热门
-  // 目标下其他用户的点赞; 保留的理由同上
-  likeToggle: 481004,
   // 第二参固定为 0: 全站同一时刻至多一个进行中的群发 (server/mail/campaign.ts)
   mailCampaign: 481005
 } as const
@@ -216,9 +209,16 @@ export const EXTERNAL_ADVISORY_DOMAIN = {
 
 // 退役的域, 号不复用: 历史记录与排障时在 pg_locks 里看到的 classid 只该有一个含义。
 // patchType: 同一补丁的聚合重算曾按 (481001, patch.id) 串行, 现在由 lockPatchRows 的行锁承担
-// (两把总是相邻获取的锁并成一把)
+// (两把总是相邻获取的锁并成一把)。
+// favoriteFolder / likeToggle: 收藏曾按 (481003, 收藏夹 id)、三种点赞曾按 (481004, 点赞者 uid)
+// 串行, 为的是让「读当前状态再翻转」的 toggle 可线性化。请求改成期望状态、事务内的副作用以
+// 关系行的 count 为门之后 (T54), 同一 (用户, 目标) 的并发请求由关系表的复合唯一约束排成先后,
+// 不再需要它们: 真库契约在 app/api/patch/__tests__/like.db.test.ts 与
+// app/api/patch/favorite/__tests__/route.db.test.ts, 契约里第三条连接全程占着这两把锁
 export const RETIRED_ADVISORY_DOMAIN = {
-  patchType: 481001
+  patchType: 481001,
+  favoriteFolder: 481003,
+  likeToggle: 481004
 } as const
 
 // 事务级通告锁: 提交 / 回滚时自动释放。用 $executeRaw 而不是 $queryRaw: pg adapter 无法

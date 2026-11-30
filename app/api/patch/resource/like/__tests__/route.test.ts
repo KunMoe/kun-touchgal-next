@@ -138,17 +138,13 @@ beforeEach(() => {
 })
 
 describe('PUT /api/patch/resource/like', () => {
-  it('takes a (namespace, uid) advisory lock before touching the like row', async () => {
+  // 481004 通告锁已退役 (server/db/locks.ts 的 RETIRED_ADVISORY_DOMAIN): 同一 (用户, 目标) 的
+  // 并发请求由点赞表的唯一约束排队, 真库契约在 app/api/patch/__tests__/like.db.test.ts
+  it('takes no advisory lock', async () => {
     await PUT(mockRequest)
 
-    expect(executeRawMock).toHaveBeenCalledTimes(1)
-    const [strings, ...values] = executeRawMock.mock.calls[0]
-    expect(strings.join('')).toContain('pg_advisory_xact_lock')
-    expect(strings.join('')).toContain('::int')
-    expect(values).toEqual([481004, 99])
-    expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
-      likeCreateManyMock.mock.invocationCallOrder[0]
-    )
+    expect(executeRawMock).not.toHaveBeenCalled()
+    expect(likeCreateManyMock).toHaveBeenCalledTimes(1)
   })
 
   it('isLike=true likes via createMany(skipDuplicates) inside the transaction, never deleting', async () => {

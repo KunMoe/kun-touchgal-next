@@ -1106,7 +1106,7 @@ export const KUN_INVARIANTS = [
         "export const run = (client: any) => client.query('SELECT pg_advisory_unlock_all()')"
       ],
       good: [
-        "import { lockAdvisory } from '~/server/db/locks'\nexport const run = (tx: any, uid: number) => lockAdvisory(tx, 'likeToggle', uid)",
+        "import { lockAdvisory } from '~/server/db/locks'\nexport const run = (tx: any, patchId: number) => lockAdvisory(tx, 'ratingStat', patchId)",
         'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT id FROM patch WHERE id = ${id} FOR NO KEY UPDATE`',
         '// pg_advisory_xact_lock 的域号登记在 server/db/locks.ts\nexport const a = 1',
         "export const q = `SELECT pid FROM pg_locks WHERE locktype = 'advisory'`"

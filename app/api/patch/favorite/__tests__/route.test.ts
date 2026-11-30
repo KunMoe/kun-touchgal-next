@@ -163,24 +163,19 @@ describe('PUT /api/patch/favorite', () => {
     ])
   })
 
-  it('takes a (namespace, folderId) advisory lock before any relation access', async () => {
+  // 481003 通告锁已退役 (server/db/locks.ts 的 RETIRED_ADVISORY_DOMAIN): 同一 (收藏夹, Galgame)
+  // 的并发请求由关系表的唯一约束排队, 真库契约在 route.db.test.ts
+  it('takes no advisory lock', async () => {
     await PUT(mockRequest)
 
-    expect(executeRawMock).toHaveBeenCalledTimes(1)
-    const [strings, ...values] = executeRawMock.mock.calls[0]
-    expect(strings.join('')).toContain('pg_advisory_xact_lock')
-    expect(strings.join('')).toContain('::int')
-    // [收藏夹域, folderId]: 域号登记在 server/db/locks.ts 的 ADVISORY_DOMAIN, 与别的域不撞
-    expect(values).toEqual([481003, 3])
-    expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
-      relationCreateManyMock.mock.invocationCallOrder[0]
-    )
+    expect(executeRawMock).not.toHaveBeenCalled()
+    expect(relationCreateManyMock).toHaveBeenCalledTimes(1)
   })
 
   // 取消收藏删掉关系行之后计数触发器要改 patch 行: 先对它取 KEY SHARE, 不拿着关系行去等
   // (LOCK_PROTOCOL 规则 P 的例外; 真库复现在 server/db/__tests__/lockOrder.db.test.ts 的 R6)
   it.each([true, false])(
-    'pins the patch row with FOR KEY SHARE after the advisory lock and before the relation row (isAdd=%s)',
+    'pins the patch row with FOR KEY SHARE before the relation row (isAdd=%s)',
     async (isAdd) => {
       parsePutBodyMock.mockResolvedValue({ patchId: 7, folderId: 3, isAdd })
       const relationWrite = isAdd
@@ -194,9 +189,6 @@ describe('PUT /api/patch/favorite', () => {
         'SELECT id FROM patch WHERE id = ? FOR KEY SHARE'
       )
       expect(values).toEqual([7])
-      expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
-        queryRawMock.mock.invocationCallOrder[0]
-      )
       expect(queryRawMock.mock.invocationCallOrder[0]).toBeLessThan(
         relationWrite.mock.invocationCallOrder[0]
       )

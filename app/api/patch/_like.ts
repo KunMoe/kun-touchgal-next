@@ -1,5 +1,4 @@
 import { kunTx } from '~/server/db/tx'
-import { lockAdvisory } from '~/server/db/locks'
 import { creditPoints, reverseCredit } from '~/server/points/account'
 import { createDedupMessage } from '~/app/api/utils/message'
 import { invalidateUserSession } from '~/app/api/user/session/cache'
@@ -12,11 +11,14 @@ import type { CreateMessageType } from '~/types/api/message'
 
 // 评价 / 评论 / 资源三种点赞共用的一份流程 (T54)。三条路由各写一个描述符, 目标之间的差异
 // (闸门的状态码、钉锁、通知的清理条件、各自的缓存) 都显式写在描述符里, 流程本身只在这里:
-// 读目标并过闸门 → 通告锁 → 钉锁 → 点赞行 → 通知 → 萌萌点 → 登记失效 → 提交 → 会话与未读失效
+// 读目标并过闸门 → 钉锁 → 点赞行 → 通知 → 萌萌点 → 登记失效 → 提交 → 会话与未读失效
 //
 // 请求带期望状态 isLike, 不按服务端读到的当前状态翻转: 重试、陈旧按钮、另一个标签页发来的同一
 // 意图到这里是空操作。所以事务内的副作用 (通知的增删、萌萌点) 一律以点赞行的 count 为门,
-// 已处于目标状态时 count 为 0, 一样也不做; 提交后的失效不门控 (多一次 DEL 无害)
+// 已处于目标状态时 count 为 0, 一样也不做; 提交后的失效不门控 (多一次 DEL 无害)。
+// 并发的请求不另加锁: 同一 (用户, 目标) 上 count 为 1 的事务由点赞表的复合唯一约束排成先后,
+// 前一个提交之后后一个才做它的副作用 (真库契约在 __tests__/like.db.test.ts)。原来按点赞者串行
+// 的 481004 通告锁是为 toggle 留的, 已退役, 不要加回来
 export interface LikeTarget<Row extends { id: number; user_id: number }> {
   // kunTx 的名字
   name: string
@@ -24,7 +26,7 @@ export interface LikeTarget<Row extends { id: number; user_id: number }> {
   load(id: number, viewer: ContentViewer): Promise<ContentDecision<Row>>
   // 事务里外键命中时的文案: 目标、点赞者或作者被并发删除, 请求此时已无意义, 用指向性文案
   notFound: string
-  // 通告锁之后、碰点赞行之前要钉住的行; 目标已被删掉就在这里 ctx.fail
+  // 碰点赞行之前要钉住的行 (事务的第一条语句); 目标已被删掉就在这里 ctx.fail
   pin?(ctx: KunTxContext, row: Row): Promise<void>
   insertLike(tx: KunTx, uid: number, row: Row): Promise<{ count: number }>
   deleteLike(tx: KunTx, uid: number, row: Row): Promise<{ count: number }>
@@ -70,9 +72,6 @@ export const setLike = async <Row extends { id: number; user_id: number }>(
     target.name,
     async (ctx) => {
       const { tx } = ctx
-      // 串行化同一用户的并发点赞。期望状态加上 count 门控, 理论上不靠这把锁也不会重复记账,
-      // 去掉它要先有真库的并发契约 (T54 切片 4)。三种点赞共用 likeToggle 域, 键是点赞者 uid
-      await lockAdvisory(tx, 'likeToggle', uid)
       await target.pin?.(ctx, row)
 
       if (isLike) {

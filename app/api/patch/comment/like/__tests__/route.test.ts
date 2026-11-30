@@ -136,23 +136,19 @@ beforeEach(() => {
 })
 
 describe('PUT /api/patch/comment/like', () => {
-  it('takes a (namespace, uid) advisory lock before touching the like row', async () => {
+  // 481004 通告锁已退役 (server/db/locks.ts 的 RETIRED_ADVISORY_DOMAIN): 同一 (用户, 目标) 的
+  // 并发请求由点赞表的唯一约束排队, 真库契约在 app/api/patch/__tests__/like.db.test.ts
+  it('takes no advisory lock', async () => {
     await PUT(mockRequest)
 
-    expect(executeRawMock).toHaveBeenCalledTimes(1)
-    const [strings, ...values] = executeRawMock.mock.calls[0]
-    expect(strings.join('')).toContain('pg_advisory_xact_lock')
-    expect(strings.join('')).toContain('::int')
-    expect(values).toEqual([481004, 99])
-    expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
-      likeCreateManyMock.mock.invocationCallOrder[0]
-    )
+    expect(executeRawMock).not.toHaveBeenCalled()
+    expect(likeCreateManyMock).toHaveBeenCalledTimes(1)
   })
 
   // 点赞行与这条赞的站内信挂在评论下面: 先对评论行取 KEY SHARE, 与拿着评论行的删除排队
   // (LOCK_PROTOCOL 规则 K; 真库复现在 server/db/__tests__/lockOrder.db.test.ts 的 R10)
   it.each([true, false])(
-    'pins the comment row with FOR KEY SHARE after the advisory lock and before the like row (isLike=%s)',
+    'pins the comment row with FOR KEY SHARE before the like row (isLike=%s)',
     async (isLike) => {
       parsePutBodyMock.mockResolvedValue({ commentId: 8, isLike })
       const likeWrite = isLike ? likeCreateManyMock : likeDeleteManyMock
@@ -164,9 +160,6 @@ describe('PUT /api/patch/comment/like', () => {
         'SELECT id FROM patch_comment WHERE id = ? FOR KEY SHARE'
       )
       expect(values).toEqual([8])
-      expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
-        queryRawMock.mock.invocationCallOrder[0]
-      )
       expect(queryRawMock.mock.invocationCallOrder[0]).toBeLessThan(
         likeWrite.mock.invocationCallOrder[0]
       )

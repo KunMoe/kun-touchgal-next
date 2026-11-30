@@ -10,6 +10,7 @@ import {
   vi
 } from 'vitest'
 import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import { RETIRED_ADVISORY_DOMAIN } from '~/server/db/locks'
 
 // 三种点赞在真实 PostgreSQL 上的并发契约 (运行方式见 server/db/__tests__/dbContract.ts)。
 // 请求带期望状态 isLike, 事务内的副作用 (通知、萌萌点) 只在点赞行的 count 为 1 时做
@@ -22,8 +23,11 @@ import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 //
 // 写法: 一条原生连接先对作者的 user 行取 FOR UPDATE (闸门)。点赞写站内信时对收件人做外键
 // 检查、取消点赞改作者的萌萌点, 都停在这一行上: 先到的请求被冻在「点赞行已写、还没提交」
-// 的位置, 后到的请求撞上它。等到每个请求要么已经返回、要么排在锁上, 再放行。哪个先到由调度
-// 决定, 断言只写与先后无关的不变量
+// 的位置。请求一个一个发: 前一个停在锁上 (或已经返回) 之后才发下一个, 先后是确定的, 后到的
+// 撞上还没提交的先到者。全部停下之后放行。断言只写与先后无关的不变量 (末态是某一种串行
+// 顺序的结果), 同一份契约在带锁与不带锁的实现上都成立。
+// 退役的 481004 通告锁 (点赞者 uid 为键) 由第三条连接全程占着: 点赞要是还取它, 放行之后
+// 仍停在它上面, 用例超时变红
 
 const { verifyHeaderCookieMock } = vi.hoisted(() => ({
   verifyHeaderCookieMock: vi.fn()
@@ -201,9 +205,9 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
     }
   }
 
-  // 等到每个请求要么已经返回、要么排在锁上。观察用的连接不开事务: pg_stat_activity 在同一个
-  // 事务里读到的是第一次读取时的快照。数的是本库里所有在等锁的会话: 各文件逐个跑
-  // (--no-file-parallelism), 此刻库里只有这个用例的会话
+  // 等到 expected 个请求要么已经返回、要么排在锁上。观察用的连接不开事务: pg_stat_activity
+  // 在同一个事务里读到的是第一次读取时的快照。数的是本库里所有在等锁的会话 (占着退役锁的
+  // 连接自己不等): 各文件逐个跑 (--no-file-parallelism), 此刻库里只有这个用例的会话
   const waitUntilParked = async (
     observer: pg.Client,
     expected: number,
@@ -221,51 +225,64 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
         return
       }
       // 上限要低于用例的超时 (默认 5 秒), 否则先到的是超时, 这条带现场的错误出不来
-      if (i > 150) {
+      if (i > 100) {
         throw new Error(
-          `等了 3 秒: ${rows[0].waiting} 个排在锁上、${returned()} 个已返回, 共 ${expected} 个`
+          `等了 2 秒: ${rows[0].waiting} 个排在锁上、${returned()} 个已返回, 应为 ${expected} 个`
         )
       }
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
   }
 
-  // 闸门: 占住作者的 user 行, 等 fire 发出的请求全都返回或排在锁上, 再放行
-  const raceBehindAuthor = async <T>(
-    authorId: number,
-    fire: () => Promise<T>[]
+  // 闸门占住作者的 user 行, 按顺序一个一个发请求, 全部停下之后放行。退役锁从头占到尾
+  const raceInOrder = async <T>(
+    scene: Scene,
+    requests: (() => Promise<T>)[]
   ) => {
-    const [holder, observer] = [await connect(), await connect()]
+    const [holder, retired, observer] = [
+      await connect(),
+      await connect(),
+      await connect()
+    ]
+    await retired.query('BEGIN')
+    await retired.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [
+      RETIRED_ADVISORY_DOMAIN.likeToggle,
+      scene.fanId
+    ])
     await holder.query('BEGIN')
     await holder.query('SELECT 1 FROM "user" WHERE id = $1 FOR UPDATE', [
-      authorId
+      scene.authorId
     ])
 
-    const pending = fire()
+    // 每个请求只挂一次计数。接一个空的 catch: 等待期间某个请求先失败了, 不算未处理的拒绝,
+    // 失败留到下面的 Promise.all 报出来
+    const pending: Promise<T>[] = []
     let returned = 0
-    const settled = Promise.allSettled(
-      pending.map((request) =>
-        request.finally(() => {
+    try {
+      for (const request of requests) {
+        const running = request().finally(() => {
           returned += 1
         })
-      )
-    )
-    try {
-      await waitUntilParked(observer, pending.length, () => returned)
+        running.catch(() => undefined)
+        pending.push(running)
+        await waitUntilParked(observer, pending.length, () => returned)
+      }
     } finally {
       await holder.query('COMMIT')
-      await settled
+      await Promise.allSettled(pending)
     }
-    return Promise.all(pending)
+    const results = await Promise.all(pending)
+    await retired.query('COMMIT')
+    return results
   }
 
   describe.each<Kind>(['rating', 'comment', 'resource'])('%s', (kind) => {
     it('两路并发的 isLike:true: 一行点赞、作者萌萌点只 +1、一条通知', async () => {
       const scene = await newScene(kind)
 
-      const results = await raceBehindAuthor(scene.authorId, () => [
-        setLike(kind, scene, true),
-        setLike(kind, scene, true)
+      const results = await raceInOrder(scene, [
+        () => setLike(kind, scene, true),
+        () => setLike(kind, scene, true)
       ])
 
       expect(results).toEqual([true, true])
@@ -285,9 +302,9 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
         points: 1
       })
 
-      const results = await raceBehindAuthor(scene.authorId, () => [
-        setLike(kind, scene, false),
-        setLike(kind, scene, false)
+      const results = await raceInOrder(scene, [
+        () => setLike(kind, scene, false),
+        () => setLike(kind, scene, false)
       ])
 
       expect(results).toEqual([false, false])
@@ -298,26 +315,29 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
       })
     })
 
-    // 两种先后都合法: 先赞后取消是 0 行, 先取消后赞是 1 行。不论哪种, 萌萌点与通知都跟着
-    // 点赞行走。起点未赞时, 先到的赞被冻在提交之前, 取消看不见它、什么也不做; 起点已赞时,
-    // 先到的取消被冻住, 赞在唯一约束上等它提交后重新插入
+    // 两种串行顺序都合法: 先赞后取消是 0 行, 先取消后赞是 1 行。不论哪种, 萌萌点与通知都跟着
+    // 点赞行走。四种组合里先到者各停在不同的位置: 起点未赞、赞先到, 赞被冻在提交之前, 取消
+    // 看不见它、什么也不做; 起点已赞、取消先到, 取消被冻住, 赞在唯一约束上等它提交后重新插入;
+    // 另两种先到者已处于目标状态、直接返回 (有门时不碰作者的 user 行)
     it.each([
-      ['未赞', false],
-      ['已赞', true]
+      { start: '未赞', likedBefore: false, firstIsLike: true },
+      { start: '未赞', likedBefore: false, firstIsLike: false },
+      { start: '已赞', likedBefore: true, firstIsLike: true },
+      { start: '已赞', likedBefore: true, firstIsLike: false }
     ])(
-      '并发的 isLike:true 与 isLike:false (起点%s): 末态是某一种串行顺序的结果, 萌萌点与通知数都等于点赞行数',
-      async (_label, likedBefore) => {
+      '起点$start, isLike:$firstIsLike 先到、相反的意图后到: 末态是某一种串行顺序的结果, 萌萌点与通知数都等于点赞行数',
+      async ({ likedBefore, firstIsLike }) => {
         const scene = await newScene(kind)
         if (likedBefore) {
           await expect(setLike(kind, scene, true)).resolves.toBe(true)
         }
 
-        const results = await raceBehindAuthor(scene.authorId, () => [
-          setLike(kind, scene, true),
-          setLike(kind, scene, false)
+        const results = await raceInOrder(scene, [
+          () => setLike(kind, scene, firstIsLike),
+          () => setLike(kind, scene, !firstIsLike)
         ])
 
-        expect(results).toEqual([true, false])
+        expect(results).toEqual([firstIsLike, !firstIsLike])
         const state = await stateOf(kind, scene)
         expect([0, 1]).toContain(state.likes)
         expect(state).toEqual({

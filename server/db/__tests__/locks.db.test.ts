@@ -15,9 +15,10 @@ import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 // 1. patch 聚合的重算只剩 patch 行锁这一把互斥量: 行锁被别人拿着时, 重算必须停在它的第一条
 //    语句上, 放行之后读到的是对方提交后的资源集。先读后锁的话, 这里读到的是旧的资源集, 写回去
 //    就是丢更新。退役的 481001 通告锁全程被第三条连接占着: 重算要是还取它, 就永远走不完
-// 2. 一组键的通告锁按键升序逐个取, 与传进来的顺序无关
-// 单个键的通告锁 (重载、事务级、后来者在等) 以收藏 toggle 为金丝雀, 见
-// app/api/patch/favorite/__tests__/route.db.test.ts
+// 2. 单个键的通告锁: 拿的是两个 int 键的重载、持有到提交、同一个键的后来者真的在等。应用里
+//    取它的单测全是 mock, 证明不了这些。原来以收藏为金丝雀, 收藏与点赞的通告锁退役 (T54)
+//    之后挪到这里, 直接调 lockAdvisory
+// 3. 一组键的通告锁按键升序逐个取, 与传进来的顺序无关
 
 // 重算提交后的缓存失效落在 Redis 上, 与这里要看的事无关
 vi.mock('~/app/api/patch/cache', () => ({
@@ -188,6 +189,89 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
         select: { type: true, language: true, platform: true }
       })
     ).toEqual({ type: ['after'], language: ['after'], platform: ['after'] })
+  })
+
+  // pg_locks 分不出事务级与会话级的锁, 「事务级」是从两件事合起来看的: 事务中途锁还在,
+  // 提交之后连接还开着 (池里的连接不关) 而锁没了
+  it('单个键的通告锁是 (域, 键) 两个 int 键的重载: 走到后面的语句时仍在手里, 提交后连接上不留; 同一个键的后来者排在它上面, 别的键不受牵连', async () => {
+    // 键不对应任何行; 取在 int4 的高位, 与别的用例不相交
+    const [key, otherKey, gateKey] = [1900000011, 1900000012, 1900000013]
+    const namespace = ADVISORY_DOMAIN.ratingStat
+    const [holder, observer] = [await connect(), await connect()]
+    await holder.query('BEGIN')
+    await holder.query('SELECT pg_advisory_xact_lock($1::int, $2::int)', [
+      namespace,
+      gateKey
+    ])
+
+    const locksOn = async (lockKey: number) =>
+      (
+        await observer.query<{
+          pid: number
+          objsubid: number
+          mode: string
+          granted: boolean
+        }>(
+          `SELECT pid, objsubid::int4 AS objsubid, mode, granted
+           FROM pg_locks
+           WHERE locktype = 'advisory' AND classid = $1 AND objid = $2
+           ORDER BY granted DESC, pid`,
+          [namespace, lockKey]
+        )
+      ).rows
+
+    // 先到者拿到 key, 停在下一条语句 (闸门占着的 gateKey) 上
+    const pending: Promise<unknown>[] = [
+      kunTx('test.locks.advisory.first', async ({ tx }) => {
+        await lockAdvisory(tx, 'ratingStat', key)
+        await lockAdvisory(tx, 'ratingStat', gateKey)
+      })
+    ]
+    try {
+      const first = await waitForLockWaiter(observer, holder)
+      expect(await locksOn(key)).toEqual([
+        { pid: first.pid, objsubid: 2, mode: 'ExclusiveLock', granted: true }
+      ])
+
+      // 后来者排在 key 上: 等的是通告锁, 停在取锁的那条语句上
+      pending.push(
+        kunTx('test.locks.advisory.second', async ({ tx }) => {
+          await lockAdvisory(tx, 'ratingStat', key)
+        })
+      )
+      for (let i = 0; (await locksOn(key)).length < 2; i++) {
+        if (i > 150) {
+          throw new Error('等了 3 秒没有第二个会话排在 key 上')
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      const [, queued] = await locksOn(key)
+      expect(queued).toMatchObject({ granted: false, objsubid: 2 })
+      const { rows } = await observer.query<{
+        wait_event: string
+        query: string
+      }>('SELECT wait_event, query FROM pg_stat_activity WHERE pid = $1', [
+        queued.pid
+      ])
+      expect(rows[0]).toMatchObject({
+        wait_event: 'advisory',
+        query: expect.stringContaining('pg_advisory_xact_lock')
+      })
+
+      // 别的键不用等
+      await kunTx('test.locks.advisory.other', async ({ tx }) => {
+        await lockAdvisory(tx, 'ratingStat', otherKey)
+      })
+    } finally {
+      await holder.query('COMMIT')
+      await Promise.allSettled(pending)
+    }
+    await Promise.all(pending)
+
+    // 事务结束锁就没了。池里的连接都还开着, 会话级的锁会留在这里
+    for (const lockKey of [key, otherKey, gateKey]) {
+      expect(await locksOn(lockKey)).toEqual([])
+    }
   })
 
   it('一组键的通告锁按键升序逐个取: 大的键被占住时, 小的键已经在手里', async () => {
