@@ -15,6 +15,7 @@ export const GET = kunRoute.get({
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['setting.register'],
   input: adminUpdateDisableRegisterSchema,
   handler: async ({ input, actor }) => {
     if (input.disableRegister) {

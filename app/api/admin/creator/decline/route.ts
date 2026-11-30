@@ -71,6 +71,7 @@ const approveCreator = async (
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['creator.decline'],
   input: declineCreatorSchema,
   handler: ({ input, actor }) => approveCreator(input, actor)
 })

@@ -23,6 +23,7 @@ export const GET = kunRoute.get({
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['resource.update'],
   input: patchResourceUpdateSchema,
   handler: ({ input, actor }) => updatePatchResource(input, actor)
 })
@@ -30,6 +31,7 @@ export const PUT = kunRoute.put({
 export const DELETE = kunRoute.delete({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['resource.delete'],
   input: adminDeleteResourceSchema,
   handler: ({ input, actor }) =>
     deleteResource(input, actor, { refundPublishReward: true })

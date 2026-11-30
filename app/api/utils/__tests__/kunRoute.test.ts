@@ -564,6 +564,26 @@ describe('类型', () => {
     })
 
     kunRoute.post({
+      auth: 'optional',
+      // @ts-expect-error audit 只能跟 user (游客入口没有可以记名的操作者)
+      audit: ['user.update'],
+      handler: async () => ({})
+    })
+
+    kunRoute.post({
+      auth: 'user',
+      // @ts-expect-error 没登记的审计动作
+      audit: ['user.purge'],
+      handler: async () => ({})
+    })
+
+    kunRoute.post({
+      auth: 'user',
+      audit: { exempt: '这一行自带操作者' },
+      handler: async () => ({})
+    })
+
+    kunRoute.post({
       auth: 'user',
       // @ts-expect-error 顶层可空的请求体 schema 会放过解析失败的 null
       input: schema.nullable(),

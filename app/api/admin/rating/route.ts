@@ -18,6 +18,7 @@ export const GET = kunRoute.get({
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['rating.update'],
   input: patchRatingUpdateSchema,
   handler: ({ input, actor }) => updateRating(input, actor)
 })
@@ -25,6 +26,7 @@ export const PUT = kunRoute.put({
 export const DELETE = kunRoute.delete({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['rating.delete'],
   input: adminDeleteRatingSchema,
   handler: ({ input, actor }) => deleteRating(input, actor)
 })

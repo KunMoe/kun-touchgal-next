@@ -70,6 +70,7 @@ const approvePatchResource = async (
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['resource.approve'],
   legacyDeny: { unauthenticated: '未登录', forbidden: '仅超级管理员可访问' },
   input: approvePatchResourceSchema,
   handler: ({ input, actor }) => approvePatchResource(input, actor)

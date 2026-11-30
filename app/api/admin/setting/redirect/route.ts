@@ -21,6 +21,7 @@ export const GET = kunRoute.get({
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['setting.redirect'],
   input: adminUpdateRedirectSchema,
   handler: async ({ input, actor }) => {
     // value 是 jsonb, 孤立代理会让整条写入被拒; 缓存与库存同一份

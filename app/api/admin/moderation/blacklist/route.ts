@@ -37,6 +37,7 @@ export const GET = kunRoute.get({
 export const POST = kunRoute.post({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['moderation_blacklist.create'],
   input: adminModerationBlacklistCreateSchema,
   handler: async ({ input, actor }) => {
     const duplicated = await prisma.moderation_blacklist.findFirst({
@@ -71,6 +72,7 @@ export const POST = kunRoute.post({
 export const DELETE = kunRoute.delete({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['moderation_blacklist.delete'],
   input: adminModerationBlacklistDeleteSchema,
   handler: async ({ input, actor }) => {
     const item = await prisma.moderation_blacklist.findUnique({

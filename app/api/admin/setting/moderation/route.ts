@@ -19,6 +19,7 @@ export const GET = kunRoute.get({
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['setting.moderation'],
   input: adminUpdateModerationSettingSchema,
   handler: async ({ input, actor }) => {
     const previous = await getModerationSetting()

@@ -20,6 +20,7 @@ export const GET = kunRoute.get({
 export const POST = kunRoute.post({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['oidc_client.create'],
   input: oidcClientCreateSchema,
   handler: ({ input, actor }) => createOidcClient(input, actor)
 })
@@ -27,6 +28,7 @@ export const POST = kunRoute.post({
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['oidc_client.update'],
   input: oidcClientUpdateSchema,
   handler: ({ input, actor }) => updateOidcClient(input, actor)
 })
@@ -34,6 +36,7 @@ export const PUT = kunRoute.put({
 export const DELETE = kunRoute.delete({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['oidc_client.delete'],
   input: oidcClientDeleteSchema,
   handler: ({ input, actor }) => deleteOidcClient(input.id, actor)
 })

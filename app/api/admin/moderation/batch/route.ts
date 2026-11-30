@@ -17,6 +17,7 @@ const actionLogLabelMap: Record<'approve' | 'reject' | 'retry', string> = {
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['moderation.batch'],
   input: adminModerationBatchSchema,
   handler: async ({ input, actor }) => {
     const taskIds = [...new Set(input.taskIds)]

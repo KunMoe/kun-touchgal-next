@@ -8,6 +8,7 @@ import { MODERATION_TASK_STATUS_MAP } from '~/constants/moderation'
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['moderation.review'],
   input: adminModerationReviewSchema,
   handler: async ({ input, actor }) => {
     const task = await prisma.moderation_task.findUnique({

@@ -17,6 +17,7 @@ import type { NextRequest } from 'next/server'
 import type { KunCapability } from '~/constants/permission'
 import type { KunViolationCode } from '~/server/db/violations'
 import type { KunAbusePolicyName } from '~/server/abuse/policies'
+import type { AdminAuditAction } from '~/server/audit/adminAudit'
 
 // Route Handler 的入口构造器 (T10): 每个导出的 HTTP 方法在定义处声明访问级别, auth 必填,
 // kun/inv-route-01 要求它是字面量, app/api/__tests__/routeManifest.test.ts 把全部声明列成清单。
@@ -82,6 +83,13 @@ interface KunRouteDefBase<A extends KunRouteAuth, I, P> {
   // 或只在部分分支计数 (moyu 只在缓存未命中时) 的, 在属主处调 reserveAbuseBudget
   abuse?: A extends 'user' ? readonly KunAbusePolicyName[] : never
   legacyDeny?: A extends 'user' ? KunRouteLegacyDeny : never
+  // 只给 user: 这个入口成功的写入记在哪些管理审计动作名下 (server/audit/adminAudit.ts), 或写明
+  // 不留痕的理由。kunRoute 不替 handler 写日志 (留什么只有 handler 知道), 这个字段是声明:
+  // app/api/__tests__/routeManifest.test.ts 要求特权写入口必须写, 并核对声明的动作确实出现在
+  // 本入口导入闭包里的 recordAdminAudit 调用上
+  audit?: A extends 'user'
+    ? readonly AdminAuditAction[] | { readonly exempt: string }
+    : never
   handler: (
     ctx: KunRouteContext<A, I, P>
   ) => Promise<KunRouteResult> | KunRouteResult

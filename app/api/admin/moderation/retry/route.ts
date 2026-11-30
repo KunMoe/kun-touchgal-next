@@ -7,6 +7,7 @@ import { requeueModerationTask } from '~/server/moderation/apply'
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['moderation.retry'],
   input: adminModerationRetrySchema,
   handler: async ({ input, actor }) => {
     const task = await prisma.moderation_task.findUnique({

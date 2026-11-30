@@ -70,6 +70,7 @@ const declinePatchResource = async (
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['resource.decline'],
   legacyDeny: { unauthenticated: '未登录', forbidden: '仅超级管理员可访问' },
   input: declinePatchResourceSchema,
   handler: ({ input, actor }) => declinePatchResource(input, actor)

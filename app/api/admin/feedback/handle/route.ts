@@ -68,6 +68,7 @@ const handleFeedback = async (
 export const POST = kunRoute.post({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['feedback.handle'],
   input: adminHandleFeedbackSchema,
   handler: ({ input, actor }) => handleFeedback(input, actor)
 })

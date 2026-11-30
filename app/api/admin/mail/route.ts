@@ -22,6 +22,7 @@ export const GET = kunRoute.get({
 export const POST = kunRoute.post({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['mail_campaign.create'],
   input: adminSendEmailSchema,
   handler: ({ input, actor }) =>
     createCampaign(
@@ -37,6 +38,7 @@ export const POST = kunRoute.post({
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['mail_campaign.cancel', 'mail_campaign.resume'],
   input: adminMailCampaignActionSchema,
   handler: ({ input, actor }) =>
     transitionCampaign(input.campaignId, input.action, actor)

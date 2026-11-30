@@ -6,6 +6,7 @@ import { handleReport } from '~/app/api/admin/report/handle/service'
 export const POST = kunRoute.post({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['report.handle'],
   input: adminBatchHandleReportSchema,
   handler: async ({ input, actor }) => {
     const reportIds = [...new Set(input.reportIds)]

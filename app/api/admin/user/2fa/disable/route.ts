@@ -57,6 +57,7 @@ const disableUser2FAByAdmin = async (
 export const POST = kunRoute.post({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['user.2fa_disable'],
   input: adminDisableUser2FASchema,
   handler: ({ input, actor }) => disableUser2FAByAdmin(input, actor)
 })

@@ -40,6 +40,7 @@ const checkStringArrayValid = (type: 'alias' | 'tag', aliasString: string) => {
 export const POST = kunRoute.post({
   auth: 'user',
   capability: 'galgame.create',
+  audit: { exempt: 'patch 行自带建档人 (user_id) 与创建时间' },
   form: true,
   maxBytes: KUN_BODY_BUDGET.imagePair,
   input: patchCreateSchema,
