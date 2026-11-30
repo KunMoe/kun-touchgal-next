@@ -1,40 +1,24 @@
 'use client'
 
 import { Chip } from '@heroui/react'
+import {
+  collectExternalTerms,
+  externalTermsFromFields,
+  removeExternalTerm
+} from '~/utils/externalSource'
+import { EXTERNAL_SOURCE_META } from '~/constants/externalSource'
 import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
-import { removeExternalCompany } from '~/utils/removeExternalPatchData'
 
 interface Props {
   data: PatchFormDataShape
   update: KunFormUpdate<PatchFormDataShape>
 }
 
-interface CompanyEntry {
-  name: string
-  source: string
-}
-
 export const CompanySummary = ({ data, update }: Props) => {
-  const entries: CompanyEntry[] = []
+  // 与提交后入库的是同一份: 一个 chip 就是一个会被关联的会社
+  const { companies } = collectExternalTerms(externalTermsFromFields(data))
 
-  for (const name of data.vndbDevelopers) {
-    if (name.trim()) entries.push({ name: name.trim(), source: 'VNDB' })
-  }
-  for (const name of data.bangumiDevelopers) {
-    if (name.trim()) entries.push({ name: name.trim(), source: 'Bangumi' })
-  }
-  for (const name of data.steamDevelopers) {
-    if (name.trim()) entries.push({ name: name.trim(), source: 'Steam' })
-  }
-  if (data.dlsiteCircleName?.trim()) {
-    entries.push({ name: data.dlsiteCircleName.trim(), source: 'DLsite' })
-  }
-
-  const unique = entries.filter(
-    (entry, i, arr) => arr.findIndex((e) => e.name === entry.name) === i
-  )
-
-  if (!unique.length) return null
+  if (!companies.length) return null
 
   return (
     <div className="w-full space-y-2">
@@ -43,17 +27,19 @@ export const CompanySummary = ({ data, update }: Props) => {
         以下会社信息来自各外部数据源，将在提交时自动关联
       </p>
       <div className="flex flex-wrap gap-2">
-        {unique.map((entry) => (
+        {companies.map((entry) => (
           <Chip
             key={`${entry.source}-${entry.name}`}
             variant="flat"
             size="sm"
             onClose={() =>
-              update((prev) => removeExternalCompany(prev, entry.name))
+              update((prev) => removeExternalTerm(prev, 'company', entry.name))
             }
           >
             {entry.name}
-            <span className="ml-1 text-default-400">({entry.source})</span>
+            <span className="ml-1 text-default-400">
+              ({EXTERNAL_SOURCE_META[entry.source].label})
+            </span>
           </Chip>
         ))}
       </div>

@@ -11,13 +11,66 @@ export type ExternalSource = (typeof EXTERNAL_SOURCES)[number]
 export const isExternalSource = (value: unknown): value is ExternalSource =>
   (EXTERNAL_SOURCES as readonly unknown[]).includes(value)
 
-// 每个来源的登记表: 漏登一个来源就编译不过
+// 编辑表单与 POST / PUT /api/edit 里按来源分开的 9 个字段 (改成按来源的映射是暂缓的线协议重塑,
+// 见 T56 暂缓项 a)。DLsite 的会社是社团, 名字与链接各一个字段
+export interface ExternalFieldsShape {
+  vndbTags: string[]
+  vndbDevelopers: string[]
+  bangumiTags: string[]
+  bangumiDevelopers: string[]
+  steamTags: string[]
+  steamDevelopers: string[]
+  dlsiteTags: string[]
+  dlsiteCircleName: string
+  dlsiteCircleLink: string
+}
+
+type FieldOf<T> = {
+  [K in keyof ExternalFieldsShape]: ExternalFieldsShape[K] extends T ? K : never
+}[keyof ExternalFieldsShape]
+
+export interface ExternalSourceMeta {
+  label: string
+  // 编辑页外部标签 chip 的颜色
+  color: 'primary' | 'secondary' | 'success' | 'warning'
+  tagsField: FieldOf<string[]>
+  developers:
+    | { kind: 'list'; field: FieldOf<string[]> }
+    | { kind: 'circle'; nameField: FieldOf<string>; linkField: FieldOf<string> }
+}
+
+// 每个来源的登记表: 漏登一个来源就编译不过。跨来源的规则 (utils/externalSource.ts) 只经它找字段,
+// 不再按字段名逐个手写
 export const EXTERNAL_SOURCE_META = {
-  vndb: { label: 'VNDB' },
-  bangumi: { label: 'Bangumi' },
-  steam: { label: 'Steam' },
-  dlsite: { label: 'DLsite' }
-} as const satisfies Record<ExternalSource, { label: string }>
+  vndb: {
+    label: 'VNDB',
+    color: 'secondary',
+    tagsField: 'vndbTags',
+    developers: { kind: 'list', field: 'vndbDevelopers' }
+  },
+  bangumi: {
+    label: 'Bangumi',
+    color: 'success',
+    tagsField: 'bangumiTags',
+    developers: { kind: 'list', field: 'bangumiDevelopers' }
+  },
+  steam: {
+    label: 'Steam',
+    color: 'warning',
+    tagsField: 'steamTags',
+    developers: { kind: 'list', field: 'steamDevelopers' }
+  },
+  dlsite: {
+    label: 'DLsite',
+    color: 'primary',
+    tagsField: 'dlsiteTags',
+    developers: {
+      kind: 'circle',
+      nameField: 'dlsiteCircleName',
+      linkField: 'dlsiteCircleLink'
+    }
+  }
+} as const satisfies Record<ExternalSource, ExternalSourceMeta>
 
 // website 只在来源给出官网时有 (Steam 的开发商链接、DLsite 的社团链接)
 export interface ExternalDeveloper {

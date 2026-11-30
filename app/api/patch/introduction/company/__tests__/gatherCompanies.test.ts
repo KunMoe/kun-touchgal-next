@@ -72,8 +72,8 @@ import { gatherAndEnsurePatchCompanies } from '~/app/api/patch/introduction/comp
 
 beforeEach(() => {
   vi.clearAllMocks()
-  getVndbSnapshotMock.mockResolvedValue({ developers: [] })
-  getSteamSnapshotMock.mockResolvedValue({ developers: [] })
+  getVndbSnapshotMock.mockResolvedValue({ tags: [], developers: [] })
+  getSteamSnapshotMock.mockResolvedValue({ tags: [], developers: [] })
   getDlsiteSnapshotMock.mockResolvedValue(null)
   getBangumiSnapshotMock.mockResolvedValue(null)
   companyFindManyMock.mockResolvedValue([])
@@ -87,15 +87,19 @@ beforeEach(() => {
 describe('gatherAndEnsurePatchCompanies', () => {
   it('merges four sources into a single dedup company creation with per-source websites', async () => {
     getVndbSnapshotMock.mockResolvedValue({
+      tags: [],
       developers: [{ name: 'Key' }]
     })
     getBangumiSnapshotMock.mockResolvedValue({
+      tags: [],
       developers: [{ name: 'Key' }]
     })
     getSteamSnapshotMock.mockResolvedValue({
+      tags: [],
       developers: [{ name: 'Navel', website: 'https://navel.example.com' }]
     })
     getDlsiteSnapshotMock.mockResolvedValue({
+      tags: [],
       developers: [{ name: 'Key', website: 'https://key.example.com' }]
     })
 
@@ -120,6 +124,7 @@ describe('gatherAndEnsurePatchCompanies', () => {
 
   it('only queries sources that have an external id', async () => {
     getVndbSnapshotMock.mockResolvedValue({
+      tags: [],
       developers: [{ name: 'Key' }]
     })
 
@@ -156,6 +161,7 @@ describe('gatherAndEnsurePatchCompanies', () => {
       })
     )
     getSteamSnapshotMock.mockResolvedValue({
+      tags: [],
       developers: [{ name: 'Navel' }]
     })
 

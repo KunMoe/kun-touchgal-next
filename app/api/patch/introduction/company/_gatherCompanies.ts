@@ -4,8 +4,13 @@ import { getBangumiSnapshot } from '~/server/integrations/bangumi'
 import { getDlsiteSnapshot } from '~/server/integrations/dlsite'
 import { getSteamSnapshot } from '~/server/integrations/steam'
 import { getVndbSnapshot } from '~/server/integrations/vndb'
+import {
+  collectExternalTerms,
+  officialWebsitesByName
+} from '~/utils/externalSource'
 import { ensureCompanies } from '~/app/api/edit/processExternalData'
 import type { ExternalSource, ExternalTerms } from '~/constants/externalSource'
+import type { ExternalTermsBySource } from '~/utils/externalSource'
 
 export interface PatchExternalIds {
   vndbId: string | null
@@ -16,7 +21,7 @@ export interface PatchExternalIds {
 
 export interface PatchCompanyGathering {
   changed: boolean
-  // 各来源给出的会社名个数 (合并去重之前)
+  // 合并去重之后的会社名个数
   fetched: number
   // 这次没拿到结果的来源。失败已由 server/integrations 在边界上记过日志; 「确实没有」不在其中
   unavailable: ExternalSource[]
@@ -51,12 +56,12 @@ export const gatherAndEnsurePatchCompanies = async (
     requests.map(({ fetcher }) => fetcher())
   )
 
-  const snapshots: ExternalTerms[] = []
+  const bySource: ExternalTermsBySource = {}
   const unavailable: ExternalSource[] = []
   settled.forEach((result, index) => {
     if (result.status === 'fulfilled') {
       if (result.value) {
-        snapshots.push(result.value)
+        bySource[requests[index].source] = result.value
       }
       return
     }
@@ -67,31 +72,20 @@ export const gatherAndEnsurePatchCompanies = async (
     unavailable.push(requests[index].source)
   })
 
-  // 合并顺序即导入优先级 (EXTERNAL_SOURCES), 官网在会社名首次出现时记录
-  const officialWebsiteByName = new Map<string, string[]>()
-  const names: string[] = []
-  for (const developer of snapshots.flatMap(
-    (snapshot) => snapshot.developers
-  )) {
-    names.push(developer.name)
-    const name = developer.name.trim()
-    if (name && developer.website && !officialWebsiteByName.has(name)) {
-      officialWebsiteByName.set(name, [developer.website])
-    }
-  }
-
-  if (!names.some((n) => n && n.trim())) {
+  // 与编辑页提交同一个函数合并: 优先级、去重与官网取首见只在 utils/externalSource.ts
+  const { companies } = collectExternalTerms(bySource)
+  if (!companies.length) {
     return { changed: false, fetched: 0, unavailable }
   }
 
   const mutationState = { tagChanged: false, companyChanged: false }
   const changed = await ensureCompanies(
     patchId,
-    names,
+    companies.map((company) => company.name),
     uid,
     mutationState,
-    officialWebsiteByName
+    officialWebsitesByName(companies)
   )
 
-  return { changed, fetched: names.length, unavailable }
+  return { changed, fetched: companies.length, unavailable }
 }
