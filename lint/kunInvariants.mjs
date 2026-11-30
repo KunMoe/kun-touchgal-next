@@ -1383,9 +1383,9 @@ export const KUN_INVARIANTS = [
     id: 'inv-cache-02',
     aliases: ['T57'],
     statement:
-      '缓存模块 (app/api/**/cache.ts 与 app/api/utils/*Cache.ts) 不从 lib/redis 直接取 getKv、getKvs、setKv、setKvIfAbsent、delKv: 读穿透的 JSON 缓存经 server/cache/jsonCache.ts 的 createKunJsonCache, 版本键经 server/cache/versionScope.ts 的 kunVersionScope',
+      '缓存模块 (app/api/**/cache.ts 与 app/api/utils/*Cache.ts) 不静态导入 lib/redis (纯类型导入除外): 读穿透的 JSON 缓存经 server/cache/jsonCache.ts 的 createKunJsonCache, 版本键经 server/cache/versionScope.ts 的 kunVersionScope',
     reason:
-      "「读 → 解析 → 坏值删掉 → 读故障直连不写 → 未命中回源再写或经单飞」曾在 7 个缓存里各抄一份, 约定是「新增缓存照抄 galgameListCache.ts」; 立约之后的第一个新缓存 (moyu) 就没抄全, 每加一条横切规则 (度量、日志、永不抛的失效) 都要改 7~8 处。版本键有一对互相依赖的约束: 带 TTL 就必须在缺失时铸造随机命名空间, 不带 TTL 才能回落固定的 '0'; 原先只有资源详情一处用代码表达了它, 给别的分片键只补 TTL 会让已失效的条目复活。现在两者只在 server/cache 写一次, 读与写都从同一个策略值派生。本条按文件名认, 写在别的文件里的新缓存拦不住; 没迁的三个模块列在 ignores, 迁走一个删一条",
+      "「读 → 解析 → 坏值删掉 → 读故障直连不写 → 未命中回源再写或经单飞」曾在 7 个缓存里各抄一份, 约定是「新增缓存照抄 galgameListCache.ts」; 立约之后的第一个新缓存 (moyu) 就没抄全, 每加一条横切规则 (度量、日志、永不抛的失效) 都要改 7~8 处。版本键有一对互相依赖的约束: 带 TTL 就必须在缺失时铸造随机命名空间, 不带 TTL 才能回落固定的 '0'; 原先只有资源详情一处用代码表达了它, 给别的分片键只补 TTL 会让已失效的条目复活。现在两者只在 server/cache 写一次, 读与写都从同一个策略值派生。本条按文件名认, 写在别的文件里的新缓存拦不住 (moyu 就在 service.ts 里, 归 T12); 也只认静态导入, await import() 不报 (注册表的 import 类不看 ImportExpression)。没迁的三个模块列在 ignores, 迁走一个删一条",
     removeWhen:
       '缓存模块里不再有手写的 Redis 读写 (ignores 清空), 或换成别的缓存机制',
     files: ['app/api/**/cache.ts', 'app/api/utils/*Cache.ts'],
@@ -1399,7 +1399,6 @@ export const KUN_INVARIANTS = [
     enforce: {
       kind: 'import',
       sources: [/(^|\/)lib\/redis(\.[cm]?[jt]sx?)?$/],
-      importNames: ['getKv', 'getKvs', 'setKv', 'setKvIfAbsent', 'delKv', '*'],
       allowTypeImports: true
     },
     examples: {
@@ -1408,12 +1407,14 @@ export const KUN_INVARIANTS = [
         "import { getKv, setKv } from '~/lib/redis'",
         "import { delKv as drop } from '../../../lib/redis'",
         "import * as redis from '~/lib/redis'",
-        "export { setKvIfAbsent } from '~/lib/redis.ts'"
+        "export { setKvIfAbsent } from '~/lib/redis.ts'",
+        "import { redis, runRedisCommand } from '~/lib/redis'",
+        "import { acquireKvLock } from '~/lib/redis'"
       ],
       good: [
         "import { createKunJsonCache } from '~/server/cache/jsonCache'",
         "import { readKunVersion, kunVersionScope } from '~/server/cache/versionScope'",
-        "import { acquireKvLock } from '~/lib/redis'"
+        "import type { RedisOptions } from '~/lib/redis'"
       ]
     }
   },

@@ -29,7 +29,7 @@ const getPatchFavoriteCacheKey = (uniqueId: string, uid: number) =>
 // 按 uid 分片、不带 TTL (volatile-lfu 下不会被驱逐); 删收藏夹而收藏太多、逐个删不完时整体跳一次。
 // 收藏状态与它同一次 MGET 读出 (persistentVersionOf 只收 persistent: 要改成 expiring 得先改读法)
 const patchFavoriteVersion = (uid: number) =>
-  kunVersionScope(`patch:favorite:version:${uid}`, KUN_PERSISTENT_VERSION)
+  kunVersionScope('patch:favorite:version', KUN_PERSISTENT_VERSION, uid)
 
 const serializePatchFavoriteStatus = (version: string, isFavorite: boolean) =>
   `${version}:${isFavorite ? '1' : '0'}`

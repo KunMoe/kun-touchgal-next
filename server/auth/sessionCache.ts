@@ -18,7 +18,7 @@ const USER_SESSION_GENERATION = kunVersionScope(
   KUN_PERSISTENT_VERSION
 )
 const userSessionVersion = (uid: number) =>
-  kunVersionScope(`session:user:version:${uid}`, KUN_PERSISTENT_VERSION)
+  kunVersionScope('session:user:version', KUN_PERSISTENT_VERSION, uid)
 
 interface UserSessionCacheScope {
   generation: string

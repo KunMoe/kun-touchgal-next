@@ -20,8 +20,9 @@ const PATCH_RESOURCE_DETAIL_CACHE_KEY_PREFIX = 'patch:resource:detail'
 // expiring: 缺失时铸造随机新命名空间, 不回落固定值 (见 server/cache/versionScope.ts)
 const patchResourceDetailVersion = (patchId: number) =>
   kunVersionScope(
-    `patch:resource:detail:version:${patchId}`,
-    kunExpiringVersion(PATCH_RESOURCE_DETAIL_VERSION_DURATION)
+    'patch:resource:detail:version',
+    kunExpiringVersion(PATCH_RESOURCE_DETAIL_VERSION_DURATION),
+    patchId
   )
 
 export const patchResourceDetailCache = createKunJsonCache<PatchResource[]>({

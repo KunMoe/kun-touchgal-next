@@ -20,7 +20,7 @@ interface KunJsonCacheSpec {
 
 export interface KunJsonCache<T> {
   // key 为 null: 键没算出来 (版本读故障), 直连回源、不写, 记 degraded。
-  // 可以传还没读完版本的 Promise: 版本读取算进这次读缓存的耗时
+  // 可以传还没读完版本的 Promise: 等版本读回来的时间算进这次读缓存的耗时
   getOrLoad: (
     key: string | null | Promise<string | null>,
     load: () => Promise<T>
@@ -103,8 +103,9 @@ export const createKunJsonCache = <T>({
       return done(await timedLoad(), 'degraded')
     }
 
+    // 按真值判命中 (与迁移前各缓存一致): 外来写入的 0 / false / '' 当未命中, 回源后覆盖
     const cached = await read(key)
-    if (cached.response !== null) {
+    if (cached.response) {
       return done(cached.response, 'hit')
     }
     // 读故障不进单飞: Redis 不可用时等锁只会空耗

@@ -22,6 +22,8 @@ export type KunVersionPolicy =
 export interface KunVersionScope<
   P extends KunVersionPolicy = KunVersionPolicy
 > {
+  // 按实体分片的版本键共用一个 family (日志按它节流), 键是 family:分片号
+  readonly family: string
   readonly key: string
   readonly policy: P
 }
@@ -35,9 +37,20 @@ export const kunExpiringVersion = (
 ): KunExpiringVersionPolicy => Object.freeze({ kind: 'expiring', ttlSeconds })
 
 export const kunVersionScope = <P extends KunVersionPolicy>(
-  key: string,
-  policy: P
-): KunVersionScope<P> => ({ key, policy })
+  family: string,
+  policy: P,
+  shard?: number
+): KunVersionScope<P> => ({
+  family,
+  key: shard === undefined ? family : `${family}:${shard}`,
+  policy
+})
+
+// 日志的 ns 取 family 而不取键: 键里带 uid / patchId, 拿它当节流键等于不节流
+const logFieldsOf = (scopes: readonly KunVersionScope[]) => ({
+  ns: [...new Set(scopes.map((scope) => scope.family))].join(','),
+  key: scopes.map((scope) => scope.key).join(',')
+})
 
 const PERSISTENT_VERSION_FALLBACK = '0'
 
@@ -73,15 +86,7 @@ const readResolved = async (
       scopes.map((scope, index) => resolveVersion(scope, stored[index] ?? null))
     )
   } catch (error) {
-    kunLog(
-      'cache.degraded',
-      {
-        ns: 'cache:version',
-        op: 'read',
-        key: scopes.map((scope) => scope.key).join(',')
-      },
-      error
-    )
+    kunLog('cache.degraded', { ...logFieldsOf(scopes), op: 'read' }, error)
     return null
   }
 }
@@ -126,7 +131,7 @@ export const bumpKunVersions = async (scopes: readonly KunVersionScope[]) => {
       } catch (error) {
         kunLog(
           'cache.invalidate_failed',
-          { ns: 'cache:version', op: 'bump', key },
+          { ...logFieldsOf([scope]), op: 'bump' },
           error
         )
       }

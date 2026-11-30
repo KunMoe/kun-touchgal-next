@@ -32,7 +32,7 @@ import {
 const TTL = 24 * 60 * 60
 const persistent = kunVersionScope('p:version', KUN_PERSISTENT_VERSION)
 const otherPersistent = kunVersionScope('q:version', KUN_PERSISTENT_VERSION)
-const expiring = kunVersionScope('e:version:10', kunExpiringVersion(TTL))
+const expiring = kunVersionScope('e:version', kunExpiringVersion(TTL), 10)
 
 // 按键存取的假 Redis: SET NX 只在键不存在时写入
 const installKvStore = () => {
@@ -182,7 +182,7 @@ describe('readKunVersion(s): 故障', () => {
       expect(await read()).toBeNull()
       expect(kunLogMock).toHaveBeenCalledWith(
         'cache.degraded',
-        expect.objectContaining({ ns: 'cache:version', op: 'read' }),
+        expect.objectContaining({ op: 'read' }),
         new Error('down')
       )
     }
@@ -211,7 +211,7 @@ describe('bumpKunVersions', () => {
     await expect(bumpKunVersions([persistent])).resolves.toBeUndefined()
     expect(kunLogMock).toHaveBeenCalledWith(
       'cache.invalidate_failed',
-      { ns: 'cache:version', op: 'bump', key: 'p:version' },
+      { ns: 'p:version', op: 'bump', key: 'p:version' },
       expect.any(Error)
     )
   })
@@ -224,6 +224,43 @@ describe('bumpKunVersions', () => {
     await bumpKunVersions([persistent, otherPersistent])
 
     expect(setKvMock).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('kunVersionScope', () => {
+  it('分片键是 family:分片号, 不分片的键就是 family', () => {
+    expect(expiring.key).toBe('e:version:10')
+    expect(expiring.family).toBe('e:version')
+    expect(persistent.key).toBe('p:version')
+  })
+
+  // 日志按 ns 节流: 拿带 uid / patchId 的键当 ns 等于不节流, 全拿一个常量又会让各缓存挤在一个桶里
+  it('故障日志的 ns 取 family, 不取带分片号的键', async () => {
+    getKvMock.mockRejectedValue(new Error('down'))
+    setKvMock.mockRejectedValue(new Error('down'))
+    const shard = (id: number) =>
+      kunVersionScope('s:version', KUN_PERSISTENT_VERSION, id)
+
+    await readKunVersion(shard(1))
+    await bumpKunVersions([shard(2)])
+    getKvsMock.mockRejectedValue(new Error('down'))
+    await readKunVersions([persistent, otherPersistent])
+
+    expect(kunLogMock.mock.calls.map((call) => [call[0], call[1]])).toEqual([
+      ['cache.degraded', { ns: 's:version', op: 'read', key: 's:version:1' }],
+      [
+        'cache.invalidate_failed',
+        { ns: 's:version', op: 'bump', key: 's:version:2' }
+      ],
+      [
+        'cache.degraded',
+        {
+          ns: 'p:version,q:version',
+          op: 'read',
+          key: 'p:version,q:version'
+        }
+      ]
+    ])
   })
 })
 

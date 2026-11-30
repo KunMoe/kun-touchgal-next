@@ -25,7 +25,7 @@ const commentPageCache = createKunJsonCache<PatchCommentPage>({
 
 // 按 patch 分片、不带 TTL (volatile-lfu 下不会被驱逐); 要带 TTL 就改成 expiring
 const commentVersion = (patchId: number) =>
-  kunVersionScope(`patch:comment:version:${patchId}`, KUN_PERSISTENT_VERSION)
+  kunVersionScope('patch:comment:version', KUN_PERSISTENT_VERSION, patchId)
 
 // r0 为 patch 评论区, rN 为资源详情页评论区; 版本键仍按 patchId 分片,
 // 任一侧写入触发的版本跳变会同时失效两侧分页键
