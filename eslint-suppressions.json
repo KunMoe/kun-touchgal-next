@@ -305,11 +305,6 @@
       "count": 1
     }
   },
-  "components/patch/comment/CommentContent.tsx": {
-    "kun/inv-content-04": {
-      "count": 1
-    }
-  },
   "components/patch/comment/Comments.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 2

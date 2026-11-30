@@ -3,9 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@heroui/button'
 import { ChevronDown, ChevronUp, Eye, EyeOff } from 'lucide-react'
-import { createRoot, type Root } from 'react-dom/client'
-import { KunExternalLink } from '~/components/kun/external-link/ExternalLink'
-import { sanitizeUserHref } from '~/utils/safeUrl'
+import { KunRichText } from '~/components/kun/rich-text/KunRichText'
 import type { PatchComment } from '~/types/api/patch'
 
 interface Props {
@@ -41,44 +39,6 @@ export const CommentContent = ({ comment }: Props) => {
   useEffect(() => {
     setIsSpoilerRevealed(false)
   }, [comment.id, comment.isSpoiler])
-
-  useEffect(() => {
-    if (!contentRef.current) {
-      return
-    }
-
-    const linkMounts: {
-      element: Element
-      root: HTMLDivElement
-      linkRoot: Root
-    }[] = []
-    const externalLinkElements = contentRef.current.querySelectorAll(
-      '[data-kun-external-link]'
-    )
-    externalLinkElements.forEach((element) => {
-      const text = element.getAttribute('data-text')
-      const href = element.getAttribute('data-href')
-      const safeHref = href ? sanitizeUserHref(href) : null
-      if (!text || !safeHref) {
-        return
-      }
-      const root = document.createElement('div')
-      root.className = element.className
-      element.replaceWith(root)
-      const linkRoot = createRoot(root)
-      linkMounts.push({ element, root, linkRoot })
-      linkRoot.render(<KunExternalLink link={safeHref}>{text}</KunExternalLink>)
-    })
-
-    return () => {
-      // 放回占位 <a>: DOM 未重建时 effect 重跑 (StrictMode 挂载双调用、仅切换剧透标记)
-      // 要能再次找到它, 否则链接被卸载后只剩空 div
-      linkMounts.forEach(({ element, root }) => root.replaceWith(element))
-      window.setTimeout(() => {
-        linkMounts.forEach(({ linkRoot }) => linkRoot.unmount())
-      }, 0)
-    }
-  }, [sanitizedContent, isSpoilerRevealed])
 
   useLayoutEffect(() => {
     if (!contentRef.current) {
@@ -163,13 +123,13 @@ export const CommentContent = ({ comment }: Props) => {
       )}
 
       <div className="relative">
-        <div
+        <KunRichText
           ref={contentRef}
-          className={`kun-prose kun-prose-compact kun-comment-content max-w-none overflow-hidden transition-all duration-300 ease-in-out`}
+          html={sanitizedContent}
+          className="kun-comment-content max-w-none overflow-hidden transition-all duration-300 ease-in-out"
           style={
             isExpanded ? undefined : { maxHeight: `${collapsedMaxHeight}px` }
           }
-          dangerouslySetInnerHTML={{ __html: sanitizedContent }}
         />
 
         {isOverflowing && !isExpanded && (
