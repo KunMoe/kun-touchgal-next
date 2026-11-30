@@ -1,10 +1,8 @@
 import { createHash } from 'crypto'
 import { prisma } from '~/prisma/index'
-import { delKv, getKv, setKv, setKvIfAbsent } from '~/lib/redis'
-import { kunLog } from '~/lib/log.server'
 import { HOME_CACHE_DURATION } from '~/config/cache'
 import { GalgameCardSelectField, toGalgameCard } from '~/constants/api/select'
-import { kunCacheSingleflight } from '~/server/cache/singleflight'
+import { createKunJsonCache } from '~/server/cache/jsonCache'
 import { getListResourceStatusWhere } from '~/app/api/utils/contentVisibility'
 import {
   toCacheVariant,
@@ -30,55 +28,11 @@ interface HomeResponse {
   resources: HomeResource[]
 }
 
-interface HomeCacheResult {
-  response: HomeResponse | null
-  canWrite: boolean
-}
-
-const logHomeCacheError = (message: string, error: unknown) => {
-  kunLog('cache.degraded', { ns: 'home', op: message }, error)
-}
-
-const deleteHomeCache = async (cacheKey: string) => {
-  try {
-    await delKv(cacheKey)
-  } catch (error) {
-    logHomeCacheError('Failed to delete invalid home cache:', error)
-  }
-}
-
-const getCachedHomeData = async (
-  cacheKey: string
-): Promise<HomeCacheResult> => {
-  let cached: string | null
-
-  try {
-    cached = await getKv(cacheKey)
-  } catch (error) {
-    logHomeCacheError('Failed to read home cache:', error)
-    return { response: null, canWrite: false }
-  }
-
-  if (!cached) {
-    return { response: null, canWrite: true }
-  }
-
-  try {
-    return { response: JSON.parse(cached) as HomeResponse, canWrite: true }
-  } catch (error) {
-    logHomeCacheError('Failed to parse home cache:', error)
-    await deleteHomeCache(cacheKey)
-    return { response: null, canWrite: true }
-  }
-}
-
-const setHomeCache = async (cacheKey: string, response: HomeResponse) => {
-  try {
-    await setKv(cacheKey, JSON.stringify(response), HOME_CACHE_DURATION)
-  } catch (error) {
-    logHomeCacheError('Failed to write home cache:', error)
-  }
-}
+const homeCache = createKunJsonCache<HomeResponse>({
+  namespace: 'home',
+  ttlSeconds: HOME_CACHE_DURATION,
+  singleflight: true
+})
 
 const queryHomeData = async (
   visibilityWhere: Prisma.patchWhereInput,
@@ -164,41 +118,16 @@ const queryHomeData = async (
   return { galgames, resources }
 }
 
-const setHomeCacheIfAbsent = async (
-  cacheKey: string,
-  response: HomeResponse
-) => {
-  try {
-    await setKvIfAbsent(cacheKey, JSON.stringify(response), HOME_CACHE_DURATION)
-  } catch (error) {
-    logHomeCacheError('Failed to write home cache:', error)
-  }
-}
-
 export const getHomeData = async (view: ListView): Promise<HomeResponse> => {
   const visibilityWhere = toPatchWhere(view.visibility)
   const statusWhere = getListResourceStatusWhere(view)
 
+  const load = () => queryHomeData(visibilityWhere, statusWhere)
+
   // 只有 shared 视角读写共享缓存 (各视角的含义见 ListView)
   if (view.kind !== 'shared') {
-    return queryHomeData(visibilityWhere, statusWhere)
+    return homeCache.bypass(load)
   }
 
-  const cacheKey = getHomeCacheKey(toCacheVariant(view))
-  const cached = await getCachedHomeData(cacheKey)
-  if (cached.response) {
-    return cached.response
-  }
-
-  if (!cached.canWrite) {
-    return queryHomeData(visibilityWhere, statusWhere)
-  }
-
-  return kunCacheSingleflight({
-    cacheKey,
-    readCache: () => getCachedHomeData(cacheKey),
-    writeCache: (response) => setHomeCache(cacheKey, response),
-    writeCacheIfAbsent: (response) => setHomeCacheIfAbsent(cacheKey, response),
-    query: () => queryHomeData(visibilityWhere, statusWhere)
-  })
+  return homeCache.getOrLoad(getHomeCacheKey(toCacheVariant(view)), load)
 }

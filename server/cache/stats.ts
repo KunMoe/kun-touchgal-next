@@ -12,6 +12,8 @@ export type KunCacheNamespace =
   // 以下经 server/cache/jsonCache 的 getOrLoad 记录 (T57)
   | 'tag:list'
   | 'company:list'
+  | 'galgame:list'
+  | 'home'
 
 // hit: 首次读即命中; miss: 本请求回源 (含单飞等待超时后自己回源);
 // wait: 本请求没有回源, 结果来自别人写进缓存的那一份; degraded: 缓存读失败后直连数据库;
