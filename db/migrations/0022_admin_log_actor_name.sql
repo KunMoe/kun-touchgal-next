@@ -1,0 +1,23 @@
+-- phase: pre
+-- 管理日志存操作者的名称快照 (T58)。0014 把 admin_log.user_id 改成了 ON DELETE SET NULL, 删掉一位
+-- 管理员之后他的日志留着, 却只剩一个空的 user_id, 是谁做的要靠正文里的自由文本去认 (有 3 处写入的
+-- 正文不带名字)。新代码的唯一写入口 server/audit/adminAudit.ts 每次写入都记下那一刻的名字。
+-- 用 text 而不是跟着 user.name 的列宽: 快照不该随那一列的定义变化而被库拒收。
+--
+-- 正文列 content 的 VarChar(10007) 不动 (裁决原本要改成 text)。就地改列类型会让在线构建的连接上
+-- 已经缓存的预备语句失效: Prisma 的 create 带 RETURNING 全部标量列, 语句按 SQL 文本的 sha1 命名、
+-- 每条连接只 Parse 一次; 结果列的类型一变, 同一连接再执行它就报 0A000 (cached plan must not change
+-- result type), 直到连接被回收 (PG 17 实测, 探针 docs/tmp/t58/probe-0a000.mjs; 加列不受影响)。
+-- 那样的话从本迁移到切换之间, 后台的写操作会整笔回滚。超长由写入口无条件截到列宽以内, 不靠改列。
+--
+-- 为什么是 pre: 新代码读写 actor_name, 列必须先于新构建存在。旧代码不认识它, 多出来不影响
+-- (它的语句只列自己知道的列)。存量的名字由 0023 (post) 回填。
+-- 锁: 加可空列只改元数据, 不重写表。对 admin_log 取 ACCESS EXCLUSIVE, 持有到提交; 这张表只在后台
+-- 操作时写 (生产约每天 7 行), 拿不到锁时按 tx 文件的默认 lock_timeout 失败, 部署在切换之前中止,
+-- 重跑即可。
+-- 回滚影响: 回到旧构建后 actor_name 没人读写, 旧构建在那期间写入的行没有快照, 0023 已在台账里
+-- 不会再补 (那位管理员的账号日后被删的话, 这些行只显示「已注销用户」; 要补就手工重跑 0023 的语句)。
+-- 回滚到的提交必须保留本文件与 prisma/schema/admin.prisma 里的这一列 (只回退代码), 否则部署会因
+-- 台账对不上或库里多出一列而在构建之前中止。
+
+ALTER TABLE "admin_log" ADD COLUMN     "actor_name" TEXT;

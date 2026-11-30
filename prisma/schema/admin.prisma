@@ -9,12 +9,16 @@ model admin_setting {
 model admin_log {
   id      Int    @id @default(autoincrement())
   type    String
+  // 列宽即 ADMIN_LOG_CONTENT_LIMIT: 唯一的写入口 server/audit/adminAudit.ts 无条件截到它以内,
+  // 超长触发 22001 (连带回滚所在的业务事务) 的路只剩绕过入口直写
   content String @db.VarChar(10007)
   status  Int    @default(0)
 
-  // 写日志的管理员; 账号删除后置空, 日志本身保留 (正文里另记了管理员名)
-  user_id Int?
-  user    user? @relation(fields: [user_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  // 写日志的管理员; 账号删除后置空, 日志本身保留。actor_name 是写入那一刻的名字, 账号没了
+  // 也认得出是谁 (迁移 0022 之前写入、且账号在回填前已删除的行两列都为空)
+  user_id    Int?
+  user       user?   @relation(fields: [user_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  actor_name String?
 
   created DateTime @default(now())
   updated DateTime @updatedAt
