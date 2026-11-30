@@ -8,13 +8,19 @@ import { purgeContentDerivatives } from '~/server/content/derivatives'
 import { queueSearchRemove, enqueueSearchOutbox } from '~/server/search/sync'
 import { kickS3DeletionDrain } from '~/server/storage/s3Outbox'
 import { enqueuePatchBannerDeletion } from '~/server/storage/patchBanner'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
+import type { KunActor } from '~/constants/role'
 import type { ResourceStatus } from '~/constants/contentStatus'
 
 const patchIdSchema = z.object({
   patchId: kunId('游戏 ID')
 })
 
-export const deletePatchById = async (input: z.infer<typeof patchIdSchema>) => {
+// actor: 发起删除的管理员 (路由的会话操作者; 删号清除器传执行删号的那位)
+export const deletePatchById = async (
+  input: z.infer<typeof patchIdSchema>,
+  actor: KunActor
+) => {
   const { patchId } = input
 
   const patch = await prisma.patch.findUnique({
@@ -90,6 +96,13 @@ export const deletePatchById = async (input: z.infer<typeof patchIdSchema>) => {
         comment: comments.map((comment) => comment.id),
         rating: ratings.map((rating) => rating.id),
         resource: patchResources.map((resource) => resource.id)
+      })
+
+      // 整条游戏连同它下面的内容一起消失, 之后只剩这一行能说明删的是什么、是谁删的。
+      // 名字与数量取自行锁下的重读与 DELETE … RETURNING
+      await recordAdminAudit(prisma, actor, {
+        action: 'patch.delete',
+        summary: `管理员 ${actor.name} 删除了 Galgame「${deleted.name}」(ID: ${patchId}, 唯一 ID: ${deleted.unique_id}, 建档用户 ID: ${deleted.user_id})\n连带删除资源 ${patchResources.length} 个、评论 ${comments.length} 条、评价 ${ratings.length} 条`
       })
 
       // 资源行的状态取自上面锁下的重读

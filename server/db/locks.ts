@@ -53,7 +53,9 @@ import type { KunTx } from '~/prisma/index'
 //   U  作者 user 行的写 (萌萌点) 排在内容行与 patch 行之后, 不预先锁。审核裁决一开始就取
 //      user 行, 但内容类任务取的是 KS (与 NKU 的写相容), 取 FU 的头像 / 签名任务不碰内容行。
 //      删号的收尾先对被删用户取 FU, 但名下还有内容时不写、直接提交; 清除器调用的删除服务
-//      不碰 user 行
+//      不碰 user 行。管理审计的插入 (server/audit/adminAudit.ts) 经外键检查对操作者自己的
+//      user 行取 KS, 写在事务里靠后的位置 (删游戏时在 patch 行的 FU 之后): 同样是「user 行
+//      在后」, 只会与删除这位管理员账号的收尾互等
 //   A  通告锁: mailCampaign 是事务的第一条语句; ratingStat 排在评价行之后 (写完评价再重算
 //      统计), 一批补丁按 id 升序。点赞与收藏不取通告锁 (481003 / 481004 已退役, 见下面的
 //      RETIRED_ADVISORY_DOMAIN): 收藏与评论点赞的第一条语句是各自的钉锁 (P 的例外、K),

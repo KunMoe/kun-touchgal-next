@@ -6,5 +6,5 @@ export const POST = kunRoute.post({
   auth: 'user',
   capability: 'admin.access',
   input: adminHandleReportSchema,
-  handler: ({ input, actor }) => handleReport(input, actor.uid)
+  handler: ({ input, actor }) => handleReport(input, actor)
 })

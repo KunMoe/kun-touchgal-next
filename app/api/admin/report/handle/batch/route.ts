@@ -20,7 +20,7 @@ export const POST = kunRoute.post({
       try {
         const res = await handleReport(
           { reportId, action: input.action, content: input.content },
-          actor.uid
+          actor
         )
         if (typeof res === 'string') {
           skipped += 1

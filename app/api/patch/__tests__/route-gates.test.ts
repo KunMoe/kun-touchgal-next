@@ -69,6 +69,8 @@ describe('DELETE /api/patch 闸门 (galgame.delete)', () => {
     expect(await res.json()).toEqual({})
     expect(deletePatchByIdMock).toHaveBeenCalledTimes(1)
     expect(deletePatchByIdMock.mock.calls[0][0]).toEqual({ patchId: 42 })
+    // 操作者原样下传: 删除服务把它写进审计日志
+    expect(deletePatchByIdMock.mock.calls[0][1]).toEqual(asPayload(4))
   })
 
   it('service 返回错误串时原样返回', async () => {

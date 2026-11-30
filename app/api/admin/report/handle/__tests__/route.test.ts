@@ -14,6 +14,9 @@ const {
   updateReportsMock,
   closeRelatedReportsMock,
   createMessagesMock,
+  findCommentMock,
+  findRatingMock,
+  createLogMock,
   invalidateUnreadMock
 } = vi.hoisted(() => ({
   kunParsePostBodyMock: vi.fn(),
@@ -29,6 +32,9 @@ const {
   updateReportsMock: vi.fn(),
   closeRelatedReportsMock: vi.fn(),
   createMessagesMock: vi.fn(),
+  findCommentMock: vi.fn(),
+  findRatingMock: vi.fn(),
+  createLogMock: vi.fn(),
   invalidateUnreadMock: vi.fn()
 }))
 
@@ -40,7 +46,11 @@ const transactionClient = {
     updateManyAndReturn: closeRelatedReportsMock,
     deleteMany: deleteReportsMock
   },
-  user_message: { createMany: createMessagesMock }
+  user_message: { createMany: createMessagesMock },
+  // 审计要记下被删内容的开头一段: 行锁下、删除之前读
+  patch_comment: { findUnique: findCommentMock },
+  patch_rating: { findUnique: findRatingMock },
+  admin_log: { create: createLogMock }
 }
 
 vi.mock('next/server', () => ({
@@ -119,7 +129,7 @@ beforeEach(() => {
     action: 'delete',
     content: ''
   })
-  verifyHeaderCookieMock.mockResolvedValue({ uid: 99, role: 4 })
+  verifyHeaderCookieMock.mockResolvedValue({ uid: 99, role: 4, name: 'root' })
   findReportMock.mockResolvedValue(ratingReport)
   // 本条举报在认领时已转为已处理, 「同目标的其余未处理举报」里不含它
   findRelatedReportsMock.mockResolvedValue([])
@@ -130,8 +140,11 @@ beforeEach(() => {
   )
   deleteReportsMock.mockResolvedValue({ count: 0 })
   createMessagesMock.mockResolvedValue({ count: 1 })
+  findCommentMock.mockResolvedValue({ content: '评论正文' })
+  findRatingMock.mockResolvedValue({ short_summary: '简评正文' })
+  createLogMock.mockResolvedValue({})
   planCommentRemovalMock.mockResolvedValue({
-    roots: [{ id: 5 }],
+    roots: [{ id: 5, user_id: 8, patch_id: 10, status: 0 }],
     skipped: [],
     subtree: [{ id: 5 }, { id: 6 }, { id: 7 }]
   })
@@ -205,6 +218,7 @@ describe('POST /api/admin/report/handle 删除评价', () => {
     expect(events).toEqual(['transaction-start'])
     expect(executeRatingRemovalMock).not.toHaveBeenCalled()
     expect(createMessagesMock).not.toHaveBeenCalled()
+    expect(createLogMock).not.toHaveBeenCalled()
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
   })
 
@@ -381,5 +395,116 @@ describe('POST /api/admin/report/handle 事务外预检', () => {
     expect(deleteReportsMock).not.toHaveBeenCalled()
     expect(updateReportsMock).toHaveBeenCalledTimes(1)
     expect(closeRelatedReportsMock).not.toHaveBeenCalled()
+  })
+})
+
+// 举报行上只有处理人、时间与回复, 删除之后目标 id 还会被级联置空: 删的是哪条内容、一并结案了
+// 几条, 只有审计里查得到。审计写在事务客户端上, 与结案、删除、通知一起提交
+describe('POST /api/admin/report/handle 审计', () => {
+  const loggedContent = () =>
+    (createLogMock.mock.calls[0][0] as { data: { content: string } }).data
+      .content
+
+  it('删除评价: 记下操作者、举报、被删的评价与它的开头一段', async () => {
+    findRelatedReportsMock.mockResolvedValue([
+      { id: 2, sender_id: 8, reason: 'abuse' }
+    ])
+    kunParsePostBodyMock.mockResolvedValue({
+      reportId: 1,
+      action: 'delete',
+      content: '违规内容'
+    })
+
+    await POST(request)
+
+    expect(createLogMock.mock.calls).toEqual([
+      [
+        {
+          data: {
+            type: 'update',
+            user_id: 99,
+            actor_name: 'root',
+            content: [
+              '管理员 root 处理了举报 (ID: 1, 类型: 评价, 目标 ID: 5), 同一目标另有 1 条举报一并结案',
+              '处理回复: 违规内容',
+              '已删除评价 (ID: 5, 作者 ID: 8, 游戏 ID: 10)',
+              '内容开头: 简评正文'
+            ].join('\n')
+          }
+        }
+      ]
+    ])
+    // 开头一段在删除之前读
+    expectInOrder([
+      findRatingMock.mock.invocationCallOrder[0],
+      executeRatingRemovalMock.mock.invocationCallOrder[0],
+      createLogMock.mock.invocationCallOrder[0]
+    ])
+    expect(findCommentMock).not.toHaveBeenCalled()
+  })
+
+  it('删除评论: 另记连同回复删了几条, 开头一段按码点截到 100', async () => {
+    findReportMock.mockResolvedValue(commentReport)
+    findCommentMock.mockResolvedValue({ content: '鲲'.repeat(99) + '😀尾巴' })
+
+    await POST(request)
+
+    expect(loggedContent()).toBe(
+      [
+        '管理员 root 处理了举报 (ID: 1, 类型: 评论, 目标 ID: 5), 同一目标另有 0 条举报一并结案',
+        '处理回复: 已处理',
+        '已删除评论 (ID: 5, 作者 ID: 8, 游戏 ID: 10), 连同回复共 3 条',
+        `内容开头: ${'鲲'.repeat(99)}😀`
+      ].join('\n')
+    )
+    expect(findCommentMock).toHaveBeenCalledWith({
+      where: { id: 5 },
+      select: { content: true }
+    })
+  })
+
+  it('驳回: 不读内容, 不记删除', async () => {
+    kunParsePostBodyMock.mockResolvedValue({
+      reportId: 1,
+      action: 'reject',
+      content: ''
+    })
+
+    await POST(request)
+
+    expect(loggedContent()).toBe(
+      '管理员 root 驳回了举报 (ID: 1, 类型: 评价, 目标 ID: 5), 同一目标另有 0 条举报一并结案\n驳回回复: 已驳回'
+    )
+    expect(findRatingMock).not.toHaveBeenCalled()
+    expect(findCommentMock).not.toHaveBeenCalled()
+  })
+
+  it('目标在举报行上已被置空: 记成没有执行删除', async () => {
+    findReportMock.mockResolvedValue({ ...ratingReport, rating_id: null })
+
+    await POST(request)
+
+    expect(loggedContent()).toBe(
+      '管理员 root 处理了举报 (ID: 1, 类型: 评价, 目标 ID: 已不存在), 同一目标另有 0 条举报一并结案\n处理回复: 已处理\n目标内容已不存在, 没有执行删除'
+    )
+  })
+
+  // 预检之后、行锁之前被别人删掉: 计划里没有行, 审计不能记成「已删除」
+  it('目标在行锁下已经不在: 不读内容, 记成没有执行删除', async () => {
+    planRatingRemovalMock.mockResolvedValue({ rows: [], skipped: [] })
+
+    await POST(request)
+
+    expect(loggedContent()).toContain('目标内容已不存在, 没有执行删除')
+    expect(loggedContent()).not.toContain('已删除评价')
+    expect(findRatingMock).not.toHaveBeenCalled()
+  })
+
+  it('审计写不进去: 异常原样抛出 (结案与删除随事务回滚), 不失效未读缓存', async () => {
+    createLogMock.mockRejectedValue(new Error('insert failed'))
+
+    await expect(POST(request)).rejects.toThrow('insert failed')
+    expect(events).toEqual(['transaction-start'])
+    expect(invalidateUnreadMock).not.toHaveBeenCalled()
   })
 })

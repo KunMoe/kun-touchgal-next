@@ -383,7 +383,7 @@ describe('deleteAccount', () => {
 
     const result = await deleteAccount(TARGET, admin, { budgetMs: 15_000 })
 
-    expect(mocks.deletePatchById.mock.calls).toEqual([[{ patchId: 1 }]])
+    expect(mocks.deletePatchById.mock.calls).toEqual([[{ patchId: 1 }, admin]])
     expect(result).toEqual({
       done: false,
       remaining: { 'patch.user_id': 2 }

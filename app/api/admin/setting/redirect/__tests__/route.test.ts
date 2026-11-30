@@ -8,6 +8,7 @@ const {
   setKvMock,
   findSettingMock,
   upsertSettingMock,
+  createLogMock,
   readFileMock,
   resolveRuntimeFileMock,
   invalidateAllUserSessionsMock
@@ -18,6 +19,7 @@ const {
   setKvMock: vi.fn(),
   findSettingMock: vi.fn(),
   upsertSettingMock: vi.fn(),
+  createLogMock: vi.fn(),
   readFileMock: vi.fn(),
   resolveRuntimeFileMock: vi.fn(),
   invalidateAllUserSessionsMock: vi.fn()
@@ -45,9 +47,24 @@ vi.mock('~/lib/redis', () => ({
   setKv: setKvMock
 }))
 
+// 读走顶层客户端; 写 (upsert 与审计) 在同一个事务里, 事务客户端与顶层客户端分开摆,
+// 写落在顶层客户端上 (事务之外) 会因为没有这个方法而失败
+const transactionClient = {
+  admin_setting: { upsert: upsertSettingMock },
+  admin_log: { create: createLogMock }
+}
+
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    admin_setting: { findUnique: findSettingMock, upsert: upsertSettingMock }
+    admin_setting: { findUnique: findSettingMock },
+    $transaction: async (
+      run: (tx: typeof transactionClient) => Promise<unknown>
+    ) => {
+      events.push('transaction-start')
+      const result = await run(transactionClient)
+      events.push('transaction-commit')
+      return result
+    }
   }
 }))
 
@@ -66,6 +83,8 @@ vi.mock('~/app/api/user/session/cache', () => ({
 import { GET, PUT } from '~/app/api/admin/setting/redirect/route'
 
 const REDIS_KEY = 'admin:config:redirect'
+
+const events: string[] = []
 
 const savedConfig = {
   enableRedirect: true,
@@ -89,15 +108,21 @@ const putRequest = new Request('http://localhost/api/admin/setting/redirect', {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  verifyHeaderCookieMock.mockResolvedValue({ uid: 1, role: 4 })
+  events.length = 0
+  verifyHeaderCookieMock.mockResolvedValue({ uid: 1, role: 4, name: 'root' })
   kunParsePutBodyMock.mockResolvedValue(savedConfig)
   getKvMock.mockResolvedValue(null)
   findSettingMock.mockResolvedValue(null)
   upsertSettingMock.mockResolvedValue({})
-  setKvMock.mockResolvedValue(undefined)
+  setKvMock.mockImplementation(async () => {
+    events.push('redis')
+  })
+  createLogMock.mockResolvedValue({})
   readFileMock.mockResolvedValue(JSON.stringify(fileConfig))
   resolveRuntimeFileMock.mockReturnValue('/tmp/config/redirect.json')
-  invalidateAllUserSessionsMock.mockResolvedValue(undefined)
+  invalidateAllUserSessionsMock.mockImplementation(async () => {
+    events.push('sessions')
+  })
 })
 
 describe('GET /api/admin/setting/redirect', () => {
@@ -169,6 +194,38 @@ describe('PUT /api/admin/setting/redirect', () => {
       86400
     )
     expect(invalidateAllUserSessionsMock).toHaveBeenCalled()
+  })
+
+  // 跳转设置决定全站外链去哪里: 改动与审计同一个事务, 提交之后才刷缓存、失效会话
+  it('records the change in the same transaction, before touching redis or sessions', async () => {
+    await PUT(putRequest)
+
+    expect(createLogMock.mock.calls).toEqual([
+      [
+        {
+          data: {
+            type: 'update',
+            user_id: 1,
+            actor_name: 'root',
+            content: `管理员 root 更新了外链跳转设置\n\n${JSON.stringify(savedConfig)}`
+          }
+        }
+      ]
+    ])
+    expect(events).toEqual([
+      'transaction-start',
+      'transaction-commit',
+      'redis',
+      'sessions'
+    ])
+  })
+
+  it('leaves redis and sessions alone when the audit row cannot be written', async () => {
+    createLogMock.mockRejectedValue(new Error('insert failed'))
+
+    await expect(PUT(putRequest)).rejects.toThrow('insert failed')
+    expect(setKvMock).not.toHaveBeenCalled()
+    expect(invalidateAllUserSessionsMock).not.toHaveBeenCalled()
   })
 
   it('returns the validation error message without persisting anything', async () => {

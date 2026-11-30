@@ -11,11 +11,19 @@ import {
 } from '~/server/content/rating/remove'
 import { adminHandleReportSchema } from '~/validations/admin'
 import { deleteOrphanReports } from '~/server/report/pending'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { invalidateUnread } from '~/app/api/message/unread/cache'
+import { sliceCodePoints } from '~/utils/text/unicode'
+import type { KunActor } from '~/constants/role'
+
+const TARGET_LABEL = { comment: '评论', rating: '评价' } as const
+
+// 审计里留下被删内容的开头一段
+const REMOVED_PREVIEW_LIMIT = 100
 
 export const handleReport = async (
   input: z.infer<typeof adminHandleReportSchema>,
-  handlerId: number
+  actor: KunActor
 ) => {
   const report = await prisma.patch_report.findUnique({
     where: { id: input.reportId },
@@ -49,7 +57,7 @@ export const handleReport = async (
 
   const handled = {
     status: nextStatus,
-    handler_id: handlerId,
+    handler_id: actor.uid,
     handler_reply: handlerReply,
     handled_at: new Date()
   }
@@ -104,6 +112,27 @@ export const handleReport = async (
           })
         : []
 
+      // 删掉之后内容就没了, 举报行上的目标 id 也被级联置空 (删的是哪一条从举报行查不到):
+      // 行锁下读出作者与开头一段, 写进审计。锁下已经不在的 (被别人先删了) 不记成删除
+      const removedComment = commentPlan?.roots[0]
+      const removedRating = ratingPlan?.rows[0]
+      const removed = removedComment ?? removedRating
+      const removedText = removedComment
+        ? (
+            await tx.patch_comment.findUnique({
+              where: { id: removedComment.id },
+              select: { content: true }
+            })
+          )?.content
+        : removedRating
+          ? (
+              await tx.patch_rating.findUnique({
+                where: { id: removedRating.id },
+                select: { short_summary: true }
+              })
+            )?.short_summary
+          : undefined
+
       // 删除、清理与缓存失效都在命令里; 孤儿举报留给下面在结案之后清
       if (commentPlan) {
         await executeCommentRemoval(ctx, commentPlan, {
@@ -148,6 +177,23 @@ export const handleReport = async (
             link: '/'
           }
         })
+      })
+
+      // 举报行上只有处理人、时间与回复; 一并结案了几条、删掉的是哪条内容记在这里
+      await recordAdminAudit(tx, actor, {
+        action: 'report.handle',
+        summary: [
+          `管理员 ${actor.name} ${input.action === 'reject' ? '驳回' : '处理'}了举报 (ID: ${report.id}, 类型: ${TARGET_LABEL[targetType]}, 目标 ID: ${targetId ?? '已不存在'}), 同一目标另有 ${closedReports.length} 条举报一并结案`,
+          `${reportReplyLabel}: ${handlerReply}`,
+          ...(removed
+            ? [
+                `已删除${TARGET_LABEL[targetType]} (ID: ${removed.id}, 作者 ID: ${removed.user_id}, 游戏 ID: ${removed.patch_id})${commentPlan ? `, 连同回复共 ${commentPlan.subtree.length} 条` : ''}`,
+                `内容开头: ${sliceCodePoints(removedText ?? '', REMOVED_PREVIEW_LIMIT)}`
+              ]
+            : input.action === 'delete'
+              ? ['目标内容已不存在, 没有执行删除']
+              : [])
+        ].join('\n')
       })
 
       return recipientIds

@@ -22,5 +22,5 @@ export const DELETE = kunRoute.delete({
   auth: 'user',
   capability: 'galgame.delete',
   input: patchIdSchema,
-  handler: ({ input }) => deletePatchById(input)
+  handler: ({ input, actor }) => deletePatchById(input, actor)
 })

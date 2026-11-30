@@ -18,7 +18,8 @@ const {
   invalidateContentMock,
   invalidatePendingMock,
   queueSearchRemoveMock,
-  enqueueS3DeletionMock
+  enqueueS3DeletionMock,
+  createLogMock
 } = vi.hoisted(() => ({
   findPatchMock: vi.fn(),
   findResourcesMock: vi.fn(),
@@ -37,7 +38,8 @@ const {
   invalidateContentMock: vi.fn(),
   invalidatePendingMock: vi.fn(),
   queueSearchRemoveMock: vi.fn(),
-  enqueueS3DeletionMock: vi.fn()
+  enqueueS3DeletionMock: vi.fn(),
+  createLogMock: vi.fn()
 }))
 
 const transactionClient = {
@@ -46,6 +48,7 @@ const transactionClient = {
   // findMany 挂在事务客户端上: links 与清理 id 集在行锁下重读, 不再用事务外快照
   patch_resource: { delete: resourceDeleteMock, findMany: findResourcesMock },
   patch: { delete: patchDeleteMock },
+  admin_log: { create: createLogMock },
   $queryRaw: txQueryRawMock,
   $executeRaw: txExecuteRawMock
 }
@@ -95,6 +98,9 @@ vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { kunLog } from '~/lib/log.server'
 import { deletePatchById } from '~/app/api/patch/delete'
+import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
+
+const admin = kunTestActor({ uid: 99, role: 4, name: 'root' })
 
 const BED = 'https://img.example.test'
 const UUID = '0f8c8a8e-3a3b-4c5d-9e6f-1a2b3c4d5e6f'
@@ -135,8 +141,12 @@ beforeEach(() => {
   vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', BED)
   patchDeleteMock.mockResolvedValue({
     id: 7,
+    name: '测试游戏',
+    unique_id: 'abcd1234',
+    user_id: 3,
     banner: `${BED}/patch/7/banner/${UUID}/banner.avif`
   })
+  createLogMock.mockResolvedValue({})
   deleteTasksMock.mockResolvedValue(undefined)
   deleteAppealsMock.mockResolvedValue(undefined)
   enqueueDeletionsMock.mockResolvedValue(undefined)
@@ -155,7 +165,7 @@ afterEach(() => {
 
 describe('deletePatchById', () => {
   it('relies on patch cascade instead of per-resource deletes while keeping cleanup inputs', async () => {
-    await expect(deletePatchById({ patchId: 7 })).resolves.toEqual({})
+    await expect(deletePatchById({ patchId: 7 }, admin)).resolves.toEqual({})
 
     expect(resourceDeleteMock).not.toHaveBeenCalled()
     expect(patchDeleteMock).toHaveBeenCalledTimes(1)
@@ -188,10 +198,47 @@ describe('deletePatchById', () => {
     expect(queueSearchRemoveMock).toHaveBeenCalledWith(7)
   })
 
+  // 整条游戏连同其下的内容一起消失: 谁删的、删的是什么只剩审计里的这一行
+  it('records who deleted which game, in the same transaction as the delete', async () => {
+    // 三个数量各不相同: 写串了位置就对不上
+    findCommentsMock.mockResolvedValue([{ id: 11 }, { id: 12 }, { id: 13 }])
+    findRatingsMock.mockResolvedValue([{ id: 21 }])
+
+    await expect(deletePatchById({ patchId: 7 }, admin)).resolves.toEqual({})
+
+    expect(createLogMock.mock.calls).toEqual([
+      [
+        {
+          data: {
+            type: 'delete',
+            user_id: 99,
+            actor_name: 'root',
+            content:
+              '管理员 root 删除了 Galgame「测试游戏」(ID: 7, 唯一 ID: abcd1234, 建档用户 ID: 3)\n连带删除资源 2 个、评论 3 条、评价 1 条'
+          }
+        }
+      ]
+    ])
+    expect(patchDeleteMock.mock.invocationCallOrder[0]).toBeLessThan(
+      createLogMock.mock.invocationCallOrder[0]
+    )
+  })
+
+  it('throws and skips the after-commit work when the audit row cannot be written', async () => {
+    createLogMock.mockRejectedValue(new Error('insert failed'))
+
+    await expect(deletePatchById({ patchId: 7 }, admin)).rejects.toThrow(
+      'insert failed'
+    )
+    expect(queueSearchRemoveMock).not.toHaveBeenCalled()
+    expect(kickDrainMock).not.toHaveBeenCalled()
+    expect(invalidateContentMock).not.toHaveBeenCalled()
+  })
+
   // 资源行在前、patch 行在后 (LOCK_PROTOCOL 规则 C、P); 级联会带走的内容在 patch 行锁下才收集,
   // 之前收集的话其间提交的内容不在清理集合里 (真库用例在 server/db/__tests__/lockOrder.db.test.ts)
   it('locks the resource rows, then the patch row, and only then collects what the cascade takes', async () => {
-    await expect(deletePatchById({ patchId: 7 })).resolves.toEqual({})
+    await expect(deletePatchById({ patchId: 7 }, admin)).resolves.toEqual({})
 
     const sqlOf = (mock: typeof txQueryRawMock) =>
       (mock.mock.calls[0][0] as string[]).join('?').replace(/\s+/g, ' ').trim()
@@ -214,7 +261,7 @@ describe('deletePatchById', () => {
 
   // 封面没有链接行, 只能按 delete 返回的指针推出那个版本的对象 (X06-01)
   it('enqueues the banner version named by the pointer that delete() returned, without delay', async () => {
-    await expect(deletePatchById({ patchId: 7 })).resolves.toEqual({})
+    await expect(deletePatchById({ patchId: 7 }, admin)).resolves.toEqual({})
 
     expect(enqueueS3DeletionMock).toHaveBeenCalledTimes(1)
     expect(enqueueS3DeletionMock).toHaveBeenCalledWith(
@@ -234,7 +281,7 @@ describe('deletePatchById', () => {
       banner: 'https://elsewhere.example.test/patch/7/banner/banner.avif'
     })
 
-    await expect(deletePatchById({ patchId: 7 })).resolves.toEqual({})
+    await expect(deletePatchById({ patchId: 7 }, admin)).resolves.toEqual({})
 
     expect(enqueueS3DeletionMock).not.toHaveBeenCalled()
     // 没 mock 的标签 / 会社列表缓存失效连不上 Redis 也会记日志, 只数这一个事件
@@ -256,7 +303,7 @@ describe('deletePatchById', () => {
   it('still resolves when patch content cache invalidation fails', async () => {
     invalidateContentMock.mockRejectedValue(new Error('redis down'))
 
-    await expect(deletePatchById({ patchId: 7 })).resolves.toEqual({})
+    await expect(deletePatchById({ patchId: 7 }, admin)).resolves.toEqual({})
   })
 
   it('skips resource list cache invalidation when no visible patch resource exists', async () => {
@@ -265,7 +312,7 @@ describe('deletePatchById', () => {
       resource(2, 0, 'game')
     ])
 
-    await expect(deletePatchById({ patchId: 7 })).resolves.toEqual({})
+    await expect(deletePatchById({ patchId: 7 }, admin)).resolves.toEqual({})
 
     expect(invalidateCacheMock).not.toHaveBeenCalled()
   })
@@ -279,7 +326,7 @@ describe('deletePatchById', () => {
       resource(4, 1, 'game')
     ])
 
-    await expect(deletePatchById({ patchId: 7 })).resolves.toEqual({})
+    await expect(deletePatchById({ patchId: 7 }, admin)).resolves.toEqual({})
 
     expect(invalidatePendingMock.mock.calls).toEqual([[102], [103]])
   })
@@ -294,7 +341,7 @@ describe('deletePatchById', () => {
       }
     )
 
-    await expect(deletePatchById({ patchId: 7 })).resolves.toEqual({})
+    await expect(deletePatchById({ patchId: 7 }, admin)).resolves.toEqual({})
 
     expect(transactionMock).toHaveBeenCalledTimes(2)
     // 两轮都走到了删除
@@ -312,7 +359,7 @@ describe('deletePatchById', () => {
     })
     transactionMock.mockRejectedValue(conflict)
 
-    await expect(deletePatchById({ patchId: 7 })).rejects.toBe(conflict)
+    await expect(deletePatchById({ patchId: 7 }, admin)).rejects.toBe(conflict)
 
     expect(transactionMock).toHaveBeenCalledTimes(3)
     expect(queueSearchRemoveMock).not.toHaveBeenCalled()
@@ -322,7 +369,9 @@ describe('deletePatchById', () => {
   it('returns an error message when the patch does not exist', async () => {
     findPatchMock.mockResolvedValue(null)
 
-    await expect(deletePatchById({ patchId: 7 })).resolves.toBe('未找到该游戏')
+    await expect(deletePatchById({ patchId: 7 }, admin)).resolves.toBe(
+      '未找到该游戏'
+    )
     expect(transactionMock).not.toHaveBeenCalled()
     expect(invalidateContentMock).not.toHaveBeenCalled()
   })

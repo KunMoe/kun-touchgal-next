@@ -1062,6 +1062,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       '锁住 patch 行之后才收集 ($kind): 排在前面提交的待审内容随游戏删掉, 它的任务一并清掉',
       async ({ insert, task }) => {
         const { deletePatchById } = await import('~/app/api/patch/delete')
+        const admin = await newAdmin()
         const author = await newUser()
         const patch = await newPatch(author.id)
 
@@ -1070,7 +1071,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
             first: { text: insert, values: [author.id, patch.id] },
             second: { text: task, values: [patch.id] }
           },
-          () => deletePatchById({ patchId: patch.id })
+          () => deletePatchById({ patchId: patch.id }, admin)
         )
 
         expect(result).toEqual({})
@@ -1085,6 +1086,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     // 失去最后一个引用, 却没有进删除出箱
     it('锁住 patch 行之后才读资源与链接: 排在前面提交的新资源的 s3 对象进删除出箱', async () => {
       const { deletePatchById } = await import('~/app/api/patch/delete')
+      const admin = await newAdmin()
       const author = await newUser()
       const patch = await newPatch(author.id)
       const s3Key = `patch/lock-order/${randomUUID()}.zip`
@@ -1103,7 +1105,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
               values: [patch.id, s3Key]
             }
           },
-          () => deletePatchById({ patchId: patch.id })
+          () => deletePatchById({ patchId: patch.id }, admin)
         )
 
         expect(result).toEqual({})

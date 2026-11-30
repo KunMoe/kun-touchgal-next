@@ -6,9 +6,12 @@ import { sliceUntilDelimiterFromEnd } from '~/app/api/utils/sliceUntilDelimiterF
 import { createMessage } from '~/app/api/utils/message'
 import { invalidateUnread } from '~/app/api/message/unread/cache'
 import { kunTx } from '~/server/db/tx'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
+import type { KunActor } from '~/constants/role'
 
 const handleFeedback = async (
-  input: z.infer<typeof adminHandleFeedbackSchema>
+  input: z.infer<typeof adminHandleFeedbackSchema>,
+  actor: KunActor
 ) => {
   const message = await prisma.user_message.findUnique({
     where: { id: input.messageId }
@@ -49,6 +52,11 @@ const handleFeedback = async (
       },
       prisma
     )
+
+    await recordAdminAudit(prisma, actor, {
+      action: 'feedback.handle',
+      summary: `管理员 ${actor.name} 处理了一条反馈 (消息 ID: ${input.messageId}, 用户 ID: ${senderId})\n处理回复: ${handleResult}`
+    })
   })
   if (typeof failure === 'string') {
     return failure
@@ -61,5 +69,5 @@ export const POST = kunRoute.post({
   auth: 'user',
   capability: 'admin.access',
   input: adminHandleFeedbackSchema,
-  handler: ({ input }) => handleFeedback(input)
+  handler: ({ input, actor }) => handleFeedback(input, actor)
 })
