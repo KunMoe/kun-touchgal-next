@@ -467,6 +467,26 @@ describe('processSubmittedExternalData tag source', () => {
       { name: '純愛', user_id: 7, source: 'dlsite' }
     ])
   })
+
+  // 站长 11-30 裁定: 外部标签去首尾空白后入库, 纯空白的不建 (原先「纯爱 」与「纯爱」各建一行)
+  it('stores external tags trimmed, merges names that differ only by whitespace and drops blank ones', async () => {
+    await processSubmittedExternalData(
+      1,
+      {
+        ...EMPTY_DATA,
+        vndbTags: ['纯爱 ', '  '],
+        bangumiTags: ['纯爱'],
+        steamTags: ['\t', ' 治愈']
+      },
+      NO_TAG_CHANGE,
+      7
+    )
+
+    expect(tagCreateManyMock.mock.calls[0][0].data).toEqual([
+      { name: '治愈', user_id: 7, source: 'steam' },
+      { name: '纯爱', user_id: 7, source: 'vndb' }
+    ])
+  })
 })
 
 describe('processSubmittedExternalData rejected task logging', () => {

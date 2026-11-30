@@ -18,7 +18,7 @@ export const POST = kunRoute.post({
       if (!snapshot) {
         return NextResponse.json('未找到对应的 Steam 游戏')
       }
-      // 名称为空时不导入 (是否允许只导入标签与会社待站长裁定), 但要与「没有这个游戏」分开说
+      // 名称为空时不导入 (站长 11-30 裁定不只导入标签与会社), 但要与「没有这个游戏」分开说
       if (!snapshot.name) {
         return NextResponse.json('Steam 数据不完整 (名称为空)')
       }

@@ -9,9 +9,8 @@ import type { BangumiSnapshot } from '~/constants/externalSource'
 const BANGUMI_API_BASE = 'https://api.bgm.tv'
 const BANGUMI_USER_AGENT = 'touchgal/1.0 (https://www.touchgal.ink)'
 
-// 导入策略 (decision-making/3.bangumi-tag-sync.md): 剔除低质量标签。热度阈值 minCount 待站长裁定
-// (文档写的是 count >= 10, 3-22 改成编辑页抓取后这一条就没再执行过, D21-02), 裁定之前为 null、
-// 不按热度过滤, 与之前的行为一致
+// 导入策略 (decision-making/3.bangumi-tag-sync.md): 剔除低质量标签, 不按热度过滤。文档原定的
+// count >= 10 自 3-22 改成编辑页抓取后就没再执行过 (D21-02), 站长 11-30 裁定不恢复, minCount 为 null
 export interface BangumiTagPolicy {
   dirty: ReadonlySet<string>
   minCount: number | null

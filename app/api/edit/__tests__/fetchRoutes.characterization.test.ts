@@ -142,7 +142,7 @@ describe('POST /api/edit/bangumi', () => {
     )
   })
 
-  it('带 k 的数组项只取 v; 热度阈值待裁定期间不按热度过滤 (count 为 1 的也保留, D21-02)', async () => {
+  it('带 k 的数组项只取 v; 不按热度过滤 (count 为 1 的也保留, D21-02 站长裁定不恢复阈值)', async () => {
     serve('bangumi/subject-7885')
 
     const result = await call(bangumiPost, 'bangumi', { bangumiId: '7885' })
@@ -450,7 +450,7 @@ describe('POST /api/edit/steam', () => {
     expect(result.released).toBe('')
   })
 
-  // 是否允许只导入标签与会社待站长裁定; 在那之前不导入, 但要与「没有这个游戏」分开说
+  // 站长 11-30 裁定名称为空时不导入 (不只导入标签与会社), 但要与「没有这个游戏」分开说
   it('名称为空时报数据不完整, 不当「未找到」', async () => {
     vi.stubGlobal(
       'fetch',

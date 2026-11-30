@@ -12,20 +12,14 @@ import type {
 // 跨来源规则的唯一实现 (T56): 导入优先级、按名字去重、官网取首见。编辑页的 chip、入库的行与会社抓取
 // 都由 collectExternalTerms 产生, 删 chip 用 removeExternalTerm。原先这几条规则在 7 个文件里手写成
 // 9 张按字段名枚举的表 (漏写一项照样编译得过), 而且编辑页按去空白后的名字去重展示、服务端按原串
-// 入库, 一个 chip 会对应好几个待建的名字。前后端共用的纯函数
+// 入库, 一个 chip 会对应好几个待建的名字。前后端共用的纯函数, 编辑页与入库同一个去重键
 
 export type ExternalTermKind = 'tag' | 'company'
 
-// 外部名字的去重键, null 表示丢弃。待站长裁定 (T56 第 2 点): 去重键是否去首尾空白、纯空白的名字是否
-// 丢弃。裁定之前沿用入库的既有语义: 标签按原串、只丢空串 (外部标签不去空白是 tag-length-107-cap
-// 的裁定), 会社去首尾空白后丢空 (ensureCompanies 同样)。裁定后只改这里
-export const normalizeExternalName = (
-  kind: ExternalTermKind,
-  name: string
-): string | null => {
-  const key = kind === 'tag' ? name : name.trim()
-  return key === '' ? null : key
-}
+// 外部名字的去重键, null 表示丢弃: 标签与会社都去首尾空白, 去完为空的丢弃 (站长 11-30 裁定)。
+// 入库的名字就是它: 原先外部标签按原串入库 (「纯爱 」与「纯爱」各建一行, 纯空白的名字也建)
+export const normalizeExternalName = (name: string): string | null =>
+  name.trim() || null
 
 export interface ExternalSourceTerms {
   tags: readonly string[]
@@ -85,13 +79,13 @@ export const collectExternalTerms = (
       continue
     }
     for (const raw of terms.tags) {
-      const name = normalizeExternalName('tag', raw)
+      const name = normalizeExternalName(raw)
       if (name !== null && !tags.has(name)) {
         tags.set(name, { name, source })
       }
     }
     for (const developer of terms.developers) {
-      const name = normalizeExternalName('company', developer.name)
+      const name = normalizeExternalName(developer.name)
       if (name === null) {
         continue
       }
@@ -130,9 +124,9 @@ export const removeExternalTerm = (
   kind: ExternalTermKind,
   name: string
 ): Partial<ExternalFieldsShape> => {
-  const target = normalizeExternalName(kind, name)
+  const target = normalizeExternalName(name)
   const keep = (candidate: string) =>
-    normalizeExternalName(kind, candidate) !== target
+    normalizeExternalName(candidate) !== target
   const patch: Partial<ExternalFieldsShape> = {}
 
   for (const source of EXTERNAL_SOURCES) {

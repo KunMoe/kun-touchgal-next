@@ -96,21 +96,25 @@ describe('collectExternalTerms', () => {
   })
 
   // 编辑页的 chip 与入库的行由同一个函数产生, 一个 chip 就是一个待建 / 待关联的名字。原先编辑页按
-  // 去空白后的名字展示 1 个 chip, 服务端却按原串建 3 行 (含纯空白名)。去重键怎么定待站长裁定,
-  // 这里钉住的是裁定之前沿用的入库语义
-  it('标签按原串去重、只丢空串 (待裁定前沿用入库语义); 会社去空白后去重、丢空', () => {
+  // 去空白后的名字展示 1 个 chip, 服务端却按原串建 3 行 (含纯空白名)。站长 11-30 裁定: 去首尾空白,
+  // 空的丢弃, 标签与会社一样
+  it('标签与会社都按去首尾空白后的名字去重, 入库的就是去空白后的名字, 纯空白的丢弃', () => {
     const result = collect({
       vndbTags: ['纯爱 ', ''],
       bangumiTags: ['纯爱'],
-      steamTags: ['  '],
+      steamTags: ['  ', ' 治愈'],
       vndbDevelopers: ['Key '],
       bangumiDevelopers: ['Key', '   ']
     })
 
-    expect(result.tags.map((tag) => tag.name)).toEqual(['纯爱 ', '纯爱', '  '])
+    expect(result.tags).toEqual([
+      { name: '纯爱', source: 'vndb' },
+      { name: '治愈', source: 'steam' }
+    ])
     expect(result.companies.map((company) => company.name)).toEqual(['Key'])
-    expect(normalizeExternalName('tag', '')).toBeNull()
-    expect(normalizeExternalName('company', ' \t ')).toBeNull()
+    expect(normalizeExternalName('')).toBeNull()
+    expect(normalizeExternalName(' \t ')).toBeNull()
+    expect(normalizeExternalName(' 纯爱 ')).toBe('纯爱')
   })
 })
 
@@ -135,14 +139,14 @@ describe('removeExternalTerm', () => {
     expect(result.vndbDevelopers).toEqual(['纯爱'])
   })
 
-  it('标签与 chip 用同一个去重键: 删掉的正是 chip 代表的那个名字', () => {
+  it('标签与 chip 用同一个去重键: 去空白后同名的一起删掉, 不会换个来源重新冒出来', () => {
     const data = fields({ vndbTags: ['纯爱 ', 'A'], steamTags: ['纯爱'] })
 
     const result = remove(data, 'tag', '纯爱')
 
-    expect(result.vndbTags).toEqual(['纯爱 ', 'A'])
+    expect(result.vndbTags).toEqual(['A'])
     expect(result.steamTags).toEqual([])
-    expect(collect(result).tags.map((tag) => tag.name)).toEqual(['纯爱 ', 'A'])
+    expect(collect(result).tags.map((tag) => tag.name)).toEqual(['A'])
   })
 
   it('会社: 去空白后同名的都剔除, 同名的 DLsite 社团连同链接一起清空, 不动标签', () => {
