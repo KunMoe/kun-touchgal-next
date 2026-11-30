@@ -56,7 +56,8 @@ import type { KunTx } from '~/prisma/index'
 //      不碰 user 行
 //   A  通告锁: mailCampaign 是事务的第一条语句; ratingStat 排在评价行之后 (写完评价再重算
 //      统计), 一批补丁按 id 升序。点赞与收藏不取通告锁 (481003 / 481004 已退役, 见下面的
-//      RETIRED_ADVISORY_DOMAIN), 第一条语句是各自的钉锁 (P 的例外、K)
+//      RETIRED_ADVISORY_DOMAIN): 收藏与评论点赞的第一条语句是各自的钉锁 (P 的例外、K),
+//      评价与资源点赞直接写点赞行
 //   M  patch 行的显式锁默认用 lockPatchRows (NKU)。自己写锁语句的只有这几处, 理由写在站点上:
 //      app/api/edit/update.ts 取 FU (要改唯一索引列, 先弱后强会与取 KS 的插入互等);
 //      app/api/patch/delete.ts 在 DELETE 之前先取 FU (挡住往这个游戏下面插内容的 KS, 拿到之后
@@ -213,7 +214,11 @@ export const EXTERNAL_ADVISORY_DOMAIN = {
 // favoriteFolder / likeToggle: 收藏曾按 (481003, 收藏夹 id)、三种点赞曾按 (481004, 点赞者 uid)
 // 串行, 为的是让「读当前状态再翻转」的 toggle 可线性化。请求改成期望状态、事务内的副作用以
 // 关系行的 count 为门之后 (T54), 同一 (用户, 目标) 的并发请求由关系表的复合唯一约束排成先后,
-// 不再需要它们: 真库契约在 app/api/patch/__tests__/like.db.test.ts 与
+// 不再需要它们。两把锁的键比 (用户, 目标) 粗, 去掉之后同一用户对不同目标的点赞、同一收藏夹
+// 里不同 Galgame 的收藏也并行了: 它们之间没有共享的关系行, 共享的作者 user 行只被单条自增
+// 的 UPDATE (萌萌点) 写、排在事务最后, 收藏夹行上只有外键检查取的 KEY SHARE; 通知的 link
+// 带目标 id, 不会互相去重或误删 (评论旧通知的 OR 条件可能两边都命中同一条, 后到的 DELETE
+// 跳过已删的行)。真库契约在 app/api/patch/__tests__/like.db.test.ts 与
 // app/api/patch/favorite/__tests__/route.db.test.ts, 契约里第三条连接全程占着这两把锁
 export const RETIRED_ADVISORY_DOMAIN = {
   patchType: 481001,
