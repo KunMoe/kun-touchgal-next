@@ -1,0 +1,88 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "https://vndbapi.arnebiae.com/kana/vn",
+    "body": {
+      "filters": ["id", "=", "v1894"],
+      "fields": "id,developers{id,name,original,aliases,lang,type,description,extlinks{url}}",
+      "results": 1
+    }
+  },
+  "status": 200,
+  "body": {
+    "more": false,
+    "results": [
+      {
+        "developers": [
+          {
+            "aliases": ["Akabei Soft 2", "Akabee Soft 2", "AB2"],
+            "description": null,
+            "extlinks": [
+              {
+                "url": "https://www.akabeesoft2.com/"
+              },
+              {
+                "url": "https://en.wikipedia.org/wiki/Akabeisoft2"
+              },
+              {
+                "url": "https://ja.wikipedia.org/wiki/AKABEiSOFT2"
+              },
+              {
+                "url": "https://www.wikidata.org/wiki/Q864258"
+              },
+              {
+                "url": "https://x.com/akabeisoft2_ab2"
+              },
+              {
+                "url": "https://www.mobygames.com/company/akabei-soft2"
+              },
+              {
+                "url": "https://gamefaqs.gamespot.com/company/76266-"
+              },
+              {
+                "url": "https://akabeesoft2.booth.pm/"
+              },
+              {
+                "url": "https://www.youtube.com/@akabeisoft2official"
+              }
+            ],
+            "id": "p56",
+            "lang": "ja",
+            "name": "AKABEiSOFT2",
+            "original": "あかべぇそふとつぅ",
+            "type": "co"
+          },
+          {
+            "aliases": [],
+            "description": null,
+            "extlinks": [
+              {
+                "url": "https://web.archive.org/web/20080604095356/http://www.io-company.sakura.ne.jp/mixedup/"
+              }
+            ],
+            "id": "p477",
+            "lang": "ja",
+            "name": "Mixed Up",
+            "original": null,
+            "type": "co"
+          },
+          {
+            "aliases": ["Akabei Soft", "Akabee Soft"],
+            "description": null,
+            "extlinks": [
+              {
+                "url": "https://web.archive.org/web/20050212212541/http://home.att.ne.jp/omega/akabeisoft/"
+              }
+            ],
+            "id": "p1051",
+            "lang": "ja",
+            "name": "AKABEiSOFT",
+            "original": "あかべぇそふと",
+            "type": "ng"
+          }
+        ],
+        "id": "v1894"
+      }
+    ]
+  }
+}

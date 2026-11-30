@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.bgm.tv/v0/subjects/172612",
+    "headers": {
+      "Authorization": "Bearer undefined"
+    }
+  },
+  "status": 401,
+  "body": {
+    "title": "Unauthorized",
+    "details": {
+      "path": "/v0/subjects/172612",
+      "method": "GET"
+    },
+    "request_id": "a629463bed80037d-LHR",
+    "description": "access token has been expired or doesn't exist"
+  }
+}

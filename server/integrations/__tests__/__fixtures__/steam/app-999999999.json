@@ -1,0 +1,8 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://steamapi.arnebiae.com/api/app/999999999/tags?lang=schinese"
+  },
+  "status": 504,
+  "body": "error code: 504\n"
+}

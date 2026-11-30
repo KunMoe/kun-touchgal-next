@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "https://vndbapi.arnebiae.com/kana/vn",
+    "body": {
+      "filters": ["id", "=", "v9999999"],
+      "fields": "id,developers{id,name,original,aliases,lang,type,description,extlinks{url}}",
+      "results": 1
+    }
+  },
+  "status": 200,
+  "body": {
+    "more": false,
+    "results": []
+  }
+}

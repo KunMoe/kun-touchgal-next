@@ -1,0 +1,28 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "https://vndbapi.arnebiae.com/kana/release",
+    "body": {
+      "filters": ["id", "=", "r5370"],
+      "fields": "id, title, alttitle, released, vns.id",
+      "results": 1
+    }
+  },
+  "status": 200,
+  "body": {
+    "more": false,
+    "results": [
+      {
+        "alttitle": "ア プロフィール",
+        "id": "r5370",
+        "released": "2005-01-21",
+        "title": "A profile",
+        "vns": [
+          {
+            "id": "v1894"
+          }
+        ]
+      }
+    ]
+  }
+}

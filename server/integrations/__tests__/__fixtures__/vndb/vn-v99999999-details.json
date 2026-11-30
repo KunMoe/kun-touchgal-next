@@ -1,0 +1,13 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "https://vndbapi.arnebiae.com/kana/vn",
+    "body": {
+      "filters": ["id", "=", "v99999999"],
+      "fields": "title, titles.lang, titles.title, aliases, released, tags{id,name,rating,spoiler,lie,category}, developers{id,name,original,aliases,lang,type}",
+      "results": 1
+    }
+  },
+  "status": 400,
+  "body": "Invalid 'id' filter: Invalid value.\n"
+}

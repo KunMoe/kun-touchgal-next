@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.bgm.tv/v0/subjects/172612"
+  },
+  "status": 404,
+  "body": {
+    "title": "Not Found",
+    "details": {
+      "path": "/v0/subjects/172612",
+      "method": "GET"
+    },
+    "request_id": "a629441ceb37dd36-LHR",
+    "description": "resource can't be found in the database or has been removed"
+  }
+}

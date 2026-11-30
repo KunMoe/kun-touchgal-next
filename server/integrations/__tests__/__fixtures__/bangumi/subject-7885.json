@@ -1,0 +1,275 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.bgm.tv/v0/subjects/7885"
+  },
+  "status": 200,
+  "body": {
+    "date": "2001-07-26",
+    "platform": "游戏",
+    "images": {
+      "small": "https://lain.bgm.tv/r/200/pic/cover/l/5c/22/7885_e188E.jpg",
+      "grid": "https://lain.bgm.tv/r/100/pic/cover/l/5c/22/7885_e188E.jpg",
+      "large": "https://lain.bgm.tv/pic/cover/l/5c/22/7885_e188E.jpg",
+      "medium": "https://lain.bgm.tv/r/800/pic/cover/l/5c/22/7885_e188E.jpg",
+      "common": "https://lain.bgm.tv/r/400/pic/cover/l/5c/22/7885_e188E.jpg"
+    },
+    "summary": "唯一的因果将这意志带回最初始之地。\r\n刻在记忆深渊中的起源之意识慢慢苏醒。\r\n『被召唤的勇者 持有死者的戒指 拯救国家与灵魂之后 又回去了』\r\n这是一个游戏，也不仅仅是一个游戏，我们从中了解善恶是非，了解自己。",
+    "name": "クロスゲート",
+    "name_cn": "魔力宝贝",
+    "tags": [
+      {
+        "name": "MMORPG",
+        "count": 32,
+        "total_count": 3270
+      },
+      {
+        "name": "最初的回忆",
+        "count": 31,
+        "total_count": 34
+      },
+      {
+        "name": "神作",
+        "count": 23,
+        "total_count": 19622
+      },
+      {
+        "name": "PC",
+        "count": 17,
+        "total_count": 324030
+      },
+      {
+        "name": "网游",
+        "count": 13,
+        "total_count": 4367
+      },
+      {
+        "name": "唯一的因果将这意志带回最初始之地",
+        "count": 13,
+        "total_count": 13
+      },
+      {
+        "name": "童年",
+        "count": 11,
+        "total_count": 9379
+      },
+      {
+        "name": "真神作",
+        "count": 9,
+        "total_count": 18
+      },
+      {
+        "name": "人参中第一个网游",
+        "count": 8,
+        "total_count": 8
+      },
+      {
+        "name": "SE",
+        "count": 8,
+        "total_count": 1008
+      },
+      {
+        "name": "CrossGate",
+        "count": 7,
+        "total_count": 7
+      },
+      {
+        "name": "传说中的勇者",
+        "count": 3,
+        "total_count": 3
+      },
+      {
+        "name": "2001",
+        "count": 2,
+        "total_count": 1464
+      },
+      {
+        "name": "奇幻",
+        "count": 2,
+        "total_count": 4232
+      },
+      {
+        "name": "开启者",
+        "count": 1,
+        "total_count": 1
+      },
+      {
+        "name": "Online",
+        "count": 1,
+        "total_count": 652
+      },
+      {
+        "name": "活在回忆中",
+        "count": 1,
+        "total_count": 1111
+      },
+      {
+        "name": "游戏",
+        "count": 1,
+        "total_count": 157741
+      },
+      {
+        "name": "单机",
+        "count": 1,
+        "total_count": 7472
+      },
+      {
+        "name": "回合制",
+        "count": 1,
+        "total_count": 1972
+      },
+      {
+        "name": "情怀",
+        "count": 1,
+        "total_count": 1107
+      },
+      {
+        "name": "日系",
+        "count": 1,
+        "total_count": 3546
+      },
+      {
+        "name": "灵堂",
+        "count": 1,
+        "total_count": 1
+      },
+      {
+        "name": "沙洞",
+        "count": 1,
+        "total_count": 1
+      },
+      {
+        "name": "角色扮演",
+        "count": 1,
+        "total_count": 606
+      },
+      {
+        "name": "ot",
+        "count": 1,
+        "total_count": 38
+      },
+      {
+        "name": "ENIX",
+        "count": 1,
+        "total_count": 114
+      },
+      {
+        "name": "经典",
+        "count": 1,
+        "total_count": 5129
+      },
+      {
+        "name": "SQUARE_ENIX",
+        "count": 1,
+        "total_count": 253
+      },
+      {
+        "name": "雪山",
+        "count": 1,
+        "total_count": 2
+      }
+    ],
+    "infobox": [
+      {
+        "key": "中文名",
+        "value": "魔力宝贝"
+      },
+      {
+        "key": "别名",
+        "value": [
+          {
+            "v": "Cross Gate"
+          }
+        ]
+      },
+      {
+        "key": "平台",
+        "value": "PC"
+      },
+      {
+        "key": "游戏类型",
+        "value": "MMORPG"
+      },
+      {
+        "key": "发行日期",
+        "value": "2001年7月26日 (日)"
+      },
+      {
+        "key": "其他发行日期",
+        "value": [
+          {
+            "v": "2001年9月28日 (台)"
+          },
+          {
+            "v": "2002年1月16日 (中国大陆)"
+          }
+        ]
+      },
+      {
+        "key": "游戏开发商",
+        "value": "Dwango"
+      },
+      {
+        "key": "发行商",
+        "value": [
+          {
+            "k": "日",
+            "v": "スクウェア・エニックス"
+          },
+          {
+            "k": "台",
+            "v": "大宇資訊"
+          },
+          {
+            "k": "中",
+            "v": "易玩通网"
+          }
+        ]
+      },
+      {
+        "key": "官网",
+        "value": [
+          {
+            "v": "台：cg.joypark.com.tw"
+          },
+          {
+            "v": "中：www.polchina.com.cn"
+          }
+        ]
+      }
+    ],
+    "rating": {
+      "rank": 176,
+      "total": 168,
+      "count": {
+        "1": 0,
+        "2": 0,
+        "3": 0,
+        "4": 0,
+        "5": 0,
+        "6": 9,
+        "7": 31,
+        "8": 51,
+        "9": 35,
+        "10": 42
+      },
+      "score": 8.4
+    },
+    "total_episodes": 0,
+    "collection": {
+      "on_hold": 8,
+      "dropped": 24,
+      "wish": 35,
+      "collect": 242,
+      "doing": 10
+    },
+    "id": 7885,
+    "eps": 0,
+    "meta_tags": ["PC", "MMORPG", "游戏"],
+    "volumes": 0,
+    "series": false,
+    "locked": false,
+    "nsfw": false,
+    "type": 4
+  }
+}

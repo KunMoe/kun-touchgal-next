@@ -1,0 +1,28 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "https://vndbapi.arnebiae.com/kana/release",
+    "body": {
+      "filters": ["id", "=", "r15767"],
+      "fields": "id, title, alttitle, released, vns.id",
+      "results": 1
+    }
+  },
+  "status": 200,
+  "body": {
+    "more": false,
+    "results": [
+      {
+        "alttitle": null,
+        "id": "r15767",
+        "released": "2011-10-04",
+        "title": "Sono Yokogao o Mitsumete Shimau ~A Profile Kanzenban~",
+        "vns": [
+          {
+            "id": "v1894"
+          }
+        ]
+      }
+    ]
+  }
+}

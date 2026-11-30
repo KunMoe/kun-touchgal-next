@@ -1,0 +1,461 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
+import { createFixtureFetch } from '~/server/integrations/__tests__/support/fixtureFetch'
+
+// T56 迁移之前的特征化用例: 用开发机上录下的上游应答 (server/integrations/__tests__/__fixtures__/)
+// 钉住五条抓取路由今天的输出。断言逐字段写, 线上的应答形状改了只需机械地改字段名;
+// 标了「今天」的几条是裁决要改的现状 (D21-01、D21-02、DLsite 不存在被说成请求失败), 改的那一片
+// 连同说明一起改断言
+
+const { verifyHeaderCookieMock, abuseGateMock } = vi.hoisted(() => ({
+  verifyHeaderCookieMock: vi.fn(),
+  abuseGateMock: vi.fn()
+}))
+
+vi.mock('~/middleware/_verifyHeaderCookie', () => ({
+  verifyHeaderCookie: verifyHeaderCookieMock
+}))
+// 不 mock 的话会去连真实 Redis (连上就写计数, 连不上就放行)
+vi.mock('~/server/abuse/budget', () => ({ kunAbuseGate: abuseGateMock }))
+vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
+
+import { kunLog } from '~/lib/log.server'
+import { POST as bangumiPost } from '../bangumi/route'
+import { POST as vndbDetailsPost } from '../vndb/details/route'
+import { POST as vndbRelationPost } from '../vndb/relation/route'
+import { POST as steamPost } from '../steam/route'
+import { POST as dlsitePost } from '../dlsite/route'
+
+type RouteHandler = (req: NextRequest) => Promise<Response>
+
+let unmatched: string[] = []
+
+const serve = (...fixtures: string[]) => {
+  const router = createFixtureFetch(fixtures)
+  unmatched = router.unmatched
+  vi.stubGlobal('fetch', vi.fn(router.fetchImpl))
+}
+
+const call = async (
+  handler: RouteHandler,
+  path: string,
+  body: Record<string, string>
+) => {
+  const res = await handler(
+    new NextRequest(`http://localhost/api/edit/${path}`, {
+      method: 'POST',
+      body: JSON.stringify(body)
+    })
+  )
+  return res.json()
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  verifyHeaderCookieMock.mockResolvedValue({ uid: 1, role: 1 })
+  abuseGateMock.mockResolvedValue(null)
+})
+
+afterEach(() => {
+  // 每个用例只登记它要用的样本, 发出去的请求必须都认得出来
+  expect(unmatched).toEqual([])
+  vi.unstubAllGlobals()
+})
+
+describe('POST /api/edit/bangumi (今天)', () => {
+  it('游戏条目: 名称、中文名、发售日期原样给出, 标签剔除脏词表、保留顺序', async () => {
+    serve('bangumi/subject-200763')
+
+    const result = await call(bangumiPost, 'bangumi', { bangumiId: '200763' })
+
+    expect(result.name).toBe('Summer Pockets')
+    expect(result.nameCn).toBe('夏日口袋')
+    expect(result.released).toBe('2018-06-29')
+    // PC、游戏、汉化、神作、Android、iOS 在 lib/bgmDirtyTag.ts 里, 被剔除
+    expect(result.tags).toEqual([
+      'key',
+      'Galgame',
+      '麻枝准',
+      '全年龄',
+      '新島夕',
+      '水月陵',
+      '和泉つばす',
+      '2018',
+      '催泪',
+      'na-ga',
+      'GAL',
+      '新岛夕',
+      'AVG',
+      'VisualArt',
+      '魁',
+      'ADV',
+      '治愈',
+      '这是要搞事',
+      '剧情',
+      '纯爱',
+      'ハサマ',
+      '折户伸治',
+      '小原好美',
+      '高森奈津美'
+    ])
+    // 只按「、」拆, 「VISUAL ARTS / Key」整串是一个会社名
+    expect(result.developers).toEqual(['VISUAL ARTS / Key'])
+    expect(kunLog).not.toHaveBeenCalled()
+  })
+
+  it('开发 / 发行 / 游戏开发商三个键的字符串值按「、」拆开后合并去重, 保留首次出现的顺序', async () => {
+    serve('bangumi/subject-7708')
+
+    const result = await call(bangumiPost, 'bangumi', { bangumiId: '7708' })
+
+    expect(result.developers).toEqual([
+      'SEGA',
+      '株式会社レッド・エンタテインメント',
+      'Акелла',
+      '天人互动',
+      '大新資訊股份有限公司',
+      'YBM Sisa'
+    ])
+    expect(result.tags).not.toContain('PC')
+    expect(result.tags).not.toContain('PSP')
+    expect(result.tags).toHaveLength(26)
+  })
+
+  it('数组形的 infobox 值逐项取 v', async () => {
+    serve('bangumi/subject-2134')
+
+    const result = await call(bangumiPost, 'bangumi', { bangumiId: '2134' })
+
+    expect(result.developers).toEqual(['黄昏フロンティア', '上海アリス幻樂団'])
+  })
+
+  it('带 k 的数组项只取 v; 今天不按标签热度过滤 (count 为 1 的也保留, D21-02)', async () => {
+    serve('bangumi/subject-7885')
+
+    const result = await call(bangumiPost, 'bangumi', { bangumiId: '7885' })
+
+    expect(result.developers).toEqual([
+      'Dwango',
+      'スクウェア・エニックス',
+      '大宇資訊',
+      '易玩通网'
+    ])
+    expect(result.tags).toContain('雪山')
+    expect(result.tags).toContain('SQUARE_ENIX')
+    expect(result.tags).not.toContain('神作')
+  })
+
+  it.each([
+    ['NSFW 条目的匿名应答', 'bangumi/subject-172612-anonymous', '172612'],
+    ['不存在的条目', 'bangumi/subject-999999999-anonymous', '999999999']
+  ])('404 (%s) 报「未找到」且不记日志', async (_label, fixture, id) => {
+    serve(fixture)
+
+    const result = await call(bangumiPost, 'bangumi', { bangumiId: id })
+
+    expect(result).toBe('未找到对应的 Bangumi 条目')
+    expect(kunLog).not.toHaveBeenCalled()
+  })
+
+  it('今天: 令牌无效的 401 也报「未找到」且不记日志 (D21-01)', async () => {
+    serve('bangumi/subject-172612-bearer-undefined')
+
+    const result = await call(bangumiPost, 'bangumi', { bangumiId: '172612' })
+
+    expect(result).toBe('未找到对应的 Bangumi 条目')
+    expect(kunLog).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /api/edit/vndb/details (今天)', () => {
+  it('标题: 日文标题在前, 再是主标题、其余语言的标题与别名; 标签只取非剧透、非谎言的 cont / tech 并经 TAG_MAP 译名', async () => {
+    serve('vndb/vn-v1894-details')
+
+    // 路由把 ID 转小写后再查
+    const result = await call(vndbDetailsPost, 'vndb/details', {
+      vndbId: 'V1894'
+    })
+
+    expect(result.titles).toEqual([
+      'ア プロフィール',
+      'A profile',
+      '凝视那侧脸 ～a profile 完全版～',
+      'Sonoyoko',
+      'その横顔を見つめてしまう ～A profile 完全版～'
+    ])
+    expect(result.released).toBe('2005-01-21')
+    // ero 类、spoiler > 0 与 lie 的 (Heroine with Multiple Personalities) 不要;
+    // TAG_MAP 里没有的 (Love Overcomes All) 保留英文原名
+    expect(result.tags).toEqual([
+      '冒险游戏（ADV）',
+      '高中',
+      '现代地球',
+      '恋爱',
+      '男性主人公',
+      '戏剧',
+      '多分支结局',
+      '强制游玩顺序',
+      '母亲型配角',
+      '游戏早期出现分支剧情',
+      '大小姐女主角',
+      '体育',
+      '主人公的幼驯染女主角',
+      '虚构的现代日本城镇',
+      '主人公有非血缘姐姐妹妹',
+      '胆小女主角',
+      '简短文字为主的场景',
+      '学生女主角',
+      '日常片段',
+      '学生主人公',
+      '暖人心田/泣',
+      '大量事件CG',
+      '有呆毛的女主角',
+      '无意义的选项',
+      '幼稚暴力女主角',
+      '高中生主人公',
+      '懒惰女主角',
+      '半孤儿主人公',
+      '半孤儿女主角',
+      '贫乳女主角(非萝莉)',
+      '无“点击时保留声音”选项',
+      '仅平涂',
+      'Love Overcomes All',
+      '戏剧性的三角恋',
+      '高中生女主角',
+      '主人公的妹妹女主角'
+    ])
+    // co 与 ng 都算开发商
+    expect(result.developers).toEqual(['AKABEiSOFT2', 'Mixed Up', 'AKABEiSOFT'])
+  })
+
+  it('上游的 released 为 null 时原样给出 null', async () => {
+    serve('vndb/vn-v787-details')
+
+    const result = await call(vndbDetailsPost, 'vndb/details', {
+      vndbId: 'v787'
+    })
+
+    expect(result.released).toBeNull()
+    expect(result.titles).toEqual([
+      'おまかせ！とらぶる天使（エンジェル）',
+      'Omakase! Trouble Angel',
+      'まか天'
+    ])
+    expect(result.tags).toEqual([
+      '男性主人公',
+      '孤儿院',
+      '地图移动',
+      '修女女主角',
+      '眼镜娘女主角'
+    ])
+    expect(result.developers).toEqual(['Bottomless'])
+  })
+
+  it('上游的 released 为 "TBA" 时原样给出', async () => {
+    serve('vndb/vn-v7720-details')
+
+    const result = await call(vndbDetailsPost, 'vndb/details', {
+      vndbId: 'v7720'
+    })
+
+    expect(result.released).toBe('TBA')
+    expect(result.titles).toEqual(['ジャスミン', 'Jasmine'])
+    expect(result.tags).toEqual(['无色情内容'])
+    expect(result.developers).toEqual(['AQUAPLUS'])
+  })
+
+  it('结果为空报「未找到」且不记日志', async () => {
+    serve('vndb/vn-v9999999-details')
+
+    const result = await call(vndbDetailsPost, 'vndb/details', {
+      vndbId: 'v9999999'
+    })
+
+    expect(result).toBe('未找到对应的 VNDB 条目')
+    expect(kunLog).not.toHaveBeenCalled()
+  })
+
+  it('上游 400 (ID 超出它的取值范围, 纯文本应答) 报请求失败并记一行', async () => {
+    serve('vndb/vn-v99999999-details')
+
+    const result = await call(vndbDetailsPost, 'vndb/details', {
+      vndbId: 'v99999999'
+    })
+
+    expect(result).toBe('VNDB API 请求失败')
+    expect(kunLog).toHaveBeenCalledExactlyOnceWith(
+      'external.request_failed',
+      { source: 'vndb', id: 'v99999999' },
+      expect.objectContaining({ message: 'VNDB API error: 400' })
+    )
+  })
+})
+
+describe('POST /api/edit/vndb/relation (今天)', () => {
+  it('Release 的标题在前、alttitle 在后, 所属 VN 取第一个', async () => {
+    serve('vndb/release-r5370')
+
+    const result = await call(vndbRelationPost, 'vndb/relation', {
+      relationId: 'R5370'
+    })
+
+    expect(result).toEqual({
+      vndbId: 'v1894',
+      titles: ['A profile', 'ア プロフィール'],
+      released: '2005-01-21'
+    })
+  })
+
+  it('alttitle 为 null 时只有一个标题', async () => {
+    serve('vndb/release-r15767')
+
+    const result = await call(vndbRelationPost, 'vndb/relation', {
+      relationId: 'r15767'
+    })
+
+    expect(result.titles).toEqual([
+      'Sono Yokogao o Mitsumete Shimau ~A Profile Kanzenban~'
+    ])
+    expect(result.released).toBe('2011-10-04')
+  })
+
+  it('结果为空报「未找到」且不记日志', async () => {
+    serve('vndb/release-r9999999')
+
+    const result = await call(vndbRelationPost, 'vndb/relation', {
+      relationId: 'r9999999'
+    })
+
+    expect(result).toBe('未找到对应的 VNDB Release')
+    expect(kunLog).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /api/edit/steam (今天)', () => {
+  it('名称、别名、发售日期、标签与开发商 (带链接) 原样给出', async () => {
+    serve('steam/app-3655150')
+
+    const result = await call(steamPost, 'steam', { steamId: '3655150' })
+
+    expect(result.name).toBe('NEKOPARA After')
+    expect(result.aliases).toEqual({
+      english: 'NEKOPARA After',
+      japanese: 'NEKOPARA After',
+      tchinese: 'NEKOPARA After'
+    })
+    expect(result.releaseDate).toBe('2025-06-30')
+    // lib/steamDirtyTag.ts 是空表, 在线路径今天也没用它
+    expect(result.tags).toEqual([
+      '可爱',
+      '视觉小说',
+      '色情内容',
+      '动漫色情',
+      '动漫',
+      '休闲',
+      '第一人称射击',
+      '冒险',
+      '恋爱模拟',
+      '裸露',
+      '2D',
+      '欢乐',
+      '剧情丰富',
+      '单人',
+      '情感',
+      '独立',
+      '2D 平台',
+      '心理恐怖',
+      '好评原声音轨',
+      '射击'
+    ])
+    expect(result.developers).toEqual([
+      {
+        name: 'NEKO WORKs',
+        link: 'https://store.steampowered.com/developer/nekoworks'
+      }
+    ])
+  })
+
+  it('2957880 (原先返回键错位、名称为空的样本) 上游已修好, 名称有值', async () => {
+    serve('steam/app-2957880')
+
+    const result = await call(steamPost, 'steam', { steamId: '2957880' })
+
+    expect(result.name).toBe('Witch Potions - Craft of Lust')
+    expect(result.releaseDate).toBe('2026-11-23')
+    expect(result.developers).toEqual([
+      {
+        name: 'LovePotion',
+        link: 'https://store.steampowered.com/curator/45221803'
+      }
+    ])
+  })
+
+  it('上游的 releaseDate 为 null 时原样给出 null', async () => {
+    serve('steam/app-250820')
+
+    const result = await call(steamPost, 'steam', { steamId: '250820' })
+
+    expect(result.name).toBe('SteamVR')
+    expect(result.releaseDate).toBeNull()
+  })
+
+  it('不存在的 appid: 代理回 504 纯文本, 今天报请求失败并记一行', async () => {
+    serve('steam/app-999999999')
+
+    const result = await call(steamPost, 'steam', { steamId: '999999999' })
+
+    expect(result).toBe('Steam API 请求失败')
+    expect(kunLog).toHaveBeenCalledExactlyOnceWith(
+      'external.request_failed',
+      { source: 'steam', id: '999999999' },
+      expect.objectContaining({ message: 'STEAM_FETCH_FAILED' })
+    )
+  })
+})
+
+describe('POST /api/edit/dlsite (今天)', () => {
+  it('上游对象原样转给浏览器, 标签仍是逗号串', async () => {
+    serve('dlsite/RJ01405813')
+
+    const result = await call(dlsitePost, 'dlsite', { code: 'RJ01405813' })
+
+    expect(result.rj_code).toBe('RJ01405813')
+    expect(result.title_default).toBe('CYANBRAIN')
+    expect(result.title_jp).toBe('CYANBRAIN/シアンブレイン')
+    expect(result.title_en).toBe('CYANBRAIN')
+    expect(result.release_date).toBe('2025-08-12')
+    expect(result.tags).toBe(
+      '特殊癖好/变态,科幻,暴力,肛交,异种X,机械X,虫X,虐待/ryona'
+    )
+    expect(result.circle_name).toBe('NEKOUJI')
+    expect(result.circle_link).toBe(
+      'https://www.dlsite.com/maniax/circle/profile/=/maker_id/RG01013627.html'
+    )
+  })
+
+  it('小写的 VJ 编号先转大写再查', async () => {
+    serve('dlsite/VJ01000452')
+
+    const result = await call(dlsitePost, 'dlsite', { code: 'vj01000452' })
+
+    expect(result.rj_code).toBe('VJ01000452')
+    expect(result.title_jp).toBe('創神のアルスマグナ')
+    expect(result.circle_name).toBe('ninetail/dualtail')
+    expect(result.tags).toBe(
+      '青梅竹马,女王/公主,室外,学校/学园,奇幻,野外/野战,兽耳'
+    )
+  })
+
+  it('今天: 不存在的作品 (404 DLSITE_PRODUCT_NOT_FOUND) 被说成请求失败并记一行', async () => {
+    serve('dlsite/RJ99999999')
+
+    const result = await call(dlsitePost, 'dlsite', { code: 'RJ99999999' })
+
+    expect(result).toBe('DLSite API 请求失败, 请稍后重试')
+    expect(kunLog).toHaveBeenCalledExactlyOnceWith(
+      'external.request_failed',
+      { source: 'dlsite', id: 'RJ99999999' },
+      expect.objectContaining({ message: 'DLSITE_FETCH_FAILED' })
+    )
+  })
+})

@@ -1,0 +1,43 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://steamapi.arnebiae.com/api/app/250820/tags?lang=schinese"
+  },
+  "status": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "appid": "250820",
+      "name": "SteamVR",
+      "aliases": {
+        "english": "SteamVR",
+        "japanese": "SteamVR",
+        "tchinese": "SteamVR"
+      },
+      "releaseDate": null,
+      "comingSoon": false,
+      "tags": [
+        "虚拟现实",
+        "软件",
+        "模拟",
+        "实用工具",
+        "3D",
+        "射击",
+        "拟真",
+        "爱情",
+        "战斗",
+        "合作",
+        "沉浸式",
+        "在线合作",
+        "动作冒险"
+      ],
+      "developers": [
+        {
+          "name": "Valve",
+          "link": "https://store.steampowered.com/search/?developer=Valve"
+        }
+      ]
+    },
+    "warning": null
+  }
+}

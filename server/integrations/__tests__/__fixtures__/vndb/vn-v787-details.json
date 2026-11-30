@@ -1,0 +1,97 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "https://vndbapi.arnebiae.com/kana/vn",
+    "body": {
+      "filters": ["id", "=", "v787"],
+      "fields": "title, titles.lang, titles.title, aliases, released, tags{id,name,rating,spoiler,lie,category}, developers{id,name,original,aliases,lang,type}",
+      "results": 1
+    }
+  },
+  "status": 200,
+  "body": {
+    "more": false,
+    "results": [
+      {
+        "aliases": ["まか天"],
+        "developers": [
+          {
+            "aliases": [],
+            "id": "p383",
+            "lang": "ja",
+            "name": "Bottomless",
+            "original": "ぼとむれす",
+            "type": "co"
+          }
+        ],
+        "id": "v787",
+        "released": null,
+        "tags": [
+          {
+            "category": "ero",
+            "id": "g23",
+            "lie": false,
+            "name": "Sexual Content",
+            "rating": 3,
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g133",
+            "lie": false,
+            "name": "Male Protagonist",
+            "rating": 2.5,
+            "spoiler": 0
+          },
+          {
+            "category": "ero",
+            "id": "g3140",
+            "lie": false,
+            "name": "Single Handjob",
+            "rating": 2,
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g3473",
+            "lie": false,
+            "name": "Orphanage",
+            "rating": 2.5,
+            "spoiler": 0
+          },
+          {
+            "category": "tech",
+            "id": "g297",
+            "lie": false,
+            "name": "Map Movement",
+            "rating": 2,
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g116",
+            "lie": false,
+            "name": "Nun Heroine",
+            "rating": 2,
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g191",
+            "lie": false,
+            "name": "Heroine with Glasses",
+            "rating": 2,
+            "spoiler": 0
+          }
+        ],
+        "title": "Omakase! Trouble Angel",
+        "titles": [
+          {
+            "lang": "ja",
+            "title": "おまかせ！とらぶる天使（エンジェル）"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://steamapi.arnebiae.com/api/app/2957880/tags?lang=schinese"
+  },
+  "status": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "appid": "2957880",
+      "name": "Witch Potions - Craft of Lust",
+      "aliases": {
+        "english": "Witch Potions - Craft of Lust",
+        "japanese": "Witch Potions - Craft of Lust",
+        "tchinese": "Witch Potions - Craft of Lust"
+      },
+      "releaseDate": "2026-11-23",
+      "comingSoon": false,
+      "tags": [
+        "色情内容",
+        "裸露",
+        "冒险",
+        "贸易",
+        "模拟",
+        "奇幻",
+        "魔法",
+        "中世纪",
+        "女性主角",
+        "2D",
+        "休闲",
+        "单人",
+        "手绘",
+        "视觉小说",
+        "动漫",
+        "制作",
+        "动漫色情",
+        "资源管理",
+        "抢先体验",
+        "免费开玩"
+      ],
+      "developers": [
+        {
+          "name": "LovePotion",
+          "link": "https://store.steampowered.com/curator/45221803"
+        }
+      ]
+    },
+    "warning": null
+  }
+}

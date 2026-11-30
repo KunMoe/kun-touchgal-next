@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "https://vndbapi.arnebiae.com/kana/release",
+    "body": {
+      "filters": ["id", "=", "r9999999"],
+      "fields": "id, title, alttitle, released, vns.id",
+      "results": 1
+    }
+  },
+  "status": 200,
+  "body": {
+    "more": false,
+    "results": []
+  }
+}

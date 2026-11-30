@@ -1,0 +1,49 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "https://vndbapi.arnebiae.com/kana/vn",
+    "body": {
+      "filters": ["id", "=", "v7720"],
+      "fields": "title, titles.lang, titles.title, aliases, released, tags{id,name,rating,spoiler,lie,category}, developers{id,name,original,aliases,lang,type}",
+      "results": 1
+    }
+  },
+  "status": 200,
+  "body": {
+    "more": false,
+    "results": [
+      {
+        "aliases": [],
+        "developers": [
+          {
+            "aliases": ["アクアプラス", "U-Office", "AQUA"],
+            "id": "p87",
+            "lang": "ja",
+            "name": "AQUAPLUS",
+            "original": null,
+            "type": "co"
+          }
+        ],
+        "id": "v7720",
+        "released": "TBA",
+        "tags": [
+          {
+            "category": "tech",
+            "id": "g235",
+            "lie": false,
+            "name": "No Sexual Content",
+            "rating": 3,
+            "spoiler": 0
+          }
+        ],
+        "title": "Jasmine",
+        "titles": [
+          {
+            "lang": "ja",
+            "title": "ジャスミン"
+          }
+        ]
+      }
+    ]
+  }
+}

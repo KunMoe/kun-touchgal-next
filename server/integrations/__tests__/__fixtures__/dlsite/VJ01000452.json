@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://dlapi.arnebiae.com/api/dlsite?code=VJ01000452"
+  },
+  "status": 200,
+  "body": {
+    "data": {
+      "rj_code": "VJ01000452",
+      "title_default": "The Alchemist of Ars Magna - English Ver. / 創神のアルスマグナ",
+      "title_jp": "創神のアルスマグナ",
+      "title_en": "The Alchemist of Ars Magna - English Ver. / 創神のアルスマグナ",
+      "release_date": "2023-04-14",
+      "tags": "青梅竹马,女王/公主,室外,学校/学园,奇幻,野外/野战,兽耳",
+      "circle_name": "ninetail/dualtail",
+      "circle_link": "https://www.dlsite.com/pro/circle/profile/=/maker_id/VG01000100.html"
+    }
+  }
+}

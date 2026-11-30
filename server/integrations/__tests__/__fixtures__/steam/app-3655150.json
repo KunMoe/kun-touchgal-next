@@ -1,0 +1,50 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://steamapi.arnebiae.com/api/app/3655150/tags?lang=schinese"
+  },
+  "status": 200,
+  "body": {
+    "success": true,
+    "data": {
+      "appid": "3655150",
+      "name": "NEKOPARA After",
+      "aliases": {
+        "english": "NEKOPARA After",
+        "japanese": "NEKOPARA After",
+        "tchinese": "NEKOPARA After"
+      },
+      "releaseDate": "2025-06-30",
+      "comingSoon": false,
+      "tags": [
+        "可爱",
+        "视觉小说",
+        "色情内容",
+        "动漫色情",
+        "动漫",
+        "休闲",
+        "第一人称射击",
+        "冒险",
+        "恋爱模拟",
+        "裸露",
+        "2D",
+        "欢乐",
+        "剧情丰富",
+        "单人",
+        "情感",
+        "独立",
+        "2D 平台",
+        "心理恐怖",
+        "好评原声音轨",
+        "射击"
+      ],
+      "developers": [
+        {
+          "name": "NEKO WORKs",
+          "link": "https://store.steampowered.com/developer/nekoworks"
+        }
+      ]
+    },
+    "warning": null
+  }
+}
