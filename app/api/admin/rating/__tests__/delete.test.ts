@@ -30,6 +30,10 @@ vi.mock('~/server/content/comment/publish', () => ({
 }))
 
 import { deleteRating } from '~/app/api/admin/rating/delete'
+import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
+
+// 操作者取自会话 (kunRoute 的 actor), 服务不再为拼文案重查 user
+const admin = kunTestActor({ uid: 99, role: 4, name: 'admin' })
 
 const created = new Date('2026-01-01T00:00:00.000Z')
 const rating = (id: number, patchId: number, status: number) => ({
@@ -77,7 +81,6 @@ const logContent = () =>
 beforeEach(() => {
   rec.reset()
   vi.resetAllMocks()
-  rec.on('user.findUnique', { id: 99, name: 'admin' })
   // 事务外快照: 1 隐藏、2 与 3 公开、4 隐藏
   rec.on('patch_rating.findMany', [
     rating(1, 10, 2),
@@ -98,7 +101,7 @@ describe('deleteRating', () => {
     ])
 
     await expect(
-      deleteRating({ ratingIds: [1, 2, 3, 4] }, 99)
+      deleteRating({ ratingIds: [1, 2, 3, 4] }, admin)
     ).resolves.toEqual({})
 
     expect(rec.attempts[0].committed).toBe(true)
@@ -121,24 +124,46 @@ describe('deleteRating', () => {
     // 公开评价被删 → ratingSummary 变; 隐藏评价所在的补丁 20 / 30 不失效
     expect(patchContentMock.mock.calls).toEqual([[[10]]])
     expect(logContent()).toContain('批量删除了 4 条评价')
+    expect(rec.argsOf('admin_log.create')).toEqual([
+      {
+        data: {
+          type: 'delete',
+          user_id: 99,
+          actor_name: 'admin',
+          content:
+            '管理员 admin 批量删除了 4 条评价\n评价 ID: 1, 2, 3, 4\n评价摘要: [{"id":1,"userId":101,"patchId":10,"recommend":"yes","overall":8,"summaryPreview":"rating-1"},{"id":2,"userId":102,"patchId":10,"recommend":"yes","overall":8,"summaryPreview":"rating-2"},{"id":3,"userId":103,"patchId":20,"recommend":"yes","overall":8,"summaryPreview":"rating-3"},{"id":4,"userId":104,"patchId":30,"recommend":"yes","overall":8,"summaryPreview":"rating-4"}]'
+        }
+      }
+    ])
   })
 
   it('审计日志只记锁下实际删掉的评价', async () => {
     rec.onRaw(RATING_LOCK, [locked(2, 10, 0)])
 
-    await deleteRating({ ratingIds: [1, 2, 3, 4] }, 99)
+    await deleteRating({ ratingIds: [1, 2, 3, 4] }, admin)
 
     expect(rec.argsOf('patch_rating.deleteMany')).toEqual([
       { where: { id: { in: [2] } } }
     ])
     expect(logContent()).toContain('删除了一条评价')
     expect(logContent()).toContain('"id":2')
+    expect(rec.argsOf('admin_log.create')).toEqual([
+      {
+        data: {
+          type: 'delete',
+          user_id: 99,
+          actor_name: 'admin',
+          content:
+            '管理员 admin 删除了一条评价\n评价详情: {"id":2,"userId":102,"patchId":10,"recommend":"yes","overall":8,"summaryPreview":"rating-2"}'
+        }
+      }
+    ])
   })
 
   it('锁下一条都不剩时报未找到, 不写审计', async () => {
     rec.onRaw(RATING_LOCK, [])
 
-    expect(await deleteRating({ ratingIds: [1, 2, 3, 4] }, 99)).toBe(
+    expect(await deleteRating({ ratingIds: [1, 2, 3, 4] }, admin)).toBe(
       '未找到对应的评价'
     )
     expect(rec.attempts[0].rolledBack).toBe(true)
@@ -164,7 +189,7 @@ describe('deleteRating', () => {
     })
 
     await expect(
-      deleteRating({ ratingIds: [1, 2, 3, 4] }, 99)
+      deleteRating({ ratingIds: [1, 2, 3, 4] }, admin)
     ).resolves.toEqual({})
 
     // 快照只读一次, 事务重放一次; 被回滚的那次不留下任何副作用
@@ -181,7 +206,9 @@ describe('deleteRating', () => {
   it('事务外一条都没读到时不开事务', async () => {
     rec.on('patch_rating.findMany', [])
 
-    expect(await deleteRating({ ratingIds: [1] }, 99)).toBe('未找到对应的评价')
+    expect(await deleteRating({ ratingIds: [1] }, admin)).toBe(
+      '未找到对应的评价'
+    )
     expect(rec.attempts).toHaveLength(0)
   })
 })

@@ -26,5 +26,5 @@ export const DELETE = kunRoute.delete({
   auth: 'user',
   capability: 'admin.access',
   input: adminDeleteRatingSchema,
-  handler: ({ input, actor }) => deleteRating(input, actor.uid)
+  handler: ({ input, actor }) => deleteRating(input, actor)
 })

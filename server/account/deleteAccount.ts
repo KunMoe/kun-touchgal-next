@@ -17,6 +17,7 @@ import { decodeModerationTask } from '~/server/moderation/taskCodec'
 import { invalidatePatchContentCacheByPatchId } from '~/app/api/patch/cache'
 import { invalidatePatchCommentCache } from '~/app/api/patch/comment/cache'
 import { recordKunChanges } from '~/server/cache/publish'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { COMMENT_STATUS, RESOURCE_STATUS } from '~/constants/contentStatus'
 import { ACCOUNT_PURGERS, ACCOUNT_PURGE_ORDER } from './purgers'
 import type { KunActor } from '~/constants/role'
@@ -239,12 +240,9 @@ const finalizeAccountDeletion = (user: DeletedUserSnapshot, actor: KunActor) =>
         ...pendingKeys
       ])
       await tx.user.delete({ where: { id: user.id } })
-      await tx.admin_log.create({
-        data: {
-          type: 'delete',
-          user_id: actor.uid,
-          content: `管理员 ${actor.name} 删除了一个用户\n\n${JSON.stringify(user)}`
-        }
+      await recordAdminAudit(tx, actor, {
+        action: 'user.delete',
+        summary: `管理员 ${actor.name} 删除了一个用户\n\n${JSON.stringify(user)}`
       })
 
       ctx.afterCommit('s3DeletionKick', () => kickS3DeletionDrain())
@@ -287,12 +285,9 @@ export const deleteAccount = async (
       ctx.fail('未找到用户')
     }
     // 每次请求 (含续删) 记一条, 快照取自这次请求开始时
-    await ctx.tx.admin_log.create({
-      data: {
-        type: 'delete',
-        user_id: actor.uid,
-        content: `管理员 ${actor.name} 开始删除一个用户 (先封禁, 再分批清除其内容)\n\n${JSON.stringify(user)}`
-      }
+    await recordAdminAudit(ctx.tx, actor, {
+      action: 'user.delete_start',
+      summary: `管理员 ${actor.name} 开始删除一个用户 (先封禁, 再分批清除其内容)\n\n${JSON.stringify(user)}`
     })
   })
   if (typeof banned === 'string') {

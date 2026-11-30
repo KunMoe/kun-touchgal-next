@@ -99,9 +99,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   events.length = 0
   kunParsePutBodyMock.mockResolvedValue({ resourceId: 3, reason: '不合规' })
-  verifyHeaderCookieMock.mockResolvedValue({ uid: 99, role: 4 })
+  // 操作者取自会话 (kunRoute 的 actor), 入口不再为拼文案重查 user
+  verifyHeaderCookieMock.mockResolvedValue({ uid: 99, role: 4, name: 'admin' })
   findResourceMock.mockResolvedValue(pendingResource)
-  findAdminMock.mockResolvedValue({ id: 99, name: 'admin' })
   planResourceRemovalMock.mockResolvedValue({
     rows: [{ id: 3 }],
     skipped: [],
@@ -145,6 +145,16 @@ describe('resource-apply decline', () => {
     })
     expect(createMessageMock.mock.calls[0][1]).toBe(transactionClient)
     expect(createLogMock).toHaveBeenCalledTimes(1)
+    expect(createLogMock).toHaveBeenCalledWith({
+      data: {
+        type: 'decline',
+        user_id: 99,
+        actor_name: 'admin',
+        content:
+          '管理员 admin 拒绝了一条资源\n\n拒绝原因:不合规\nGalgame 名称:p\n资源 ID:3\n资源标题:r\n上传用户:author'
+      }
+    })
+    expect(findAdminMock).not.toHaveBeenCalled()
     expect(events).toEqual(['transaction-commit'])
     expect(invalidateUnreadMock).toHaveBeenCalledWith(7)
   })
@@ -214,6 +224,16 @@ describe('resource-apply approve', () => {
     })
     expect(createMessageMock.mock.calls[0][1]).toBe(transactionClient)
     expect(createLogMock).toHaveBeenCalledTimes(1)
+    expect(createLogMock).toHaveBeenCalledWith({
+      data: {
+        type: 'approve',
+        user_id: 99,
+        actor_name: 'admin',
+        content:
+          '管理员 admin 审核通过了一条资源\n\nGalgame 名称:p\n资源 ID:3\n资源标题:r\n上传用户:author'
+      }
+    })
+    expect(findAdminMock).not.toHaveBeenCalled()
     expect(events).toEqual(['transaction-commit'])
     expect(invalidateUnreadMock).toHaveBeenCalledWith(7)
   })

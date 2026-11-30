@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const {
   kunParsePutBodyMock,
   verifyHeaderCookieMock,
-  findAdminMock,
   findTasksMock,
   createAdminLogMock,
   applyVerdictMock,
@@ -11,7 +10,6 @@ const {
 } = vi.hoisted(() => ({
   kunParsePutBodyMock: vi.fn(),
   verifyHeaderCookieMock: vi.fn(),
-  findAdminMock: vi.fn(),
   findTasksMock: vi.fn(),
   createAdminLogMock: vi.fn(),
   applyVerdictMock: vi.fn(),
@@ -35,9 +33,9 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
+// 没有 user: 操作者取自会话 (kunRoute 的 actor), 路由不再为拼文案重查 user, 重查即抛错
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    user: { findUnique: findAdminMock },
     moderation_task: { findMany: findTasksMock },
     admin_log: { create: createAdminLogMock }
   }
@@ -72,8 +70,7 @@ const task = (id: number, overrides: Record<string, unknown> = {}) => ({
 describe('PUT /admin/moderation/batch', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    verifyHeaderCookieMock.mockResolvedValue({ uid: 1, role: 4 })
-    findAdminMock.mockResolvedValue({ id: 1, name: 'kun' })
+    verifyHeaderCookieMock.mockResolvedValue({ uid: 1, role: 4, name: 'kun' })
     createAdminLogMock.mockResolvedValue({})
     applyVerdictMock.mockResolvedValue(true)
     requeueMock.mockResolvedValue({ count: 1 })
@@ -104,7 +101,18 @@ describe('PUT /admin/moderation/batch', () => {
       2,
       expect.objectContaining({ approved: true, fromStatus: 'manual' })
     )
-    expect(createAdminLogMock).toHaveBeenCalledTimes(1)
+    expect(createAdminLogMock.mock.calls).toEqual([
+      [
+        {
+          data: {
+            type: 'update',
+            user_id: 1,
+            actor_name: 'kun',
+            content: '管理员 kun 批量将 2 个审核任务改判为通过\n任务 ID: 1, 2'
+          }
+        }
+      ]
+    ])
   })
 
   it('deduplicates taskIds so a repeated id is only applied once', async () => {
@@ -118,6 +126,28 @@ describe('PUT /admin/moderation/batch', () => {
 
     expect(await res.json()).toEqual({ success: 1, failedIds: [] })
     expect(applyVerdictMock).toHaveBeenCalledTimes(1)
+  })
+
+  // 裁决已逐条提交: 这时回 500 会让管理员把整批重做一遍, 所以日志写失败只记运维日志。
+  // 这是 recordAdminAudit 唯一允许吞错的调用点 (kun/inv-audit-01 的行内豁免)
+  it('still answers with the applied verdicts when the audit row cannot be written', async () => {
+    kunParsePutBodyMock.mockResolvedValue({
+      taskIds: [1, 2],
+      action: 'approve'
+    })
+    findTasksMock.mockResolvedValue([task(1), task(2)])
+    const error = new Error('insert failed')
+    createAdminLogMock.mockRejectedValue(error)
+
+    const res = await PUT(request)
+
+    expect(await res.json()).toEqual({ success: 2, failedIds: [] })
+    expect(kunLog).toHaveBeenCalledTimes(1)
+    expect(kunLog).toHaveBeenCalledWith(
+      'admin.log_write_failed',
+      { action: 'approve' },
+      error
+    )
   })
 
   it('keeps going when one task throws and reports it as failed', async () => {

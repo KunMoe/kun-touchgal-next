@@ -1,21 +1,16 @@
 import * as z from 'zod'
-import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { RESOURCE_STATUS, contentStatusLabel } from '~/constants/contentStatus'
 import { transitionResources } from '~/server/content/resource/transition'
 import { adminUpdateResourceHiddenSchema } from '~/validations/admin'
-import { truncateLogContent } from '~/app/api/admin/_log'
 import { RESOURCE_TRANSITIONS } from '~/utils/content/transitions'
+import type { KunActor } from '~/constants/role'
 
 export const updateResourceHidden = async (
   input: z.infer<typeof adminUpdateResourceHiddenSchema>,
-  uid: number
+  actor: KunActor
 ) => {
-  const admin = await prisma.user.findUnique({ where: { id: uid } })
-  if (!admin) {
-    return '未找到该管理员'
-  }
-
   const { resourceIds, status } = input
   // 只在公开与隐藏之间迁移, 待初审 / 待审是系统态, 不被命中 (utils/content/transitions.ts)
   const transition =
@@ -38,14 +33,9 @@ export const updateResourceHidden = async (
       }
 
       const movedIds = moved.map((row) => row.id)
-      await ctx.tx.admin_log.create({
-        data: {
-          type: 'update',
-          user_id: uid,
-          content: truncateLogContent(
-            `管理员 ${admin.name} 批量将 ${movedIds.length} 条资源状态修改为 ${contentStatusLabel('resource', status)}\n资源 ID: ${movedIds.join(', ')}`
-          )
-        }
+      await recordAdminAudit(ctx.tx, actor, {
+        action: 'resource.status',
+        summary: `管理员 ${actor.name} 批量将 ${movedIds.length} 条资源状态修改为 ${contentStatusLabel('resource', status)}\n资源 ID: ${movedIds.join(', ')}`
       })
 
       return { count: movedIds.length }

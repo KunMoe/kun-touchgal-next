@@ -17,5 +17,5 @@ export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
   input: adminHandleAppealSchema,
-  handler: ({ input, actor }) => handleAppeal(input, actor.uid)
+  handler: ({ input, actor }) => handleAppeal(input, actor)
 })

@@ -8,6 +8,7 @@ import { createMessage } from '~/app/api/utils/message'
 import { invalidateUnread } from '~/app/api/message/unread/cache'
 import { prepareCommentContent } from '~/app/api/patch/comment/html'
 import { kunTx } from '~/server/db/tx'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { pinPatchRowsOfComments } from '~/server/db/locks'
 import {
   executeCommentRemoval,
@@ -29,6 +30,7 @@ import { APPEAL_APPROVED_LINK, APPEAL_RESULT_NOTICE } from '~/constants/appeal'
 import { MODERATION_CONTENT_TYPE_MAP } from '~/constants/moderation'
 import type { AppealLink, AppealPayload } from '~/types/api/appeal'
 import type { KunTxContext } from '~/server/db/tx'
+import type { KunActor } from '~/constants/role'
 import {
   COMMENT_TRANSITIONS,
   RATING_TRANSITIONS,
@@ -100,8 +102,7 @@ const applyAppealLinks = async (
 
 const approveAppeal = async (
   appeal: moderation_appealModel,
-  adminName: string,
-  uid: number
+  actor: KunActor
 ) => {
   const type = appeal.content_type
   const contentId = appeal.content_id
@@ -132,7 +133,7 @@ const approveAppeal = async (
       // 以申诉行状态迁移作为幂等闸门, 防止并发重复处理
       const claim = await tx.moderation_appeal.updateMany({
         where: { id: appeal.id, status: 'pending' },
-        data: { status: 'approved', handled_by: uid }
+        data: { status: 'approved', handled_by: actor.uid }
       })
       if (claim.count === 0) {
         ctx.fail('该申诉已被处理, 请刷新后重试')
@@ -189,12 +190,9 @@ const approveAppeal = async (
         tx
       )
 
-      await tx.admin_log.create({
-        data: {
-          type: 'approve',
-          user_id: uid,
-          content: `管理员 ${adminName} 通过了申诉 (ID: ${appeal.id}, 类型: ${type}, 内容 ID: ${contentId}, 用户 ID: ${appeal.user_id}), 内容已恢复展示`
-        }
+      await recordAdminAudit(tx, actor, {
+        action: 'appeal.approve',
+        summary: `管理员 ${actor.name} 通过了申诉 (ID: ${appeal.id}, 类型: ${type}, 内容 ID: ${contentId}, 用户 ID: ${appeal.user_id}), 内容已恢复展示`
       })
     },
     // 兜底: 与别的事务互等、被数据库判死锁回滚时重放。重放后要么认领落空 (申诉已被
@@ -212,8 +210,7 @@ const approveAppeal = async (
 
 const rejectAppeal = async (
   appeal: moderation_appealModel,
-  adminName: string,
-  uid: number
+  actor: KunActor
 ) => {
   const type = appeal.content_type
   const contentId = appeal.content_id
@@ -233,7 +230,7 @@ const rejectAppeal = async (
       await lockAppealedContent(tx, type, contentId)
       const claim = await tx.moderation_appeal.updateMany({
         where: { id: appeal.id, status: 'pending' },
-        data: { status: 'rejected', handled_by: uid }
+        data: { status: 'rejected', handled_by: actor.uid }
       })
       if (claim.count === 0) {
         ctx.fail('该申诉已被处理, 请刷新后重试')
@@ -288,18 +285,15 @@ const rejectAppeal = async (
         tx
       )
 
-      await tx.admin_log.create({
-        data: {
-          type: 'decline',
-          user_id: uid,
-          content: `管理员 ${adminName} 拒绝了申诉 (ID: ${appeal.id}, 类型: ${type}, 内容 ID: ${contentId}, 用户 ID: ${appeal.user_id})${
-            didDelete
-              ? ', 内容已删除'
-              : contentDeleted
-                ? ', 内容已被其他操作删除, 未重复执行'
-                : ', 内容已被其他操作恢复, 未执行删除'
-          }`
-        }
+      await recordAdminAudit(tx, actor, {
+        action: 'appeal.decline',
+        summary: `管理员 ${actor.name} 拒绝了申诉 (ID: ${appeal.id}, 类型: ${type}, 内容 ID: ${contentId}, 用户 ID: ${appeal.user_id})${
+          didDelete
+            ? ', 内容已删除'
+            : contentDeleted
+              ? ', 内容已被其他操作删除, 未重复执行'
+              : ', 内容已被其他操作恢复, 未执行删除'
+        }`
       })
     },
     { retry: 2 }
@@ -315,13 +309,8 @@ const rejectAppeal = async (
 
 export const handleAppeal = async (
   input: z.infer<typeof adminHandleAppealSchema>,
-  uid: number
+  actor: KunActor
 ) => {
-  const admin = await prisma.user.findUnique({ where: { id: uid } })
-  if (!admin) {
-    return '未找到该管理员'
-  }
-
   const appeal = await prisma.moderation_appeal.findUnique({
     where: { id: input.appealId }
   })
@@ -333,6 +322,6 @@ export const handleAppeal = async (
   }
 
   return input.approve
-    ? approveAppeal(appeal, admin.name, uid)
-    : rejectAppeal(appeal, admin.name, uid)
+    ? approveAppeal(appeal, actor)
+    : rejectAppeal(appeal, actor)
 }

@@ -19,7 +19,7 @@ export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
   input: adminPatchUserSchema,
-  handler: ({ input, actor }) => updateUser(input, actor.uid)
+  handler: ({ input, actor }) => updateUser(input, actor)
 })
 
 export const DELETE = kunRoute.delete({

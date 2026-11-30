@@ -197,6 +197,28 @@ const POINT_KEY = `Property${keyOrTemplateIs("'moemoepoint'")}`
 const SET_POINTS = String.raw`SET\b(?:'[^']*'|(?!\b(?:WHERE|RETURNING)\b)[^'])*?\bmoemoepoint\b`
 const INSERT_POINTS = String.raw`\bINSERT\s+INTO\s+[\w".]+\s*\([^)]*\bmoemoepoint\b`
 
+// inv-audit-01。admin_log 的 delegate 一旦不是「后面跟着读方法的非计算成员」就报: 写方法的调用
+// (含换行写的 prisma.admin_log⏎.create)、取引用、解构、计算属性访问都在内。_count.admin_log 与
+// for…of 的右侧是关系计数 / 已加载的关系数组, 不是 delegate (同 detachedContentDelegate)。
+// 嵌套写: user 上有反向关系 admin_log, 经 user.update({ data: { admin_log: { create … } } })
+// 同样写得进这张表。raw SQL 只认写语句
+const AUDIT_READ_METHODS =
+  'findMany|findFirst|findFirstOrThrow|findUnique|findUniqueOrThrow|count|aggregate|groupBy'
+const AUDIT_NESTED_WRITES =
+  'create|createMany|connectOrCreate|connect|set|disconnect|delete|deleteMany|update|updateMany|upsert'
+const AUDIT_DELEGATE_USE = [
+  `MemberExpression[computed=false][property.name='admin_log']:not([object.property.name='_count'], [object.name='_count'], ForOfStatement > MemberExpression.right, MemberExpression[computed=false][property.name=/^(${AUDIT_READ_METHODS})$/] > MemberExpression.object)`,
+  "MemberExpression[computed=true]:matches([property.value='admin_log'], [property.quasis.0.value.cooked='admin_log'])",
+  `ObjectPattern > Property${keyOrTemplateIs("'admin_log'")}:not(VariableDeclarator:matches([init.property.name='_count'], [init.name='_count']) > ObjectPattern > Property, Property[key.name='_count'] > ObjectPattern > Property)`,
+  `Property${keyOrTemplateIs("'admin_log'")} > ObjectExpression > Property${keyIs(`/^(${AUDIT_NESTED_WRITES})$/`)}`
+]
+const AUDIT_RAW_WRITE = String.raw`\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?|MERGE\s+INTO)\s+(?:ONLY\s+)?(?:"?\w+"?\.)?"?admin_log\b`
+// 写入口的调用: 直接按名字调, 或经命名空间 (audit.recordAdminAudit)
+const AUDIT_ENTRY_NAME = '/^record(Admin|System)Audit$/'
+const AUDIT_ENTRY_CALL = `CallExpression:matches([callee.name=${AUDIT_ENTRY_NAME}], [callee.property.name=${AUDIT_ENTRY_NAME}])`
+// 失败只被记一行日志的位置: kunTx 的提交后 / 回滚后回调 (server/db/tx.ts 的 settle)、next 的 after()
+const AUDIT_DEFERRED = `CallExpression:matches([callee.property.name=/^(afterCommit|onRollback)$/], [callee.name='after'])`
+
 // inv-body-01。Request 上会把整段请求体收进内存的成员; 按变量名认 req / request (仓库里
 // Request 参数只有这两种写法), 外面包一层 as / 非空断言也算, 以及 kunRoute 上下文里的 ctx.req
 const BODY_READER = '/^(req|request)$/'
@@ -1644,6 +1666,83 @@ export const KUN_INVARIANTS = [
         'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT moemoepoint FROM "user" WHERE id = ${id}`',
         'export const run = (tx: any, n: string) => tx.$executeRaw`UPDATE "user" SET name = ${n} WHERE moemoepoint >= 20`',
         "export const message = '萌萌点不足, 请先签到再重设 moemoepoint'"
+      ]
+    }
+  },
+  {
+    id: 'inv-audit-01',
+    aliases: ['T58'],
+    statement:
+      '管理审计 (admin_log 表) 只由 server/audit/adminAudit.ts 写: 别处不调它的写方法、不把 delegate 取出来另用、不经 user 的关系嵌套写它、不在原生 SQL 里写它, 留痕一律调 recordAdminAudit (没有会话的写者调 recordSystemAudit); 调用处直接 await, 不挂 .catch、不写 void、不放进 ctx.afterCommit / onRollback / after(), 导入时不改名',
+    reason:
+      '要不要截断、记在谁名下、类型标签写什么原先由每个写入点各定一次: #5 一次修了 4 处超长把业务事务回滚的溢出, 整行 user (含密码散列、TOTP 种子、备份码) 被序列化进过日志 (ef7c9f41 之前), 操作者的名字只在正文的自由文本里, 账号一删就认不出是谁。文本约定执行不了: 批量审核那处写成 prisma.admin_log 换行再 .create, 按 admin_log.create 检索的评审两次数漏。吞掉写入失败等于这次特权操作不留痕, 所以调用处必须直接 await, 也不能放进失败只记一行日志的提交后回调; 唯一的例外是「重试会把不可逆的外部效果再做一遍」的入口, 用带原因的行内 disable 登记。看不到的: 经函数参数传走之后再调的 delegate、写入体是变量或带展开的嵌套写、拼接出来的 SQL 字符串、包在 try / catch 或自己的 async 函数里再吞掉的失败',
+    removeWhen:
+      '管理审计不再由应用层写入 (例如改由数据库触发器或独立的审计服务记录)',
+    files: [
+      'app/**/*.ts',
+      'app/**/*.tsx',
+      'server/**/*.ts',
+      'lib/**/*.ts',
+      'utils/**/*.ts',
+      'scripts/**/*.ts'
+    ],
+    // 测试要直接往表里摆数据、清数据, 也常断言 admin_log.create 的入参
+    ignores: ['server/audit/adminAudit.ts', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        ...AUDIT_DELEGATE_USE,
+        `${AUDIT_ENTRY_CALL}:not(AwaitExpression > CallExpression)`,
+        `${AUDIT_DEFERRED} ${AUDIT_ENTRY_CALL}`,
+        `ImportSpecifier[imported.name=${AUDIT_ENTRY_NAME}][local.name!=${AUDIT_ENTRY_NAME}]`
+      ],
+      strings: [new RegExp(AUDIT_RAW_WRITE, 'i')]
+    },
+    examples: {
+      file: 'app/api/kunInvariantExample.ts',
+      bad: [
+        "export const run = (tx: any) => tx.admin_log.create({ data: { type: 'update', content: 'x' } })",
+        "export const run = (prisma: any) =>\n  prisma.admin_log\n    .create({ data: { type: 'update', content: 'x' } })",
+        'export const run = (tx: any) => tx.admin_log.createMany({ data: [] })',
+        "export const run = (tx: any) => tx.admin_log.updateMany({ where: { id: 1 }, data: { content: 'x' } })",
+        'export const run = (tx: any) => tx.admin_log.deleteMany({ where: { user_id: 1 } })',
+        "export const run = (tx: any) => tx?.admin_log.create({ data: { type: 'update', content: 'x' } })",
+        "export const run = (tx: any) => { const log = tx.admin_log; return log.create({ data: { type: 'update', content: 'x' } }) }",
+        "export const run = (tx: any) => tx['admin_log'].create({ data: { type: 'update', content: 'x' } })",
+        "export const run = (tx: any) => tx[`admin_log`].create({ data: { type: 'update', content: 'x' } })",
+        "export const run = (tx: any) => { const { admin_log } = tx; return admin_log.create({ data: { type: 'update', content: 'x' } }) }",
+        "export const run = (tx: any) => tx.admin_log['create']({ data: { type: 'update', content: 'x' } })",
+        "export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { admin_log: { create: { type: 'update', content: 'x' } } } })",
+        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { admin_log: { deleteMany: {} } } })',
+        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { admin_log: { set: [] } } })',
+        "export const run = (tx: any) => tx.user.create({ data: { name: 'a', admin_log: { createMany: { data: [] } } } })",
+        'export const run = (tx: any, c: string) => tx.$executeRaw`INSERT INTO "admin_log" (type, content) VALUES (\'update\', ${c})`',
+        "export const run = (tx: any) => tx.$executeRawUnsafe('delete from admin_log where user_id = $1', 1)",
+        'export const run = (tx: any) => tx.$executeRaw`TRUNCATE TABLE admin_log RESTART IDENTITY`',
+        "export const run = async (prisma: any, actor: any) => { await recordAdminAudit(prisma, actor, { action: 'user.update', summary: 'x' }).catch(() => undefined) }",
+        "export const run = (prisma: any, actor: any) => { void recordAdminAudit(prisma, actor, { action: 'user.update', summary: 'x' }) }",
+        "export const run = (tx: any, actor: any) => recordAdminAudit(tx, actor, { action: 'user.update', summary: 'x' })",
+        "export const run = async (tx: any, actor: any) => { await Promise.allSettled([recordAdminAudit(tx, actor, { action: 'user.update', summary: 'x' })]) }",
+        "export const run = (tx: any) => { void recordSystemAudit(tx, null, { action: 'mail_campaign.finish', summary: 'x' }) }",
+        "export const run = (ctx: any, prisma: any, actor: any) => ctx.afterCommit('audit', async () => { await recordAdminAudit(prisma, actor, { action: 'user.update', summary: 'x' }) })",
+        "export const run = (prisma: any, actor: any) => after(async () => { await recordAdminAudit(prisma, actor, { action: 'user.update', summary: 'x' }) })",
+        "export const run = (audit: any, prisma: any, actor: any) => { void audit.recordAdminAudit(prisma, actor, { action: 'user.update', summary: 'x' }) }",
+        "import { recordAdminAudit as rec } from '~/server/audit/adminAudit'\nexport const run = (prisma: any, actor: any) => { void rec(prisma, actor, { action: 'user.update', summary: 'x' }) }"
+      ],
+      good: [
+        "export const run = async (tx: any, actor: any) => { await recordAdminAudit(tx, actor, { action: 'user.update', summary: 'x' }) }",
+        "export const run = async (tx: any) => { await recordSystemAudit(tx, null, { action: 'mail_campaign.finish', summary: 'x' }) }",
+        "export const run = async (audit: any, tx: any, actor: any) => { await audit.recordAdminAudit(tx, actor, { action: 'user.update', summary: 'x' }) }",
+        "export const run = (ctx: any, actor: any) => kunTx('x', async ({ tx }: any) => { await recordAdminAudit(tx, actor, { action: 'user.update', summary: 'x' }); ctx.afterCommit('cache', () => invalidate()) })",
+        "export const run = (prisma: any) => prisma.admin_log.findMany({ take: 10, orderBy: { created: 'desc' } })",
+        'export const run = (prisma: any) => prisma.admin_log.count()',
+        'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT id FROM admin_log WHERE user_id = ${id}`',
+        "export type AuditDb = Pick<KunTx, 'admin_log'>",
+        'export const run = (prisma: any) => prisma.user.findMany({ include: { admin_log: true } })',
+        "export const run = (prisma: any) => prisma.user.findMany({ where: { admin_log: { some: { type: 'delete' } } }, select: { admin_log: { select: { id: true }, take: 3 }, _count: { select: { admin_log: true } } } })",
+        'export const count = (user: any) => user._count.admin_log',
+        'export const ids = (user: any) => { const out = []; for (const log of user.admin_log) { out.push(log.id) } return out }',
+        "export const message = '管理日志写入失败, 请稍后重试 (admin_log)'"
       ]
     }
   },

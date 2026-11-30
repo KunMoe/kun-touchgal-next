@@ -96,7 +96,7 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
       )
       if (ids.length) {
         // 不收回发布奖励: 被删用户的 user 行在收尾时整行删除
-        await deleteResource({ resourceIds: ids }, actor.uid, {
+        await deleteResource({ resourceIds: ids }, actor, {
           refundPublishReward: false
         })
       }
@@ -115,7 +115,7 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
         })
       )
       if (ids.length) {
-        await deleteComment({ commentIds: ids }, actor.uid)
+        await deleteComment({ commentIds: ids }, actor)
       }
       return ids
     }
@@ -132,7 +132,7 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
         })
       )
       if (ids.length) {
-        await deleteRating({ ratingIds: ids }, actor.uid)
+        await deleteRating({ ratingIds: ids }, actor)
       }
       return ids
     }

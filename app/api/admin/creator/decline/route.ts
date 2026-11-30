@@ -5,10 +5,12 @@ import { createMessage } from '~/app/api/utils/message'
 import { declineCreatorSchema } from '~/validations/admin'
 import { invalidateUnread } from '~/app/api/message/unread/cache'
 import { kunTx } from '~/server/db/tx'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
+import type { KunActor } from '~/constants/role'
 
 const approveCreator = async (
   input: z.infer<typeof declineCreatorSchema>,
-  adminUid: number
+  actor: KunActor
 ) => {
   const { messageId, reason } = input
   const message = await prisma.user_message.findUnique({
@@ -30,11 +32,6 @@ const approveCreator = async (
   if (!creator) {
     return '未找到该创作者'
   }
-  const admin = await prisma.user.findUnique({ where: { id: adminUid } })
-  if (!admin) {
-    return '未找到该管理员'
-  }
-
   const failure = await kunTx('admin.creator.decline', async (ctx) => {
     const { tx: prisma } = ctx
     // 幂等闸门: 仅未处理 (0/1) 的申请可拒绝, 同时挡掉「通过后再拒绝」
@@ -57,12 +54,9 @@ const approveCreator = async (
       prisma
     )
 
-    await prisma.admin_log.create({
-      data: {
-        type: 'decline',
-        user_id: adminUid,
-        content: `管理员 ${admin.name} 拒绝了一位创作者申请\n\n拒绝原因:${reason}\n创作者信息:\n用户名:${creator.name}\n已发布资源数:${creator._count.patch_resource}`
-      }
+    await recordAdminAudit(prisma, actor, {
+      action: 'creator.decline',
+      summary: `管理员 ${actor.name} 拒绝了一位创作者申请\n\n拒绝原因:${reason}\n创作者信息:\n用户名:${creator.name}\n已发布资源数:${creator._count.patch_resource}`
     })
   })
   if (typeof failure === 'string') {
@@ -78,5 +72,5 @@ export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
   input: declineCreatorSchema,
-  handler: ({ input, actor }) => approveCreator(input, actor.uid)
+  handler: ({ input, actor }) => approveCreator(input, actor)
 })

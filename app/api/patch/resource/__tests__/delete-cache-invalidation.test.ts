@@ -66,6 +66,9 @@ vi.mock('~/server/storage/s3Outbox', async (importOriginal) => ({
 import { deleteResource } from '~/app/api/patch/resource/delete'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 import { deleteResource as adminDeleteResource } from '~/app/api/admin/resource/delete'
+
+// 后台删除的操作者取自会话, 服务不再重查 user (这里没有配 user.findUnique, 重查会抛错)
+const admin = kunTestActor({ uid: 9, role: 4, name: 'Admin' })
 import {
   resourceLink,
   resourceRow,
@@ -92,7 +95,6 @@ const logContent = () =>
 beforeEach(() => {
   rec.reset()
   vi.resetAllMocks()
-  rec.on('user.findUnique', { id: 9, name: 'Admin' })
 })
 
 // 失效闸门读行锁下重读的行而非事务外快照: 两者之间存在并发的初审通过 / 隐藏窗口
@@ -139,7 +141,7 @@ describe('删除资源按删除瞬间状态分派缓存失效', () => {
   it('管理员删除同样按锁下重读的删除瞬间状态判定', async () => {
     seed(2, [resourceRow(1)])
 
-    await adminDeleteResource({ resourceIds: [1] }, 9, {
+    await adminDeleteResource({ resourceIds: [1] }, admin, {
       refundPublishReward: true
     })
 
@@ -186,7 +188,7 @@ describe('资源删除以锁下重读的 links 入队 S3 删除', () => {
       resourceRow(1, { name: 'renamed', links: [resourceLink(5, 's3')] })
     ])
 
-    await adminDeleteResource({ resourceIds: [1] }, 9, {
+    await adminDeleteResource({ resourceIds: [1] }, admin, {
       refundPublishReward: true
     })
 

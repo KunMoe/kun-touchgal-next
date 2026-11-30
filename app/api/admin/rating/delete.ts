@@ -6,7 +6,8 @@ import {
   executeRatingRemoval,
   planRatingRemoval
 } from '~/server/content/rating/remove'
-import { truncateLogContent } from '~/app/api/admin/_log'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
+import type { KunActor } from '~/constants/role'
 
 const adminDeleteRatingSummaryLimit = 10
 const adminDeleteRatingPreviewLimit = 100
@@ -48,12 +49,12 @@ const buildDeleteLogContent = (
           .join(', ')}\n评价摘要: ${JSON.stringify(summaries)}${suffix}`
       : `管理员 ${adminName} 删除了一条评价\n评价详情: ${JSON.stringify(summaries[0])}`
 
-  return truncateLogContent(content)
+  return content
 }
 
 export const deleteRating = async (
   input: z.infer<typeof adminDeleteRatingSchema>,
-  uid: number
+  actor: KunActor
 ) => {
   const ratings = await prisma.patch_rating.findMany({
     where: {
@@ -64,11 +65,6 @@ export const deleteRating = async (
   })
   if (!ratings.length) {
     return '未找到对应的评价'
-  }
-
-  const admin = await prisma.user.findUnique({ where: { id: uid } })
-  if (!admin) {
-    return '未找到该管理员'
   }
 
   // 后台删除不设守卫: 隐藏、待审的评价都能删。与补丁级联删除、统计重算在锁上互等
@@ -87,15 +83,12 @@ export const deleteRating = async (
 
       // 审计只记锁下实际删掉的评价, 不记读取之后已被别人删掉的
       const removedIds = new Set(plan.rows.map((row) => row.id))
-      await ctx.tx.admin_log.create({
-        data: {
-          type: 'delete',
-          user_id: uid,
-          content: buildDeleteLogContent(
-            admin.name,
-            ratings.filter((rating) => removedIds.has(rating.id))
-          )
-        }
+      await recordAdminAudit(ctx.tx, actor, {
+        action: 'rating.delete',
+        summary: buildDeleteLogContent(
+          actor.name,
+          ratings.filter((rating) => removedIds.has(rating.id))
+        )
       })
     },
     { retry: 2 }

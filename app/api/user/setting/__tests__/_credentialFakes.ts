@@ -63,7 +63,12 @@ const USER_COLUMNS = new Set<string>([
   'two_factor_backup',
   'security_stamp'
 ])
-const ADMIN_LOG_COLUMNS = new Set<string>(['type', 'user_id', 'content'])
+const ADMIN_LOG_COLUMNS = new Set<string>([
+  'type',
+  'user_id',
+  'actor_name',
+  'content'
+])
 
 const unsupported = (what: string, args?: unknown): never => {
   throw new Error(

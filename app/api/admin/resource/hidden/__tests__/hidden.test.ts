@@ -64,6 +64,10 @@ vi.mock('~/server/storage/s3Outbox', async (importOriginal) => ({
 }))
 
 import { updateResourceHidden } from '~/app/api/admin/resource/hidden/hidden'
+import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
+
+// 操作者取自会话 (kunRoute 的 actor), 服务不再为拼文案重查 user
+const admin = kunTestActor({ uid: 99, role: 4, name: 'admin' })
 
 const row = (
   id: number,
@@ -102,24 +106,14 @@ const logContent = () =>
 beforeEach(() => {
   rec.reset()
   vi.resetAllMocks()
-  rec.on('user.findUnique', { id: 99, name: 'admin' })
 })
 
 describe('updateResourceHidden', () => {
-  it('管理员不存在', async () => {
-    rec.on('user.findUnique', null)
-
-    expect(
-      await updateResourceHidden({ resourceIds: [1], status: 1 }, 99)
-    ).toBe('未找到该管理员')
-    expect(rec.attempts).toHaveLength(0)
-  })
-
   it('没有可流转的资源时返回 0, 不写审计、不失效缓存', async () => {
     seed([row(1, 10, 1), row(2, 10, 3)])
 
     expect(
-      await updateResourceHidden({ resourceIds: [1, 2], status: 1 }, 99)
+      await updateResourceHidden({ resourceIds: [1, 2], status: 1 }, admin)
     ).toEqual({ count: 0 })
     expect(shortLabels()).toEqual(['lock resource'])
     expect(resourceListMock).not.toHaveBeenCalled()
@@ -132,7 +126,7 @@ describe('updateResourceHidden', () => {
 
     const result = await updateResourceHidden(
       { resourceIds: [1, 2, 3], status: 1 },
-      99
+      admin
     )
 
     expect(result).toEqual({ count: 3 })
@@ -176,12 +170,22 @@ describe('updateResourceHidden', () => {
     expect(logContent()).toBe(
       '管理员 admin 批量将 3 条资源状态修改为 隐藏\n资源 ID: 1, 2, 3'
     )
+    expect(rec.argsOf('admin_log.create')).toEqual([
+      {
+        data: {
+          type: 'update',
+          user_id: 99,
+          actor_name: 'admin',
+          content: logContent()
+        }
+      }
+    ])
   })
 
   it('取消隐藏: 只从隐藏态流转', async () => {
     seed([row(1, 10, 1)])
 
-    await updateResourceHidden({ resourceIds: [1], status: 0 }, 99)
+    await updateResourceHidden({ resourceIds: [1], status: 0 }, admin)
 
     expect(rec.argsOf('patch_resource.updateMany')).toEqual([
       { where: { id: { in: [1] }, status: { in: [1] } }, data: { status: 0 } }
@@ -197,7 +201,7 @@ describe('updateResourceHidden', () => {
 
     const result = await updateResourceHidden(
       { resourceIds: [1, 2, 3], status: 1 },
-      99
+      admin
     )
 
     expect(result).toEqual({ count: 2 })
@@ -218,7 +222,7 @@ describe('updateResourceHidden', () => {
       seenCommitted.push(rec.attempts[0].committed)
     })
 
-    await updateResourceHidden({ resourceIds: [1, 2], status: 1 }, 99)
+    await updateResourceHidden({ resourceIds: [1, 2], status: 1 }, admin)
 
     expect(patchContentMock.mock.calls).toEqual([['patch-10'], ['patch-20']])
     expect(seenCommitted).toEqual([true, true])
@@ -231,7 +235,7 @@ describe('updateResourceHidden', () => {
   it('迁移的资源里有 section=patch 的才失效资源列表缓存', async () => {
     seed([row(1, 10, 0, 'patch')])
 
-    await updateResourceHidden({ resourceIds: [1], status: 1 }, 99)
+    await updateResourceHidden({ resourceIds: [1], status: 1 }, admin)
 
     expect(resourceListMock).toHaveBeenCalledTimes(1)
   })
@@ -264,7 +268,7 @@ describe('updateResourceHidden 事务冲突', () => {
     })
 
     await expect(
-      updateResourceHidden({ resourceIds: [1, 2], status: 1 }, 99)
+      updateResourceHidden({ resourceIds: [1, 2], status: 1 }, admin)
     ).resolves.toEqual({ count: 2 })
 
     expect(rec.attempts.map((attempt) => attempt.committed)).toEqual([
@@ -282,7 +286,7 @@ describe('updateResourceHidden 事务冲突', () => {
     })
 
     await expect(
-      updateResourceHidden({ resourceIds: [1, 2], status: 1 }, 99)
+      updateResourceHidden({ resourceIds: [1, 2], status: 1 }, admin)
     ).rejects.toThrow('boom')
 
     expect(rec.attempts).toHaveLength(1)
@@ -295,7 +299,7 @@ describe('updateResourceHidden 事务冲突', () => {
     })
 
     await expect(
-      updateResourceHidden({ resourceIds: [1, 2], status: 1 }, 99)
+      updateResourceHidden({ resourceIds: [1, 2], status: 1 }, admin)
     ).rejects.toThrow('deadlock detected')
 
     expect(rec.attempts).toHaveLength(3)

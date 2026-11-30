@@ -8,10 +8,12 @@ import { RESOURCE_STATUS } from '~/constants/contentStatus'
 import { transitionResources } from '~/server/content/resource/transition'
 import { invalidateUnread } from '~/app/api/message/unread/cache'
 import { RESOURCE_TRANSITIONS } from '~/utils/content/transitions'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
+import type { KunActor } from '~/constants/role'
 
 const approvePatchResource = async (
   input: z.infer<typeof approvePatchResourceSchema>,
-  adminUid: number
+  actor: KunActor
 ) => {
   const { resourceId } = input
 
@@ -27,11 +29,6 @@ const approvePatchResource = async (
   }
   if (resource.status !== RESOURCE_STATUS.awaitingApproval) {
     return '当前资源状态无需审核'
-  }
-
-  const admin = await prisma.user.findUnique({ where: { id: adminUid } })
-  if (!admin) {
-    return '管理员不存在'
   }
 
   const result = await kunTx('admin.resource.approve', async (ctx) => {
@@ -56,12 +53,9 @@ const approvePatchResource = async (
       ctx.tx
     )
 
-    await ctx.tx.admin_log.create({
-      data: {
-        type: 'approve',
-        user_id: adminUid,
-        content: `管理员 ${admin.name} 审核通过了一条资源\n\nGalgame 名称:${resource.patch.name}\n资源 ID:${resource.id}\n资源标题:${resource.name}\n上传用户:${resource.user.name}`
-      }
+    await recordAdminAudit(ctx.tx, actor, {
+      action: 'resource.approve',
+      summary: `管理员 ${actor.name} 审核通过了一条资源\n\nGalgame 名称:${resource.patch.name}\n资源 ID:${resource.id}\n资源标题:${resource.name}\n上传用户:${resource.user.name}`
     })
   })
   if (typeof result === 'string') {
@@ -78,5 +72,5 @@ export const PUT = kunRoute.put({
   capability: 'admin.access',
   legacyDeny: { unauthenticated: '未登录', forbidden: '仅超级管理员可访问' },
   input: approvePatchResourceSchema,
-  handler: ({ input, actor }) => approvePatchResource(input, actor.uid)
+  handler: ({ input, actor }) => approvePatchResource(input, actor)
 })

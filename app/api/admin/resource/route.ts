@@ -32,5 +32,5 @@ export const DELETE = kunRoute.delete({
   capability: 'admin.access',
   input: adminDeleteResourceSchema,
   handler: ({ input, actor }) =>
-    deleteResource(input, actor.uid, { refundPublishReward: true })
+    deleteResource(input, actor, { refundPublishReward: true })
 })

@@ -137,7 +137,8 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
   // 测试做不了生产写入, 却常要 mock / 断言这些方法 (inv-content-05/06), 输入夹具也常写
   // { ...baseInput, role: 2 } (inv-authz-03), 构造操作者要用 kunTestActor (inv-authz-04),
   // 拼 Cookie 头要写镜像 cookie 的名字 (inv-viewer-02), 路由与页面读取器要放在一起比 (inv-viewer-01),
-  // 索引查询的测试要直接调 queryGalgameIds (inv-search-02);
+  // 索引查询的测试要直接调 queryGalgameIds (inv-search-02), 管理日志的测试要摆数据、断言
+  // admin_log.create 的入参 (inv-audit-01);
   // 示例路径不在 __tests__ 下, 上面照常执行
   it.each([
     'inv-content-05',
@@ -146,7 +147,8 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     'inv-authz-04',
     'inv-viewer-01',
     'inv-viewer-02',
-    'inv-search-02'
+    'inv-search-02',
+    'inv-audit-01'
   ])('%s 不管 __tests__ 下的文件', async (id) => {
     const inv = KUN_INVARIANTS.find((item) => item.id === id)
     expect(inv?.examples.file).not.toContain('__tests__')

@@ -42,21 +42,11 @@ const logContent = () =>
 beforeEach(() => {
   rec.reset()
   vi.resetAllMocks()
-  rec.on('user.findUnique', { id: 99, name: 'admin' })
   rec.on('patch_resource.findUnique', stored)
   updateByRoleMock.mockResolvedValue(updated)
 })
 
 describe('后台 updatePatchResource', () => {
-  it('管理员不存在', async () => {
-    rec.on('user.findUnique', null)
-
-    expect(
-      await updatePatchResource(input, kunTestActor({ uid: 99, role: 4 }))
-    ).toBe('未找到该管理员')
-    expect(updateByRoleMock).not.toHaveBeenCalled()
-  })
-
   it('资源不存在', async () => {
     rec.on('patch_resource.findUnique', null)
 
@@ -93,14 +83,25 @@ describe('后台 updatePatchResource', () => {
   })
 
   it('成功后记一条审计: 原资源与脱敏后的新资源', async () => {
+    // 操作者取自会话 (kunRoute 的 actor), 服务不再为拼文案重查 user
     const result = await updatePatchResource(
       input,
-      kunTestActor({ uid: 99, role: 4 })
+      kunTestActor({ uid: 99, role: 4, name: 'admin' })
     )
 
     expect(result).toBe(updated)
     expect(rec.attempts[0].committed).toBe(true)
     expect(rec.labels()).toEqual(['admin_log.create'])
+    expect(rec.argsOf('admin_log.create')).toEqual([
+      {
+        data: {
+          type: 'update',
+          user_id: 99,
+          actor_name: 'admin',
+          content: logContent()
+        }
+      }
+    ])
     expect(logContent()).toContain('管理员 admin 更新了一个资源信息')
     expect(logContent()).toContain('"name":"旧名字"')
     expect(logContent()).toContain('"name":"新名字"')

@@ -2,13 +2,15 @@ import { prisma } from '~/prisma/index'
 import { finishKunSecurityEvent } from '~/server/auth/securityEvents'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { kunTx } from '~/server/db/tx'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { disableTwoFactor } from '~/server/auth/twoFactorState'
 import { adminDisableUser2FASchema } from '~/validations/admin'
 import { isSuperAdminRole } from '~/constants/permission'
+import type { KunActor } from '~/constants/role'
 
 const disableUser2FAByAdmin = async (
   input: { uid: number },
-  adminUid: number
+  actor: KunActor
 ) => {
   const user = await prisma.user.findUnique({
     where: { id: input.uid },
@@ -30,32 +32,18 @@ const disableUser2FAByAdmin = async (
     return '该用户尚未启用两步验证'
   }
 
-  const admin = await prisma.user.findUnique({
-    where: { id: adminUid },
-    select: {
-      id: true,
-      name: true
-    }
-  })
-  if (!admin) {
-    return '未找到该管理员'
-  }
-
   const failure = await kunTx('admin.user.twoFactor.disable', async (ctx) => {
     const disabled = await disableTwoFactor(
-      { kind: 'admin-override', adminUid, uid: input.uid },
+      { kind: 'admin-override', adminUid: actor.uid, uid: input.uid },
       ctx.tx
     )
     if (disabled.outcome !== 'disabled') {
       ctx.fail('该用户尚未启用两步验证')
     }
 
-    await ctx.tx.admin_log.create({
-      data: {
-        type: 'update',
-        user_id: adminUid,
-        content: `管理员 ${admin.name} 关闭了用户 ${user.name} (${user.id}) 的两步验证`
-      }
+    await recordAdminAudit(ctx.tx, actor, {
+      action: 'user.2fa_disable',
+      summary: `管理员 ${actor.name} 关闭了用户 ${user.name} (${user.id}) 的两步验证`
     })
   })
   if (failure) {
@@ -70,5 +58,5 @@ export const POST = kunRoute.post({
   auth: 'user',
   capability: 'admin.access',
   input: adminDisableUser2FASchema,
-  handler: ({ input, actor }) => disableUser2FAByAdmin(input, actor.uid)
+  handler: ({ input, actor }) => disableUser2FAByAdmin(input, actor)
 })

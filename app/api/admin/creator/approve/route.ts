@@ -9,11 +9,13 @@ import {
 } from '~/server/auth/securityEvents'
 import { invalidateUnread } from '~/app/api/message/unread/cache'
 import { kunTx } from '~/server/db/tx'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { KUN_ROLE } from '~/constants/role'
+import type { KunActor } from '~/constants/role'
 
 const approveCreator = async (
   input: z.infer<typeof approveCreatorSchema>,
-  adminUid: number
+  actor: KunActor
 ) => {
   const { messageId, uid } = input
   const message = await prisma.user_message.findUnique({
@@ -38,11 +40,6 @@ const approveCreator = async (
   if (!creator) {
     return '未找到该创作者'
   }
-  const admin = await prisma.user.findUnique({ where: { id: adminUid } })
-  if (!admin) {
-    return '未找到该管理员'
-  }
-
   const failure = await kunTx('admin.creator.approve', async (ctx) => {
     const { tx: prisma } = ctx
     // 幂等闸门: 仅未处理 (0/1) 的申请可通过, 防止重复处理与并发双击
@@ -74,12 +71,9 @@ const approveCreator = async (
       prisma
     )
 
-    await prisma.admin_log.create({
-      data: {
-        type: 'approve',
-        user_id: adminUid,
-        content: `管理员 ${admin.name} 同意了一位创作者申请\n\n创作者信息:\n用户名:${creator.name}\n已发布资源数:${creator._count.patch_resource}`
-      }
+    await recordAdminAudit(prisma, actor, {
+      action: 'creator.approve',
+      summary: `管理员 ${actor.name} 同意了一位创作者申请\n\n创作者信息:\n用户名:${creator.name}\n已发布资源数:${creator._count.patch_resource}`
     })
   })
   if (typeof failure === 'string') {
@@ -95,5 +89,5 @@ export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
   input: approveCreatorSchema,
-  handler: ({ input, actor }) => approveCreator(input, actor.uid)
+  handler: ({ input, actor }) => approveCreator(input, actor)
 })

@@ -33,6 +33,10 @@ vi.mock('~/server/content/comment/publish', () => ({
 }))
 
 import { deleteComment } from '~/app/api/admin/comment/delete'
+import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
+
+// 操作者取自会话 (kunRoute 的 actor), 服务不再为拼文案重查 user
+const admin = kunTestActor({ uid: 99, role: 4, name: 'admin' })
 
 const row = (id: number, patchId: number, status = 0) => ({
   id,
@@ -77,14 +81,13 @@ const logContent = () =>
 beforeEach(() => {
   rec.reset()
   vi.resetAllMocks()
-  rec.on('user.findUnique', { id: 99, name: 'admin' })
 })
 
 describe('adminDeleteComment', () => {
   it('返回连同回复子树在内实际删除的全部 id, 审计日志写在同一事务里', async () => {
     seed([row(11, 10)], [row(11, 10)], [row(11, 10), row(12, 10)])
 
-    const result = await deleteComment({ commentIds: [11] }, 99)
+    const result = await deleteComment({ commentIds: [11] }, admin)
 
     expect(result).toEqual({ deletedIds: [11, 12] })
     expect(rec.attempts[0].committed).toBe(true)
@@ -111,6 +114,17 @@ describe('adminDeleteComment', () => {
       'admin_log.create'
     ])
     expect(logContent()).toContain('管理员 admin 删除了一条评论')
+    expect(rec.argsOf('admin_log.create')).toEqual([
+      {
+        data: {
+          type: 'delete',
+          user_id: 99,
+          actor_name: 'admin',
+          content:
+            '管理员 admin 删除了一条评论\n评论详情: {"id":11,"userId":7,"patchId":10,"parentId":null,"contentPreview":"评论正文"}'
+        }
+      }
+    ])
   })
 
   it('跨补丁批量删除: 一次清理覆盖全部子树, 各补丁的缓存都失效', async () => {
@@ -120,7 +134,7 @@ describe('adminDeleteComment', () => {
       [row(11, 10), row(12, 10), row(21, 20)]
     )
 
-    const result = await deleteComment({ commentIds: [11, 21] }, 99)
+    const result = await deleteComment({ commentIds: [11, 21] }, admin)
 
     expect(result).toEqual({ deletedIds: [11, 12, 21] })
     expect(rec.argsOf('patch_comment.deleteMany')).toEqual([
@@ -132,13 +146,24 @@ describe('adminDeleteComment', () => {
     expect(commentPageMock.mock.calls).toEqual([[10], [20]])
     expect(patchContentMock.mock.calls).toEqual([[[10, 20]]])
     expect(logContent()).toContain('批量删除了 2 条评论')
+    expect(rec.argsOf('admin_log.create')).toEqual([
+      {
+        data: {
+          type: 'delete',
+          user_id: 99,
+          actor_name: 'admin',
+          content:
+            '管理员 admin 批量删除了 2 条评论\n评论 ID: 11, 21\n评论摘要: [{"id":11,"userId":7,"patchId":10,"parentId":null,"contentPreview":"评论正文"},{"id":21,"userId":7,"patchId":20,"parentId":null,"contentPreview":"评论正文"}]'
+        }
+      }
+    ])
   })
 
   // 后台删除不复检 status: 隐藏、待审的评论都能删
   it('隐藏与待审的评论照删, 不在公开基线里的行不触发缓存失效', async () => {
     seed([row(11, 10, 2), row(12, 10, 1)])
 
-    const result = await deleteComment({ commentIds: [11, 12] }, 99)
+    const result = await deleteComment({ commentIds: [11, 12] }, admin)
 
     expect(result).toEqual({ deletedIds: [11, 12] })
     // 两条都作为根被删: 入口若传了状态守卫, 隐藏的 11 会被跳过
@@ -153,7 +178,7 @@ describe('adminDeleteComment', () => {
   it('审计日志只记锁下实际删掉的评论', async () => {
     seed([row(11, 10), row(21, 20)], [row(21, 20)])
 
-    const result = await deleteComment({ commentIds: [11, 21] }, 99)
+    const result = await deleteComment({ commentIds: [11, 21] }, admin)
 
     expect(result).toEqual({ deletedIds: [21] })
     expect(logContent()).toContain('删除了一条评论')
@@ -164,7 +189,7 @@ describe('adminDeleteComment', () => {
   it('锁下一条都不剩时报未找到, 不写审计', async () => {
     seed([row(11, 10)], [])
 
-    expect(await deleteComment({ commentIds: [11] }, 99)).toBe(
+    expect(await deleteComment({ commentIds: [11] }, admin)).toBe(
       '未找到对应的评论'
     )
     expect(rec.attempts[0].rolledBack).toBe(true)
@@ -191,7 +216,7 @@ describe('adminDeleteComment', () => {
       return [row(11, 10), row(12, 10)]
     })
 
-    await expect(deleteComment({ commentIds: [11] }, 99)).resolves.toEqual({
+    await expect(deleteComment({ commentIds: [11] }, admin)).resolves.toEqual({
       deletedIds: [11, 12]
     })
 
@@ -214,17 +239,9 @@ describe('adminDeleteComment', () => {
   it('事务外一条都没读到时不开事务', async () => {
     seed([])
 
-    expect(await deleteComment({ commentIds: [11] }, 99)).toBe(
+    expect(await deleteComment({ commentIds: [11] }, admin)).toBe(
       '未找到对应的评论'
     )
-    expect(rec.attempts).toHaveLength(0)
-  })
-
-  it('管理员不存在', async () => {
-    seed([row(11, 10)])
-    rec.on('user.findUnique', null)
-
-    expect(await deleteComment({ commentIds: [11] }, 99)).toBe('未找到该管理员')
     expect(rec.attempts).toHaveLength(0)
   })
 })

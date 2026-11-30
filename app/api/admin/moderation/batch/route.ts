@@ -1,6 +1,7 @@
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { adminModerationBatchSchema } from '~/validations/admin'
 import {
   applyModerationVerdict,
@@ -18,11 +19,6 @@ export const PUT = kunRoute.put({
   capability: 'admin.access',
   input: adminModerationBatchSchema,
   handler: async ({ input, actor }) => {
-    const admin = await prisma.user.findUnique({ where: { id: actor.uid } })
-    if (!admin) {
-      return '未找到该管理员'
-    }
-
     const taskIds = [...new Set(input.taskIds)]
     const tasks = await prisma.moderation_task.findMany({
       where: { id: { in: taskIds } }
@@ -87,17 +83,13 @@ export const PUT = kunRoute.put({
     // 审计日志失败不遮蔽已生效的裁决: 内容已对用户生效, 绝不能因一行日志返回 500
     // 让管理员重试一整个已提交的批次
     if (succeededIds.length) {
-      await prisma.admin_log
-        .create({
-          data: {
-            type: 'update',
-            user_id: actor.uid,
-            content: `管理员 ${admin.name} 批量将 ${succeededIds.length} 个审核任务${actionLogLabelMap[input.action]}\n任务 ID: ${succeededIds.join(', ')}`
-          }
-        })
-        .catch((error) =>
-          kunLog('admin.log_write_failed', { action: input.action }, error)
-        )
+      // eslint-disable-next-line kun/inv-audit-01 -- 裁决已逐条提交, 日志写失败时回 500 会让管理员把整批重做一遍; 只记 admin.log_write_failed
+      await recordAdminAudit(prisma, actor, {
+        action: 'moderation.batch',
+        summary: `管理员 ${actor.name} 批量将 ${succeededIds.length} 个审核任务${actionLogLabelMap[input.action]}\n任务 ID: ${succeededIds.join(', ')}`
+      }).catch((error) =>
+        kunLog('admin.log_write_failed', { action: input.action }, error)
+      )
     }
 
     return { success: succeededIds.length, failedIds }

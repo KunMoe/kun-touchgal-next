@@ -226,8 +226,13 @@ describe('deleteAccount', () => {
     )
     const [ban] = rec.attempts
     expect(labelsOf(ban)).toEqual(['admin_log.create'])
-    expect(ban.statements[0].args).toMatchObject({
-      data: { type: 'delete', user_id: admin.uid }
+    expect(ban.statements[0].args).toEqual({
+      data: {
+        type: 'delete',
+        user_id: admin.uid,
+        actor_name: admin.name,
+        content: `管理员 Admin 开始删除一个用户 (先封禁, 再分批清除其内容)\n\n${JSON.stringify(snapshot)}`
+      }
     })
     expect(
       (ban.statements[0].args as { data: { content: string } }).data.content
@@ -277,10 +282,10 @@ describe('deleteAccount', () => {
       mocks.deleteComment.mock.calls.map(([input]) => input.commentIds.length)
     ).toEqual([100, 50])
     expect(mocks.deleteRating.mock.calls).toEqual([
-      [{ ratingIds: range(3000, 5) }, admin.uid]
+      [{ ratingIds: range(3000, 5) }, admin]
     ])
     // 后台删除服务以操作者身份写各自的审计日志
-    expect(mocks.deleteResource.mock.calls[0][1]).toBe(admin.uid)
+    expect(mocks.deleteResource.mock.calls[0][1]).toBe(admin)
     // 删号不收回发布奖励: 清除器调用的服务都不碰 user 行
     expect(
       mocks.deleteResource.mock.calls.map(([, , options]) => options)
@@ -434,7 +439,7 @@ describe('deleteAccount', () => {
     ])
     expect(mocks.deleteComment).toHaveBeenCalledWith(
       { commentIds: [77] },
-      admin.uid
+      admin
     )
     expect(labelsOf(second)).toContain('user.delete')
     expect(events.filter((e) => e === 'finalize:enqueueAvatar')).toHaveLength(1)
@@ -477,8 +482,13 @@ describe('deleteAccount', () => {
     )
     expect(labels.slice(-2)).toEqual(['user.delete', 'admin_log.create'])
     expect(rec.argsOf('user.delete')).toEqual([{ where: { id: TARGET } }])
-    expect(rec.argsOf('admin_log.create')[0]).toMatchObject({
-      data: { type: 'delete', user_id: admin.uid }
+    expect(rec.argsOf('admin_log.create')[0]).toEqual({
+      data: {
+        type: 'delete',
+        user_id: admin.uid,
+        actor_name: admin.name,
+        content: `管理员 Admin 删除了一个用户\n\n${JSON.stringify(snapshot)}`
+      }
     })
     // 投影只算公开的资源 / 评论
     expect(

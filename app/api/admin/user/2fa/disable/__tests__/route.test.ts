@@ -138,16 +138,6 @@ describe('POST /api/admin/user/2fa/disable', () => {
     expect(db.adminLogs()).toEqual([])
   })
 
-  it('answers 未找到该管理员 when the session user has no row', async () => {
-    session.signIn(42, KUN_ROLE.SUPER_ADMIN, 'ghost')
-
-    const response = await post({ uid: TARGET_UID })
-
-    expect(await read(response)).toBe('未找到该管理员')
-    expect(db.user(TARGET_UID)).toMatchObject(enabledTarget)
-    expect(db.adminLogs()).toEqual([])
-  })
-
   it('clears 2FA and writes the admin log in one committed transaction, then revokes sessions', async () => {
     let atRevoke: unknown
     session.onRevoke(() => {
@@ -171,8 +161,13 @@ describe('POST /api/admin/user/2fa/disable', () => {
         id: 1,
         type: 'update',
         user_id: ADMIN_UID,
+        actor_name: 'boss',
         content: `管理员 boss 关闭了用户 victim (${TARGET_UID}) 的两步验证`
       }
+    ])
+    // 操作者取自会话, 只读了目标用户一次, 不再重查操作者的 user 行
+    expect(db.queries.filter((query) => query === 'user.findUnique')).toEqual([
+      'user.findUnique'
     ])
     expect(db.transactions).toEqual([{ committed: true }])
     expect(session.revokedUids).toEqual([TARGET_UID])

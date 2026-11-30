@@ -5,22 +5,18 @@ import { planTextModeration } from '~/server/moderation/submit'
 import { ratingSubject } from '~/server/moderation/subject'
 import { kunTx } from '~/server/db/tx'
 import { editRating } from '~/server/content/rating/edit'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
 import type { KunActor } from '~/constants/role'
 
 export const updateRating = async (
   input: z.infer<typeof patchRatingUpdateSchema>,
   actor: KunActor
 ) => {
-  const { uid } = actor
   const rating = await prisma.patch_rating.findUnique({
     where: { id: input.ratingId }
   })
   if (!rating) {
     return '未找到对应的评价'
-  }
-  const admin = await prisma.user.findUnique({ where: { id: uid } })
-  if (!admin) {
-    return '未找到该管理员'
   }
 
   // 送审与否只由操作者的真实角色决定 (超级管理员豁免), 后台入口不另开口子
@@ -42,12 +38,9 @@ export const updateRating = async (
       ctx.fail('未找到对应的评价')
     }
 
-    await ctx.tx.admin_log.create({
-      data: {
-        type: 'update',
-        user_id: uid,
-        content: `管理员 ${admin.name} 更新了一条评价的简评\n原评价: ${JSON.stringify(rating)}`
-      }
+    await recordAdminAudit(ctx.tx, actor, {
+      action: 'rating.update',
+      summary: `管理员 ${actor.name} 更新了一条评价的简评\n原评价: ${JSON.stringify(rating)}`
     })
   })
   return failure ?? {}

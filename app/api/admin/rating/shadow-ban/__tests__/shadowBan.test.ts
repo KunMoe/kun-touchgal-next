@@ -30,6 +30,10 @@ vi.mock('~/server/content/comment/publish', () => ({
 }))
 
 import { updateRatingShadowBan } from '~/app/api/admin/rating/shadow-ban/shadowBan'
+import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
+
+// 操作者取自会话 (kunRoute 的 actor), 服务不再为拼文案重查 user
+const admin = kunTestActor({ uid: 99, role: 4, name: 'admin' })
 
 // snapshotStatus 是事务外预检读到的状态; lockedStatus 是行锁下读到的 (null 即已删除)
 const seed = (
@@ -66,24 +70,14 @@ const shortLabels = () =>
 beforeEach(() => {
   rec.reset()
   vi.resetAllMocks()
-  rec.on('user.findUnique', { id: 99, name: 'admin' })
   seed(0)
 })
 
 describe('updateRatingShadowBan 拒绝分支', () => {
-  it('管理员不存在', async () => {
-    rec.on('user.findUnique', null)
-
-    expect(await updateRatingShadowBan({ ratingId: 5, status: 2 }, 99)).toBe(
-      '未找到该管理员'
-    )
-    expect(rec.attempts).toHaveLength(0)
-  })
-
   it('评价不存在', async () => {
     rec.on('patch_rating.findUnique', null)
 
-    expect(await updateRatingShadowBan({ ratingId: 5, status: 2 }, 99)).toBe(
+    expect(await updateRatingShadowBan({ ratingId: 5, status: 2 }, admin)).toBe(
       '未找到该评价'
     )
     expect(rec.attempts).toHaveLength(0)
@@ -92,7 +86,7 @@ describe('updateRatingShadowBan 拒绝分支', () => {
   it('已处于目标状态', async () => {
     seed(2)
 
-    expect(await updateRatingShadowBan({ ratingId: 5, status: 2 }, 99)).toBe(
+    expect(await updateRatingShadowBan({ ratingId: 5, status: 2 }, admin)).toBe(
       '该评价已处于隐藏状态'
     )
     expect(rec.attempts).toHaveLength(0)
@@ -102,7 +96,7 @@ describe('updateRatingShadowBan 拒绝分支', () => {
   it('快照正常, 锁下已被别人隐藏: 不写状态、不重算、不记审计', async () => {
     seed(0, 2)
 
-    expect(await updateRatingShadowBan({ ratingId: 5, status: 2 }, 99)).toBe(
+    expect(await updateRatingShadowBan({ ratingId: 5, status: 2 }, admin)).toBe(
       '该评价已处于隐藏状态'
     )
     expect(rec.attempts[0].rolledBack).toBe(true)
@@ -113,7 +107,7 @@ describe('updateRatingShadowBan 拒绝分支', () => {
   it('锁下评价已被删除', async () => {
     seed(0, null)
 
-    expect(await updateRatingShadowBan({ ratingId: 5, status: 2 }, 99)).toBe(
+    expect(await updateRatingShadowBan({ ratingId: 5, status: 2 }, admin)).toBe(
       '未找到该评价'
     )
   })
@@ -127,7 +121,10 @@ describe('updateRatingShadowBan', () => {
       cacheSeesCommit.push(rec.attempts[0].committed)
     })
 
-    const result = await updateRatingShadowBan({ ratingId: 5, status: 2 }, 99)
+    const result = await updateRatingShadowBan(
+      { ratingId: 5, status: 2 },
+      admin
+    )
 
     expect(result).toEqual({})
     expect(shortLabels()).toEqual([
@@ -160,6 +157,7 @@ describe('updateRatingShadowBan', () => {
         data: {
           type: 'update',
           user_id: 99,
+          actor_name: 'admin',
           content:
             '管理员 admin 将用户 user 的评价 (ID: 5) 状态由 正常 修改为 隐藏'
         }
@@ -173,7 +171,7 @@ describe('updateRatingShadowBan', () => {
   it('恢复为正常: 从隐藏或待审核流转并重算统计', async () => {
     seed(2)
 
-    await updateRatingShadowBan({ ratingId: 5, status: 0 }, 99)
+    await updateRatingShadowBan({ ratingId: 5, status: 0 }, admin)
 
     expect(rec.argsOf('patch_rating.updateMany')).toEqual([
       {
@@ -189,7 +187,7 @@ describe('updateRatingShadowBan', () => {
   it('隐藏一条待审核的评价: 不重算统计, 审计记行锁下的原状态', async () => {
     seed(0, 1)
 
-    await updateRatingShadowBan({ ratingId: 5, status: 2 }, 99)
+    await updateRatingShadowBan({ ratingId: 5, status: 2 }, admin)
 
     expect(shortLabels()).not.toContain('stat.upsert')
     expect(patchContentMock).not.toHaveBeenCalled()
@@ -205,7 +203,7 @@ describe('updateRatingShadowBan', () => {
     })
 
     await expect(
-      updateRatingShadowBan({ ratingId: 5, status: 2 }, 99)
+      updateRatingShadowBan({ ratingId: 5, status: 2 }, admin)
     ).rejects.toThrow('rating stat failed')
     expect(rec.attempts[0].rolledBack).toBe(true)
     expect(patchContentMock).not.toHaveBeenCalled()

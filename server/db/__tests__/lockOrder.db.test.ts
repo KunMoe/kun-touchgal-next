@@ -645,7 +645,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
     it('通过隐藏评论的申诉先钉住 patch 行', async () => {
       const { handleAppeal } = await import('~/app/api/admin/appeal/handle')
-      const admin = await newUser(4)
+      const admin = await newAdmin()
       const author = await newUser()
       const patch = await newPatch(author.id)
       const comment = await prisma.patch_comment.create({
@@ -686,7 +686,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
             values: [patch.id]
           }
         },
-        () => handleAppeal({ appealId: appeal.id, approve: true }, admin.id)
+        () => handleAppeal({ appealId: appeal.id, approve: true }, admin)
       )
 
       // 游戏先删完, 申诉处理在锁下发现评论已经不在

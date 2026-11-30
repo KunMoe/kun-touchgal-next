@@ -10,10 +10,12 @@ import {
   planResourceRemoval
 } from '~/server/content/resource/remove'
 import { invalidateUnread } from '~/app/api/message/unread/cache'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
+import type { KunActor } from '~/constants/role'
 
 const declinePatchResource = async (
   input: z.infer<typeof declinePatchResourceSchema>,
-  adminUid: number
+  actor: KunActor
 ) => {
   const { resourceId, reason } = input
 
@@ -26,11 +28,6 @@ const declinePatchResource = async (
   })
   if (!resource) {
     return '该资源不存在'
-  }
-
-  const admin = await prisma.user.findUnique({ where: { id: adminUid } })
-  if (!admin) {
-    return '管理员不存在'
   }
 
   const result = await kunTx('admin.resource.decline', async (ctx) => {
@@ -56,12 +53,9 @@ const declinePatchResource = async (
       ctx.tx
     )
 
-    await ctx.tx.admin_log.create({
-      data: {
-        type: 'decline',
-        user_id: adminUid,
-        content: `管理员 ${admin.name} 拒绝了一条资源\n\n拒绝原因:${reason}\nGalgame 名称:${resource.patch.name}\n资源 ID:${resource.id}\n资源标题:${resource.name}\n上传用户:${resource.user.name}`
-      }
+    await recordAdminAudit(ctx.tx, actor, {
+      action: 'resource.decline',
+      summary: `管理员 ${actor.name} 拒绝了一条资源\n\n拒绝原因:${reason}\nGalgame 名称:${resource.patch.name}\n资源 ID:${resource.id}\n资源标题:${resource.name}\n上传用户:${resource.user.name}`
     })
   })
   if (typeof result === 'string') {
@@ -78,5 +72,5 @@ export const PUT = kunRoute.put({
   capability: 'admin.access',
   legacyDeny: { unauthenticated: '未登录', forbidden: '仅超级管理员可访问' },
   input: declinePatchResourceSchema,
-  handler: ({ input, actor }) => declinePatchResource(input, actor.uid)
+  handler: ({ input, actor }) => declinePatchResource(input, actor)
 })

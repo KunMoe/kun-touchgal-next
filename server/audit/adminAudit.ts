@@ -3,7 +3,7 @@ import type { AdminLogType } from '~/constants/admin'
 import type { KunActor } from '~/constants/role'
 import type { KunTx } from '~/prisma/index'
 
-// 管理审计 (admin_log 表) 的唯一写入口 (T58)。别处不碰 admin_log 的写方法。
+// 管理审计 (admin_log 表) 的唯一写入口 (T58)。别处不碰 admin_log 的写方法 (kun/inv-audit-01)。
 // 「这次特权写入要不要留痕、记在谁名下、日志与业务写入是否同生共死、超长怎么办」原先由每个写入点
 // 各自决定一次: 截断靠各处记得调 helper (#5 一次修了 4 处溢出), 操作者的名字只在正文的自由文本里
 // (账号删除后就认不出是谁), 新入口要不要写日志全凭记得 (OIDC 客户端管理上线时三个写入口都没有)。

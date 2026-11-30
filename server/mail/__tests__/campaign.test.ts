@@ -270,6 +270,8 @@ describe('runCampaignStep 推进', () => {
       {
         type: 'update',
         user_id: 1,
+        // 这一行由 cron 写, 没有会话: 挂在发起人名下, 不记名称快照
+        actor_name: null,
         content: '群发邮件任务 #7 已发送完毕 (成功 7 封, 失败 0 封)'
       }
     ])
@@ -836,6 +838,7 @@ describe('createCampaign', () => {
       {
         type: 'create',
         user_id: 1,
+        actor_name: '鲲',
         content:
           '管理员 鲲 发起了群发邮件任务 #1 (模板 touchgal, 预计 3 封)\n标题: 停机维护通知'
       }
@@ -908,6 +911,7 @@ describe('transitionCampaign', () => {
       {
         type: 'update',
         user_id: 1,
+        actor_name: '鲲',
         content: '管理员 鲲 取消了群发邮件任务 #7'
       }
     ])
@@ -949,6 +953,7 @@ describe('transitionCampaign', () => {
       {
         type: 'update',
         user_id: 1,
+        actor_name: '鲲',
         content: '管理员 鲲 继续发送群发邮件任务 #7'
       }
     ])
