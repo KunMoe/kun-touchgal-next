@@ -62,7 +62,7 @@ const vndbResult = {
   titles: ['VNDB 标题'],
   released: '2020-01-01',
   tags: ['ADV'],
-  developers: ['Key']
+  developers: [{ name: 'Key' }]
 }
 
 const bangumiResult = {

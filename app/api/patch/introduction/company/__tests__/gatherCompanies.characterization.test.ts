@@ -37,7 +37,7 @@ afterEach(() => {
 describe('gatherAndEnsurePatchCompanies (今天)', () => {
   it('四个来源按 vndb → bangumi → steam → dlsite 拼名字, 官网只来自 Steam 与 DLsite、按名字首次出现记', async () => {
     serve(
-      'vndb/vn-v1894-companies',
+      'vndb/vn-v1894-slim',
       'bangumi/subject-7708',
       'steam/app-3655150',
       'dlsite/RJ01405813'
@@ -92,7 +92,7 @@ describe('gatherAndEnsurePatchCompanies (今天)', () => {
 
   it('今天: 四个来源全部失败 (VNDB 400、Bangumi 401、Steam 504、DLsite 404) 时不落库、不留日志', async () => {
     serve(
-      'vndb/vn-v99999999-companies',
+      'vndb/vn-v99999999-slim',
       'bangumi/subject-172612-bearer-undefined',
       'steam/app-999999999',
       'dlsite/RJ99999999'
@@ -111,12 +111,12 @@ describe('gatherAndEnsurePatchCompanies (今天)', () => {
 
     expect(result).toEqual({ changed: false, fetched: 0 })
     expect(ensureCompaniesMock).not.toHaveBeenCalled()
-    // 只有已经换成适配器的 Bangumi 在边界上记了一行
-    expect(kunLog).toHaveBeenCalledTimes(1)
+    // 已经换成适配器的 VNDB 与 Bangumi 各在边界上记了一行
+    expect(kunLog).toHaveBeenCalledTimes(2)
   })
 
   it('今天: 来源确实没有会社 (VNDB 结果为空) 与全部失败得到同一个结果, 路由无法区分', async () => {
-    serve('vndb/vn-v9999999-companies')
+    serve('vndb/vn-v9999999-slim')
 
     const result = await gatherAndEnsurePatchCompanies(
       1,

@@ -5,7 +5,8 @@ import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
 import type { KunExternalIdSource } from '~/utils/normalizeExternalId'
 import type {
   BangumiSnapshot,
-  ExternalDeveloper
+  ExternalDeveloper,
+  VndbSnapshot
 } from '~/constants/externalSource'
 
 // 外部数据源抓取结果并入表单的规则。全部是纯函数: 入参是「响应到达时」表单的最新状态,
@@ -34,17 +35,10 @@ const isRequestedIdCurrent = (
 const developerNames = (developers: ExternalDeveloper[]) =>
   developers.map((developer) => developer.name)
 
-export interface VndbFetchResult {
-  titles: string[]
-  released: string
-  tags: string[]
-  developers: string[]
-}
-
 export const mergeVndbFetch = (
   prev: Form,
   requestedId: string,
-  result: VndbFetchResult
+  result: VndbSnapshot
 ): Partial<Form> | null =>
   isRequestedIdCurrent(prev, 'vndb', requestedId)
     ? {
@@ -52,11 +46,11 @@ export const mergeVndbFetch = (
         alias: mergePatchAlias(prev.alias, result.titles, prev.name),
         released: result.released || prev.released,
         vndbTags: result.tags,
-        vndbDevelopers: result.developers
+        vndbDevelopers: developerNames(result.developers)
       }
     : null
 
-export interface VndbRelationFetchResult extends VndbFetchResult {
+export interface VndbRelationFetchResult extends VndbSnapshot {
   // Release 所属的 VN
   vndbId: string
 }
@@ -64,7 +58,7 @@ export interface VndbRelationFetchResult extends VndbFetchResult {
 // Release 自己的标题与发售日期排在所属 VN 的前面
 export const combineVndbRelationFetch = (
   relation: { vndbId: string; titles: string[]; released: string },
-  vn: VndbFetchResult
+  vn: VndbSnapshot
 ): VndbRelationFetchResult => ({
   vndbId: relation.vndbId,
   titles: [...new Set([...relation.titles, ...vn.titles])],
@@ -85,7 +79,7 @@ export const mergeVndbRelationFetch = (
         alias: mergePatchAlias(prev.alias, result.titles, prev.name),
         released: result.released || prev.released,
         vndbTags: result.tags,
-        vndbDevelopers: result.developers
+        vndbDevelopers: developerNames(result.developers)
       }
     : null
 

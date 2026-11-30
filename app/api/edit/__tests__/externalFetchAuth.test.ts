@@ -54,7 +54,7 @@ const routes: Array<{
     post: vndbRelationPost,
     body: { relationId: 'r123' },
     upstream: 'upstream.vndb',
-    source: 'vndb_release'
+    source: 'vndb'
   },
   {
     path: 'vndb/details',

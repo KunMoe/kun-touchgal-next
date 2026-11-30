@@ -211,9 +211,10 @@ describe('POST /api/edit/bangumi', () => {
   })
 })
 
-describe('POST /api/edit/vndb/details (今天)', () => {
+// 适配器 server/integrations/vndb.ts (T56 S3), 只请求读到的列
+describe('POST /api/edit/vndb/details', () => {
   it('标题: 日文标题在前, 再是主标题、其余语言的标题与别名; 标签只取非剧透、非谎言的 cont / tech 并经 TAG_MAP 译名', async () => {
-    serve('vndb/vn-v1894-details')
+    serve('vndb/vn-v1894-slim')
 
     // 路由把 ID 转小写后再查
     const result = await call(vndbDetailsPost, 'vndb/details', {
@@ -269,17 +270,19 @@ describe('POST /api/edit/vndb/details (今天)', () => {
       '主人公的妹妹女主角'
     ])
     // co 与 ng 都算开发商
-    expect(result.developers).toEqual(['AKABEiSOFT2', 'Mixed Up', 'AKABEiSOFT'])
+    expect(result.developers).toEqual(
+      names('AKABEiSOFT2', 'Mixed Up', 'AKABEiSOFT')
+    )
   })
 
-  it('上游的 released 为 null 时原样给出 null', async () => {
-    serve('vndb/vn-v787-details')
+  it('上游的 released 为 null 时给空串 (与其余来源一致, 表单保留原值)', async () => {
+    serve('vndb/vn-v787-slim')
 
     const result = await call(vndbDetailsPost, 'vndb/details', {
       vndbId: 'v787'
     })
 
-    expect(result.released).toBeNull()
+    expect(result.released).toBe('')
     expect(result.titles).toEqual([
       'おまかせ！とらぶる天使（エンジェル）',
       'Omakase! Trouble Angel',
@@ -292,11 +295,11 @@ describe('POST /api/edit/vndb/details (今天)', () => {
       '修女女主角',
       '眼镜娘女主角'
     ])
-    expect(result.developers).toEqual(['Bottomless'])
+    expect(result.developers).toEqual(names('Bottomless'))
   })
 
   it('上游的 released 为 "TBA" 时原样给出', async () => {
-    serve('vndb/vn-v7720-details')
+    serve('vndb/vn-v7720-slim')
 
     const result = await call(vndbDetailsPost, 'vndb/details', {
       vndbId: 'v7720'
@@ -305,11 +308,11 @@ describe('POST /api/edit/vndb/details (今天)', () => {
     expect(result.released).toBe('TBA')
     expect(result.titles).toEqual(['ジャスミン', 'Jasmine'])
     expect(result.tags).toEqual(['无色情内容'])
-    expect(result.developers).toEqual(['AQUAPLUS'])
+    expect(result.developers).toEqual(names('AQUAPLUS'))
   })
 
   it('结果为空报「未找到」且不记日志', async () => {
-    serve('vndb/vn-v9999999-details')
+    serve('vndb/vn-v9999999-slim')
 
     const result = await call(vndbDetailsPost, 'vndb/details', {
       vndbId: 'v9999999'
@@ -320,7 +323,7 @@ describe('POST /api/edit/vndb/details (今天)', () => {
   })
 
   it('上游 400 (ID 超出它的取值范围, 纯文本应答) 报请求失败并记一行', async () => {
-    serve('vndb/vn-v99999999-details')
+    serve('vndb/vn-v99999999-slim')
 
     const result = await call(vndbDetailsPost, 'vndb/details', {
       vndbId: 'v99999999'
@@ -329,13 +332,15 @@ describe('POST /api/edit/vndb/details (今天)', () => {
     expect(result).toBe('VNDB API 请求失败')
     expect(kunLog).toHaveBeenCalledExactlyOnceWith(
       'external.request_failed',
-      { source: 'vndb', id: 'v99999999' },
-      expect.objectContaining({ message: 'VNDB API error: 400' })
+      { source: 'vndb', id: 'v99999999', status: 400, scope: 'request' },
+      expect.objectContaining({
+        message: 'vndb responded with status 400'
+      })
     )
   })
 })
 
-describe('POST /api/edit/vndb/relation (今天)', () => {
+describe('POST /api/edit/vndb/relation', () => {
   it('Release 的标题在前、alttitle 在后, 所属 VN 取第一个', async () => {
     serve('vndb/release-r5370')
 

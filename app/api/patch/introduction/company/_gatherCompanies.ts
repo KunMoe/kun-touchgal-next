@@ -1,7 +1,7 @@
-import { fetchVndbVn, type VndbProducer } from '~/lib/arnebiae/vndb'
 import { fetchSteamAppData } from '~/lib/arnebiae/steam'
 import { fetchDlsiteData } from '~/lib/arnebiae/dlsite'
 import { getBangumiSnapshot } from '~/server/integrations/bangumi'
+import { getVndbSnapshot } from '~/server/integrations/vndb'
 import { ensureCompanies } from '~/app/api/edit/processExternalData'
 
 export interface PatchExternalIds {
@@ -11,20 +11,10 @@ export interface PatchExternalIds {
   dlsiteCode: string | null
 }
 
-// VNDB developer type: co=公司, ng=同人团体, in=个人；其余角色（如发行）排除
 const fetchVndbDeveloperNames = async (vndbId: string): Promise<string[]> => {
   try {
-    const data = await fetchVndbVn<{ developers?: VndbProducer[] | null }>(
-      ['id', '=', vndbId],
-      'id,developers{id,name,original,aliases,lang,type,description,extlinks{url}}'
-    )
-    const devs = data.results?.[0]?.developers ?? []
-    return devs
-      .filter(
-        (d) => d && (d.type === 'co' || d.type === 'ng' || d.type === 'in')
-      )
-      .map((d) => d.name ?? '')
-      .filter(Boolean)
+    const snapshot = await getVndbSnapshot(vndbId)
+    return snapshot?.developers.map((developer) => developer.name) ?? []
   } catch {
     return []
   }

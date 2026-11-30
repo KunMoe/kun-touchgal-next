@@ -37,3 +37,8 @@ export interface BangumiSnapshot extends ExternalTerms {
   name: string
   nameCn: string
 }
+
+export interface VndbSnapshot extends ExternalTerms {
+  // 日文标题在前, 其次是主标题、其余语言的标题与别名
+  titles: string[]
+}

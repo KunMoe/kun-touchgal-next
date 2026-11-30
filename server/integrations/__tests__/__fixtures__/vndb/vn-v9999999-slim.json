@@ -4,7 +4,7 @@
     "url": "https://vndbapi.arnebiae.com/kana/vn",
     "body": {
       "filters": ["id", "=", "v9999999"],
-      "fields": "id,developers{id,name,original,aliases,lang,type,description,extlinks{url}}",
+      "fields": "title, titles.lang, titles.title, aliases, released, tags{name,spoiler,lie,category}, developers{name,type}",
       "results": 1
     }
   },
