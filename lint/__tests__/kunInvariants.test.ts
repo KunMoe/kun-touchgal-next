@@ -161,6 +161,39 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     }
   })
 
+  // 浏览器里的 fetch (kunFetch、Cap 的求解请求、Alist 取大小) 由浏览器自己管超时与取消, 不归这条管;
+  // 服务端的每个落点都要拦。作用域收窄或放宽都会让这条变红
+  it('inv-outbound-01 只在服务端代码执法, 封装自身放行', async () => {
+    const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-outbound-01')
+    const [bad] = inv?.examples.bad ?? []
+    const reportsAt = (file: string) =>
+      reportsOf(eslint, bad, file, 'kun/inv-outbound-01')
+
+    for (const file of [
+      'utils/kunFetch.ts',
+      'components/kun/auth/useKunCap.ts',
+      'hooks/useKunKeyedQuery.ts',
+      'app/(main)/kunInvariantExample/page.tsx',
+      'scripts/release/smoke.ts',
+      'lib/http/kunOutboundFetch.ts',
+      'server/__tests__/kunInvariantExample.test.ts'
+    ]) {
+      expect(await reportsAt(file), file).toEqual([])
+    }
+    for (const file of [
+      'app/api/kunInvariantExample/route.ts',
+      'app/oidc/kunInvariantExample/route.ts',
+      'app/feed/route.tsx',
+      'app/(main)/kunInvariantExample/actions.ts',
+      'server/integrations/kunInvariantExample.ts',
+      'lib/kunInvariantExample.ts',
+      'middleware/kunInvariantExample.ts',
+      'instrumentation.ts'
+    ]) {
+      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+    }
+  })
+
   // KunActor 只在服务端流动: 客户端的表单与 store 更新 ({ ...user, role }) 不归这条管。
   // 作用域收窄或放宽都会让这条变红
   it('inv-authz-03 只在服务端目录执法', async () => {

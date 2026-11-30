@@ -1,4 +1,5 @@
 import { kunMoyuMoe } from '~/config/moyu-moe'
+import { kunOutboundFetch } from '~/lib/http/kunOutboundFetch'
 
 const INDEX_NOW_TIMEOUT_MS = 3000
 
@@ -17,14 +18,14 @@ export const postToIndexNow = async (url: string) => {
     urlList: [url]
   }
 
-  const response = await fetch('https://www.bing.com/indexnow', {
+  const response = await kunOutboundFetch('https://www.bing.com/indexnow', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'User-Agent': kunMoyuMoe.titleShort
     },
     body: JSON.stringify(requestData),
-    signal: AbortSignal.timeout(INDEX_NOW_TIMEOUT_MS)
+    timeoutMs: INDEX_NOW_TIMEOUT_MS
   })
 
   if (!response.ok) {

@@ -1,6 +1,7 @@
 import { MOYU_PATCH_RESOURCE_CACHE_DURATION } from '~/config/cache'
 import { getKv, setKv } from '~/lib/redis'
 import { kunLog } from '~/lib/log.server'
+import { kunOutboundFetch } from '~/lib/http/kunOutboundFetch'
 import { prisma } from '~/prisma'
 import { kunAbuseGate } from '~/server/abuse/budget'
 import type {
@@ -27,9 +28,9 @@ const fetchMoyuPatchResources = async (
     include: 'resources,publisher'
   }).toString()
 
-  const res = await fetch(url, {
+  const res = await kunOutboundFetch(url, {
     headers: { Authorization: `Bearer ${apiKey}` },
-    signal: AbortSignal.timeout(NEXTMOE_API_TIMEOUT_MS)
+    timeoutMs: NEXTMOE_API_TIMEOUT_MS
   })
   if (!res.ok) {
     const problem = (await res.json().catch(() => null)) as {

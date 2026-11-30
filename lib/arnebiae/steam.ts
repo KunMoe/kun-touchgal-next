@@ -1,6 +1,6 @@
-export const STEAM_API_BASE = 'https://steamapi.arnebiae.com/api'
+import { kunOutboundFetch } from '~/lib/http/kunOutboundFetch'
 
-const EXTERNAL_API_TIMEOUT_MS = 10 * 1000
+export const STEAM_API_BASE = 'https://steamapi.arnebiae.com/api'
 
 export interface SteamDeveloper {
   name: string
@@ -31,9 +31,8 @@ export interface SteamApiResponse {
 export const fetchSteamAppData = async (
   steamId: number
 ): Promise<SteamAppData> => {
-  const res = await fetch(
-    `${STEAM_API_BASE}/app/${steamId}/tags?lang=schinese`,
-    { signal: AbortSignal.timeout(EXTERNAL_API_TIMEOUT_MS) }
+  const res = await kunOutboundFetch(
+    `${STEAM_API_BASE}/app/${steamId}/tags?lang=schinese`
   )
 
   if (!res.ok) {

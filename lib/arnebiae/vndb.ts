@@ -1,6 +1,6 @@
-export const VNDB_API_BASE = 'https://vndbapi.arnebiae.com/kana'
+import { kunOutboundFetch } from '~/lib/http/kunOutboundFetch'
 
-const EXTERNAL_API_TIMEOUT_MS = 10 * 1000
+export const VNDB_API_BASE = 'https://vndbapi.arnebiae.com/kana'
 
 const VNDB_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
@@ -79,11 +79,10 @@ export const fetchVndbVn = async <T>(
   fields: string,
   results = 1
 ): Promise<{ results: T[] }> => {
-  const res = await fetch(`${VNDB_API_BASE}/vn`, {
+  const res = await kunOutboundFetch(`${VNDB_API_BASE}/vn`, {
     method: 'POST',
     headers: VNDB_API_HEADERS,
-    body: JSON.stringify({ filters, fields, results }),
-    signal: AbortSignal.timeout(EXTERNAL_API_TIMEOUT_MS)
+    body: JSON.stringify({ filters, fields, results })
   })
 
   if (!res.ok) {
@@ -98,11 +97,10 @@ export const fetchVndbRelease = async (
   fields: string,
   results = 1
 ): Promise<{ results: VNDBReleaseResult[] }> => {
-  const res = await fetch(`${VNDB_API_BASE}/release`, {
+  const res = await kunOutboundFetch(`${VNDB_API_BASE}/release`, {
     method: 'POST',
     headers: VNDB_API_HEADERS,
-    body: JSON.stringify({ filters, fields, results }),
-    signal: AbortSignal.timeout(EXTERNAL_API_TIMEOUT_MS)
+    body: JSON.stringify({ filters, fields, results })
   })
 
   if (!res.ok) {

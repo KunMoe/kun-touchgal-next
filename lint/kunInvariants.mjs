@@ -1648,6 +1648,53 @@ export const KUN_INVARIANTS = [
     }
   },
   {
+    id: 'inv-outbound-01',
+    aliases: ['T56'],
+    statement:
+      '服务端出站 HTTP 只经 lib/http/kunOutboundFetch.ts 的 kunOutboundFetch (每次都带超时, 不给就取默认 10 秒, 调用方的 signal 与超时合并); 服务端代码里不直接调全局 fetch, 也不把它取下来另用',
+    reason:
+      '超时原先由每个调用点各自声明: 按路由列清单补超时时漏了第二个 Bangumi 调用点 (没有超时、挂住的请求占着连接直到对端断开), 收口发信时漏了第四份手写副本。逐点补的做法已经漏过两次, 下一个新增的出站调用照样会漏。按名字认 fetch 这个标识符 (调用、当值传走、本地重新声明) 与 globalThis / global / self 上的 fetch 成员; 只在类型里出现的 (typeof fetch) 不算',
+    removeWhen:
+      '运行时为全局 fetch 提供进程级的默认超时, 或服务端不再发出站 HTTP',
+    files: [
+      'app/api/**',
+      'app/**/route.ts',
+      'app/**/route.tsx',
+      'app/**/actions.ts',
+      'server/**',
+      'lib/**',
+      'middleware/**',
+      'instrumentation.ts'
+    ],
+    ignores: ['lib/http/kunOutboundFetch.ts', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        "Identifier[name='fetch']:not(MemberExpression[computed=false] > Identifier.property, Property[computed=false] > Identifier.key, MethodDefinition > Identifier.key, PropertyDefinition > Identifier.key, TSPropertySignature > Identifier.key, TSMethodSignature > Identifier.key, TSTypeQuery > Identifier)",
+        "MemberExpression[object.name=/^(globalThis|global|self)$/]:matches([computed=false][property.name='fetch'], [computed=true][property.value='fetch'])"
+      ]
+    },
+    examples: {
+      file: 'app/api/kunInvariantExample.ts',
+      bad: [
+        "export const run = () => fetch('https://example.test')",
+        'export const run = async (url: string) => { const res = await fetch(url, { signal: AbortSignal.timeout(1000) }); return res.ok }',
+        "export const run = () => globalThis.fetch('https://example.test')",
+        "export const run = () => globalThis['fetch']('https://example.test')",
+        'export const impl = fetch',
+        'export const deps = { request: fetch }',
+        'export const deps = { fetch }'
+      ],
+      good: [
+        "import { kunOutboundFetch } from '~/lib/http/kunOutboundFetch'\nexport const run = () => kunOutboundFetch('https://example.test', { timeoutMs: 3000 })",
+        "export const run = (client: { fetch: (u: string) => void }) => client.fetch('x')",
+        'export type Init = Parameters<typeof fetch>[1]',
+        "export const meta = { fetch: 'lazy' }",
+        "export const run = () => fetchVndbVn('v1')"
+      ]
+    }
+  },
+  {
     id: 'inv-image-01',
     aliases: ['T34'],
     statement:

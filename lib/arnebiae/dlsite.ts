@@ -1,6 +1,6 @@
-export const DLSITE_API = 'https://dlapi.arnebiae.com/api/dlsite'
+import { kunOutboundFetch } from '~/lib/http/kunOutboundFetch'
 
-const EXTERNAL_API_TIMEOUT_MS = 10 * 1000
+export const DLSITE_API = 'https://dlapi.arnebiae.com/api/dlsite'
 
 export interface DlsiteApiResponse {
   rj_code: string
@@ -18,9 +18,7 @@ export const fetchDlsiteData = async (
 ): Promise<DlsiteApiResponse> => {
   const normalized = code.trim().toUpperCase()
   const url = `${DLSITE_API}?code=${encodeURIComponent(normalized)}`
-  const response = await fetch(url, {
-    signal: AbortSignal.timeout(EXTERNAL_API_TIMEOUT_MS)
-  })
+  const response = await kunOutboundFetch(url)
   if (!response.ok) {
     throw new Error('DLSITE_FETCH_FAILED')
   }

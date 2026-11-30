@@ -2,11 +2,10 @@ import { NextResponse } from 'next/server'
 import * as z from 'zod'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { kunLog } from '~/lib/log.server'
+import { kunOutboundFetch } from '~/lib/http/kunOutboundFetch'
 import { BANGUMI_API_BASE, BANGUMI_HEADERS } from '~/constants/bangumi'
 import { lowQualityTags } from '~/lib/bgmDirtyTag'
 import { extractDevelopers, type BangumiInfoboxItem } from './_developers'
-
-const EXTERNAL_API_TIMEOUT_MS = 10 * 1000
 
 const bangumiSchema = z.object({
   bangumiId: z.string().regex(/^\d+$/, 'Bangumi ID 必须为纯数字')
@@ -33,12 +32,9 @@ export const POST = kunRoute.post({
   abuse: ['external.fetch', 'upstream.bangumi'],
   handler: async ({ input }) => {
     try {
-      const res = await fetch(
+      const res = await kunOutboundFetch(
         `${BANGUMI_API_BASE}/v0/subjects/${input.bangumiId}`,
-        {
-          headers: BANGUMI_HEADERS,
-          signal: AbortSignal.timeout(EXTERNAL_API_TIMEOUT_MS)
-        }
+        { headers: BANGUMI_HEADERS }
       )
       if (!res.ok) {
         return NextResponse.json('未找到对应的 Bangumi 条目')

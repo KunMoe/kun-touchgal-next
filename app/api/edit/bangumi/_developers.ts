@@ -1,4 +1,5 @@
 import { BANGUMI_API_BASE, BANGUMI_HEADERS } from '~/constants/bangumi'
+import { kunOutboundFetch } from '~/lib/http/kunOutboundFetch'
 
 export interface BangumiInfoboxItem {
   key: string
@@ -41,9 +42,10 @@ export const fetchBangumiDeveloperNames = async (
   bangumiId: number
 ): Promise<string[]> => {
   try {
-    const res = await fetch(`${BANGUMI_API_BASE}/v0/subjects/${bangumiId}`, {
-      headers: BANGUMI_HEADERS
-    })
+    const res = await kunOutboundFetch(
+      `${BANGUMI_API_BASE}/v0/subjects/${bangumiId}`,
+      { headers: BANGUMI_HEADERS }
+    )
     if (!res.ok) return []
     const data = (await res.json()) as { infobox?: BangumiInfoboxItem[] }
     return extractDevelopers(data.infobox)

@@ -1,4 +1,5 @@
 import { kunLog } from '~/lib/log.server'
+import { kunOutboundFetch } from '~/lib/http/kunOutboundFetch'
 
 export const SEND_EMAIL_TIMEOUT_MS = 15 * 1000
 const SEND_EMAIL_ERROR = '邮件发送失败, 请稍后重试'
@@ -13,7 +14,7 @@ interface KunEmailPayload {
 
 export const sendKunEmail = async (payload: KunEmailPayload) => {
   try {
-    const res = await fetch(
+    const res = await kunOutboundFetch(
       `${process.env.KUN_VISUAL_NOVEL_EMAIL_HOST}/api/v1/send/message`,
       {
         method: 'POST',
@@ -27,7 +28,7 @@ export const sendKunEmail = async (payload: KunEmailPayload) => {
           sender: `${process.env.KUN_VISUAL_NOVEL_EMAIL_FROM}<${process.env.KUN_VISUAL_NOVEL_EMAIL_ACCOUNT}>`,
           ...payload
         }),
-        signal: AbortSignal.timeout(SEND_EMAIL_TIMEOUT_MS)
+        timeoutMs: SEND_EMAIL_TIMEOUT_MS
       }
     )
 
