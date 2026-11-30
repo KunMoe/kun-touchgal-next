@@ -344,9 +344,6 @@
   "components/patch/resource/kun/KunResourceDownload.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
-    },
-    "kun/inv-content-04": {
-      "count": 1
     }
   },
   "components/resource/Container.tsx": {

@@ -3,10 +3,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, User } from '@heroui/react'
 import { ChevronDown, ChevronUp, Download } from 'lucide-react'
+import { KunRichText } from '~/components/kun/rich-text/KunRichText'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunResourceDownloadCard } from './KunDownloadCard'
 import Link from 'next/link'
 import type { KunMoyuPatchResource } from '~/types/api/kun/moyu-moe'
+import type { KunSafeHtml } from '~/types/content'
 
 interface Props {
   resource: KunMoyuPatchResource
@@ -16,7 +18,7 @@ const COLLAPSED_HEIGHT_PX = 96
 
 export const KunResourceDownload = ({ resource }: Props) => {
   const [showLinks, setShowLinks] = useState(false)
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState('' as KunSafeHtml)
 
   const [isNoteExpanded, setIsNoteExpanded] = useState(false)
   const [isNoteOverflowing, setIsNoteOverflowing] = useState(false)
@@ -35,7 +37,7 @@ export const KunResourceDownload = ({ resource }: Props) => {
       if (cancelled) {
         return
       }
-      setNote(DOMPurify.sanitize(html))
+      setNote(DOMPurify.sanitize(html) as KunSafeHtml)
     }
     getResourceNoteHtml()
     return () => {
@@ -72,19 +74,14 @@ export const KunResourceDownload = ({ resource }: Props) => {
           </div>
 
           <div className="relative mt-2">
-            <div
+            <KunRichText
               ref={noteContentRef}
-              className={`kun-prose kun-prose-compact max-w-none overflow-hidden transition-all duration-300 ease-in-out`}
+              html={note}
+              className="max-w-none overflow-hidden transition-all duration-300 ease-in-out"
               style={{
                 maxHeight: isNoteExpanded ? '' : `${COLLAPSED_HEIGHT_PX}px`
               }}
-            >
-              <div
-                dangerouslySetInnerHTML={{
-                  __html: note
-                }}
-              />
-            </div>
+            />
 
             {isNoteOverflowing && !isNoteExpanded && (
               <div className="absolute bottom-0 left-0 w-full h-12 bg-gradient-to-t from-content1 to-transparent" />
