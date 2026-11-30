@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { kunCacheSingleflight } from '~/app/api/utils/cacheSingleflight'
+import { kunCacheSingleflight } from '~/server/cache/singleflight'
 import {
   PATCH_NOT_FOUND,
   buildCachedPatch,

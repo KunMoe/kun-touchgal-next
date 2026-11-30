@@ -8,7 +8,7 @@ import {
   setResourceListCacheIfAbsent
 } from './cache'
 import { getListResourceStatusWhere } from '~/app/api/utils/contentVisibility'
-import { kunCacheSingleflight } from '~/app/api/utils/cacheSingleflight'
+import { kunCacheSingleflight } from '~/server/cache/singleflight'
 import { kunRecordCacheOutcome } from '~/server/cache/stats'
 import {
   toCacheVariant,

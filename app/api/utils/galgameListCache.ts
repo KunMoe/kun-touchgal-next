@@ -2,7 +2,7 @@ import { createHash } from 'crypto'
 import { delKv, getKv, setKv, setKvIfAbsent } from '~/lib/redis'
 import { kunLog } from '~/lib/log.server'
 import { GALGAME_LIST_CACHE_DURATION } from '~/config/cache'
-import { kunCacheSingleflight } from './cacheSingleflight'
+import { kunCacheSingleflight } from '~/server/cache/singleflight'
 import {
   toCacheVariant,
   type PublicListView

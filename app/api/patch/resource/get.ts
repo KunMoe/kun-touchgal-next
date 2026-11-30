@@ -6,7 +6,7 @@ import {
   shouldBypassSharedCache,
   type KunViewer
 } from '~/app/api/utils/contentVisibility'
-import { kunCacheSingleflight } from '~/app/api/utils/cacheSingleflight'
+import { kunCacheSingleflight } from '~/server/cache/singleflight'
 import {
   getCachedPatchResourceDetail,
   getPatchResourceDetailCacheKey,

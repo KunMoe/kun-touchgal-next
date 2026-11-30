@@ -26,7 +26,8 @@ interface KunCacheSingleflightOptions<T> {
 }
 
 // 单飞: 缓存未命中时仅持锁者回源并写缓存, 其余请求短暂等待后重读缓存。
-// 调用方需先处理缓存命中与不可写 (canWrite=false / 不缓存视角) 的分支。
+// 调用方需先处理缓存命中与不可写 (canWrite=false / 不缓存视角) 的分支;
+// 读穿透缓存经 ./jsonCache 的 getOrLoad 调它, 那里已按这个顺序处理。
 export const kunCacheSingleflight = async <T>({
   cacheKey,
   readCache,

@@ -12,7 +12,7 @@ vi.mock('~/lib/redis', () => ({
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
-import { kunCacheSingleflight } from '~/app/api/utils/cacheSingleflight'
+import { kunCacheSingleflight } from '~/server/cache/singleflight'
 
 const CACHE_KEY = 'test:key'
 const LOCK_KEY = `${CACHE_KEY}:lock`

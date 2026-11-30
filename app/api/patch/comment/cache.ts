@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto'
 import { delKv, getKv, setKv, setKvIfAbsent } from '~/lib/redis'
 import { kunLog } from '~/lib/log.server'
 import { COMMENT_CACHE_DURATION } from '~/config/cache'
-import { kunCacheSingleflight } from '~/app/api/utils/cacheSingleflight'
+import { kunCacheSingleflight } from '~/server/cache/singleflight'
 import type { PatchComment } from '~/types/api/patch'
 
 const COMMENT_CACHE_KEY = 'patch:comment'
