@@ -357,4 +357,155 @@ describe.skipIf(!dbContractUrl)('favorite on real PostgreSQL', () => {
     expect(results).toContainEqual({ count: 0 })
     await expect(favoritesIn(folder.id)).resolves.toBe(1)
   })
+
+  // 并发契约: 同一 (收藏夹, Galgame) 上的并发请求由关系表的复合唯一约束排队 (ON CONFLICT DO
+  // NOTHING 等未提交的冲突行结束, DELETE 等别人删着的行提交后重新判断), count 为 1 的事务
+  // 一个接一个提交, 所以「通知条数 = 关系行数」不靠通告锁也成立。闸门把先到的请求冻在关系行
+  // 已写、还没提交的位置: 收藏写通知时对作者做外键检查, 停在占住的作者 user 行上; 取消收藏
+  // 删通知, 停在占住的那条通知上。等每个请求要么返回、要么排在锁上, 再放行。哪个先到由调度
+  // 决定, 断言只写与先后无关的不变量
+  const ownerRowGate = (ownerId: number) => ({
+    text: 'SELECT 1 FROM "user" WHERE id = $1 FOR UPDATE',
+    values: [ownerId]
+  })
+
+  const noticeRowGate = async (folderId: number) => {
+    const notice = await prisma.user_message.findFirstOrThrow({
+      where: { type: 'favorite', link: { endsWith: `?folderId=${folderId}` } },
+      select: { id: true }
+    })
+    return {
+      text: 'SELECT 1 FROM user_message WHERE id = $1 FOR UPDATE',
+      values: [notice.id]
+    }
+  }
+
+  // 等到每个请求要么已经返回、要么排在锁上 (取消收藏起点未收藏时什么也不写, 不会停下)。
+  // 数的是本库里所有在等锁的会话: 各文件逐个跑 (--no-file-parallelism)
+  const raceSettling = async <T>(
+    gate: { text: string; values: number[] },
+    fire: () => Promise<T>[]
+  ) => {
+    const [holder, observer] = [await connect(), await connect()]
+    await holder.query('BEGIN')
+    await holder.query(gate.text, gate.values)
+
+    const pending = fire()
+    let returned = 0
+    const settled = Promise.allSettled(
+      pending.map((request) =>
+        request.finally(() => {
+          returned += 1
+        })
+      )
+    )
+    try {
+      for (let i = 0; ; i++) {
+        const { rows } = await observer.query<{ waiting: number }>(
+          `SELECT count(*)::int AS waiting
+           FROM pg_stat_activity
+           WHERE datname = current_database()
+             AND pid <> pg_backend_pid()
+             AND wait_event_type = 'Lock'`
+        )
+        if (rows[0].waiting + returned === pending.length) {
+          break
+        }
+        if (i > 150) {
+          throw new Error(
+            `等了 3 秒: ${rows[0].waiting} 个排在锁上、${returned} 个已返回, 共 ${pending.length} 个`
+          )
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+    } finally {
+      await holder.query('COMMIT')
+      await settled
+    }
+    return Promise.all(pending)
+  }
+
+  it('两路并发收藏: 一行、一条通知', async () => {
+    const { owner, patch, folder } = await newScene()
+
+    const results = await raceSettling(ownerRowGate(owner.id), () => [
+      setFavorite(folder.id, patch.id, true),
+      setFavorite(folder.id, patch.id, true)
+    ])
+
+    expect(results).toEqual([
+      { added: true, isFavorite: true },
+      { added: true, isFavorite: true }
+    ])
+    await expect(favoritesIn(folder.id)).resolves.toBe(1)
+    await expect(noticesFor(folder.id)).resolves.toBe(1)
+  })
+
+  it('两路并发取消收藏 (起点已收藏): 关系行与通知都没了', async () => {
+    const { patch, folder } = await newScene()
+    await setFavorite(folder.id, patch.id, true)
+
+    const results = await raceSettling(await noticeRowGate(folder.id), () => [
+      setFavorite(folder.id, patch.id, false),
+      setFavorite(folder.id, patch.id, false)
+    ])
+
+    expect(results).toEqual([
+      { added: false, isFavorite: false },
+      { added: false, isFavorite: false }
+    ])
+    await expect(favoritesIn(folder.id)).resolves.toBe(0)
+    await expect(noticesFor(folder.id)).resolves.toBe(0)
+  })
+
+  // 两种先后都合法: 先收藏后取消是 0 行, 先取消后收藏是 1 行; 通知跟着关系行走
+  it.each([
+    ['未收藏', false],
+    ['已收藏', true]
+  ])(
+    '并发的收藏与取消收藏 (起点%s): 末态是某一种串行顺序的结果, 通知数等于关系行数',
+    async (_label, favoritedBefore) => {
+      const { owner, patch, folder } = await newScene()
+      if (favoritedBefore) {
+        await setFavorite(folder.id, patch.id, true)
+      }
+      const gate = favoritedBefore
+        ? await noticeRowGate(folder.id)
+        : ownerRowGate(owner.id)
+
+      const results = await raceSettling(gate, () => [
+        setFavorite(folder.id, patch.id, true),
+        setFavorite(folder.id, patch.id, false)
+      ])
+
+      expect(results[0]).toEqual({ added: true, isFavorite: true })
+      expect(results[1]).toMatchObject({ added: false })
+      const rows = await favoritesIn(folder.id)
+      expect([0, 1]).toContain(rows)
+      await expect(noticesFor(folder.id)).resolves.toBe(rows)
+    }
+  )
+
+  // count 门的守护。收藏的通知有 createDedupMessage 的全字段去重兜着, 上面几例去掉 count 门
+  // 也红不了; 去重兜不住的是通知已经不在了的时候: 作者把已读通知清掉 (DELETE
+  // /api/message/read) 之后, 重试或另一个标签页再发一次收藏, 关系行没变, 不该再给作者发一条
+  it('已收藏、通知已被清掉: 两路并发的收藏都是空操作, 不重发通知', async () => {
+    const { patch, folder } = await newScene()
+    await setFavorite(folder.id, patch.id, true)
+    await prisma.user_message.deleteMany({
+      where: { type: 'favorite', link: { endsWith: `?folderId=${folder.id}` } }
+    })
+
+    const results = await Promise.all([
+      setFavorite(folder.id, patch.id, true),
+      setFavorite(folder.id, patch.id, true)
+    ])
+
+    expect(results).toEqual([
+      { added: true, isFavorite: true },
+      { added: true, isFavorite: true }
+    ])
+    await expect(favoritesIn(folder.id)).resolves.toBe(1)
+    await expect(noticesFor(folder.id)).resolves.toBe(0)
+  })
 })
