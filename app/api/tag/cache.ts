@@ -1,11 +1,19 @@
-import { createHash, randomUUID } from 'crypto'
+import { createHash } from 'crypto'
 import { TAG_LIST_CACHE_DURATION } from '~/config/cache'
-import { delKv, getKv, setKv } from '~/lib/redis'
-import { kunLog } from '~/lib/log.server'
+import { createKunJsonCache } from '~/server/cache/jsonCache'
+import {
+  bumpKunVersions,
+  KUN_PERSISTENT_VERSION,
+  kunVersionScope,
+  readKunVersion
+} from '~/server/cache/versionScope'
 import type { Tag } from '~/types/api/tag'
 
 const TAG_LIST_CACHE_KEY_PREFIX = 'tag:list'
-const TAG_LIST_CACHE_VERSION_KEY = 'tag:list:version'
+const TAG_LIST_VERSION = kunVersionScope(
+  'tag:list:version',
+  KUN_PERSISTENT_VERSION
+)
 
 interface TagListCacheInput {
   page: number
@@ -17,89 +25,22 @@ export interface TagListResponse {
   total: number
 }
 
-const logTagListCacheError = (message: string, error: unknown) => {
-  kunLog('cache.degraded', { ns: 'tag:list', op: message }, error)
-}
+export const tagListCache = createKunJsonCache<TagListResponse>({
+  namespace: 'tag:list',
+  ttlSeconds: TAG_LIST_CACHE_DURATION,
+  singleflight: false
+})
 
-const deleteTagListCache = async (cacheKey: string) => {
-  try {
-    await delKv(cacheKey)
-  } catch (error) {
-    logTagListCacheError('Failed to delete invalid tag list cache:', error)
-  }
-}
+export const invalidateTagListCache = () => bumpKunVersions([TAG_LIST_VERSION])
 
-export const invalidateTagListCache = async () => {
-  try {
-    await setKv(TAG_LIST_CACHE_VERSION_KEY, randomUUID())
-  } catch (error) {
-    logTagListCacheError('Failed to invalidate tag list cache:', error)
-  }
-}
-
-export const getTagListCacheKey = async (
-  input: TagListCacheInput,
-  blockedTagIds: readonly number[]
-) => {
-  let version = '0'
-
-  try {
-    version = (await getKv(TAG_LIST_CACHE_VERSION_KEY)) ?? version
-  } catch (error) {
-    logTagListCacheError('Failed to read tag list cache version:', error)
+export const getTagListCacheKey = async (input: TagListCacheInput) => {
+  const version = await readKunVersion(TAG_LIST_VERSION)
+  if (version === null) {
     return null
   }
 
-  const normalizedBlockedTagIds = [...new Set(blockedTagIds)].sort(
-    (left, right) => left - right
-  )
-  const parts = [
-    version,
-    String(input.page),
-    String(input.limit),
-    normalizedBlockedTagIds.join(',')
-  ].join('|')
+  // 末段原是屏蔽标签 id: 带屏蔽标签的视角不进共享缓存之后它恒为空, 留着空段让键与旧版逐字节相同
+  const parts = [version, String(input.page), String(input.limit), ''].join('|')
   const hash = createHash('sha1').update(parts).digest('hex').slice(0, 16)
   return `${TAG_LIST_CACHE_KEY_PREFIX}:${hash}`
-}
-
-export const getCachedTagList = async (cacheKey: string | null) => {
-  if (!cacheKey) {
-    return { response: null, canWrite: false }
-  }
-
-  let cached: string | null
-
-  try {
-    cached = await getKv(cacheKey)
-  } catch (error) {
-    logTagListCacheError('Failed to read tag list cache:', error)
-    return { response: null, canWrite: false }
-  }
-
-  if (!cached) {
-    return { response: null, canWrite: true }
-  }
-
-  try {
-    return {
-      response: JSON.parse(cached) as TagListResponse,
-      canWrite: true
-    }
-  } catch (error) {
-    logTagListCacheError('Failed to parse tag list cache:', error)
-    await deleteTagListCache(cacheKey)
-    return { response: null, canWrite: true }
-  }
-}
-
-export const setTagListCache = async (
-  cacheKey: string,
-  response: TagListResponse
-) => {
-  try {
-    await setKv(cacheKey, JSON.stringify(response), TAG_LIST_CACHE_DURATION)
-  } catch (error) {
-    logTagListCacheError('Failed to write tag list cache:', error)
-  }
 }

@@ -61,11 +61,11 @@ beforeEach(() => {
 describe('列表与分片缓存的键', () => {
   it('标签列表: 版本|页|每页|空段', async () => {
     versions.set('tag:list:version', 'tv1')
-    expect(await getTagListCacheKey({ page: 2, limit: 100 }, [])).toBe(
+    expect(await getTagListCacheKey({ page: 2, limit: 100 })).toBe(
       'tag:list:c1586a75daade0bb'
     )
     versions.clear()
-    expect(await getTagListCacheKey({ page: 1, limit: 100 }, [])).toBe(
+    expect(await getTagListCacheKey({ page: 1, limit: 100 })).toBe(
       'tag:list:c50811faccd02938'
     )
   })
