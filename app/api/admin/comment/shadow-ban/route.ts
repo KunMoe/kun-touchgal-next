@@ -6,5 +6,5 @@ export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
   input: adminUpdateCommentShadowBanSchema,
-  handler: ({ input, actor }) => updateCommentShadowBan(input, actor.uid)
+  handler: ({ input, actor }) => updateCommentShadowBan(input, actor)
 })

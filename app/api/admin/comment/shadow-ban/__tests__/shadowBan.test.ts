@@ -35,6 +35,10 @@ vi.mock('~/server/content/comment/publish', () => ({
 }))
 
 import { updateCommentShadowBan } from '~/app/api/admin/comment/shadow-ban/shadowBan'
+import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
+
+// 操作者取自会话 (kunRoute 的 actor), 服务不再为拼文案重查 user
+const admin = kunTestActor({ uid: 99, role: 4, name: 'admin' })
 
 const LOCK =
   '$queryRaw: SELECT id, patch_id, resource_id, status FROM patch_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
@@ -68,35 +72,25 @@ const seed = (
 beforeEach(() => {
   rec.reset()
   vi.resetAllMocks()
-  rec.on('user.findUnique', { id: 99, name: 'admin' })
   seed(0)
 })
 
 describe('updateCommentShadowBan 拒绝分支', () => {
-  it('管理员不存在', async () => {
-    rec.on('user.findUnique', null)
-
-    expect(await updateCommentShadowBan({ commentId: 5, status: 2 }, 99)).toBe(
-      '未找到该管理员'
-    )
-    expect(rec.attempts).toHaveLength(0)
-  })
-
   it('评论不存在', async () => {
     rec.on('patch_comment.findUnique', null)
 
-    expect(await updateCommentShadowBan({ commentId: 5, status: 2 }, 99)).toBe(
-      '未找到该评论'
-    )
+    expect(
+      await updateCommentShadowBan({ commentId: 5, status: 2 }, admin)
+    ).toBe('未找到该评论')
     expect(rec.attempts).toHaveLength(0)
   })
 
   it('已处于目标状态', async () => {
     seed(2)
 
-    expect(await updateCommentShadowBan({ commentId: 5, status: 2 }, 99)).toBe(
-      '该评论已处于隐藏状态'
-    )
+    expect(
+      await updateCommentShadowBan({ commentId: 5, status: 2 }, admin)
+    ).toBe('该评论已处于隐藏状态')
     expect(rec.attempts).toHaveLength(0)
     expect(commentCacheMock).not.toHaveBeenCalled()
   })
@@ -107,9 +101,9 @@ describe('updateCommentShadowBan 行锁下复检', () => {
   it('快照正常, 锁下已被别人隐藏: 不写状态、不作废任务、不记审计', async () => {
     seed(0, 2)
 
-    expect(await updateCommentShadowBan({ commentId: 5, status: 2 }, 99)).toBe(
-      '该评论已处于隐藏状态'
-    )
+    expect(
+      await updateCommentShadowBan({ commentId: 5, status: 2 }, admin)
+    ).toBe('该评论已处于隐藏状态')
     expect(rec.attempts[0].rolledBack).toBe(true)
     expect(rec.labels()).toEqual([PATCH_PIN, LOCK, 'patch_comment.findUnique'])
     expect(commentCacheMock).not.toHaveBeenCalled()
@@ -118,9 +112,9 @@ describe('updateCommentShadowBan 行锁下复检', () => {
   it('锁下评论已被删除', async () => {
     seed(0, null)
 
-    expect(await updateCommentShadowBan({ commentId: 5, status: 2 }, 99)).toBe(
-      '未找到该评论'
-    )
+    expect(
+      await updateCommentShadowBan({ commentId: 5, status: 2 }, admin)
+    ).toBe('未找到该评论')
     expect(rec.labels()).not.toContain('admin_log.create')
   })
 })
@@ -128,7 +122,10 @@ describe('updateCommentShadowBan 行锁下复检', () => {
 describe('updateCommentShadowBan 隐藏', () => {
   // 锁序: 钉住 patch 行 → 评论行 → 审核任务 (LOCK_PROTOCOL 规则 P 的例外、C、S)
   it('先钉住 patch 行、锁评论行, 写 status, 再作废在途审核任务 (保留 dry_run), 记审计, 提交后失效两份缓存', async () => {
-    const result = await updateCommentShadowBan({ commentId: 5, status: 2 }, 99)
+    const result = await updateCommentShadowBan(
+      { commentId: 5, status: 2 },
+      admin
+    )
 
     expect(result).toEqual({})
     expect(rec.attempts).toHaveLength(1)
@@ -162,6 +159,7 @@ describe('updateCommentShadowBan 隐藏', () => {
         data: {
           type: 'update',
           user_id: 99,
+          actor_name: 'admin',
           content:
             '管理员 admin 将用户 user 的评论 (ID: 5) 状态由 正常 修改为 隐藏'
         }
@@ -175,7 +173,7 @@ describe('updateCommentShadowBan 隐藏', () => {
   it('审计记行锁下读到的原状态', async () => {
     seed(0, 1)
 
-    await updateCommentShadowBan({ commentId: 5, status: 2 }, 99)
+    await updateCommentShadowBan({ commentId: 5, status: 2 }, admin)
 
     expect(
       (rec.argsOf('admin_log.create')[0] as { data: { content: string } }).data
@@ -186,7 +184,7 @@ describe('updateCommentShadowBan 隐藏', () => {
   })
 
   it('隐藏不发通知', async () => {
-    await updateCommentShadowBan({ commentId: 5, status: 2 }, 99)
+    await updateCommentShadowBan({ commentId: 5, status: 2 }, admin)
 
     expect(onCommentPublishedMock).not.toHaveBeenCalled()
   })
@@ -201,7 +199,10 @@ describe('updateCommentShadowBan 恢复为正常', () => {
   ])('从%s恢复后补发通知, 排在缓存失效之后', async (_label, from) => {
     seed(from)
 
-    const result = await updateCommentShadowBan({ commentId: 5, status: 0 }, 99)
+    const result = await updateCommentShadowBan(
+      { commentId: 5, status: 0 },
+      admin
+    )
 
     expect(result).toEqual({})
     expect(rec.argsOf('patch_comment.updateMany')).toEqual([

@@ -180,6 +180,14 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     return user
   }
 
+  // 后台服务收会话里的操作者, 审计行的 user_id 带外键: 操作者必须是库里真有的账号
+  const newAdmin = async () => {
+    const { kunTestActor } =
+      await import('~/app/api/utils/__tests__/kunTestActor')
+    const user = await newUser(4)
+    return kunTestActor({ uid: user.id, role: 4, name: user.name })
+  }
+
   const newPatch = (userId: number) =>
     prisma.patch.create({
       data: {
@@ -523,7 +531,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     it('屏蔽公开评论先钉住 patch 行: 对手拿着 patch 行去级联删评论时不互等', async () => {
       const { updateCommentShadowBan } =
         await import('~/app/api/admin/comment/shadow-ban/shadowBan')
-      const admin = await newUser(4)
+      const admin = await newAdmin()
       const author = await newUser()
       const patch = await newPatch(author.id)
       const comment = await prisma.patch_comment.create({
@@ -546,7 +554,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           }
         },
         () =>
-          updateCommentShadowBan({ commentId: comment.id, status: 2 }, admin.id)
+          updateCommentShadowBan({ commentId: comment.id, status: 2 }, admin)
       )
 
       // 游戏先删完, 屏蔽在锁下发现评论已经不在
@@ -693,7 +701,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     it('两条评论变更钉着同一个 patch 行、删游戏排在后面: 各自升级到写锁, 三方都走完', async () => {
       const { updateCommentShadowBan } =
         await import('~/app/api/admin/comment/shadow-ban/shadowBan')
-      const admin = await newUser(4)
+      const admin = await newAdmin()
       const author = await newUser()
       const patch = await newPatch(author.id)
       const [first, second] = await Promise.all(
@@ -723,11 +731,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       }
       const banA = updateCommentShadowBan(
         { commentId: first.id, status: 2 },
-        admin.id
+        admin
       )
       const banB = updateCommentShadowBan(
         { commentId: second.id, status: 2 },
-        admin.id
+        admin
       )
       const settled = Promise.allSettled([banA, banB])
       let gameDelete: Promise<unknown> | undefined
