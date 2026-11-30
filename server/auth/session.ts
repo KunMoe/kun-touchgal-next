@@ -595,14 +595,6 @@ export const resolveKunSiteSession = async (
   }
 }
 
-// 授权一侧 (路由、页面、视角): 只认已认证, 匿名与不可用一律当未登录 (fail-closed)
-export const verifyKunTokenWithUser = async (token: string) => {
-  const session = await resolveKunSiteSession(token)
-  return session.kind === 'authenticated'
-    ? { payload: session.payload, user: session.user }
-    : null
-}
-
 export const getKunLoginSessions = async (
   uid: number,
   currentJti: string

@@ -15,8 +15,8 @@ const { verifyMock } = vi.hoisted(() => ({ verifyMock: vi.fn() }))
 
 vi.mock('~/server/auth/session', async () => {
   const { jwtModule } = await import('~/server/viewer/__tests__/viewerMatrix')
-  verifyMock.mockImplementation(jwtModule.verifyKunTokenWithUser)
-  return { verifyKunTokenWithUser: verifyMock }
+  verifyMock.mockImplementation(jwtModule.resolveKunSiteSession)
+  return { resolveKunSiteSession: verifyMock }
 })
 vi.mock(
   '~/lib/redis',

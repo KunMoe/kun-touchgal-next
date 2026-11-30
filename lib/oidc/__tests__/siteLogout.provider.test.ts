@@ -13,18 +13,18 @@ import type { Server } from 'node:http'
 // 依赖方发起的登出在真实 oidc-provider 上跑一遍, 看站点会话有没有跟着退出
 
 const {
-  verifyKunTokenWithUserMock,
+  resolveKunSiteSessionMock,
   deleteKunTokenSessionMock,
   hasPendingResourceMock
 } = vi.hoisted(() => ({
-  verifyKunTokenWithUserMock: vi.fn(),
+  resolveKunSiteSessionMock: vi.fn(),
   deleteKunTokenSessionMock: vi.fn(),
   hasPendingResourceMock: vi.fn()
 }))
 
 // 站点 cookie 'site-<uid>' 当作 uid 的会话令牌 (登出只验签名, 不经 Redis 解析)
 vi.mock('~/server/auth/session', () => ({
-  verifyKunTokenWithUser: verifyKunTokenWithUserMock,
+  resolveKunSiteSession: resolveKunSiteSessionMock,
   deleteKunTokenSession: deleteKunTokenSessionMock,
   decodeKunSessionToken: (token: string) => {
     const uid = Number(token.replace('site-', ''))
@@ -95,7 +95,7 @@ describe('依赖方登出 × 站点会话', () => {
     siteSessions.clear()
     siteSessions.add(7)
     siteSessions.add(8)
-    verifyKunTokenWithUserMock.mockImplementation(
+    resolveKunSiteSessionMock.mockImplementation(
       siteSessionResolver(siteSessions)
     )
     deleteKunTokenSessionMock.mockResolvedValue(true)
@@ -150,7 +150,10 @@ describe('依赖方登出 × 站点会话', () => {
   it('Redis 不可用 (站点会话解析失败) 时照样按 cookie 的签名退出站点', async () => {
     const b = browser()
     await loginOnce(b, provider, 7)
-    verifyKunTokenWithUserMock.mockRejectedValue(new Error('redis down'))
+    resolveKunSiteSessionMock.mockResolvedValue({
+      kind: 'unavailable',
+      cause: new Error('redis down')
+    })
     deleteKunTokenSessionMock.mockRejectedValue(new Error('redis down'))
 
     const res = await rpLogout(b, 7, 'yes')

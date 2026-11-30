@@ -59,7 +59,16 @@ vi.mock('~/server/auth/sessionCache', () => ({
   setCachedAuthUser: setCachedAuthUserMock
 }))
 
-import { verifyKunTokenWithUser } from '~/app/api/utils/jwt'
+import { resolveKunSiteSession } from '~/app/api/utils/jwt'
+
+// 已认证的会话; 另外两态直接让用例失败
+const authenticated = async () => {
+  const session = await resolveKunSiteSession(token)
+  if (session.kind !== 'authenticated') {
+    throw new Error(`会话应当已认证, 实际是 ${session.kind}`)
+  }
+  return session
+}
 
 const now = Date.now()
 const payload = {
@@ -110,11 +119,11 @@ describe('verifyAndLoadUser 用户缓存', () => {
       securityStamp: 0
     })
 
-    const result = await verifyKunTokenWithUser(token)
+    const result = await authenticated()
 
     expect(findUniqueMock).not.toHaveBeenCalled()
     expect(setCachedAuthUserMock).not.toHaveBeenCalled()
-    expect(result?.user).toEqual({
+    expect(result.user).toEqual({
       id: 7,
       name: 'kun-new',
       role: 2,
@@ -122,7 +131,7 @@ describe('verifyAndLoadUser 用户缓存', () => {
       blocked_tag_ids: [9],
       securityStamp: 0
     })
-    expect(result?.payload).toMatchObject({ uid: 7, name: 'kun-new', role: 2 })
+    expect(result.payload).toMatchObject({ uid: 7, name: 'kun-new', role: 2 })
   })
 
   it('角色以库或缓存里的为准, 不采信 JWT 里的 claim; 域外的值回落为普通用户', async () => {
@@ -135,7 +144,7 @@ describe('verifyAndLoadUser 用户缓存', () => {
       blocked_tag_ids: [],
       securityStamp: 0
     })
-    expect((await verifyKunTokenWithUser(token))?.payload.role).toBe(3)
+    expect((await authenticated()).payload.role).toBe(3)
 
     for (const role of [0, 5, -1]) {
       getCachedAuthUserMock.mockResolvedValue({
@@ -146,7 +155,7 @@ describe('verifyAndLoadUser 用户缓存', () => {
         blocked_tag_ids: [],
         securityStamp: 0
       })
-      expect((await verifyKunTokenWithUser(token))?.payload.role).toBe(1)
+      expect((await authenticated()).payload.role).toBe(1)
     }
   })
 
@@ -160,9 +169,9 @@ describe('verifyAndLoadUser 用户缓存', () => {
       securityStamp: 0
     })
 
-    const result = await verifyKunTokenWithUser(token)
+    const result = await resolveKunSiteSession(token)
 
-    expect(result).toBeNull()
+    expect(result).toEqual({ kind: 'anonymous' })
     expect(findUniqueMock).not.toHaveBeenCalled()
     expect(invalidateUserSessionMock).toHaveBeenCalledWith(7)
   })
@@ -188,14 +197,14 @@ describe('verifyAndLoadUser 用户缓存', () => {
       securityStamp: 0
     }
 
-    const result = await verifyKunTokenWithUser(token)
+    const result = await authenticated()
 
     expect(findUniqueMock).toHaveBeenCalledTimes(1)
     expect(setCachedAuthUserMock).toHaveBeenCalledWith(7, authUser, {
       generation: '0',
       version: '0'
     })
-    expect(result?.user).toEqual(authUser)
+    expect(result.user).toEqual(authUser)
   })
 
   it('token 已被 deleteKunToken 删除时, 即便旧缓存仍在也拒绝且不读缓存 (闸门 A 不变量)', async () => {
@@ -211,9 +220,9 @@ describe('verifyAndLoadUser 用户缓存', () => {
       securityStamp: 0
     })
 
-    const result = await verifyKunTokenWithUser(token)
+    const result = await resolveKunSiteSession(token)
 
-    expect(result).toBeNull()
+    expect(result).toEqual({ kind: 'anonymous' })
     // 凭证已删 → 在读缓存之前即短路, 陈旧缓存永不被采信
     expect(getCachedAuthUserMock).not.toHaveBeenCalled()
     expect(findUniqueMock).not.toHaveBeenCalled()

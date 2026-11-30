@@ -309,11 +309,15 @@ export const readJson = async (response: Response) =>
 const clone = <T>(value: T): T => structuredClone(value)
 
 export const jwtModule = {
-  verifyKunTokenWithUser: async (token: string) => {
+  resolveKunSiteSession: async (token: string) => {
     const session = SESSION_TABLE.get(token)
     return session
-      ? { payload: clone(session.payload), user: clone(session.user) }
-      : null
+      ? {
+          kind: 'authenticated',
+          payload: clone(session.payload),
+          user: clone(session.user)
+        }
+      : { kind: 'anonymous' }
   },
   verifyKunToken: async (token: string) => {
     const session = SESSION_TABLE.get(token)

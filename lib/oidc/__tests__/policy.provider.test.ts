@@ -13,15 +13,15 @@ import type { Server } from 'node:http'
 
 // 真实 oidc-provider 上跑授权端点, 站点会话换成可控的假件 (见 _providerHarness)
 
-const { verifyKunTokenWithUserMock, hasPendingResourceMock } = vi.hoisted(
+const { resolveKunSiteSessionMock, hasPendingResourceMock } = vi.hoisted(
   () => ({
-    verifyKunTokenWithUserMock: vi.fn(),
+    resolveKunSiteSessionMock: vi.fn(),
     hasPendingResourceMock: vi.fn()
   })
 )
 
 vi.mock('~/server/auth/session', () => ({
-  verifyKunTokenWithUser: verifyKunTokenWithUserMock
+  resolveKunSiteSession: resolveKunSiteSessionMock
 }))
 
 vi.mock('~/app/api/utils/pendingResourceCache', () => ({
@@ -69,7 +69,7 @@ describe.each([
     siteSessions.clear()
     siteSessions.add(7)
     siteSessions.add(8)
-    verifyKunTokenWithUserMock.mockImplementation(
+    resolveKunSiteSessionMock.mockImplementation(
       siteSessionResolver(siteSessions)
     )
   })

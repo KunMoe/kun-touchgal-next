@@ -36,8 +36,7 @@ import {
   KUN_BANNED_LOGIN_MESSAGE,
   mintKunSessionToken,
   reissueKunSessionToken,
-  resolveKunSiteSession,
-  verifyKunTokenWithUser
+  resolveKunSiteSession
 } from '~/server/auth/session'
 import { rejectOnStampMismatch } from '~/server/auth/securityStamp'
 import { invalidateUserSession } from '~/server/auth/sessionCache'
@@ -326,13 +325,6 @@ describe('resolveKunSiteSession', () => {
     await resolveKunSiteSession(token)
 
     expect(findUniqueMock).toHaveBeenCalledTimes(1)
-  })
-
-  it('授权一侧把不可用当作未登录', async () => {
-    const { token } = await establish()
-    redis.failNext('getKvs')
-
-    expect(await verifyKunTokenWithUser(token)).toBeNull()
   })
 })
 
