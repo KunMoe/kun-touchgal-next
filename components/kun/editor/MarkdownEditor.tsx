@@ -30,6 +30,7 @@ import {
   PenLine
 } from 'lucide-react'
 import { cn } from '~/utils/cn'
+import { kunInnerHtml } from '~/utils/kunInnerHtml'
 import { markdownToPreviewHtml } from '~/utils/markdownPreview'
 
 interface Props {
@@ -509,7 +510,7 @@ export const KunMarkdownEditor = ({
           <div
             className="kun-prose kun-prose-compact overflow-y-auto px-4 py-3 text-sm"
             style={{ height: `${contentHeight}px` }}
-            dangerouslySetInnerHTML={{ __html: previewHtml }}
+            dangerouslySetInnerHTML={kunInnerHtml(previewHtml)}
           />
         )}
       </div>

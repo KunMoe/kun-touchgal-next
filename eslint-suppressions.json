@@ -252,11 +252,6 @@
       "count": 1
     }
   },
-  "components/kun/editor/MarkdownEditor.tsx": {
-    "kun/inv-content-04": {
-      "count": 1
-    }
-  },
   "components/kun/floating-card/KunUserCard.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
@@ -444,11 +439,6 @@
   },
   "hooks/useModerationPending.ts": {
     "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
-  "lib/mdx/element/KunCode.tsx": {
-    "kun/inv-content-04": {
       "count": 1
     }
   },
