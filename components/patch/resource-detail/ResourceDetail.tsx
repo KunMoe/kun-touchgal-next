@@ -19,7 +19,7 @@ import { UserFollow } from '~/components/user/follow/Follow'
 import { ResourceDownloadCard } from '~/components/patch/resource/DownloadCard'
 import { useUserStore } from '~/store/userStore'
 import { can } from '~/constants/permission'
-import { useKunExternalLinkNavigation } from '~/components/kun/external-link/useKunExternalLinkNavigation'
+import { KunRichText } from '~/components/kun/rich-text/KunRichText'
 import { KunNull } from '~/components/kun/Null'
 import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'
 import { GalgameSummaryCard } from './GalgameSummaryCard'
@@ -67,7 +67,6 @@ export const ResourceDetail = ({ detail, isLoggedIn }: Props) => {
   const isPending = isPendingStatus('resource', resource.status)
   const pageTitle = getResourcePageTitle(resource)
   const mainColumnRef = useRef<HTMLDivElement>(null)
-  const noteRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
   const searchParams = useSearchParams()
   const user = useUserStore((state) => state.user)
@@ -90,8 +89,6 @@ export const ResourceDetail = ({ detail, isLoggedIn }: Props) => {
     onOpen: onOpenEdit,
     onClose: onCloseEdit
   } = useDisclosure()
-
-  useKunExternalLinkNavigation(noteRef, resource.noteHtml)
 
   return (
     <div className="w-full mx-auto max-w-7xl space-y-6">
@@ -176,10 +173,9 @@ export const ResourceDetail = ({ detail, isLoggedIn }: Props) => {
               {resource.note && (
                 <Card shadow="none" className="border border-default-200">
                   <CardBody>
-                    <div
-                      ref={noteRef}
-                      className="kun-prose kun-prose-compact max-w-none"
-                      dangerouslySetInnerHTML={{ __html: resource.noteHtml }}
+                    <KunRichText
+                      html={resource.noteHtml}
+                      className="max-w-none"
                     />
                   </CardBody>
                 </Card>

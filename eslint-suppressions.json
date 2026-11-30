@@ -323,11 +323,6 @@
       "count": 3
     }
   },
-  "components/patch/introduction/IntroductionTab.tsx": {
-    "kun/inv-content-04": {
-      "count": 1
-    }
-  },
   "components/patch/rating/RatingLike.tsx": {
     "kun/inv-list-01": {
       "count": 2
@@ -335,11 +330,6 @@
   },
   "components/patch/rating/RatingModal.tsx": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "components/patch/resource-detail/ResourceDetail.tsx": {
-    "kun/inv-content-04": {
       "count": 1
     }
   },
