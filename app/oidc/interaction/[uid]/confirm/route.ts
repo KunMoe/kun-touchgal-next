@@ -4,7 +4,10 @@ import { errors } from 'oidc-provider'
 import { getOidcProvider } from '~/lib/oidc/provider'
 import { findAccount } from '~/lib/oidc/account'
 import { buildRequestBridge } from '~/lib/oidc/webToNode'
-import { kunRoute } from '~/app/api/utils/kunRoute'
+import {
+  kunRoute,
+  kunSessionUnavailableResponse
+} from '~/app/api/utils/kunRoute'
 import { OIDC_MOUNT_PATH } from '~/config/oidc'
 
 export const runtime = 'nodejs'
@@ -128,6 +131,18 @@ export const POST = kunRoute.post({
     // 同意页停留期间站点可能已登出或换了账号: 建 Grant 之前再按站点会话 (kunRoute 在入口
     // 解析的那份) 复核一次, 不一致就结束这次授权, 不替 SSO 会话里的旧账号授权
     if (!viewer || String(viewer.uid) !== accountId) {
+      // 没拿到站点会话的答复不是「登录态已变化」: 不结束这次授权, 回同意页并说明原因
+      // (page.tsx 读 unavailable 参数)。交互还在, 会话服务恢复后再点一次即可, 不必回依赖方
+      // 重新发起。这是原生表单的提交, 所以不把那句 503 交给浏览器当页面
+      if (!viewer && (await kunSessionUnavailableResponse(req))) {
+        return NextResponse.redirect(
+          new URL(
+            `${OIDC_MOUNT_PATH}/interaction/${uid}?unavailable=1`,
+            req.url
+          ),
+          303
+        )
+      }
       await provider.interactionFinished(bridge.req, bridge.res, {
         error: 'login_required',
         error_description: '站点登录态已变化, 请重新登录'

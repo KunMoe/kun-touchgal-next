@@ -47,9 +47,13 @@ interface RenderedElement {
   props: Record<string, unknown>
 }
 
-const renderPage = async (uid = 'uid123') =>
+const renderPage = async (
+  uid = 'uid123',
+  search: { unavailable?: string } = {}
+) =>
   (await OidcInteractionPage({
-    params: Promise.resolve({ uid })
+    params: Promise.resolve({ uid }),
+    searchParams: Promise.resolve(search)
   })) as unknown as RenderedElement
 
 describe('OIDC interaction page', () => {
@@ -105,8 +109,27 @@ describe('OIDC interaction page', () => {
     expect(element.props).toMatchObject({
       clientName: '测试应用',
       scopes: ['openid', 'profile'],
-      interactionPath: '/oidc/interaction/uid123'
+      interactionPath: '/oidc/interaction/uid123',
+      sessionUnavailable: false
     })
+  })
+
+  // 同意页的提交因为站点会话不可用被 confirm 路由退回来 (带 unavailable 参数): 卡片给出提示
+  it('consent 且带 unavailable 参数时让 ConsentCard 提示授权没有提交', async () => {
+    interactionDetailsMock.mockResolvedValue({
+      prompt: { name: 'consent' },
+      params: { client_id: 'client-1', scope: 'openid' }
+    })
+    oidcClientFindUniqueMock.mockResolvedValue({ client_name: '测试应用' })
+
+    const element = await renderPage('uid123', { unavailable: '1' })
+
+    expect(element.type).toBe(ConsentCard)
+    expect(element.props.sessionUnavailable).toBe(true)
+    // 桥只认路径, 不带查询串
+    expect(buildHeadersBridgeMock).toHaveBeenCalledWith(
+      '/oidc/interaction/uid123'
+    )
   })
 
   it('interaction 已失效时渲染友好提示而非抛错', async () => {

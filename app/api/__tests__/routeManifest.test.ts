@@ -247,7 +247,7 @@ const GUEST_ACCESS: Record<string, string> = {
   'OPTIONS /oidc/[...path]': 'oidc-provider 透传',
   'GET /oidc/interaction/[uid]/confirm': '未登录时转本站登录页',
   'POST /oidc/interaction/[uid]/confirm':
-    '站点登录态与 SSO 会话不一致时以 login_required 结束授权'
+    '站点登录态与 SSO 会话不一致时以 login_required 结束授权; 站点会话不可用时退回同意页'
 }
 
 // 前缀下的入口不得低于这里的要求; 例外逐条写理由

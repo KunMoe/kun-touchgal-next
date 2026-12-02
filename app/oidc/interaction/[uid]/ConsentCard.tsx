@@ -13,9 +13,16 @@ interface Props {
   clientName: string
   scopes: string[]
   interactionPath: string
+  // 上一次点「同意授权」时站点会话服务不可用, 授权没有提交
+  sessionUnavailable?: boolean
 }
 
-export const ConsentCard = ({ clientName, scopes, interactionPath }: Props) => {
+export const ConsentCard = ({
+  clientName,
+  scopes,
+  interactionPath,
+  sessionUnavailable = false
+}: Props) => {
   return (
     <div className="mx-auto mt-20 max-w-md px-4">
       <Card>
@@ -27,6 +34,11 @@ export const ConsentCard = ({ clientName, scopes, interactionPath }: Props) => {
           </p>
         </CardHeader>
         <CardBody className="gap-4">
+          {sessionUnavailable && (
+            <p className="text-sm text-warning-600 dark:text-warning-500">
+              站点会话服务暂时不可用，刚才的授权没有提交。请稍后再点一次「同意授权」。
+            </p>
+          )}
           <div className="flex flex-col gap-2">
             <p className="text-sm text-default-500">该应用将获得：</p>
             <div className="flex flex-wrap gap-2">

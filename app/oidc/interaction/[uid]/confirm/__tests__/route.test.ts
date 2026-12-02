@@ -4,6 +4,7 @@ import { errors } from 'oidc-provider'
 const {
   findAccountMock,
   verifyHeaderCookieMock,
+  viewerSessionOfRequestMock,
   getOidcProviderMock,
   buildRequestBridgeMock,
   interactionFinishedMock,
@@ -16,6 +17,7 @@ const {
 } = vi.hoisted(() => ({
   findAccountMock: vi.fn(),
   verifyHeaderCookieMock: vi.fn(),
+  viewerSessionOfRequestMock: vi.fn(),
   getOidcProviderMock: vi.fn(),
   buildRequestBridgeMock: vi.fn(),
   interactionFinishedMock: vi.fn(),
@@ -55,7 +57,15 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
+// 这个请求的会话结论; 默认没有 (resetAllMocks 之后回 undefined), 即不是「不可用」
+vi.mock('~/server/viewer/fromRequest', () => ({
+  viewerSessionOfRequest: viewerSessionOfRequestMock
+}))
+
+vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
+
 import { GET, POST } from '~/app/oidc/interaction/[uid]/confirm/route'
+import { kunLog } from '~/lib/log.server'
 
 class GrantMock {
   static find = grantFindMock
@@ -376,6 +386,59 @@ describe('OIDC confirm route POST', () => {
       expect.anything(),
       expect.anything(),
       expect.objectContaining({ error: 'login_required' })
+    )
+    expect(res.status).toBe(303)
+  })
+
+  // 没拿到站点会话的答复不是「登录态已变化」: 以 login_required 结束会把这次交互消费掉,
+  // 用户得回依赖方重新发起。原生表单的提交, 所以回同意页 (带 unavailable, 页面据此给提示)
+  it('站点会话不可用时 303 回同意页, 不建 Grant, 不结束交互', async () => {
+    const cause = new Error('redis down')
+    verifyHeaderCookieMock.mockResolvedValue(null)
+    viewerSessionOfRequestMock.mockResolvedValue({ kind: 'unavailable', cause })
+    interactionDetailsMock.mockResolvedValue({
+      session: { accountId: '7' },
+      grantId: undefined,
+      prompt: { details: { missingOIDCScope: ['openid'] } },
+      params: { client_id: 'client-1' }
+    })
+
+    const res = await POST(postRequest(), routeContext())
+
+    expect(res.status).toBe(303)
+    expect(res.headers.get('location')).toBe(`${interactionUrl}?unavailable=1`)
+    expect(interactionFinishedMock).not.toHaveBeenCalled()
+    expect(grantSaveMock).not.toHaveBeenCalled()
+    expect(grantFindMock).not.toHaveBeenCalled()
+    expect(kunLog).toHaveBeenCalledWith(
+      'auth.session_unavailable',
+      { source: 'route' },
+      cause
+    )
+  })
+
+  it('取消授权不看站点会话: 不可用时照样以 access_denied 结束', async () => {
+    verifyHeaderCookieMock.mockResolvedValue(null)
+    viewerSessionOfRequestMock.mockResolvedValue({
+      kind: 'unavailable',
+      cause: new Error('redis down')
+    })
+    interactionDetailsMock.mockResolvedValue({
+      session: { accountId: '7' },
+      grantId: undefined,
+      prompt: { details: {} },
+      params: { client_id: 'client-1' }
+    })
+
+    const res = await POST(
+      postRequest(`${confirmUrl}?error=access_denied`),
+      routeContext()
+    )
+
+    expect(interactionFinishedMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ error: 'access_denied' })
     )
     expect(res.status).toBe(303)
   })

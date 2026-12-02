@@ -16,10 +16,15 @@ vi.mock('~/app/api/utils/pendingResourceCache', () => ({
   hasPendingResource: hasPendingResourceMock
 }))
 
+vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
+
+import { errors } from 'oidc-provider'
+import { kunLog } from '~/lib/log.server'
 import {
   buildKunInteractionPolicy,
   checkSiteSession,
-  SITE_SESSION_CHECK_REASON
+  SITE_SESSION_CHECK_REASON,
+  SITE_SESSION_UNAVAILABLE_DESCRIPTION
 } from '~/lib/oidc/policy'
 
 const TOKEN_COOKIE = 'kun-galgame-patch-moe-token'
@@ -35,20 +40,24 @@ interface FakeCtxInput {
   account?: boolean
   resumedLogin?: boolean
   cookie?: string
+  // 依赖方不许弹交互 (prompt=none)
+  promptNone?: boolean
 }
 
 const fakeCtx = ({
   accountId,
   account = true,
   resumedLogin = false,
-  cookie = ''
+  cookie = '',
+  promptNone = false
 }: FakeCtxInput) =>
   ({
     get: (name: string) => (name.toLowerCase() === 'cookie' ? cookie : ''),
     oidc: {
       session: { accountId },
       account: account && accountId ? { accountId } : undefined,
-      result: resumedLogin ? { login: { accountId } } : undefined
+      result: resumedLogin ? { login: { accountId } } : undefined,
+      promptPending: (name: string) => promptNone && name === 'none'
     }
   }) as unknown as KoaContextWithOIDC
 
@@ -108,23 +117,104 @@ describe('checkSiteSession', () => {
     expect(await checkSiteSession(ctx)).toBe(true)
   })
 
-  it('站点会话不可用 (Redis 或库没给出答复) 时按未登录处理 (fail-closed)', async () => {
-    resolveKunSiteSessionMock.mockResolvedValue({
-      kind: 'unavailable',
-      cause: new Error('redis down')
-    })
+  it('站点会话不可用 (Redis 或库没给出答复) 时要求登录交互, 不凭旧会话放行 (fail-closed), 并记一条日志', async () => {
+    const cause = new Error('redis down')
+    resolveKunSiteSessionMock.mockResolvedValue({ kind: 'unavailable', cause })
+
+    const ctx = fakeCtx({ accountId: '7', cookie: `${TOKEN_COOKIE}=good` })
+
+    expect(await checkSiteSession(ctx)).toBe(true)
+    expect(kunLog).toHaveBeenCalledTimes(1)
+    expect(kunLog).toHaveBeenCalledWith(
+      'auth.session_unavailable',
+      { source: 'oidc' },
+      cause
+    )
+  })
+
+  it('站点会话解析抛错时同样要求登录交互', async () => {
+    resolveKunSiteSessionMock.mockRejectedValue(new Error('redis down'))
 
     const ctx = fakeCtx({ accountId: '7', cookie: `${TOKEN_COOKIE}=good` })
 
     expect(await checkSiteSession(ctx)).toBe(true)
   })
 
-  it('站点会话解析抛错时同样按未登录处理', async () => {
-    resolveKunSiteSessionMock.mockRejectedValue(new Error('redis down'))
+  // 没拿到答复不是「未登录」: 依赖方不许弹交互时, 回给它的不能是 login_required
+  it.each([
+    [
+      '解析器回不可用',
+      () =>
+        resolveKunSiteSessionMock.mockResolvedValue({
+          kind: 'unavailable',
+          cause: new Error('redis down')
+        })
+    ],
+    [
+      '解析器抛错',
+      () => resolveKunSiteSessionMock.mockRejectedValue(new Error('redis down'))
+    ]
+  ])(
+    'prompt=none 而站点会话不可用 (%s) 时抛 temporarily_unavailable',
+    async (_label, arrange) => {
+      arrange()
+      const ctx = fakeCtx({
+        accountId: '7',
+        cookie: `${TOKEN_COOKIE}=good`,
+        promptNone: true
+      })
 
-    const ctx = fakeCtx({ accountId: '7', cookie: `${TOKEN_COOKIE}=good` })
+      const error = await checkSiteSession(ctx).catch((caught) => caught)
 
-    expect(await checkSiteSession(ctx)).toBe(true)
+      expect(error).toBeInstanceOf(errors.TemporarilyUnavailable)
+      expect(error).toMatchObject({
+        error: 'temporarily_unavailable',
+        error_description: SITE_SESSION_UNAVAILABLE_DESCRIPTION,
+        // 对依赖方可见: 上游只把 expose 的错误原样带回去, 其余一律说成 server_error
+        expose: true
+      })
+      expect(kunLog).toHaveBeenCalledWith(
+        'auth.session_unavailable',
+        { source: 'oidc' },
+        expect.any(Error)
+      )
+    }
+  )
+
+  // RFC 6749 4.1.2.1: error_description 只许 %x20-21 / %x23-5B / %x5D-7E
+  it('回给依赖方的说明只用 RFC 6749 允许的 ASCII 字符', () => {
+    expect(SITE_SESSION_UNAVAILABLE_DESCRIPTION).toMatch(
+      /^[\x20-\x21\x23-\x5B\x5D-\x7E]+$/
+    )
+  })
+
+  it.each([
+    ['会话已失效', () => ({ kind: 'anonymous' })],
+    ['登录的是另一个账号', () => sessionOf(8)]
+  ])(
+    'prompt=none 而站点%s时照旧要求登录 (上游回 login_required), 不抛错, 不记日志',
+    async (_label, session) => {
+      resolveKunSiteSessionMock.mockResolvedValue(session())
+      const ctx = fakeCtx({
+        accountId: '7',
+        cookie: `${TOKEN_COOKIE}=good`,
+        promptNone: true
+      })
+
+      expect(await checkSiteSession(ctx)).toBe(true)
+      expect(kunLog).not.toHaveBeenCalled()
+    }
+  )
+
+  it('prompt=none 而两边是同一个账号时不弹交互', async () => {
+    resolveKunSiteSessionMock.mockResolvedValue(sessionOf(7))
+    const ctx = fakeCtx({
+      accountId: '7',
+      cookie: `${TOKEN_COOKIE}=good`,
+      promptNone: true
+    })
+
+    expect(await checkSiteSession(ctx)).toBe(false)
   })
 
   it('两边是同一个账号时不弹交互', async () => {
