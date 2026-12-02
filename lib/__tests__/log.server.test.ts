@@ -259,6 +259,15 @@ describe('KUN_LOG_EVENTS', () => {
     }
   })
 
+  // 登出是游客入口: 凭一张验签成立的令牌, 会话服务不可用期间每个登出请求都会写一行。
+  // 这个事件必须节流, 不能退回每次都写
+  it('auth.session_revoke_failed 按 reason 节流', () => {
+    expect(KUN_LOG_EVENTS['auth.session_revoke_failed']).toMatchObject({
+      throttleMs: 60 * 1000,
+      throttleBy: 'reason'
+    })
+  })
+
   it('事件名是「领域.事件」的小写形式', () => {
     for (const event of Object.keys(KUN_LOG_EVENTS)) {
       expect(event).toMatch(/^[a-z0-9]+\.[a-z0-9_]+$/)

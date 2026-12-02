@@ -234,6 +234,8 @@ const GUEST_ACCESS: Record<string, string> = {
   'GET /api/user/setting/2fa/status': '游客回固定的「未启用」, 不带任何数据',
   'GET /api/user/session':
     '会话探测, 自己解析令牌以区分无效 (401) 与暂时不可用 (503)',
+  'POST /api/user/status/logout':
+    '登出, 自己验签: 会话服务不可用时也要清得掉本机的 cookie',
   'GET /api/user/setting/email/revert': '凭邮件里的一次性撤销令牌',
   'POST /api/user/setting/email/revert': '凭邮件里的一次性撤销令牌',
   'GET /oidc/[...path]': 'oidc-provider 透传, 按协议认客户端与 provider 会话',

@@ -100,10 +100,13 @@ export const KUN_LOG_EVENTS = {
     throttleMs: MINUTE,
     throttleBy: 'source'
   },
-  // 应当登出的会话没删掉
+  // 应当登出的会话没删掉。登出是游客入口 (凭一张验签成立的令牌就到得了), 会话服务不可用期间
+  // 每个登出请求都会走到这里, 所以按 reason 节流; 压下的条数记在下一条的 suppressed 里
   'auth.session_revoke_failed': {
     level: 'error',
-    fields: ['reason', 'uid']
+    fields: ['reason', 'uid'],
+    throttleMs: MINUTE,
+    throttleBy: 'reason'
   },
   // 令牌上的安全戳与库里的不符 (server/auth/securityStamp.ts)
   'auth.security_stamp_mismatch': {

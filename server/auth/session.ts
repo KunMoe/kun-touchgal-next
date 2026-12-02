@@ -647,6 +647,24 @@ export const deleteKunTokenSession = async (uid: number, jti: string) => {
   return true
 }
 
+// 登出用: 存储里仍是请求带来的这张令牌时才吊销 (比较与删除在同一段脚本里, 一次往返)。
+// 同一个会话重签之前的旧令牌 (jti 相同) 验签仍然成立, 但已经不能认证, 也不能拿它把重签之后的
+// 会话踢掉。返回是否删了; 没删 (会话已不在, 或存着的是另一张令牌) 不是失败
+export const deleteKunTokenSessionIfCurrent = async (
+  uid: number,
+  jti: string,
+  token: string
+) => {
+  const tokenKey = getAccessTokenKey(uid, jti)
+  return delKvsAndRemoveKvSetMembersIfKvEquals(
+    tokenKey,
+    token,
+    [tokenKey, getLoginSessionKey(uid, jti)],
+    getLoginSessionsKey(uid),
+    [jti]
+  )
+}
+
 export const deleteOtherKunTokenSessions = async (
   uid: number,
   currentJti: string

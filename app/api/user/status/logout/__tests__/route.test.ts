@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import jwt from 'jsonwebtoken'
 import { NextRequest } from 'next/server'
 
-// Characterization of POST /api/user/status/logout. Real auth chain (verifyHeaderCookie →
-// server/viewer → jwt) over the in-memory Redis fake; the user row comes from a tiny prisma fake.
+// POST /api/user/status/logout over the real session module and the in-memory Redis fake. The
+// route verifies the cookie signature itself and never resolves the session; the tiny prisma fake
+// only serves the assertions that ask whether a session is still valid afterwards.
 
 const redis = await vi.hoisted(async () =>
   (await import('~/server/auth/__tests__/_redisFake')).createRedisFake()
@@ -89,7 +91,10 @@ describe('POST /api/user/status/logout', () => {
 
     const response = await POST(request(current))
 
-    expect(await response.json()).toEqual({ message: '退出登录成功' })
+    expect(await response.json()).toEqual({
+      message: '退出登录成功',
+      revokeConfirmed: true
+    })
     expect(cookieDeletes).toEqual([AUTH_COOKIE])
     await expect(verifyKunTokenPayload(current)).resolves.toBeNull()
     expect(await verifyKunTokenPayload(other)).not.toBeNull()
@@ -99,16 +104,87 @@ describe('POST /api/user/status/logout', () => {
   })
 
   // 200 是承重的: 客户端把非 2xx 当作请求没有得到应答、保留登录态, 这条答复要让它完成本地登出
-  it('returns 用户未登录 without a session and leaves the cookie alone', async () => {
+  it('returns 用户未登录 without a cookie: nothing to clear, Redis is not asked', async () => {
     const response = await POST(request())
 
     expect(response.status).toBe(200)
     expect(await response.json()).toBe('用户未登录')
     expect(cookieDeletes).toEqual([])
+    expect(redis.calls).toEqual([])
     expect(kunLog).not.toHaveBeenCalled()
   })
 
-  it('[current] a cookie whose session is already revoked gets 用户未登录 and is not cleared', async () => {
+  // 验签在读 Redis 之前: 不成立的令牌在故障期间照样是「未登录」。带来的 cookie 清掉
+  it('returns 用户未登录 for a token that does not verify, even while Redis is down, and clears it', async () => {
+    redis.failNext('delKvsAndRemoveKvSetMembersIfKvEquals')
+
+    const response = await POST(request('forged.token.value'))
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toBe('用户未登录')
+    expect(cookieDeletes).toEqual([AUTH_COOKIE])
+    expect(redis.calls).toEqual([])
+    expect(kunLog).not.toHaveBeenCalled()
+  })
+
+  it('returns 用户未登录 for an expired token and clears it', async () => {
+    const expired = jwt.sign(
+      { uid: UID, jti: 'expired-session', name: 'kun', role: 1 },
+      'jwt-test-secret',
+      { issuer: 'kun-test-iss', audience: 'kun-test-aud', expiresIn: -60 }
+    )
+
+    const response = await POST(request(expired))
+
+    expect(await response.json()).toBe('用户未登录')
+    expect(cookieDeletes).toEqual([AUTH_COOKIE])
+    expect(redis.calls).toEqual([])
+  })
+
+  // 游客入口: 吊销哪个会话只认签名。别的密钥签出来的令牌写着别人的 uid 与 jti, 也动不了那个会话
+  it('does not revoke the session named by a token signed with another secret', async () => {
+    const current = await login()
+    const { uid, jti } = jwt.decode(current) as { uid: number; jti: string }
+    const forged = jwt.sign(
+      { uid, jti, name: 'kun', role: 1 },
+      'not-the-secret',
+      {
+        issuer: 'kun-test-iss',
+        audience: 'kun-test-aud',
+        expiresIn: 3600
+      }
+    )
+    redis.calls.length = 0
+
+    const response = await POST(request(forged))
+
+    expect(await response.json()).toBe('用户未登录')
+    expect(redis.calls).toEqual([])
+    expect(await verifyKunTokenPayload(current)).not.toBeNull()
+  })
+
+  // 同一个会话重签之后 (改邮箱、开关两步验证、退出其它设备: jti 不变, 换一张令牌), 旧令牌验签
+  // 仍然成立, 但已经不能认证: 也不能拿它把重签之后的会话踢掉
+  it('does not revoke a session whose stored token is no longer the one presented', async () => {
+    const stale = await login()
+    const { jti } = jwt.decode(stale) as { jti: string }
+    const tokenKey = `access:token:${UID}:${jti}`
+    await redis.module.replaceKvIfExists(tokenKey, 'the-reissued-token', 3600)
+
+    const response = await POST(request(stale))
+
+    expect(await response.json()).toEqual({
+      message: '退出登录成功',
+      revokeConfirmed: true
+    })
+    expect(cookieDeletes).toEqual([AUTH_COOKIE])
+    expect(redis.get(tokenKey)).toBe('the-reissued-token')
+    expect(redis.members(`access:sessions:${UID}`)).toEqual([jti])
+    expect(kunLog).not.toHaveBeenCalled()
+  })
+
+  // 签名成立而会话已被吊销 (别处踢掉、改密、封禁): 没有可吊销的, 这张没用的 cookie 照样清掉
+  it('clears a cookie whose session is already revoked', async () => {
     const current = await login()
     await POST(request(current))
     cookieDeletes.length = 0
@@ -116,74 +192,61 @@ describe('POST /api/user/status/logout', () => {
     const response = await POST(request(current))
 
     expect(response.status).toBe(200)
-    expect(await response.json()).toBe('用户未登录')
-    expect(cookieDeletes).toEqual([])
+    expect(await response.json()).toEqual({
+      message: '退出登录成功',
+      revokeConfirmed: true
+    })
+    expect(cookieDeletes).toEqual([AUTH_COOKIE])
     expect(kunLog).not.toHaveBeenCalled()
   })
 
-  // 「未登录」只能出自正面证据 (T60): 没拿到 Redis 或库的答复时会话还在, 回 503, 客户端把非 2xx
-  // 当作请求没有得到应答、保留登录态。回 200 的「用户未登录」会让它提示「已成功登出」
-  it('answers 503 and keeps the session and the cookie when Redis cannot be read', async () => {
+  // 登出不经会话解析: 会话服务不可用时这台设备也要退得出去 (与依赖方登出 lib/oidc/siteLogout.ts
+  // 同一个取舍)。吊销这一步没得到答复要说出来 (revokeConfirmed: false) 并记日志
+  it('still clears the cookie when the session cannot be revoked, says so and logs the failure', async () => {
     const current = await login()
     const error = new Error('redis down')
-    redis.failNext('getKvs', error)
+    redis.failNext('delKvsAndRemoveKvSetMembersIfKvEquals', error)
 
     const response = await POST(request(current))
 
-    expect(response.status).toBe(503)
-    expect(await response.json()).toBe('会话服务暂时不可用')
-    expect(cookieDeletes).toEqual([])
-    expect(await verifyKunTokenPayload(current)).not.toBeNull()
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      message: '退出登录成功',
+      revokeConfirmed: false
+    })
+    expect(cookieDeletes).toEqual([AUTH_COOKIE])
+    expect(kunLog).toHaveBeenCalledTimes(1)
     expect(kunLog).toHaveBeenCalledWith(
-      'auth.session_unavailable',
-      { source: 'route' },
+      'auth.session_revoke_failed',
+      { reason: 'logout', uid: UID },
       error
     )
+    expect(await verifyKunTokenPayload(current)).not.toBeNull()
   })
 
-  it('resolves the session once per request even when it is unavailable', async () => {
+  it('does not resolve the session: no user row read, one compare-and-delete in Redis', async () => {
     const current = await login()
     redis.calls.length = 0
-    redis.failNext('getKvs')
+    findUniqueMock.mockClear()
 
     await POST(request(current))
 
-    expect(redis.callNames()).toEqual(['getKvs'])
+    expect(findUniqueMock).not.toHaveBeenCalled()
+    expect(redis.callNames()).toEqual(['delKvsAndRemoveKvSetMembersIfKvEquals'])
   })
 
-  // 三态按位置判定: 验签在读 Redis 之前, 不成立的令牌在故障期间照样是「未登录」
-  it('still answers 200 用户未登录 for a token that does not verify while Redis is down', async () => {
-    redis.failNext('getKvs')
-
-    const response = await POST(request('forged.token.value'))
-
-    expect(response.status).toBe(200)
-    expect(await response.json()).toBe('用户未登录')
-    expect(redis.calls).toEqual([])
-    expect(kunLog).not.toHaveBeenCalled()
-  })
-
-  it('answers 503 and keeps the session when the user row cannot be read', async () => {
+  // 库不可用时会话解析给不出结论 (auth: 'user' 的入口回 503), 登出不读库, 不受影响
+  it('logs out while the user row cannot be read', async () => {
     const current = await login()
-    findUniqueMock.mockRejectedValueOnce(new Error('db down'))
+    findUniqueMock.mockRejectedValue(new Error('db down'))
 
     const response = await POST(request(current))
 
-    expect(response.status).toBe(503)
-    expect(cookieDeletes).toEqual([])
-    expect(await verifyKunTokenPayload(current)).not.toBeNull()
-  })
-
-  it('logs out normally once the session service answers again', async () => {
-    const current = await login()
-    redis.failNext('getKvs')
-    expect((await POST(request(current))).status).toBe(503)
-
-    const response = await POST(request(current))
-
-    expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ message: '退出登录成功' })
+    expect(await response.json()).toEqual({
+      message: '退出登录成功',
+      revokeConfirmed: true
+    })
     expect(cookieDeletes).toEqual([AUTH_COOKIE])
-    await expect(verifyKunTokenPayload(current)).resolves.toBeNull()
+    expect(redis.members(`access:sessions:${UID}`)).toHaveLength(0)
   })
 })
