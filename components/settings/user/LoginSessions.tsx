@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Button,
   Card,
@@ -46,6 +46,10 @@ const USER_AGENT_PREVIEW_LENGTH = 140
 const SESSION_SKELETON_COUNT = 2
 
 type ConfirmMode = 'session' | 'others'
+
+// 会话列表读到了没有。没读到 (failed) 不是「没有会话」: 不显示数量, 也不叫人重新登录,
+// 面板上写这次读取得到的原因 (会话服务不可用、断网, 或者确实是「用户未登录」)
+type SessionsLoad = 'loading' | 'ready' | 'failed'
 
 const getSessionDeviceInfo = (userAgent: string) => {
   if (!userAgent) {
@@ -277,7 +281,9 @@ export const LoginSessions = () => {
   const signOut = useKunSignOut()
   const { isOpen, onOpen, onClose } = useDisclosure()
   const [sessions, setSessions] = useState<LoginSession[]>([])
-  const [loading, setLoading] = useState(false)
+  const [load, setLoad] = useState<SessionsLoad>('loading')
+  const [loadError, setLoadError] = useState('')
+  const refreshButtonRef = useRef<HTMLButtonElement>(null)
   const [revokingSessionId, setRevokingSessionId] = useState('')
   const [revokingOthers, setRevokingOthers] = useState(false)
   const [selectedSession, setSelectedSession] = useState<LoginSession | null>(
@@ -286,21 +292,31 @@ export const LoginSessions = () => {
   const [confirmMode, setConfirmMode] = useState<ConfirmMode | null>(null)
 
   const refreshSessions = async () => {
-    setLoading(true)
+    setLoad('loading')
     try {
       const response = await kunFetchGet<KunResponse<LoginSession[]>>(
         '/user/setting/session'
       )
       if (typeof response === 'string') {
         toast.error(response)
+        setLoadError(response)
+        setLoad('failed')
       } else {
         setSessions(response)
+        setLoad('ready')
       }
     } catch {
       toast.error('读取登录会话失败, 请稍后重试')
-    } finally {
-      setLoading(false)
+      setLoadError('读取登录会话失败, 请稍后重试')
+      setLoad('failed')
     }
+  }
+
+  // 「没读到」面板里的重试按钮随面板一起收起: 先把焦点交给右上角常驻的刷新按钮
+  // (它接着显示在途), 免得焦点掉回 body
+  const retryFromFailure = () => {
+    refreshButtonRef.current?.focus()
+    void refreshSessions()
   }
 
   useEffect(() => {
@@ -415,28 +431,41 @@ export const LoginSessions = () => {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Chip variant="flat" color="primary" size="sm">
-              {sessions.length} 个活动会话
-            </Chip>
-            <Chip
-              variant="flat"
-              color={otherSessionCount ? 'warning' : 'default'}
-              size="sm"
-            >
-              {otherSessionCount
-                ? `${otherSessionCount} 个其它设备`
-                : '仅当前设备'}
-            </Chip>
+            {load === 'ready' ? (
+              <>
+                <Chip variant="flat" color="primary" size="sm">
+                  {sessions.length} 个活动会话
+                </Chip>
+                <Chip
+                  variant="flat"
+                  color={otherSessionCount ? 'warning' : 'default'}
+                  size="sm"
+                >
+                  {otherSessionCount
+                    ? `${otherSessionCount} 个其它设备`
+                    : '仅当前设备'}
+                </Chip>
+              </>
+            ) : (
+              <Chip
+                variant="flat"
+                color={load === 'failed' ? 'warning' : 'default'}
+                size="sm"
+              >
+                {load === 'failed' ? '没能读取' : '读取中'}
+              </Chip>
+            )}
           </div>
         </div>
 
         <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
           <Tooltip showArrow content="刷新登录会话" closeDelay={0}>
             <KunButton
+              ref={refreshButtonRef}
               isIconOnly
               variant="flat"
               isDisabled={isRevoking}
-              isPending={loading}
+              isPending={load === 'loading'}
               onPress={refreshSessions}
               aria-label="刷新登录会话"
             >
@@ -447,7 +476,7 @@ export const LoginSessions = () => {
             color="danger"
             variant="flat"
             startContent={<Trash2 className="size-4" />}
-            isDisabled={loading || isRevoking || !otherSessionCount}
+            isDisabled={load !== 'ready' || isRevoking || !otherSessionCount}
             isPending={revokingOthers}
             onPress={openRevokeOthersModal}
           >
@@ -459,10 +488,30 @@ export const LoginSessions = () => {
       <Divider />
 
       <CardBody className="space-y-3 overflow-visible p-4 sm:p-5">
-        {loading ? (
+        {load === 'loading' ? (
           Array.from({ length: SESSION_SKELETON_COUNT }).map((_, index) => (
             <LoginSessionSkeleton key={index} />
           ))
+        ) : load === 'failed' ? (
+          <div className="rounded-large border border-dashed border-divider p-6 text-center">
+            <div
+              className="mx-auto flex size-12 items-center justify-center rounded-full bg-warning/10 text-warning-600 dark:text-warning-500"
+              aria-hidden="true"
+            >
+              <AlertTriangle className="size-6" />
+            </div>
+            <p className="mt-3 font-medium text-foreground">没能读取登录会话</p>
+            <p className="mt-1 break-words text-default-500">{loadError}</p>
+            <Button
+              className="mt-4"
+              variant="flat"
+              startContent={<RefreshCw className="size-4" />}
+              onPress={retryFromFailure}
+              aria-label="重试读取登录会话"
+            >
+              重试
+            </Button>
+          </div>
         ) : sessions.length ? (
           <>
             {currentSession && (
