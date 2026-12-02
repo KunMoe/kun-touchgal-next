@@ -171,6 +171,22 @@ type KunRouteAuthResult =
   | { ok: true; actor: KunRoutePayload | null | undefined }
   | { ok: false; response: Response }
 
+// 这个请求的会话结论是「不可用」(没拿到 Redis 或库的答复) 时的应答, 否则 null。没拿到答复不是
+// 「未登录」: 回 503, 不回 200 的业务错误; 客户端的 kunFetch 把非 2xx 当作请求没有得到应答,
+// 不当成处理器给出的否定。user 的入口由 authorize 调。optional 的入口不可用时照旧按游客放行;
+// 其中拿游客的答案回答「访客本人的事实」的 (2FA 状态、OIDC 同意页的提交), 在 handler 里没有 actor
+// 时先问这一句。public 的入口不解析会话, 没有结论可读, 在那里调恒为 null
+export const kunSessionUnavailableResponse = async (
+  req: NextRequest
+): Promise<Response | null> => {
+  const session = await viewerSessionOfRequest(req)
+  if (session?.kind !== 'unavailable') {
+    return null
+  }
+  kunLog('auth.session_unavailable', { source: 'route' }, session.cause)
+  return NextResponse.json(KUN_SESSION_UNAVAILABLE, { status: 503 })
+}
+
 const authorize = async (
   req: NextRequest,
   def: KunRouteAnyDef
@@ -184,16 +200,9 @@ const authorize = async (
     return { ok: true, actor: payload }
   }
   if (!payload) {
-    // 没拿到会话服务的答复 (Redis 或库不可用) 不是「未登录」: 回 503, 不回 200 的业务错误。
-    // 客户端的 kunFetch 把非 2xx 当作请求没有得到应答, 登出据此保留登录态。optional 的入口
-    // 不走到这里, 不可用时照旧按游客放行
-    const session = await viewerSessionOfRequest(req)
-    if (session?.kind === 'unavailable') {
-      kunLog('auth.session_unavailable', { source: 'route' }, session.cause)
-      return {
-        ok: false,
-        response: NextResponse.json(KUN_SESSION_UNAVAILABLE, { status: 503 })
-      }
+    const unavailable = await kunSessionUnavailableResponse(req)
+    if (unavailable) {
+      return { ok: false, response: unavailable }
     }
     const deny = def.legacyDeny
     return {

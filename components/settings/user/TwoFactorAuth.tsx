@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import {
   Button,
   Card,
@@ -35,6 +35,9 @@ interface AuthStatus {
   backupCode: string[]
 }
 
+// 状态没读到之前, 开关上的「关」不是答案: 读取中与读取失败都不让拨, 失败时可以重试
+type StatusLoad = 'loading' | 'ready' | 'failed' | 'retrying'
+
 export const TwoFactorAuth = () => {
   const user = useUserStore((state) => state.user)
   const isMounted = useMounted()
@@ -51,6 +54,9 @@ export const TwoFactorAuth = () => {
     backupCode: [] as string[]
   }
   const [authStatus, setAuthStatus] = useState<AuthStatus>(initialStatus)
+  const [statusLoad, setStatusLoad] = useState<StatusLoad>('loading')
+  const [statusAttempt, setStatusAttempt] = useState(0)
+  const switchRef = useRef<HTMLInputElement>(null)
 
   const { isOpen, onOpen, onClose } = useDisclosure()
   const {
@@ -81,6 +87,7 @@ export const TwoFactorAuth = () => {
           hasSecret: boolean
           backupCodeLength: number
         }>('/user/setting/2fa/status')
+        setStatusLoad(typeof response === 'string' ? 'failed' : 'ready')
         kunErrorHandler(response, (value) => {
           setAuthStatus((current) => ({
             ...current,
@@ -90,6 +97,7 @@ export const TwoFactorAuth = () => {
           }))
         })
       } catch {
+        setStatusLoad('failed')
         toast.error('读取 2FA 状态失败, 请稍后重试')
       }
     }
@@ -97,7 +105,23 @@ export const TwoFactorAuth = () => {
     if (isMounted) {
       check2FAStatus()
     }
-  }, [isMounted])
+  }, [isMounted, statusAttempt])
+
+  const retry2FAStatus = () => {
+    setStatusLoad('retrying')
+    setStatusAttempt((attempt) => attempt + 1)
+  }
+
+  // 重试成功后「重试」按钮收起: 焦点若因此掉回 body, 交给刚刚可拨的开关
+  useEffect(() => {
+    if (
+      statusLoad === 'ready' &&
+      statusAttempt > 0 &&
+      document.activeElement === document.body
+    ) {
+      switchRef.current?.focus()
+    }
+  }, [statusLoad, statusAttempt])
 
   const closePasswordModal = () => {
     setCurrentPassword('')
@@ -213,29 +237,51 @@ export const TwoFactorAuth = () => {
               <div className="space-y-1">
                 <p className="font-medium text-foreground">是否启用两步验证</p>
                 <p className="leading-6 text-default-500">
-                  当前还有{' '}
-                  <b className="font-semibold text-foreground">
-                    {authStatus.backupCodeLength}
-                  </b>{' '}
-                  个备用验证码，过少时建议重新配置。
+                  {statusLoad === 'ready' ? (
+                    <>
+                      当前还有{' '}
+                      <b className="font-semibold text-foreground">
+                        {authStatus.backupCodeLength}
+                      </b>{' '}
+                      个备用验证码，过少时建议重新配置。
+                    </>
+                  ) : statusLoad === 'loading' ? (
+                    '正在读取两步验证的状态…'
+                  ) : (
+                    '没能读取到两步验证的状态，开关的位置未必是实际设置。'
+                  )}
                 </p>
               </div>
-              <Switch
-                size="lg"
-                color="primary"
-                aria-label="启用两步验证"
-                isSelected={authStatus.isEnabled2FA}
-                isDisabled={isPending}
-                onValueChange={(value) => {
-                  if (!value) {
-                    onDisableOpen()
-                  } else if (!user.uid) {
-                    toast.error('请登录后再启用 2FA')
-                  } else {
-                    onPasswordOpen()
-                  }
-                }}
-              />
+              <div className="flex shrink-0 items-center gap-3">
+                {(statusLoad === 'failed' || statusLoad === 'retrying') && (
+                  <KunButton
+                    size="sm"
+                    variant="flat"
+                    aria-label="重试读取两步验证的状态"
+                    isPending={statusLoad === 'retrying'}
+                    onPress={retry2FAStatus}
+                  >
+                    重试
+                  </KunButton>
+                )}
+                <Switch
+                  ref={switchRef}
+                  size="lg"
+                  color="primary"
+                  aria-label="启用两步验证"
+                  isSelected={authStatus.isEnabled2FA}
+                  isDisabled={isPending || statusLoad !== 'ready'}
+                  onValueChange={(value) => {
+                    if (!value) {
+                      onDisableOpen()
+                    } else if (!user.uid) {
+                      toast.error('请登录后再启用 2FA')
+                    } else {
+                      onPasswordOpen()
+                    }
+                  }}
+                />
+              </div>
             </div>
           </div>
         </CardBody>
