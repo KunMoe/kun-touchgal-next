@@ -312,9 +312,9 @@ export const LoginSessions = () => {
     }
   }
 
-  // 「没读到」面板里的重试按钮随面板一起收起: 先把焦点交给右上角常驻的刷新按钮
+  // 正文面板 (没读到、空态) 里的按钮随面板一起收起: 先把焦点交给右上角常驻的刷新按钮
   // (它接着显示在途), 免得焦点掉回 body
-  const retryFromFailure = () => {
+  const refreshFromPanel = () => {
     refreshButtonRef.current?.focus()
     void refreshSessions()
   }
@@ -506,7 +506,7 @@ export const LoginSessions = () => {
               className="mt-4"
               variant="flat"
               startContent={<RefreshCw className="size-4" />}
-              onPress={retryFromFailure}
+              onPress={refreshFromPanel}
               aria-label="重试读取登录会话"
             >
               重试
@@ -556,7 +556,7 @@ export const LoginSessions = () => {
               className="mt-4"
               variant="flat"
               startContent={<RefreshCw className="size-4" />}
-              onPress={refreshSessions}
+              onPress={refreshFromPanel}
             >
               刷新
             </Button>
