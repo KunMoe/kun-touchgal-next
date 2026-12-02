@@ -12,6 +12,7 @@ import toast from 'react-hot-toast'
 import { kunFetchDelete, kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { useUserStore } from '~/store/userStore'
 import { patchKunUser } from '~/store/session'
+import { KunListError } from '~/components/kun/ListError'
 import type { Tag } from '~/types/api/tag'
 
 interface UpdateBlockedTagResponse {
@@ -28,10 +29,15 @@ interface BlockedTagsProps {
   isActive?: boolean
 }
 
+// 屏蔽名单读到了没有。没读到 (failed) 不是「没有屏蔽」: 不落到空态, 失败块写这次读取得到的原因
+type BlockedTagsLoad = 'loading' | 'ready' | 'failed'
+
 export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
   const user = useUserStore((state) => state.user)
+  const sessionStatus = useUserStore((state) => state.status)
   const [blockedTags, setBlockedTags] = useState<Tag[]>([])
-  const [loading, setLoading] = useState(false)
+  const [load, setLoad] = useState<BlockedTagsLoad>('loading')
+  const [loadError, setLoadError] = useState('')
   const [updatingId, setUpdatingId] = useState(0)
 
   const [searchQuery, setSearchQuery] = useState('')
@@ -43,26 +49,36 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
 
   const inputWrapperRef = useRef<HTMLDivElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
+  const blockedListLabelRef = useRef<HTMLParagraphElement>(null)
 
   const syncBlockedTags = async () => {
     if (!user.uid) {
       return
     }
-    setLoading(true)
+    setLoad('loading')
     try {
       const response = await kunFetchGet<KunResponse<Tag[]>>(
         '/user/setting/blocked-tag'
       )
       if (typeof response === 'string') {
         toast.error(response)
+        setLoadError(response)
+        setLoad('failed')
       } else {
         setBlockedTags(response)
+        setLoad('ready')
       }
     } catch {
       toast.error('读取屏蔽标签失败, 请稍后重试')
-    } finally {
-      setLoading(false)
+      setLoadError('读取屏蔽标签失败, 请稍后重试')
+      setLoad('failed')
     }
+  }
+
+  // 失败块里的「重试」随失败块一起收起: 先把焦点交给常驻的小标题, 免得焦点掉回 body
+  const retryBlockedTags = () => {
+    blockedListLabelRef.current?.focus()
+    void syncBlockedTags()
   }
 
   useEffect(() => {
@@ -203,6 +219,13 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
     }
   }
 
+  // 没有 uid 时不读名单: 身份还没判定 (pending) 不下「空名单」的结论, 游客照旧按空名单显示
+  const listLoad: BlockedTagsLoad = user.uid
+    ? load
+    : sessionStatus === 'pending'
+      ? 'loading'
+      : 'ready'
+
   const filteredResults = searchResults.filter(
     (tag) => !user.blockedTagIds.includes(tag.id)
   )
@@ -310,9 +333,17 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
         </div>
 
         <div className="space-y-3 rounded-2xl border border-default-200 bg-default-50/70 p-4 dark:bg-default-100/10">
-          <p className="font-medium text-foreground">已屏蔽标签</p>
-          {loading ? (
+          <p
+            ref={blockedListLabelRef}
+            tabIndex={-1}
+            className="w-fit font-medium text-foreground"
+          >
+            已屏蔽标签
+          </p>
+          {listLoad === 'loading' ? (
             <p className="text-default-500">正在加载已屏蔽标签...</p>
+          ) : listLoad === 'failed' ? (
+            <KunListError message={loadError} onRetry={retryBlockedTags} />
           ) : blockedTags.length ? (
             <div className="flex flex-wrap gap-2">
               {blockedTags.map((tag) => (
