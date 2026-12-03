@@ -1,3 +1,4 @@
+import { kunConfiguredSiteOrigins } from '~/config/env.public'
 import type { NextRequest } from 'next/server'
 
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
@@ -18,14 +19,8 @@ const parseHost = (value: string): string | null => {
 }
 
 const getAllowedHosts = (): Set<string> => {
-  const candidates = [
-    process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV,
-    process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD
-  ]
-
   const hosts = new Set<string>()
-  for (const candidate of candidates) {
-    if (!candidate) continue
+  for (const candidate of kunConfiguredSiteOrigins()) {
     const host = parseHost(candidate)
     if (host) hosts.add(host)
   }

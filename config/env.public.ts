@@ -19,11 +19,8 @@ export const kunSiteOrigin = () =>
     ? process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV
     : process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD) as string
 
-// 本站的绝对地址。path 以 / 开头
-export const kunSiteUrl = (path: string) => new URL(path, kunSiteOrigin())
-
-// DEV 与 PROD 两个地址里配了的那些, 不分当前环境。只给 CSRF 白名单用 (middleware/_csrf.ts):
-// 生产上 DEV 允许留空, 所以它不是摆设值也进白名单的口子
+// DEV 与 PROD 两个地址, 配了哪个就有哪个 (缺失与空串不算), 不看当前是哪个环境。
+// 只给 CSRF 白名单用 (middleware/_csrf.ts); 别处要「本站地址」用上面的 kunSiteOrigin
 export const kunConfiguredSiteOrigins = () =>
   [
     process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV,

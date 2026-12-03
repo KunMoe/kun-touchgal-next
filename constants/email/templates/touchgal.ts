@@ -1,10 +1,8 @@
+import { kunSiteOrigin } from '~/config/env.public'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import type { CampaignTemplateSlots } from '../campaign'
 
-const domain =
-  process.env.NODE_ENV === 'development'
-    ? process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV
-    : process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD
+const domain = kunSiteOrigin()
 
 const iconImage = `${domain}/logo.webp`
 

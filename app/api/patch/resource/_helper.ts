@@ -1,4 +1,5 @@
 import { randomBytes } from 'crypto'
+import { kunS3PublicUrl } from '~/config/env.public'
 import { deleteFileFromS3 } from '~/lib/s3'
 import { kunLog } from '~/lib/log.server'
 import { acquireKvLock, releaseKvLock } from '~/lib/redis'
@@ -108,7 +109,7 @@ export const bindUploadedResource = async (
     }
     await invalidateUserSession(uid)
 
-    const downloadLink = `${process.env.NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL!}/${finalKey}`
+    const downloadLink = `${kunS3PublicUrl()!}/${finalKey}`
     return { downloadLink, s3Key: finalKey, size: actualSize }
   } finally {
     await releaseKvLock(lockKey, lockToken).catch(() => undefined)

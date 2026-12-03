@@ -1,3 +1,4 @@
+import { kunSiteOrigin } from '~/config/env.public'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import { escapeHtml } from '~/utils/escapeHtml'
 import { touchgalTemplate } from './templates/touchgal'
@@ -38,11 +39,7 @@ export const CAMPAIGN_TEMPLATE_IDS = Object.keys(CAMPAIGN_TEMPLATES) as [
 
 // 退订落地页。发信时在它后面带上收件人的参数; 预览里没有收件人, 用它本身占位
 export const kunUnsubscribePageUrl = () =>
-  `${
-    process.env.NODE_ENV === 'development'
-      ? process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV
-      : process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD
-  }/auth/email-notice`
+  `${kunSiteOrigin()}/auth/email-notice`
 
 export const renderCampaignEmail = (
   id: CampaignTemplateId,

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { parseCookies } from '~/utils/cookies'
 import { verifyKunTokenEdge } from '~/app/api/utils/jwtEdge'
+import { kunSiteOrigin } from '~/config/env.public'
 import type { NextRequest } from 'next/server'
 
 // 必须与 proxy.ts 的 config.matcher 保持同步: matcher 决定中间件是否运行,
@@ -9,10 +10,7 @@ import type { NextRequest } from 'next/server'
 // middleware/__tests__/auth-matcher.test.ts 断言两者一致。
 export const protectedPaths = ['/admin', '/user', '/edit']
 
-const domain =
-  process.env.NODE_ENV === 'development'
-    ? process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV
-    : process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD
+const domain = kunSiteOrigin()
 
 export const isProtectedRoute = (pathname: string) =>
   protectedPaths.some((path) => pathname.startsWith(path))

@@ -140,11 +140,6 @@
       "count": 1
     }
   },
-  "app/api/patch/resource/_helper.ts": {
-    "kun/inv-config-01": {
-      "count": 1
-    }
-  },
   "app/api/patch/resource/delete.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -152,11 +147,6 @@
   },
   "app/api/patch/resource/get.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "app/api/patch/resource/storageGate.ts": {
-    "kun/inv-config-01": {
       "count": 1
     }
   },
@@ -173,11 +163,6 @@
   "app/api/user/setting/avatar/route.ts": {
     "kun/inv-config-01": {
       "count": 2
-    }
-  },
-  "app/api/user/setting/email/_emailChange.ts": {
-    "kun/inv-config-01": {
-      "count": 3
     }
   },
   "app/api/user/status/service.ts": {
@@ -208,11 +193,6 @@
   "app/api/utils/sendKunEmail.ts": {
     "kun/inv-config-01": {
       "count": 6
-    }
-  },
-  "app/api/utils/sendResetPasswordLinkEmail.ts": {
-    "kun/inv-config-01": {
-      "count": 3
     }
   },
   "app/api/utils/verify2FA.ts": {
@@ -517,26 +497,6 @@
       "count": 1
     }
   },
-  "constants/email/campaign.ts": {
-    "kun/inv-config-01": {
-      "count": 3
-    }
-  },
-  "constants/email/templates/announcement.ts": {
-    "kun/inv-config-01": {
-      "count": 3
-    }
-  },
-  "constants/email/templates/touchgal.ts": {
-    "kun/inv-config-01": {
-      "count": 3
-    }
-  },
-  "constants/email/verify-templates.ts": {
-    "kun/inv-config-01": {
-      "count": 3
-    }
-  },
   "hooks/useConfetti.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
@@ -597,16 +557,6 @@
       "count": 8
     }
   },
-  "middleware/_csrf.ts": {
-    "kun/inv-config-01": {
-      "count": 2
-    }
-  },
-  "middleware/auth.ts": {
-    "kun/inv-config-01": {
-      "count": 3
-    }
-  },
   "postcss.config.js": {
     "import/no-anonymous-default-export": {
       "count": 1
@@ -634,11 +584,6 @@
   },
   "server/account/deleteAccount.ts": {
     "kun/inv-status-01": {
-      "count": 1
-    }
-  },
-  "server/auth/cookieOptions.ts": {
-    "kun/inv-config-01": {
       "count": 1
     }
   },
@@ -698,11 +643,6 @@
   "utils/cookies.ts": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
-    }
-  },
-  "utils/kunFetch.ts": {
-    "kun/inv-config-01": {
-      "count": 3
     }
   },
   "utils/markdownPreview.ts": {

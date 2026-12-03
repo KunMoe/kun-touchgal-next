@@ -1,3 +1,4 @@
+import { kunS3PublicUrl } from '~/config/env.public'
 import { can, findDisallowedLinkStorage } from '~/constants/permission'
 import { getAppealEditableLinkFields } from '~/utils/appealPayload'
 import type { KunActor } from '~/constants/role'
@@ -76,9 +77,7 @@ export const pointsAtManagedObject = (
   if (before?.storage === 's3' && before.content.trim() === content) {
     return true
   }
-  const base = (
-    process.env.NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL ?? ''
-  ).replace(/\/+$/, '')
+  const base = (kunS3PublicUrl() ?? '').replace(/\/+$/, '')
   if (!base || !content.toLowerCase().startsWith(`${base}/`.toLowerCase())) {
     return false
   }

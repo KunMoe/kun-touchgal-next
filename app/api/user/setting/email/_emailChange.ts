@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { kunSiteOrigin } from '~/config/env.public'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import { escapeHtml } from '~/utils/escapeHtml'
 import { sendKunEmail } from '~/app/api/utils/sendKunEmail'
@@ -13,17 +14,8 @@ export type EmailChangeRevertPayload = {
 export const createEmailChangeRevertKey = (token: string) =>
   `email-change-revert:${token}`
 
-const getSiteAddress = () => {
-  const envAddress =
-    process.env.NODE_ENV === 'development'
-      ? process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV
-      : process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD
-
-  return envAddress || kunMoyuMoe.domain.main
-}
-
 const createEmailChangeRevertLink = (token: string) => {
-  return `${getSiteAddress()}/api/user/setting/email/revert?token=${encodeURIComponent(token)}`
+  return `${kunSiteOrigin()}/api/user/setting/email/revert?token=${encodeURIComponent(token)}`
 }
 
 const createEmailChangeNotificationTemplate = (
@@ -34,7 +26,7 @@ const createEmailChangeNotificationTemplate = (
   const safeOldEmail = escapeHtml(oldEmail)
   const safeNewEmail = escapeHtml(newEmail)
   const safeRevertLink = escapeHtml(revertLink)
-  const iconImage = `${getSiteAddress()}/logo.webp`
+  const iconImage = `${kunSiteOrigin()}/logo.webp`
 
   return `
 <!doctype html>

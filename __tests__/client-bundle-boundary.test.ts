@@ -213,6 +213,13 @@ describe('客户端模块图不得触达服务端模块', () => {
     expect(closure).toContain(join(repoRoot, 'utils/kunFetch.ts'))
   })
 
+  // 公开配置的读取口随 kunFetch 进每一个客户端包。它一旦导入 env-schema, 整份键名表与各组的
+  // 规则就跟着下发; config/env.server.ts 由上面的 .server 后缀拦, schema 靠这一条
+  it('闭包含 config/env.public.ts, 且没有经它把 env-schema 带进来', () => {
+    expect(closure).toContain(join(repoRoot, 'config/env.public.ts'))
+    expect(closure).not.toContain(join(repoRoot, 'validations/env-schema.ts'))
+  })
+
   it('相对路径解析生效', () => {
     expect(resolveSpecifier('./kunFetch', join(repoRoot, 'utils/x.ts'))).toBe(
       join(repoRoot, 'utils/kunFetch.ts')

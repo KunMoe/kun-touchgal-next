@@ -1,13 +1,5 @@
+import { kunSiteOrigin } from '~/config/env.public'
 import { kunMoyuMoe } from '~/config/moyu-moe'
-
-const getSiteAddress = () => {
-  const envAddress =
-    process.env.NODE_ENV === 'development'
-      ? process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV
-      : process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD
-
-  return envAddress || kunMoyuMoe.domain.main
-}
 
 const escapeHtml = (value: string) =>
   value
@@ -19,7 +11,7 @@ const escapeHtml = (value: string) =>
 
 export const createKunResetPasswordEmailTemplate = (resetLink: string) => {
   const safeResetLink = escapeHtml(resetLink)
-  const iconImage = `${getSiteAddress()}/logo.webp`
+  const iconImage = `${kunSiteOrigin()}/logo.webp`
 
   return `
 <!doctype html>
@@ -76,7 +68,7 @@ export const createKunVerificationEmailTemplate = (
     reset: '您正在更改您的邮箱地址, 请使用下面的验证码以让我们确认您的新邮箱'
   }
 
-  const iconImage = `${getSiteAddress()}/logo.webp`
+  const iconImage = `${kunSiteOrigin()}/logo.webp`
 
   return `
 <!doctype html>

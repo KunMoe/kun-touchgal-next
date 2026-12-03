@@ -1,6 +1,8 @@
+import { kunIsDev } from '~/config/env.public'
+
 export const kunCookieOptions = (maxAgeSeconds: number) => ({
   httpOnly: true,
   sameSite: 'lax' as const,
-  secure: process.env.NODE_ENV !== 'development',
+  secure: !kunIsDev(),
   maxAge: maxAgeSeconds
 })
