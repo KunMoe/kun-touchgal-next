@@ -23,6 +23,7 @@ import toast from 'react-hot-toast'
 import { useMounted } from '~/hooks/useMounted'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { KunButton } from '~/components/ui/Button'
+import { KunForm, KunSubmitButton } from '~/components/kun/form/KunForm'
 
 interface AuthStatus {
   isEnabled2FA: boolean
@@ -295,11 +296,11 @@ export const TwoFactorAuth = () => {
 
       <Modal isOpen={isPasswordOpen} onClose={closePasswordModal} size="md">
         <ModalContent>
-          <form
+          <KunForm
             className="contents"
-            onSubmit={(event) => {
-              event.preventDefault()
-              generateSecret()
+            isPending={isPending}
+            onSubmit={() => {
+              void generateSecret()
             }}
           >
             <ModalHeader>确认当前密码</ModalHeader>
@@ -325,11 +326,9 @@ export const TwoFactorAuth = () => {
               >
                 取消
               </Button>
-              <KunButton color="primary" type="submit" isPending={isPending}>
-                继续
-              </KunButton>
+              <KunSubmitButton color="primary">继续</KunSubmitButton>
             </ModalFooter>
-          </form>
+          </KunForm>
         </ModalContent>
       </Modal>
 

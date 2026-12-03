@@ -402,7 +402,7 @@
   },
   "components/settings/user/TwoFactorAuth.tsx": {
     "@typescript-eslint/no-floating-promises": {
-      "count": 4
+      "count": 3
     }
   },
   "components/settings/user/Username.tsx": {

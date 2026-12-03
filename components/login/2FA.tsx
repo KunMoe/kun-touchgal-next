@@ -1,6 +1,6 @@
 'use client'
 
-import { type FormEvent, useEffect, useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from '@bprogress/next/app'
 import { Button, Input } from '@heroui/react'
 import toast from 'react-hot-toast'
@@ -14,7 +14,7 @@ import { resolveKunLoginRedirect } from '~/utils/loginRedirect'
 import type { UserState } from '~/types/api/session'
 import { KunTextDivider } from '~/components/kun/TextDivider'
 import type { KunGalgameStatelessPayload } from '~/types/api/session'
-import { KunButton } from '~/components/ui/Button'
+import { KunForm, KunSubmitButton } from '~/components/kun/form/KunForm'
 
 export const TwoFactor = () => {
   const [token, setToken] = useState('')
@@ -37,7 +37,7 @@ export const TwoFactor = () => {
     checkTempToken()
   }, [router])
 
-  const handleSubmit = async () => {
+  const handleSubmit = () => {
     if (!token) {
       toast.error('请输入验证码')
       return
@@ -59,13 +59,12 @@ export const TwoFactor = () => {
     })
   }
 
-  const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    void handleSubmit()
-  }
-
   return (
-    <form className="space-y-4 w-72" noValidate onSubmit={handleFormSubmit}>
+    <KunForm
+      className="space-y-4 w-72"
+      isPending={isPending}
+      onSubmit={handleSubmit}
+    >
       <p className="text-default-500">
         {isUsingBackupCode
           ? '请输入您的备用验证码'
@@ -83,14 +82,9 @@ export const TwoFactor = () => {
         maxLength={isUsingBackupCode ? 10 : 6}
       />
 
-      <KunButton
-        type="submit"
-        color="primary"
-        className="w-full"
-        isPending={isPending}
-      >
+      <KunSubmitButton color="primary" className="w-full">
         {isPending ? '验证中...' : '验证'}
-      </KunButton>
+      </KunSubmitButton>
 
       <KunTextDivider dividerClass="my-4" text="或" />
 
@@ -103,6 +97,6 @@ export const TwoFactor = () => {
       >
         {isUsingBackupCode ? '使用身份验证器应用' : '使用备用验证码'}
       </Button>
-    </form>
+    </KunForm>
   )
 }
