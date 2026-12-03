@@ -41,18 +41,21 @@ const needsFreshLogin = (details: InteractionDetails, authTime: number) => {
   )
 }
 
+// 回到本站页面的重定向一律写相对的 Location, 由浏览器按它当前所在的源解析。不拿 req.url 当基址:
+// 自托管下它的主机是进程的监听地址 (localhost:3000), 不是用户访问的域名, 拼出来的绝对地址把人
+// 带到他自己的机器上 (X07-09)。NextResponse.redirect 只收绝对地址, 所以直接构造应答
+const redirectWithinSite = (path: string, status: 303 | 307) =>
+  new NextResponse(null, { status, headers: { Location: path } })
+
 // 完成 login 交互：确认本站登录态后把 accountId 与站点的认证时刻写入 provider session。
 export const GET = kunRoute.get({
   auth: 'optional',
   params: ({ uid }) => ({ uid }),
   handler: async ({ req, params: { uid }, actor: payload }) => {
     const interactionPath = `${OIDC_MOUNT_PATH}/interaction/${uid}`
-    const loginUrl = new URL(
-      `/login?from=${encodeURIComponent(interactionPath)}`,
-      req.url
-    )
+    const loginPath = `/login?from=${encodeURIComponent(interactionPath)}`
     if (!payload) {
-      return NextResponse.redirect(loginUrl)
+      return redirectWithinSite(loginPath, 307)
     }
 
     const provider = getOidcProvider()
@@ -66,7 +69,7 @@ export const GET = kunRoute.get({
       const details = await provider.interactionDetails(bridge.req, bridge.res)
       if (needsFreshLogin(details, authTime)) {
         // 去站点登录页重新输入凭据, 登录后回到交互页再走一次 confirm
-        return NextResponse.redirect(loginUrl)
+        return redirectWithinSite(loginPath, 307)
       }
       // 站点会话判为有效 (鉴权缓存还没过期), provider 却已认不出这个账号 (刚封禁或删号):
       // 照样写进 login 结果的话, 授权端点载不到账号又要求登录, 浏览器在两边之间来回跳转不停
@@ -84,7 +87,7 @@ export const GET = kunRoute.get({
       // interaction 已被消费或过期（如后台 fetch 跑完 303 链后的重放）：
       // 回 interaction 页渲染「会话已失效」提示，而非 500。
       if (error instanceof errors.SessionNotFound) {
-        return NextResponse.redirect(new URL(interactionPath, req.url), 303)
+        return redirectWithinSite(interactionPath, 303)
       }
       throw error
     }
@@ -108,10 +111,7 @@ export const POST = kunRoute.post({
     } catch (error) {
       // 重复提交（如回退后再次点击同意）时 interaction 已不存在，同样回落友好提示。
       if (error instanceof errors.SessionNotFound) {
-        return NextResponse.redirect(
-          new URL(`${OIDC_MOUNT_PATH}/interaction/${uid}`, req.url),
-          303
-        )
+        return redirectWithinSite(`${OIDC_MOUNT_PATH}/interaction/${uid}`, 303)
       }
       throw error
     }
@@ -135,11 +135,8 @@ export const POST = kunRoute.post({
       // (page.tsx 读 unavailable 参数)。交互还在, 会话服务恢复后再点一次即可, 不必回依赖方
       // 重新发起。这是原生表单的提交, 所以不把那句 503 交给浏览器当页面
       if (!viewer && (await kunSessionUnavailableResponse(req))) {
-        return NextResponse.redirect(
-          new URL(
-            `${OIDC_MOUNT_PATH}/interaction/${uid}?unavailable=1`,
-            req.url
-          ),
+        return redirectWithinSite(
+          `${OIDC_MOUNT_PATH}/interaction/${uid}?unavailable=1`,
           303
         )
       }

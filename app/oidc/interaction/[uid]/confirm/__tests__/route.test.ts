@@ -30,14 +30,10 @@ const {
 }))
 
 vi.mock('next/server', () => ({
-  NextResponse: {
-    json: (body: unknown, init?: ResponseInit) =>
-      new Response(JSON.stringify(body), init),
-    redirect: (url: URL | string, status?: number) =>
-      new Response(null, {
-        status: status ?? 307,
-        headers: { location: String(url) }
-      })
+  NextResponse: class extends Response {
+    static json(body: unknown, init?: ResponseInit) {
+      return new Response(JSON.stringify(body), init)
+    }
   }
 }))
 
@@ -77,9 +73,13 @@ class GrantMock {
   constructor(public initArgs: unknown) {}
 }
 
-const confirmUrl = 'http://localhost/oidc/interaction/uid123/confirm'
-const interactionUrl = 'http://localhost/oidc/interaction/uid123'
-const resumeUrl = 'http://localhost/oidc/auth/uid123'
+// 自托管下 handler 拿到的 req.url 就是这个样子: 主机是进程的监听地址, 不是用户访问的域名
+const confirmUrl = 'http://localhost:3000/oidc/interaction/uid123/confirm'
+// 路由自己发的重定向 (回交互页、去登录页) 是相对地址, 由浏览器按当前的源解析 (X07-09)
+const interactionPath = '/oidc/interaction/uid123'
+const loginPath = '/login?from=%2Foidc%2Finteraction%2Fuid123'
+// provider 经 bridge 给出的续跳地址, 原样透传
+const resumeUrl = 'https://sso.kun.test/oidc/auth/uid123'
 
 const createBridge = () => ({
   req: { push: vi.fn() },
@@ -136,10 +136,23 @@ describe('OIDC confirm route GET', () => {
 
     const res = await GET(getRequest(), routeContext())
 
-    expect(res.headers.get('location')).toBe(
-      'http://localhost/login?from=%2Foidc%2Finteraction%2Fuid123'
-    )
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toBe(loginPath)
     expect(interactionFinishedMock).not.toHaveBeenCalled()
+  })
+
+  // req.url 的主机是监听地址: 拿它当基址拼出来的 Location 会把浏览器带到 localhost:3000
+  it('回到本站的重定向不带 req.url 的主机', async () => {
+    verifyHeaderCookieMock.mockResolvedValue(null)
+    const login = await GET(getRequest(), routeContext())
+    expect(login.headers.get('location')).not.toContain('localhost')
+
+    verifyHeaderCookieMock.mockResolvedValue({ uid: 7, iat: SITE_LOGIN_IAT })
+    interactionDetailsMock.mockRejectedValue(
+      new errors.SessionNotFound('interaction session not found')
+    )
+    const expired = await GET(getRequest(), routeContext())
+    expect(expired.headers.get('location')).toBe(interactionPath)
   })
 
   it('已登录时以 accountId 与站点登录时刻完成 login 交互并透传 303', async () => {
@@ -168,9 +181,7 @@ describe('OIDC confirm route GET', () => {
     const res = await GET(getRequest(), routeContext())
 
     // 认证发生在交互开始之前: 即使令牌是交互之后重签的, prompt=login 也要重新登录
-    expect(res.headers.get('location')).toBe(
-      'http://localhost/login?from=%2Foidc%2Finteraction%2Fuid123'
-    )
+    expect(res.headers.get('location')).toBe(loginPath)
     expect(interactionFinishedMock).not.toHaveBeenCalled()
   })
 
@@ -200,7 +211,7 @@ describe('OIDC confirm route GET', () => {
     const res = await GET(getRequest(), routeContext())
 
     expect(res.status).toBe(303)
-    expect(res.headers.get('location')).toBe(interactionUrl)
+    expect(res.headers.get('location')).toBe(interactionPath)
     expect(interactionFinishedMock).not.toHaveBeenCalled()
   })
 
@@ -223,9 +234,7 @@ describe('OIDC confirm route GET', () => {
 
     const res = await GET(getRequest(), routeContext())
 
-    expect(res.headers.get('location')).toBe(
-      'http://localhost/login?from=%2Foidc%2Finteraction%2Fuid123'
-    )
+    expect(res.headers.get('location')).toBe(loginPath)
     expect(interactionFinishedMock).not.toHaveBeenCalled()
   })
 
@@ -272,7 +281,7 @@ describe('OIDC confirm route GET', () => {
     const res = await GET(getRequest(), routeContext())
 
     expect(res.status).toBe(303)
-    expect(res.headers.get('location')).toBe(interactionUrl)
+    expect(res.headers.get('location')).toBe(interactionPath)
   })
 
   it('非 SessionNotFound 错误继续抛出', async () => {
@@ -304,7 +313,7 @@ describe('OIDC confirm route POST', () => {
     const res = await POST(postRequest(), routeContext())
 
     expect(res.status).toBe(303)
-    expect(res.headers.get('location')).toBe(interactionUrl)
+    expect(res.headers.get('location')).toBe(interactionPath)
     expect(interactionFinishedMock).not.toHaveBeenCalled()
   })
 
@@ -406,7 +415,7 @@ describe('OIDC confirm route POST', () => {
     const res = await POST(postRequest(), routeContext())
 
     expect(res.status).toBe(303)
-    expect(res.headers.get('location')).toBe(`${interactionUrl}?unavailable=1`)
+    expect(res.headers.get('location')).toBe(`${interactionPath}?unavailable=1`)
     expect(interactionFinishedMock).not.toHaveBeenCalled()
     expect(grantSaveMock).not.toHaveBeenCalled()
     expect(grantFindMock).not.toHaveBeenCalled()
