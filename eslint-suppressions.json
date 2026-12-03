@@ -472,11 +472,6 @@
       "count": 1
     }
   },
-  "config/oidc.ts": {
-    "kun/inv-config-01": {
-      "count": 1
-    }
-  },
   "hooks/useConfetti.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
@@ -515,11 +510,6 @@
   "lib/oidc/account.ts": {
     "kun/inv-status-01": {
       "count": 1
-    }
-  },
-  "lib/oidc/provider.ts": {
-    "kun/inv-config-01": {
-      "count": 2
     }
   },
   "lib/oidc/webToNode.ts": {

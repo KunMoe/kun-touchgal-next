@@ -6,6 +6,7 @@ import {
   OIDC_MOUNT_PATH,
   OIDC_TTL
 } from '~/config/oidc'
+import { kunServerEnv } from '~/config/env.server'
 import { createOidcAdapter } from './adapter'
 import { findAccount } from './account'
 import { buildKunInteractionPolicy } from './policy'
@@ -19,7 +20,7 @@ const globalForOidc = globalThis as unknown as {
 }
 
 const getJwks = (): JWKS => {
-  const raw = process.env.OIDC_JWKS
+  const raw = kunServerEnv.oidc().jwks
   if (!raw) {
     throw new Error(
       'OIDC_JWKS 未配置，请运行 pnpm exec esno scripts/generateOidcJwks.ts 生成'
@@ -29,7 +30,7 @@ const getJwks = (): JWKS => {
 }
 
 const getCookieKeys = () => {
-  const raw = process.env.OIDC_COOKIE_KEYS
+  const raw = kunServerEnv.oidc().cookieKeys
   if (!raw) {
     throw new Error('OIDC_COOKIE_KEYS 未配置')
   }
