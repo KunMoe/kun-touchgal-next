@@ -192,7 +192,7 @@ export const PublishResource = ({
             </div>
           </div>
         ) : (
-          <form className="space-y-6">
+          <div className="space-y-6">
             {!needsSectionPreselection && (
               <ResourceSectionSelect
                 errors={errors}
@@ -227,7 +227,7 @@ export const PublishResource = ({
               errors={errors}
               section={watch().section}
             />
-          </form>
+          </div>
         )}
       </ModalBody>
 

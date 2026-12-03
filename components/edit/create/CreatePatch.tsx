@@ -57,7 +57,7 @@ export const CreatePatch = () => {
   }
 
   return (
-    <form className="w-full max-w-5xl py-4 mx-auto">
+    <div className="w-full max-w-5xl py-4 mx-auto">
       <Card className="w-full">
         <CardHeader className="flex gap-3">
           <div>
@@ -120,6 +120,6 @@ export const CreatePatch = () => {
           <PublishButton setErrors={setErrors} />
         </CardBody>
       </Card>
-    </form>
+    </div>
   )
 }

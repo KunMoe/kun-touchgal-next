@@ -95,7 +95,7 @@ export const EditResourceDialog = ({
       </ModalHeader>
 
       <ModalBody>
-        <form className="space-y-6">
+        <div className="space-y-6">
           <ResourceSectionSelect
             errors={errors}
             section={watch().section}
@@ -125,7 +125,7 @@ export const EditResourceDialog = ({
             errors={errors}
             section={watch().section}
           />
-        </form>
+        </div>
       </ModalBody>
 
       <ModalFooter>
