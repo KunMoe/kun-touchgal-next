@@ -32,6 +32,9 @@ interface Props {
 
 export const CreateTagModal = ({ isOpen, onClose, onSuccess }: Props) => {
   const [input, setInput] = useState('')
+  // 在途记在弹窗外面: 弹窗一关, ModalContent 连同里面的 KunForm 就卸载了。请求还没回来时
+  // 重开弹窗, 表单自己记的在途已经丢了, 不传进去就能再提交一次
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const { register, getValues, watch, setValue, reset } = useForm<FormData>({
     defaultValues: {
@@ -50,11 +53,16 @@ export const CreateTagModal = ({ isOpen, onClose, onSuccess }: Props) => {
     } else if (added.reason === 'duplicate') {
       toast.error('标签已存在, 请更换')
     }
-    const res = await kunFetchPost<KunResponse<Tag>>('/tag', watch())
-    kunErrorHandler(res, (value) => {
-      reset()
-      onSuccess(value)
-    })
+    setIsSubmitting(true)
+    try {
+      const res = await kunFetchPost<KunResponse<Tag>>('/tag', watch())
+      kunErrorHandler(res, (value) => {
+        reset()
+        onSuccess(value)
+      })
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const handleClose = () => {
@@ -65,7 +73,7 @@ export const CreateTagModal = ({ isOpen, onClose, onSuccess }: Props) => {
   return (
     <Modal isOpen={isOpen} onClose={handleClose} size="2xl">
       <ModalContent>
-        <KunForm onSubmit={handleCreateTag}>
+        <KunForm isPending={isSubmitting} onSubmit={handleCreateTag}>
           <ModalHeader>创建新标签</ModalHeader>
           <ModalBody>
             <div className="space-y-6">

@@ -33,6 +33,9 @@ interface Props {
 
 export const EditTagModal = ({ tag, isOpen, onClose, onSuccess }: Props) => {
   const [input, setInput] = useState('')
+  // 在途记在弹窗外面: 弹窗一关, ModalContent 连同里面的 KunForm 就卸载了。请求还没回来时
+  // 重开弹窗, 表单自己记的在途已经丢了, 不传进去就能再提交一次
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const { register, getValues, watch, setValue, reset } =
     useForm<UpdateTagData>({
@@ -68,15 +71,20 @@ export const EditTagModal = ({ tag, isOpen, onClose, onSuccess }: Props) => {
       toast.error('标签已存在, 请更换')
     }
 
-    const res = await kunFetchPut<KunResponse<TagDetail>>('/tag', watch())
+    setIsSubmitting(true)
+    try {
+      const res = await kunFetchPut<KunResponse<TagDetail>>('/tag', watch())
 
-    kunErrorHandler(res, (value) => {
-      reset()
-      toast.success(
-        '标签重新编辑成功, 由于缓存影响, 您的更改将在至多 30 秒后生效'
-      )
-      onSuccess(value)
-    })
+      kunErrorHandler(res, (value) => {
+        reset()
+        toast.success(
+          '标签重新编辑成功, 由于缓存影响, 您的更改将在至多 30 秒后生效'
+        )
+        onSuccess(value)
+      })
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const handleClose = () => {
@@ -87,7 +95,7 @@ export const EditTagModal = ({ tag, isOpen, onClose, onSuccess }: Props) => {
   return (
     <Modal isOpen={isOpen} onClose={handleClose} size="2xl">
       <ModalContent>
-        <KunForm onSubmit={handleUpdateTag}>
+        <KunForm isPending={isSubmitting} onSubmit={handleUpdateTag}>
           <ModalHeader>编辑标签</ModalHeader>
           <ModalBody>
             <div className="space-y-6">
