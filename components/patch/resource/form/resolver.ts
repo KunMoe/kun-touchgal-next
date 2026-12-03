@@ -1,3 +1,4 @@
+// eslint-disable-next-line kun/inv-form-03 -- 资源表单自带的 resolver: 把草稿经 toRequest 变成请求体再校验, 并补一条请求体表达不了的规则 (见下方注释); useKunZodForm 只收表单自己的 schema
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   RESOURCE_UPLOAD_REQUIRED,

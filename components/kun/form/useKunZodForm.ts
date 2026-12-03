@@ -16,8 +16,8 @@ import type {
   UseFormReturn
 } from 'react-hook-form'
 
-// 带客户端 zod 校验的表单 (T63)。resolver 与 handleSubmit 只能从这里一起产生:
-// resolver 只在 handleSubmit / trigger 时运行, 以前有三个表单挂着
+// 带客户端 zod 校验的表单 (T63)。resolver 与 handleSubmit 只能从这里一起产生 (lint 的
+// kun/inv-form-03 执法): resolver 只在 handleSubmit / trigger 时运行, 以前有三个表单挂着
 // resolver 却从不调用它们, 「挂空」和「在跑」从外面看一模一样。
 //
 // 用之前要满足两条:

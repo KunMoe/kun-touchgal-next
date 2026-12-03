@@ -261,6 +261,59 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     }
   })
 
+  // 表单三条 (T63) 各只放行自己登记的那一个文件: KunForm 自己画 <form>, kunKeyboard 自己比
+  // 'Enter', useKunZodForm 自己接 resolver。豁免文件旁边配了同目录的虚构路径: 名单被放宽成
+  // 整个目录、或作用域被收窄, 这条都会变红。资源表单自带的 resolver 是行内豁免, 路径本身照报
+  it('inv-form-01/02/03 只放行登记的文件', async () => {
+    const cases = [
+      {
+        id: 'inv-form-01',
+        allowed: ['components/kun/form/KunForm.tsx'],
+        banned: [
+          'components/kun/form/KunInvariantExample.tsx',
+          'components/login/Login.tsx',
+          'app/oidc/interaction/[uid]/KunInvariantExample.tsx'
+        ]
+      },
+      {
+        id: 'inv-form-02',
+        allowed: ['utils/kunKeyboard.ts'],
+        banned: [
+          'utils/kunInvariantExample.ts',
+          'components/kun/form/KunListInput.tsx',
+          'hooks/useKunInvariantExample.ts',
+          'store/kunInvariantExample.ts',
+          'app/(main)/kunInvariantExample/page.tsx'
+        ]
+      },
+      {
+        id: 'inv-form-03',
+        allowed: ['components/kun/form/useKunZodForm.ts'],
+        banned: [
+          'components/kun/form/KunForm.tsx',
+          'components/patch/resource/form/resolver.ts',
+          'components/settings/user/Email.tsx',
+          'hooks/useKunInvariantExample.ts'
+        ]
+      }
+    ]
+    for (const { id, allowed, banned } of cases) {
+      const inv = KUN_INVARIANTS.find((item) => item.id === id)
+      const [bad] = inv?.examples.bad ?? []
+      for (const file of allowed) {
+        expect(await reportsOf(eslint, bad, file, `kun/${id}`), file).toEqual(
+          []
+        )
+      }
+      for (const file of banned) {
+        expect(
+          (await reportsOf(eslint, bad, file, `kun/${id}`)).length,
+          file
+        ).toBeGreaterThan(0)
+      }
+    }
+  })
+
   // KunActor 只在服务端流动: 客户端的表单与 store 更新 ({ ...user, role }) 不归这条管。
   // 作用域收窄或放宽都会让这条变红
   it('inv-authz-03 只在服务端目录执法', async () => {

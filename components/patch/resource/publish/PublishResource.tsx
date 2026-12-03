@@ -68,6 +68,7 @@ export const PublishResource = ({
     formState: { errors },
     watch
   } = useForm<ResourceFormValues>({
+    // eslint-disable-next-line kun/inv-form-03 -- 资源表单校验的是 toRequest 之后的请求体, 由 setValue / trigger 驱动, 不走 handleSubmit; 错误出口在 ResourceLinksInput 与 ResourceDetailsForm
     resolver: resourceFormResolver,
     defaultValues: {
       patchId,

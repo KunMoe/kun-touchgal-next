@@ -8,7 +8,7 @@ import { createKunSubmitGate, runKunSubmit } from '~/utils/kunSubmitGate'
 import type { ComponentPropsWithoutRef, FormEvent, KeyboardEvent } from 'react'
 import type { KunButtonProps } from '~/components/ui/Button'
 
-// 表单提交的唯一入口 (T63)。页面上不直接写 <form> (带 action 的
+// 表单提交的唯一入口 (T63)。页面上不直接写 <form> (lint 的 kun/inv-form-01 执法; 带 action 的
 // 原生提交除外): 没有 onSubmit 的 <form> 在只有一个文本字段时, 回车走浏览器的隐式提交, 整页
 // 导航到 ?字段=值 (找回密码表单这样潜伏了 23 个月, D10-01)。
 //
