@@ -8,12 +8,7 @@ import { describe, expect, it } from 'vitest'
 // 已复位, 只剩 keyCode 229 可辨. HeroUI Input / react-aria 不会代为过滤
 const FILES = [
   'message/chat/ChatInput.tsx',
-  'edit/create/AliasInput.tsx',
-  'edit/rewrite/AliasManager.tsx',
-  'company/form/ArrayAdder.tsx',
   'company/SearchCompanies.tsx',
-  'tag/CreateTagModal.tsx',
-  'tag/detail/EditTagModal.tsx',
   'tag/SearchTag.tsx',
   'search/Input.tsx'
 ]

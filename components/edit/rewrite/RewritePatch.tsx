@@ -55,17 +55,6 @@ export const RewritePatch = ({ initial }: Props) => {
     [store]
   )
 
-  const addAlias = (newAlias: string) => {
-    const alias = newAlias.trim()
-    if (data.alias.includes(alias)) {
-      toast.error('请不要使用重复的别名')
-      return
-    }
-    if (alias) {
-      update((prev) => ({ alias: [...prev.alias, alias] }))
-    }
-  }
-
   const [rewriting, setRewriting] = useState(false)
   const handleSubmit = async () => {
     // 标签按意图提交: 现存的只报要移除的 id, 文本框里的是要新增的名字。
@@ -108,7 +97,7 @@ export const RewritePatch = ({ initial }: Props) => {
   }
 
   return (
-    <form className="flex-1 w-full p-4 mx-auto">
+    <div className="flex-1 w-full p-4 mx-auto">
       <Card className="w-full">
         <CardHeader className="flex gap-3">
           <div className="flex flex-col">
@@ -163,13 +152,7 @@ export const RewritePatch = ({ initial }: Props) => {
 
           <AliasManager
             aliasList={data.alias}
-            onAddAlias={addAlias}
-            onRemoveAlias={(index) =>
-              update((prev) => ({
-                alias: prev.alias.filter((_, i) => i !== index)
-              }))
-            }
-            onReorderAlias={(nextAlias) => update({ alias: nextAlias })}
+            onChange={(alias) => update({ alias })}
             errors={errors.alias}
           />
 
@@ -213,6 +196,6 @@ export const RewritePatch = ({ initial }: Props) => {
           </KunButton>
         </CardBody>
       </Card>
-    </form>
+    </div>
   )
 }
