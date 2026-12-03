@@ -107,6 +107,36 @@ describe('flattenKunFieldErrors', () => {
     ])
   })
 
+  it('setError 写进来的叶子没有 type, 照样认 (ref 是 Controller 给的句柄对象)', () => {
+    const errors = {
+      email: {
+        message: '该邮箱已被占用',
+        ref: { focus: () => {}, select: () => {}, reportValidity: () => true }
+      }
+    }
+
+    expect(flattenKunFieldErrors(errors)).toEqual([
+      { path: 'email', message: '该邮箱已被占用' }
+    ])
+  })
+
+  it('认不出的叶子只剩 ref 时不进 DOM 元素: input.type 不会被当成一条错误', () => {
+    class FakeInput {
+      type = 'text'
+      name = 'email'
+    }
+
+    expect(flattenKunFieldErrors({ email: { ref: new FakeInput() } })).toEqual(
+      []
+    )
+  })
+
+  it('message 是空串的错误也用兜底文案', () => {
+    expect(
+      flattenKunFieldErrors({ name: { type: 'custom', message: '' } })
+    ).toEqual([{ path: 'name', message: '请检查填写的内容' }])
+  })
+
   it('没有 message 的错误也不丢, 用兜底文案', () => {
     expect(flattenKunFieldErrors({ name: { type: 'custom' } })).toEqual([
       { path: 'name', message: '请检查填写的内容' }

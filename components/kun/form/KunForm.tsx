@@ -56,8 +56,11 @@ export const KunForm = ({
       onPendingChange: setSubmitting,
       onError: (error) => {
         toast.error('提交失败, 请稍后重试')
-        // 吞掉之后开发时就看不到了: 照未捕获异常的路径报出去 (控制台、Next 的错误浮层)
-        reportError(error)
+        // 吞掉之后开发时就看不到了: 照未捕获异常的路径报出去 (控制台、Next 的错误浮层)。
+        // browserslist 里最老的 Chrome 93 / Firefox 90 还没有 reportError
+        if (typeof reportError === 'function') {
+          reportError(error)
+        }
       }
     })
   }

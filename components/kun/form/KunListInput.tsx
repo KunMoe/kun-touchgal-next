@@ -27,20 +27,25 @@ type KunListInputName =
   // 标题由外面的元素给出时不画 label, 但读屏仍要有名字
   | { label?: undefined; 'aria-label': string }
 
-export type KunListInputProps = KunListInputName & {
-  placeholder?: string
-  values: string[]
-  onChange: (next: string[]) => void
-  normalize?: (raw: string) => string
-  duplicateMessage: string
-  // sortable: 可拖动排序的列表 (游戏别名的顺序有含义)
-  display?: 'chips' | 'sortable'
-  buttonVariant?: 'solid' | 'flat'
-  errorMessage?: string
-  draft?: string
-  onDraftChange?: (draft: string) => void
-  children?: ReactNode
-}
+// 输入框的值要么组件自己管, 要么调用方整个接过去: 只给一半 (只有 draft 或只有 onDraftChange)
+// 时显示的值与写入的值不是同一份, 输入框会卡住
+type KunListInputDraft =
+  | { draft: string; onDraftChange: (draft: string) => void }
+  | { draft?: undefined; onDraftChange?: undefined }
+
+export type KunListInputProps = KunListInputName &
+  KunListInputDraft & {
+    placeholder?: string
+    values: string[]
+    onChange: (next: string[]) => void
+    normalize?: (raw: string) => string
+    duplicateMessage: string
+    // sortable: 可拖动排序的列表 (游戏别名的顺序有含义)
+    display?: 'chips' | 'sortable'
+    buttonVariant?: 'solid' | 'flat'
+    errorMessage?: string
+    children?: ReactNode
+  }
 
 export const KunListInput = ({
   label,

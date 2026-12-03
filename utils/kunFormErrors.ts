@@ -14,15 +14,27 @@ export interface KunFieldErrorLeaf {
 const KUN_FIELD_ERROR_FALLBACK = '请检查填写的内容'
 
 // errors 的形状: 容器 (对象, 数组字段是带空洞的数组) 里按字段名嵌套, 叶子是 FieldError
-// ({ type, message, ref })。叶子认 type 是字符串: 表单可以有名叫 type 的字段, 那时
-// errors.type 是一个对象。叶子的 ref 指向 DOM 元素, 不往里走。数组自身的错误 (「至少一项」)
-// 在元素也有错误时被放到 <字段>.root, 路径按字段本身算
+// ({ type, message, ref })。叶子认 type 或 message 是字符串: resolver 给的叶子两者都有,
+// setError(字段, { message }) 写进来的只有 message; 表单可以有名叫 type / message 的字段,
+// 那时 errors.type 是一个对象, 不是字符串。数组自身的错误 (「至少一项」) 在元素也有错误时
+// 被放到 <字段>.root, 路径按字段本身算。
+// 叶子的 ref 指向 DOM 元素或 Controller 给的句柄: 认出叶子就不再往下走; 认不出的 (既没有
+// type 也没有 message) 会走到 ref, 所以只进普通对象与数组, 不进 DOM 元素这类实例 ——
+// 否则 input.type === 'text' 会被当成一条错误
+const isContainer = (node: object) => {
+  if (Array.isArray(node)) {
+    return true
+  }
+  const proto: unknown = Object.getPrototypeOf(node)
+  return proto === Object.prototype || proto === null
+}
+
 const collect = (node: unknown, path: string, leaves: KunFieldErrorLeaf[]) => {
-  if (typeof node !== 'object' || node === null) {
+  if (typeof node !== 'object' || node === null || !isContainer(node)) {
     return
   }
   const record = node as Record<string, unknown>
-  if (typeof record.type === 'string') {
+  if (typeof record.type === 'string' || typeof record.message === 'string') {
     leaves.push({
       path: path.endsWith('.root') ? path.slice(0, -'.root'.length) : path,
       message:
