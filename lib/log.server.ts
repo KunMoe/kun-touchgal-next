@@ -46,6 +46,8 @@ export const KUN_LOG_EVENTS = {
     ]
   },
   'process.unhandled': { level: 'error', fields: ['kind'] },
+  // 进程启动时环境校验通过, 带上可选功能的开关状态 (只有状态, 没有取值)
+  'config.ready': { level: 'info', fields: ['oidc', 'bangumi'] },
 
   // —— 请求入口 ——
   // kunRoute 兜底翻译的三类 Prisma 违例 (外键、唯一、目标行不存在)

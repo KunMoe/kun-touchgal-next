@@ -2,6 +2,12 @@ import type { Instrumentation } from 'next'
 
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
+    // 第一句: 这个进程自己的环境不合 schema 就不启动 (抛错后 Next 以退出码 1 结束进程)。
+    // 构建期的 dotenv-check 校验的是构建那一刻的环境; 没随产物复制的 .env.local、发布之后手改的
+    // .env 只有在这里才看得见。部署链的金丝雀先于切换跑到这一句, 不过的发布上不了线
+    const { assertServerEnv } = await import('./config/env.server')
+    const features = assertServerEnv()
+
     // 每进程限制 libvips 每次编码用 1 线程: cluster (16 实例) 下避免 16×核数 过度
     // 订阅, 也让 withEncodeSlot 的并发计数与实际线程占用一致
     const sharp = (await import('sharp')).default
@@ -16,6 +22,7 @@ export async function register() {
     process.on('uncaughtExceptionMonitor', (error, origin) => {
       kunLog('process.unhandled', { kind: origin }, error)
     })
+    kunLog('config.ready', features)
 
     if (process.env.KUN_ENABLE_CRON === 'true') {
       const { handleKunJobShutdownSignals, startKunJobs } =

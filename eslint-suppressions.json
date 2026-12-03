@@ -47,8 +47,28 @@
       "count": 1
     }
   },
+  "app/api/auth/captcha/challenge/route.ts": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
+  "app/api/auth/captcha/redeem/route.ts": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
   "app/api/auth/login/route.ts": {
     "kun/inv-status-01": {
+      "count": 1
+    }
+  },
+  "app/api/edit/_postToIndexNow.ts": {
+    "kun/inv-config-01": {
+      "count": 2
+    }
+  },
+  "app/api/health/route.ts": {
+    "kun/inv-config-01": {
       "count": 1
     }
   },
@@ -97,8 +117,16 @@
       "count": 1
     }
   },
+  "app/api/patch/moyu/service.ts": {
+    "kun/inv-config-01": {
+      "count": 2
+    }
+  },
   "app/api/patch/pageData.ts": {
     "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "kun/inv-config-01": {
       "count": 1
     }
   },
@@ -112,6 +140,11 @@
       "count": 1
     }
   },
+  "app/api/patch/resource/_helper.ts": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
   "app/api/patch/resource/delete.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -122,9 +155,29 @@
       "count": 1
     }
   },
+  "app/api/patch/resource/storageGate.ts": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
   "app/api/user/profile/comment/service.ts": {
     "kun/inv-content-02": {
       "count": 1
+    }
+  },
+  "app/api/user/setting/_upload.ts": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
+  "app/api/user/setting/avatar/route.ts": {
+    "kun/inv-config-01": {
+      "count": 2
+    }
+  },
+  "app/api/user/setting/email/_emailChange.ts": {
+    "kun/inv-config-01": {
+      "count": 3
     }
   },
   "app/api/user/status/service.ts": {
@@ -134,6 +187,46 @@
   },
   "app/api/utils/createMentionMessage.ts": {
     "kun/inv-content-02": {
+      "count": 1
+    }
+  },
+  "app/api/utils/jwtEdge.ts": {
+    "kun/inv-config-01": {
+      "count": 3
+    }
+  },
+  "app/api/utils/purgeCloudflareCache.ts": {
+    "kun/inv-config-01": {
+      "count": 2
+    }
+  },
+  "app/api/utils/render/markdownHtmlCache.ts": {
+    "kun/inv-config-01": {
+      "count": 2
+    }
+  },
+  "app/api/utils/sendKunEmail.ts": {
+    "kun/inv-config-01": {
+      "count": 6
+    }
+  },
+  "app/api/utils/sendResetPasswordLinkEmail.ts": {
+    "kun/inv-config-01": {
+      "count": 3
+    }
+  },
+  "app/api/utils/verify2FA.ts": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
+  "app/layout.tsx": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
+  "app/metadata.ts": {
+    "kun/inv-config-01": {
       "count": 1
     }
   },
@@ -419,6 +512,31 @@
       "count": 1
     }
   },
+  "config/oidc.ts": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
+  "constants/email/campaign.ts": {
+    "kun/inv-config-01": {
+      "count": 3
+    }
+  },
+  "constants/email/templates/announcement.ts": {
+    "kun/inv-config-01": {
+      "count": 3
+    }
+  },
+  "constants/email/templates/touchgal.ts": {
+    "kun/inv-config-01": {
+      "count": 3
+    }
+  },
+  "constants/email/verify-templates.ts": {
+    "kun/inv-config-01": {
+      "count": 3
+    }
+  },
   "hooks/useConfetti.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
@@ -429,9 +547,24 @@
       "count": 1
     }
   },
+  "lib/crypto/secretBox.ts": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
+  "lib/log.server.ts": {
+    "kun/inv-config-01": {
+      "count": 4
+    }
+  },
   "lib/mdx/element/kunHeading.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
+    }
+  },
+  "lib/meilisearch.ts": {
+    "kun/inv-config-01": {
+      "count": 3
     }
   },
   "lib/oidc/__tests__/_providerHarness.ts": {
@@ -444,13 +577,43 @@
       "count": 1
     }
   },
+  "lib/oidc/provider.ts": {
+    "kun/inv-config-01": {
+      "count": 2
+    }
+  },
   "lib/oidc/webToNode.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
     }
   },
+  "lib/redis.ts": {
+    "kun/inv-config-01": {
+      "count": 3
+    }
+  },
+  "lib/s3.ts": {
+    "kun/inv-config-01": {
+      "count": 8
+    }
+  },
+  "middleware/_csrf.ts": {
+    "kun/inv-config-01": {
+      "count": 2
+    }
+  },
+  "middleware/auth.ts": {
+    "kun/inv-config-01": {
+      "count": 3
+    }
+  },
   "postcss.config.js": {
     "import/no-anonymous-default-export": {
+      "count": 1
+    }
+  },
+  "prisma/index.ts": {
+    "kun/inv-config-01": {
       "count": 1
     }
   },
@@ -474,9 +637,42 @@
       "count": 1
     }
   },
+  "server/auth/cookieOptions.ts": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
   "server/auth/session.ts": {
+    "kun/inv-config-01": {
+      "count": 8
+    },
     "kun/inv-status-01": {
       "count": 4
+    }
+  },
+  "server/auth/twoFactorBackupCode.ts": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
+  "server/integrations/bangumi.ts": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
+  "server/mail/unsubscribeToken.ts": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
+  "server/moderation/apply.ts": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
+  "server/moderation/policy.ts": {
+    "kun/inv-config-01": {
+      "count": 1
     }
   },
   "server/report/pending.ts": {
@@ -489,6 +685,11 @@
       "count": 1
     }
   },
+  "server/storage/imageObjects.ts": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
   "store/_cookie.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
@@ -497,6 +698,11 @@
   "utils/cookies.ts": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
+    }
+  },
+  "utils/kunFetch.ts": {
+    "kun/inv-config-01": {
+      "count": 3
     }
   },
   "utils/markdownPreview.ts": {

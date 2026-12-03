@@ -2165,6 +2165,62 @@ export const KUN_INVARIANTS = [
         "export type * from 'react-dom/client'"
       ]
     }
+  },
+  {
+    id: 'inv-config-01',
+    aliases: ['T61'],
+    statement:
+      '环境变量只在两个读取口读: 构建期内联的公开值 (NEXT_PUBLIC_*、NODE_ENV) 经 config/env.public.ts, 服务端运行期的配置经 config/env.server.ts 的 kunServerEnv (分组、类型转换与回落写在 validations/env-schema.ts)。别处不读 process.env',
+    reason:
+      "读取点各自承担本该属于 schema 的语义时, schema 与读取点成了两份互相独立的描述: 「本实例的部署源」被抄成 9 份 NODE_ENV 三元式、三种缺省语义 (带回落、不带回落、DEV 与 PROD 合并), 其间修过两轮的仍是逐点修, 新写的路由退回去拿 req.url 当基址; REDIS_PORT 在读取点 parseInt 加非空断言, OIDC issuer 在读取点自带 127.0.0.1 回落; 未声明的键读得到、声明了的键没人读。按 process.env 这个成员访问认 (含 process['env']、从 process 解构出 env、globalThis.process.env); 把 process 整个传走再读的写法看不到。存量在 eslint-suppressions.json: 只有一个读取者、降级语义由读取者承载的功能组 (S3、Meilisearch、审核、NextMoe 等) 与读平台事实的几处 (NEXT_RUNTIME、发布 id), 只减不增",
+    removeWhen:
+      '运行时不再经 process.env 取配置 (例如改由注入的配置对象提供), 或环境变量的读取改由类型系统约束',
+    ignores: [
+      'config/env.public.ts',
+      'config/env.server.ts',
+      // 构建期的闸门与 Next / Prisma 自己的配置文件: 它们就是「读环境」这件事的入口
+      'validations/dotenv-check.ts',
+      'next.config.ts',
+      'prisma.config.ts',
+      // NEXT_RUNTIME 要按字面拼写留在原地, Next 靠它在编译期裁掉另一个 runtime 的分支
+      'instrumentation.ts',
+      '**/*.cjs',
+      'scripts/**',
+      'migration/**',
+      '**/__tests__/**'
+    ],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        "MemberExpression[object.name='process']:matches([computed=false][property.name='env'], [computed=true][property.value='env'], [computed=true][property.quasis.0.value.cooked='env'])",
+        "MemberExpression[computed=false][property.name='env'][object.type='MemberExpression'][object.computed=false][object.property.name='process']",
+        `VariableDeclarator[init.name='process'] > ObjectPattern > Property${keyOrTemplateIs("'env'")}`
+      ]
+    },
+    examples: {
+      file: 'app/api/kunInvariantExample.ts',
+      bad: [
+        'export const secret = () => process.env.JWT_SECRET',
+        'export const port = parseInt(process.env.REDIS_PORT!)',
+        'export const read = (name: string) => process.env[name]',
+        "export const origin = process.env.NODE_ENV === 'development' ? process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV : process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD",
+        'export const load = (env: NodeJS.ProcessEnv = process.env) => env.X',
+        "export const secret = process['env'].JWT_SECRET",
+        'export const secret = process[`env`].JWT_SECRET',
+        'const { env } = process\nexport const secret = env.JWT_SECRET',
+        'const { env: vars } = process\nexport const secret = vars.JWT_SECRET',
+        'export const secret = globalThis.process.env.JWT_SECRET'
+      ],
+      good: [
+        "import { kunServerEnv } from '~/config/env.server'\nexport const secret = () => kunServerEnv.auth().jwtSecret",
+        "import { kunSiteOrigin } from '~/config/env.public'\nexport const link = () => `${kunSiteOrigin()}/login`",
+        'export const load = (env: NodeJS.ProcessEnv) => env.X',
+        'export const pid = process.pid',
+        'export const cwd = () => process.cwd()',
+        "export const meta = { env: 'production' }",
+        'export const read = (config: { env: string }) => config.env'
+      ]
+    }
   }
 ]
 

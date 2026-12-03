@@ -402,6 +402,56 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     }
   })
 
+  // 读取口只有登记的那两个文件, 放行的还有构建期的入口与脚本。每个放行的文件旁边都配了同目录的
+  // 虚构路径: 名单被放宽成整个 config/ 或 validations/, 这条会变红
+  it('inv-config-01 全仓执法, 只放行登记的读取口、构建入口、脚本与测试', async () => {
+    const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-config-01')
+    const [bad] = inv?.examples.bad ?? []
+    const reportsAt = (file: string, code = bad) =>
+      reportsOf(eslint, code, file, 'kun/inv-config-01')
+
+    for (const file of [
+      'config/env.public.ts',
+      'config/env.server.ts',
+      'validations/dotenv-check.ts',
+      'next.config.ts',
+      'prisma.config.ts',
+      'instrumentation.ts',
+      'ecosystem.config.cjs',
+      'scripts/release/smoke.ts',
+      'migration/kunInvariantExample.ts',
+      'server/__tests__/kunInvariantExample.test.ts'
+    ]) {
+      expect(await reportsAt(file), file).toEqual([])
+    }
+    for (const file of [
+      'config/oidc.ts',
+      'config/kunInvariantExample.ts',
+      'validations/env-schema.ts',
+      'validations/kunInvariantExample.ts',
+      'utils/kunFetch.ts',
+      'components/kun/KunInvariantExample.tsx',
+      'constants/email/kunInvariantExample.ts',
+      'middleware/kunInvariantExample.ts',
+      'lib/kunInvariantExample.ts',
+      'server/auth/kunInvariantExample.ts',
+      'app/api/kunInvariantExample/route.ts',
+      'app/(main)/kunInvariantExample/page.tsx',
+      'proxy.ts'
+    ]) {
+      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+    }
+    // 客户端组件里判断开发环境也走读取口, 不就地读 NODE_ENV
+    expect(
+      (
+        await reportsAt(
+          'components/kun/KunInvariantExample.tsx',
+          "'use client'\nexport const isDev = process.env.NODE_ENV === 'development'"
+        )
+      ).length
+    ).toBeGreaterThan(0)
+  })
+
   // 这正是不用核心 no-restricted-* 承载不变量的原因: flat config 里后出现的同名规则
   // 带选项即整体替换。每条不变量各占一个 id 之后, 别人再怎么用核心规则都盖不到它
   it('后来的核心 no-restricted-* 块覆盖不了已登记的不变量', async () => {
