@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'crypto'
+import { kunServerEnv } from '~/config/env.server'
 
 // 图片对象 (头像、封面、编辑器图床) 的 S3 key 布局只在这里定义。资源文件不归这里: 它的 key 落在
 // patch_resource_link.s3_key, 由 server/storage/stagedUpload.ts 生成
@@ -36,7 +37,7 @@ export const getUserAvatarModerationArchiveKey = (uid: number, nonce: string) =>
 export const isUserAvatarPendingKey = (uid: number, key: string) =>
   new RegExp(`^user/avatar/user_${uid}/pending/[^/]+\\.avif$`).test(key)
 
-const imageBedUrl = () => process.env.KUN_VISUAL_NOVEL_IMAGE_BED_URL
+const imageBedUrl = () => kunServerEnv.imageBed().url
 
 // 对象在配置的图床下的公开地址
 export const imageUrlOfKey = (key: string) => `${imageBedUrl()}/${key}`

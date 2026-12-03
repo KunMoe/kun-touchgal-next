@@ -145,16 +145,6 @@
       "count": 1
     }
   },
-  "app/api/user/setting/_upload.ts": {
-    "kun/inv-config-01": {
-      "count": 1
-    }
-  },
-  "app/api/user/setting/avatar/route.ts": {
-    "kun/inv-config-01": {
-      "count": 2
-    }
-  },
   "app/api/user/status/service.ts": {
     "kun/inv-status-01": {
       "count": 1
@@ -557,11 +547,6 @@
       "count": 1
     }
   },
-  "server/moderation/apply.ts": {
-    "kun/inv-config-01": {
-      "count": 1
-    }
-  },
   "server/moderation/policy.ts": {
     "kun/inv-config-01": {
       "count": 1
@@ -574,11 +559,6 @@
   },
   "server/search/document.ts": {
     "kun/inv-content-01": {
-      "count": 1
-    }
-  },
-  "server/storage/imageObjects.ts": {
-    "kun/inv-config-01": {
       "count": 1
     }
   },
