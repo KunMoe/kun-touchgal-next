@@ -517,11 +517,6 @@
       "count": 1
     }
   },
-  "lib/redis.ts": {
-    "kun/inv-config-01": {
-      "count": 3
-    }
-  },
   "lib/s3.ts": {
     "kun/inv-config-01": {
       "count": 8
