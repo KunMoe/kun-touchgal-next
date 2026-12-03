@@ -16,6 +16,7 @@ import {
   setKvsAndAddKvSetMembers
 } from '~/lib/redis'
 import { kunLog } from '~/lib/log.server'
+import { kunServerEnv } from '~/config/env.server'
 import { prisma } from '~/prisma/index'
 import { toKunRole } from '~/constants/role'
 import { kunCookieOptions } from './cookieOptions'
@@ -304,9 +305,10 @@ const issueKunSessionToken = async (
   context?: LoginSessionContext,
   authTime = nowSeconds()
 ) => {
+  const { jwtSecret, jwtIss, jwtAud } = kunServerEnv.auth()
   const payload: KunGalgamePayload = {
-    iss: process.env.JWT_ISS!,
-    aud: process.env.JWT_AUD!,
+    iss: jwtIss,
+    aud: jwtAud,
     jti: randomUUID(),
     uid: subject.id,
     name: subject.name,
@@ -316,7 +318,7 @@ const issueKunSessionToken = async (
     cs: stampValueOf(subject.security_stamp)
   }
 
-  const token = jwt.sign(payload, process.env.JWT_SECRET!, {
+  const token = jwt.sign(payload, jwtSecret, {
     expiresIn: KUN_ACCESS_TOKEN_EXPIRES_SECONDS
   })
   await setKunTokenSession(
@@ -356,7 +358,7 @@ export const reissueKunSessionToken = async (
     cs: stampValueOf(stamp),
     exp: current.exp
   }
-  const token = jwt.sign(payload, process.env.JWT_SECRET!)
+  const token = jwt.sign(payload, kunServerEnv.auth().jwtSecret)
   const replaced = await replaceKvIfExists(
     getAccessTokenKey(current.uid, current.jti),
     token,
@@ -429,7 +431,7 @@ export const generateKunStatelessToken = (
   payload: Record<string, string | number | boolean>,
   expire: number
 ) => {
-  const token = jwt.sign(payload, process.env.JWT_SECRET!, {
+  const token = jwt.sign(payload, kunServerEnv.auth().jwtSecret, {
     expiresIn: expire
   })
   return token
@@ -452,9 +454,10 @@ const ANONYMOUS_SITE_SESSION: KunSiteSession = Object.freeze({
 // 只验签、不查 Redis 与库: 不能当作「已登录」, 只用于「这张 cookie 是谁签的」(依赖方登出)
 export const decodeKunSessionToken = (token: string) => {
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET!, {
-      issuer: process.env.JWT_ISS!,
-      audience: process.env.JWT_AUD!
+    const { jwtSecret, jwtIss, jwtAud } = kunServerEnv.auth()
+    const payload = jwt.verify(token, jwtSecret, {
+      issuer: jwtIss,
+      audience: jwtAud
     }) as KunGalgamePayload
     return typeof payload.uid === 'number' && typeof payload.jti === 'string'
       ? payload

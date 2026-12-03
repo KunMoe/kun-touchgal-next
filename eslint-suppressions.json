@@ -47,16 +47,6 @@
       "count": 1
     }
   },
-  "app/api/auth/captcha/challenge/route.ts": {
-    "kun/inv-config-01": {
-      "count": 1
-    }
-  },
-  "app/api/auth/captcha/redeem/route.ts": {
-    "kun/inv-config-01": {
-      "count": 1
-    }
-  },
   "app/api/auth/login/route.ts": {
     "kun/inv-status-01": {
       "count": 1
@@ -175,11 +165,6 @@
       "count": 1
     }
   },
-  "app/api/utils/jwtEdge.ts": {
-    "kun/inv-config-01": {
-      "count": 3
-    }
-  },
   "app/api/utils/purgeCloudflareCache.ts": {
     "kun/inv-config-01": {
       "count": 2
@@ -193,11 +178,6 @@
   "app/api/utils/sendKunEmail.ts": {
     "kun/inv-config-01": {
       "count": 6
-    }
-  },
-  "app/api/utils/verify2FA.ts": {
-    "kun/inv-config-01": {
-      "count": 1
     }
   },
   "app/layout.tsx": {
@@ -588,16 +568,8 @@
     }
   },
   "server/auth/session.ts": {
-    "kun/inv-config-01": {
-      "count": 8
-    },
     "kun/inv-status-01": {
       "count": 4
-    }
-  },
-  "server/auth/twoFactorBackupCode.ts": {
-    "kun/inv-config-01": {
-      "count": 1
     }
   },
   "server/integrations/bangumi.ts": {

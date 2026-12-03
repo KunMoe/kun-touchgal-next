@@ -1,18 +1,22 @@
 import { jwtVerify } from 'jose/jwt/verify'
+import { kunServerEnv } from '~/config/env.server'
 import type { KunGalgamePayload } from '~/server/auth/session'
-
-const getSecret = () => new TextEncoder().encode(process.env.JWT_SECRET!)
 
 export const verifyKunTokenEdge = async (token: string) => {
   if (!token) {
     return null
   }
   try {
-    const { payload } = await jwtVerify(token, getSecret(), {
-      issuer: process.env.JWT_ISS!,
-      audience: process.env.JWT_AUD!,
-      algorithms: ['HS256']
-    })
+    const { jwtSecret, jwtIss, jwtAud } = kunServerEnv.auth()
+    const { payload } = await jwtVerify(
+      token,
+      new TextEncoder().encode(jwtSecret),
+      {
+        issuer: jwtIss,
+        audience: jwtAud,
+        algorithms: ['HS256']
+      }
+    )
     return payload as unknown as KunGalgamePayload
   } catch {
     return null
