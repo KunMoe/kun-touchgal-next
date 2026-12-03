@@ -453,6 +453,7 @@ const ANONYMOUS_SITE_SESSION: KunSiteSession = Object.freeze({
 export const decodeKunSessionToken = (token: string) => {
   try {
     const payload = jwt.verify(token, process.env.JWT_SECRET!, {
+      algorithms: ['HS256'],
       issuer: process.env.JWT_ISS!,
       audience: process.env.JWT_AUD!
     }) as KunGalgamePayload

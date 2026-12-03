@@ -3,10 +3,9 @@ import type { KunGalgameStatelessPayload } from '~/types/api/session'
 
 export const verify2FA = (token: string) => {
   try {
-    const payload = jwt.verify(
-      token,
-      process.env.JWT_SECRET!
-    ) as KunGalgameStatelessPayload
+    const payload = jwt.verify(token, process.env.JWT_SECRET!, {
+      algorithms: ['HS256']
+    }) as KunGalgameStatelessPayload
 
     if (
       !payload.require2FA ||
