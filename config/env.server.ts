@@ -58,7 +58,7 @@ const readGroup = <G extends KunServerEnvGroup>(group: G) => {
 }
 
 // 只给读取点承担过「本该属于 schema 的语义」的组建访问器 (多处读取、回落、类型转换)。
-// 其余分组照旧由各自唯一的读取者直读 process.env (kun/inv-config-01 的存量基线), 见 env-schema.ts
+// 其余分组照旧由各自的读取者直读 process.env (kun/inv-config-01 的存量基线), 见 env-schema.ts
 export const kunServerEnv = {
   redis: () => readGroup('redis'),
   auth: () => readGroup('auth'),

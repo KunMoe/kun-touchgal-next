@@ -13,8 +13,9 @@ import { kunOptionalWebUrlSchema, kunWebUrlSchema } from './env-url'
 // (validations/__tests__/env-schema.test.ts 钉住), 不要给某一组单独加只在运行期生效的规则
 
 export const publicEnvShape = {
-  // DEV 地址仅 dev 分支消费 (config/env.public.ts 的 kunSiteOrigin),
-  // 生产允许缺失或留空; dev 下必填由下方 superRefine 兜住
+  // DEV 地址只在 dev 下当部署源 (config/env.public.ts 的 kunSiteOrigin), 生产允许缺失或留空;
+  // dev 下必填由下方 superRefine 兜住。生产上配了的话它照样进 CSRF 白名单
+  // (kunConfiguredSiteOrigins 不分环境): 不要在生产的 .env 里留一个摆设值
   NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV: kunOptionalWebUrlSchema,
   NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD: kunWebUrlSchema,
   NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL: z.string()
@@ -91,9 +92,9 @@ const bangumiEnvShape = {
   KUN_BANGUMI_TOKEN: z.string().optional()
 }
 
-// 以下各组只有一个读取者, 降级语义 (审核按模型可缺、NextMoe 留空即关闭、Meilisearch 未启用回退
-// basic 引擎) 由读取者自己承载: 只在这里声明、参与两次校验, 不建访问器。迁移的触发条件是该组出现
-// 第二个读取者, 或要新增回落 / 类型转换
+// 以下各组的读取点原样用值 (不做类型转换、不带回落), 降级语义 (审核按模型可缺、NextMoe 留空即关闭、
+// Meilisearch 未启用回退 basic 引擎) 由读取者自己承载: 只在这里声明、参与两次校验, 不建访问器。
+// 迁移的触发条件是某一组的读取点要新增回落或类型转换, 或同一个键在几处读出了不同的含义
 const dbEnvShape = {
   KUN_DATABASE_URL: z.string().url()
 }
@@ -144,7 +145,9 @@ const runtimeSwitchEnvShape = {
 }
 
 // 运行期闸门解析的全部分组。前六组带访问器 (config/env.server.ts 的 kunServerEnv): 读取点
-// 拿到的是 transform 之后的值, 类型转换与回落只在这里写一次
+// 拿到的是 transform 之后的值, 类型转换与回落只在这里写一次。transform 只输出迁过来的键: 同组里
+// 还有三处直读没有迁 (两个按键名读的密钥 KUN_TWO_FACTOR_SECRET_ENC_KEY / KUN_EMAIL_UNSUBSCRIBE_SECRET,
+// markdown 缓存拿 REDIS_HOST / REDIS_PORT 当开关), 它们的键照样在这里校验
 export const kunServerEnvSchemas = {
   redis: z.object(redisEnvShape).transform((env) => ({
     host: env.REDIS_HOST,

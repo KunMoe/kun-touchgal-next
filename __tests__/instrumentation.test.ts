@@ -107,7 +107,10 @@ describe('register', () => {
 
     it('记一条 config.invalid, 写出去之后以退出码 1 退出, register() 不放行', async () => {
       startWithInvalidEnv(true)
-      await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1))
+      // 不拨表 (开着假时钟时 waitFor 自己会拨, 兜底的定时器也能让它通过): 写出的回调一到就该退出了
+      await vi.dynamicImportSettled()
+      expect(exit).toHaveBeenCalledTimes(1)
+      expect(exit).toHaveBeenCalledWith(1)
 
       expect(calls).toEqual(['assertServerEnv'])
       expect(settled).toBe(false)
