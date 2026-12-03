@@ -230,11 +230,11 @@ const BODY_READER = '/^(req|request)$/'
 const BODY_MEMBERS = '/^(body|json|formData|arrayBuffer|text|blob)$/'
 const BODY_OWNER = `:matches([object.name=${BODY_READER}], [object.type=/^TS(As|NonNull)Expression$/][object.expression.name=${BODY_READER}], [object.type='MemberExpression'][object.computed=false][object.property.name='req'])`
 
-/** @type {KunInvariant[]} */
 // inv-form-02。按键名字面量: 字符串或不带插值的模板字符串
 const ENTER_LITERAL =
   ":matches(Literal[value='Enter'], TemplateLiteral[quasis.length=1][quasis.0.value.cooked='Enter'])"
 
+/** @type {KunInvariant[]} */
 export const KUN_INVARIANTS = [
   {
     id: 'inv-bundle-01',
@@ -2242,9 +2242,9 @@ export const KUN_INVARIANTS = [
     id: 'inv-form-01',
     aliases: ['T63'],
     statement:
-      '页面上不直接写 <form> (HeroUI 的 <Form> 同理): 表单用 components/kun/form/KunForm.tsx 的 <KunForm onSubmit>, 提交按钮用 <KunSubmitButton>。带 action 的原生提交 (OIDC 同意页的 POST) 除外; 只是拿来包一组字段、不提交的容器用 <div>',
+      '页面上不直接写 <form> (HeroUI 的 <Form> 同理): 表单用 components/kun/form/KunForm.tsx 的 <KunForm onSubmit>, 提交按钮用 <KunSubmitButton>。action 写成字符串的原生提交 (OIDC 同意页的 POST) 除外, 函数形式的 action 不在其列; 只是拿来包一组字段、不提交的容器用 <div>',
     reason:
-      '提交入口没有属主: HeroUI 的 Button 默认 type="button", 没有 onSubmit 的 <form> 在只有一个文本字段时, 回车走浏览器的隐式提交, 整页导航到 ?字段=值 (找回密码表单这样潜伏了 23 个月, D10-01), 多于一个字段时回车毫无反应; 同一个按钮既是 submit 又挂 onPress 时, 点击与回车都先跑 onPress 再提交, 一次提交有了两个入口 (登录按钮曾这样写)。手写 onSubmit 的每一份还得各自重学两条: 单飞的置位早于第一个 await (#76), 复位放在 finally (#84)。写一行 onSubmit={(e) => e.preventDefault()} 就能骗过「必须有 onSubmit」的检查, 所以按元素名禁',
+      '提交入口没有属主: HeroUI 的 Button 默认 type="button", 没有 onSubmit 的 <form> 在只有一个文本字段时, 回车走浏览器的隐式提交, 整页导航到 ?字段=值 (找回密码表单这样潜伏了 23 个月, D10-01), 多于一个字段时回车毫无反应; 同一个按钮既是 submit 又挂 onPress 时, 点击与回车都先跑 onPress 再提交, 一次提交有了两个入口 (登录按钮曾这样写)。手写 onSubmit 的每一份还得各自重学两条: 单飞的置位早于第一个 await (#76), 复位放在 finally (#84)。写一行 onSubmit={(e) => e.preventDefault()} 就能骗过「必须有 onSubmit」的检查, 所以按元素名禁 (<motion.form> 这类成员写法也算)。函数形式的 action 是另一套提交机制, 同样绕过单飞与 noValidate',
     removeWhen:
       'KunForm 被删除, 或表单提交换成别的机制 (例如全面改用 React 的 form action)',
     files: ['components/**', 'app/**'],
@@ -2252,7 +2252,7 @@ export const KUN_INVARIANTS = [
     enforce: {
       kind: 'syntax',
       selectors: [
-        "JSXOpeningElement[name.name=/^(form|Form)$/]:not(:has(> JSXAttribute[name.name='action']))"
+        "JSXOpeningElement:matches([name.name=/^(form|Form)$/], [name.property.name='form']):not(:has(> JSXAttribute[name.name='action']:matches([value.type='Literal'], [value.expression.type=/^(Literal|TemplateLiteral)$/])))"
       ]
     },
     examples: {
@@ -2261,11 +2261,14 @@ export const KUN_INVARIANTS = [
         'export const A = () => <form className="w-72"><input /></form>',
         'export const A = (p: { run: () => void }) => <form onSubmit={(e) => { e.preventDefault(); p.run() }}><input /></form>',
         'export const A = (p: { run: () => void }) => <form noValidate onSubmit={p.run}><button type="submit">保存</button></form>',
-        'export const A = (p: { run: () => void }) => <Form onSubmit={p.run}><input /></Form>'
+        'export const A = (p: { run: () => void }) => <Form onSubmit={p.run}><input /></Form>',
+        'export const A = (p: { save: (data: FormData) => void }) => <form action={p.save}><input /></form>',
+        'export const A = (p: { run: () => void }) => <motion.form onSubmit={p.run}><input /></motion.form>'
       ],
       good: [
         'export const A = (p: { run: () => void }) => <KunForm onSubmit={p.run}><KunSubmitButton>保存</KunSubmitButton></KunForm>',
         'export const A = (p: { path: string }) => <form method="post" action={`${p.path}/confirm`}><button type="submit">同意授权</button></form>',
+        'export const A = () => <form method="post" action="/oidc/interaction/confirm"><button type="submit">同意授权</button></form>',
         'export const A = () => <div className="w-72"><input /></div>',
         'export const A = (p: { form: string }) => <button form={p.form}>x</button>'
       ]
@@ -2277,17 +2280,25 @@ export const KUN_INVARIANTS = [
     statement:
       "按键是不是回车只经 utils/kunKeyboard.ts 判定: 文本输入框上「确认」用 isKunCommitEnter, 要分开处理输入法的用 isKunEnterKey + isKunImeEnter, 当按钮用的非按钮元素用 isKunActivationKey。别处不拿 'Enter' 字面量做比较",
     reason:
-      "输入法选字时按回车确认候选, 同样触发 key 为 'Enter' 的 keydown: 多数浏览器靠 isComposing 认, Safari 先送达 compositionend、只剩 keyCode 229 可辨。手写的回车处理器漏了守卫, 就把没输完的内容发出去 / 加成别名 / 拿去搜索。守卫曾在 10 个文件里各抄一份 (9d5600fa), 靠一份按文件名列的清单测试守着: 新写的处理器不在清单里, 守卫写在动作之后也能通过。按字面量认 (=== / !==、switch 的 case、数组字面量的 includes / indexOf); 把 'Enter' 先存进常量再比的写法看不到",
+      "输入法选字时按回车确认候选, 同样触发 key 为 'Enter' 的 keydown: 多数浏览器靠 isComposing 认, Safari 先送达 compositionend、只剩 keyCode 229 可辨。手写的回车处理器漏了守卫, 就把没输完的内容发出去 / 加成别名 / 拿去搜索。守卫曾在 10 个文件里各抄一份 (9d5600fa), 靠一份按文件名列的清单测试守着: 新写的处理器不在清单里, 守卫写在动作之后也能通过。按字面量认 (=== / !==、switch 的 case、数组字面量的 includes / indexOf, 以及拿 keyCode / which 与 13 比); 把 'Enter' 先存进常量再比、拿它当对象的键查表、放进 Set 的写法看不到",
     removeWhen:
       '按键处理全部改由不暴露 key 的组件层承担 (例如 react-aria 的 onAction / 原生表单提交), 仓库里不再有自己解释回车的代码',
-    files: ['components/**', 'app/**', 'hooks/**', 'utils/**', 'store/**'],
+    files: [
+      'components/**',
+      'app/**',
+      'hooks/**',
+      'utils/**',
+      'store/**',
+      'lib/**'
+    ],
     ignores: ['utils/kunKeyboard.ts', '**/__tests__/**'],
     enforce: {
       kind: 'syntax',
       selectors: [
         `BinaryExpression[operator=/^[!=]==?$/] > ${ENTER_LITERAL}`,
         `SwitchCase > ${ENTER_LITERAL}.test`,
-        `CallExpression > MemberExpression.callee[property.name=/^(includes|indexOf)$/] > ArrayExpression.object > ${ENTER_LITERAL}`
+        `CallExpression > MemberExpression.callee[property.name=/^(includes|indexOf)$/] > ArrayExpression.object > ${ENTER_LITERAL}`,
+        'BinaryExpression[operator=/^[!=]==?$/]:has(> MemberExpression[property.name=/^(keyCode|which)$/]) > Literal[value=13]'
       ]
     },
     examples: {
@@ -2299,7 +2310,9 @@ export const KUN_INVARIANTS = [
         "export const onKeyDown = (e: KeyboardEvent, run: () => void) => { switch (e.key) { case 'Enter': run() } }",
         "export const onKeyDown = (e: KeyboardEvent, run: () => void) => { if (['Enter', ' '].includes(e.key)) run() }",
         'export const onKeyDown = (e: KeyboardEvent, run: () => void) => { if (e.key === `Enter`) run() }',
-        "export const onKeyDown = (e: KeyboardEvent, run: () => void) => { if (e.code === 'Enter') run() }"
+        "export const onKeyDown = (e: KeyboardEvent, run: () => void) => { if (e.code === 'Enter') run() }",
+        'export const onKeyDown = (e: KeyboardEvent, run: () => void) => { if (e.keyCode === 13) run() }',
+        'export const onKeyDown = (e: KeyboardEvent, run: () => void) => { if (13 == e.which) run() }'
       ],
       good: [
         'export const onKeyDown = (e: any, run: () => void) => { if (isKunCommitEnter(e)) run() }',
@@ -2307,7 +2320,10 @@ export const KUN_INVARIANTS = [
         "export const onKeyDown = (e: KeyboardEvent, close: () => void) => { if (e.key === 'Escape') close() }",
         "export const hint = '按 Enter 发送，Ctrl+Enter 换行'",
         'export const A = () => <input enterKeyHint="search" aria-keyshortcuts="Enter" />',
-        "export const keys = ['Enter', 'Escape']"
+        "export const keys = ['Enter', 'Escape']",
+        'export const isSlot = (e: KeyboardEvent, n: number) => e.key === `Enter${n}`',
+        'export const onKeyDown = (e: KeyboardEvent, close: () => void) => { if (e.keyCode === 27) close() }',
+        'export const isThirteen = (count: number) => count === 13'
       ]
     }
   },
@@ -2317,7 +2333,7 @@ export const KUN_INVARIANTS = [
     statement:
       'react-hook-form 的 resolver 只由 components/kun/form/useKunZodForm.ts 接上: 别处的 useForm 不写 resolver, 也不导入 @hookform/resolvers。要客户端 zod 校验的表单用 useKunZodForm(表单自己的 schema 投影, { inline }), 不要的直接用 KunForm、只在服务端校验',
     reason:
-      'resolver 只在 handleSubmit / trigger 时运行。挂着 resolver 却走 onPress + watch() 提交的表单, 校验从不执行, 而「挂空」和「在跑」从外面看一模一样 (Login、EditTagModal、CompanyFormModal 三处死 resolver 悬了四个月, #83)。反过来拿整份请求体 schema 接上 handleSubmit: 表单不管的字段 (验证码弹窗之后才注入的 captcha) 让填对了的输入也过不去, 错误又没有界面出口, 按钮像是坏了 (08-09 登录表单的 P0)。useKunZodForm 把 resolver 与 handleSubmit 一起给出, 并把没有出口的第一条错误弹出来。资源发布 / 编辑表单自带 resolver (校验 toRequest 之后的请求体、由 setValue / trigger 驱动), 是写明原因的行内豁免',
+      'resolver 只在 handleSubmit / trigger 时运行。挂着 resolver 却走 onPress + watch() 提交的表单, 校验从不执行, 而「挂空」和「在跑」从外面看一模一样 (Login、EditTagModal、CompanyFormModal 三处死 resolver 悬了四个月, #83)。反过来拿整份请求体 schema 接上 handleSubmit: 表单不管的字段 (验证码弹窗之后才注入的 captcha) 让填对了的输入也过不去, 错误又没有界面出口, 按钮像是坏了 (08-09 登录表单的 P0)。useKunZodForm 把 resolver 与 handleSubmit 一起给出, 并把没有出口的第一条错误弹出来。资源发布 / 编辑表单自带 resolver (校验 toRequest 之后的请求体、由 setValue / trigger 驱动), 是写明原因的行内豁免。把 resolver 放进变量再整个传给 useForm、经 form.control.handleSubmit 绕开兜底的写法看不到',
     removeWhen:
       'useKunZodForm 被删除, 或表单校验不再经 react-hook-form 的 resolver',
     ignores: ['components/kun/form/useKunZodForm.ts', '**/__tests__/**'],
@@ -2325,8 +2341,11 @@ export const KUN_INVARIANTS = [
       kind: 'syntax',
       selectors: [
         `CallExpression:matches([callee.name='useForm'], [callee.property.name='useForm']) > ObjectExpression > Property${keyIs('/^resolver$/')}`,
-        "ImportDeclaration[source.value=/^@hookform.resolvers/][importKind!='type']",
-        'ImportExpression[source.value=/^@hookform.resolvers/]'
+        // 整句 import type 与全部成员都带 type 的行内写法会被编译器擦掉, 不算
+        "ImportDeclaration[source.value=/^@hookform.resolvers/][importKind!='type']:has(> :matches(ImportDefaultSpecifier, ImportNamespaceSpecifier, ImportSpecifier[importKind!='type']))",
+        'ImportExpression[source.value=/^@hookform.resolvers/]',
+        // 从别的文件转出去, 等于把这个导入重新开给全仓
+        ":matches(ExportNamedDeclaration, ExportAllDeclaration)[source.value=/^@hookform.resolvers/][exportKind!='type']"
       ]
     },
     examples: {
@@ -2336,12 +2355,17 @@ export const KUN_INVARIANTS = [
         'export const useA = (resolver: any) => useForm({ resolver })',
         'export const useA = (resolver: any) => RHF.useForm<{ name: string }>({ resolver, mode: "onChange" })',
         "import { zodResolver } from '@hookform/resolvers/zod'\nexport const r = zodResolver",
-        "export const load = () => import('@hookform/resolvers/zod')"
+        "export const load = () => import('@hookform/resolvers/zod')",
+        "import resolvers, { type Resolver } from '@hookform/resolvers/zod'\nexport const r = resolvers",
+        "export { zodResolver } from '@hookform/resolvers/zod'",
+        "export * from '@hookform/resolvers/zod'"
       ],
       good: [
         "export const useA = (schema: any) => useKunZodForm(schema, { inline: ['name'], defaultValues: { name: '' } })",
         "export const useA = () => useForm({ defaultValues: { name: '' } })",
         "import type { Resolver } from 'react-hook-form'\nexport type R = Resolver",
+        "import type { Resolver } from '@hookform/resolvers/zod'\nexport type R = Resolver",
+        "import { type Resolver } from '@hookform/resolvers/zod'\nexport type R = Resolver",
         'export const options = { resolver: 1 }'
       ]
     }

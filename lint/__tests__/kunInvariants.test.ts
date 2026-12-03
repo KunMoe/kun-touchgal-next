@@ -283,6 +283,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
           'components/kun/form/KunListInput.tsx',
           'hooks/useKunInvariantExample.ts',
           'store/kunInvariantExample.ts',
+          'lib/kunInvariantExample.ts',
           'app/(main)/kunInvariantExample/page.tsx'
         ]
       },
