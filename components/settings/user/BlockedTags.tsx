@@ -12,7 +12,7 @@ import toast from 'react-hot-toast'
 import { kunFetchDelete, kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { useUserStore } from '~/store/userStore'
 import { patchKunUser } from '~/store/session'
-import { KunListError } from '~/components/kun/ListError'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import type { Tag } from '~/types/api/tag'
 
 interface UpdateBlockedTagResponse {
@@ -49,7 +49,6 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
 
   const inputWrapperRef = useRef<HTMLDivElement>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
-  const blockedListLabelRef = useRef<HTMLParagraphElement>(null)
 
   const syncBlockedTags = async () => {
     if (!user.uid) {
@@ -73,12 +72,6 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
       setLoadError('读取屏蔽标签失败, 请稍后重试')
       setLoad('failed')
     }
-  }
-
-  // 失败块里的「重试」随失败块一起收起: 先把焦点交给常驻的小标题, 免得焦点掉回 body
-  const retryBlockedTags = () => {
-    blockedListLabelRef.current?.focus()
-    void syncBlockedTags()
   }
 
   useEffect(() => {
@@ -332,18 +325,15 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
           {dropdown}
         </div>
 
-        <div className="space-y-3 rounded-2xl border border-default-200 bg-default-50/70 p-4 dark:bg-default-100/10">
-          <p
-            ref={blockedListLabelRef}
-            tabIndex={-1}
-            className="w-fit font-medium text-foreground"
-          >
-            已屏蔽标签
-          </p>
+        <KunListRegion className="space-y-3 rounded-2xl border border-default-200 bg-default-50/70 p-4 dark:bg-default-100/10">
+          <p className="font-medium text-foreground">已屏蔽标签</p>
           {listLoad === 'loading' ? (
             <p className="text-default-500">正在加载已屏蔽标签...</p>
           ) : listLoad === 'failed' ? (
-            <KunListError message={loadError} onRetry={retryBlockedTags} />
+            <KunListError
+              message={loadError}
+              onRetry={() => void syncBlockedTags()}
+            />
           ) : blockedTags.length ? (
             <div className="flex flex-wrap gap-2">
               {blockedTags.map((tag) => (
@@ -363,7 +353,7 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
               您暂时没有屏蔽任何标签。
             </div>
           )}
-        </div>
+        </KunListRegion>
 
         <p className="leading-6 text-default-400">
           点按已屏蔽标签上的关闭按钮可取消屏蔽。
