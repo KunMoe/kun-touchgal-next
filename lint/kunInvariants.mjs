@@ -2172,7 +2172,7 @@ export const KUN_INVARIANTS = [
     statement:
       '环境变量只在两个读取口读: 构建期内联的公开值 (NEXT_PUBLIC_*、NODE_ENV) 经 config/env.public.ts, 服务端运行期的配置经 config/env.server.ts 的 kunServerEnv (分组、类型转换与回落写在 validations/env-schema.ts)。别处不读 process.env',
     reason:
-      "读取点各自承担本该属于 schema 的语义时, schema 与读取点成了两份互相独立的描述: 「本实例的部署源」被抄成 9 份 NODE_ENV 三元式、三种缺省语义 (带回落、不带回落、DEV 与 PROD 合并), 其间修过两轮的仍是逐点修, 新写的路由退回去拿 req.url 当基址; REDIS_PORT 在读取点 parseInt 加非空断言, OIDC issuer 在读取点自带 127.0.0.1 回落; 未声明的键读得到、声明了的键没人读。按 process.env 这个成员访问认 (含 process['env']、从 process 解构出 env、globalThis.process.env); 把 process 整个传走再读的写法看不到。存量在 eslint-suppressions.json: 只有一个读取者、降级语义由读取者承载的功能组 (S3、Meilisearch、审核、NextMoe 等) 与读平台事实的几处 (NEXT_RUNTIME、发布 id), 只减不增",
+      "读取点各自承担本该属于 schema 的语义时, schema 与读取点成了两份互相独立的描述: 「本实例的部署源」被抄成 9 份 NODE_ENV 三元式、三种缺省语义 (带回落、不带回落、DEV 与 PROD 合并), 其间修过两轮的仍是逐点修, 新写的路由退回去拿 req.url 当基址; REDIS_PORT 在读取点 parseInt 加非空断言, OIDC issuer 在读取点自带 127.0.0.1 回落; 未声明的键读得到、声明了的键没人读。按 process.env 这个成员访问认 (含 process['env']、从 process 解构出 env、globalThis.process.env), 并禁止导入 process 模块 (import { env } from 'node:process' 之后的 env.X 认不出来, 全局的 process 够用); 把 process 整个当参数传走再读的写法看不到。存量在 eslint-suppressions.json: 读取点原样用值、降级语义由读取者承载的功能组 (S3、Meilisearch、审核、NextMoe 等), 读平台事实的几处 (NEXT_RUNTIME、发布 id), 以及有意没迁的三处 (markdown 缓存的 Redis 开关、两个按键名读的密钥), 只减不增",
     removeWhen:
       '运行时不再经 process.env 取配置 (例如改由注入的配置对象提供), 或环境变量的读取改由类型系统约束',
     ignores: [
@@ -2182,9 +2182,11 @@ export const KUN_INVARIANTS = [
       'validations/dotenv-check.ts',
       'next.config.ts',
       'prisma.config.ts',
-      // NEXT_RUNTIME 要按字面拼写留在原地, Next 靠它在编译期裁掉另一个 runtime 的分支
+      // NEXT_RUNTIME 要按字面拼写留在原地, Next 靠它在编译期裁掉另一个 runtime 的分支;
+      // 同一个文件里决定起不起 cron 的 KUN_ENABLE_CRON 也在启动这一步读
       'instrumentation.ts',
-      '**/*.cjs',
+      // PM2 的进程定义 (scripts/release/layout.cjs 已在 scripts/** 里)
+      'ecosystem.config.cjs',
       'scripts/**',
       'migration/**',
       '**/__tests__/**'
@@ -2194,7 +2196,10 @@ export const KUN_INVARIANTS = [
       selectors: [
         "MemberExpression[object.name='process']:matches([computed=false][property.name='env'], [computed=true][property.value='env'], [computed=true][property.quasis.0.value.cooked='env'])",
         "MemberExpression[computed=false][property.name='env'][object.type='MemberExpression'][object.computed=false][object.property.name='process']",
-        `VariableDeclarator[init.name='process'] > ObjectPattern > Property${keyOrTemplateIs("'env'")}`
+        `:matches(VariableDeclarator[init.name='process'], AssignmentExpression[right.name='process']) > ObjectPattern > Property${keyOrTemplateIs("'env'")}`,
+        "ImportDeclaration[source.value=/^(node:)?process$/][importKind!='type']",
+        'ImportExpression[source.value=/^(node:)?process$/]',
+        "CallExpression[callee.name='require'][arguments.0.value=/^(node:)?process$/]"
       ]
     },
     examples: {
@@ -2209,7 +2214,13 @@ export const KUN_INVARIANTS = [
         'export const secret = process[`env`].JWT_SECRET',
         'const { env } = process\nexport const secret = env.JWT_SECRET',
         'const { env: vars } = process\nexport const secret = vars.JWT_SECRET',
-        'export const secret = globalThis.process.env.JWT_SECRET'
+        'export const secret = globalThis.process.env.JWT_SECRET',
+        'let env: NodeJS.ProcessEnv\n;({ env } = process)\nexport const secret = env.JWT_SECRET',
+        "import { env } from 'node:process'\nexport const secret = env.JWT_SECRET",
+        "import proc from 'process'\nexport const secret = proc.env.JWT_SECRET",
+        "import * as proc from 'node:process'\nexport const secret = proc.env.JWT_SECRET",
+        "export const load = async () => (await import('node:process')).env.JWT_SECRET",
+        "const { env } = require('node:process')\nexport const secret = env.JWT_SECRET"
       ],
       good: [
         "import { kunServerEnv } from '~/config/env.server'\nexport const secret = () => kunServerEnv.auth().jwtSecret",
@@ -2218,7 +2229,8 @@ export const KUN_INVARIANTS = [
         'export const pid = process.pid',
         'export const cwd = () => process.cwd()',
         "export const meta = { env: 'production' }",
-        'export const read = (config: { env: string }) => config.env'
+        'export const read = (config: { env: string }) => config.env',
+        "import type { Process } from 'node:process'\nexport type P = Process"
       ]
     }
   }

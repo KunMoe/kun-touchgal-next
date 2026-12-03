@@ -419,6 +419,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
       'instrumentation.ts',
       'ecosystem.config.cjs',
       'scripts/release/smoke.ts',
+      'scripts/release/layout.cjs',
       'migration/kunInvariantExample.ts',
       'server/__tests__/kunInvariantExample.test.ts'
     ]) {
@@ -426,6 +427,8 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     }
     for (const file of [
       'config/oidc.ts',
+      'kunInvariantExample.config.cjs',
+      'lib/kunInvariantExample.cjs',
       'config/kunInvariantExample.ts',
       'validations/env-schema.ts',
       'validations/kunInvariantExample.ts',
