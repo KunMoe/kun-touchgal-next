@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { lowQualityTags } from '~/lib/bgmDirtyTag'
+import { kunServerEnv } from '~/config/env.server'
 import { requestIntegrationJson } from './core'
 import type { BangumiSnapshot } from '~/constants/externalSource'
 
@@ -90,10 +91,11 @@ export const toBangumiImportedTags = (
 export const getBangumiSnapshot = async (
   subjectId: number
 ): Promise<BangumiSnapshot | null> => {
-  // 令牌在调用时读。没配就不带 Authorization: 空令牌发出去的 `Bearer ` 被 Bangumi 当成无效凭据
-  // 回 401。匿名请求看不到非全年龄的条目, 它们与不存在的条目一样回 404, 所以没有令牌时
-  // 404 不当「未找到」, 按凭据问题报 (misconfigured)
-  const token = process.env.KUN_BANGUMI_TOKEN?.trim()
+  // 令牌在调用时读 (空串与只有空白的值由 env-schema 的 bangumi 分组归一成 null)。没配就不带
+  // Authorization: 空令牌发出去的 `Bearer ` 被 Bangumi 当成无效凭据回 401。匿名请求看不到
+  // 非全年龄的条目, 它们与不存在的条目一样回 404, 所以没有令牌时 404 不当「未找到」,
+  // 按凭据问题报 (misconfigured)
+  const { token } = kunServerEnv.bangumi()
   const subject = await requestIntegrationJson({
     source: 'bangumi',
     ref: String(subjectId),

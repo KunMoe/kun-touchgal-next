@@ -562,11 +562,6 @@
       "count": 4
     }
   },
-  "server/integrations/bangumi.ts": {
-    "kun/inv-config-01": {
-      "count": 1
-    }
-  },
   "server/mail/unsubscribeToken.ts": {
     "kun/inv-config-01": {
       "count": 1
