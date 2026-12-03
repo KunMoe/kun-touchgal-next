@@ -175,11 +175,6 @@
       "count": 2
     }
   },
-  "app/api/utils/sendKunEmail.ts": {
-    "kun/inv-config-01": {
-      "count": 6
-    }
-  },
   "app/layout.tsx": {
     "kun/inv-config-01": {
       "count": 1

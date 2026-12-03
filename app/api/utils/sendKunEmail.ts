@@ -1,3 +1,4 @@
+import { kunServerEnv } from '~/config/env.server'
 import { kunLog } from '~/lib/log.server'
 import { kunOutboundFetch } from '~/lib/http/kunOutboundFetch'
 
@@ -14,23 +15,21 @@ interface KunEmailPayload {
 
 export const sendKunEmail = async (payload: KunEmailPayload) => {
   try {
-    const res = await kunOutboundFetch(
-      `${process.env.KUN_VISUAL_NOVEL_EMAIL_HOST}/api/v1/send/message`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Server-API-Key': process.env.KUN_VISUAL_NOVEL_EMAIL_PASSWORD || '',
-          Authorization: `Bearer ${process.env.KUN_VISUAL_NOVEL_EMAIL_PASSWORD}`
-        },
-        body: JSON.stringify({
-          from: process.env.KUN_VISUAL_NOVEL_EMAIL_ACCOUNT,
-          sender: `${process.env.KUN_VISUAL_NOVEL_EMAIL_FROM}<${process.env.KUN_VISUAL_NOVEL_EMAIL_ACCOUNT}>`,
-          ...payload
-        }),
-        timeoutMs: SEND_EMAIL_TIMEOUT_MS
-      }
-    )
+    const { from, apiBase, account, password } = kunServerEnv.email()
+    const res = await kunOutboundFetch(`${apiBase}/api/v1/send/message`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Server-API-Key': password,
+        Authorization: `Bearer ${password}`
+      },
+      body: JSON.stringify({
+        from: account,
+        sender: `${from}<${account}>`,
+        ...payload
+      }),
+      timeoutMs: SEND_EMAIL_TIMEOUT_MS
+    })
 
     if (!res.ok) {
       // 中继的原始响应体不写进日志 (可能带收件地址), 只释放掉

@@ -28,6 +28,7 @@ describe('sendKunEmail', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
     fetchMock.mockReset()
   })
 
@@ -55,6 +56,49 @@ describe('sendKunEmail', () => {
 
     const [, init] = fetchMock.mock.calls[0]
     expect(init.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it('posts to the relay under the configured base with the configured account, sender and key', async () => {
+    vi.stubEnv('KUN_VISUAL_NOVEL_EMAIL_HOST', 'https://relay.example.test')
+    vi.stubEnv('KUN_VISUAL_NOVEL_EMAIL_PASSWORD', 'relay-key')
+    vi.stubEnv('KUN_VISUAL_NOVEL_EMAIL_ACCOUNT', 'auth@example.test')
+    vi.stubEnv('KUN_VISUAL_NOVEL_EMAIL_FROM', '鲲')
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: 'success' })
+    })
+
+    await sendKunEmail(payload)
+
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://relay.example.test/api/v1/send/message')
+    expect(init.method).toBe('POST')
+    expect(init.headers).toEqual({
+      'Content-Type': 'application/json',
+      'X-Server-API-Key': 'relay-key',
+      Authorization: 'Bearer relay-key'
+    })
+    expect(JSON.parse(init.body)).toEqual({
+      from: 'auth@example.test',
+      sender: '鲲<auth@example.test>',
+      ...payload
+    })
+  })
+
+  // 配置在 try 里读: 缺键与发不出去同样收场, 回固定文案、记一条, 不发请求
+  it('returns a fixed message and logs when the email config is incomplete', async () => {
+    vi.stubEnv('KUN_VISUAL_NOVEL_EMAIL_HOST', undefined)
+
+    const result = await sendKunEmail(payload)
+
+    expect(result).toBe(SEND_EMAIL_ERROR)
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(kunLog).toHaveBeenCalledWith(
+      'email.send_failed',
+      { tag: 'test-tag' },
+      expect.objectContaining({ name: 'KunEnvError' })
+    )
   })
 
   // 中继的原始响应体可能带收件地址: 只释放, 不读也不记
