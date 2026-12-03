@@ -68,9 +68,9 @@ export const kunServerEnv = {
   bangumi: () => readGroup('bangumi')
 }
 
-// 进程启动时的闸门 (instrumentation.ts 的第一句): 解析全部分组, 有一组不过就把所有问题一次报出来。
-// Next 的 register() 抛错即 process.exit(1), 所以这里的规则必须是构建期 envSchema 的子集:
-// 一条只在运行期生效的规则会让构建通过的发布起不来。返回值是可选功能的开关状态, 只有状态、没有取值
+// 进程启动时的闸门 (instrumentation.ts 的 register() 最先调它): 解析全部分组, 有一组不过就把所有
+// 问题一次报出来; 调用方记一条日志后以退出码 1 结束进程。所以这里的规则必须是构建期 envSchema 的
+// 子集: 一条只在运行期生效的规则会让构建通过的发布起不来。返回值是可选功能的开关状态, 只有状态、没有取值
 export const assertServerEnv = () => {
   const issues = (
     Object.keys(kunServerEnvSchemas) as KunServerEnvGroup[]

@@ -1,12 +1,33 @@
 import type { Instrumentation } from 'next'
 
+// 等已经交给 stderr 的日志写出去再退出: 管道上的 stderr 是异步写, 紧跟着 process.exit 会把它截掉。
+// 回调不一定到 (PM2 的 cluster 模式接管了 stderr.write, 没配日志文件时不调回调), 所以另设时限。
+// 返回的 Promise 永不落定: 调用方 return 它, register() 就不会在退出之前放行请求
+const exitAfterStderrFlush = (code: number) =>
+  new Promise<never>(() => {
+    const exit = () => process.exit(code)
+    setTimeout(exit, 1000)
+    process.stderr.write('', 'utf8', exit)
+  })
+
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
-    // 第一句: 这个进程自己的环境不合 schema 就不启动 (抛错后 Next 以退出码 1 结束进程)。
-    // 构建期的 dotenv-check 校验的是构建那一刻的环境; 没随产物复制的 .env.local、发布之后手改的
-    // .env 只有在这里才看得见。部署链的金丝雀先于切换跑到这一句, 不过的发布上不了线
+    const { kunLog } = await import('./lib/log.server')
+
+    // 第一件事: 这个进程自己的环境不合 schema 就不启动。构建期的 dotenv-check 校验的是构建那一刻的
+    // 环境; 没随产物复制的 .env.local、发布之后手改的 .env 只有在这里才看得见。部署链的金丝雀先于
+    // 切换跑到这一句, 不过的发布上不了线。
+    // 自己退出而不是把错误抛给 Next: 生产服务器不因 register() 抛错而退出 (next-server.js 把
+    // prepare 的失败留到每个请求里再抛), 进程会一直活着、每个请求回 500, PM2 里看是 online,
+    // cron 进程则不起作业也不报错
     const { assertServerEnv } = await import('./config/env.server')
-    const features = assertServerEnv()
+    let features: ReturnType<typeof assertServerEnv>
+    try {
+      features = assertServerEnv()
+    } catch (error) {
+      kunLog('config.invalid', {}, error)
+      return exitAfterStderrFlush(1)
+    }
 
     // 每进程限制 libvips 每次编码用 1 线程: cluster (16 实例) 下避免 16×核数 过度
     // 订阅, 也让 withEncodeSlot 的并发计数与实际线程占用一致
@@ -15,7 +36,6 @@ export async function register() {
 
     // Next 已注册只记录、不退出的同类监听 (process-error-handlers.js), 这里只补一行带上下文的
     // 结构化日志。异常用 uncaughtExceptionMonitor: 只观察, 不改变进程对异常的处置
-    const { kunLog } = await import('./lib/log.server')
     process.on('unhandledRejection', (reason) => {
       kunLog('process.unhandled', { kind: 'unhandledRejection' }, reason)
     })

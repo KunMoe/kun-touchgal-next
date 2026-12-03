@@ -42,7 +42,7 @@ describe('register', () => {
     })
   }
 
-  it('第一句先校验环境, 通过之后才碰 sharp 与进程监听, 并记一条 config.ready', async () => {
+  it('最先校验环境, 通过之后才碰 sharp 与进程监听, 并记一条 config.ready', async () => {
     vi.stubEnv('NEXT_RUNTIME', 'nodejs')
     vi.stubEnv('KUN_ENABLE_CRON', 'false')
     mockStartup(() => ({ oidc: 'on', bangumi: 'anonymous' }))
@@ -63,17 +63,77 @@ describe('register', () => {
     })
   })
 
-  // Next 把 register() 的抛错原样重抛, 起服务的那一层随即 process.exit(1)
-  it('环境不合 schema 时原样抛出, 后面的初始化一步都不做', async () => {
-    vi.stubEnv('NEXT_RUNTIME', 'nodejs')
-    const failure = new Error('环境变量校验未通过: [auth] JWT_SECRET')
-    mockStartup(() => {
-      throw failure
+  // Next 的生产服务器不因 register() 抛错而退出 (进程会留着、每个请求回 500), 所以这里自己退:
+  // 记一条 config.invalid, 等它写出去, 以退出码 1 结束; 之前不放行 register(), 后面的初始化一步都不做
+  describe('环境不合 schema', () => {
+    const failure = Object.assign(
+      new Error('环境变量校验未通过: [auth] JWT_SECRET: 缺失'),
+      { name: 'KunEnvError' }
+    )
+    let exit: ReturnType<typeof vi.fn>
+    let settled: boolean
+
+    // 假时钟: 兜底的那个定时器不能留到用例之后去调真的 process.exit
+    const startWithInvalidEnv = (flushCallbackArrives: boolean) => {
+      vi.useFakeTimers()
+      vi.stubEnv('NEXT_RUNTIME', 'nodejs')
+      mockStartup(() => {
+        throw failure
+      })
+      exit = vi.fn()
+      vi.spyOn(process, 'exit').mockImplementation(exit as never)
+      vi.spyOn(process.stderr, 'write').mockImplementation(((
+        chunk: unknown,
+        _encoding?: unknown,
+        callback?: unknown
+      ) => {
+        if (chunk) {
+          lines.push(String(chunk))
+        }
+        if (flushCallbackArrives && typeof callback === 'function') {
+          callback()
+        }
+        return true
+      }) as never)
+      settled = false
+      void register().finally(() => {
+        settled = true
+      })
+    }
+
+    afterEach(() => {
+      vi.useRealTimers()
     })
 
-    await expect(register()).rejects.toBe(failure)
-    expect(calls).toEqual(['assertServerEnv'])
-    expect(lines).toHaveLength(0)
+    it('记一条 config.invalid, 写出去之后以退出码 1 退出, register() 不放行', async () => {
+      startWithInvalidEnv(true)
+      await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(1))
+
+      expect(calls).toEqual(['assertServerEnv'])
+      expect(settled).toBe(false)
+      expect(lines).toHaveLength(1)
+      expect(JSON.parse(lines[0])).toMatchObject({
+        level: 'error',
+        event: 'config.invalid',
+        err: { name: 'KunEnvError', message: failure.message }
+      })
+    })
+
+    // PM2 的 cluster 模式接管了 stderr.write, 没配日志文件时不调回调: 不能因此留下一个不退的进程
+    it('写出的回调一直不来时, 到时限照样退出', async () => {
+      startWithInvalidEnv(false)
+      // 不用 waitFor 等: 开着假时钟时它自己会拨表
+      await vi.dynamicImportSettled()
+      expect(lines).toHaveLength(1)
+      expect(exit).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(999)
+      expect(exit).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(exit).toHaveBeenCalledWith(1)
+      expect(settled).toBe(false)
+      expect(calls).toEqual(['assertServerEnv'])
+    })
   })
 
   it('不在 Node runtime 时不校验', async () => {
