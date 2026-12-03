@@ -19,7 +19,7 @@ import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { EditFolderModal } from './EditFolderModal'
 import { UserGalgameCard } from './Card'
 import { KunLoading } from '~/components/kun/Loading'
-import { KunListError } from '~/components/kun/ListError'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import { KunNull } from '~/components/kun/Null'
 import toast from 'react-hot-toast'
 import { KunPagination } from '~/components/kun/Pagination'
@@ -209,7 +209,7 @@ export const UserFavorite = ({
             </ModalHeader>
 
             <ModalBody>
-              <div className="space-y-3 min-h-72">
+              <KunListRegion className="space-y-3 min-h-72">
                 {loading ? (
                   <KunLoading hint="正在获取收藏数据..." />
                 ) : list.status === 'error' ? (
@@ -247,7 +247,7 @@ export const UserFavorite = ({
                     />
                   </div>
                 )}
-              </div>
+              </KunListRegion>
             </ModalBody>
 
             {currentUserUid === pageUid && (

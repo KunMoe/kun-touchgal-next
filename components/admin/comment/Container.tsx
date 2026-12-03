@@ -15,7 +15,7 @@ import { kunFetchDelete, kunFetchGet } from '~/utils/kunFetch'
 import { kunDescribeBatchShortfall } from '~/utils/list/kunChunkedBatch'
 import { ADMIN_COMMENT_DELETE_LIMIT } from '~/constants/admin'
 import { KunCardSkeleton } from '~/components/kun/CardSkeleton'
-import { KunListError } from '~/components/kun/ListError'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import { useKunChunkedBatch } from '~/hooks/useKunChunkedBatch'
 import { useKunPagedList } from '~/hooks/useKunPagedList'
 import { AdminUserFilter } from '../AdminUserFilter'
@@ -213,7 +213,7 @@ export const Comment = ({ initialComments, initialTotal }: Props) => {
         </div>
       </div>
 
-      <div className="space-y-4">
+      <KunListRegion className="space-y-4">
         {loading ? (
           <KunCardSkeleton count={3} />
         ) : list.status === 'error' ? (
@@ -247,7 +247,7 @@ export const Comment = ({ initialComments, initialTotal }: Props) => {
             </p>
           </div>
         )}
-      </div>
+      </KunListRegion>
 
       <div className="flex justify-center">
         <KunPagination

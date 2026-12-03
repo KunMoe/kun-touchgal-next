@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 import { KunLoading } from '~/components/kun/Loading'
-import { KunListError } from '~/components/kun/ListError'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import { KunNull } from '~/components/kun/Null'
 import { KunPagination } from '~/components/kun/Pagination'
 import { ConversationCard } from './ConversationCard'
@@ -56,7 +56,7 @@ export const ConversationList = ({
   }, [initialUnread])
 
   return (
-    <div className="space-y-4">
+    <KunListRegion className="space-y-4">
       {loading ? (
         <KunLoading hint="正在获取会话列表..." />
       ) : list.status === 'error' ? (
@@ -84,6 +84,6 @@ export const ConversationList = ({
           />
         </div>
       )}
-    </div>
+    </KunListRegion>
   )
 }

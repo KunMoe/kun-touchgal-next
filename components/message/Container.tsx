@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { KunLoading } from '~/components/kun/Loading'
-import { KunListError } from '~/components/kun/ListError'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import { MessageCard } from './MessageCard'
 import { kunFetchDelete, kunFetchGet } from '~/utils/kunFetch'
 import { KunNull } from '~/components/kun/Null'
@@ -94,22 +94,25 @@ export const MessageContainer = ({ initialMessages, total, type }: Props) => {
         清理已读信息
       </KunButton>
 
-      {loading ? (
-        <KunLoading hint="正在获取消息数据..." />
-      ) : list.status === 'error' ? (
-        <KunListError
-          message={list.error ?? ''}
-          onRetry={() => list.refresh()}
-        />
-      ) : !list.items.length ? (
-        <KunNull message="暂无消息" />
-      ) : (
-        <div className="space-y-4">
-          {list.items.map((msg) => (
-            <MessageCard key={msg.id} msg={msg} />
-          ))}
-        </div>
-      )}
+      {/* 只装列表区 (见 KunListRegion): 上面的按钮放在外面 */}
+      <KunListRegion>
+        {loading ? (
+          <KunLoading hint="正在获取消息数据..." />
+        ) : list.status === 'error' ? (
+          <KunListError
+            message={list.error ?? ''}
+            onRetry={() => list.refresh()}
+          />
+        ) : !list.items.length ? (
+          <KunNull message="暂无消息" />
+        ) : (
+          <div className="space-y-4">
+            {list.items.map((msg) => (
+              <MessageCard key={msg.id} msg={msg} />
+            ))}
+          </div>
+        )}
+      </KunListRegion>
 
       {list.total > 30 && (
         <div className="flex justify-center">

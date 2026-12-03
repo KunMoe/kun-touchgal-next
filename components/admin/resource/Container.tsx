@@ -31,7 +31,7 @@ import { ADMIN_RESOURCE_DELETE_LIMIT } from '~/constants/admin'
 import { useEffect, useState, type Key } from 'react'
 import { useKunChunkedBatch } from '~/hooks/useKunChunkedBatch'
 import { useKunPagedList } from '~/hooks/useKunPagedList'
-import { KunListError } from '~/components/kun/ListError'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import { KunTableSkeleton } from '~/components/kun/TableSkeleton'
 import { AdminUserFilter } from '../AdminUserFilter'
 import { RenderCell } from './RenderCell'
@@ -307,61 +307,65 @@ export const Resource = ({ initialResources, initialTotal }: Props) => {
         )}
       </div>
 
-      {loading ? (
-        <KunTableSkeleton />
-      ) : list.status === 'error' ? (
-        <KunListError
-          message={list.error ?? ''}
-          onRetry={() => list.refresh()}
-        />
-      ) : (
-        <Table
-          aria-label="资源管理列表"
-          selectionMode="multiple"
-          // 选中集一律是显式的 id: 表头全选 ('all') 当场展开成本页可见的行, 之后补齐
-          // 换入的新行不会被批量带上 (react-stately 对包含全部可见 key 的集合照样显示全选)
-          selectedKeys={new Set([...selection.ids].map(String))}
-          onSelectionChange={(keys) =>
-            selection.replace(
-              keys === 'all'
-                ? list.items.map((resource) => resource.id)
-                : Array.from(keys).map(Number)
-            )
-          }
-          bottomContent={
-            <div className="flex justify-center w-full">
-              <KunPagination
-                total={Math.ceil(list.total / query.limit)}
-                onPageChange={list.setPage}
-                isLoading={loading}
-                page={query.page}
-              />
-            </div>
-          }
-        >
-          <TableHeader columns={columns}>
-            {(column) => (
-              <TableColumn key={column.id}>{column.name}</TableColumn>
-            )}
-          </TableHeader>
-          <TableBody>
-            {list.items.map((item) => (
-              <TableRow key={item.id}>
-                {columns.map((column) => (
-                  <TableCell key={column.id}>
-                    {RenderCell(item, column.id, {
-                      // 单条编辑后就地更新该行, 不整表刷新
-                      onUpdated: (updated) =>
-                        list.patchLocal(updated.id, updated),
-                      onDeleted: (resourceId) => list.removeLocal([resourceId])
-                    })}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
+      {/* 只装列表区 (见 KunListRegion): 上面的筛选放在外面 */}
+      <KunListRegion>
+        {loading ? (
+          <KunTableSkeleton />
+        ) : list.status === 'error' ? (
+          <KunListError
+            message={list.error ?? ''}
+            onRetry={() => list.refresh()}
+          />
+        ) : (
+          <Table
+            aria-label="资源管理列表"
+            selectionMode="multiple"
+            // 选中集一律是显式的 id: 表头全选 ('all') 当场展开成本页可见的行, 之后补齐
+            // 换入的新行不会被批量带上 (react-stately 对包含全部可见 key 的集合照样显示全选)
+            selectedKeys={new Set([...selection.ids].map(String))}
+            onSelectionChange={(keys) =>
+              selection.replace(
+                keys === 'all'
+                  ? list.items.map((resource) => resource.id)
+                  : Array.from(keys).map(Number)
+              )
+            }
+            bottomContent={
+              <div className="flex justify-center w-full">
+                <KunPagination
+                  total={Math.ceil(list.total / query.limit)}
+                  onPageChange={list.setPage}
+                  isLoading={loading}
+                  page={query.page}
+                />
+              </div>
+            }
+          >
+            <TableHeader columns={columns}>
+              {(column) => (
+                <TableColumn key={column.id}>{column.name}</TableColumn>
+              )}
+            </TableHeader>
+            <TableBody>
+              {list.items.map((item) => (
+                <TableRow key={item.id}>
+                  {columns.map((column) => (
+                    <TableCell key={column.id}>
+                      {RenderCell(item, column.id, {
+                        // 单条编辑后就地更新该行, 不整表刷新
+                        onUpdated: (updated) =>
+                          list.patchLocal(updated.id, updated),
+                        onDeleted: (resourceId) =>
+                          list.removeLocal([resourceId])
+                      })}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </KunListRegion>
 
       <div className="flex items-center justify-center gap-2 text-sm text-default-500">
         <span>每页显示</span>

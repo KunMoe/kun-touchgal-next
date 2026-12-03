@@ -27,7 +27,7 @@ import {
 } from '~/utils/kunFetch'
 import { errorReporter } from '~/utils/kunErrorHandler'
 import { KunCardSkeleton } from '~/components/kun/CardSkeleton'
-import { KunListError } from '~/components/kun/ListError'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import { KunPagination } from '~/components/kun/Pagination'
 import { useKunPagedList } from '~/hooks/useKunPagedList'
 import { canReviewModerationTask, ModerationTaskCard } from './Card'
@@ -406,7 +406,7 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
         </div>
       </div>
 
-      <div className="space-y-4">
+      <KunListRegion className="space-y-4">
         {loading ? (
           <KunCardSkeleton count={3} />
         ) : list.status === 'error' ? (
@@ -436,7 +436,7 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
             </p>
           </div>
         )}
-      </div>
+      </KunListRegion>
 
       <div className="flex justify-center">
         <KunPagination
