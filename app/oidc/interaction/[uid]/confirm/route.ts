@@ -47,12 +47,18 @@ const needsFreshLogin = (details: InteractionDetails, authTime: number) => {
 const redirectWithinSite = (path: string, status: 303 | 307) =>
   new NextResponse(null, { status, headers: { Location: path } })
 
+// uid 是解码过的路由参数, 进 Location 之前要重新编码: 头的值只收 Latin-1 且不能带换行,
+// 原样拼进去时 /oidc/interaction/%E4%BD%A0/confirm 这样的请求会在构造应答时抛错 (500)。
+// provider 签发的 uid 只有 URL 安全字符, 编码前后相同
+const interactionPathOf = (uid: string) =>
+  `${OIDC_MOUNT_PATH}/interaction/${encodeURIComponent(uid)}`
+
 // 完成 login 交互：确认本站登录态后把 accountId 与站点的认证时刻写入 provider session。
 export const GET = kunRoute.get({
   auth: 'optional',
   params: ({ uid }) => ({ uid }),
   handler: async ({ req, params: { uid }, actor: payload }) => {
-    const interactionPath = `${OIDC_MOUNT_PATH}/interaction/${uid}`
+    const interactionPath = interactionPathOf(uid)
     const loginPath = `/login?from=${encodeURIComponent(interactionPath)}`
     if (!payload) {
       return redirectWithinSite(loginPath, 307)
@@ -111,7 +117,7 @@ export const POST = kunRoute.post({
     } catch (error) {
       // 重复提交（如回退后再次点击同意）时 interaction 已不存在，同样回落友好提示。
       if (error instanceof errors.SessionNotFound) {
-        return redirectWithinSite(`${OIDC_MOUNT_PATH}/interaction/${uid}`, 303)
+        return redirectWithinSite(interactionPathOf(uid), 303)
       }
       throw error
     }
@@ -136,7 +142,7 @@ export const POST = kunRoute.post({
       // 重新发起。这是原生表单的提交, 所以不把那句 503 交给浏览器当页面
       if (!viewer && (await kunSessionUnavailableResponse(req))) {
         return redirectWithinSite(
-          `${OIDC_MOUNT_PATH}/interaction/${uid}?unavailable=1`,
+          `${interactionPathOf(uid)}?unavailable=1`,
           303
         )
       }

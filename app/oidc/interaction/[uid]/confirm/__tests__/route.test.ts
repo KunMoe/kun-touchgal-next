@@ -89,7 +89,9 @@ const createBridge = () => ({
     new Response(null, { status: 303, headers: { location: resumeUrl } })
 })
 
-const routeContext = () => ({ params: Promise.resolve({ uid: 'uid123' }) })
+const routeContext = (uid = 'uid123') => ({
+  params: Promise.resolve({ uid })
+})
 
 // 时间轴 (秒): 站点登录 → 交互创建 → 此刻
 const SITE_LOGIN_IAT = 1_700_000_000
@@ -153,6 +155,31 @@ describe('OIDC confirm route GET', () => {
     )
     const expired = await GET(getRequest(), routeContext())
     expect(expired.headers.get('location')).toBe(interactionPath)
+  })
+
+  // 路由参数是解码过的: 非 Latin-1 字符或换行原样进 Location 会让应答构造不出来 (500)
+  it.each([
+    ['你', '/oidc/interaction/%E4%BD%A0'],
+    ['a\r\nSet-Cookie: x=1', '/oidc/interaction/a%0D%0ASet-Cookie%3A%20x%3D1'],
+    ['a/b?c#d', '/oidc/interaction/a%2Fb%3Fc%23d']
+  ])('uid 为 %j 时 Location 里是编码后的路径段', async (uid, path) => {
+    verifyHeaderCookieMock.mockResolvedValue({ uid: 7, iat: SITE_LOGIN_IAT })
+    interactionDetailsMock.mockRejectedValue(
+      new errors.SessionNotFound('interaction session not found')
+    )
+    const expired = await GET(getRequest(), routeContext(uid))
+    expect(expired.status).toBe(303)
+    expect(expired.headers.get('location')).toBe(path)
+
+    verifyHeaderCookieMock.mockResolvedValue(null)
+    const login = await GET(getRequest(), routeContext(uid))
+    expect(login.headers.get('location')).toBe(
+      `/login?from=${encodeURIComponent(path)}`
+    )
+
+    const posted = await POST(postRequest(), routeContext(uid))
+    expect(posted.status).toBe(303)
+    expect(posted.headers.get('location')).toBe(path)
   })
 
   it('已登录时以 accountId 与站点登录时刻完成 login 交互并透传 303', async () => {
