@@ -8,6 +8,7 @@ import { Info } from './Info'
 import { PatchTag } from './Tag'
 import { PatchCompany } from './Company'
 import { SAFE_MEDIA_PROTOCOLS, sanitizeUserUrl } from '~/utils/safeUrl'
+import { isKunActivationKey } from '~/utils/kunKeyboard'
 import { KunRichText } from '~/components/kun/rich-text/KunRichText'
 import type { PatchIntroduction } from '~/types/api/patch'
 
@@ -122,7 +123,7 @@ export const IntroductionTab = memo(function IntroductionTab({
     }
 
     const handleVideoKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Enter' && event.key !== ' ') {
+      if (!isKunActivationKey(event)) {
         return
       }
 

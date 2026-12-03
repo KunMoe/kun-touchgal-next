@@ -5,6 +5,7 @@ import { Button, Input } from '@heroui/react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
 import { KunButton } from '~/components/ui/Button'
+import { isKunEnterKey } from '~/utils/kunKeyboard'
 
 interface Props {
   total: number
@@ -52,7 +53,7 @@ export const KunPagination = ({
   }
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
+    if (isKunEnterKey(e)) {
       const newPage = parseInt(inputValue)
       if (!isNaN(newPage) && newPage >= 1 && newPage <= total) {
         handlePageChange(newPage)
