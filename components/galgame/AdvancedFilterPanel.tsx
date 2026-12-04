@@ -3,7 +3,6 @@
 import { useMemo } from 'react'
 import { Button } from '@heroui/button'
 import { CardBody } from '@heroui/card'
-import { Select, SelectItem } from '@heroui/select'
 import { Input } from '@heroui/react'
 import { Divider } from '@heroui/divider'
 import { Calendar, Filter } from 'lucide-react'
@@ -16,6 +15,8 @@ import {
   SUPPORTED_TYPE_MAP
 } from '~/constants/resource'
 import { MAX_GALGAME_MIN_RATING_COUNT } from '~/utils/galgameFilter'
+import { KunMultiSelect, KunSelect } from '~/components/ui/Select'
+import type { KunSelectOption } from '~/components/ui/Select'
 import type { SortField } from './_sort'
 
 export interface AdvancedFilterPanelProps {
@@ -65,6 +66,38 @@ const GALGAME_SORT_MONTHS = [
   '12'
 ]
 
+const TYPE_OPTIONS: KunSelectOption<string>[] = ALL_SUPPORTED_TYPE.map(
+  (type) => ({
+    value: type,
+    label: SUPPORTED_TYPE_MAP[type],
+    className: 'text-default-700'
+  })
+)
+
+const LANGUAGE_OPTIONS: KunSelectOption<string>[] = ALL_SUPPORTED_LANGUAGE.map(
+  (language) => ({
+    value: language,
+    label: SUPPORTED_LANGUAGE_MAP[language],
+    className: 'text-default-700'
+  })
+)
+
+const PLATFORM_OPTIONS: KunSelectOption<string>[] = ALL_SUPPORTED_PLATFORM.map(
+  (platform) => ({
+    value: platform,
+    label: SUPPORTED_PLATFORM_MAP[platform],
+    className: 'text-default-700'
+  })
+)
+
+const MONTH_OPTIONS: KunSelectOption<string>[] = GALGAME_SORT_MONTHS.map(
+  (month) => ({
+    value: month,
+    label: month === 'all' ? '全部月份' : month,
+    className: 'text-default-700'
+  })
+)
+
 export const AdvancedFilterPanel = ({
   selectedType,
   setSelectedType,
@@ -82,7 +115,16 @@ export const AdvancedFilterPanel = ({
   defaultMinRatingCount,
   endYear
 }: AdvancedFilterPanelProps) => {
-  const yearOptions = useMemo(() => getGalgameSortYears(endYear), [endYear])
+  const yearOptions = useMemo(
+    () =>
+      getGalgameSortYears(endYear).map((year): KunSelectOption<string> => ({
+        value: year,
+        label: GALGAME_SORT_YEARS_MAP[year] ?? year,
+        className: 'text-default-700',
+        isDisabled: year === 'future'
+      })),
+    [endYear]
+  )
 
   return (
     <>
@@ -90,132 +132,82 @@ export const AdvancedFilterPanel = ({
       <CardBody className="pt-3">
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <Select
+            <KunSelect
               label="类型筛选"
               placeholder="选择类型"
-              selectedKeys={[selectedType]}
-              onChange={(event) => {
-                if (!event.target.value) {
-                  return
-                }
-                setSelectedType(event.target.value)
-              }}
+              options={TYPE_OPTIONS}
+              value={selectedType}
+              onValueChange={setSelectedType}
               startContent={<Filter className="size-4 text-default-400" />}
               radius="lg"
               size="sm"
-            >
-              {ALL_SUPPORTED_TYPE.map((type) => (
-                <SelectItem key={type} className="text-default-700">
-                  {SUPPORTED_TYPE_MAP[type]}
-                </SelectItem>
-              ))}
-            </Select>
+            />
 
-            <Select
+            <KunSelect
               label="语言筛选"
               placeholder="选择语言"
-              selectedKeys={[selectedLanguage]}
-              onChange={(event) => {
-                if (!event.target.value) {
-                  return
-                }
-                setSelectedLanguage(event.target.value)
-              }}
+              options={LANGUAGE_OPTIONS}
+              value={selectedLanguage}
+              onValueChange={setSelectedLanguage}
               startContent={<Filter className="size-4 text-default-400" />}
               radius="lg"
               size="sm"
-            >
-              {ALL_SUPPORTED_LANGUAGE.map((language) => (
-                <SelectItem key={language} className="text-default-700">
-                  {SUPPORTED_LANGUAGE_MAP[language]}
-                </SelectItem>
-              ))}
-            </Select>
+            />
 
-            <Select
+            <KunSelect
               label="平台筛选"
               placeholder="选择平台"
-              selectedKeys={[selectedPlatform]}
-              onChange={(event) => {
-                if (!event.target.value) {
-                  return
-                }
-                setSelectedPlatform(event.target.value)
-              }}
+              options={PLATFORM_OPTIONS}
+              value={selectedPlatform}
+              onValueChange={setSelectedPlatform}
               startContent={<Filter className="size-4 text-default-400" />}
               radius="lg"
               size="sm"
-            >
-              {ALL_SUPPORTED_PLATFORM.map((platform) => (
-                <SelectItem key={platform} className="text-default-700">
-                  {SUPPORTED_PLATFORM_MAP[platform]}
-                </SelectItem>
-              ))}
-            </Select>
+            />
           </div>
 
           <div className="flex flex-wrap sm:flex-nowrap gap-3">
-            <Select
-              disallowEmptySelection
+            {/* 「全部」与具体的年份 (月份) 互斥: 刚选上「全部」就只留它, 否则把它去掉 */}
+            <KunMultiSelect
+              allowEmpty={false}
               label="发售年份"
               placeholder="选择年份"
-              selectedKeys={selectedYears}
-              disabledKeys={['future']}
-              onSelectionChange={(keys) => {
-                if (keys.anchorKey === 'all') {
+              options={yearOptions}
+              values={selectedYears}
+              onValuesChange={(years) => {
+                if (years.includes('all') && !selectedYears.includes('all')) {
                   setSelectedYears(['all'])
                   setSelectedMonths(['all'])
                 } else {
-                  setSelectedYears(
-                    Array.from(keys as Set<string>).filter(
-                      (item) => item !== 'all'
-                    )
-                  )
+                  setSelectedYears(years.filter((year) => year !== 'all'))
                 }
               }}
               startContent={<Calendar className="size-4 text-default-400" />}
-              selectionMode="multiple"
               radius="lg"
               size="sm"
-            >
-              {yearOptions.map((year) => (
-                <SelectItem key={year} className="text-default-700">
-                  {GALGAME_SORT_YEARS_MAP[year] ?? year}
-                </SelectItem>
-              ))}
-            </Select>
+            />
 
-            <Select
-              disallowEmptySelection
+            <KunMultiSelect
+              allowEmpty={false}
               label="发售月份"
               placeholder="选择月份"
-              selectedKeys={selectedMonths}
-              onSelectionChange={(keys) => {
-                if (keys.anchorKey === 'all') {
+              options={MONTH_OPTIONS}
+              values={selectedMonths}
+              onValuesChange={(months) => {
+                if (months.includes('all') && !selectedMonths.includes('all')) {
                   setSelectedMonths(['all'])
                 } else {
-                  setSelectedMonths(
-                    Array.from(keys as Set<string>).filter(
-                      (item) => item !== 'all'
-                    )
-                  )
+                  setSelectedMonths(months.filter((month) => month !== 'all'))
                 }
               }}
               startContent={<Calendar className="size-4 text-default-400" />}
-              selectionMode="multiple"
               radius="lg"
               size="sm"
               isDisabled={
                 selectedYears.includes('all') ||
                 selectedYears.includes('future')
               }
-            >
-              {GALGAME_SORT_MONTHS.map((month) => (
-                <SelectItem key={month} className="text-default-700">
-                  {month === 'all' ? '全部月份' : month}
-                </SelectItem>
-              ))}
-            </Select>
+            />
 
             {setMinRatingCount && (
               <Input

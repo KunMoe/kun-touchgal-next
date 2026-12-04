@@ -12,8 +12,6 @@ import {
   ModalContent,
   ModalFooter,
   ModalHeader,
-  Select,
-  SelectItem,
   Table,
   TableBody,
   TableCell,
@@ -28,7 +26,7 @@ import { kunFetchDelete, kunFetchGet, kunFetchPut } from '~/utils/kunFetch'
 import { errorReporter } from '~/utils/kunErrorHandler'
 import { kunDescribeBatchShortfall } from '~/utils/list/kunChunkedBatch'
 import { ADMIN_RESOURCE_DELETE_LIMIT } from '~/constants/admin'
-import { useEffect, useState, type Key } from 'react'
+import { useEffect, useState } from 'react'
 import { useKunChunkedBatch } from '~/hooks/useKunChunkedBatch'
 import { useKunPagedList } from '~/hooks/useKunPagedList'
 import { KunListError, KunListRegion } from '~/components/kun/ListError'
@@ -40,6 +38,8 @@ import { KunPagination } from '~/components/kun/Pagination'
 import type { AdminResource } from '~/types/api/admin'
 import { RESOURCE_STATUS } from '~/constants/contentStatus'
 import { KunButton } from '~/components/ui/Button'
+import { KunSelect } from '~/components/ui/Select'
+import type { KunSelectOption } from '~/components/ui/Select'
 
 type ResourceSearchType = 'content' | 'info' | 'id' | 'user'
 // 批量修改只在公开与隐藏之间切换, 待初审 / 待审是系统态
@@ -56,24 +56,26 @@ const columns = [
   { name: '操作', id: 'actions' }
 ]
 
-const searchTypeOptions: Array<{
-  key: ResourceSearchType
-  label: string
-  placeholder: string
-}> = [
+const searchTypeOptions: Array<
+  KunSelectOption<ResourceSearchType> & { placeholder: string }
+> = [
   {
-    key: 'content',
+    value: 'content',
     label: '资源链接',
     placeholder: '输入资源链接（或 BLAKE3 Hash）搜索'
   },
   {
-    key: 'info',
+    value: 'info',
     label: '名称备注',
     placeholder: '输入资源名称或备注搜索...'
   },
-  { key: 'id', label: '资源 ID', placeholder: '输入资源 ID 搜索...' },
-  { key: 'user', label: '用户名', placeholder: '输入用户名搜索...' }
+  { value: 'id', label: '资源 ID', placeholder: '输入资源 ID 搜索...' },
+  { value: 'user', label: '用户名', placeholder: '输入用户名搜索...' }
 ]
+
+const pageSizeOptions: KunSelectOption<number>[] = [30, 50, 100, 500].map(
+  (value) => ({ value, label: String(value) })
+)
 
 interface ResourceQuery {
   page: number
@@ -207,19 +209,16 @@ export const Resource = ({ initialResources, initialTotal }: Props) => {
     }
   }
 
-  const handleSearchTypeChange = (keys: 'all' | Set<Key>) => {
-    const key = Array.from(keys)[0] as ResourceSearchType | undefined
-    if (!key) {
-      return
-    }
+  const handleSearchTypeChange = (searchType: ResourceSearchType) => {
     setContentQuery('')
-    setQuery({ searchType: key, search: '', userId: null })
+    setQuery({ searchType, search: '', userId: null })
   }
 
   const selectedCount = selection.ids.size
 
   const currentPlaceholder =
-    searchTypeOptions.find((o) => o.key === query.searchType)?.placeholder ?? ''
+    searchTypeOptions.find((o) => o.value === query.searchType)?.placeholder ??
+    ''
 
   return (
     <div className="space-y-6">
@@ -278,16 +277,13 @@ export const Resource = ({ initialResources, initialTotal }: Props) => {
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row">
-        <Select
+        <KunSelect
           aria-label="搜索类型"
           className="w-full sm:max-w-40"
-          selectedKeys={new Set([query.searchType])}
-          onSelectionChange={handleSearchTypeChange}
-        >
-          {searchTypeOptions.map((option) => (
-            <SelectItem key={option.key}>{option.label}</SelectItem>
-          ))}
-        </Select>
+          options={searchTypeOptions}
+          value={query.searchType}
+          onValueChange={handleSearchTypeChange}
+        />
 
         {query.searchType === 'user' ? (
           <AdminUserFilter
@@ -369,23 +365,14 @@ export const Resource = ({ initialResources, initialTotal }: Props) => {
 
       <div className="flex items-center justify-center gap-2 text-sm text-default-500">
         <span>每页显示</span>
-        <Select
+        <KunSelect
           aria-label="每页显示数量"
           size="sm"
           className="w-20"
-          selectedKeys={new Set([String(query.limit)])}
-          onSelectionChange={(keys) => {
-            const val = Number(Array.from(keys)[0])
-            if (val && val !== query.limit) {
-              setQuery({ limit: val })
-            }
-          }}
-        >
-          <SelectItem key="30">30</SelectItem>
-          <SelectItem key="50">50</SelectItem>
-          <SelectItem key="100">100</SelectItem>
-          <SelectItem key="500">500</SelectItem>
-        </Select>
+          options={pageSizeOptions}
+          value={query.limit}
+          onValueChange={(limit) => setQuery({ limit })}
+        />
         <span>条，共 {list.total} 条</span>
       </div>
 

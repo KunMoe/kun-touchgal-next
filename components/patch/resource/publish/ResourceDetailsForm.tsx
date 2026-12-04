@@ -1,6 +1,5 @@
 import { Controller, useWatch } from 'react-hook-form'
 import { Input, Textarea } from '@heroui/input'
-import { Select, SelectItem } from '@heroui/select'
 import {
   resourceTypes,
   RESOURCE_SECTION_TYPE_MAP,
@@ -11,7 +10,23 @@ import {
   SUPPORTED_PLATFORM,
   SUPPORTED_PLATFORM_MAP
 } from '~/constants/resource'
+import { KunMultiSelect } from '~/components/ui/Select'
 import { ControlType, ErrorType } from '../share'
+import type { KunSelectOption } from '~/components/ui/Select'
+
+const LANGUAGE_OPTIONS: KunSelectOption<string>[] = SUPPORTED_LANGUAGE.map(
+  (language) => ({ value: language, label: SUPPORTED_LANGUAGE_MAP[language] })
+)
+
+const PLATFORM_OPTIONS: KunSelectOption<string>[] = SUPPORTED_PLATFORM.map(
+  (platform) => ({ value: platform, label: SUPPORTED_PLATFORM_MAP[platform] })
+)
+
+const EMULATOR_TYPE_OPTIONS: KunSelectOption<string>[] =
+  SUPPORTED_EMULATOR_TYPE.map((type) => ({
+    value: type,
+    label: SUPPORTED_EMULATOR_TYPE_MAP[type]
+  }))
 
 interface ResourceDetailsFormProps {
   control: ControlType
@@ -42,29 +57,16 @@ export const ResourceDetailsForm = ({
           name="type"
           control={control}
           render={({ field }) => (
-            <Select
+            <KunMultiSelect
               isRequired
               label="类型"
               placeholder="请选择资源的类型"
-              selectionMode="multiple"
-              selectedKeys={field.value}
-              onSelectionChange={(key) => {
-                field.onChange([...key] as string[])
-              }}
+              options={availableTypes}
+              values={field.value}
+              onValuesChange={field.onChange}
               isInvalid={!!errors.type}
               errorMessage={errors.type?.message}
-            >
-              {availableTypes.map((type) => (
-                <SelectItem key={type.value} textValue={type.label}>
-                  <div className="flex flex-col">
-                    <span className="text">{type.label}</span>
-                    <span className="text-small text-default-500">
-                      {type.description}
-                    </span>
-                  </div>
-                </SelectItem>
-              ))}
-            </Select>
+            />
           )}
         />
 
@@ -72,24 +74,16 @@ export const ResourceDetailsForm = ({
           name="language"
           control={control}
           render={({ field }) => (
-            <Select
+            <KunMultiSelect
               isRequired
               label="语言"
               placeholder="请选择语言"
-              selectionMode="multiple"
-              selectedKeys={field.value}
-              onSelectionChange={(key) => {
-                field.onChange([...key] as string[])
-              }}
+              options={LANGUAGE_OPTIONS}
+              values={field.value}
+              onValuesChange={field.onChange}
               isInvalid={!!errors.language}
               errorMessage={errors.language?.message}
-            >
-              {SUPPORTED_LANGUAGE.map((lang) => (
-                <SelectItem key={lang}>
-                  {SUPPORTED_LANGUAGE_MAP[lang]}
-                </SelectItem>
-              ))}
-            </Select>
+            />
           )}
         />
 
@@ -97,24 +91,16 @@ export const ResourceDetailsForm = ({
           name="platform"
           control={control}
           render={({ field }) => (
-            <Select
+            <KunMultiSelect
               isRequired
               label="平台"
               placeholder="请选择资源的平台"
-              selectionMode="multiple"
-              selectedKeys={field.value}
-              onSelectionChange={(key) => {
-                field.onChange([...key] as string[])
-              }}
+              options={PLATFORM_OPTIONS}
+              values={field.value}
+              onValuesChange={field.onChange}
               isInvalid={!!errors.platform}
               errorMessage={errors.platform?.message}
-            >
-              {SUPPORTED_PLATFORM.map((platform) => (
-                <SelectItem key={platform}>
-                  {SUPPORTED_PLATFORM_MAP[platform]}
-                </SelectItem>
-              ))}
-            </Select>
+            />
           )}
         />
 
@@ -123,24 +109,16 @@ export const ResourceDetailsForm = ({
             name="emulatorType"
             control={control}
             render={({ field }) => (
-              <Select
+              <KunMultiSelect
                 isRequired
-                selectionMode="multiple"
                 label="模拟器类型"
                 placeholder="请选择模拟器类型"
-                selectedKeys={field.value}
-                onSelectionChange={(keys) => {
-                  field.onChange([...keys] as string[])
-                }}
+                options={EMULATOR_TYPE_OPTIONS}
+                values={field.value}
+                onValuesChange={field.onChange}
                 isInvalid={!!errors.emulatorType}
                 errorMessage={errors.emulatorType?.message}
-              >
-                {SUPPORTED_EMULATOR_TYPE.map((type) => (
-                  <SelectItem key={type}>
-                    {SUPPORTED_EMULATOR_TYPE_MAP[type]}
-                  </SelectItem>
-                ))}
-              </Select>
+              />
             )}
           />
         )}

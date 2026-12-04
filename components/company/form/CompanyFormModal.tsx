@@ -11,9 +11,7 @@ import {
   ModalContent,
   ModalHeader,
   Textarea,
-  ModalFooter,
-  Select,
-  SelectItem
+  ModalFooter
 } from '@heroui/react'
 import { SUPPORTED_LANGUAGE_MAP } from '~/constants/resource'
 import { kunFetchPost, kunFetchPut } from '~/utils/kunFetch'
@@ -21,12 +19,14 @@ import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { aliasKey } from '~/utils/term/normalize'
 import { KunForm, KunSubmitButton } from '~/components/kun/form/KunForm'
 import { KunListInput } from '~/components/kun/form/KunListInput'
+import { KunMultiSelect } from '~/components/ui/Select'
 import type * as z from 'zod'
 import type {
   createCompanySchema,
   updateCompanySchema
 } from '~/validations/company'
 import type { Company, CompanyDetail } from '~/types/api/company'
+import type { KunSelectOption } from '~/components/ui/Select'
 import type { FC } from 'react'
 
 type Condition<T, X, Y> = T extends 'create' ? X : Y
@@ -43,9 +43,9 @@ interface Props {
   company?: CompanyDetail
 }
 
-const languages = Object.entries(SUPPORTED_LANGUAGE_MAP).map(
-  ([key, value]) => ({ key, value })
-)
+const languages: KunSelectOption<string>[] = Object.entries(
+  SUPPORTED_LANGUAGE_MAP
+).map(([value, label]) => ({ value, label }))
 
 export const CompanyFormModal: FC<Props> = ({
   type,
@@ -157,19 +157,15 @@ export const CompanyFormModal: FC<Props> = ({
                 placeholder="输入会社名"
               />
 
-              <Select
+              <KunMultiSelect
                 label="主要语言"
                 placeholder="请选择主要语言"
-                selectionMode="multiple"
-                selectedKeys={watch().primary_language}
-                onSelectionChange={(key) => {
-                  setValue('primary_language', [...key] as string[])
+                options={languages}
+                values={watch().primary_language}
+                onValuesChange={(next) => {
+                  setValue('primary_language', next)
                 }}
-              >
-                {languages.map((language) => (
-                  <SelectItem key={language.key}>{language.value}</SelectItem>
-                ))}
-              </Select>
+              />
 
               <Textarea
                 {...register('introduction')}

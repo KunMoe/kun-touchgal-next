@@ -8,7 +8,7 @@ import {
   ModalFooter,
   ModalHeader
 } from '@heroui/modal'
-import { Button, Input, Select, SelectItem, Textarea } from '@heroui/react'
+import { Button, Input, Textarea } from '@heroui/react'
 import toast from 'react-hot-toast'
 import { kunFetchPost, kunFetchPut } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
@@ -26,6 +26,26 @@ import type {
   KunPatchRatingUpdateInput
 } from '~/types/api/galgame'
 import { KunButton } from '~/components/ui/Button'
+import { KunSelect } from '~/components/ui/Select'
+import type { KunSelectOption } from '~/components/ui/Select'
+
+const RECOMMEND_OPTIONS: KunSelectOption<string>[] =
+  KUN_GALGAME_RATING_RECOMMEND_CONST.map((value) => ({
+    value,
+    label: KUN_GALGAME_RATING_RECOMMEND_MAP[value]
+  }))
+
+const PLAY_STATUS_OPTIONS: KunSelectOption<string>[] =
+  KUN_GALGAME_RATING_PLAY_STATUS_CONST.map((value) => ({
+    value,
+    label: KUN_GALGAME_RATING_PLAY_STATUS_MAP[value]
+  }))
+
+const SPOILER_OPTIONS: KunSelectOption<string>[] =
+  KUN_GALGAME_RATING_SPOILER_CONST.map((value) => ({
+    value,
+    label: KUN_GALGAME_RATING_SPOILER_MAP[value]
+  }))
 
 interface PropsBase {
   isOpen: boolean
@@ -136,20 +156,12 @@ export const RatingModal = ({
         {initial ? '编辑评分' : '撰写评分'}
       </ModalHeader>
       <ModalBody className="gap-4">
-        <Select
+        <KunSelect
           label="推荐程度"
-          selectedKeys={new Set([recommend])}
-          onSelectionChange={(keys) => {
-            const v = Array.from(keys)[0] as string
-            setRecommend(v)
-          }}
-        >
-          {KUN_GALGAME_RATING_RECOMMEND_CONST.map((k) => (
-            <SelectItem key={k} textValue={KUN_GALGAME_RATING_RECOMMEND_MAP[k]}>
-              {KUN_GALGAME_RATING_RECOMMEND_MAP[k]}
-            </SelectItem>
-          ))}
-        </Select>
+          options={RECOMMEND_OPTIONS}
+          value={recommend}
+          onValueChange={setRecommend}
+        />
 
         <Input
           type="number"
@@ -160,23 +172,12 @@ export const RatingModal = ({
           onValueChange={(v) => setOverall(Number(v))}
         />
 
-        <Select
+        <KunSelect
           label="游玩状态"
-          selectedKeys={new Set([playStatus])}
-          onSelectionChange={(keys) => {
-            const v = Array.from(keys)[0] as string
-            setPlayStatus(v)
-          }}
-        >
-          {KUN_GALGAME_RATING_PLAY_STATUS_CONST.map((k) => (
-            <SelectItem
-              key={k}
-              textValue={KUN_GALGAME_RATING_PLAY_STATUS_MAP[k]}
-            >
-              {KUN_GALGAME_RATING_PLAY_STATUS_MAP[k]}
-            </SelectItem>
-          ))}
-        </Select>
+          options={PLAY_STATUS_OPTIONS}
+          value={playStatus}
+          onValueChange={setPlayStatus}
+        />
 
         <Textarea
           label="简评"
@@ -186,20 +187,12 @@ export const RatingModal = ({
           maxRows={10}
         />
 
-        <Select
+        <KunSelect
           label="剧透等级"
-          selectedKeys={new Set([spoilerLevel])}
-          onSelectionChange={(keys) => {
-            const v = Array.from(keys)[0] as string
-            setSpoilerLevel(v)
-          }}
-        >
-          {KUN_GALGAME_RATING_SPOILER_CONST.map((k) => (
-            <SelectItem key={k} textValue={KUN_GALGAME_RATING_SPOILER_MAP[k]}>
-              {KUN_GALGAME_RATING_SPOILER_MAP[k]}
-            </SelectItem>
-          ))}
-        </Select>
+          options={SPOILER_OPTIONS}
+          value={spoilerLevel}
+          onValueChange={setSpoilerLevel}
+        />
       </ModalBody>
       <ModalFooter>
         <Button variant="light" onPress={onClose}>

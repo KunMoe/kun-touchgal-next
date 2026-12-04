@@ -2,8 +2,6 @@
 
 import {
   Input,
-  Select,
-  SelectItem,
   Table,
   TableBody,
   TableCell,
@@ -12,7 +10,7 @@ import {
   TableRow
 } from '@heroui/react'
 import { Search } from 'lucide-react'
-import { useEffect, useRef, useState, type Key } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { RenderCell } from './RenderCell'
 import { kunFetchGet } from '~/utils/kunFetch'
 import { errorReporter } from '~/utils/kunErrorHandler'
@@ -21,7 +19,9 @@ import { KunTableSkeleton } from '~/components/kun/TableSkeleton'
 import { useMounted } from '~/hooks/useMounted'
 import { useDebounce } from 'use-debounce'
 import { KunPagination } from '~/components/kun/Pagination'
+import { KunSelect } from '~/components/ui/Select'
 import type { AdminUser } from '~/types/api/admin'
+import type { KunSelectOption } from '~/components/ui/Select'
 import toast from 'react-hot-toast'
 
 type AdminUserSearchType = 'name' | 'email' | 'id'
@@ -33,15 +33,17 @@ const columns = [
   { name: '操作', uid: 'actions' }
 ]
 
-const searchTypeOptions: Array<{
-  key: AdminUserSearchType
-  label: string
-  placeholder: string
-}> = [
-  { key: 'name', label: '用户名', placeholder: '搜索用户名...' },
-  { key: 'email', label: '邮箱', placeholder: '搜索邮箱...' },
-  { key: 'id', label: '用户 ID', placeholder: '搜索用户 ID...' }
+const searchTypeOptions: Array<
+  KunSelectOption<AdminUserSearchType> & { placeholder: string }
+> = [
+  { value: 'name', label: '用户名', placeholder: '搜索用户名...' },
+  { value: 'email', label: '邮箱', placeholder: '搜索邮箱...' },
+  { value: 'id', label: '用户 ID', placeholder: '搜索用户 ID...' }
 ]
+
+const pageSizeOptions: KunSelectOption<number>[] = [30, 50, 100, 500].map(
+  (value) => ({ value, label: String(value) })
+)
 
 const hiddenLabelClassNames = { label: 'sr-only' }
 
@@ -130,13 +132,8 @@ export const User = ({ initialUsers, initialTotal }: Props) => {
     setPage(1)
   }
 
-  const handleSearchTypeChange = (keys: 'all' | Set<Key>) => {
-    const key = Array.from(keys)[0] as AdminUserSearchType | undefined
-    if (!key) {
-      return
-    }
-
-    setSearchType(key)
+  const handleSearchTypeChange = (value: AdminUserSearchType) => {
+    setSearchType(value)
     setPage(1)
   }
 
@@ -166,7 +163,7 @@ export const User = ({ initialUsers, initialTotal }: Props) => {
   }
 
   const currentPlaceholder =
-    searchTypeOptions.find((option) => option.key === searchType)
+    searchTypeOptions.find((option) => option.value === searchType)
       ?.placeholder ?? '搜索用户名...'
 
   return (
@@ -174,19 +171,16 @@ export const User = ({ initialUsers, initialTotal }: Props) => {
       <h1 className="text-2xl font-bold">用户管理</h1>
 
       <div className="flex flex-col gap-3 sm:flex-row">
-        <Select
+        <KunSelect
           label="搜索类型"
           labelPlacement="outside-left"
           classNames={hiddenLabelClassNames}
           id="admin-user-search-type"
           className="w-full sm:max-w-40"
-          selectedKeys={new Set([searchType])}
-          onSelectionChange={handleSearchTypeChange}
-        >
-          {searchTypeOptions.map((option) => (
-            <SelectItem key={option.key}>{option.label}</SelectItem>
-          ))}
-        </Select>
+          options={searchTypeOptions}
+          value={searchType}
+          onValueChange={handleSearchTypeChange}
+        />
 
         <Input
           fullWidth
@@ -239,27 +233,20 @@ export const User = ({ initialUsers, initialTotal }: Props) => {
 
       <div className="flex items-center justify-center gap-2 text-sm text-default-500">
         <span>每页显示</span>
-        <Select
+        <KunSelect
           label="每页显示数量"
           labelPlacement="outside-left"
           classNames={hiddenLabelClassNames}
           id="admin-user-page-size"
           size="sm"
           className="w-20"
-          selectedKeys={new Set([String(limit)])}
-          onSelectionChange={(keys) => {
-            const val = Number(Array.from(keys)[0])
-            if (val && val !== limit) {
-              setLimit(val)
-              setPage(1)
-            }
+          options={pageSizeOptions}
+          value={limit}
+          onValueChange={(value) => {
+            setLimit(value)
+            setPage(1)
           }}
-        >
-          <SelectItem key="30">30</SelectItem>
-          <SelectItem key="50">50</SelectItem>
-          <SelectItem key="100">100</SelectItem>
-          <SelectItem key="500">500</SelectItem>
-        </Select>
+        />
         <span>条，共 {total} 条</span>
       </div>
     </div>

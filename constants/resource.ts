@@ -1,3 +1,5 @@
+import type { KunLinkStorage } from './permission'
+
 export const resourceTypes = [
   {
     value: 'game',
@@ -202,7 +204,11 @@ export const RESOURCE_S3_COPY_TIMEOUT_MS = 60 * 1000
 // 暂存对象与转正后对象的 HEAD 的墙钟上限。HEAD 只取元数据, 给到 10s 仍不回即按失败处理
 export const RESOURCE_S3_HEAD_TIMEOUT_MS = 10 * 1000
 
-export const storageTypes = [
+export const storageTypes: {
+  value: KunLinkStorage
+  label: string
+  description: string
+}[] = [
   {
     value: 'touchgal',
     label: 'TouchGal 资源盘 (官方可用)',

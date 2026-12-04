@@ -1,6 +1,6 @@
 'use client'
 
-import { Button, Chip, Input, Select, SelectItem } from '@heroui/react'
+import { Button, Chip, Input } from '@heroui/react'
 import {
   Modal,
   ModalBody,
@@ -10,7 +10,7 @@ import {
   useDisclosure
 } from '@heroui/modal'
 import { Search } from 'lucide-react'
-import { useEffect, useState, type Key } from 'react'
+import { useEffect, useState } from 'react'
 import { kunFetchDelete, kunFetchGet } from '~/utils/kunFetch'
 import { kunDescribeBatchShortfall } from '~/utils/list/kunChunkedBatch'
 import { ADMIN_COMMENT_DELETE_LIMIT } from '~/constants/admin'
@@ -25,17 +25,21 @@ import { KunPagination } from '~/components/kun/Pagination'
 import type { AdminComment } from '~/types/api/admin'
 import toast from 'react-hot-toast'
 import { KunButton } from '~/components/ui/Button'
+import { KunSelect } from '~/components/ui/Select'
+import type { KunSelectOption } from '~/components/ui/Select'
 
 type AdminCommentSearchType = 'content' | 'user'
 
-const searchTypeOptions: Array<{
-  key: AdminCommentSearchType
-  label: string
-  placeholder: string
-}> = [
-  { key: 'content', label: '评论内容', placeholder: '输入评论内容搜索评论' },
-  { key: 'user', label: '用户名', placeholder: '输入用户名搜索...' }
+const searchTypeOptions: Array<
+  KunSelectOption<AdminCommentSearchType> & { placeholder: string }
+> = [
+  { value: 'content', label: '评论内容', placeholder: '输入评论内容搜索评论' },
+  { value: 'user', label: '用户名', placeholder: '输入用户名搜索...' }
 ]
+
+const pageSizeOptions: KunSelectOption<number>[] = [30, 50, 100, 500].map(
+  (value) => ({ value, label: String(value) })
+)
 
 interface CommentQuery {
   page: number
@@ -116,13 +120,9 @@ export const Comment = ({ initialComments, initialTotal }: Props) => {
     setQuery({ search: debouncedContent })
   }, [setQuery, debouncedContent])
 
-  const handleSearchTypeChange = (keys: 'all' | Set<Key>) => {
-    const key = Array.from(keys)[0] as AdminCommentSearchType | undefined
-    if (!key) {
-      return
-    }
+  const handleSearchTypeChange = (searchType: AdminCommentSearchType) => {
     setContentQuery('')
-    setQuery({ searchType: key, search: '', userId: null })
+    setQuery({ searchType, search: '', userId: null })
   }
 
   const handleBatchDelete = async () => {
@@ -145,7 +145,7 @@ export const Comment = ({ initialComments, initialTotal }: Props) => {
   }
 
   const currentPlaceholder =
-    searchTypeOptions.find((option) => option.key === query.searchType)
+    searchTypeOptions.find((option) => option.value === query.searchType)
       ?.placeholder ?? ''
 
   return (
@@ -154,16 +154,13 @@ export const Comment = ({ initialComments, initialTotal }: Props) => {
 
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex flex-col gap-3 sm:flex-row xl:flex-1">
-          <Select
+          <KunSelect
             aria-label="搜索类型"
             className="w-full sm:max-w-40"
-            selectedKeys={new Set([query.searchType])}
-            onSelectionChange={handleSearchTypeChange}
-          >
-            {searchTypeOptions.map((option) => (
-              <SelectItem key={option.key}>{option.label}</SelectItem>
-            ))}
-          </Select>
+            options={searchTypeOptions}
+            value={query.searchType}
+            onValueChange={handleSearchTypeChange}
+          />
 
           {query.searchType === 'user' ? (
             <AdminUserFilter
@@ -260,23 +257,14 @@ export const Comment = ({ initialComments, initialTotal }: Props) => {
 
       <div className="flex items-center justify-center gap-2 text-sm text-default-500">
         <span>每页显示</span>
-        <Select
+        <KunSelect
           aria-label="每页显示数量"
           size="sm"
           className="w-20"
-          selectedKeys={new Set([String(query.limit)])}
-          onSelectionChange={(keys) => {
-            const val = Number(Array.from(keys)[0])
-            if (val && val !== query.limit) {
-              setQuery({ limit: val })
-            }
-          }}
-        >
-          <SelectItem key="30">30</SelectItem>
-          <SelectItem key="50">50</SelectItem>
-          <SelectItem key="100">100</SelectItem>
-          <SelectItem key="500">500</SelectItem>
-        </Select>
+          options={pageSizeOptions}
+          value={query.limit}
+          onValueChange={(limit) => setQuery({ limit })}
+        />
         <span>条，共 {list.total} 条</span>
       </div>
 

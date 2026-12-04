@@ -8,8 +8,6 @@ import {
   ModalContent,
   ModalFooter,
   ModalHeader,
-  Select,
-  SelectItem,
   Tab,
   Tabs,
   Textarea,
@@ -26,8 +24,14 @@ import { ReportCard } from './ReportCard'
 import { KunPagination } from '~/components/kun/Pagination'
 import type { AdminReport, AdminReportTargetType } from '~/types/api/admin'
 import { KunButton } from '~/components/ui/Button'
+import { KunSelect } from '~/components/ui/Select'
+import type { KunSelectOption } from '~/components/ui/Select'
 
 type ReportTab = 'pending' | 'handled'
+
+const pageSizeOptions: KunSelectOption<number>[] = [30, 50, 100].map(
+  (value) => ({ value, label: String(value) })
+)
 
 interface ReportQuery {
   page: number
@@ -257,22 +261,14 @@ export const Report = ({ initialReports, total, title, targetType }: Props) => {
 
       <div className="flex items-center justify-center gap-2 text-sm text-default-500">
         <span>每页显示</span>
-        <Select
+        <KunSelect
           aria-label="每页显示数量"
           size="sm"
           className="w-20"
-          selectedKeys={new Set([String(query.limit)])}
-          onSelectionChange={(keys) => {
-            const val = Number(Array.from(keys)[0])
-            if (val && val !== query.limit) {
-              list.setQuery({ limit: val })
-            }
-          }}
-        >
-          <SelectItem key="30">30</SelectItem>
-          <SelectItem key="50">50</SelectItem>
-          <SelectItem key="100">100</SelectItem>
-        </Select>
+          options={pageSizeOptions}
+          value={query.limit}
+          onValueChange={(limit) => list.setQuery({ limit })}
+        />
         <span>条，共 {list.total} 条</span>
       </div>
 

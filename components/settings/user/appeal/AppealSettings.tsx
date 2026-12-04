@@ -3,14 +3,15 @@
 import { useEffect } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Card, CardBody, CardHeader } from '@heroui/card'
-import { Select, SelectItem } from '@heroui/select'
 import toast from 'react-hot-toast'
 import { kunFetchGet } from '~/utils/kunFetch'
 import { KunLoading } from '~/components/kun/Loading'
 import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import { KunPagination } from '~/components/kun/Pagination'
+import { KunSelect } from '~/components/ui/Select'
 import { useKunPagedList } from '~/hooks/useKunPagedList'
 import { AppealCard, stateChipMap } from './AppealCard'
+import type { KunSelectOption } from '~/components/ui/Select'
 import type { UserAppealItem, UserAppealState } from '~/types/api/appeal'
 
 type StateFilter = UserAppealState | 'all'
@@ -23,17 +24,21 @@ interface AppealQuery {
 
 const APPEAL_PAGE_LIMIT = 10
 
-const stateFilterOptions = [
-  { key: 'all', label: '全部' },
-  ...Object.entries(stateChipMap).map(([key, { label }]) => ({ key, label }))
+const stateFilterOptions: KunSelectOption<StateFilter>[] = [
+  { value: 'all', label: '全部' },
+  ...(Object.keys(stateChipMap) as UserAppealState[]).map((state) => ({
+    value: state,
+    label: stateChipMap[state].label
+  }))
 ]
 
 // 通知等入口用 ?state= 指定筛选 (见 APPEAL_APPROVED_LINK); 不带或取值无效时只显示可申诉内容
 const getUrlState = (searchParams: URLSearchParams): StateFilter => {
   const value = searchParams.get('state')
-  return stateFilterOptions.some((option) => option.key === value)
-    ? (value as StateFilter)
-    : 'appealable'
+  return (
+    stateFilterOptions.find((option) => option.value === value)?.value ??
+    'appealable'
+  )
 }
 
 const fetchAppealPage = async (query: AppealQuery) => {
@@ -82,21 +87,13 @@ export const AppealSettings = () => {
         </p>
       </CardHeader>
       <CardBody className="space-y-4 overflow-visible px-5 py-4">
-        <Select
+        <KunSelect
           aria-label="申诉状态筛选"
           className="w-full sm:max-w-40"
-          selectedKeys={[state]}
-          onChange={(event) => {
-            if (!event.target.value) {
-              return
-            }
-            list.setQuery({ state: event.target.value as StateFilter })
-          }}
-        >
-          {stateFilterOptions.map((option) => (
-            <SelectItem key={option.key}>{option.label}</SelectItem>
-          ))}
-        </Select>
+          options={stateFilterOptions}
+          value={state}
+          onValueChange={(next) => list.setQuery({ state: next })}
+        />
 
         {/* 只装列表区 (见 KunListRegion): 筛选器放在外面 */}
         <KunListRegion className="space-y-4">

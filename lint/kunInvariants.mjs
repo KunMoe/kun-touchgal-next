@@ -2369,6 +2369,40 @@ export const KUN_INVARIANTS = [
         'export const options = { resolver: 1 }'
       ]
     }
+  },
+  {
+    id: 'inv-heroui-01',
+    aliases: ['T65'],
+    statement:
+      'HeroUI 的 Select / SelectItem / SelectSection 只许 components/ui/Select.tsx 导入: 下拉用 KunSelect (单选) / KunMultiSelect (多选), 选项写成 KunSelectOption 表, 回调拿到的是表里那一项的 value',
+    reason:
+      'HeroUI 的单选可以被清空 (再点一次已选项、在列表里按 Esc): onSelectionChange 收到空集, onChange 收到空串, 而 disallowEmptySelection 默认是 false。原来每个调用点各自设防, 写法有三种, 还有几处没写: 后台用户编辑的「状态」下拉把空串经 Number() 解成 0 (正常), 保存就把封禁的用户解封了 (P23-01); 评分弹窗把 undefined 存进 state; OIDC 表单的认证方式成了空串。多选的全选 (Ctrl+A) 则把禁用的项一并报上来。KunSelect 始终受控、拿报上来的键回选项表查, 查不到表里未禁用的项就不回调, 这一类在构造上不出现; 直接用 HeroUI 的 Select 就回到每处各自设防',
+    removeWhen:
+      'HeroUI 被换掉 (UI 重写), 或下拉组件自己不再把空选择与禁用项报给调用方',
+    ignores: ['components/ui/Select.tsx', '**/__tests__/**'],
+    enforce: {
+      kind: 'import',
+      sources: ['@heroui/react', '@heroui/select'],
+      importNames: ['Select', 'SelectItem', 'SelectSection']
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        "import { Select, SelectItem } from '@heroui/react'",
+        "import { Select } from '@heroui/select'",
+        "import { Button, SelectItem } from '@heroui/react'",
+        "import { SelectSection as Section } from '@heroui/react'",
+        "export { Select } from '@heroui/react'",
+        "export * from '@heroui/select'"
+      ],
+      good: [
+        "import { KunSelect, KunMultiSelect } from '~/components/ui/Select'",
+        "import type { KunSelectOption } from '~/components/ui/Select'",
+        "import { Button, Input } from '@heroui/react'",
+        "import { Listbox, ListboxItem } from '@heroui/react'",
+        "import type { SelectProps } from '@heroui/react'"
+      ]
+    }
   }
 ]
 
