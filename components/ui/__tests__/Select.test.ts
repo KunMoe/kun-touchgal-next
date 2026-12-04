@@ -121,6 +121,10 @@ describe('KunSelect', () => {
     expect(props.selectionMode).toBe('single')
     expect(props.selectedKeys).toEqual(['2'])
     expect(props['aria-label']).toBe('状态')
+    // 没传的外观属性不以 undefined 的形式出现: HeroUI 那边「没给」与「给了 undefined」不总是一回事
+    expect('size' in props).toBe(false)
+    expect('id' in props).toBe(false)
+    expect('label' in props).toBe(false)
   })
 
   it('项的 textValue 缺省取 label; 有 description 的项渲染成两行', () => {
