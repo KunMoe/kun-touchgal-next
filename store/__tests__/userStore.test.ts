@@ -135,46 +135,61 @@ describe('userStore 的持久化', () => {
   })
 })
 
-describe('userStore 存储的版本 0 → 1', () => {
-  it('migrateKunStoredUser: 旧的两个键去掉, 已用量换进值对象, 上限取常量', async () => {
-    const { migrateKunStoredUser } = await import('~/store/userStore')
+describe('userStore 读回存储里的用户', () => {
+  it('readKunStoredUser: 旧的两个键去掉, 已用量换进值对象, 上限取常量', async () => {
+    const { readKunStoredUser } = await import('~/store/userStore')
     const { RESOURCE_DAILY_UPLOAD_LIMIT_MB } =
       await import('~/constants/resource')
 
-    const migrated = migrateKunStoredUser({ user: V0_USER })
+    const user = readKunStoredUser({ user: V0_USER })
 
-    expect(migrated).toEqual({
-      user: {
-        ...USER,
-        dailyUploadMb: { used: 12.5, limit: RESOURCE_DAILY_UPLOAD_LIMIT_MB }
-      }
+    expect(user).toEqual({
+      ...USER,
+      dailyUploadMb: { used: 12.5, limit: RESOURCE_DAILY_UPLOAD_LIMIT_MB }
     })
-    expect(migrated.user).not.toHaveProperty('dailyImageLimit')
-    expect(migrated.user).not.toHaveProperty('dailyUploadLimit')
+    expect(user).not.toHaveProperty('dailyImageLimit')
+    expect(user).not.toHaveProperty('dailyUploadLimit')
   })
 
-  it('migrateKunStoredUser: 旧的已用量不是数字时按 0', async () => {
-    const { migrateKunStoredUser } = await import('~/store/userStore')
+  it('readKunStoredUser: 旧的已用量不是数字时按 0', async () => {
+    const { readKunStoredUser } = await import('~/store/userStore')
 
     expect(
-      migrateKunStoredUser({ user: { ...V0_USER, dailyUploadLimit: 'x' } }).user
+      readKunStoredUser({ user: { ...V0_USER, dailyUploadLimit: 'x' } })
         ?.dailyUploadMb
     ).toEqual({ used: 0, limit: 5120 })
   })
 
-  it('migrateKunStoredUser: 已经是新形状的用户原样留着', async () => {
-    const { migrateKunStoredUser } = await import('~/store/userStore')
+  it('readKunStoredUser: 已经是新形状的用户原样留着', async () => {
+    const { readKunStoredUser } = await import('~/store/userStore')
     const user = { ...USER, dailyUploadMb: { used: 7, limit: 100 } }
 
-    expect(migrateKunStoredUser({ user })).toEqual({ user })
+    expect(readKunStoredUser({ user })).toEqual(user)
   })
 
-  it.each([[null], [undefined], [{}], [{ user: null }], ['x']])(
-    'migrateKunStoredUser: 没有 user 时回 {} (%j)',
-    async (persisted) => {
-      const { migrateKunStoredUser } = await import('~/store/userStore')
+  // 值对象缺一半就不算新形状: 原样留着的话, 弹窗拿 undefined 去算剩余量
+  it.each([
+    ['只有 used', { used: 7 }],
+    ['只有 limit', { limit: 100 }],
+    ['null', null],
+    ['裸数字', 7]
+  ])(
+    'readKunStoredUser: dailyUploadMb 不完整 (%s) 时重新拼出来',
+    async (_label, dailyUploadMb) => {
+      const { readKunStoredUser } = await import('~/store/userStore')
 
-      expect(migrateKunStoredUser(persisted)).toEqual({})
+      expect(
+        readKunStoredUser({ user: { ...USER, dailyUploadMb } })?.dailyUploadMb
+      ).toEqual({ used: 0, limit: 5120 })
+    }
+  )
+
+  it.each([[null], [undefined], [{}], [{ user: null }], ['x']])(
+    'readKunStoredUser: 没有 user 时回 undefined (%j)',
+    async (persisted) => {
+      const { readKunStoredUser } = await import('~/store/userStore')
+
+      expect(readKunStoredUser(persisted)).toBeUndefined()
     }
   )
 
@@ -198,5 +213,45 @@ describe('userStore 存储的版本 0 → 1', () => {
       state: { user },
       version: 1
     })
+  })
+
+  // 回滚之后还开着的新页面里登录: 旧服务端回的是旧形状, 被按版本 1 写进存储。版本号对不上
+  // 才跑的 migrate 管不到它, 所以规整放在每次读回都跑的 merge 里
+  it('版本号是 1、形状却是旧的存储: 读回时照样规整', async () => {
+    createCookieJar()
+    items.set(
+      'kun-patch-user-store',
+      JSON.stringify({ state: { user: V0_USER }, version: 1 })
+    )
+    const { kunUserStore } = await import('~/store/userStore')
+    const { loadKunStoredUid } = await import('~/store/session')
+
+    expect(await loadKunStoredUid()).toBe(USER.uid)
+
+    expect(kunUserStore.getState().user).toEqual({
+      ...USER,
+      dailyUploadMb: { used: 12.5, limit: 5120 }
+    })
+  })
+
+  // 更新的构建写下的存储 (将来再换一次形状, 之后回滚到这一版): 不拿这一版的规则去读它、改写它。
+  // 按版本 0 的规则接下来的话, 不认识的键被留下、dailyUploadMb 被补成 0, 再以版本 1 写回
+  it('不认识的版本: 不读、也不在读回时改写存储, 当作没存过', async () => {
+    createCookieJar()
+    const newer = JSON.stringify({
+      state: { user: { ...USER, uid: 9, dailyUpload: { usedMb: 4000 } } },
+      version: 2
+    })
+    items.set('kun-patch-user-store', newer)
+    const { kunUserStore, KUN_GUEST_USER } = await import('~/store/userStore')
+    const { loadKunStoredUid } = await import('~/store/session')
+
+    expect(await loadKunStoredUid()).toBe(0)
+
+    expect(kunUserStore.getState()).toEqual({
+      status: 'pending',
+      user: KUN_GUEST_USER
+    })
+    expect(items.get('kun-patch-user-store')).toBe(newer)
   })
 })
