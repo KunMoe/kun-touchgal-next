@@ -26,7 +26,8 @@ export const sendVerificationCodeEmail = async (
 
   return sendKunEmail({
     to: [email],
-    subject: `${kunMoyuMoe.titleShort} - 验证码`,
+    // 主题带验证码: 通知里不点开就看得到, 连着发的几封也不会因为主题相同被并进一个会话
+    subject: `${code} 是您的 ${kunMoyuMoe.titleShort} 验证码`,
     tag: 'verification-code',
     html_body: createKunVerificationEmailTemplate(type, code),
     plain_body: `您的验证码是：${code}，10 分钟内有效`
