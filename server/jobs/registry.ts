@@ -1,6 +1,6 @@
 import cron from 'node-cron'
 import { kunLog } from '~/lib/log.server'
-import { LeaseLostError, claimJobSlot, withJobLease } from './lease'
+import { LeaseLostError, withJobLease } from './lease'
 
 // 进程内的最小作业层: 定时任务只声明 spec (惰性数据, import 时不建定时器), 由 startJobRuntime
 // 统一建节拍、在进程内防重叠、按作业名记完成与失败 (带耗时)、优雅关停。node-cron 只当节拍器用
@@ -23,9 +23,6 @@ export interface ScheduledJobSpec {
   // 跨进程互斥: 持租约执行 (心跳续租, 见 lease.ts), 抢不到这一拍就跳过。stallMs 是没有进展
   // (ctx.progress) 多久之后放弃租约, 默认 DEFAULT_LEASE_STALL_MS
   lease?: { key: string; ttlSeconds?: number; stallMs?: number }
-  // 每个时间槽跨进程只执行一次: 执行前占一个不释放的标记键, 已被占就跳过。不能与 lease 同时
-  // 声明 (标记先占, 租约抢不到的那一拍会白白耗掉这个槽)
-  slotMarker?: { key: string; ttlSeconds: number }
   run: (ctx: JobContext) => Promise<unknown>
 }
 
@@ -73,12 +70,9 @@ export const startJobRuntime = async (
   { timezone }: { timezone: string }
 ): Promise<JobRuntime> => {
   const names = new Set<string>()
-  for (const { name, lease, slotMarker } of specs) {
+  for (const { name } of specs) {
     if (names.has(name)) {
       throw new Error(`作业名重复: ${name}`)
-    }
-    if (lease && slotMarker) {
-      throw new Error(`作业 ${name} 不能同时声明 lease 与 slotMarker`)
     }
     names.add(name)
   }
@@ -99,16 +93,10 @@ export const startJobRuntime = async (
       return
     }
     const execution = (async () => {
-      // 耗时从这一拍开始算, 含占时间槽与抢租约
+      // 耗时从这一拍开始算, 含抢租约
       const startedAt = Date.now()
       let { signal } = ctx
       try {
-        if (
-          spec.slotMarker &&
-          !(await claimJobSlot(spec.name, spec.slotMarker))
-        ) {
-          return
-        }
         if (!spec.lease) {
           await spec.run(ctx)
         } else {

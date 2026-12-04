@@ -40,15 +40,13 @@ vi.mock('node-cron', () => ({
   }
 }))
 
-const { withJobLeaseMock, claimJobSlotMock } = vi.hoisted(() => ({
-  withJobLeaseMock: vi.fn(),
-  claimJobSlotMock: vi.fn()
+const { withJobLeaseMock } = vi.hoisted(() => ({
+  withJobLeaseMock: vi.fn()
 }))
 vi.mock('~/server/jobs/lease', async (importOriginal) => ({
   LeaseLostError: (await importOriginal<typeof import('~/server/jobs/lease')>())
     .LeaseLostError,
-  withJobLease: withJobLeaseMock,
-  claimJobSlot: claimJobSlotMock
+  withJobLease: withJobLeaseMock
 }))
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
@@ -72,7 +70,6 @@ const events = () => vi.mocked(kunLog).mock.calls.map(([event]) => event)
 beforeEach(() => {
   createdTasks.length = 0
   withJobLeaseMock.mockReset()
-  claimJobSlotMock.mockReset()
   vi.mocked(kunLog).mockClear()
 })
 
@@ -122,21 +119,6 @@ describe('启动', () => {
     expect(
       createdTasks.every((task) => task.start.mock.calls.length === 1)
     ).toBe(true)
-  })
-
-  it('同一个作业不能同时声明 lease 与 slotMarker', async () => {
-    await expect(
-      startJobRuntime([
-        defineScheduledJob({
-          name: 'both',
-          schedule: '0 0 * * *',
-          lease: { key: 'k' },
-          slotMarker: { key: 's', ttlSeconds: 3600 },
-          run: vi.fn()
-        })
-      ])
-    ).rejects.toThrow('不能同时声明 lease 与 slotMarker')
-    expect(createdTasks).toHaveLength(0)
   })
 
   it('作业名重复时拒绝启动, 不建任何节拍', async () => {
@@ -236,7 +218,7 @@ describe('每一拍', () => {
   })
 })
 
-describe('租约与时间槽', () => {
+describe('租约', () => {
   it('声明了 lease: 持租约执行, ctx.signal 换成租约的 signal (它也接着运行时的关停)', async () => {
     const leaseSignal = new AbortController().signal
     const leaseProgress = vi.fn()
@@ -330,31 +312,6 @@ describe('租约与时间槽', () => {
     await taskOf('counts').tick()
 
     expect(kunLog).not.toHaveBeenCalled()
-  })
-
-  it('声明了 slotMarker: 先占标记, 已被占就跳过 (跳过的一拍不算完成)', async () => {
-    claimJobSlotMock.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
-    const run = vi.fn(async () => {})
-    const slotMarker = { key: 'cron:reset-daily:lock', ttlSeconds: 3600 }
-    await startJobRuntime([
-      defineScheduledJob({
-        name: 'reset',
-        schedule: '0 0 * * *',
-        slotMarker,
-        run
-      })
-    ])
-
-    await taskOf('reset').tick()
-    await taskOf('reset').tick()
-
-    expect(claimJobSlotMock).toHaveBeenCalledWith('reset', slotMarker)
-    expect(run).toHaveBeenCalledOnce()
-    expect(withJobLeaseMock).not.toHaveBeenCalled()
-    expect(kunLog).toHaveBeenCalledExactlyOnceWith('job.finished', {
-      job: 'reset',
-      ms: expect.any(Number)
-    })
   })
 })
 
