@@ -94,6 +94,35 @@ describe('KunSelect', () => {
     expect(props.onChange).toBeUndefined()
   })
 
+  // 类型拦不住的调用 (as、any、旧代码的展开) 还有运行时这一道: 名单之外的属性到不了 HeroUI
+  it('名单之外的属性不透传', () => {
+    const leaked = {
+      ...registered,
+      disallowEmptySelection: true,
+      selectionMode: 'multiple',
+      selectedKeys: ['0'],
+      isClearable: true
+    }
+    const element = KunSelect({
+      'aria-label': '状态',
+      options: status,
+      value: 2,
+      onValueChange: () => {},
+      ...(leaked as object)
+    }) as SelectElement
+    const props = element.props as Record<string, unknown>
+
+    expect(props.onChange).toBeUndefined()
+    expect(props.onBlur).toBeUndefined()
+    expect(props.name).toBeUndefined()
+    expect(props.ref).toBeUndefined()
+    expect(props.isClearable).toBeUndefined()
+    expect(props.disallowEmptySelection).toBeUndefined()
+    expect(props.selectionMode).toBe('single')
+    expect(props.selectedKeys).toEqual(['2'])
+    expect(props['aria-label']).toBe('状态')
+  })
+
   it('项的 textValue 缺省取 label; 有 description 的项渲染成两行', () => {
     const { element } = single({
       options: [
@@ -131,8 +160,30 @@ describe('KunSelect', () => {
   })
 })
 
-// 只编译、不执行: 取值相关的属性不在外观名单里, 传了过不了 tsc
+// HeroUI 的 react-hook-form 写法: register 给出 onChange / onBlur / name / ref
+const registered = {
+  onChange: () => {},
+  onBlur: () => {},
+  name: 'status',
+  ref: () => {}
+}
+
+// 只编译、不执行: 取值相关的属性不在外观名单里, 传了过不了 tsc; 展开进来的也一样
 export const kunSelectRejectsSelectionProps = () => [
+  // @ts-expect-error 展开带进来的 onChange / name / ref
+  KunSelect({
+    options: status,
+    value: 2,
+    onValueChange: () => {},
+    ...registered
+  }),
+  // @ts-expect-error 展开带进来的 disallowEmptySelection
+  KunMultiSelect({
+    options: status,
+    values: [2],
+    onValuesChange: () => {},
+    ...{ disallowEmptySelection: true }
+  }),
   KunSelect({
     options: status,
     value: 2,

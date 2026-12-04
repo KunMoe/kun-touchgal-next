@@ -74,12 +74,30 @@ describe('KunImage', () => {
     expect(img).toContain('width="128"')
     expect(img).toContain('aspect-ratio:16/9')
   })
+
+  // 类型拦不住的调用还有运行时这一道: 展开带进来的 loading 到不了 img (也就到不了探测图),
+  // fallbackSrc 不生效 (没有背景图, 也不因为它关掉骨架)
+  it('绕过类型传进来的 loading / fallbackSrc 不生效', () => {
+    const leaked = { loading: 'lazy', fallbackSrc: '/touchgal.avif' }
+    const html = render({ ...(leaked as object) })
+
+    expect(imgOf(html)).not.toMatch(/\sloading=/)
+    expect(html).not.toContain('background-image')
+    expect(html).not.toContain('touchgal.avif')
+  })
 })
 
-// 只编译、不执行: loading 不在属性里, 传了过不了 tsc
+// 只编译、不执行: loading / fallbackSrc 不在属性里, 直接写与展开进来都过不了 tsc
 export const kunImageRejectsLoading: KunImageProps = {
   alt: 'kun',
   src,
   // @ts-expect-error 探测图带 lazy 时不发请求, 要懒加载的图用原生 img
   loading: 'lazy'
 }
+const lazyProps = { alt: 'kun', src, loading: 'lazy' as const }
+export const kunImageRejectsSpread = () => [
+  // @ts-expect-error 展开带进来的 loading
+  createElement(KunImage, { ...lazyProps }),
+  // @ts-expect-error 回落图与默认可见相冲突
+  createElement(KunImage, { alt: 'kun', src, fallbackSrc: '/touchgal.avif' })
+]

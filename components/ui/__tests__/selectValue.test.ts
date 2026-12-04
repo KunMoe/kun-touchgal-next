@@ -46,7 +46,8 @@ describe('kunResolveSingleSelection', () => {
     ).toBeUndefined()
   })
 
-  it('禁用的项不回调 (触发器上的键入查找不经禁用键过滤)', () => {
+  // 列表与键入查找都跳过禁用键, 但隐藏的原生 select 与多选的全选展开不经这层过滤
+  it('禁用的项不回调', () => {
     expect(kunResolveSingleSelection(new Set(['1']), status, 2)).toBeUndefined()
   })
 
