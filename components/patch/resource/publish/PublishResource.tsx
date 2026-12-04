@@ -32,7 +32,21 @@ import type { PatchResource } from '~/types/api/patch'
 import type { ResourceFormValues } from '../form/linkDraft'
 import { contentPhase } from '~/constants/contentStatus'
 import { KunButton } from '~/components/ui/Button'
-import { getKunQuotaRemaining } from '~/utils/dailyQuota'
+import { kunUploadQuotaView } from './uploadQuotaView'
+import type { KunDailyQuota } from '~/utils/dailyQuota'
+
+// 对象存储的每日额度。只在有对象存储权限的分支里渲染: 读额度这件事不牵连用不到它的用户
+const UploadQuotaNotice = ({ quota }: { quota: KunDailyQuota }) => {
+  const view = kunUploadQuotaView(quota)
+
+  return (
+    <div className="space-y-1">
+      <p>{view.limit}</p>
+      <p>{view.usage}</p>
+      <Progress size="sm" value={view.percent} aria-label="今日上传额度" />
+    </div>
+  )
+}
 
 interface CreateResourceProps {
   patchId: number
@@ -129,10 +143,6 @@ export const PublishResource = ({
     }
   }
 
-  // 已用量与上限都取自会话里的值对象, 这里不另写上限
-  const quota = user.dailyUploadMb
-  const progress = Math.min((quota.used / quota.limit) * 100, 100)
-
   const sectionIcons: Record<string, ReactNode> = {
     galgame: <Gamepad2 className="size-8" />,
     patch: <Puzzle className="size-8" />
@@ -145,15 +155,7 @@ export const PublishResource = ({
         {(sectionConfirmed || !needsSectionPreselection) && (
           <div className="text-sm font-medium text-default-500">
             {can(user, 'storage.s3') ? (
-              <div className="space-y-1">
-                <p>{`每日上传总额度为 ${quota.limit / 1024}GB (${quota.limit}MB)，上传越多可用额度越高。`}</p>
-                <p>{`今日已用 ${quota.used.toFixed(3)} MB，剩余 ${getKunQuotaRemaining(quota).toFixed(3)} MB`}</p>
-                <Progress
-                  size="sm"
-                  value={progress}
-                  aria-label="今日上传额度"
-                />
-              </div>
+              <UploadQuotaNotice quota={user.dailyUploadMb} />
             ) : (
               <>
                 普通用户至少上传 3
