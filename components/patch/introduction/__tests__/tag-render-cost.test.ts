@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 // 整对象订阅 user 时, 会话就绪的 setUser 会同步重渲染整表 (165 个标签 890 个组件);
 // 每个标签包 HeroUI Tooltip 时, 水合后 useIsSSR 翻转会再同步重渲染一遍.
 // 两者合计移动端 4x TBT +8.5 / +24 / +70ms (40 / 87 / 165 个标签).
-// 「标签不包 HeroUI Tooltip」由 lint 的 kun/inv-heroui-05 守着 (按导入名认, 不看来源)
+// 「标签不包 HeroUI Tooltip」由 lint 的 kun/inv-heroui-05 守着 (barrel 与子包两种来源都认)
 const source = readFileSync(
   fileURLToPath(new URL('../Tag.tsx', import.meta.url)),
   'utf-8'

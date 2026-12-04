@@ -13,7 +13,8 @@ import type { KunStaticChipColor, KunStaticChipSize } from '../StaticChip'
 // C34: 列表卡片的徽章从 HeroUI Chip 换成静态 span 后, 类名逐字取自
 // @heroui/theme 的 chip({ variant: 'flat' }) 输出。升级 HeroUI 改了色板或尺寸
 // token 时这里会红, 届时同步更新 StaticChip 的表而不是放宽断言。
-// 「三个列表卡片文件不导入 HeroUI Chip」由 lint 的 kun/inv-heroui-04 守着 (按导入名认, 不看来源)
+// 「三个列表卡片文件不导入 HeroUI Chip」由 lint 的 kun/inv-heroui-04 守着 (barrel、子包与
+// ~/components/ui/Chip 三种来源都认)
 
 // createElement 的 children 必须走第三个参数 (react/no-children-prop), 断言绕过必填校验
 type ChipProps = ComponentProps<typeof KunStaticChip>
