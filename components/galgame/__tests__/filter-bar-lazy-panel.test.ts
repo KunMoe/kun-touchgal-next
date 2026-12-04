@@ -14,7 +14,9 @@ const panel = readSource('../AdvancedFilterPanel.tsx')
 
 describe('高级筛选面板按需加载', () => {
   it('FilterBar 不静态导入下拉与面板模块', () => {
-    expect(filterBar).not.toMatch(/from '~\/components\/ui\/Select'/)
+    expect(filterBar).not.toMatch(
+      /^import (?!type ).*from '(?:~\/components|\.\.)\/ui\/Select'/m
+    )
     expect(filterBar).not.toMatch(
       /^import (?!type ).*from '\.\/AdvancedFilterPanel'/m
     )
@@ -36,6 +38,8 @@ describe('高级筛选面板按需加载', () => {
   })
 
   it('下拉只在面板模块里', () => {
-    expect(panel).toMatch(/from '~\/components\/ui\/Select'/)
+    expect(panel).toMatch(
+      /^import (?!type ).*from '(?:~\/components|\.\.)\/ui\/Select'/m
+    )
   })
 })

@@ -592,6 +592,20 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
   })
 })
 
+// 只管某几个文件的不变量 (files 里不带通配符的条目): 文件改名或挪走之后规则不再匹配任何东西,
+// lint 照样全绿
+describe('kun 不变量的作用范围', () => {
+  it('files 里写死的路径都还存在', () => {
+    const missing = KUN_INVARIANTS.flatMap((inv) =>
+      (inv.files ?? [])
+        .filter((file) => !/[*?{[]/.test(file))
+        .filter((file) => !existsSync(join(repoRoot, file)))
+        .map((file) => `${inv.id}: ${file}`)
+    )
+    expect(missing).toEqual([])
+  })
+})
+
 // 基线按「路径 + 规则 + 条数」记账。删掉文件后 lint 不会报残留的条目, 日后同路径的
 // 新文件会白得这些额度; 所以删文件、改名之后必须跑 pnpm lint:prune
 describe('lint 抑制基线', () => {

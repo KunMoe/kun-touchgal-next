@@ -149,11 +149,15 @@ const findOverlayUsages = (source: string) => {
   return found
 }
 
-// 服务端图里的模块不直接导入 @heroui/*。@heroui/react 的 barrel 自己没有 'use client' (它转出的
-// 48 个子包里多数才有), 在服务端导入它就是在 RSC 层把这些入口求值一遍。服务端组件要用的几样经
-// components/ui 下的 'use client' 再导出模块 (Card、Chip、Avatar、Divider、Progress) 与 KunImage 拿,
-// 服务端看到的只是客户端引用。唯一的例外是 utils/cn.ts 读 @heroui/theme 的 twMerge 配置:
-// 构建期输入, 不带 React 上下文
+// 服务端图里的模块不直接导入 @heroui/*。@heroui/react 的 barrel 自己没有 'use client', 顶层还直接
+// 导入了 @react-aria/visually-hidden 与 framer-utils 的实现; 在服务端层导入它时实际求值到什么, 取决于
+// optimizePackageImports 的改写, 而它在服务端层 (Turbopack) 的行为没有文档、这里也没有验证过。
+// 所以服务端组件要用的几样经 components/ui 下的 'use client' 再导出模块 (Card、Chip、Avatar、Divider、
+// Progress) 与 KunImage 拿: 服务端看到的确定只是客户端引用, 不依赖那条改写, 客户端边界也写在明处。
+// 这样的再导出只适合不检查子元素的叶子组件。靠子元素类型上的静态方法或 Children / cloneElement
+// 认子项的 (Tabs、Accordion、Breadcrumbs、Table、Listbox、AvatarGroup), 从服务端把子项传进去时子项
+// 在 SSR 那一刻还是 lazy 引用, 与上面的第 2 条是同一回事: 连同子项整段放进一个 'use client' 模块。
+// 唯一的例外是 utils/cn.ts 读 @heroui/theme 的 twMerge 配置: 纯数据与纯函数, 不带 React 上下文
 const HEROUI_ALLOWED_IN_SERVER_GRAPH: Record<string, string[]> = {
   'utils/cn.ts': ['@heroui/theme']
 }
@@ -350,6 +354,10 @@ describe('服务端图里的 HeroUI 用法', () => {
     expect(
       rel.filter((file) => file.endsWith('.tsx')).length
     ).toBeGreaterThanOrEqual(80)
+    // 放行表里的模块确实在图里, 不是一条没人走的放行
+    for (const file of Object.keys(HEROUI_ALLOWED_IN_SERVER_GRAPH)) {
+      expect(rel).toContain(file)
+    }
     // 'use client' 的入口与模块不在图里
     expect(rel).not.toContain('app/providers.tsx')
     expect(rel).not.toContain('components/home/hero/DiscordButton.tsx')

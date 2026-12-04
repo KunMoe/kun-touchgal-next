@@ -2383,11 +2383,13 @@ export const KUN_INVARIANTS = [
     enforce: {
       kind: 'import',
       sources: ['@heroui/react', '@heroui/select'],
-      importNames: ['Select', 'SelectItem', 'SelectSection']
+      // '*': import * as H 之后写 <H.Select> 同样拿得到
+      importNames: ['Select', 'SelectItem', 'SelectSection', '*']
     },
     examples: {
       file: 'components/kun/KunInvariantExample.tsx',
       bad: [
+        "import * as Hero from '@heroui/react'",
         "import { Select, SelectItem } from '@heroui/react'",
         "import { Select } from '@heroui/select'",
         "import { Button, SelectItem } from '@heroui/react'",
@@ -2417,11 +2419,12 @@ export const KUN_INVARIANTS = [
     enforce: {
       kind: 'import',
       sources: ['@heroui/react', '@heroui/image'],
-      importNames: ['Image']
+      importNames: ['Image', '*']
     },
     examples: {
       file: 'components/kun/KunInvariantExample.tsx',
       bad: [
+        "import * as Hero from '@heroui/react'",
         "import { Image } from '@heroui/image'",
         "import { Card, Image } from '@heroui/react'",
         "import { Image as HeroImage } from '@heroui/react'",
@@ -2480,8 +2483,9 @@ export const KUN_INVARIANTS = [
     ],
     enforce: {
       kind: 'import',
-      sources: ['@heroui/react', '@heroui/chip', '~/components/ui/Chip'],
-      importNames: ['Chip']
+      // 第三个是 components/ui/Chip 的再导出, 别名与相对路径两种写法都认
+      sources: ['@heroui/react', '@heroui/chip', /(^|\/)ui\/Chip(\.tsx?)?$/],
+      importNames: ['Chip', '*']
     },
     examples: {
       file: 'components/company/Card.tsx',
@@ -2489,7 +2493,9 @@ export const KUN_INVARIANTS = [
         "import { Chip } from '@heroui/react'",
         "import { Card, Chip } from '@heroui/react'",
         "import { Chip } from '@heroui/chip'",
-        "import { Chip } from '~/components/ui/Chip'"
+        "import { Chip } from '~/components/ui/Chip'",
+        "import { Chip } from '../ui/Chip'",
+        "import * as Hero from '@heroui/react'"
       ],
       good: [
         "import { KunStaticChip } from '~/components/kun/StaticChip'",
@@ -2510,11 +2516,12 @@ export const KUN_INVARIANTS = [
     enforce: {
       kind: 'import',
       sources: ['@heroui/react', '@heroui/tooltip'],
-      importNames: ['Tooltip']
+      importNames: ['Tooltip', '*']
     },
     examples: {
       file: 'components/patch/introduction/Tag.tsx',
       bad: [
+        "import * as Hero from '@heroui/react'",
         "import { Tooltip } from '@heroui/react'",
         "import { Chip, Link, Tooltip } from '@heroui/react'",
         "import { Tooltip } from '@heroui/tooltip'"
