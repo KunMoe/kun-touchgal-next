@@ -15,8 +15,7 @@ const user = (uid: number, patch: Partial<UserState> = {}): UserState => ({
   moemoepoint: 100,
   role: 1,
   dailyCheckIn: 0,
-  dailyImageLimit: 0,
-  dailyUploadLimit: 0,
+  dailyUploadMb: { used: 0, limit: 5120 },
   enableEmailNotice: false,
   allowPrivateMessage: true,
   blockedTagIds: [],
@@ -40,7 +39,7 @@ const load = async (stored?: UserState) => {
   if (stored) {
     items.set(
       'kun-patch-user-store',
-      JSON.stringify({ state: { user: stored }, version: 0 })
+      JSON.stringify({ state: { user: stored }, version: 1 })
     )
   }
   vi.stubGlobal('window', {
@@ -135,7 +134,7 @@ describe('身份三态', () => {
       () => {
         s.items.set(
           'kun-patch-user-store',
-          JSON.stringify({ state: { user: A, status: 'pending' }, version: 0 })
+          JSON.stringify({ state: { user: A, status: 'pending' }, version: 1 })
         )
         return s.loadKunStoredUid()
       }
@@ -177,7 +176,7 @@ describe('身份三态', () => {
     s.reconcileKunSession({ user: A, unread: snapshot(1, false) })
     s.items.set(
       'kun-patch-user-store',
-      JSON.stringify({ state: { user: user(0, { name: '' }) }, version: 0 })
+      JSON.stringify({ state: { user: user(0, { name: '' }) }, version: 1 })
     )
 
     expect(await s.loadKunStoredUid()).toBe(A.uid)

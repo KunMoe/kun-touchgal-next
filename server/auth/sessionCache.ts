@@ -59,7 +59,11 @@ const parseCachedUserSession = (value: string | null): UserState | null => {
     if (
       typeof user.uid !== 'number' ||
       typeof user.name !== 'string' ||
-      !Array.isArray(user.blockedTagIds)
+      !Array.isArray(user.blockedTagIds) ||
+      // 上线之前写入的条目带的是 dailyUploadLimit (一个裸数字), 没有这个值对象: 当作未命中
+      // 回源, 不把缺字段的用户交给客户端 (与下面 parseCachedAuthUser 对 securityStamp 的处理相同)
+      typeof user.dailyUploadMb?.used !== 'number' ||
+      typeof user.dailyUploadMb.limit !== 'number'
     ) {
       return null
     }

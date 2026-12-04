@@ -16,8 +16,7 @@ const USER = {
   moemoepoint: 0,
   role: 1,
   dailyCheckIn: 1,
-  dailyImageLimit: 0,
-  dailyUploadLimit: 0,
+  dailyUploadMb: { used: 0, limit: 5120 },
   enableEmailNotice: false,
   allowPrivateMessage: true,
   blockedTagIds: [1, 2, 3],
@@ -30,6 +29,12 @@ const UNREAD = {
   hasUnreadConversation: false,
   asOf: 1
 }
+
+// 版本 0 的存储里的用户: 没有 dailyUploadMb, dailyUploadLimit 装的是当日已用的 MB
+const V0_USER = (() => {
+  const { dailyUploadMb, ...rest } = USER
+  return { ...rest, dailyImageLimit: 3, dailyUploadLimit: 12.5 }
+})()
 
 let items: Map<string, string>
 
@@ -83,7 +88,7 @@ describe('userStore 不碰设置 cookie', () => {
 })
 
 describe('userStore 的持久化', () => {
-  it('存储形状仍是 { state: { user }, version: 0 }, 不带 status', async () => {
+  it('存储形状是 { state: { user }, version: 1 }, 不带 status', async () => {
     createCookieJar()
     const { reconcileKunSession } = await import('~/store/session')
 
@@ -91,7 +96,7 @@ describe('userStore 的持久化', () => {
 
     expect(JSON.parse(items.get('kun-patch-user-store')!)).toEqual({
       state: { user: USER },
-      version: 0
+      version: 1
     })
   })
 
@@ -100,7 +105,7 @@ describe('userStore 的持久化', () => {
     createCookieJar()
     items.set(
       'kun-patch-user-store',
-      JSON.stringify({ state: { user: USER }, version: 0 })
+      JSON.stringify({ state: { user: USER }, version: 1 })
     )
     const { kunUserStore } = await import('~/store/userStore')
     const { loadKunStoredUid } = await import('~/store/session')
@@ -118,7 +123,7 @@ describe('userStore 的持久化', () => {
       'kun-patch-user-store',
       JSON.stringify({
         state: { user: USER, status: 'authenticated' },
-        version: 0
+        version: 1
       })
     )
     const { kunUserStore } = await import('~/store/userStore')
@@ -127,5 +132,71 @@ describe('userStore 的持久化', () => {
     await loadKunStoredUid()
 
     expect(kunUserStore.getState()).toEqual({ status: 'pending', user: USER })
+  })
+})
+
+describe('userStore 存储的版本 0 → 1', () => {
+  it('migrateKunStoredUser: 旧的两个键去掉, 已用量换进值对象, 上限取常量', async () => {
+    const { migrateKunStoredUser } = await import('~/store/userStore')
+    const { RESOURCE_DAILY_UPLOAD_LIMIT_MB } =
+      await import('~/constants/resource')
+
+    const migrated = migrateKunStoredUser({ user: V0_USER })
+
+    expect(migrated).toEqual({
+      user: {
+        ...USER,
+        dailyUploadMb: { used: 12.5, limit: RESOURCE_DAILY_UPLOAD_LIMIT_MB }
+      }
+    })
+    expect(migrated.user).not.toHaveProperty('dailyImageLimit')
+    expect(migrated.user).not.toHaveProperty('dailyUploadLimit')
+  })
+
+  it('migrateKunStoredUser: 旧的已用量不是数字时按 0', async () => {
+    const { migrateKunStoredUser } = await import('~/store/userStore')
+
+    expect(
+      migrateKunStoredUser({ user: { ...V0_USER, dailyUploadLimit: 'x' } }).user
+        ?.dailyUploadMb
+    ).toEqual({ used: 0, limit: 5120 })
+  })
+
+  it('migrateKunStoredUser: 已经是新形状的用户原样留着', async () => {
+    const { migrateKunStoredUser } = await import('~/store/userStore')
+    const user = { ...USER, dailyUploadMb: { used: 7, limit: 100 } }
+
+    expect(migrateKunStoredUser({ user })).toEqual({ user })
+  })
+
+  it.each([[null], [undefined], [{}], [{ user: null }], ['x']])(
+    'migrateKunStoredUser: 没有 user 时回 {} (%j)',
+    async (persisted) => {
+      const { migrateKunStoredUser } = await import('~/store/userStore')
+
+      expect(migrateKunStoredUser(persisted)).toEqual({})
+    }
+  )
+
+  // 回查不可达时顶栏沿用这份用户 (keepKunStoredSession): 缺 dailyUploadMb 的话发布资源弹窗会崩
+  it('读到版本 0 的存储: 换成新形状读回, 并按版本 1 写回', async () => {
+    createCookieJar()
+    items.set(
+      'kun-patch-user-store',
+      JSON.stringify({ state: { user: V0_USER }, version: 0 })
+    )
+    const { kunUserStore } = await import('~/store/userStore')
+    const { loadKunStoredUid } = await import('~/store/session')
+
+    expect(await loadKunStoredUid()).toBe(USER.uid)
+
+    const user = { ...USER, dailyUploadMb: { used: 12.5, limit: 5120 } }
+    expect(kunUserStore.getState()).toEqual({ status: 'pending', user })
+    expect(kunUserStore.getState().user).not.toHaveProperty('dailyUploadLimit')
+    expect(kunUserStore.getState().user).not.toHaveProperty('dailyImageLimit')
+    expect(JSON.parse(items.get('kun-patch-user-store')!)).toEqual({
+      state: { user },
+      version: 1
+    })
   })
 })

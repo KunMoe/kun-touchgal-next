@@ -2,6 +2,7 @@ import { prisma } from '~/prisma/index'
 import { getRedirectConfig } from '~/app/api/admin/setting/redirect/getRedirectConfig'
 import { getModerationConfig } from '~/server/moderation/config'
 import { decodeModerationTask } from '~/server/moderation/taskCodec'
+import { toKunDailyUploadQuota } from '~/utils/dailyQuota'
 import type { UserState } from '~/types/api/session'
 
 // 本人视角合并审核中的头像/签名暂存值, 保证提交后刷新页面显示一致
@@ -54,7 +55,6 @@ export const getUserStatus = async (uid: number) => {
           role: true,
           status: true,
           daily_check_in: true,
-          daily_image_count: true,
           daily_upload_size: true,
           enable_email_notice: true,
           allow_private_message: true,
@@ -78,8 +78,7 @@ export const getUserStatus = async (uid: number) => {
     moemoepoint: user.moemoepoint,
     role: user.role,
     dailyCheckIn: user.daily_check_in,
-    dailyImageLimit: user.daily_image_count,
-    dailyUploadLimit: user.daily_upload_size,
+    dailyUploadMb: toKunDailyUploadQuota(user.daily_upload_size),
     enableEmailNotice: user.enable_email_notice,
     allowPrivateMessage: user.allow_private_message,
     blockedTagIds: user.blocked_tag_ids,

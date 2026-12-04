@@ -21,6 +21,7 @@ import {
 import { recordKunChanges } from '~/server/cache/publish'
 import { invalidateUserSession } from '~/app/api/user/session/cache'
 import {
+  RESOURCE_DAILY_UPLOAD_LIMIT_ERROR,
   RESOURCE_DAILY_UPLOAD_LIMIT_MB,
   RESOURCE_S3_COPY_TIMEOUT_MS,
   RESOURCE_S3_HEAD_TIMEOUT_MS
@@ -69,7 +70,7 @@ export const bindUploadedResource = async (
     })
     if (quota.count === 0) {
       await discardStagedUpload(token, meta)
-      return '您今日的上传大小已达到 5GB 限额'
+      return RESOURCE_DAILY_UPLOAD_LIMIT_ERROR
     }
 
     const segment = randomBytes(32).toString('hex')
