@@ -6,7 +6,7 @@ describe('kunUploadQuotaView', () => {
   // 已用量曾被显示成「今日剩余上传额度」, 与服务端的判定正好相反
   it('已用是已用, 剩余是上限减已用', () => {
     expect(kunUploadQuotaView({ used: 1234.5, limit: 5120 })).toEqual({
-      limit: '每日上传总额度为 5GB (5120MB)，上传越多可用额度越高。',
+      limit: '每日上传总额度为 5GB (5120MB)。',
       usage: '今日已用 1234.500 MB，剩余 3885.500 MB',
       percent: (1234.5 / 5120) * 100
     })
@@ -35,7 +35,7 @@ describe('kunUploadQuotaView', () => {
 
   it('上限的两种写法都从值对象来', () => {
     expect(kunUploadQuotaView({ used: 0, limit: 10240 }).limit).toBe(
-      '每日上传总额度为 10GB (10240MB)，上传越多可用额度越高。'
+      '每日上传总额度为 10GB (10240MB)。'
     )
   })
 })
