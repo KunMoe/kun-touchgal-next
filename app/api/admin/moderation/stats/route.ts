@@ -2,14 +2,15 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
 import { Prisma } from '~/prisma/generated/prisma/client'
 import { readModerationHealth } from '~/server/moderation/health'
+import { getKunSiteDayStart } from '~/utils/time'
 import type { AdminModerationStats } from '~/types/api/admin'
 
 export const GET = kunRoute.get({
   auth: 'user',
   capability: 'admin.access',
   handler: async () => {
-    const todayStart = new Date()
-    todayStart.setHours(0, 0, 0, 0)
+    // 「今日」按站点日算 (utils/time.ts), 不按进程所在的时区
+    const todayStart = getKunSiteDayStart()
     // 状态分布与 token 聚合限定近 30 天, 避免随任务表增长全表扫描
     const windowStart = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
 

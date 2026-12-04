@@ -117,6 +117,27 @@ describe('GET /admin/moderation/stats', () => {
     })
   })
 
+  // 日界线曾经取进程的时区 (setHours): 主机不在 UTC+8 时「今日送审」数的是另一个今天
+  it.each(['UTC', 'America/Los_Angeles', 'Asia/Shanghai'])(
+    '今日送审从站点日 (UTC+8) 的 0 点算起, 进程时区是 %s 也一样',
+    async (timezone) => {
+      vi.stubEnv('TZ', timezone)
+      vi.useFakeTimers({ toFake: ['Date'] })
+      // 北京时间 11-14 00:30
+      vi.setSystemTime(new Date('2026-11-13T16:30:00.000Z'))
+      try {
+        await GET(request, { params: Promise.resolve({}) })
+      } finally {
+        vi.useRealTimers()
+        vi.unstubAllEnvs()
+      }
+
+      expect(countMock).toHaveBeenCalledWith({
+        where: { created: { gte: new Date('2026-11-13T16:00:00.000Z') } }
+      })
+    }
+  )
+
   // 挂着的任务不能被 30 天窗口截掉: 积压最久的恰恰是最该被看到的
   it('积压与转人工的统计不限时间窗口, 只按状态取', async () => {
     await GET(request, { params: Promise.resolve({}) })
