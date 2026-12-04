@@ -11,8 +11,11 @@ import type { KunTx } from '~/prisma/index'
 // YYYYMMDD 的整数)。「今天清过没有」于是是库里的一条事实, 不再是「0 点那一拍有没有跑成」
 export const DAILY_RESET_DAY_KEY = 'daily_reset_day'
 
-// 清零只发生在推进日戳的那个事务里 (下面的 runDailyResetIfDue), 所以只收事务客户端
-export const resetDailyStats = async (tx: KunTx) => {
+const DAY_MS = 24 * 60 * 60 * 1000
+
+// 不导出: 清零只发生在推进日戳的那个事务里 (下面的 runDailyResetIfDue), 单独调它等于绕过
+// 「同一个站点日至多清零一次」
+const resetDailyStats = async (tx: KunTx) => {
   // 只重写三列任一非 0 的行: 无 where 会把全表 (数十万行, 绝大多数本就为 0) 逐行重写,
   // 且 updateMany 会注入 @updatedAt, 让每个用户的 updated 都被推到每天 0 点.
   // 用 not: 0 而非 gt: 0, 以便历史或未来出现的负值也能被清零.
@@ -53,20 +56,43 @@ export const runDailyResetIfDue = async (
   })
   const stored = row?.value
 
-  // 还没有日戳 (这套机制第一次运行), 或值不是整数日: 只记下今天, 不清零。第一次运行时旧的
-  // 0 点作业今天已经清过; 再清一次等于白送一轮额度与签到
-  if (typeof stored !== 'number' || !Number.isInteger(stored)) {
+  // 日戳用不了的时候只记下今天, 不清零:
+  // - 还没有这一行: 这套机制第一次运行, 旧的 0 点作业今天已经清过, 再清一次等于白送一轮额度与签到
+  // - 值不是整数 (手工改成了日期字符串之类), 或比明天还新 (时钟向前跳了几天、其间清过一次又调
+  //   回来; 手工改错了位数): 留着它, 每一拍都会判成「还没到」, 直到那一天为止都不清, 而且没有
+  //   任何动静。改回今天最多少清今天这一次, 明天起恢复; 原值随一条 warn 记下来
+  if (
+    typeof stored !== 'number' ||
+    !Number.isInteger(stored) ||
+    stored > getKunSiteDayKey(now + DAY_MS)
+  ) {
     await prisma.admin_setting.upsert({
       where: { key: DAILY_RESET_DAY_KEY },
       create: { key: DAILY_RESET_DAY_KEY, value: day },
       update: { value: day }
     })
-    kunLog('job.daily_reset', { outcome: 'seeded', day })
+    if (row) {
+      kunLog('job.daily_reset_stamp', {
+        problem: Number.isInteger(stored) ? 'future' : 'invalid',
+        day,
+        stored: JSON.stringify(stored)
+      })
+    } else {
+      kunLog('job.daily_reset', { outcome: 'seeded', day })
+    }
     return 'seeded'
   }
 
-  // 用 >= 不用 !==: 时钟回拨时日戳比今天新, 不能再清一次
+  // 用 >= 不用 !==: 日戳是明天 (时钟向前跳过 0 点时清过一次, 又调了回来) 时不能再清一次。
+  // 代价是真到了明天不会再清 (日戳说那一天已经清过), 这两天的用量算在一起: 记一条 warn
   if (stored >= day) {
+    if (stored > day) {
+      kunLog('job.daily_reset_stamp', {
+        problem: 'ahead',
+        day,
+        stored: String(stored)
+      })
+    }
     return 'not-due'
   }
 
@@ -85,7 +111,9 @@ export const runDailyResetIfDue = async (
       afterCommit('sessions', () => invalidateAllUserSessions())
       return { rows }
     },
-    // 清零要等在途请求手里的 user 行锁, 默认的 5 秒不够稳; 超时即回滚, 下一拍重来
+    // 清零要等在途请求手里的 user 行锁 (与它还是自动提交的单条语句时一样, 等多久没有上界)。
+    // 这个时限不打断正在等锁的语句, 只在语句返回之后的提交处生效: 超过它的这一次白做、整个回滚,
+    // 下一拍重来。默认的 5 秒会让稍长一点的锁等待就白做一遍
     { timeout: 60_000 }
   )
   // 回调里没有 fail, 走不到字符串结果
@@ -94,7 +122,7 @@ export const runDailyResetIfDue = async (
   }
 
   if (result.rows === null) {
-    // 另一个执行者先推进了日戳: 只有同时跑着两个 cron 进程才会走到这里
+    // 读到日戳之后、推进之前它被别人动了: 另一个 cron 进程先推进了, 或有人手工改了这一行
     kunLog('job.daily_reset', { outcome: 'lost-race', day, from: stored })
     return 'lost-race'
   }

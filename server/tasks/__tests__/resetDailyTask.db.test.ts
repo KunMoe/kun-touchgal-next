@@ -189,6 +189,28 @@ describe.skipIf(!dbContractUrl)('daily reset on real PostgreSQL', () => {
     expect(invalidateAllUserSessionsMock).toHaveBeenCalledTimes(1)
   })
 
+  // 留着一个未来的日戳, 每一拍都判成「还没到」, 直到那一天为止全站都不清
+  it.each([
+    ['比明天还新', 202611140],
+    ['被写成了日期字符串', '2026-11-13']
+  ])('日戳%s: 改回今天、这一次不清零, 第二天照常清', async (_label, value) => {
+    await prisma.admin_setting.create({ data: { key: KEY, value } })
+    const user = await newUser({ daily_check_in: 1 })
+
+    await expect(runDailyResetIfDue(NOW)).resolves.toBe('seeded')
+
+    await expect(stamp()).resolves.toBe(TODAY)
+    await expect(dailyOf(user.id)).resolves.toMatchObject({ daily_check_in: 1 })
+    expect(invalidateAllUserSessionsMock).not.toHaveBeenCalled()
+
+    await expect(runDailyResetIfDue(NOW + 24 * 60 * 60 * 1000)).resolves.toBe(
+      'reset'
+    )
+
+    await expect(stamp()).resolves.toBe(20261115)
+    await expect(dailyOf(user.id)).resolves.toMatchObject({ daily_check_in: 0 })
+  })
+
   // 锁闸门: 另一条连接先占住日戳行, 等所有执行者推进日戳的 UPDATE 都排在行锁后面再放行。
   // 它们读日戳时都读到昨天 (读不等行锁), 谁清零只取决于库拿到锁之后怎么重新求值 WHERE
   it('并发的执行者都读到昨天的日戳: 恰好一个清零, 其余命中 0 行', async () => {

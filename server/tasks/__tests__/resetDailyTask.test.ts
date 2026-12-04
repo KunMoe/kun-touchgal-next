@@ -41,7 +41,6 @@ vi.mock('~/lib/log.server', () => ({ kunLog: kunLogMock }))
 import {
   DAILY_RESET_DAY_KEY,
   resetDailyJob,
-  resetDailyStats,
   runDailyResetIfDue
 } from '~/server/tasks/resetDailyTask'
 
@@ -83,9 +82,11 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-describe('resetDailyStats 只重写三列任一非 0 的行', () => {
+describe('清零只重写三列任一非 0 的行', () => {
   it('updateMany 带 where.OR 三条 not:0，不全表重写、不污染 @updatedAt', async () => {
-    await expect(resetDailyStats(tx as never)).resolves.toBe(3)
+    storedStamp(YESTERDAY)
+
+    await runDailyResetIfDue(NOW)
 
     expect(resetUsersMock).toHaveBeenCalledTimes(1)
     expect(resetUsersMock).toHaveBeenCalledWith({
@@ -139,19 +140,63 @@ describe('runDailyResetIfDue', () => {
     })
   })
 
+  // 手工补重置时把值写成了日期字符串之类: 不清零 (看不出该不该清), 但要留下原值, 不能与
+  // 第一次运行混在一起
   it.each([
-    ['字符串', '20261113'],
-    ['小数', 20261113.5],
-    ['null', null],
-    ['对象', { day: YESTERDAY }]
-  ])('日戳的值不是整数 (%s): 同样只记下今天', async (_label, value) => {
-    storedStamp(value)
+    ['字符串', '20261113', '"20261113"'],
+    ['日期字符串', '2026-11-13', '"2026-11-13"'],
+    ['小数', 20261113.5, '20261113.5'],
+    ['null', null, 'null'],
+    ['对象', { day: YESTERDAY }, '{"day":20261113}']
+  ])(
+    '日戳的值不是整数 (%s): 改回今天、不清零, 记一条带原值的 warn',
+    async (_label, value, logged) => {
+      findStampMock.mockResolvedValue({ value })
 
-    await expect(runDailyResetIfDue(NOW)).resolves.toBe('seeded')
+      await expect(runDailyResetIfDue(NOW)).resolves.toBe('seeded')
 
-    expect(upsertStampMock).toHaveBeenCalledTimes(1)
-    expect(transactionMock).not.toHaveBeenCalled()
-  })
+      expect(upsertStampMock).toHaveBeenCalledTimes(1)
+      expect(upsertStampMock).toHaveBeenCalledWith(
+        expect.objectContaining({ update: { value: TODAY } })
+      )
+      expect(transactionMock).not.toHaveBeenCalled()
+      expect(kunLogMock.mock.calls).toEqual([
+        [
+          'job.daily_reset_stamp',
+          { problem: 'invalid', day: TODAY, stored: logged }
+        ]
+      ])
+    }
+  )
+
+  // 时钟向前跳了几天、其间清过一次又调回来, 或手工改错了位数。留着它的话每一拍都判成
+  // 「还没到」, 直到那一天为止全站都不清, 而且没有任何动静
+  it.each([
+    ['后天', 20261116],
+    ['多打了一位', 202611140],
+    ['一年之后', 20271114]
+  ])(
+    '日戳比明天还新 (%s): 改回今天、不清零, 记一条带原值的 warn',
+    async (_label, value) => {
+      storedStamp(value)
+
+      await expect(runDailyResetIfDue(NOW)).resolves.toBe('seeded')
+
+      expect(upsertStampMock).toHaveBeenCalledWith({
+        where: { key: DAILY_RESET_DAY_KEY },
+        create: { key: DAILY_RESET_DAY_KEY, value: TODAY },
+        update: { value: TODAY }
+      })
+      expect(transactionMock).not.toHaveBeenCalled()
+      expect(invalidateAllUserSessionsMock).not.toHaveBeenCalled()
+      expect(kunLogMock.mock.calls).toEqual([
+        [
+          'job.daily_reset_stamp',
+          { problem: 'future', day: TODAY, stored: String(value) }
+        ]
+      ])
+    }
+  )
 
   it('日戳等于今天: 没有任何写入', async () => {
     storedStamp(TODAY)
@@ -164,15 +209,39 @@ describe('runDailyResetIfDue', () => {
     expect(kunLogMock).not.toHaveBeenCalled()
   })
 
-  // 时钟回拨: 日戳比今天新。按「不等于今天」判的话这里会再清一次
-  it('日戳大于今天: 没有任何写入', async () => {
+  // 时钟回拨: 向前跳过 0 点时清过一次, 又调了回来。按「不等于今天」判的话这里会再清一次
+  it('日戳是明天: 没有任何写入, 记一条 warn', async () => {
     storedStamp(20261115)
 
     await expect(runDailyResetIfDue(NOW)).resolves.toBe('not-due')
 
     expect(upsertStampMock).not.toHaveBeenCalled()
     expect(transactionMock).not.toHaveBeenCalled()
+    expect(kunLogMock.mock.calls).toEqual([
+      [
+        'job.daily_reset_stamp',
+        { problem: 'ahead', day: TODAY, stored: '20261115' }
+      ]
+    ])
   })
+
+  // 「明天」按日历算: YYYYMMDD 加 1 在月末、年末不是下一天
+  it.each([
+    ['年末', '2026-12-31T04:00:00.000Z', 20270101],
+    ['月末', '2026-11-30T04:00:00.000Z', 20261201],
+    ['闰年 2 月 28 日', '2028-02-28T04:00:00.000Z', 20280229]
+  ])(
+    '%s的明天也只是「日戳是明天」, 不当成坏值改写',
+    async (_label, iso, tomorrow) => {
+      storedStamp(tomorrow)
+
+      await expect(runDailyResetIfDue(new Date(iso).getTime())).resolves.toBe(
+        'not-due'
+      )
+
+      expect(upsertStampMock).not.toHaveBeenCalled()
+    }
+  )
 
   it('日戳是昨天: 以读到的旧值为条件推进日戳, 同一个事务里清零', async () => {
     storedStamp(YESTERDAY)

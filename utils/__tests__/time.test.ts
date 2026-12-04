@@ -66,7 +66,7 @@ describe('getKunSiteDayStart', () => {
   })
 })
 
-// 日界线曾经是宿主时区的副产品 (cron 不传时区、统计用 setHours): 换一台主机就换一个「今天」
+// 按进程时区算日界线 (审核统计曾经用 setHours) 的话, 换一台主机就换一个「今天」
 describe('站点日不随进程的时区变', () => {
   it.each(['UTC', 'America/Los_Angeles', 'Asia/Tokyo', 'Asia/Shanghai'])(
     'TZ=%s',

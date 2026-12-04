@@ -311,11 +311,21 @@ export const KUN_LOG_EVENTS = {
   'job.shutdown_grace_expired': { level: 'warn', fields: ['jobs'] },
   'job.shutdown_failed': { level: 'error', fields: [] },
   // 每日重置的日戳动了才记 (平时每分钟一拍的「还没到」不记): outcome 是 seeded (第一次运行,
-  // 只记下今天) / reset (清零了 rows 行) / lost-race (另一个 cron 进程先推进了日戳);
-  // from 是推进之前的日戳, 与 day 隔了不止一天说明这中间有整天没有 cron 在跑
+  // 只记下今天) / reset (清零了 rows 行) / lost-race (读到之后、推进之前日戳被别人动了)。
+  // from 是推进之前的日戳 (YYYYMMDD, 不能相减算天数); 它不是 day 的前一天, 说明这之间没有一次
+  // 清零成功过: cron 没在跑、每一拍都失败, 或刚从没有这套机制的旧构建换回来
   'job.daily_reset': {
     level: 'info',
     fields: ['outcome', 'day', 'from', 'rows']
+  },
+  // 日戳的值不对劲。problem: invalid (不是整数) 与 future (比明天还新) 已改回今天、没有清零,
+  // stored 是原值; ahead (日戳是明天: 时钟回拨过) 没有动它, 真到了明天不会再清。
+  // ahead 每一拍都会走到, 所以每种 problem 每小时至多一条
+  'job.daily_reset_stamp': {
+    level: 'warn',
+    fields: ['problem', 'day', 'stored'],
+    throttleMs: 60 * MINUTE,
+    throttleBy: 'problem'
   },
   // 群发每拍一行 (空闲的拍不记): 发到哪了、为什么停
   'mail.campaign_step': {
