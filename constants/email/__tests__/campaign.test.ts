@@ -113,6 +113,25 @@ describe.each(CAMPAIGN_TEMPLATE_IDS)('群发邮件模板 %s', (id) => {
   })
 })
 
+describe('两份群发模板的区别', () => {
+  const render = (id: (typeof CAMPAIGN_TEMPLATE_IDS)[number]) =>
+    renderCampaignEmail(
+      id,
+      { titleHtml: '标题甲', contentHtml: '<p>正文</p>' },
+      UNSUBSCRIBE_PAGE
+    ).html
+
+  it('重要公告在标题上方多一行性质标记, 全体消息没有', () => {
+    const announcement = render('announcement')
+
+    expect(announcement).toContain('重要公告')
+    expect(announcement.indexOf('重要公告')).toBeLessThan(
+      announcement.indexOf('标题甲')
+    )
+    expect(render('touchgal')).not.toContain('重要公告')
+  })
+})
+
 describe('adminSendEmailSchema', () => {
   const valid = {
     templateId: CAMPAIGN_TEMPLATE_IDS[0],
