@@ -1,9 +1,7 @@
 'use client'
 
 import { type FC, useState, useTransition } from 'react'
-import { Chip } from '@heroui/chip'
-import { Tooltip } from '@heroui/tooltip'
-import { Link } from '@heroui/link'
+import { Chip, Tooltip, Link } from '@heroui/react'
 import { Download } from 'lucide-react'
 import { Company } from '~/types/api/company'
 import dynamic from 'next/dynamic'

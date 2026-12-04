@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
-import { Button } from '@heroui/button'
+import { Button } from '@heroui/react'
 import { Download, Pencil, Share2, Trash2 } from 'lucide-react'
 import { useRouter } from '@bprogress/next/app'
 import { usePathname, useSearchParams } from 'next/navigation'

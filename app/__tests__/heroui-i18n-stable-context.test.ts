@@ -10,8 +10,12 @@ import { describe, expect, it } from 'vitest'
 // CLS 0.276). patches/@react-aria__i18n@3.12.10.patch 把依赖改为只在无 locale 时
 // 看 defaultLocale, 与上游 react-aria 3.50 的 I18nProviderWithLocale 语义一致
 const resolveHeroUII18nRoot = () => {
+  // 子包不在根 node_modules 里, 从 @heroui/react 出发解析
   const require = createRequire(import.meta.url)
-  const system = realpathSync(require.resolve('@heroui/system/package.json'))
+  const react = realpathSync(require.resolve('@heroui/react/package.json'))
+  const system = realpathSync(
+    createRequire(react).resolve('@heroui/system/package.json')
+  )
   const entry = realpathSync(createRequire(system).resolve('@react-aria/i18n'))
   return dirname(dirname(entry))
 }

@@ -8,10 +8,11 @@ import {
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader
-} from '@heroui/modal'
-import { Button } from '@heroui/button'
-import { Input, Textarea } from '@heroui/input'
+  ModalHeader,
+  Button,
+  Input,
+  Textarea
+} from '@heroui/react'
 import type { createTagSchema } from '~/validations/tag'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'

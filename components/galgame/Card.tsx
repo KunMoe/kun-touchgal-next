@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useState } from 'react'
-import { Card, CardBody } from '@heroui/card'
+import { Card, CardBody } from '@heroui/react'
 import Link from 'next/link'
 import { Eye, Star, StarOff } from 'lucide-react'
 import { KunImage } from '~/components/ui/Image'

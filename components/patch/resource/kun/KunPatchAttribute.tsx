@@ -1,4 +1,4 @@
-import { Chip } from '@heroui/chip'
+import { Chip } from '@heroui/react'
 import { SUPPORTED_LANGUAGE_MAP } from '~/constants/resource'
 import { cn } from '~/utils/cn'
 

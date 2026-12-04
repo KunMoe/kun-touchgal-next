@@ -1,7 +1,6 @@
 'use client'
 
-import { Button } from '@heroui/button'
-import { Tooltip } from '@heroui/tooltip'
+import { Button, Tooltip } from '@heroui/react'
 import { Discord } from '~/components/kun/icons/Discord'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 

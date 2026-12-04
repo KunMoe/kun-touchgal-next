@@ -2,9 +2,7 @@
 
 import toast from 'react-hot-toast'
 import { useEffect, useState } from 'react'
-import { Button } from '@heroui/button'
-import { Checkbox } from '@heroui/checkbox'
-import { ModalBody, ModalFooter } from '@heroui/modal'
+import { Button, Checkbox, ModalBody, ModalFooter } from '@heroui/react'
 import { kunFetchFormData } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { KunImageCropper } from '~/components/kun/cropper/KunImageCropper'

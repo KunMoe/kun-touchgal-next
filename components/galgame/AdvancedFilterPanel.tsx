@@ -1,10 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
-import { Button } from '@heroui/button'
-import { CardBody } from '@heroui/card'
-import { Input } from '@heroui/react'
-import { Divider } from '@heroui/divider'
+import { Button, CardBody, Input, Divider } from '@heroui/react'
 import { Calendar, Filter } from 'lucide-react'
 import {
   ALL_SUPPORTED_LANGUAGE,

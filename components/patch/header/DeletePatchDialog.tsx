@@ -2,14 +2,14 @@
 
 import { useState } from 'react'
 import { useRouter } from '@bprogress/next/app'
-import { Button } from '@heroui/button'
 import {
+  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader
-} from '@heroui/modal'
+} from '@heroui/react'
 import toast from 'react-hot-toast'
 import { kunFetchDelete } from '~/utils/kunFetch'
 import { KunButton } from '~/components/ui/Button'

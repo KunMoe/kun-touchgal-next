@@ -1,6 +1,5 @@
 import Link from 'next/link'
-import { Card, CardBody } from '@heroui/card'
-import { Chip } from '@heroui/chip'
+import { Card, CardBody, Chip } from '@heroui/react'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunAvatar } from '~/components/kun/floating-card/KunAvatar'
 import type { Conversation } from '~/types/api/conversation'

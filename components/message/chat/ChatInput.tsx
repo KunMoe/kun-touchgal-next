@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Textarea } from '@heroui/input'
+import { Textarea } from '@heroui/react'
 import { Send } from 'lucide-react'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { isKunEnterKey, isKunImeEnter } from '~/utils/kunKeyboard'

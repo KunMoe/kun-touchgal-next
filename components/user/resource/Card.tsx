@@ -1,8 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Chip } from '@heroui/chip'
-import { Card, CardBody } from '@heroui/card'
+import { Chip, Card, CardBody } from '@heroui/react'
 import { KunImage } from '~/components/ui/Image'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import Link from 'next/link'

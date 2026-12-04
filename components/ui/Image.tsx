@@ -1,8 +1,8 @@
 'use client'
 
-import { Image } from '@heroui/image'
+import { Image } from '@heroui/react'
 import { cn } from '~/utils/cn'
-import type { ImageProps } from '@heroui/image'
+import type { ImageProps } from '@heroui/react'
 
 // HeroUI Image 在调用面上有两处陷阱, 都没有报错, 只在生产上露出来:
 // 1. img slot 的基础类是 opacity-0, 只有 data-loaded 才把它显出来; 而 use-image 的状态在水合

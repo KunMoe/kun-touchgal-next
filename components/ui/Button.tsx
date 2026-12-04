@@ -1,6 +1,5 @@
-import { Button } from '@heroui/button'
-import { Spinner } from '@heroui/spinner'
-import type { ButtonProps } from '@heroui/button'
+import { Button, Spinner } from '@heroui/react'
+import type { ButtonProps } from '@heroui/react'
 
 // 在途 (这个按钮自己发起的请求还没回来) 用 isPending, 状态禁用 (倒计时、到了边界、没选东西) 用
 // isDisabled。HeroUI 2.8.1 把 isLoading 并进 isDisabled 再落成原生 disabled: 持有焦点的按钮

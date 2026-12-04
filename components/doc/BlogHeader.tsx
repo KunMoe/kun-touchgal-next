@@ -1,5 +1,5 @@
-import { Card, CardBody, CardHeader } from '@heroui/card'
-import { Chip } from '@heroui/chip'
+import { Card, CardBody, CardHeader } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
 import { KunImage } from '~/components/ui/Image'
 import { CalendarDays, UserRound } from 'lucide-react'
 import { formatDate } from '~/utils/time'

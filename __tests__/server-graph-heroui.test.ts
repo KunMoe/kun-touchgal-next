@@ -149,6 +149,20 @@ const findOverlayUsages = (source: string) => {
   return found
 }
 
+// 服务端图里的模块不直接导入 @heroui/*。@heroui/react 的 barrel 自己没有 'use client' (它转出的
+// 48 个子包里多数才有), 在服务端导入它就是在 RSC 层把这些入口求值一遍。服务端组件要用的几样经
+// components/ui 下的 'use client' 再导出模块 (Card、Chip、Avatar、Divider、Progress) 与 KunImage 拿,
+// 服务端看到的只是客户端引用。唯一的例外是 utils/cn.ts 读 @heroui/theme 的 twMerge 配置:
+// 构建期输入, 不带 React 上下文
+const HEROUI_ALLOWED_IN_SERVER_GRAPH: Record<string, string[]> = {
+  'utils/cn.ts': ['@heroui/theme']
+}
+
+const findHeroUIImports = (source: string) =>
+  collectSpecifiers(source).filter((specifier) =>
+    specifier.startsWith('@heroui/')
+  )
+
 const entries = listSourceFiles('app')
 const visited = new Set(entries)
 const parent = new Map<string, string>()
@@ -306,6 +320,26 @@ describe('浮层检测', () => {
   })
 })
 
+describe('@heroui 导入检测', () => {
+  it.each([
+    "import { Card } from '@heroui/react'",
+    "import { Chip } from '@heroui/chip'",
+    "export { Divider } from '@heroui/react'",
+    "const load = () => import('@heroui/modal')",
+    "import { type CardProps, Card } from '@heroui/react'"
+  ])('报: %s', (source) => {
+    expect(findHeroUIImports(source)).toHaveLength(1)
+  })
+
+  it.each([
+    "import { Card } from '~/components/ui/Card'",
+    "import type { CardProps } from '@heroui/react'",
+    "export const hint = '@heroui/react'"
+  ])('不报: %s', (source) => {
+    expect(findHeroUIImports(source)).toEqual([])
+  })
+})
+
 describe('服务端图里的 HeroUI 用法', () => {
   const rel = serverModules.map((file) => relative(repoRoot, file))
 
@@ -327,5 +361,20 @@ describe('服务端图里的 HeroUI 用法', () => {
 
   it('不导入靠 cloneElement 注入 trigger 的浮层', () => {
     expect(violationsOf(findOverlayUsages)).toEqual([])
+  })
+
+  it('不直接导入 @heroui/*', () => {
+    const violations = serverModules.flatMap((file) => {
+      const allowed =
+        HEROUI_ALLOWED_IN_SERVER_GRAPH[relative(repoRoot, file)] ?? []
+      return findHeroUIImports(readSource(file))
+        .filter((specifier) => !allowed.includes(specifier))
+        .map((specifier) => `${specifier}\n    ${describeChain(file)}`)
+    })
+    expect(violations).toEqual([])
+    // 例外确实还在用, 不是一条没人走的放行
+    expect(
+      findHeroUIImports(readSource(join(repoRoot, 'utils/cn.ts')))
+    ).toEqual(['@heroui/theme'])
   })
 })

@@ -1,22 +1,20 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@heroui/button'
 import {
+  Button,
   Dropdown,
   DropdownItem,
   DropdownMenu,
-  DropdownTrigger
-} from '@heroui/dropdown'
-import {
+  DropdownTrigger,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
-  useDisclosure
-} from '@heroui/modal'
-import { Textarea } from '@heroui/input'
+  useDisclosure,
+  Textarea
+} from '@heroui/react'
 import { MoreVertical } from 'lucide-react'
 import { kunFetchDelete, kunFetchGet, kunFetchPut } from '~/utils/kunFetch'
 import type { AdminRating } from '~/types/api/admin'

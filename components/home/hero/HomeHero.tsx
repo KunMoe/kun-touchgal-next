@@ -1,5 +1,5 @@
-import { Card, CardBody } from '@heroui/card'
-import { Chip } from '@heroui/chip'
+import { Card, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
 import { Sparkles } from 'lucide-react'
 import { KunCarousel } from '../carousel/KunCarousel'
 import { getKunPosts } from '../carousel/mdx'

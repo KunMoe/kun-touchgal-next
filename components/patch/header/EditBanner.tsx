@@ -1,16 +1,16 @@
 'use client'
 
 import { lazy, Suspense, useState } from 'react'
-import { Button } from '@heroui/button'
-import { Checkbox } from '@heroui/checkbox'
-import { Upload } from 'lucide-react'
 import {
+  Button,
+  Checkbox,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader
-} from '@heroui/modal'
+} from '@heroui/react'
+import { Upload } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
 import { can } from '~/constants/permission'
 import type { Patch } from '~/types/api/patch'

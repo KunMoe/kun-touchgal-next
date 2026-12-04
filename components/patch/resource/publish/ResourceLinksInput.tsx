@@ -2,11 +2,7 @@
 
 import { useEffect } from 'react'
 import { Controller, useFieldArray } from 'react-hook-form'
-import { Input } from '@heroui/input'
-import { Button } from '@heroui/button'
-import { Card, CardBody } from '@heroui/card'
-import { Chip } from '@heroui/chip'
-import { Divider } from '@heroui/divider'
+import { Input, Button, Card, CardBody, Chip, Divider } from '@heroui/react'
 import { Plus, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useShallow } from 'zustand/react/shallow'

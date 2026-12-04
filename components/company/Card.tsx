@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Card, CardBody } from '@heroui/card'
+import { Card, CardBody } from '@heroui/react'
 import { KunStaticChip } from '~/components/kun/StaticChip'
 import type { Company as CompanyType } from '~/types/api/company'
 

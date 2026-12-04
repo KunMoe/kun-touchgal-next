@@ -2,9 +2,9 @@
 
 import { useRef, useState, type ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
-import { Button } from '@heroui/button'
-import { Link } from '@heroui/link'
 import {
+  Button,
+  Link,
   ModalBody,
   ModalContent,
   ModalFooter,

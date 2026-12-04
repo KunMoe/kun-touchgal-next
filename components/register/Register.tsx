@@ -4,13 +4,16 @@ import { kunMoyuMoe } from '~/config/moyu-moe'
 import { useMemo, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import type { z } from 'zod'
-import { Button, Checkbox, Input, Link } from '@heroui/react'
 import {
+  Button,
+  Checkbox,
+  Input,
+  Link,
   Dropdown,
   DropdownTrigger,
   DropdownMenu,
   DropdownItem
-} from '@heroui/dropdown'
+} from '@heroui/react'
 import { ChevronDown } from 'lucide-react'
 import { kunFetchPost } from '~/utils/kunFetch'
 import type { registerSchema } from '~/validations/auth'

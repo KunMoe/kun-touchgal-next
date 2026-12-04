@@ -1,14 +1,18 @@
 'use client'
 
-import { Button, Card, CardBody, Chip, Input } from '@heroui/react'
 import {
+  Button,
+  Card,
+  CardBody,
+  Chip,
+  Input,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
   useDisclosure
-} from '@heroui/modal'
+} from '@heroui/react'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import {

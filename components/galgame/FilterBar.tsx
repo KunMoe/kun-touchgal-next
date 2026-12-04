@@ -6,12 +6,14 @@ import {
   Dropdown,
   DropdownItem,
   DropdownMenu,
-  DropdownTrigger
-} from '@heroui/dropdown'
-import { Button } from '@heroui/button'
-import { Card, CardHeader, CardBody } from '@heroui/card'
-import { Divider } from '@heroui/divider'
-import { Skeleton } from '@heroui/skeleton'
+  DropdownTrigger,
+  Button,
+  Card,
+  CardHeader,
+  CardBody,
+  Divider,
+  Skeleton
+} from '@heroui/react'
 import { ArrowDownAZ, ArrowUpAZ, ChevronDown, ChevronUp } from 'lucide-react'
 import { DEFAULT_GALGAME_MIN_RATING_COUNT } from '~/utils/galgameFilter'
 import type { AdvancedFilterPanelProps } from './AdvancedFilterPanel'

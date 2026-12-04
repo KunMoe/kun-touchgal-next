@@ -147,6 +147,9 @@ importers:
       '@heroui/react':
         specifier: 2.8.1
         version: 2.8.1(@types/react@19.3.0)(framer-motion@14.10.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(tailwindcss@4.3.5)
+      '@heroui/theme':
+        specifier: 2.4.19
+        version: 2.4.19(tailwindcss@4.3.5)
       '@hookform/resolvers':
         specifier: ^7.0.7
         version: 7.0.7(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(class-validator@0.14.3)(effect@3.22.1)(react-hook-form@7.92.0(@types/react@19.3.0)(react@19.3.1))(valibot@1.4.2(typescript@6.0.3))(zod@4.6.7)

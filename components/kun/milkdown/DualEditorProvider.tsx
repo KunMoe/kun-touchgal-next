@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { Tab, Tabs } from '@heroui/tabs'
+import { Tab, Tabs } from '@heroui/react'
 import { Code, Edit } from 'lucide-react'
 import { KunEditor } from './Editor'
 import { KunLoading } from '~/components/kun/Loading'

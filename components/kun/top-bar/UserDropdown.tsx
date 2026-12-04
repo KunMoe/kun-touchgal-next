@@ -4,18 +4,16 @@ import {
   Dropdown,
   DropdownItem,
   DropdownMenu,
-  DropdownTrigger
-} from '@heroui/dropdown'
-import { Avatar } from '@heroui/avatar'
-import { Button } from '@heroui/button'
-import {
+  DropdownTrigger,
+  Avatar,
+  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
   useDisclosure
-} from '@heroui/modal'
+} from '@heroui/react'
 import {
   ArrowLeftRight,
   CalendarCheck,

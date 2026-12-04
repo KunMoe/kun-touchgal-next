@@ -1,7 +1,7 @@
 'use client'
 
 import { ProgressProvider } from '@bprogress/next/app'
-import { HeroUIProvider } from '@heroui/system'
+import { HeroUIProvider } from '@heroui/react'
 import { ThemeProvider } from 'next-themes'
 import { useRouter } from 'next/navigation'
 import { KunRouterProvider } from '~/components/kun/KunRouterProvider'

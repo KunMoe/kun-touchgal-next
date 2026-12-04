@@ -1,9 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@heroui/button'
-import { Textarea } from '@heroui/input'
-import { ModalBody, ModalFooter } from '@heroui/modal'
+import { Button, Textarea, ModalBody, ModalFooter } from '@heroui/react'
 import toast from 'react-hot-toast'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { KunButton } from '~/components/ui/Button'

@@ -1,7 +1,6 @@
 'use client'
 
-import { Card, CardBody } from '@heroui/card'
-import { Skeleton } from '@heroui/skeleton'
+import { Card, CardBody, Skeleton } from '@heroui/react'
 
 export const RatingCardSkeleton = () => {
   return (

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
-import { Tooltip } from '@heroui/tooltip'
+import { Tooltip } from '@heroui/react'
 import { KunUserCardSkeleton } from './KunUserCardSkeleton'
 import type { ReactElement } from 'react'
 

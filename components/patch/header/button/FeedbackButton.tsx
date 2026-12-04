@@ -1,14 +1,14 @@
 'use client'
 
 import { lazy, Suspense, useState } from 'react'
-import { Button } from '@heroui/button'
 import {
+  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader
-} from '@heroui/modal'
+} from '@heroui/react'
 import { MessageCircleQuestion } from 'lucide-react'
 import type { Patch } from '~/types/api/patch'
 

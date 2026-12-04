@@ -1,4 +1,4 @@
-import { Divider } from '@heroui/divider'
+import { Divider } from '~/components/ui/Divider'
 import { RedirectSetting } from './RedirectSetting'
 import { DisableRegisterSetting } from './DisableRegisterSetting'
 import { ModerationSetting } from './ModerationSetting'

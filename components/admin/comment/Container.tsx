@@ -1,14 +1,16 @@
 'use client'
 
-import { Button, Chip, Input } from '@heroui/react'
 import {
+  Button,
+  Chip,
+  Input,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
   useDisclosure
-} from '@heroui/modal'
+} from '@heroui/react'
 import { Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { kunFetchDelete, kunFetchGet } from '~/utils/kunFetch'

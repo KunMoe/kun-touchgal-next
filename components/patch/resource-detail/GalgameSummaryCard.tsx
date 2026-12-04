@@ -2,8 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Card, CardBody } from '@heroui/card'
-import { Chip } from '@heroui/chip'
+import { Card, CardBody, Chip } from '@heroui/react'
 import { KunImage } from '~/components/ui/Image'
 import { SUPPORTED_TYPE_MAP } from '~/constants/resource'
 import { cn } from '~/utils/cn'

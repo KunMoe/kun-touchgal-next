@@ -8,8 +8,7 @@ import {
   useState,
   useTransition
 } from 'react'
-import { Button } from '@heroui/button'
-import { Tooltip } from '@heroui/tooltip'
+import { Button, Tooltip } from '@heroui/react'
 import { useDebounce } from 'use-debounce'
 import { isKunTransportFailure, kunFetchGet } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'

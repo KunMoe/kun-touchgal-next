@@ -2435,6 +2435,95 @@ export const KUN_INVARIANTS = [
         "import type { ImageProps } from '@heroui/react'"
       ]
     }
+  },
+  {
+    id: 'inv-heroui-03',
+    aliases: ['T65'],
+    statement:
+      "HeroUI 只从 '@heroui/react' 导入 (要主题函数与 twMerge 配置的从 '@heroui/theme'), 不写 '@heroui/button' 这类子包名",
+    reason:
+      '项目只声明了 @heroui/react 与 @heroui/theme 两个依赖。子包 (@heroui/button、@heroui/system …) 原来靠 pnpm-workspace.yaml 里一条没有注释的 publicHoistPattern 提升到根 node_modules 才解析得到: 135 个文件、26 个没有声明的子包都压在它上面, 又与走 barrel 的另一半文件并存, 每条按导入写的守护都得把两种来源各写一遍, 只写了子包名的那几条 (列表卡片不用 Chip、标签不包 Tooltip) 换成从 barrel 导入就静默失效。提升已经去掉: 全新安装的环境里子包名解析不到, tsc 与构建直接报错; 这条规则让本地还留着旧 node_modules 时也报得出来',
+    removeWhen: 'HeroUI 被换掉 (UI 重写)',
+    enforce: { kind: 'import', sources: [/^@heroui\/(?!react$|theme$)/] },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        "import { Button } from '@heroui/button'",
+        "import type { ButtonProps } from '@heroui/button'",
+        "import { HeroUIProvider } from '@heroui/system'",
+        "import { useDisclosure } from '@heroui/use-disclosure'",
+        "export { Card } from '@heroui/card'",
+        "export * from '@heroui/modal'",
+        "import { Button } from '@heroui/react/dist/index.mjs'"
+      ],
+      good: [
+        "import { Button, useDisclosure } from '@heroui/react'",
+        "import type { ButtonProps } from '@heroui/react'",
+        "import { twMergeConfig } from '@heroui/theme'",
+        "import { Card } from '~/components/ui/Card'"
+      ]
+    }
+  },
+  {
+    id: 'inv-heroui-04',
+    aliases: ['C34'],
+    statement:
+      '列表卡片上的徽章 (PatchAttribute、ResourceCard、company/Card) 不用 HeroUI 的 Chip, 用 components/kun/StaticChip.tsx 的 KunStaticChip',
+    reason:
+      'HeroUI 的 Chip 每个实例都要跑 usePress / useFocusRing 与 3 次 tailwind-variants 类名计算。/resource 首屏 225 个、/company 300 个, 是这两页卡片水合与 SSR 的主成本 (50 张卡的水合任务 144ms → 88ms, SSR 8.0ms → 2.2ms)。纯展示的徽章不需要这些; 带关闭、头像或可点击的 Chip 不在这三个文件里, 照旧用 HeroUI',
+    removeWhen:
+      '这三处的徽章需要 HeroUI Chip 才有的交互 (届时先重新量水合成本), 或 HeroUI 被换掉',
+    files: [
+      'components/kun/PatchAttribute.tsx',
+      'components/resource/ResourceCard.tsx',
+      'components/company/Card.tsx'
+    ],
+    enforce: {
+      kind: 'import',
+      sources: ['@heroui/react', '@heroui/chip', '~/components/ui/Chip'],
+      importNames: ['Chip']
+    },
+    examples: {
+      file: 'components/company/Card.tsx',
+      bad: [
+        "import { Chip } from '@heroui/react'",
+        "import { Card, Chip } from '@heroui/react'",
+        "import { Chip } from '@heroui/chip'",
+        "import { Chip } from '~/components/ui/Chip'"
+      ],
+      good: [
+        "import { KunStaticChip } from '~/components/kun/StaticChip'",
+        "import { Card, CardBody } from '@heroui/react'",
+        "import type { ChipProps } from '@heroui/react'"
+      ]
+    }
+  },
+  {
+    id: 'inv-heroui-05',
+    aliases: ['C47'],
+    statement:
+      '作品简介里的标签 (components/patch/introduction/Tag.tsx) 不包 HeroUI 的 Tooltip, 提示用原生 title',
+    reason:
+      '登录态的 /[id] 简介一次渲染 20–165 个标签。每个水合出来的 HeroUI Tooltip 都经 useOverlayPosition → useLocale → useIsSSR, 在水合之后强制一次同步重渲染, cloneElement 出来的 trigger 跟着重渲染一遍; 关着的 Tooltip 贵在这里, 不在监听与 ResizeObserver。移动端 4 倍降速下 TBT 多 8.5 / 24 / 70ms (40 / 87 / 165 个标签)',
+    removeWhen: '标签改成按需挂载提示 (首次悬停才渲染), 或 HeroUI 被换掉',
+    files: ['components/patch/introduction/Tag.tsx'],
+    enforce: {
+      kind: 'import',
+      sources: ['@heroui/react', '@heroui/tooltip'],
+      importNames: ['Tooltip']
+    },
+    examples: {
+      file: 'components/patch/introduction/Tag.tsx',
+      bad: [
+        "import { Tooltip } from '@heroui/react'",
+        "import { Chip, Link, Tooltip } from '@heroui/react'",
+        "import { Tooltip } from '@heroui/tooltip'"
+      ],
+      good: [
+        "import { Chip, Link } from '@heroui/react'",
+        "import type { TooltipProps } from '@heroui/react'"
+      ]
+    }
   }
 ]
 

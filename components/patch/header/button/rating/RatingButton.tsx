@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
-import { Button } from '@heroui/button'
+import { Button } from '@heroui/react'
 import { Star } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useUserStore } from '~/store/userStore'

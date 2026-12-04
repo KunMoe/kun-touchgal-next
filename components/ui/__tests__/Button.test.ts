@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { Button } from '@heroui/button'
+import { Button } from '@heroui/react'
 import { describe, expect, it } from 'vitest'
 import { KunButton } from '../Button'
 import type { KunButtonProps } from '../Button'

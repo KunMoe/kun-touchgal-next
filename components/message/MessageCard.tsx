@@ -1,7 +1,5 @@
 import Link from 'next/link'
-import { Card, CardBody } from '@heroui/card'
-import { Avatar } from '@heroui/avatar'
-import { Chip } from '@heroui/chip'
+import { Card, CardBody, Avatar, Chip } from '@heroui/react'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import {
   AtSign,

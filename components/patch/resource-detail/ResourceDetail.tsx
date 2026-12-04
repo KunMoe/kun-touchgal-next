@@ -4,11 +4,16 @@ import { useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useRouter } from '@bprogress/next/app'
 import { useSearchParams } from 'next/navigation'
-import { Button } from '@heroui/button'
-import { Card, CardBody, CardHeader } from '@heroui/card'
-import { Chip } from '@heroui/chip'
-import { Modal, useDisclosure } from '@heroui/modal'
-import { Tooltip } from '@heroui/tooltip'
+import {
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Chip,
+  Modal,
+  useDisclosure,
+  Tooltip
+} from '@heroui/react'
 import { Clock, Download, Edit2 } from 'lucide-react'
 import { KunPatchAttribute } from '~/components/kun/PatchAttribute'
 import { KunUser } from '~/components/kun/floating-card/KunUser'

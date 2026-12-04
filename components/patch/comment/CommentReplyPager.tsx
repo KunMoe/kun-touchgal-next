@@ -1,7 +1,6 @@
 'use client'
 
-import { Button } from '@heroui/button'
-import { Pagination } from '@heroui/pagination'
+import { Button, Pagination } from '@heroui/react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { resolveReplyView, type ReplyViewState } from './replyPagination'
 

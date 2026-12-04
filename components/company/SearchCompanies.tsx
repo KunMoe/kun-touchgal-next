@@ -1,4 +1,4 @@
-import { Input } from '@heroui/input'
+import { Input } from '@heroui/react'
 import { Search } from 'lucide-react'
 import { KunLoading } from '~/components/kun/Loading'
 import { KunForm, KunSubmitButton } from '~/components/kun/form/KunForm'

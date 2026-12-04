@@ -65,6 +65,7 @@
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",
     "@heroui/react": "2.8.1",
+    "@heroui/theme": "2.4.19",
     "@hookform/resolvers": "^7.0.7",
     "@internationalized/date": "^3.12.4",
     "@lezer/highlight": "^1.2.5",

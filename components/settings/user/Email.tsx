@@ -3,17 +3,20 @@
 import { useState } from 'react'
 import type * as z from 'zod'
 import { Controller } from 'react-hook-form'
-import { Card, CardBody, CardFooter, CardHeader } from '@heroui/card'
-import { Input } from '@heroui/input'
-import { Button } from '@heroui/button'
 import {
+  Card,
+  CardBody,
+  CardFooter,
+  CardHeader,
+  Input,
+  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
   useDisclosure
-} from '@heroui/modal'
+} from '@heroui/react'
 import { KeyRound, Mail, ShieldCheck } from 'lucide-react'
 import { EmailVerification } from '~/components/kun/verification-code/Code'
 import { resetEmailSchema } from '~/validations/user'

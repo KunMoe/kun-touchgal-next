@@ -1,12 +1,12 @@
 'use client'
 
-import { Select, SelectItem } from '@heroui/select'
+import { Select, SelectItem } from '@heroui/react'
 import {
   kunResolveMultiSelection,
   kunResolveSingleSelection,
   kunSelectKey
 } from './selectValue'
-import type { SelectProps } from '@heroui/select'
+import type { SelectProps } from '@heroui/react'
 import type { KunSelectOption } from './selectValue'
 
 export type { KunSelectOption } from './selectValue'
