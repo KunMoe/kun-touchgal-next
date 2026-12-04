@@ -1,7 +1,8 @@
 'use client'
 
 import { Suspense } from 'react'
-import { Alert, Image, Link } from '@heroui/react'
+import { Alert, Link } from '@heroui/react'
+import { KunImage } from '~/components/ui/Image'
 import { KunRedirectCard } from './KunRedirectCard'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 
@@ -29,7 +30,7 @@ export const KunRedirectContainer = () => {
 
         <div className="w-full max-w-2xl rounded-large">
           <Link isExternal href="https://www.sailingnet.pro/">
-            <Image
+            <KunImage
               alt={kunMoyuMoe.title}
               src="https://cloud.touchgaloss.com/2024/09/6e194add9120240905110255.webp"
             />

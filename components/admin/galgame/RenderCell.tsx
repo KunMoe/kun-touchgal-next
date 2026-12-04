@@ -1,8 +1,8 @@
 'use client'
 
 import { Chip } from '@heroui/react'
-import { Image } from '@heroui/image'
 import Link from 'next/link'
+import { KunImage } from '~/components/ui/Image'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
 import { bannerVariantUrl } from '~/utils/imageVariant'
@@ -12,7 +12,7 @@ export const RenderCell = (galgame: AdminGalgame, columnKey: string) => {
   switch (columnKey) {
     case 'banner':
       return (
-        <Image
+        <KunImage
           alt={galgame.name}
           className="object-cover"
           width={128}

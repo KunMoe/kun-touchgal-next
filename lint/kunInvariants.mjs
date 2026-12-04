@@ -2403,6 +2403,38 @@ export const KUN_INVARIANTS = [
         "import type { SelectProps } from '@heroui/react'"
       ]
     }
+  },
+  {
+    id: 'inv-heroui-02',
+    aliases: ['T65'],
+    statement:
+      'HeroUI 的 Image 只许 components/ui/Image.tsx 导入: 内容图用 KunImage (不收 loading); 确实要 loading="lazy" 的用原生 <img>',
+    reason:
+      'HeroUI 的 img 槽位基类是 opacity-0, 靠 data-loaded 显现, 而 use-image 的状态在水合之前恒为 pending: 服务端渲染出来的内容图要等水合完成才看得见 (C1, LCP 被水合时刻卡住)。loading="lazy" 会原样落到 use-image 的探测图上, 那是一个游离节点, Chrome 不为游离的 lazy 图发请求: 状态永远停在 loading, onError 不触发, 封面的失败回落随之失效。这两条规则原来靠一份点名 6 个组件的清单测试守着, 清单之外的调用点 (doc/Card) 就带着 lazy。KunImage 把不透明度写成默认值, 类型上去掉 loading',
+    removeWhen:
+      'HeroUI 被换掉 (UI 重写), 或它的 Image 在水合之前可见、探测图也不再继承 loading',
+    ignores: ['components/ui/Image.tsx', '**/__tests__/**'],
+    enforce: {
+      kind: 'import',
+      sources: ['@heroui/react', '@heroui/image'],
+      importNames: ['Image']
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        "import { Image } from '@heroui/image'",
+        "import { Card, Image } from '@heroui/react'",
+        "import { Image as HeroImage } from '@heroui/react'",
+        "export { Image } from '@heroui/react'",
+        "export * from '@heroui/image'"
+      ],
+      good: [
+        "import { KunImage } from '~/components/ui/Image'",
+        "import Image from 'next/image'",
+        "import { Card, CardBody } from '@heroui/react'",
+        "import type { ImageProps } from '@heroui/react'"
+      ]
+    }
   }
 ]
 

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Button, Card, CardBody, Image, useDisclosure } from '@heroui/react'
+import { Button, Card, CardBody, useDisclosure } from '@heroui/react'
+import { KunImage } from '~/components/ui/Image'
 import { KunImageUploader } from './KunImageUploader'
 import { KunImageCropperModal } from './KunImageCropperModal'
 import { KunImageMosaicModal } from './KunImageMosaicModal'
@@ -93,7 +94,7 @@ export const KunImageCropper = ({
       {previewUrl && (
         <Card className="w-full max-w-md mx-auto">
           <CardBody>
-            <Image
+            <KunImage
               src={previewUrl}
               alt="Cropped image"
               className="object-contain w-full h-auto"
