@@ -310,6 +310,13 @@ export const KUN_LOG_EVENTS = {
   'job.shutdown_waiting': { level: 'info', fields: ['jobs'] },
   'job.shutdown_grace_expired': { level: 'warn', fields: ['jobs'] },
   'job.shutdown_failed': { level: 'error', fields: [] },
+  // 每日重置的日戳动了才记 (平时每分钟一拍的「还没到」不记): outcome 是 seeded (第一次运行,
+  // 只记下今天) / reset (清零了 rows 行) / lost-race (另一个 cron 进程先推进了日戳);
+  // from 是推进之前的日戳, 与 day 隔了不止一天说明这中间有整天没有 cron 在跑
+  'job.daily_reset': {
+    level: 'info',
+    fields: ['outcome', 'day', 'from', 'rows']
+  },
   // 群发每拍一行 (空闲的拍不记): 发到哪了、为什么停
   'mail.campaign_step': {
     level: 'info',

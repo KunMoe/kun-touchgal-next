@@ -55,7 +55,11 @@ import type { KunTx } from '~/prisma/index'
 //      删号的收尾先对被删用户取 FU, 但名下还有内容时不写、直接提交; 清除器调用的删除服务
 //      不碰 user 行。管理审计的插入 (server/audit/adminAudit.ts) 经外键检查对操作者自己的
 //      user 行取 KS, 写在事务里靠后的位置 (删游戏时在 patch 行的 FU 之后): 同样是「user 行
-//      在后」, 只会与删除这位管理员账号的收尾互等
+//      在后」, 只会与删除这位管理员账号的收尾互等。每日重置 (server/tasks/resetDailyTask.ts)
+//      先对 admin_setting 的日戳行取 NKU (这一行没有别的写者), 再由一条 UPDATE 按扫描顺序对
+//      日计数非 0 的 user 行取 NKU; 不碰内容行与 patch 行。一条语句锁住多个 user 行这一点
+//      与它还是自动提交的单条语句时相同: 与同时拿着不止一个 user 行的事务可能互等 (读代码),
+//      被回滚的若是它, 日戳跟着回滚, 下一分钟重来
 //   A  通告锁: mailCampaign 是事务的第一条语句; ratingStat 排在评价行之后 (写完评价再重算
 //      统计), 一批补丁按 id 升序。点赞与收藏不取通告锁 (481003 / 481004 已退役, 见下面的
 //      RETIRED_ADVISORY_DOMAIN): 收藏与评论点赞的第一条语句是各自的钉锁 (P 的例外、K),

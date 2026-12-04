@@ -91,7 +91,8 @@ export const dataStatements = (statements: RecordedStatement[]) =>
 // 守卫若被编译进子查询 (WHERE id IN (SELECT …) / EXISTS / JOIN), 那是另一个扫描节点,
 // 仍用语句起始时的快照, 并发者会一起通过。所以要求: 恰好一条对该表的 UPDATE, 它的 WHERE
 // 里没有任何子查询或连接, 每个守卫列都以「列 比较符 参数」的形式作为 WHERE 的一个合取条件
-// (与别的条件 OR 在一起的不算: 那样它拦不住任何一行)
+// (与别的条件 OR 在一起的不算: 那样它拦不住任何一行)。列上带类型转换的也算 (Json 列的 equals
+// 编译成 "value"::jsonb = $n): 转换的是目标行自己的列, 仍在这一行上重新求值
 export const expectFlatConditionalUpdate = (
   statements: RecordedStatement[],
   { table, guards }: { table: string; guards: string[] }
@@ -121,7 +122,7 @@ export const expectFlatConditionalUpdate = (
   const conjuncts = splitTopLevel(unwrap(where), ' AND ')
   for (const guard of guards) {
     const comparison = new RegExp(
-      `^(?:"[^"]+"\\.)?"${table}"\\."${guard}" (?:=|<>|<=|>=|<|>) \\$\\d+$`
+      `^(?:"[^"]+"\\.)?"${table}"\\."${guard}"(?:::[a-z0-9_]+)? (?:=|<>|<=|>=|<|>) \\$\\d+$`
     )
     expect(
       conjuncts.some((conjunct) => comparison.test(conjunct)),
