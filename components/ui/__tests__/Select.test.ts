@@ -1,0 +1,204 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { KunMultiSelect, KunSelect } from '../Select'
+import type { ReactElement } from 'react'
+import type { KunMultiSelectProps, KunSelectProps } from '../Select'
+import type { KunSelectOption } from '../selectValue'
+
+// 这里没有 DOM: 组件本身不带 hook, 直接调用拿到它交给 HeroUI Select 的那个元素, 再手工喂
+// onSelectionChange。取值规则的细节在 selectValue.test.ts, 这里只守接线
+type SelectElement = ReactElement<{
+  selectionMode: string
+  selectedKeys: string[]
+  disabledKeys?: string[]
+  disallowEmptySelection?: boolean
+  onSelectionChange: (keys: 'all' | Set<string>) => void
+  children: ReactElement<{
+    textValue: string
+    className?: string
+    children: unknown
+  }>[]
+}>
+
+const status: KunSelectOption<number>[] = [
+  { value: 0, label: '正常' },
+  { value: 1, label: '禁言', isDisabled: true },
+  { value: 2, label: '封禁' }
+]
+
+const single = (props: Partial<KunSelectProps<number>> = {}) => {
+  const onValueChange = vi.fn()
+  const element = KunSelect({
+    'aria-label': '状态',
+    options: status,
+    value: 2,
+    onValueChange,
+    ...props
+  }) as SelectElement
+  return { element, onValueChange }
+}
+
+describe('KunSelect', () => {
+  it('固定单选, 当前值与禁用项由选项表推出', () => {
+    const { element } = single()
+
+    expect(element.props.selectionMode).toBe('single')
+    expect(element.props.selectedKeys).toEqual(['2'])
+    expect(element.props.disabledKeys).toEqual(['1'])
+    expect(element.props.children.map((item) => item.key)).toEqual([
+      '0',
+      '1',
+      '2'
+    ])
+  })
+
+  it('value 为 null 时什么都不选; 没有禁用项时不传 disabledKeys', () => {
+    const { element } = single({
+      value: null,
+      options: status.filter((option) => !option.isDisabled)
+    })
+
+    expect(element.props.selectedKeys).toEqual([])
+    expect(element.props.disabledKeys).toBeUndefined()
+  })
+
+  it('选中另一项: 回调拿到表里的数字, 不是键的字符串', () => {
+    const { element, onValueChange } = single()
+
+    element.props.onSelectionChange(new Set(['0']))
+
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenCalledWith(0)
+  })
+
+  it('空集 (再点已选项、Esc)、同一项、禁用项、表外的键都不回调', () => {
+    const { element, onValueChange } = single()
+
+    element.props.onSelectionChange(new Set())
+    element.props.onSelectionChange(new Set(['2']))
+    element.props.onSelectionChange(new Set(['1']))
+    element.props.onSelectionChange(new Set(['']))
+    element.props.onSelectionChange('all')
+
+    expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it('外观属性原样交给 HeroUI', () => {
+    const { element } = single({ size: 'sm', className: 'w-20' })
+    const props = element.props as Record<string, unknown>
+
+    expect(props.size).toBe('sm')
+    expect(props.className).toBe('w-20')
+    expect(props['aria-label']).toBe('状态')
+    expect(props.onChange).toBeUndefined()
+  })
+
+  it('项的 textValue 缺省取 label; 有 description 的项渲染成两行', () => {
+    const { element } = single({
+      options: [
+        { value: 0, label: '对象存储', description: '上传到本站' },
+        { value: 2, label: '自定义链接', textValue: '外链', className: 'x' }
+      ]
+    })
+    const [first, second] = element.props.children
+
+    expect(first.props.textValue).toBe('对象存储')
+    expect(renderToStaticMarkup(first.props.children as ReactElement)).toBe(
+      '<div class="flex flex-col"><span class="text">对象存储</span><span class="text-small text-default-500">上传到本站</span></div>'
+    )
+    expect(second.props.textValue).toBe('外链')
+    expect(second.props.className).toBe('x')
+    expect(second.props.children).toBe('自定义链接')
+  })
+
+  // 经真的 HeroUI Select 渲染一遍: 选项表确实被认成了集合 (隐藏的原生 select 列出每一项),
+  // 触发器上显示当前项的文字
+  it('SSR 输出里有每一项与当前值', () => {
+    const html = renderToStaticMarkup(
+      createElement(KunSelect<number>, {
+        'aria-label': '状态',
+        options: status,
+        value: 2,
+        onValueChange: () => {}
+      })
+    )
+
+    expect(html).toContain('<option value="0">正常</option>')
+    expect(html).toContain('<option value="1">禁言</option>')
+    expect(html).toMatch(/<option value="2" selected="">封禁<\/option>/)
+    expect(html).toMatch(/data-slot="value"[^>]*>封禁</)
+  })
+})
+
+// 只编译、不执行: 取值相关的属性不在外观名单里, 传了过不了 tsc
+export const kunSelectRejectsSelectionProps = () => [
+  KunSelect({
+    options: status,
+    value: 2,
+    onValueChange: () => {},
+    // @ts-expect-error selectedKeys 由 value 推出
+    selectedKeys: ['0']
+  }),
+  KunSelect({
+    options: status,
+    value: 2,
+    onValueChange: () => {},
+    // @ts-expect-error onChange 给的是逗号拼出来的字符串
+    onChange: () => {}
+  }),
+  KunSelect<number>({
+    options: status,
+    value: 2,
+    // @ts-expect-error 回调的参数是选项表的值类型
+    onValueChange: (value: string) => value
+  })
+]
+
+const years: KunSelectOption<string>[] = [
+  { value: 'all', label: '全部年份' },
+  { value: 'future', label: '未发售', isDisabled: true },
+  { value: '2026', label: '2026' }
+]
+
+const multi = (props: Partial<KunMultiSelectProps<string>> = {}) => {
+  const onValuesChange = vi.fn()
+  const element = KunMultiSelect({
+    label: '发售年份',
+    options: years,
+    values: ['2026'],
+    onValuesChange,
+    ...props
+  }) as SelectElement
+  return { element, onValuesChange }
+}
+
+describe('KunMultiSelect', () => {
+  it('固定多选; 默认允许清空', () => {
+    const { element, onValuesChange } = multi()
+
+    expect(element.props.selectionMode).toBe('multiple')
+    expect(element.props.selectedKeys).toEqual(['2026'])
+    expect(element.props.disabledKeys).toEqual(['future'])
+    expect(element.props.disallowEmptySelection).toBe(false)
+
+    element.props.onSelectionChange(new Set())
+    expect(onValuesChange).toHaveBeenCalledWith([])
+  })
+
+  it('allowEmpty=false: 交给 HeroUI 的 disallowEmptySelection, 空集也不回调', () => {
+    const { element, onValuesChange } = multi({ allowEmpty: false })
+
+    expect(element.props.disallowEmptySelection).toBe(true)
+    element.props.onSelectionChange(new Set())
+    expect(onValuesChange).not.toHaveBeenCalled()
+  })
+
+  it('全选 (Ctrl+A 展开后的全部键) 不带上禁用项', () => {
+    const { element, onValuesChange } = multi()
+
+    element.props.onSelectionChange(new Set(['all', 'future', '2026']))
+
+    expect(onValuesChange).toHaveBeenCalledWith(['2026', 'all'])
+  })
+})
