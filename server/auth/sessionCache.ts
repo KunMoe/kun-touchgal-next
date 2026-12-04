@@ -29,10 +29,15 @@ interface UserSessionCacheScope {
 export const getUserSessionInvalidationKv = (uid: number) =>
   kunVersionBumpKv(userSessionVersion(uid))
 
+// 快照的形状版本: UserState 换字段形状时加一。发布与回滚期间新旧构建共用一个 Redis, 键里带上
+// 它, 两边就读不到对方写下的条目。不带的话, 回滚回去的旧构建会命中新形状的条目、把缺字段的
+// 用户交给旧页面, 而且刷新仍是同一条, 要等它过期。代次与版本键仍然共用, 失效的语义不变
+const USER_SESSION_SHAPE = 's2'
+
 const getUserSessionCacheKey = (
   uid: number,
   { generation, version }: UserSessionCacheScope
-) => `session:user:${generation}:${version}:${uid}`
+) => `session:user:${USER_SESSION_SHAPE}:${generation}:${version}:${uid}`
 
 // 读故障用异常表达 (调用方 .catch 后不读写缓存)。两个版本各一条 GET
 export const getUserSessionCacheScope = async (
@@ -60,8 +65,8 @@ const parseCachedUserSession = (value: string | null): UserState | null => {
       typeof user.uid !== 'number' ||
       typeof user.name !== 'string' ||
       !Array.isArray(user.blockedTagIds) ||
-      // 上线之前写入的条目带的是 dailyUploadLimit (一个裸数字), 没有这个值对象: 当作未命中
-      // 回源, 不把缺字段的用户交给客户端 (与下面 parseCachedAuthUser 对 securityStamp 的处理相同)
+      // 换形状靠上面键里的形状版本隔开新旧条目; 这里再核一遍这个值对象, 不把缺字段的用户
+      // 交给客户端 (与下面 parseCachedAuthUser 对 securityStamp 的处理相同)
       typeof user.dailyUploadMb?.used !== 'number' ||
       typeof user.dailyUploadMb.limit !== 'number'
     ) {

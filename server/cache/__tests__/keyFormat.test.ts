@@ -135,7 +135,7 @@ describe('收藏状态与会话缓存', () => {
     })
 
     expect(readKeys).toEqual([
-      'session:user:g1:u1:7',
+      'session:user:s2:g1:u1:7',
       'session:authuser:g1:u1:7'
     ])
   })

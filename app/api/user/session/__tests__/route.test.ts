@@ -89,7 +89,7 @@ const request = (token?: string) =>
   })
 
 const cacheKey = (uid: number) =>
-  `session:user:0:${redis.get(`session:user:version:${uid}`)}:${uid}`
+  `session:user:s2:0:${redis.get(`session:user:version:${uid}`)}:${uid}`
 
 beforeEach(() => {
   redis.reset()

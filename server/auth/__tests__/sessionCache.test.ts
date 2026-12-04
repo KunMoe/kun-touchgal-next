@@ -99,13 +99,32 @@ describe('会话 (UserState) 缓存', () => {
     })
   })
 
-  // 上线之前写入的条目最长再活一个 TTL: 原样交出去的话客户端拿到的用户没有 dailyUploadMb
+  // 上一版把快照写在不带形状版本的键下 (session:user:<代次>:<版本>:<uid>), 里面没有 dailyUploadMb
   it('旧形状的条目 (dailyUploadLimit 是裸数字, 没有 dailyUploadMb) 当作未命中', async () => {
     const { dailyUploadMb, ...rest } = userState
     const legacy = { ...rest, dailyImageLimit: 0, dailyUploadLimit: 12.5 }
     const scope = await getUserSessionCacheScope(uid)
     await setCachedUserSession(uid, legacy as unknown as UserState, scope)
 
+    await expect(getCachedUserSession(uid, scope)).resolves.toBeNull()
+  })
+
+  // 发布与回滚期间新旧构建共用一个 Redis。键里的形状版本让两边互不读对方的条目: 这一版不读
+  // 上一版的键, 上一版 (只认不带形状版本的键) 也读不到这一版写下的 —— 否则回滚之后旧构建会把
+  // 没有 dailyUploadLimit 的用户交给旧页面, 刷新也还是同一条
+  it('读写的键带形状版本, 与上一版的键不是同一个', async () => {
+    const scope = await getUserSessionCacheScope(uid)
+    const previousBuildKey = `session:user:${scope.generation}:${scope.version}:${uid}`
+
+    await setCachedUserSession(uid, userState, scope)
+
+    expect(kvStore.has(previousBuildKey)).toBe(false)
+    expect([...kvStore.keys()]).toContain(
+      `session:user:s2:${scope.generation}:${scope.version}:${uid}`
+    )
+
+    kvStore.clear()
+    kvStore.set(previousBuildKey, JSON.stringify(userState))
     await expect(getCachedUserSession(uid, scope)).resolves.toBeNull()
   })
 
