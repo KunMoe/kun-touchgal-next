@@ -1,12 +1,9 @@
 'use client'
 
 import { useTransition } from 'react'
-import * as z from 'zod'
 import { Controller, useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
 import { Button, Input, Link, useDisclosure } from '@heroui/react'
 import { kunFetchPost } from '~/utils/kunFetch'
-import { loginSchema } from '~/validations/auth'
 import { signInKunSession } from '~/store/session'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { resolveKunLoginRedirect } from '~/utils/loginRedirect'
@@ -14,8 +11,10 @@ import { useRouter } from '@bprogress/next/app'
 import toast from 'react-hot-toast'
 import { KunCaptchaModal } from '~/components/kun/auth/CaptchaModal'
 import { KunTextDivider } from '~/components/kun/TextDivider'
+import type * as z from 'zod'
+import type { loginSchema } from '~/validations/auth'
 import type { UserState } from '~/types/api/session'
-import { KunButton } from '~/components/ui/Button'
+import { KunForm, KunSubmitButton } from '~/components/kun/form/KunForm'
 
 type LoginFormData = z.infer<typeof loginSchema>
 
@@ -25,7 +24,6 @@ export const LoginForm = () => {
   const router = useRouter()
 
   const { control, watch, reset } = useForm<LoginFormData>({
-    resolver: zodResolver(loginSchema),
     defaultValues: {
       name: '',
       password: ''
@@ -56,19 +54,12 @@ export const LoginForm = () => {
     })
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!isPending) {
-      onOpen()
-    }
-  }
-
   return (
-    <form className="w-72" onSubmit={handleSubmit}>
+    <KunForm className="w-72" isPending={isPending} onSubmit={() => onOpen()}>
       <Controller
         name="name"
         control={control}
-        render={({ field, formState: { errors } }) => (
+        render={({ field }) => (
           <Input
             {...field}
             isRequired
@@ -76,8 +67,6 @@ export const LoginForm = () => {
             type="text"
             variant="bordered"
             autoComplete="username"
-            isInvalid={!!errors.name}
-            errorMessage={errors.name?.message}
             className="mb-4"
           />
         )}
@@ -85,29 +74,21 @@ export const LoginForm = () => {
       <Controller
         name="password"
         control={control}
-        render={({ field, formState: { errors } }) => (
+        render={({ field }) => (
           <Input
             {...field}
             isRequired
             label="密码"
             type="password"
             variant="bordered"
-            isInvalid={!!errors.password}
             autoComplete="current-password"
-            errorMessage={errors.password?.message}
             className="mb-4"
           />
         )}
       />
-      <KunButton
-        color="primary"
-        className="w-full"
-        type="submit"
-        isPending={isPending}
-        onPress={onOpen}
-      >
+      <KunSubmitButton color="primary" className="w-full">
         登录
-      </KunButton>
+      </KunSubmitButton>
 
       <KunCaptchaModal
         isOpen={isOpen}
@@ -130,6 +111,6 @@ export const LoginForm = () => {
         <span className="mr-2">忘记密码?</span>
         <Link href="/auth/forgot">重置密码</Link>
       </div>
-    </form>
+    </KunForm>
   )
 }
