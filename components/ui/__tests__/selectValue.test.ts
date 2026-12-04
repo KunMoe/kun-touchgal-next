@@ -50,11 +50,24 @@ describe('kunResolveSingleSelection', () => {
     expect(kunResolveSingleSelection(new Set(['1']), status, 2)).toBeUndefined()
   })
 
-  it("'all' 与多于一个键不回调", () => {
-    expect(kunResolveSingleSelection('all', status, 2)).toBeUndefined()
+  it('多于一个键不回调, 不论哪个在前', () => {
     expect(
       kunResolveSingleSelection(new Set(['2', '0']), status, 2)
     ).toBeUndefined()
+    expect(
+      kunResolveSingleSelection(new Set(['0', '2']), status, 2)
+    ).toBeUndefined()
+    expect(
+      kunResolveSingleSelection(new Set(['0', '2']), status, null)
+    ).toBeUndefined()
+  })
+
+  // 单选模式下 HeroUI 不会报 'all'; 真报了也按表里的全部键算, 不止一项就不是「恰好一个键」
+  it("'all' 按表里的全部键算", () => {
+    expect(kunResolveSingleSelection('all', status, 2)).toBeUndefined()
+    expect(
+      kunResolveSingleSelection('all', [{ value: 7, label: '唯一' }], null)
+    ).toBe(7)
   })
 
   it('还没有选 (null) 时选任何一项都回调, 含 value 为 0 的项', () => {

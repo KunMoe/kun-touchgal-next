@@ -24,20 +24,21 @@ const optionsByKey = <V extends string | number>(
   options: readonly KunSelectOption<V>[]
 ) => new Map(options.map((option) => [kunSelectKey(option.value), option]))
 
-// 返回 undefined 即「不回调」: 空集、不止一个键、表里没有的键、禁用的项、与当前值相同
+// 'all' 按表里的全部键算
+const requestedKeys = <V extends string | number>(
+  keys: KunSelectionKeys,
+  byKey: Map<string, KunSelectOption<V>>
+) => (keys === 'all' ? [...byKey.keys()] : [...keys].map(String))
+
+// 返回 undefined 即「不回调」: 不是恰好一个键 (空集、多于一个)、表里没有的键、禁用的项、与当前值相同
 export const kunResolveSingleSelection = <V extends string | number>(
   keys: KunSelectionKeys,
   options: readonly KunSelectOption<V>[],
   current: V | null
 ): V | undefined => {
-  if (keys === 'all') {
-    return undefined
-  }
-  const [key, ...rest] = [...keys].map(String)
-  if (key === undefined || rest.length > 0) {
-    return undefined
-  }
-  const option = optionsByKey(options).get(key)
+  const byKey = optionsByKey(options)
+  const selected = requestedKeys(keys, byKey)
+  const option = selected.length === 1 ? byKey.get(selected[0]) : undefined
   if (!option || option.isDisabled || option.value === current) {
     return undefined
   }
@@ -55,8 +56,7 @@ export const kunResolveMultiSelection = <V extends string | number>(
   allowEmpty: boolean
 ): V[] | undefined => {
   const byKey = optionsByKey(options)
-  const requested =
-    keys === 'all' ? new Set(byKey.keys()) : new Set([...keys].map(String))
+  const requested = new Set(requestedKeys(keys, byKey))
   const isSelectable = (key: string) => {
     const option = byKey.get(key)
     return option !== undefined && !option.isDisabled
