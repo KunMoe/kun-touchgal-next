@@ -65,7 +65,8 @@ export const kunServerEnv = {
   oidc: () => readGroup('oidc'),
   email: () => readGroup('email'),
   imageBed: () => readGroup('imageBed'),
-  bangumi: () => readGroup('bangumi')
+  bangumi: () => readGroup('bangumi'),
+  db: () => readGroup('db')
 }
 
 // 进程启动时的闸门 (instrumentation.ts 的 register() 最先调它): 解析全部分组, 有一组不过就把所有

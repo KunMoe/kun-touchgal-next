@@ -92,12 +92,32 @@ const bangumiEnvShape = {
   KUN_BANGUMI_TOKEN: z.string().optional()
 }
 
+const dbEnvShape = {
+  KUN_DATABASE_URL: z.string().url(),
+  // 每个进程的连接池上限: 一个进程只有一个池 (prisma/index.ts), 它最多开这么多条库连接。
+  // 生产上由 ecosystem.config.cjs 按连接预算算出来、经 PM2 注入 (PM2 给的值盖过 .env 里写的,
+  // 所以不要写进生产的 .env); 不设时取 10 (dev、构建、esno 脚本)。只收十进制整数 1~50
+  KUN_DB_POOL_MAX: z
+    .string()
+    .regex(/^\d+$/, 'KUN_DB_POOL_MAX 必须是十进制整数')
+    .transform(Number)
+    .pipe(
+      z
+        .number()
+        .min(1, 'KUN_DB_POOL_MAX 不得小于 1')
+        .max(50, 'KUN_DB_POOL_MAX 不得大于 50')
+    )
+    .optional(),
+  // PM2 写给它管的每个进程的身份, 不是站点配置, 不写进 .env: name 是 ecosystem.config.cjs 里的
+  // app 名, NODE_APP_INSTANCE 是实例号 (lib/God.js、lib/ProcessContainer.js)。不在 PM2 下的进程
+  // (金丝雀、dev、esno 脚本) 两个都没有。只用来给库连接起 application_name
+  name: z.string().optional(),
+  NODE_APP_INSTANCE: z.string().optional()
+}
+
 // 以下各组的读取点原样用值 (不做类型转换、不带回落), 降级语义 (审核按模型可缺、NextMoe 留空即关闭、
 // Meilisearch 未启用回退 basic 引擎) 由读取者自己承载: 只在这里声明、参与两次校验, 不建访问器。
 // 迁移的触发条件是某一组的读取点要新增回落或类型转换, 或同一个键在几处读出了不同的含义
-const dbEnvShape = {
-  KUN_DATABASE_URL: z.string().url()
-}
 
 const s3EnvShape = {
   KUN_VISUAL_NOVEL_S3_STORAGE_ACCESS_KEY_ID: z.string(),
@@ -144,7 +164,7 @@ const runtimeSwitchEnvShape = {
   KUN_VISUAL_NOVEL_TEST_SITE_LABEL: z.string().optional()
 }
 
-// 运行期闸门解析的全部分组。前六组带访问器 (config/env.server.ts 的 kunServerEnv): 读取点
+// 运行期闸门解析的全部分组。前七组带访问器 (config/env.server.ts 的 kunServerEnv): 读取点
 // 拿到的是 transform 之后的值, 类型转换与回落只在这里写一次。transform 只输出迁过来的键: 同组里
 // 还有三处直读没有迁 (两个按键名读的密钥 KUN_TWO_FACTOR_SECRET_ENC_KEY / KUN_EMAIL_UNSUBSCRIBE_SECRET,
 // markdown 缓存拿 REDIS_HOST / REDIS_PORT 当开关), 它们的键照样在这里校验
@@ -185,7 +205,12 @@ export const kunServerEnvSchemas = {
     // 空串与只有空白的值当作没配: 空令牌发出去的 `Bearer ` 被 Bangumi 当成无效凭据回 401
     token: env.KUN_BANGUMI_TOKEN?.trim() || null
   })),
-  db: z.object(dbEnvShape),
+  db: z.object(dbEnvShape).transform((env) => ({
+    url: env.KUN_DATABASE_URL,
+    poolMax: env.KUN_DB_POOL_MAX ?? 10,
+    pm2Name: env.name || undefined,
+    pm2Instance: env.NODE_APP_INSTANCE || undefined
+  })),
   s3: z.object(s3EnvShape),
   cloudflare: z.object(cloudflareEnvShape),
   indexNow: z.object(indexNowEnvShape),

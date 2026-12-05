@@ -9,6 +9,9 @@ const SERVER_OPTIONAL_KEYS = [
   'OIDC_COOKIE_KEYS',
   'OIDC_SECRET_ENC_KEY',
   'KUN_BANGUMI_TOKEN',
+  'KUN_DB_POOL_MAX',
+  'name',
+  'NODE_APP_INSTANCE',
   'KUN_ENABLE_CRON',
   'KUN_PATCH_DETAIL_CACHE',
   'KUN_VISUAL_NOVEL_TEST_SITE_LABEL',
@@ -106,6 +109,32 @@ describe('kunServerEnv: 按组解析当前进程的环境', () => {
       jwks: '{"keys":[]}',
       cookieKeys: 'a, b'
     })
+  })
+
+  it('db: 连接池上限不设时回落到 10, 设了是数字; PM2 的身份原样带出', () => {
+    expect(kunServerEnv.db()).toEqual({
+      url: kunValidEnv.KUN_DATABASE_URL,
+      poolMax: 10,
+      pm2Name: undefined,
+      pm2Instance: undefined
+    })
+
+    vi.stubEnv('KUN_DB_POOL_MAX', '20')
+    vi.stubEnv('name', 'kun-touchgal-next')
+    vi.stubEnv('NODE_APP_INSTANCE', '3')
+    expect(kunServerEnv.db()).toEqual({
+      url: kunValidEnv.KUN_DATABASE_URL,
+      poolMax: 20,
+      pm2Name: 'kun-touchgal-next',
+      pm2Instance: '3'
+    })
+
+    vi.stubEnv('KUN_DB_POOL_MAX', '0')
+    expect(
+      (errorOf(() => kunServerEnv.db()) as KunEnvError).issues.map(
+        ({ group, key }) => `${group}.${key}`
+      )
+    ).toEqual(['db.KUN_DB_POOL_MAX'])
   })
 
   it.each([
