@@ -509,9 +509,10 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     ).toBeGreaterThan(0)
   })
 
-  // 列表查询写在路由、页面读取器、service 与定时任务里, 都在这三个目录下; 脚本按主键游标分批
-  // (cursor + skip: 1 是 Prisma 的游标惯用法), 不归这条管。写 skip 的只有原语自己
-  it('inv-page-01 只在 app / server / lib 执法, 只放过 offsetPage.ts 与测试', async () => {
+  // 管的是查询与查询片段 (共享的 select、分页参数) 能落脚的目录。客户端目录里的 skip 是别的东西
+  // (各种库的选项名), zod 字段表也可能叫这个名字; scripts/ 是批处理, 按主键分批, 也可以用 Prisma 的
+  // 游标写法 (cursor + skip: 1)。写 skip 的只有原语自己。作用域收窄或放宽都会让这条变红
+  it('inv-page-01 管服务端目录, 只放过 offsetPage.ts 与测试', async () => {
     const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-page-01')
     const [bad] = inv?.examples.bad ?? []
     const reportsAt = (file: string) =>
@@ -522,16 +523,53 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
       'app/kunInvariantExample/actions.ts',
       'server/galgame/kunInvariantExample.ts',
       'server/db/kunInvariantExample.ts',
-      'lib/kunInvariantExample.ts'
+      'lib/kunInvariantExample.ts',
+      'utils/kunInvariantExample.ts',
+      'constants/api/kunInvariantExample.ts',
+      'middleware/kunInvariantExample.ts',
+      'prisma/kunInvariantExample.ts'
     ]) {
       expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
     }
     for (const file of [
       'server/db/offsetPage.ts',
       'app/api/__tests__/kunInvariantExample.test.ts',
+      'components/kun/KunInvariantExample.tsx',
+      'hooks/kunInvariantExample.ts',
+      'store/kunInvariantExample.ts',
+      'validations/kunInvariantExample.ts',
       'scripts/kunInvariantExample.ts'
     ]) {
       expect(await reportsAt(file), file).toEqual([])
+    }
+  })
+
+  // 展开之后再写 orderBy 是另一条选择器: 它报的是那个 orderBy, 不是 skip
+  it('inv-page-01 报展开原语之后另写的 orderBy, 不报嵌套的与展开之前没有原语的', async () => {
+    const reportsFor = (code: string) =>
+      reportsOf(
+        eslint,
+        code,
+        'app/api/kunInvariantExample.ts',
+        'kun/inv-page-01'
+      )
+    const call = "kunPageSlice(input, [{ id: 'desc' }])"
+
+    const after = await reportsFor(
+      `export const q = (db: any, input: any) => db.patch.findMany({ ...${call}, orderBy: { created: 'desc' } })`
+    )
+    expect(after).toHaveLength(1)
+    // 报在后写的那个 orderBy 上 (第 1 行, 展开之后)
+    expect(after[0].column).toBeGreaterThan(
+      'export const q = (db: any, input: any) => db.patch.findMany({ ...'.length
+    )
+
+    for (const code of [
+      `export const q = (db: any, input: any) => db.patch.findMany({ ...${call}, include: { alias: { orderBy: { id: 'asc' } } } })`,
+      `export const q = (db: any, input: any) => db.patch.findMany({ where: { id: 1 }, ...${call} })`,
+      "export const q = (db: any, rest: any) => db.patch.findMany({ ...rest, orderBy: { created: 'desc' } })"
+    ]) {
+      expect(await reportsFor(code), code).toEqual([])
     }
   })
 
