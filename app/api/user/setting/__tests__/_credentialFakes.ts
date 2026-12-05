@@ -1,3 +1,4 @@
+import { createHash } from 'crypto'
 import { vi } from 'vitest'
 import { generateConfig, Hotp } from 'time2fa'
 import { answerLowerLookup } from '~/server/identity/__tests__/support/lowerLookup'
@@ -537,24 +538,27 @@ const createFakeBudget = () => {
   type Dim = { key: string; limit: number }
   const counts = new Map<string, number>()
   let nextError: Error | null = null
+  let nextErrorKeyPrefix = ''
 
-  const throwIfBroken = () => {
+  const throwIfBroken = (dims: Dim[]) => {
     const error = nextError
-    nextError = null
-    if (error) {
+    if (error && dims.some((dim) => dim.key.startsWith(nextErrorKeyPrefix))) {
+      nextError = null
       throw error
     }
   }
 
   return {
     counts,
-    // 下一次预留或结算抛错, 模拟 Redis 不可用
-    failNext: (error = new Error('redis unavailable')) => {
+    // 下一次预留或结算抛错, 模拟 Redis 不可用。给了 keyPrefix 就只让碰到这类键的那一次抛
+    // (一个请求里先后有几份预算时, 指明坏的是哪一份)
+    failNext: (error = new Error('redis unavailable'), keyPrefix = '') => {
       nextError = error
+      nextErrorKeyPrefix = keyPrefix
     },
     module: {
       reserveAttempt: async (dims: Dim[]) => {
-        throwIfBroken()
+        throwIfBroken(dims)
         const exhausted = dims.find(
           (dim) => (counts.get(dim.key) ?? 0) >= dim.limit
         )
@@ -575,7 +579,7 @@ const createFakeBudget = () => {
         }
       },
       settleSuccess: async (dims: Dim[]) => {
-        throwIfBroken()
+        throwIfBroken(dims)
         for (const dim of dims) {
           counts.delete(dim.key)
         }
@@ -609,6 +613,8 @@ const createFakeSession = () => {
   const reissued: { uid: number; jti: string; stamp: Date }[] = []
   const deletedCookies: string[] = []
   const setCookies: unknown[][] = []
+  // 浏览器带着的 cookie: cookies().set 写进来, cookies().get 读出去
+  const cookieJar = new Map<string, string>()
   // 吊销会话时的回调, 用于在吊销那一刻观察库里的状态
   let onRevoke: ((uid: number) => void) | null = null
 
@@ -618,6 +624,7 @@ const createFakeSession = () => {
     reissued,
     deletedCookies,
     setCookies,
+    cookieJar,
     signIn: (uid: number, role: number, name = `user-${uid}`) => {
       current = { iss: 'test', aud: 'test', jti: `jti-${uid}`, uid, name, role }
     },
@@ -654,11 +661,17 @@ const createFakeSession = () => {
     },
     headersModule: {
       cookies: async () => ({
+        get: (name: string) => {
+          const value = cookieJar.get(name)
+          return value === undefined ? undefined : { name, value }
+        },
         delete: (name: string) => {
           deletedCookies.push(name)
+          cookieJar.delete(name)
         },
         set: (...args: unknown[]) => {
           setCookies.push(args)
+          cookieJar.set(String(args[0]), String(args[1]))
         }
       })
     },
@@ -669,12 +682,14 @@ const createFakeSession = () => {
       reissued.length = 0
       deletedCookies.length = 0
       setCookies.length = 0
+      cookieJar.clear()
       onRevoke = null
     }
   }
 }
 
 export const FAKE_MAIL_HOST = 'https://mail.test'
+export const FAKE_EMAIL_CODE_COOKIE = 'kun-galgame-patch-moe-email-code-token'
 export const FAKE_SITE_ADDRESS = 'https://site.test'
 
 export interface FakeMail {
@@ -756,6 +771,20 @@ export const createCredentialFakes = () => {
     budget,
     session,
     mail,
+    // 这个浏览器发起过的邮箱验证码: 归属记录、验证码本身、浏览器带着的 cookie。键与 cookie 名
+    // 是字面量, 与 app/api/utils/emailCodeBrowser.ts 对账 (真实的发码每次换一个随机值, 这里
+    // 固定一个, 同一个浏览器可以同时握着几个地址的码)
+    issueEmailCode: (email: string, code: string) => {
+      const sha256 = (value: string) =>
+        createHash('sha256').update(value).digest('hex')
+      session.cookieJar.set(FAKE_EMAIL_CODE_COOKIE, 'fake-browser-token')
+      kv.put(
+        `auth:email-code:owner:${sha256(`${email}\n${code}`)}`,
+        sha256('fake-browser-token'),
+        600
+      )
+      kv.put(email, code, 600)
+    },
     modules: {
       prisma: { prisma: db.client },
       redis: kv.module,

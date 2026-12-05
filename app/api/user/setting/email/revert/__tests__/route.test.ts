@@ -24,6 +24,7 @@ vi.mock('~/lib/redis', () => fakes.modules.redis)
 vi.mock('~/server/auth/attemptBudget', () => fakes.modules.budget)
 vi.mock('~/middleware/_verifyHeaderCookie', () => fakes.modules.session)
 vi.mock('~/server/auth/session', () => fakes.modules.sessionStore)
+vi.mock('next/headers', () => fakes.modules.headers)
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { hashPassword } from '~/server/auth/algorithm'
@@ -488,7 +489,7 @@ describe('POST /api/user/setting/email/revert: link issued before the ledger', (
 
 describe('email change followed by revert (end to end)', () => {
   const PASSWORD = 'kunpass123'
-  const CODE = 'AbC1234'
+  const CODE = '123456'
   let passwordHash = ''
 
   beforeAll(async () => {
@@ -496,7 +497,7 @@ describe('email change followed by revert (end to end)', () => {
   })
 
   const change = async (email: string) => {
-    kv.put(email, CODE, 600)
+    fakes.issueEmailCode(email, CODE)
     const response = await changeEmail(
       jsonRequest(
         '/api/user/setting/email',

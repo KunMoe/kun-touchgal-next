@@ -91,7 +91,7 @@ export const KUN_LOG_EVENTS = {
   },
 
   // —— 认证与会话 ——
-  // 2FA、二次验证依赖的 Redis / 库调用失败, 本次按不可用拒绝
+  // 2FA、二次验证、邮箱验证码依赖的 Redis / 库调用失败, 本次按不可用拒绝
   'auth.dependency_failed': {
     level: 'error',
     fields: ['stage'],

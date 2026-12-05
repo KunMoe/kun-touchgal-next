@@ -138,6 +138,7 @@ export const Email = () => {
                 <Input
                   {...field}
                   type="text"
+                  inputMode="numeric"
                   label="新邮箱验证码"
                   placeholder="输入邮箱验证码"
                   autoComplete="one-time-code"

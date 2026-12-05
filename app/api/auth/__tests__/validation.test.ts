@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { verifyLogin2FASchema } from '~/validations/auth'
+import { registerSchema, verifyLogin2FASchema } from '~/validations/auth'
 
 const parse = (token: string, isBackupCode?: boolean) =>
   verifyLogin2FASchema.safeParse({ token, isBackupCode })
@@ -32,5 +32,32 @@ describe('login 2FA validation', () => {
       token: '123456',
       isBackupCode: false
     })
+  })
+})
+
+describe('register email code validation', () => {
+  const codeIssues = (code: string) =>
+    registerSchema
+      .safeParse({
+        name: 'tester',
+        email: 'kun@qq.com',
+        code,
+        password: 'pass1234'
+      })
+      .error?.issues.map((issue) => issue.message)
+
+  it('takes exactly six ASCII digits, leading zeros included', () => {
+    expect(codeIssues('123456')).toBeUndefined()
+    expect(codeIssues('000042')).toBeUndefined()
+    // 带字母的旧格式 (原来是 7 位)、位数不对、全角数字都不收
+    for (const code of [
+      'AbC1234',
+      'AbC123',
+      '12345',
+      '1234567',
+      '１２３４５６'
+    ]) {
+      expect(codeIssues(code)).toEqual(['非法的邮箱验证码，验证码为 6 位数字'])
+    }
   })
 })

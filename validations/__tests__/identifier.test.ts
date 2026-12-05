@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest'
+import type * as z from 'zod'
 import {
   classifyLoginIdentifier,
   isEmailShaped,
-  loginIdentifierSchema
+  loginIdentifierSchema,
+  newEmailSchema
 } from '~/validations/identifier'
 import { loginSchema } from '~/validations/auth'
+import {
+  resetEmailSchema,
+  sendResetEmailVerificationCodeSchema
+} from '~/validations/user'
+import {
+  registerServerSchema,
+  sendRegisterEmailVerificationCodeServerSchema
+} from '~/validations/reserved-username.server'
 
 const LOGIN_MESSAGE = '请输入合法的邮箱格式, 用户名则应为 1~17 位任意字符'
 
@@ -22,6 +32,57 @@ describe('isEmailShaped', () => {
     expect(isEmailShaped('Nihil Contingens')).toBe(false)
     expect(isEmailShaped('kun')).toBe(false)
     expect(isEmailShaped('')).toBe(false)
+  })
+})
+
+describe('newEmailSchema', () => {
+  const TOO_LONG = '邮箱不能超过 254 个字符'
+  const CAPTCHA = '0123456789abcdef0123456789abcdef'
+
+  // 正好 length 个字符的邮箱; 域名在注册的白名单里
+  const emailOfLength = (length: number) =>
+    `${'a'.repeat(length - '@qq.com'.length)}@qq.com`
+
+  const messagesOf = (schema: z.ZodType, value: unknown) =>
+    schema.safeParse(value).error?.issues.map((issue) => issue.message)
+
+  it('邮箱最长 254 个字符', () => {
+    expect(emailOfLength(254)).toHaveLength(254)
+    expect(messagesOf(newEmailSchema, emailOfLength(254))).toBeUndefined()
+    expect(messagesOf(newEmailSchema, emailOfLength(255))).toEqual([TOO_LONG])
+  })
+
+  it('邮箱判定与 isEmailShaped 是同一个, 只是不 trim', () => {
+    expect(messagesOf(newEmailSchema, 'Kun.Chan@Example.COM')).toBeUndefined()
+    for (const value of ['kun@qq', 'Mr.Pizza', '', ' kun@qq.com ']) {
+      expect(messagesOf(newEmailSchema, value)).toEqual([
+        '请输入合法的邮箱格式'
+      ])
+    }
+  })
+
+  // 验证码与发码冷却的 Redis 键里是邮箱本身: 写这些键的两个发码入口, 以及拿邮箱去读它们的
+  // 注册与改邮箱, 都不收超长的地址
+  it.each<[string, z.ZodType, Record<string, string>]>([
+    [
+      '注册',
+      registerServerSchema,
+      { name: 'tester', code: '123456', password: 'pass1234' }
+    ],
+    [
+      '注册的发码',
+      sendRegisterEmailVerificationCodeServerSchema,
+      { name: 'tester', captcha: CAPTCHA }
+    ],
+    ['改邮箱', resetEmailSchema, { code: '123456' }],
+    ['改邮箱的发码', sendResetEmailVerificationCodeSchema, { captcha: CAPTCHA }]
+  ])('%s的入口套的是它', (_, schema, rest) => {
+    expect(
+      messagesOf(schema, { ...rest, email: emailOfLength(254) })
+    ).toBeUndefined()
+    expect(messagesOf(schema, { ...rest, email: emailOfLength(255) })).toEqual([
+      TOO_LONG
+    ])
   })
 })
 

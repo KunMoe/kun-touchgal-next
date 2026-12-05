@@ -35,6 +35,7 @@ export const openRedisContract = async () => {
     set: (key: string, value: string) => redis.set(prefixed(key), value),
     hgetall: (key: string) => redis.hgetall(prefixed(key)),
     ttl: (key: string) => redis.ttl(prefixed(key)),
+    pttl: (key: string) => redis.pttl(prefixed(key)),
     expire: (key: string, seconds: number) =>
       redis.expire(prefixed(key), seconds),
     pexpire: (key: string, milliseconds: number) =>

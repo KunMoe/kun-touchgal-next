@@ -50,9 +50,9 @@ const updateEmail = async (
     return EMAIL_CHANGE_COOLDOWN_MESSAGE
   }
 
-  const isCodeValid = await verifyVerificationCode(input.email, input.code)
-  if (!isCodeValid) {
-    return '您的验证码无效, 请重新输入'
+  const codeCheck = await verifyVerificationCode(input.email, input.code)
+  if (!codeCheck.ok) {
+    return codeCheck.message
   }
 
   const stepUp = await requireStepUp(payload.uid, 'email.change', input, {

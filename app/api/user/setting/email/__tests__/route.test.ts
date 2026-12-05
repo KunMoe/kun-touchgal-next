@@ -11,7 +11,7 @@ import { createHash } from 'crypto'
 import { KUN_ROLE } from '~/constants/role'
 
 // 改邮箱入口的可观察行为 (仍按现状钉住的已知问题, 用例名带 [current: ...])。
-// 只假掉边界 (库 / KV / 尝试预算 / 会话 / 邮件), 校验、口令、TOTP、验证码与 _emailChange 都跑真实现
+// 只假掉边界 (库 / KV / 尝试预算 / 会话 / 浏览器的 cookie / 邮件), 校验、口令、TOTP、验证码与 _emailChange 都跑真实现
 const fakes = await vi.hoisted(async () =>
   (
     await import('~/app/api/user/setting/__tests__/_credentialFakes')
@@ -23,11 +23,13 @@ vi.mock('~/lib/redis', () => fakes.modules.redis)
 vi.mock('~/server/auth/attemptBudget', () => fakes.modules.budget)
 vi.mock('~/middleware/_verifyHeaderCookie', () => fakes.modules.session)
 vi.mock('~/server/auth/session', () => fakes.modules.sessionStore)
+vi.mock('next/headers', () => fakes.modules.headers)
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { hashPassword } from '~/server/auth/algorithm'
 import { hashTwoFactorBackupCode } from '~/server/auth/twoFactorBackupCode'
 import {
+  FAKE_EMAIL_CODE_COOKIE,
   FAKE_SITE_ADDRESS,
   FIXED_NOW,
   jsonRequest,
@@ -46,9 +48,11 @@ const NEW_EMAIL = 'new@example.com'
 const TAKEN_EMAIL = 'taken@example.com'
 const PASSWORD = 'kunpass123'
 const WRONG_PASSWORD = 'wrongpass456'
-const CODE = 'AbC1234'
+const CODE = '123456'
 const NOTICE_FAILED = '发送旧邮箱安全通知失败, 请稍后重试'
 const CODE_INVALID = '您的验证码无效, 请重新输入'
+const CODE_EXHAUSTED = '验证码错误次数过多, 请重新发送验证码'
+const CODE_GONE = '验证码已失效, 请在当前浏览器重新发送验证码'
 const REPLAYED = '该验证码已经使用过, 请等身份验证器显示新的验证码后再试'
 const BACKUP_CODES = ['111111', '222222']
 const ARGON2_HEAVY_TIMEOUT = 60_000
@@ -112,7 +116,7 @@ beforeEach(() => {
   mail.install()
   db.insertUser(makeUser({ id: UID, email: OLD_EMAIL, password: passwordHash }))
   db.insertUser(makeUser({ id: 8, name: 'other', email: TAKEN_EMAIL }))
-  kv.put(NEW_EMAIL, CODE, 600)
+  fakes.issueEmailCode(NEW_EMAIL, CODE)
   session.signIn(UID, KUN_ROLE.USER)
 })
 
@@ -129,6 +133,8 @@ describe('POST /api/user/setting/email: request gates', () => {
   it.each([
     [{ email: 'not-an-email' }, '请输入合法的邮箱格式'],
     [{ code: 'abc' }, '邮箱验证码格式无效'],
+    [{ code: 'AbC123' }, '邮箱验证码格式无效'],
+    [{ code: '1234567' }, '邮箱验证码格式无效'],
     [{ totp: '12345' }, '2FA 验证码必须为 6 位数字'],
     [{ backupCode: '12345' }, '备用验证码必须为 6 位或 10 位数字'],
     [{ backupCode: '12345678' }, '备用验证码必须为 6 位或 10 位数字']
@@ -194,7 +200,7 @@ describe('POST /api/user/setting/email: request gates', () => {
   })
 
   it('rejects an address owned by another user', async () => {
-    kv.put(TAKEN_EMAIL, CODE, 600)
+    fakes.issueEmailCode(TAKEN_EMAIL, CODE)
 
     const response = await post(passwordBody({ email: TAKEN_EMAIL }))
 
@@ -205,7 +211,7 @@ describe('POST /api/user/setting/email: request gates', () => {
   // 与注册、登录同一个口径: 只差大小写的地址也算被占用 (T18, 以前这里是精确匹配)
   it('rejects a case variant of an address owned by another user', async () => {
     const variant = 'TAKEN@example.com'
-    kv.put(variant, CODE, 600)
+    fakes.issueEmailCode(variant, CODE)
 
     const response = await post(passwordBody({ email: variant }))
 
@@ -216,7 +222,7 @@ describe('POST /api/user/setting/email: request gates', () => {
 
   it('lets the owner change only the case of their own address', async () => {
     const variant = OLD_EMAIL.toUpperCase()
-    kv.put(variant, CODE, 600)
+    fakes.issueEmailCode(variant, CODE)
 
     const response = await post(passwordBody({ email: variant }))
 
@@ -235,13 +241,13 @@ describe('POST /api/user/setting/email: request gates', () => {
     // 被占地址的验证码在它主人的邮箱里, 拿不到: 与任何一个没发过码的空闲地址回答相同
     kv.entries.delete(NEW_EMAIL)
     expect(await ask({ currentPassword: PASSWORD })).toEqual([
-      CODE_INVALID,
-      CODE_INVALID
+      CODE_GONE,
+      CODE_GONE
     ])
 
     // 假设两个地址的验证码都拿到了: 身份没证明之前回答仍然相同
-    kv.put(NEW_EMAIL, CODE, 600)
-    kv.put(TAKEN_EMAIL, CODE, 600)
+    fakes.issueEmailCode(NEW_EMAIL, CODE)
+    fakes.issueEmailCode(TAKEN_EMAIL, CODE)
     expect(await ask({})).toEqual(['请输入当前密码', '请输入当前密码'])
     expect(await ask({ currentPassword: WRONG_PASSWORD })).toEqual([
       '当前密码输入错误',
@@ -363,14 +369,14 @@ describe('POST /api/user/setting/email: identity proof', () => {
     })
 
     it('with a wrong email verification code', async () => {
-      const response = await post(backupBody({ code: 'Zzz9999' }))
+      const response = await post(backupBody({ code: '999999' }))
 
       expect(await read(response)).toBe(CODE_INVALID)
       expectBackupCodesIntact()
     })
 
     it('when the new address turns out to be taken', async () => {
-      kv.put(TAKEN_EMAIL, CODE, 600)
+      fakes.issueEmailCode(TAKEN_EMAIL, CODE)
 
       const response = await post(backupBody({ email: TAKEN_EMAIL }))
 
@@ -513,25 +519,118 @@ describe('POST /api/user/setting/email: identity proof', () => {
     ARGON2_HEAVY_TIMEOUT
   )
 
-  it('fails closed when attempts cannot be counted', async () => {
-    budget.failNext()
+  it('fails closed when the identity proof attempts cannot be counted', async () => {
+    budget.failNext(undefined, 'auth:stepup:')
 
     const response = await post(passwordBody())
 
     expect(await read(response)).toBe('验证服务暂不可用, 请稍后重试')
     expect(db.user(UID)?.email).toBe(OLD_EMAIL)
+    expect(kunLog).toHaveBeenCalledWith(
+      'auth.dependency_failed',
+      { stage: 'step_up_reserve' },
+      expect.any(Error)
+    )
   })
 })
 
 describe('POST /api/user/setting/email: verification code', () => {
-  it('checks the mailed code before the identity proof, and charges no attempt for a wrong one', async () => {
+  it('checks the mailed code before the identity proof, and charges a wrong one to the code, not to the account', async () => {
     const response = await post(
-      passwordBody({ code: 'Zzz9999', currentPassword: WRONG_PASSWORD })
+      passwordBody({ code: '999999', currentPassword: WRONG_PASSWORD })
     )
 
     expect(await read(response)).toBe(CODE_INVALID)
+    expect([...budget.counts.keys()]).toEqual([
+      expect.stringMatching(/^auth:email-code:attempts:[0-9a-f]{64}$/)
+    ])
+  })
+
+  it('fails closed when the code attempts cannot be counted, before any identity proof', async () => {
+    budget.failNext(undefined, 'auth:email-code:')
+
+    const response = await post(passwordBody())
+
+    expect(await read(response)).toBe('验证服务暂不可用, 请稍后重试')
+    expect(db.user(UID)?.email).toBe(OLD_EMAIL)
+    expect(kunLog).toHaveBeenCalledWith(
+      'auth.dependency_failed',
+      { stage: 'email_code_reserve' },
+      expect.any(Error)
+    )
     expect([...budget.counts.keys()]).toEqual([])
   })
+
+  // 验证码只认发起它的浏览器: 别的浏览器带着对的码也过不去, 更轮不到它来消耗这个码的次数
+  it('refuses a code requested from another browser, without comparing or charging it', async () => {
+    const mine = session.cookieJar.get(FAKE_EMAIL_CODE_COOKIE) ?? ''
+
+    session.cookieJar.set(FAKE_EMAIL_CODE_COOKIE, 'another-browser-token')
+    const outsider = []
+    for (let i = 0; i < 6; i++) {
+      outsider.push(await read(await post(passwordBody({ code: '999999' }))))
+    }
+    const outsiderWithRightCode = await post(passwordBody())
+    session.cookieJar.delete(FAKE_EMAIL_CODE_COOKIE)
+    const withoutCookie = await post(passwordBody())
+
+    expect(outsider).toEqual(Array(6).fill(CODE_GONE))
+    expect(await read(outsiderWithRightCode)).toBe(CODE_GONE)
+    expect(await read(withoutCookie)).toBe(CODE_GONE)
+    expect([...budget.counts.keys()]).toEqual([])
+    expect(db.user(UID)?.email).toBe(OLD_EMAIL)
+
+    // 发起它的浏览器不受影响: 五次都还在
+    session.cookieJar.set(FAKE_EMAIL_CODE_COOKIE, mine)
+    expect(await read(await post(passwordBody()))).toEqual({})
+    expect(db.user(UID)?.email).toBe(NEW_EMAIL)
+  })
+
+  it('voids the code after five wrong guesses: the right one is refused until a new code is sent', async () => {
+    const wrong = []
+    for (let i = 0; i < 5; i++) {
+      wrong.push(await read(await post(passwordBody({ code: '999999' }))))
+    }
+    const right = await post(passwordBody())
+
+    expect(wrong).toEqual([
+      CODE_INVALID,
+      CODE_INVALID,
+      CODE_INVALID,
+      CODE_INVALID,
+      CODE_EXHAUSTED
+    ])
+    expect(await read(right)).toBe(CODE_EXHAUSTED)
+    expect(db.user(UID)?.email).toBe(OLD_EMAIL)
+    expect(mail.outbox).toEqual([])
+
+    // 重新发码: 新的码有自己的五次
+    fakes.issueEmailCode(NEW_EMAIL, '654321')
+    const reissued = await post(passwordBody({ code: '654321' }))
+
+    expect(await read(reissued)).toEqual({})
+    expect(db.user(UID)?.email).toBe(NEW_EMAIL)
+  })
+
+  it(
+    'does not charge the code for a right guess, however often the identity proof fails',
+    async () => {
+      for (let i = 0; i < 2; i++) {
+        const response = await post(
+          passwordBody({ currentPassword: WRONG_PASSWORD })
+        )
+        expect(await read(response)).toBe('当前密码输入错误')
+      }
+
+      expect(
+        [...budget.counts.keys()].filter((key) =>
+          key.startsWith('auth:email-code:')
+        )
+      ).toEqual([])
+      expect(await read(await post(passwordBody()))).toEqual({})
+    },
+    ARGON2_HEAVY_TIMEOUT
+  )
 
   it('does not consume the verification code when the identity proof fails', async () => {
     const response = await post(
@@ -544,23 +643,23 @@ describe('POST /api/user/setting/email: verification code', () => {
   })
 
   it('checks the code stored under the bare new address', async () => {
-    const wrong = await post(passwordBody({ code: 'Zzz9999' }))
+    const wrong = await post(passwordBody({ code: '999999' }))
     kv.entries.delete(NEW_EMAIL)
     const missing = await post(passwordBody())
 
     expect(await read(wrong)).toBe('您的验证码无效, 请重新输入')
-    expect(await read(missing)).toBe('您的验证码无效, 请重新输入')
+    expect(await read(missing)).toBe(CODE_GONE)
     expect(db.user(UID)?.email).toBe(OLD_EMAIL)
     expect(mail.outbox).toEqual([])
     expect(db.emailChanges()).toEqual([])
   })
 
-  it('leaves the code in place after a wrong guess and compares case-insensitively', async () => {
-    const wrong = await post(passwordBody({ code: 'Zzz9999' }))
-    const caseFolded = await post(passwordBody({ code: CODE.toLowerCase() }))
+  it('leaves the code in place after a wrong guess', async () => {
+    const wrong = await post(passwordBody({ code: '999999' }))
+    const right = await post(passwordBody())
 
     expect(await read(wrong)).toBe('您的验证码无效, 请重新输入')
-    expect(await read(caseFolded)).toEqual({})
+    expect(await read(right)).toEqual({})
     expect(db.user(UID)?.email).toBe(NEW_EMAIL)
   })
 })
@@ -610,8 +709,12 @@ describe('POST /api/user/setting/email: notice and commit', () => {
         reverted: null
       }
     ])
-    // 撤销状态不再放 Redis; 剩下的只有提交之后失效会话缓存写的版本键 (securityEvents)
-    expect(kv.keys()).toEqual([`session:user:version:${UID}`])
+    // 撤销状态不再放 Redis, 验证码用完即删; 剩下的是这个码的归属记录 (随它的 TTL 过期)
+    // 与提交之后失效会话缓存写的版本键 (securityEvents)
+    expect(kv.keys()).toEqual([
+      expect.stringMatching(/^auth:email-code:owner:[0-9a-f]{64}$/),
+      `session:user:version:${UID}`
+    ])
     expect(db.transactions).toEqual([{ committed: true }])
     // 策略表 email-changed: 其它设备登出, 当前会话带着与新邮箱同一条语句写下的安全戳重签
     const stamp = db.user(UID)?.security_stamp
@@ -703,7 +806,7 @@ describe('POST /api/user/setting/email: 24-hour cooldown', () => {
   const DAY_MS = 24 * 60 * 60 * 1000
 
   beforeEach(() => {
-    kv.put(THIRD_EMAIL, CODE, 600)
+    fakes.issueEmailCode(THIRD_EMAIL, CODE)
   })
 
   it('refuses a second change within 24 hours without mailing anyone', async () => {

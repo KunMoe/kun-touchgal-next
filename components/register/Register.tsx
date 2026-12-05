@@ -138,6 +138,7 @@ export const RegisterForm = () => {
             isRequired
             label="验证码"
             type="text"
+            inputMode="numeric"
             variant="bordered"
             autoComplete="one-time-code"
             endContent={

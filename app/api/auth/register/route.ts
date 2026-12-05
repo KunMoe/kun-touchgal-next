@@ -24,9 +24,9 @@ const register = async (
     return disableRegisterMessage
   }
 
-  const isCodeValid = await verifyVerificationCode(email, code)
-  if (!isCodeValid) {
-    return '您的验证码无效, 请重新输入'
+  const codeCheck = await verifyVerificationCode(email, code)
+  if (!codeCheck.ok) {
+    return codeCheck.message
   }
 
   if (await isUsernameTaken(name, { exceptUid: null })) {
