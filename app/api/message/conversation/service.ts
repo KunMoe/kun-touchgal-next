@@ -7,6 +7,7 @@ import {
 } from '~/validations/conversation'
 import { invalidateUserSession } from '~/app/api/user/session/cache'
 import { kunTx } from '~/server/db/tx'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import { spendOnConversation } from '~/server/points/account'
 import { can } from '~/constants/permission'
 import {
@@ -21,9 +22,6 @@ export const getConversations = async (
   input: z.infer<typeof getConversationsSchema>,
   uid: number
 ) => {
-  const { page, limit } = input
-  const offset = (page - 1) * limit
-
   const [data, total] = await Promise.all([
     prisma.user_conversation.findMany({
       where: {
@@ -43,9 +41,7 @@ export const getConversations = async (
           select: { content: true }
         }
       },
-      orderBy: [{ last_message_time: 'desc' }, { id: 'desc' }],
-      skip: offset,
-      take: limit
+      ...kunPageSlice(input, [{ last_message_time: 'desc' }, { id: 'desc' }])
     }),
     prisma.user_conversation.count({
       where: {

@@ -16,6 +16,7 @@ import {
 import { queryGalgameIds } from '~/server/search/query'
 import { MeiliBadRequestError, withMeiliEngine } from '~/server/search/failure'
 import { fetchGalgameCardsByIds } from '~/server/galgame/cards'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import type { GalgameListResponse } from '~/app/api/utils/galgameListCache'
 import {
   toPatchWhere,
@@ -70,12 +71,9 @@ const getGalgameFromPrisma = async (
     selectedPlatform = 'all',
     sortField,
     sortOrder,
-    page,
-    limit,
     minRatingCount
   } = input
 
-  const offset = (page - 1) * limit
   const dateFilter = buildGalgameDateFilter(years, months)
   const where = buildGalgameWhere({
     selectedType,
@@ -88,9 +86,7 @@ const getGalgameFromPrisma = async (
 
   const [data, total] = await Promise.all([
     prisma.patch.findMany({
-      take: limit,
-      skip: offset,
-      orderBy,
+      ...kunPageSlice(input, orderBy),
       where: {
         ...dateFilter,
         ...where

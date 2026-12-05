@@ -156,6 +156,7 @@ describe('GET /api/user/follow/follower', () => {
     expect(relationFindManyMock).toHaveBeenNthCalledWith(1, {
       take: 2,
       skip: 0,
+      orderBy: [{ id: 'asc' }],
       where: { following_id: 7 },
       select: {
         follower: {
@@ -211,6 +212,7 @@ describe('GET /api/user/follow/following', () => {
     expect(relationFindManyMock).toHaveBeenNthCalledWith(1, {
       take: 2,
       skip: 0,
+      orderBy: [{ id: 'asc' }],
       where: { follower_id: 7 },
       select: {
         following: {

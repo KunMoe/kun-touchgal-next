@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { invalidateUnread } from '~/app/api/message/unread/cache'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import {
   getConversationMessagesSchema,
   sendPrivateMessageSchema,
@@ -43,9 +44,6 @@ export const getConversationMessages = async (
     return '会话不存在或无权访问'
   }
 
-  const { page, limit } = input
-  const offset = (page - 1) * limit
-
   const [data, total] = await Promise.all([
     prisma.user_private_message.findMany({
       where: { conversation_id: conversationId },
@@ -54,9 +52,7 @@ export const getConversationMessages = async (
           select: { id: true, name: true, avatar: true }
         }
       },
-      orderBy: [{ created: 'desc' }, { id: 'desc' }],
-      skip: offset,
-      take: limit
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
     }),
     prisma.user_private_message.count({
       where: { conversation_id: conversationId }

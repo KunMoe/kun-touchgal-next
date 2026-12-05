@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { resourceSchema } from '~/validations/resource'
 import { getResourceListCache, getResourceListCacheKey } from './cache'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import { getListResourceStatusWhere } from '~/app/api/utils/contentVisibility'
 import {
   toCacheVariant,
@@ -16,9 +17,7 @@ const queryPatchResource = async (
   visibilityWhere: Prisma.patchWhereInput,
   statusWhere: Prisma.patch_resourceWhereInput
 ): Promise<ResourceListResponse> => {
-  const { sortField, sortOrder, page, limit } = input
-
-  const offset = (page - 1) * limit
+  const { sortField, sortOrder } = input
 
   const orderByField: Prisma.patch_resourceOrderByWithRelationInput =
     sortField === 'like'
@@ -27,10 +26,8 @@ const queryPatchResource = async (
 
   const [resourcesData, total] = await Promise.all([
     prisma.patch_resource.findMany({
-      take: limit,
-      skip: offset,
       // 点赞 / 下载数大量并列, 无 id 兜底时并列项顺序随执行计划漂移, 翻页会重复或漏项
-      orderBy: [orderByField, { id: sortOrder }],
+      ...kunPageSlice(input, [orderByField, { id: sortOrder }]),
       where: { patch: visibilityWhere, section: 'patch', ...statusWhere },
       select: {
         id: true,

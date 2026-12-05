@@ -12,6 +12,7 @@ import {
   type PatchVisibility
 } from '~/server/viewer/patchVisibility'
 import type { GalgameListResponse } from '~/app/api/utils/galgameListCache'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import type {
   GalgameKeywordSearchSpec,
   GalgameSuggestionRef
@@ -114,7 +115,7 @@ export const basicKeywordSearch = async (
   spec: GalgameKeywordSearchSpec,
   visibility: PatchVisibility
 ): Promise<GalgameListResponse> => {
-  const { include, exclude, searchIn, filter, sort, page, limit } = spec
+  const { include, exclude, searchIn, filter, sort } = spec
   const visibilityWhere = toPatchWhere(visibility)
 
   const where: Prisma.patchWhereInput = {
@@ -139,9 +140,7 @@ export const basicKeywordSearch = async (
 
   const [data, total] = await Promise.all([
     prisma.patch.findMany({
-      take: limit,
-      skip: (page - 1) * limit,
-      orderBy: buildGalgameOrderBy(sort.field, sort.order),
+      ...kunPageSlice(spec, buildGalgameOrderBy(sort.field, sort.order)),
       where,
       select: GalgameCardSelectField
     }),

@@ -15,6 +15,7 @@ import { COMMENT_STATUS } from '~/constants/contentStatus'
 import { visibleSql, visibleWhere } from '~/server/content/visibility'
 import { commentDtoSelect, findCommentRoot, toPatchComment } from './_dto'
 import { KUN_EMPTY_SAFE_HTML } from '~/app/api/utils/render/renderKunMarkdown'
+import { kunPageSlice } from '~/server/db/offsetPage'
 
 // 共享缓存基线视角: status=0 公开可见, isLike 一律 false
 const PUBLIC_VIEWER: KunViewer = { uid: 0, role: 0 }
@@ -108,9 +109,10 @@ const buildCommentPage = async (
     prisma.patch_comment.count({ where: rootWhere }),
     prisma.patch_comment.findMany({
       where: rootWhere,
-      orderBy: [{ created: 'desc' }, { id: 'desc' }],
-      skip: (currentPage - 1) * limit,
-      take: limit,
+      ...kunPageSlice({ page: currentPage, limit }, [
+        { created: 'desc' },
+        { id: 'desc' }
+      ]),
       select: commentSelect
     })
   ])

@@ -1,14 +1,14 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { getMessageSchema } from '~/validations/message'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import type { Message } from '~/types/api/message'
 
 export const getMessage = async (
   input: z.infer<typeof getMessageSchema>,
   uid: number
 ) => {
-  const { type, page, limit } = input
-  const offset = (page - 1) * limit
+  const { type } = input
 
   const where = type
     ? { recipient_id: uid, type }
@@ -29,9 +29,7 @@ export const getMessage = async (
           }
         }
       },
-      orderBy: [{ created: 'desc' }, { id: 'desc' }],
-      skip: offset,
-      take: limit
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
     }),
     prisma.user_message.count({ where })
   ])
