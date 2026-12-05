@@ -1,5 +1,6 @@
 import type { SortField, SortOrder } from '~/components/galgame/_sort'
 import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunIdTail } from '~/server/db/offsetPage'
 
 interface BuildGalgameWhereOptions {
   selectedType?: string
@@ -139,7 +140,7 @@ const buildGalgamePrimaryOrderBy = (
 export const buildGalgameOrderBy = (
   sortField: SortField,
   sortOrder: SortOrder
-): Prisma.patchOrderByWithRelationInput[] => [
+): [Prisma.patchOrderByWithRelationInput, KunIdTail] => [
   buildGalgamePrimaryOrderBy(sortField, sortOrder),
   { id: 'desc' }
 ]
