@@ -5,6 +5,7 @@ import type { KunViewer } from '~/app/api/utils/contentVisibility'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { KunPatchRating } from '~/types/api/galgame'
 import { visibleWhere } from '~/server/content/visibility'
+import { kunPageSlice } from '~/server/db/offsetPage'
 
 export const getPatchRatingSchema = z.object({
   patchId: kunId('游戏 ID'),
@@ -21,7 +22,7 @@ export const getPatchRating = async (
   input: z.infer<typeof getPatchRatingSchema>,
   viewer: KunViewer
 ) => {
-  const { patchId, page, limit, targetRatingId, onlyWithShortSummary } = input
+  const { patchId, targetRatingId, onlyWithShortSummary } = input
   const uid = viewer.uid
   const where: Prisma.patch_ratingWhereInput = {
     patch_id: patchId,
@@ -43,9 +44,7 @@ export const getPatchRating = async (
   const [data, total] = await Promise.all([
     prisma.patch_rating.findMany({
       where,
-      orderBy: { created: 'desc' },
-      skip: (page - 1) * limit,
-      take: limit,
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
       include: {
         patch: { select: { unique_id: true } },
         user: {

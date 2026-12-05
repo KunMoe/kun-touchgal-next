@@ -18,6 +18,7 @@ import {
   RESOURCE_STATUS
 } from '~/constants/contentStatus'
 import { statusSql } from '~/server/content/visibility'
+import { kunPageSlice } from '~/server/db/offsetPage'
 
 interface ContentInfo {
   hidden: boolean
@@ -74,8 +75,7 @@ export const getUserAppeals = async (
   uid: number,
   input: z.infer<typeof getUserAppealSchema>
 ) => {
-  const { page, limit, state } = input
-  const offset = (page - 1) * limit
+  const { state } = input
 
   let stateWhere: Prisma.moderation_taskWhereInput = {}
   if (state === 'appealable' || state === 'unavailable') {
@@ -100,9 +100,7 @@ export const getUserAppeals = async (
   const [tasks, total] = await Promise.all([
     prisma.moderation_task.findMany({
       where,
-      take: limit,
-      skip: offset,
-      orderBy: { created: 'desc' },
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
       include: { appeal: true }
     }),
     prisma.moderation_task.count({ where })

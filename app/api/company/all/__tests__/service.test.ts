@@ -56,7 +56,8 @@ describe('getCompany', () => {
         count: true,
         alias: true
       },
-      orderBy: { count: 'desc' }
+      // 同计数的会社大量并列: 只按 count 排序时 skip/take 会跨页重复或漏掉, 须带 id 决胜
+      orderBy: [{ count: 'desc' }, { id: 'desc' }]
     })
     const cacheKey = getKvMock.mock.calls[1][0] as string
     expect(setKvMock).toHaveBeenCalledWith(

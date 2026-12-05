@@ -7,13 +7,13 @@ import type { KunViewer } from '~/app/api/utils/contentVisibility'
 import type { UserComment } from '~/types/api/user'
 import { isContentVisible } from '~/utils/content/policy'
 import { commentContainerWhere } from '~/server/content/visibility'
+import { kunPageSlice } from '~/server/db/offsetPage'
 
 export const getUserComment = async (
   input: z.infer<typeof getUserInfoSchema>,
   viewer: KunViewer
 ) => {
-  const { uid, page, limit } = input
-  const offset = (page - 1) * limit
+  const { uid } = input
   // 评论自身可见, 且所属资源 (若有) 对 viewer 可见: 资源被隐藏或仍在待审时, 它下面的评论不列出
   const visibilityWhere = commentContainerWhere(viewer)
 
@@ -41,9 +41,7 @@ export const getUserComment = async (
           select: { like_by: { where: { comment: { user_id: uid } } } }
         }
       },
-      orderBy: { created: 'desc' },
-      take: limit,
-      skip: offset
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
     }),
     prisma.patch_comment.count({
       where: { user_id: uid, ...visibilityWhere }

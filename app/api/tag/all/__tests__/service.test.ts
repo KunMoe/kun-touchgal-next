@@ -69,7 +69,8 @@ describe('getTag', () => {
       where: undefined,
       take: 100,
       skip: 100,
-      orderBy: { count: 'desc' },
+      // 同计数的标签大量并列: 只按 count 排序时 skip/take 会跨页重复或漏掉, 须带 id 决胜
+      orderBy: [{ count: 'desc' }, { id: 'desc' }],
       select: {
         id: true,
         name: true,

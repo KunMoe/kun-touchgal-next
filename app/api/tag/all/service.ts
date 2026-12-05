@@ -2,17 +2,16 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { getTagSchema } from '~/validations/tag'
 import { getTagListCacheKey, tagListCache } from '../cache'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import type { PatchVisibility } from '~/server/viewer/patchVisibility'
 
 export const getTag = async (
   input: z.infer<typeof getTagSchema>,
   visibility: PatchVisibility
 ) => {
-  const { page, limit } = input
   const { blockedTagIds } = visibility
 
   const load = async () => {
-    const offset = (page - 1) * limit
     const where = blockedTagIds.length
       ? { id: { notIn: [...blockedTagIds] } }
       : undefined
@@ -20,9 +19,7 @@ export const getTag = async (
     const [data, total] = await Promise.all([
       prisma.patch_tag.findMany({
         where,
-        take: limit,
-        skip: offset,
-        orderBy: { count: 'desc' },
+        ...kunPageSlice(input, [{ count: 'desc' }, { id: 'desc' }]),
         select: {
           id: true,
           name: true,

@@ -5,13 +5,13 @@ import type { KunViewer } from '~/app/api/utils/contentVisibility'
 import type { UserRating } from '~/types/api/user'
 import { PatchRefSelectField } from '~/constants/api/select'
 import { visibleWhere } from '~/server/content/visibility'
+import { kunPageSlice } from '~/server/db/offsetPage'
 
 export const getUserPatchRating = async (
   input: z.infer<typeof getUserInfoSchema>,
   viewer: KunViewer
 ) => {
-  const { uid, page, limit } = input
-  const offset = (page - 1) * limit
+  const { uid } = input
   const visibilityWhere = visibleWhere('rating', viewer)
 
   const [data, total] = await Promise.all([
@@ -25,9 +25,7 @@ export const getUserPatchRating = async (
           select: { like: { where: { patch_rating: { user_id: uid } } } }
         }
       },
-      orderBy: { created: 'desc' },
-      skip: offset,
-      take: limit
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
     }),
     prisma.patch_rating.count({
       where: { user_id: uid, ...visibilityWhere }
