@@ -37,6 +37,13 @@ const webLogs = {
   log_date_format: 'YYYY-MM-DDTHH:mm:ss.SSSZ'
 }
 
+// 每个进程的库连接上限 (KUN_DB_POOL_MAX, validations/env-schema.ts)。一个进程只有一个连接池
+// (prisma/index.ts), 所以本站最多占用的库连接数就是各进程的上限之和, 不取决于打包器把服务端分成
+// 几层。web 的 20 等于合池之前一个进程里两个池 (页面层、Route Handler 层各 10) 的容量之和。
+// 金丝雀 (scripts/release/smoke.ts) 是部署时多起的一个 web 进程, 拿到的也是 web 的这个值
+const WEB_POOL_MAX = 20
+const CRON_POOL_MAX = 10
+
 module.exports = {
   apps: [
     {
@@ -54,7 +61,8 @@ module.exports = {
       env: {
         ...commonEnv,
         PORT: 3000,
-        KUN_ENABLE_CRON: 'false'
+        KUN_ENABLE_CRON: 'false',
+        KUN_DB_POOL_MAX: String(WEB_POOL_MAX)
       }
     },
     {
@@ -74,6 +82,7 @@ module.exports = {
         ...commonEnv,
         PORT: 3001,
         KUN_ENABLE_CRON: 'true',
+        KUN_DB_POOL_MAX: String(CRON_POOL_MAX),
         // 信号交给作业层 (server/cron.ts): 不设的话 Next 收到信号关掉 HTTP 就直接退出, 在途
         // 作业被当成崩溃。只能加在 cron 进程上: web 进程设了它, 收到信号时不会先关 HTTP
         NEXT_MANUAL_SIG_HANDLE: 'true'
