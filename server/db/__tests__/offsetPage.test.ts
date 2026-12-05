@@ -107,6 +107,10 @@ const typeContract = async (
     ])
   })
 
+  // 先存进变量再展开: 方向的字面量类型要留得住 (推断成 string 就进不了 findMany)
+  const slice = kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
+  await prisma.patch_rating.findMany({ where: { patch_id: 1 }, ...slice })
+
   // 变量形式: 产出方的返回类型是末位为主键的元组 (buildGalgameOrderBy)
   const galgameOrderBy = buildGalgameOrderBy('created', sortOrder)
   await prisma.patch.findMany({
@@ -141,11 +145,12 @@ const typeContract = async (
   kunPageSlice(input, plain)
 
   // 关系表只按关系那一侧排序: 末位是 { patch: { id } }, 不是关系行自己的主键
-  kunPageSlice(
-    input,
-    // @ts-expect-error 末位是关系字段
-    galgameOrderBy.map((patch) => ({ patch }))
-  )
+  // @ts-expect-error 末位是关系字段
+  kunPageSlice(input, [{ created: 'desc' }, { patch: { id: 'desc' } }])
+
+  // 带类型的变量当末位: 它的 id 是可选的, 证明不了排的是主键
+  // @ts-expect-error 末位的 id 可选
+  kunPageSlice(input, [head])
 
   // 原语不认识模型, 键对不对由 findMany 的参数类型把关
   // @ts-expect-error 键名拼错
