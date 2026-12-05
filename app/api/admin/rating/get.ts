@@ -1,13 +1,13 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminRatingPaginationSchema } from '~/validations/admin'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import type { AdminRating } from '~/types/api/admin'
 
 export const getRating = async (
   input: z.infer<typeof adminRatingPaginationSchema>
 ) => {
-  const { page, limit, search, searchType, userId } = input
-  const offset = (page - 1) * limit
+  const { search, searchType, userId } = input
   const normalizedSearch = search?.trim()
 
   const where = (() => {
@@ -30,9 +30,7 @@ export const getRating = async (
   const [data, total] = await Promise.all([
     prisma.patch_rating.findMany({
       where,
-      take: limit,
-      skip: offset,
-      orderBy: { created: 'desc' },
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
       include: {
         patch: {
           select: {

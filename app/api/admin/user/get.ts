@@ -2,13 +2,13 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { INT4_MAX } from '~/constants/db-limits'
 import { adminUserPaginationSchema } from '~/validations/admin'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import type { AdminUser } from '~/types/api/admin'
 
 export const getUserInfo = async (
   input: z.infer<typeof adminUserPaginationSchema>
 ) => {
-  const { page, limit, search, searchType } = input
-  const offset = (page - 1) * limit
+  const { search, searchType } = input
   const normalizedSearch = search?.trim()
 
   const where = (() => {
@@ -46,9 +46,7 @@ export const getUserInfo = async (
   const [data, total] = await Promise.all([
     prisma.user.findMany({
       where,
-      take: limit,
-      skip: offset,
-      orderBy: { created: 'desc' },
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
       // 后台用户列表展示邮箱: 显式取回全局 omit 隐藏的列 (prisma/columnPolicy.ts)
       omit: { email: false },
       include: {

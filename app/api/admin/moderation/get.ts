@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminModerationPaginationSchema } from '~/validations/admin'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import { decodeModerationTask } from '~/server/moderation/taskCodec'
 import type { AdminModerationTask } from '~/types/api/admin'
 
@@ -36,8 +37,7 @@ const toAdminPayload = (task: {
 export const getModerationTasks = async (
   input: z.infer<typeof adminModerationPaginationSchema>
 ) => {
-  const { page, limit, status, failureKind } = input
-  const offset = (page - 1) * limit
+  const { status, failureKind } = input
   const where = {
     ...(status === 'all' ? {} : { status }),
     ...(failureKind === 'all' ? {} : { failure_kind: failureKind })
@@ -46,9 +46,7 @@ export const getModerationTasks = async (
   const [data, total] = await Promise.all([
     prisma.moderation_task.findMany({
       where,
-      take: limit,
-      skip: offset,
-      orderBy: { created: 'desc' },
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
       include: {
         user: {
           select: {

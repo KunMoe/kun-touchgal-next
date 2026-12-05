@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminCommentPaginationSchema } from '~/validations/admin'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import { markdownToText } from '~/utils/markdownToText'
 import type { AdminComment } from '~/types/api/admin'
 import { PatchRefSelectField } from '~/constants/api/select'
@@ -8,8 +9,7 @@ import { PatchRefSelectField } from '~/constants/api/select'
 export const getComment = async (
   input: z.infer<typeof adminCommentPaginationSchema>
 ) => {
-  const { page, limit, search, searchType, userId } = input
-  const offset = (page - 1) * limit
+  const { search, searchType, userId } = input
   const normalizedSearch = search?.trim()
 
   const where = (() => {
@@ -32,9 +32,7 @@ export const getComment = async (
   const [data, total] = await Promise.all([
     prisma.patch_comment.findMany({
       where,
-      take: limit,
-      skip: offset,
-      orderBy: { created: 'desc' },
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
       include: {
         patch: { select: PatchRefSelectField },
         user: {

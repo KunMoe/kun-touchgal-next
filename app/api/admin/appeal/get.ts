@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminAppealPaginationSchema } from '~/validations/admin'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import {
   APPEAL_LINK_SELECT,
   getAppealModelName
@@ -10,16 +11,13 @@ import type { AdminAppealItem, AppealPayload } from '~/types/api/appeal'
 export const getAppeals = async (
   input: z.infer<typeof adminAppealPaginationSchema>
 ) => {
-  const { page, limit, status } = input
-  const offset = (page - 1) * limit
+  const { status } = input
   const where = status === 'all' ? {} : { status }
 
   const [data, total] = await Promise.all([
     prisma.moderation_appeal.findMany({
       where,
-      take: limit,
-      skip: offset,
-      orderBy: { created: 'desc' },
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
       include: {
         user: {
           select: {

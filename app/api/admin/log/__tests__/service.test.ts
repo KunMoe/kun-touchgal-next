@@ -19,7 +19,7 @@ beforeEach(() => {
 })
 
 describe('getLog', () => {
-  it('按时间倒序分页, 带出操作者与写入时记下的名字', async () => {
+  it('按写入序倒序分页, 带出操作者与写入时记下的名字', async () => {
     findLogsMock.mockResolvedValue([
       {
         id: 3,
@@ -54,7 +54,8 @@ describe('getLog', () => {
     expect(findLogsMock).toHaveBeenCalledWith({
       take: 30,
       skip: 30,
-      orderBy: { created: 'desc' },
+      // 同毫秒写入的日志只按 created 排序时 skip/take 会跨页重复或漏掉; 追加日志的主键就是写入序
+      orderBy: [{ id: 'desc' }],
       include: { user: { select: { id: true, name: true, avatar: true } } }
     })
     expect(result).toEqual({
