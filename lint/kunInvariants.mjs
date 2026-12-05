@@ -2531,6 +2531,45 @@ export const KUN_INVARIANTS = [
         "import type { TooltipProps } from '@heroui/react'"
       ]
     }
+  },
+  {
+    id: 'inv-page-01',
+    aliases: ['T71'],
+    statement:
+      'offset 分页不直接写 skip: 用 server/db/offsetPage.ts 的 kunPageSlice(input, orderBy) (按偏移量取的用 kunOffsetSlice), 在 findMany 的参数里展开; 它的 orderBy 是末位为本模型 { id } 的元组, 方向跟着支撑索引走',
+    reason:
+      'Prisma 只在完全没写 orderBy 时才补 ORDER BY id ASC, 写了非唯一的排序键就原样发出 ORDER BY <键> LIMIT OFFSET。PostgreSQL 对并列行在不同的 LIMIT / OFFSET 下不保证先后一致: 并列组跨页边界时, 有的行在两页各出现一次, 有的行哪一页都不出现。「orderBy 以唯一键收尾」原来由 33 个调用点各自持有: 7 个月里 6 次点修只补了 12 处, 同一个提交里就漏掉 3 个兄弟列表, 两处测试把缺陷形状写成了期望值, 到收口时仍有 18 处只按 created 或 count 排。只检查 orderBy 的字面形状看不见变量形式的 orderBy (用户可排序的列表正是这种写法), 所以反过来禁 skip: 不经原语写不出分页, 经原语写不出没有主键收尾的 orderBy。按键名认 (标识符、简写、字符串键、模板字符串计算键), include / select 里嵌套的 skip 一并报; 写成赋值 (args.skip = n) 与 raw SQL 的 OFFSET 看不到',
+    removeWhen:
+      'Prisma 在 orderBy 不唯一时自己补主键决胜, 或列表分页全部换成 keyset / 游标',
+    files: ['app/**', 'server/**', 'lib/**'],
+    ignores: ['server/db/offsetPage.ts', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [`ObjectExpression > Property${keyOrTemplateIs("'skip'")}`]
+    },
+    examples: {
+      file: 'app/api/kunInvariantExample.ts',
+      bad: [
+        "export const q = (db: any, offset: number) => db.patch_rating.findMany({ orderBy: { created: 'desc' }, skip: offset, take: 10 })",
+        "export const q = (db: any, page: number, limit: number) => db.patch.findMany({ orderBy: [{ created: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit })",
+        'export const q = (db: any, skip: number, take: number) => db.user.findMany({ skip, take })',
+        "export const q = (db: any) => db.patch_tag.findMany({ 'skip': 100, take: 100 })",
+        "export const q = (db: any) => db.patch_tag.findMany({ ['skip']: 100, take: 100 })",
+        'export const q = (db: any) => db.patch_tag.findMany({ [`skip`]: 100, take: 100 })',
+        'export const paging = (page: number, limit: number) => ({ skip: (page - 1) * limit, take: limit })',
+        'export const q = (db: any) => db.patch.findMany({ include: { comment: { skip: 10, take: 10 } } })',
+        'export const q = (db: any, paginated: boolean) => db.user_patch_favorite_folder.findMany({ skip: paginated ? 10 : undefined })'
+      ],
+      good: [
+        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.patch_rating.findMany({ where: { patch_id: 1 }, ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]) })",
+        "import { kunOffsetSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, offset: number) => db.patch.findMany({ ...kunOffsetSlice(offset, 1, [{ id: 'asc' }]), select: { id: true } })",
+        "export const q = (db: any) => db.patch.findMany({ orderBy: { created: 'desc' }, take: 10 })",
+        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const n = (input: { page: number; limit: number }) => { const { skip } = kunPageSlice(input, [{ id: 'desc' }]); return skip }",
+        'export const w = (db: any) => db.patch_alias.createMany({ data: [], skipDuplicates: true })',
+        'export interface Paging { skip: number; take: number }',
+        'export const f = (args: { skip: number }) => args.skip + 1'
+      ]
+    }
   }
 ]
 

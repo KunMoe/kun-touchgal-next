@@ -7,7 +7,7 @@ import type { Prisma } from '~/prisma/generated/prisma/client'
 // (top-N 堆排序的界不同, 或干脆换了计划) 不保证先后一致: 并列组跨页边界时, 有的行在两页各出现
 // 一次, 有的行哪一页都不出现。并列是常态: created 由应用侧按毫秒打点, 计数类的列更是大量并列。
 //
-// 所以 skip 只从这里写出, 而这里的 orderBy 是末位为本模型主键
+// 所以 skip 只从这里写出 (lint 的 kun/inv-page-01 执法), 而这里的 orderBy 是末位为本模型主键
 // { id } 的元组: 写不出没有决胜列的分页, 普通的 X[] 变量也传不进来 (类型证明不了它的末位)。
 // 类型只约束末位有主键, 不约束方向: 方向跟着支撑索引或既有裁定走, 没有索引带着 id 的默认 desc。
 // 返回值只有 orderBy / skip / take 三个键, 在 findMany 的参数里展开。

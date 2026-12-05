@@ -509,6 +509,32 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     ).toBeGreaterThan(0)
   })
 
+  // 列表查询写在路由、页面读取器、service 与定时任务里, 都在这三个目录下; 脚本按主键游标分批
+  // (cursor + skip: 1 是 Prisma 的游标惯用法), 不归这条管。写 skip 的只有原语自己
+  it('inv-page-01 只在 app / server / lib 执法, 只放过 offsetPage.ts 与测试', async () => {
+    const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-page-01')
+    const [bad] = inv?.examples.bad ?? []
+    const reportsAt = (file: string) =>
+      reportsOf(eslint, bad, file, 'kun/inv-page-01')
+
+    for (const file of [
+      'app/api/kunInvariantExample.ts',
+      'app/kunInvariantExample/actions.ts',
+      'server/galgame/kunInvariantExample.ts',
+      'server/db/kunInvariantExample.ts',
+      'lib/kunInvariantExample.ts'
+    ]) {
+      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+    }
+    for (const file of [
+      'server/db/offsetPage.ts',
+      'app/api/__tests__/kunInvariantExample.test.ts',
+      'scripts/kunInvariantExample.ts'
+    ]) {
+      expect(await reportsAt(file), file).toEqual([])
+    }
+  })
+
   // 这正是不用核心 no-restricted-* 承载不变量的原因: flat config 里后出现的同名规则
   // 带选项即整体替换。每条不变量各占一个 id 之后, 别人再怎么用核心规则都盖不到它
   it('后来的核心 no-restricted-* 块覆盖不了已登记的不变量', async () => {
