@@ -7,17 +7,13 @@ import {
   OIDC_TTL
 } from '~/config/oidc'
 import { kunServerEnv } from '~/config/env.server'
+import { kunProcessSingleton } from '~/lib/runtime/processSingleton'
 import { createOidcAdapter } from './adapter'
 import { findAccount } from './account'
 import { buildKunInteractionPolicy } from './policy'
 import { registerKunSiteLogout } from './siteLogout'
 
 type OidcCallback = ReturnType<Provider['callback']>
-
-const globalForOidc = globalThis as unknown as {
-  oidcProvider?: Provider
-  oidcCallback?: OidcCallback
-}
 
 const getJwks = (): JWKS => {
   const raw = kunServerEnv.oidc().jwks
@@ -114,18 +110,19 @@ const createProvider = () => {
   return provider
 }
 
-// provider 实例化开销大，全局单例避免 dev HMR 重复创建（仿 prisma/index.ts）。
-export const getOidcProvider = () => {
-  if (!globalForOidc.oidcProvider) {
-    globalForOidc.oidcProvider = createProvider()
-  }
-  return globalForOidc.oidcProvider
-}
+// provider 每个进程只建一个 (kunProcessSingleton): 本模块在页面层与 Route Handler 层各求值一次,
+// 两层要拿到同一个实例。首次用到时才构造; 没配签名密钥时构造抛错、不占槽, 下一次调用重试
+const getOidcRuntime = () =>
+  kunProcessSingleton('oidc', () => ({
+    provider: createProvider(),
+    callback: undefined as OidcCallback | undefined
+  }))
+
+export const getOidcProvider = () => getOidcRuntime().provider
 
 // callback() 每次调用都会重新组合 Koa 中间件，缓存一次复用（官方推荐用法）。
 export const getOidcCallback = (): OidcCallback => {
-  if (!globalForOidc.oidcCallback) {
-    globalForOidc.oidcCallback = getOidcProvider().callback()
-  }
-  return globalForOidc.oidcCallback
+  const runtime = getOidcRuntime()
+  runtime.callback ??= runtime.provider.callback()
+  return runtime.callback
 }
