@@ -742,6 +742,17 @@ describe('lint 抑制基线', () => {
     )
     expect(missing).toEqual([])
   })
+
+  // 方向规则上线时零违规: 基线里出现它的条目 (例如跑了 eslint --suppress-all) 等于悄悄开了一条反向边
+  it('基线里没有 kun/inv-layer-01 的条目', () => {
+    const suppressions = JSON.parse(
+      readFileSync(join(repoRoot, 'eslint-suppressions.json'), 'utf-8')
+    ) as Record<string, Record<string, unknown>>
+    const exempted = Object.entries(suppressions)
+      .filter(([, rules]) => 'kun/inv-layer-01' in rules)
+      .map(([file]) => file)
+    expect(exempted).toEqual([])
+  })
 })
 
 describe('kun 不变量规则工厂', { timeout: TIMEOUT }, () => {

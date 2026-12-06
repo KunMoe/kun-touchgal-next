@@ -59,7 +59,8 @@ const SERVER_ONLY_DIRS = [
   'middleware/',
   'prisma/',
   'utils/actions/',
-  'lib/oidc/'
+  'lib/oidc/',
+  'lib/http/'
 ]
 const SERVER_ONLY_FILES = [
   'lib/redis.ts',

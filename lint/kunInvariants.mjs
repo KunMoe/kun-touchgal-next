@@ -776,7 +776,7 @@ export const KUN_INVARIANTS = [
     statement:
       'app/ 之外的模块不得值导入 app/** (静态导入、转出与 import() 都算, 纯类型导入除外): app/ 是传输层, 被 app/ 之外复用的服务端代码放 server/<域>/',
     reason:
-      '被多个入口复用的服务端代码曾经没有合法落点, 只能留在第一个用到它的路由目录里; cron 任务、审核 worker、proxy 侧鉴权与运维脚本要复用它, 就反向伸手进 app/api。结果是 14 个目录落在同一个目录级的环里, 「server 不得依赖 app」无从执行; 会话存储、渲染管线、各域的缓存失效都在客户端边界守护 (__tests__/client-bundle-boundary.test.ts) 当时的保护面之外。39 个被反向依赖的模块按依赖闭包一次搬到 server/ 之后, 这条才第一次能零豁免上线。import() 也拦: 被静态规则挡住时, 改成懒加载是最顺手的绕法。测试不拦 (server 下的用例要拿路由与服务放在一起比)。相对路径按写法认 (./app/、../app/), 仓库里没有第二个叫 app 的目录',
+      '被多个入口复用的服务端代码曾经没有合法落点, 只能留在第一个用到它的路由目录里; cron 任务、审核 worker、proxy 侧鉴权与运维脚本要复用它, 就反向伸手进 app/api。结果是 14 个目录落在同一个目录级的环里, 「server 不得依赖 app」无从执行; 会话存储、渲染管线、各域的缓存失效都在客户端边界守护 (__tests__/client-bundle-boundary.test.ts) 当时的保护面之外。39 个被反向依赖的模块按依赖闭包一次搬到 server/ 之后, 这条才第一次能零豁免上线。import() 也拦: 被静态规则挡住时, 改成懒加载是最顺手的绕法。测试不拦 (server 下的用例要拿路由与服务放在一起比)。说明符按写法认 (~/app/、./app/、../app/): 仓库里没有第二个叫 app 的目录; 绕着写的路径 (~/./app、../server/../app)、拼出来的 import() 与 createRequire 它看不到',
     removeWhen: '依赖方向改由构建工具或模块边界机制执法',
     ignores: ['app/**', '**/__tests__/**'],
     enforce: {
@@ -787,7 +787,8 @@ export const KUN_INVARIANTS = [
         `ImportDeclaration[source.value=${APP_SOURCE}][specifiers.length=0]`,
         `ExportNamedDeclaration[source.value=${APP_SOURCE}][exportKind!='type'] > ExportSpecifier[exportKind!='type']`,
         `ExportAllDeclaration[source.value=${APP_SOURCE}][exportKind!='type']`,
-        `ImportExpression[source.value=${APP_SOURCE}]`
+        `ImportExpression[source.value=${APP_SOURCE}]`,
+        `ImportExpression[source.type='TemplateLiteral'][source.expressions.length=0][source.quasis.0.value.cooked=${APP_SOURCE}]`
       ]
     },
     examples: {
@@ -802,7 +803,8 @@ export const KUN_INVARIANTS = [
         "import '~/app/api/home/service'",
         "export { getHomeData } from '~/app/api/home/service'",
         "export * from '~/app/api/home/service'",
-        "export const load = () => import('~/app/api/home/service')"
+        "export const load = () => import('~/app/api/home/service')",
+        'export const load = () => import(`~/app/api/home/service`)'
       ],
       good: [
         "import type { GalgameListResponse } from '~/app/api/utils/galgameListCache'",
@@ -1467,12 +1469,13 @@ export const KUN_INVARIANTS = [
     id: 'inv-cache-02',
     aliases: ['T57'],
     statement:
-      '缓存模块 (server/**/cache.ts、app/api/**/cache.ts 与 app/api/utils/*Cache.ts, 另加 server/resource/pendingResourceCache.ts) 不静态导入 lib/redis (纯类型导入除外): 读穿透的 JSON 缓存经 server/cache/jsonCache.ts 的 createKunJsonCache, 版本键经 server/cache/versionScope.ts 的 kunVersionScope',
+      '缓存模块 (server/**/cache.ts、app/api/**/cache.ts 与 app/api/utils/*Cache.ts; 没迁的三个列在 ignores) 不静态导入 lib/redis (纯类型导入除外): 读穿透的 JSON 缓存经 server/cache/jsonCache.ts 的 createKunJsonCache, 版本键经 server/cache/versionScope.ts 的 kunVersionScope',
     reason:
       "「读 → 解析 → 坏值删掉 → 读故障直连不写 → 未命中回源再写或经单飞」曾在 7 个缓存里各抄一份, 约定是「新增缓存照抄 galgameListCache.ts」; 立约之后的第一个新缓存 (moyu) 就没抄全, 每加一条横切规则 (度量、日志、永不抛的失效) 都要改 7~8 处。版本键有一对互相依赖的约束: 带 TTL 就必须在缺失时铸造随机命名空间, 不带 TTL 才能回落固定的 '0'; 原先只有资源详情一处用代码表达了它, 给别的分片键只补 TTL 会让已失效的条目复活。现在两者只在 server/cache 写一次, 读与写都从同一个策略值派生。本条按文件名认, 写在别的文件里的新缓存拦不住 (moyu 就在 service.ts 里, 归 T12); 也只认静态导入, await import() 不报 (注册表的 import 类不看 ImportExpression)。没迁的三个模块列在 ignores, 迁走一个删一条",
     removeWhen:
       '缓存模块里不再有手写的 Redis 读写 (ignores 清空), 或换成别的缓存机制',
-    // server 下不写 *Cache.ts 这种宽的: server/cache/jsonCache.ts 就是那个该读写 Redis 的原语
+    // server 下不写 *Cache.ts 这种宽的: server/cache/jsonCache.ts 就是那个该读写 Redis 的原语。
+    // pendingResourceCache.ts 按名字单列: 它是没迁的三个之一, 留在 files 里, 迁走时删掉 ignores 那一条即生效
     files: [
       'server/**/cache.ts',
       'server/resource/pendingResourceCache.ts',

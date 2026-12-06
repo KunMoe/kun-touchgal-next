@@ -8,20 +8,39 @@ import { repoRoot, resolveSpecifier } from './importGraph'
 // 改名或搬走之后, 留在测试里的旧路径照样通过, 只是什么也拦不住——用例静默打到真实实现
 // (T78)。这里要求每个指向仓库内部的目标都解析得到文件; 搬模块时不留转出垫片, 漏改的
 // mock 才会表现成「路径不存在」落到这里。
-const MOCK_TARGET =
-  /\bvi\.(?:mock|doMock|unmock)\(\s*(?:import\(\s*)?(['"])([^'"\n]+)\1/g
+const MOCK_CALL = /\bvi\.(?:mock|doMock|unmock|doUnmock)\(\s*/g
+const LITERAL_TARGET = /^(?:import\(\s*)?(['"`])([^'"`\n$]+)\1/
 
-const collectMockTargets = (source: string) =>
-  [...source.matchAll(MOCK_TARGET)].map((match) => match[2])
+// 每个调用的第一个参数: 读得出字面量的进 targets, 读不出的 (变量、带插值的模板串) 进 opaque
+const collectMockCalls = (source: string) => {
+  const targets: string[] = []
+  const opaque: string[] = []
+  for (const call of source.matchAll(MOCK_CALL)) {
+    const rest = source.slice(call.index + call[0].length)
+    const literal = rest.match(LITERAL_TARGET)
+    if (literal) {
+      targets.push(literal[2])
+    } else {
+      opaque.push(rest.slice(0, 40).split('\n')[0])
+    }
+  }
+  return { targets, opaque }
+}
 
-// 扫描面就是 vitest 会跑的那批文件: 两边用同一份 include / exclude, 不另抄目录表
-const testFiles = globSync(vitestConfig.test!.include!, {
+// 扫描面是 __tests__ 下的全部源文件: 用例之外, 支撑文件里也能写 vi.doMock。排除表用 vitest
+// 自己的那一份, 不另抄目录表
+const testFiles = globSync('**/__tests__/**/*.{ts,tsx}', {
   cwd: repoRoot,
   exclude: vitestConfig.test!.exclude!
 })
 
-const targets = testFiles.flatMap((file) =>
-  collectMockTargets(readFileSync(join(repoRoot, file), 'utf-8'))
+const scanned = testFiles.map((file) => ({
+  file,
+  ...collectMockCalls(readFileSync(join(repoRoot, file), 'utf-8'))
+}))
+
+const targets = scanned.flatMap(({ file, targets }) =>
+  targets
     .filter((target) => target.startsWith('~/') || target.startsWith('.'))
     .map((target) => ({ file, target }))
 )
@@ -42,33 +61,56 @@ const resolves = ({ file, target }: { file: string; target: string }) => {
 const VI = 'vi'
 
 describe('vi.mock 目标提取', () => {
-  it('抓得到三种调用与跨行、import() 两种写法', () => {
+  it('抓得到四种调用与跨行、import()、反引号三种写法', () => {
     expect(
-      collectMockTargets(
+      collectMockCalls(
         [
           `${VI}.mock('~/a', () => ({}))`,
           `${VI}.doMock("~/b")`,
           `${VI}.unmock('./c')`,
           `${VI}.mock(\n  '~/d',\n  () => ({})\n)`,
           `${VI}.mock(import('~/e'), async (importOriginal) => ({}))`,
+          `${VI}.doUnmock('~/f')`,
+          `${VI}.mock(\`~/g\`)`,
           `${VI}.mock('next/headers')`
         ].join('\n')
       )
-    ).toEqual(['~/a', '~/b', './c', '~/d', '~/e', 'next/headers'])
+    ).toEqual({
+      targets: [
+        '~/a',
+        '~/b',
+        './c',
+        '~/d',
+        '~/e',
+        '~/f',
+        '~/g',
+        'next/headers'
+      ],
+      opaque: []
+    })
   })
 
-  // 目标是变量或模板串时没有字面量可查, 这里不认; 全仓没有这种写法
+  it('读不出字面量的目标单列出来', () => {
+    expect(
+      collectMockCalls(
+        [`${VI}.mock(target, () => ({}))`, `${VI}.doMock(\`~/\${name}\`)`].join(
+          '\n'
+        )
+      )
+    ).toEqual({
+      targets: [],
+      opaque: ['target, () => ({}))', '`~/${name}`)']
+    })
+  })
+
   it('不把别的调用当成 mock', () => {
     expect(
-      collectMockTargets(
-        [
-          `${VI}.mocked(fn)`,
-          `${VI}.importActual('~/a')`,
-          `mock('~/b')`,
-          `${VI}.mock(target)`
-        ].join('\n')
+      collectMockCalls(
+        [`${VI}.mocked(fn)`, `${VI}.importActual('~/a')`, `mock('~/b')`].join(
+          '\n'
+        )
       )
-    ).toEqual([])
+    ).toEqual({ targets: [], opaque: [] })
   })
 })
 
@@ -81,7 +123,16 @@ describe('vi.mock 的目标都解析得到文件', () => {
     ).toEqual([])
   })
 
-  // glob 写错或解析失效时目标数会掉到 0, 上面那条恒绿。当前约 550 个文件、1400 个目标
+  // 目标写成变量 (含经 vi.hoisted 转一手的) 或带插值的模板串时, 这里没有路径可查, tsc 也不查
+  it('目标都是字面量', () => {
+    expect(
+      scanned.flatMap(({ file, opaque }) =>
+        opaque.map((call) => `${file}: ${call}`)
+      )
+    ).toEqual([])
+  })
+
+  // glob 写错或解析失效时目标数会掉到 0, 上面两条恒绿。当前约 580 个文件、1400 个目标
   it('扫描面非空, 防止静默全绿', () => {
     expect(testFiles.length).toBeGreaterThan(400)
     expect(targets.length).toBeGreaterThan(1000)
