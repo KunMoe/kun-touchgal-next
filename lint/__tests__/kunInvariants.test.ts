@@ -97,7 +97,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     '$id 在真实配置下是 error',
     async ({ id, examples }) => {
       const config = await eslint.calculateConfigForFile(examples.file)
-      expect(config.rules[`kun/${id}`]?.[0]).toBe(2)
+      expect(config?.rules?.[`kun/${id}`]?.[0]).toBe(2)
     }
   )
 

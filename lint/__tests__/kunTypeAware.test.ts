@@ -43,13 +43,15 @@ describe('类型感知 lint 子集', { timeout: TIMEOUT }, () => {
     'scripts/postbuild.ts'
   ])('%s 上三条规则都是 error、选项没被放宽, 且带类型信息', async (file) => {
     const config = await eslint.calculateConfigForFile(file)
-    expect(config.rules[FLOATING]).toEqual([2, { ignoreVoid: true }])
-    expect(config.rules[MISUSED]).toEqual([
+    expect(config?.rules?.[FLOATING]).toEqual([2, { ignoreVoid: true }])
+    expect(config?.rules?.[MISUSED]).toEqual([
       2,
       { checksVoidReturn: { attributes: false } }
     ])
-    expect(config.rules[VOID_PRISMA]).toEqual([2])
-    expect(config.languageOptions.parserOptions.projectService).toBe(true)
+    expect(config?.rules?.[VOID_PRISMA]).toEqual([2])
+    expect(config?.languageOptions.parserOptions).toMatchObject({
+      projectService: true
+    })
   })
 
   // 上面只查了几个路径; 这条查组合后的每一个配置对象, 对一部分文件关掉或降级也算
@@ -77,8 +79,9 @@ describe('类型感知 lint 子集', { timeout: TIMEOUT }, () => {
   // 这些规则在没有类型信息的文件上一运行就抛错, 不能漏到 TypeScript 之外
   it('不是 TypeScript 的文件不挂这些规则', async () => {
     const config = await eslint.calculateConfigForFile('eslint.config.mjs')
+    expect(config?.rules).toBeDefined()
     for (const rule of KUN_TYPE_AWARE_RULE_NAMES) {
-      expect(config.rules[rule]?.[0] ?? 0, rule).toBe(0)
+      expect(config?.rules?.[rule]?.[0] ?? 0, rule).toBe(0)
     }
   })
 

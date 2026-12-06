@@ -242,8 +242,8 @@ export const KUN_EXPECTED_GUARD_ESCAPES: readonly {
   matches: (escape: KunGuardEscape) => boolean
 }[] = [
   {
-    // next/dist/server/config.js 的 loadConfig 把 loadWebpackHook() 包在 try/catch 里 (16.4.6 在
-    // 1234 行前后), 注释写着 "this can fail in standalone mode as the files aren't traced/included",
+    // next/dist/server/config.js 的 loadConfig 把 loadWebpackHook() 包在 try/catch 里 (16.5.0 在
+    // 1318 行前后), 注释写着 "this can fail in standalone mode as the files aren't traced/included",
     // 设了 __NEXT_PRIVATE_STANDALONE_CONFIG (standalone 的 server.js 会设) 时吞掉错误。
     // loadWebpackHook (next/dist/server/config-utils.js) 用 require.resolve 找
     // next/dist/compiled/webpack/* 与 next/dist/compiled/@babel/runtime/package.json, 这些只在构建时用,

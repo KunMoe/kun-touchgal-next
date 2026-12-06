@@ -16,7 +16,7 @@ overrides:
   tar: '>=7.5.21'
   form-data: '>=4.0.6'
   valibot: '>=1.4.2'
-  sharp: '>=0.35.5'
+  sharp: '>=0.35.6'
   colord: '>=2.9.4 <3'
   mysql2: '>=3.23.1 <4'
   'gray-matter>js-yaml': '>=3.15.2 <4'
@@ -124,4 +124,3 @@ allowBuilds:
 patchedDependencies:
   '@heroui/tabs@2.2.20': patches/@heroui__tabs@2.2.20.patch
   '@react-aria/i18n@3.12.10': patches/@react-aria__i18n@3.12.10.patch
-  next@16.4.6: patches/next@16.4.6.patch
