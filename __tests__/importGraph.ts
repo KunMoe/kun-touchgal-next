@@ -17,6 +17,8 @@ export const resolveSpecifier = (specifier: string, fromFile: string) => {
   } else {
     return null
   }
+  // 说明符带 .js / .jsx / .mjs 后缀时, TypeScript 与 vitest 都解析到同名的 .ts / .tsx
+  base = base.replace(/\.[cm]?jsx?$/, '')
 
   const candidates = [
     `${base}.ts`,

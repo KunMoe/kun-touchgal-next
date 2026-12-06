@@ -29,7 +29,9 @@ const readSource = (file: string) => readFileSync(file, { encoding: 'utf-8' })
 const STATIC_IMPORT =
   /^[ \t]*(?:import|export)(\s+type\b)?(?:(?!^[ \t]*(?:import|export)\b)[\s\S])*?\sfrom\s*['"]([^'"]+)['"]/gm
 const BARE_IMPORT = /^[ \t]*import\s*['"]([^'"]+)['"]/gm
-const DYNAMIC_IMPORT = /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g
+// 说明符前面可以有块注释 (webpack 的 magic comment); 不带插值的反引号与引号同样是字面量
+const DYNAMIC_IMPORT =
+  /\bimport\s*\(\s*(?:\/\*[\s\S]*?\*\/\s*)*(['"`])([^'"`$]+)\1/g
 
 const collectSpecifiers = (source: string) => {
   const specifiers: string[] = []
@@ -43,7 +45,7 @@ const collectSpecifiers = (source: string) => {
     specifiers.push(match[1])
   }
   for (const match of source.matchAll(DYNAMIC_IMPORT)) {
-    specifiers.push(match[1])
+    specifiers.push(match[2])
   }
   return specifiers
 }
@@ -60,7 +62,9 @@ const SERVER_ONLY_DIRS = [
   'prisma/',
   'utils/actions/',
   'lib/oidc/',
-  'lib/http/'
+  'lib/http/',
+  'lib/crypto/',
+  'lib/runtime/'
 ]
 const SERVER_ONLY_FILES = [
   'lib/redis.ts',
@@ -78,10 +82,15 @@ const isServerModule = (file: string) => {
   )
 }
 
+// 第一条语句是 'use client' 的文件才是客户端入口; 指令前面可以有注释与空行
+const CLIENT_DIRECTIVE =
+  /^(?:\s|\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*(['"])use client\1/
+const isClientEntry = (source: string) => CLIENT_DIRECTIVE.test(source)
+
 const clientEntries = [
   ...listSourceFiles('components'),
   ...listSourceFiles('app')
-].filter((file) => /^\s*(['"])use client\1/.test(readSource(file)))
+].filter((file) => isClientEntry(readSource(file)))
 
 const closure = new Set(clientEntries)
 const violations: string[] = []
@@ -140,6 +149,18 @@ describe('import 提取', () => {
     ])
   })
 
+  it('抓得到反引号与带注释的 import()', () => {
+    expect(
+      collectSpecifiers(
+        [
+          'const a = import(`~/a`)',
+          `const b = import(/* webpackPrefetch: true */ '~/b')`,
+          `const c = import(\n  /* webpackChunkName: "c" */\n  '~/c'\n)`
+        ].join('\n')
+      )
+    ).toEqual(['~/a', '~/b', '~/c'])
+  })
+
   // 整句 type-only 才擦除; 混合写法里的 b 是值导入, 模块照进 bundle
   it('排除整句 type-only, 保留内联 type 的混合写法', () => {
     expect(collectSpecifiers(`import type { a } from '~/a'`)).toEqual([])
@@ -161,6 +182,23 @@ describe('import 提取', () => {
         `export type A = {\n  b: string\n}\nimport { c } from '~/a'`
       )
     ).toEqual(['~/a'])
+  })
+})
+
+// 入口判定漏掉一个文件, 它与它带进来的整片模块就不在闭包里, 两层扫描都看不到它
+describe('客户端入口判定', () => {
+  it('指令前面的注释与空行不影响', () => {
+    expect(isClientEntry(`'use client'\nimport a from 'a'`)).toBe(true)
+    expect(isClientEntry('"use client"')).toBe(true)
+    expect(isClientEntry(`// 说明\n'use client'`)).toBe(true)
+    expect(isClientEntry(`/* 说明 */\n\n'use client'`)).toBe(true)
+  })
+
+  it('指令不是第一条语句的不算', () => {
+    expect(isClientEntry(`import a from 'a'\n'use client'`)).toBe(false)
+    expect(
+      isClientEntry(`// 被 'use client' 组件导入\nexport const a = 1`)
+    ).toBe(false)
   })
 })
 
@@ -230,5 +268,11 @@ describe('客户端模块图不得触达服务端模块', () => {
     expect(resolveSpecifier('./kunFetch', join(repoRoot, 'utils/x.ts'))).toBe(
       join(repoRoot, 'utils/kunFetch.ts')
     )
+  })
+
+  it('带 .js 后缀的说明符解析到同名的 .ts', () => {
+    expect(
+      resolveSpecifier('~/utils/kunFetch.js', join(repoRoot, 'utils/x.ts'))
+    ).toBe(join(repoRoot, 'utils/kunFetch.ts'))
   })
 })
