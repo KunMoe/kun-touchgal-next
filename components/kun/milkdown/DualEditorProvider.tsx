@@ -16,35 +16,39 @@ const Codemirror = dynamic(
 )
 
 interface Props {
-  // 两个函数的引用必须稳定: 它们是 codemirror 初始化 effect 的依赖, 每次渲染换一个
-  // 新引用会让编辑器反复重建。getMarkdown 在首帧就要给出原文: 两个编辑器都只在
-  // 初始化时读一次值
-  getMarkdown: () => string
-  setMarkdown: (markdown: string) => void
+  // 表单里的原文, 由父组件订阅得到。不要换成渲染时现读的 getter: 那样读得到新值,
+  // 全靠父组件恰好为别的原因重渲染
+  value: string
+  // 引用必须稳定: 它是 codemirror 初始化 effect 的依赖, 每次渲染换一个新引用会让
+  // 编辑器反复重建
+  onChange: (markdown: string) => void
 }
 
-export const KunDualEditorProvider = ({ getMarkdown, setMarkdown }: Props) => {
-  const [cmAPI, setCmAPI] = useState({
-    update: (_: string) => {}
-  })
-
-  const saveMarkdown = useCallback(
-    (markdown: string) => {
-      setMarkdown(markdown)
-      cmAPI.update(markdown)
-    },
-    [cmAPI, setMarkdown]
-  )
+// 表单里的原文归作者: 代码编辑逐字节写回, 可视化编辑器只在用户确实改了内容时才写
+// (见 writeBackRule.ts)
+export const KunDualEditorProvider = ({ value, onChange }: Props) => {
+  const [tab, setTab] = useState<string | number>('code')
 
   const onCodemirrorChange = useCallback(
     (getCode: () => string) => {
-      setMarkdown(getCode())
+      onChange(getCode())
     },
-    [setMarkdown]
+    [onChange]
   )
 
+  const showCode = useCallback(() => setTab('code'), [])
+
   return (
-    <Tabs aria-label="Editor options" size="lg" variant="underlined">
+    // 两个编辑器同一时刻只挂一个: 可视化编辑器只在挂载时读一次原文, 它活着的时候
+    // 不能有别的写入者。不要改成让非活动的面板保活
+    <Tabs
+      aria-label="Editor options"
+      size="lg"
+      variant="underlined"
+      destroyInactiveTabPanel
+      selectedKey={tab}
+      onSelectionChange={setTab}
+    >
       <Tab
         key="code"
         title={
@@ -54,11 +58,7 @@ export const KunDualEditorProvider = ({ getMarkdown, setMarkdown }: Props) => {
           </div>
         }
       >
-        <Codemirror
-          markdown={getMarkdown()}
-          setCmAPI={setCmAPI}
-          onChange={onCodemirrorChange}
-        />
+        <Codemirror markdown={value} onChange={onCodemirrorChange} />
       </Tab>
 
       <Tab
@@ -70,7 +70,7 @@ export const KunDualEditorProvider = ({ getMarkdown, setMarkdown }: Props) => {
           </div>
         }
       >
-        <KunEditor valueMarkdown={getMarkdown()} saveMarkdown={saveMarkdown} />
+        <KunEditor value={value} onChange={onChange} onLeave={showCode} />
       </Tab>
     </Tabs>
   )

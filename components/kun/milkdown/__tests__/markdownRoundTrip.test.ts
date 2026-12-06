@@ -10,6 +10,7 @@ import { gfm } from '@milkdown/preset-gfm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { kunMarkdownCorpus } from '~/server/render/__tests__/fixtures/markdownCorpus'
 import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
+import { classifyKunRoundTrip } from '~/utils/markdown/roundTrip'
 import { configureKunWriteBack } from '../plugins/components/writeBack'
 import { kunDirectives } from '../plugins/components/kunDirectives'
 import { kunLinkNode } from '../plugins/components/link/linkPlugin'
@@ -251,5 +252,53 @@ describe.each(
     const written = roundTrip(markdown)
 
     expect(roundTrip(written)).toBe(written)
+  })
+})
+
+// 无损门禁 (utils/markdown/roundTrip.ts) 拿编辑器真实的输出逐条对照发布结果。
+// 守的是它唯一不能犯的错: 说「发布结果不变」而实际变了。反过来 (发布结果没变却判成
+// 有损) 只是多问用户一句, 允许, 但每一条都登记在下面
+//
+// 升级 milkdown / prosemirror / remark 一族之后这里变红: 新冒出来的「有损」先当作
+// 上游序列化器的回归去查, 不要直接把它加进名单
+
+// 脚注锚点里那段由原文算出的标识随写法变, 不算发布结果的变化
+const withoutFootnoteScope = (html: string) =>
+  html.replace(/(user-content-fn(?:ref)?-)[0-9a-f]{16}-/g, '$1')
+
+// 语料里编辑器写回后被门禁判为有损的条目
+const KNOWN_LOSSY = new Set([
+  // 发布结果确实变了: 见上面的 KNOWN_DIVERGENCE
+  'directive-restored-in-tight-list',
+  // 编辑器丢掉了围栏上语言后面的那段 (`js {1-3}` 的 `{1-3}`)。发布端眼下不读它,
+  // 发布结果没变; 但那是作者写下的内容, 宁可多问一句
+  'gfm-code-fence'
+])
+
+describe.each(
+  kunMarkdownCorpus.map((entry) => [entry.id, entry.markdown] as const)
+)('门禁 %s', (id, markdown) => {
+  it('没判成有损的, 写回后发布结果不变', async () => {
+    const written = roundTrip(markdown)
+    const verdict = classifyKunRoundTrip(markdown, written)
+    const same =
+      withoutFootnoteScope(await publish(written)) ===
+      withoutFootnoteScope(await publish(markdown))
+
+    expect(verdict.kind === 'lossy' || same).toBe(true)
+    expect(verdict.kind === 'lossy').toBe(KNOWN_LOSSY.has(id))
+  })
+})
+
+// 本机库里的全部简介过一遍, 编辑器写回后发布结果会变的只有两篇, 是下面两种写法。
+// 都是上游序列化器的缺陷; 哪天修好了这里会红, 把那一条删掉
+describe('门禁拦得住眼下真实存在的有损往返', () => {
+  it.each([
+    ['加粗套斜体、里面是转义的下划线', '无论被**_\\_ 或\\__** 多少次'],
+    ['行内 HTML 前面的换行', '如下：\n<b>甲</b>\n结尾']
+  ])('%s', (_name, markdown) => {
+    expect(classifyKunRoundTrip(markdown, roundTrip(markdown)).kind).toBe(
+      'lossy'
+    )
   })
 })

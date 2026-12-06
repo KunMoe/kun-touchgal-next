@@ -46,10 +46,6 @@ export const RewritePatch = ({ initial }: Props) => {
   const baseFingerprint = useStore(store, (state) => state.baseFingerprint)
   const [errors, setErrors] = useState<SubmitErrors>({})
 
-  const getIntroduction = useCallback(
-    () => store.getState().data.introduction,
-    [store]
-  )
   const setIntroduction = useCallback(
     (introduction: string) => store.getState().update({ introduction }),
     [store]
@@ -143,8 +139,8 @@ export const RewritePatch = ({ initial }: Props) => {
               <p className="text-xs text-danger-500">{errors.introduction}</p>
             )}
             <KunDualEditorProvider
-              getMarkdown={getIntroduction}
-              setMarkdown={setIntroduction}
+              value={data.introduction}
+              onChange={setIntroduction}
             />
           </div>
 

@@ -12,13 +12,9 @@ import type { UseEditorReturn } from '@milkdown/react'
 
 interface Props {
   editorInfo: UseEditorReturn
-  disableUserKey?: boolean
 }
 
-export const KunMilkdownPluginsMenu = ({
-  editorInfo,
-  disableUserKey = false
-}: Props) => {
+export const KunMilkdownPluginsMenu = ({ editorInfo }: Props) => {
   const { get } = editorInfo
   const call = <T,>(command: CmdKey<T>, payload?: T) => {
     return get()?.action(callCommand(command, payload))
@@ -42,13 +38,9 @@ export const KunMilkdownPluginsMenu = ({
 
       <ImageUploadButton editorInfo={editorInfo} />
 
-      {!disableUserKey && (
-        <>
-          <LinkInsertButton call={call} />
+      <LinkInsertButton call={call} />
 
-          <VideoInsertButton call={call} />
-        </>
-      )}
+      <VideoInsertButton call={call} />
     </div>
   )
 }
