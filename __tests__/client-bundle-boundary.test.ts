@@ -1,14 +1,13 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { repoRoot, resolveSpecifier } from './importGraph'
 
 // 服务端字面量泄漏进 client chunk 已经发生过两次 (保留用户名词表、审核 prompt
 // 原文)。上一版防线只扫 'use client' 文件本身与 validations/*, 中间层是盲区:
 // 审核 prompt 就是经 constants/moderation.ts 这一跳进的 chunk——那份文件的 label
 // 表有四个客户端组件在用。所以这里从 'use client' 出发沿 import 边做传递闭包,
-// 任意深度引用 server/** 或 *.server.ts 都会红, 并打印完整链路。
-const repoRoot = fileURLToPath(new URL('../', import.meta.url))
+// 任意深度引用只在服务端运行的模块 (isServerModule) 都会红, 并打印完整链路。
 
 const listSourceFiles = (dir: string) =>
   readdirSync(join(repoRoot, dir), { recursive: true, encoding: 'utf-8' })
@@ -49,36 +48,33 @@ const collectSpecifiers = (source: string) => {
   return specifiers
 }
 
-// 只补全 .ts / .tsx / index。刻意不解析 .d.ts: 声明文件不产生运行时代码,
-// `import { KunTreeNode } from '~/lib/mdx/types'` 这类值导入语法引类型的写法
-// 解析为 null 跳过才是对的。裸包名 (node_modules) 同样跳过。
-const resolveSpecifier = (specifier: string, fromFile: string) => {
-  let base: string
-  if (specifier.startsWith('~/')) {
-    base = join(repoRoot, specifier.slice(2))
-  } else if (specifier.startsWith('.')) {
-    base = resolve(dirname(fromFile), specifier)
-  } else {
-    return null
-  }
-
-  const candidates = [
-    `${base}.ts`,
-    `${base}.tsx`,
-    join(base, 'index.ts'),
-    join(base, 'index.tsx')
-  ]
-  for (const candidate of candidates) {
-    if (existsSync(candidate) && statSync(candidate).isFile()) {
-      return candidate
-    }
-  }
-  return null
-}
+// 只在服务端运行的模块 (T78)。原先只认 server/** 与 *.server.ts: 会话存储、缓存失效、Prisma
+// 入口这些同样只该在服务端的代码不在保护面内。这里扩的是「走到哪里算违规」的目标, 不是出发的
+// 入口集合 (把 constants / utils 整体当入口扫会误报 utils/actions, 已否决)。
+// 客户端能合法导入的服务端模块只有带 'use server' 的 Server Function, 全仓禁写
+// (kun/inv-server-01); 放开的那天要先在这里认它, 否则会被报成违规
+const SERVER_ONLY_DIRS = [
+  'server/',
+  'app/api/',
+  'middleware/',
+  'prisma/',
+  'utils/actions/',
+  'lib/oidc/'
+]
+const SERVER_ONLY_FILES = [
+  'lib/redis.ts',
+  'lib/s3.ts',
+  'lib/meilisearch.ts',
+  'lib/runtimePaths.ts'
+]
 
 const isServerModule = (file: string) => {
   const rel = relative(repoRoot, file)
-  return rel.startsWith('server/') || /\.server\.tsx?$/.test(rel)
+  return (
+    SERVER_ONLY_DIRS.some((dir) => rel.startsWith(dir)) ||
+    SERVER_ONLY_FILES.includes(rel) ||
+    /\.server\.tsx?$/.test(rel)
+  )
 }
 
 const clientEntries = [
@@ -196,6 +192,15 @@ describe('客户端可达模块不得引用服务端模块', () => {
 describe('客户端模块图不得触达服务端模块', () => {
   it('传递闭包内无服务端模块', () => {
     expect(violations).toEqual([])
+  })
+
+  // 改名或删掉之后, 留在表里的旧路径不再匹配任何模块, 那一块就静默掉出保护面
+  it('谓词里列的目录与文件都存在', () => {
+    expect(
+      [...SERVER_ONLY_DIRS, ...SERVER_ONLY_FILES].filter(
+        (entry) => !existsSync(join(repoRoot, entry))
+      )
+    ).toEqual([])
   })
 
   // 别名解析写错时每条边都会 resolve 成 null, 闭包缩成起点集, 违规恒为空——
