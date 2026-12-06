@@ -74,11 +74,11 @@ vi.mock('~/server/search/sync', () => ({
   queueSearchSync: queueSearchSyncMock
 }))
 
-vi.mock('~/app/api/tag/cache', () => ({
+vi.mock('~/server/tag/cache', () => ({
   invalidateTagListCache: invalidateListCacheMock
 }))
 
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   invalidatePatchContentCache: invalidateContentCacheMock
 }))
 

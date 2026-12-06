@@ -38,7 +38,7 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/utils/render/renderKunMarkdown', () => ({
+vi.mock('~/server/render/renderKunMarkdown', () => ({
   renderKunMarkdown: renderKunMarkdownMock
 }))
 

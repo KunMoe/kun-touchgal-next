@@ -27,7 +27,7 @@ vi.mock('~/prisma/index', () => ({
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
-import { invalidateCompanyListCache } from '~/app/api/company/cache'
+import { invalidateCompanyListCache } from '~/server/company/cache'
 import { getCompany } from '~/app/api/company/all/service'
 
 const COMPANIES = [{ id: 1, name: 'Key', count: 7, alias: ['VisualArt’s/Key'] }]

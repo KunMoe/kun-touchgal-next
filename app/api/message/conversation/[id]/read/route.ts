@@ -2,7 +2,7 @@ import { prisma } from '~/prisma/index'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { parseConversationId } from '~/validations/conversation'
 import { getUnreadMessageStatus } from '~/app/api/message/unread/service'
-import { invalidateUnread } from '~/app/api/message/unread/cache'
+import { invalidateUnread } from '~/server/message/unread/cache'
 import { kunTx } from '~/server/db/tx'
 
 const markConversationAsRead = async (conversationId: number, uid: number) => {

@@ -31,7 +31,7 @@ vi.mock('~/server/cache/stats', () => ({
 }))
 
 import { getUnreadMessageStatus } from '~/app/api/message/unread/service'
-import { invalidateUnread } from '~/app/api/message/unread/cache'
+import { invalidateUnread } from '~/server/message/unread/cache'
 
 const UID = 42
 const CACHE_KEY = `message:unread:${UID}`

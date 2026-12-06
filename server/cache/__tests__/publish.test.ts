@@ -11,26 +11,26 @@ const mocks = vi.hoisted(() => ({
   companyList: vi.fn()
 }))
 
-vi.mock('~/app/api/patch/comment/cache', () => ({
+vi.mock('~/server/patch/comment/cache', () => ({
   invalidatePatchCommentCache: mocks.commentPage
 }))
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   invalidatePatchContentCache: mocks.patchContent,
   invalidatePatchContentCacheByPatchId: mocks.patchContentById
 }))
-vi.mock('~/app/api/patch/resource/cache', () => ({
+vi.mock('~/server/patch/resource/cache', () => ({
   invalidatePatchResourceDetailCache: mocks.resourceDetail
 }))
-vi.mock('~/app/api/resource/cache', () => ({
+vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: mocks.resourceList
 }))
-vi.mock('~/app/api/utils/pendingResourceCache', () => ({
+vi.mock('~/server/resource/pendingResourceCache', () => ({
   invalidateUserPendingResourceCache: mocks.pendingResource
 }))
-vi.mock('~/app/api/tag/cache', () => ({
+vi.mock('~/server/tag/cache', () => ({
   invalidateTagListCache: mocks.tagList
 }))
-vi.mock('~/app/api/company/cache', () => ({
+vi.mock('~/server/company/cache', () => ({
   invalidateCompanyListCache: mocks.companyList
 }))
 

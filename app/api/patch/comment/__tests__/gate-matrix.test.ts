@@ -94,7 +94,7 @@ vi.mock('~/server/moderation/submit', () => ({
   enqueueTextModeration: vi.fn()
 }))
 
-vi.mock('~/app/api/patch/comment/html', () => ({
+vi.mock('~/server/patch/comment/html', () => ({
   prepareCommentContent: prepareMock
 }))
 

@@ -41,7 +41,7 @@ vi.mock('~/utils/random', () => ({
 }))
 
 // 会话缓存在 Redis 里, 与这里要看的事无关
-vi.mock('~/app/api/user/session/cache', () => ({
+vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: vi.fn()
 }))
 

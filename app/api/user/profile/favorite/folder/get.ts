@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
-import { getFavoriteFolderVisibilityWhere } from '~/app/api/utils/contentVisibility'
+import { getFavoriteFolderVisibilityWhere } from '~/server/viewer/contentVisibility'
 import { kunPageSlice, type KunTotalOrderBy } from '~/server/db/offsetPage'
 import type { UserFavoritePatchFolder } from '~/types/api/user'
 import type { getFavoriteFoldersSchema } from '~/validations/user'

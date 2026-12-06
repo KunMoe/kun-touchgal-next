@@ -40,7 +40,7 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/message/unread/cache', () => ({
+vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: invalidateUnreadMock
 }))
 

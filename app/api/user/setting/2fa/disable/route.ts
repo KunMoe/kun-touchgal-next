@@ -1,5 +1,5 @@
 import { kunRoute } from '~/app/api/utils/kunRoute'
-import { getRemoteIp } from '~/app/api/utils/getRemoteIp'
+import { getRemoteIp } from '~/lib/http/getRemoteIp'
 import { disableUser2FASchema } from '~/validations/user'
 import { kunTx } from '~/server/db/tx'
 import { requireStepUp, STEP_UP_BACKUP_CODE_GONE } from '~/server/auth/stepUp'

@@ -3,7 +3,7 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { sendVerificationCodeEmail } from '~/app/api/utils/sendVerificationCodeEmail'
 import { sendRegisterEmailVerificationCodeServerSchema } from '~/validations/reserved-username.server'
 import { checkKunCaptchaExist } from '~/app/api/utils/verifyKunCaptcha'
-import { getRemoteIp } from '~/app/api/utils/getRemoteIp'
+import { getRemoteIp } from '~/lib/http/getRemoteIp'
 import { isEmailTaken, isUsernameTaken } from '~/server/identity/lookup'
 import { checkDisableRegister } from '~/app/api/utils/checkDisableRegister'
 

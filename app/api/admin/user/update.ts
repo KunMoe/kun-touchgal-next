@@ -9,7 +9,7 @@ import {
   applyKunCredentialChange,
   finishKunSecurityEvent
 } from '~/server/auth/securityEvents'
-import { hashPassword } from '~/app/api/utils/algorithm'
+import { hashPassword } from '~/server/auth/algorithm'
 import { can, canAssignRole, isSuperAdminRole } from '~/constants/permission'
 import { adjustPoints } from '~/server/points/account'
 import type { AdminUserPatchResult } from '~/types/api/admin'

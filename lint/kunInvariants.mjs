@@ -346,8 +346,8 @@ export const KUN_INVARIANTS = [
     // 生产者: 服务端 markdown 渲染的唯一入口、落库 HTML 读取器、编辑器预览器,
     // 以及 MDX 代码块的高亮 (sugar-high)
     ignores: [
-      'app/api/utils/render/renderKunMarkdown.ts',
-      'app/api/patch/comment/html.ts',
+      'server/render/renderKunMarkdown.ts',
+      'server/patch/comment/html.ts',
       'utils/markdownPreview.ts',
       'lib/mdx/element/KunCode.tsx',
       // 测试只造夹具, 不产出给用户看的 HTML
@@ -770,13 +770,14 @@ export const KUN_INVARIANTS = [
     id: 'inv-viewer-01',
     aliases: ['T05'],
     statement:
-      'Route Handler 与 app/api 下的模块不得导入 server/viewer/fromHeaders、utils/actions 下读请求上下文的 helper 和页面读取器 (app 下的 actions.ts), 请求视角经 server/viewer/fromRequest 建一次后往下传',
+      'Route Handler、app/api 与 server 下的模块不得导入 server/viewer/fromHeaders、utils/actions 下读请求上下文的 helper 和页面读取器 (app 下的 actions.ts), 请求视角经 server/viewer/fromRequest 建一次后往下传',
     reason:
-      'fromHeaders 靠 React cache 让一次渲染共用同一个视角上下文, 而 cache 只在渲染过程中去重: Route Handler 里每调一次都会新建上下文并重新校验会话, 校验带登录会话的续期与清理 (Redis 读写)。app/api 下的 service 同时被路由与页面调用, 自己去取上下文就会落进这条路径, 所以只收调用方传进来的视角。本条只认直接的静态导入: 经别的模块转一手、或用 import() 动态加载, 它看不到',
+      'fromHeaders 靠 React cache 让一次渲染共用同一个视角上下文, 而 cache 只在渲染过程中去重: Route Handler 里每调一次都会新建上下文并重新校验会话, 校验带登录会话的续期与清理 (Redis 读写)。app/api 与 server 下的 service 同时被路由与页面调用, 自己去取上下文就会落进这条路径, 所以只收调用方传进来的视角。本条只认直接的静态导入: 经别的模块转一手、或用 import() 动态加载, 它看不到',
     removeWhen: 'utils/actions 与 fromHeaders 不再依赖 React cache 去重',
     // Route Handler 与图标 / 站点地图这类元数据路由都不在渲染过程里
     files: [
       'app/api/**',
+      'server/**',
       'app/**/route.{ts,tsx,js,jsx}',
       'app/**/{opengraph-image,twitter-image,icon,apple-icon,sitemap,robots,manifest}.{ts,tsx,js,jsx}'
     ],
@@ -873,11 +874,10 @@ export const KUN_INVARIANTS = [
     reason:
       '裸调 verifyPassword 没有尝试预算: 设置页曾有两处, 持会话的人可以无限次猜当前密码, 每次还白耗一轮 argon2。requireStepUp 先预留额度再读凭据、校验, 哪种操作要验密码由它的策略表决定',
     removeWhen: 'verifyPassword 不再从 algorithm 模块导出',
-    // app/api/utils/algorithm.ts 是迁移期整模块转出的旧路径; 测试要拿它核对落库的哈希
+    // 测试要拿 verifyPassword 核对落库的哈希
     ignores: [
       'server/auth/**',
       'app/api/auth/login/route.ts',
-      'app/api/utils/algorithm.ts',
       '**/__tests__/**'
     ],
     enforce: {
@@ -890,7 +890,7 @@ export const KUN_INVARIANTS = [
       file: 'app/api/kunInvariantExample.ts',
       bad: [
         "import { verifyPassword } from '~/server/auth/algorithm'",
-        "import { hashPassword, verifyPassword } from '~/app/api/utils/algorithm'",
+        "import { hashPassword, verifyPassword } from '~/server/auth/algorithm'",
         "import { verifyPassword as check } from '../../server/auth/algorithm.ts'",
         "import { verifyPassword } from '../auth/algorithm'",
         "import { verifyPassword } from './algorithm'",
@@ -993,21 +993,20 @@ export const KUN_INVARIANTS = [
     reason:
       '提交之后逐个删 Redis 键是卫生清理, 吊销是否成立由安全戳决定; 每个写路径各自记得调删键函数, 新路径照样会漏, 而且看不出这个事件该删全部、删其它还是都不删。只登出这一个会话的 deleteKunTokenSession 不在此列。与本表其它 import 类规则一样只认静态导入, import() 动态加载看不到',
     removeWhen: '这两个函数不再从模块导出',
-    // app/api/utils/jwt.ts 是迁移期整模块转出的旧路径
-    ignores: ['server/auth/**', 'app/api/utils/jwt.ts', '**/__tests__/**'],
+    ignores: ['server/auth/**', '**/__tests__/**'],
     enforce: {
       kind: 'import',
-      sources: [/(^|\/)(server\/auth\/session|jwt)(\.[cm]?[jt]sx?)?$/],
+      sources: [/(^|\/)server\/auth\/session(\.[cm]?[jt]sx?)?$/],
       importNames: ['deleteKunToken', 'deleteOtherKunTokenSessions', '*']
     },
     examples: {
       file: 'app/api/kunInvariantExample.ts',
       bad: [
         "import { deleteKunToken } from '~/server/auth/session'",
-        "import { deleteOtherKunTokenSessions } from '~/app/api/utils/jwt'",
+        "import { deleteOtherKunTokenSessions } from '~/server/auth/session'",
         "import { deleteKunToken as revoke } from '../../server/auth/session.ts'",
         "import * as session from '~/server/auth/session'",
-        "export * from '~/app/api/utils/jwt'"
+        "export * from '~/server/auth/session'"
       ],
       good: [
         "import { finishKunSecurityEvent } from '~/server/auth/securityEvents'",
@@ -1399,19 +1398,19 @@ export const KUN_INVARIANTS = [
     examples: {
       file: 'app/api/kunInvariantExample.ts',
       bad: [
-        "import { invalidateResourceListCache } from '~/app/api/resource/cache'",
+        "import { invalidateResourceListCache } from '~/server/resource/cache'",
         "import { invalidatePatchResourceDetailCache } from './cache'",
         "import { invalidateUserPendingResourceCache as drop } from '../utils/pendingResourceCache'",
-        "import * as cache from '~/app/api/resource/cache'\nvoid cache.invalidateResourceListCache()",
-        "import * as cache from '~/app/api/resource/cache'\nvoid cache['invalidateResourceListCache']()",
-        "import * as cache from '~/app/api/resource/cache'\nconst { invalidateResourceListCache } = cache",
-        "const { invalidatePatchResourceDetailCache: drop } = await import('~/app/api/patch/resource/cache')",
-        "export { invalidateResourceListCache } from '~/app/api/resource/cache'"
+        "import * as cache from '~/server/resource/cache'\nvoid cache.invalidateResourceListCache()",
+        "import * as cache from '~/server/resource/cache'\nvoid cache['invalidateResourceListCache']()",
+        "import * as cache from '~/server/resource/cache'\nconst { invalidateResourceListCache } = cache",
+        "const { invalidatePatchResourceDetailCache: drop } = await import('~/server/patch/resource/cache')",
+        "export { invalidateResourceListCache } from '~/server/resource/cache'"
       ],
       good: [
         "import { recordKunChanges } from '~/server/cache/publish'",
-        "import { getResourceListCacheKey } from '~/app/api/resource/cache'",
-        "import * as cache from '~/app/api/resource/cache'\nvoid cache.getResourceListCacheKey"
+        "import { getResourceListCacheKey } from '~/server/resource/cache'",
+        "import * as cache from '~/server/resource/cache'\nvoid cache.getResourceListCacheKey"
       ]
     }
   },
@@ -1419,18 +1418,24 @@ export const KUN_INVARIANTS = [
     id: 'inv-cache-02',
     aliases: ['T57'],
     statement:
-      '缓存模块 (app/api/**/cache.ts 与 app/api/utils/*Cache.ts) 不静态导入 lib/redis (纯类型导入除外): 读穿透的 JSON 缓存经 server/cache/jsonCache.ts 的 createKunJsonCache, 版本键经 server/cache/versionScope.ts 的 kunVersionScope',
+      '缓存模块 (server/**/cache.ts、app/api/**/cache.ts 与 app/api/utils/*Cache.ts, 另加 server/resource/pendingResourceCache.ts) 不静态导入 lib/redis (纯类型导入除外): 读穿透的 JSON 缓存经 server/cache/jsonCache.ts 的 createKunJsonCache, 版本键经 server/cache/versionScope.ts 的 kunVersionScope',
     reason:
       "「读 → 解析 → 坏值删掉 → 读故障直连不写 → 未命中回源再写或经单飞」曾在 7 个缓存里各抄一份, 约定是「新增缓存照抄 galgameListCache.ts」; 立约之后的第一个新缓存 (moyu) 就没抄全, 每加一条横切规则 (度量、日志、永不抛的失效) 都要改 7~8 处。版本键有一对互相依赖的约束: 带 TTL 就必须在缺失时铸造随机命名空间, 不带 TTL 才能回落固定的 '0'; 原先只有资源详情一处用代码表达了它, 给别的分片键只补 TTL 会让已失效的条目复活。现在两者只在 server/cache 写一次, 读与写都从同一个策略值派生。本条按文件名认, 写在别的文件里的新缓存拦不住 (moyu 就在 service.ts 里, 归 T12); 也只认静态导入, await import() 不报 (注册表的 import 类不看 ImportExpression)。没迁的三个模块列在 ignores, 迁走一个删一条",
     removeWhen:
       '缓存模块里不再有手写的 Redis 读写 (ignores 清空), 或换成别的缓存机制',
-    files: ['app/api/**/cache.ts', 'app/api/utils/*Cache.ts'],
+    // server 下不写 *Cache.ts 这种宽的: server/cache/jsonCache.ts 就是那个该读写 Redis 的原语
+    files: [
+      'server/**/cache.ts',
+      'server/resource/pendingResourceCache.ts',
+      'app/api/**/cache.ts',
+      'app/api/utils/*Cache.ts'
+    ],
     // patch/cache.ts: 补丁详情两键等 T25 的去留结论, 收藏状态的值是「版本:0/1」不是 JSON;
     // 未读标记与作者的待审标记都不是读穿透的 JSON 列表
     ignores: [
-      'app/api/patch/cache.ts',
-      'app/api/message/unread/cache.ts',
-      'app/api/utils/pendingResourceCache.ts'
+      'server/patch/cache.ts',
+      'server/message/unread/cache.ts',
+      'server/resource/pendingResourceCache.ts'
     ],
     enforce: {
       kind: 'import',

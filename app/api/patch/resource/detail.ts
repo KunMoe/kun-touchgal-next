@@ -2,11 +2,11 @@ import { prisma } from '~/prisma/index'
 import {
   KUN_EMPTY_SAFE_HTML,
   renderKunMarkdown
-} from '~/app/api/utils/render/renderKunMarkdown'
+} from '~/server/render/renderKunMarkdown'
 import {
   getResourceVisibilityWhere,
   type KunViewer
-} from '~/app/api/utils/contentVisibility'
+} from '~/server/viewer/contentVisibility'
 import { GalgameCardSelectField, toGalgameCard } from '~/constants/api/select'
 import { resourceInclude, toViewerResource } from './_dto'
 import type { PatchResource } from '~/types/api/patch'

@@ -15,7 +15,7 @@ import {
   MAIL_CAMPAIGN_MIN_BATCH_INTERVAL_MS,
   MAIL_CAMPAIGN_STEP_BUDGET_MS
 } from '~/constants/admin'
-import { SEND_EMAIL_TIMEOUT_MS } from '~/app/api/utils/sendKunEmail'
+import { SEND_EMAIL_TIMEOUT_MS } from '~/server/mail/sendKunEmail'
 
 // 作业层交给 run 的 signal: 关停或租约丢失时中止
 let stop: AbortController

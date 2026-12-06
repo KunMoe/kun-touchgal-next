@@ -62,11 +62,11 @@ vi.mock('~/lib/s3', () => ({
   copyObject: copyObjectMock
 }))
 
-vi.mock('~/app/api/utils/purgeCloudflareCache', () => ({
+vi.mock('~/server/cdn/purgeCloudflareCache', () => ({
   purgeCloudflareCache: purgeCloudflareCacheMock
 }))
 
-vi.mock('~/app/api/user/session/cache', () => ({
+vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateUserSessionMock
 }))
 

@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
 import { userUidSchema } from '~/validations/user'
-import type { KunViewer } from '~/app/api/utils/contentVisibility'
+import type { KunViewer } from '~/server/viewer/contentVisibility'
 import type { FloatingCardUser } from '~/types/api/user'
 
 const getUserFloatingProfile = async (

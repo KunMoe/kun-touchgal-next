@@ -13,7 +13,7 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 }))
 
 // 删除流程本身由 delete.test.ts 覆盖, 这里只钉路由闸门
-vi.mock('~/app/api/patch/delete', () => ({
+vi.mock('~/server/patch/delete', () => ({
   deletePatchById: deletePatchByIdMock
 }))
 

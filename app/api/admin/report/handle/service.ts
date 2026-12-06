@@ -12,7 +12,7 @@ import {
 import { adminHandleReportSchema } from '~/validations/admin'
 import { deleteOrphanReports } from '~/server/report/pending'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
-import { invalidateUnread } from '~/app/api/message/unread/cache'
+import { invalidateUnread } from '~/server/message/unread/cache'
 import { sliceCodePoints } from '~/utils/text/unicode'
 import type { KunActor } from '~/constants/role'
 

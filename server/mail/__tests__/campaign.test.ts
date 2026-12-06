@@ -15,7 +15,7 @@ const { rec, sendKunEmailMock, BATCH_INTERVAL_MS } = await vi.hoisted(
 
 vi.mock('~/prisma/index', () => rec.module)
 
-vi.mock('~/app/api/utils/sendKunEmail', () => ({
+vi.mock('~/server/mail/sendKunEmail', () => ({
   sendKunEmail: sendKunEmailMock
 }))
 

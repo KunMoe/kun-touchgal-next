@@ -11,7 +11,7 @@ const { invalidateUnreadMock, reserveAbuseBudgetMock } = vi.hoisted(() => ({
 }))
 
 vi.mock('~/prisma/index', () => rec.module)
-vi.mock('~/app/api/message/unread/cache', () => ({
+vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: invalidateUnreadMock
 }))
 vi.mock('~/server/abuse/budget', () => ({

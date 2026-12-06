@@ -32,32 +32,32 @@ vi.mock('~/server/auth/securityEvents', () => ({
   applyKunCredentialChange: mocks.applyKunCredentialChange,
   finishKunSecurityEvent: mocks.finishKunSecurityEvent
 }))
-vi.mock('~/app/api/patch/delete', () => ({
+vi.mock('~/server/patch/delete', () => ({
   deletePatchById: mocks.deletePatchById
 }))
-vi.mock('~/app/api/admin/resource/delete', () => ({
+vi.mock('~/server/admin/resource/delete', () => ({
   deleteResource: mocks.deleteResource
 }))
-vi.mock('~/app/api/admin/comment/delete', () => ({
+vi.mock('~/server/admin/comment/delete', () => ({
   deleteComment: mocks.deleteComment
 }))
-vi.mock('~/app/api/admin/rating/delete', () => ({
+vi.mock('~/server/admin/rating/delete', () => ({
   deleteRating: mocks.deleteRating
 }))
 vi.mock('~/server/storage/s3Outbox', () => ({
   enqueueS3Deletion: mocks.enqueueS3Deletion,
   kickS3DeletionDrain: mocks.kickS3DeletionDrain
 }))
-vi.mock('~/app/api/patch/resource/cache', () => ({
+vi.mock('~/server/patch/resource/cache', () => ({
   invalidatePatchResourceDetailCache: mocks.invalidatePatchResourceDetailCache
 }))
-vi.mock('~/app/api/resource/cache', () => ({
+vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: mocks.invalidateResourceListCache
 }))
-vi.mock('~/app/api/patch/comment/cache', () => ({
+vi.mock('~/server/patch/comment/cache', () => ({
   invalidatePatchCommentCache: mocks.invalidatePatchCommentCache
 }))
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   invalidatePatchContentCacheByPatchId:
     mocks.invalidatePatchContentCacheByPatchId
 }))

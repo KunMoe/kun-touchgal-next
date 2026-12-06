@@ -53,11 +53,11 @@ vi.mock('~/server/content/comment/publish', () => ({
   onCommentPublished: onCommentPublishedMock
 }))
 
-vi.mock('~/app/api/patch/comment/cache', () => ({
+vi.mock('~/server/patch/comment/cache', () => ({
   invalidatePatchCommentCache: invalidateCommentCacheMock
 }))
 
-vi.mock('~/app/api/utils/render/renderKunMarkdown', () => ({
+vi.mock('~/server/render/renderKunMarkdown', () => ({
   renderKunMarkdownForWrite: renderForWriteMock
 }))
 
@@ -66,7 +66,7 @@ vi.mock('~/server/moderation/submit', () => ({
   planTextModeration: planTextModerationMock
 }))
 
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   invalidatePatchContentCache: invalidateContentMock
 }))
 

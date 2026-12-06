@@ -15,7 +15,7 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/utils/render/renderKunMarkdown', () => ({
+vi.mock('~/server/render/renderKunMarkdown', () => ({
   renderKunMarkdown: vi.fn(async (_profile: string, markdown: string) => ({
     ok: true,
     html: `<p>${markdown}</p>`,

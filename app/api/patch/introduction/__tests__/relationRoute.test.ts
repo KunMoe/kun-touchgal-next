@@ -11,7 +11,7 @@ vi.mock('~/prisma', () => ({
   prisma: { patch: { findUnique: patchFindUniqueMock } }
 }))
 
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   invalidatePatchContentCache: invalidateContentMock
 }))
 

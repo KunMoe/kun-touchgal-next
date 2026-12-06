@@ -5,7 +5,7 @@ import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import { unified } from 'unified'
 import { convert } from 'html-to-text'
-import { kunListItemHandler } from '~/app/api/utils/render/listItemHandler'
+import { kunListItemHandler } from '~/server/render/listItemHandler'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import { sliceCodePoints } from '~/utils/text/unicode'
 

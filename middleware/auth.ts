@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { parseCookies } from '~/utils/cookies'
-import { verifyKunTokenEdge } from '~/app/api/utils/jwtEdge'
+import { verifyKunTokenEdge } from '~/server/auth/jwtEdge'
 import { kunSiteOrigin } from '~/config/env.public'
 import type { NextRequest } from 'next/server'
 

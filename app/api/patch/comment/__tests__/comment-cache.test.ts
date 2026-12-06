@@ -77,11 +77,11 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/utils/render/profiles', () => ({
+vi.mock('~/server/render/profiles', () => ({
   KUN_MARKDOWN_PROFILES: { comment: { version: 1 } }
 }))
 
-vi.mock('~/app/api/utils/render/renderKunMarkdown', () => ({
+vi.mock('~/server/render/renderKunMarkdown', () => ({
   renderKunMarkdown: renderMock
 }))
 
@@ -95,7 +95,7 @@ const getPage = async (...args: Parameters<typeof getPatchComment>) => {
   }
   return result
 }
-import { invalidatePatchCommentCache } from '~/app/api/patch/comment/cache'
+import { invalidatePatchCommentCache } from '~/server/patch/comment/cache'
 
 const rootComment = {
   id: 100,

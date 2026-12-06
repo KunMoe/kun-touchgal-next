@@ -16,19 +16,19 @@ const {
   onCommentPublishedMock: vi.fn()
 }))
 
-vi.mock('~/app/api/patch/comment/cache', () => ({
+vi.mock('~/server/patch/comment/cache', () => ({
   invalidatePatchCommentCache: commentPageMock
 }))
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   invalidatePatchContentCacheByPatchId: patchContentMock
 }))
-vi.mock('~/app/api/patch/resource/cache', () => ({
+vi.mock('~/server/patch/resource/cache', () => ({
   invalidatePatchResourceDetailCache: resourceDetailMock
 }))
-vi.mock('~/app/api/resource/cache', () => ({
+vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: resourceListMock
 }))
-vi.mock('~/app/api/utils/pendingResourceCache', () => ({
+vi.mock('~/server/resource/pendingResourceCache', () => ({
   invalidateUserPendingResourceCache: pendingResourceMock
 }))
 vi.mock('~/server/content/comment/publish', () => ({

@@ -14,7 +14,7 @@ vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 vi.mock('~/server/cache/stats', () => ({ kunRecordCacheOutcome: vi.fn() }))
 
 import { withGalgameListCache } from '~/app/api/utils/galgameListCache'
-import { canonicalizeGalgameDateQuery } from '~/app/api/utils/galgameQuery'
+import { canonicalizeGalgameDateQuery } from '~/server/galgame/galgameQuery'
 import { toPublicListView } from '~/server/viewer/patchVisibility'
 
 const SFW_VIEW = toPublicListView({ contentLimit: 'sfw', blockedTagIds: [] })

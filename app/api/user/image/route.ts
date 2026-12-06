@@ -4,7 +4,7 @@ import { prisma } from '~/prisma/index'
 import { uploadIntroductionImage } from './_upload'
 import { newContentImageKey } from '~/server/storage/imageObjects'
 import { imageSchema } from '~/validations/edit'
-import { invalidateUserSession } from '~/app/api/user/session/cache'
+import { invalidateUserSession } from '~/server/auth/sessionCache'
 import { withDailyImageQuota } from '~/app/api/utils/imageQuota'
 import { ImageRejection, admitImage } from '~/server/image/pipeline'
 

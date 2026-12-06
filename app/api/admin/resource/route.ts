@@ -7,7 +7,7 @@ import { viewerContextFromRequest } from '~/server/viewer/fromRequest'
 import { getPatchResource } from './get'
 import { patchResourceUpdateSchema } from '~/validations/patch'
 import { updatePatchResource } from './update'
-import { deleteResource } from './delete'
+import { deleteResource } from '~/server/admin/resource/delete'
 
 export const GET = kunRoute.get({
   auth: 'user',

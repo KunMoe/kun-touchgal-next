@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { kunRoute } from '~/app/api/utils/kunRoute'
-import { createMessage } from '~/app/api/utils/message'
+import { createMessage } from '~/server/message/message'
 import { declinePatchResourceSchema } from '~/validations/admin'
 import { kunTx } from '~/server/db/tx'
 import { RESOURCE_STATUS } from '~/constants/contentStatus'
@@ -9,7 +9,7 @@ import {
   executeResourceRemoval,
   planResourceRemoval
 } from '~/server/content/resource/remove'
-import { invalidateUnread } from '~/app/api/message/unread/cache'
+import { invalidateUnread } from '~/server/message/unread/cache'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
 import type { KunActor } from '~/constants/role'
 

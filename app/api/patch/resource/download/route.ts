@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { NextResponse } from 'next/server'
 import { kunRoute } from '~/app/api/utils/kunRoute'
-import { getRemoteIp } from '~/app/api/utils/getRemoteIp'
+import { getRemoteIp } from '~/lib/http/getRemoteIp'
 import { delKv, setKvIfAbsent } from '~/lib/redis'
 import { DOWNLOAD_DEDUP_CACHE_DURATION } from '~/config/cache'
 import { updatePatchResourceStatsSchema } from '~/validations/patch'

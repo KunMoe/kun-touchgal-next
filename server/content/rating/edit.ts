@@ -1,5 +1,5 @@
 import { RATING_STATUS } from '~/constants/contentStatus'
-import { recomputePatchRatingStat } from '~/app/api/patch/rating/stat'
+import { recomputePatchRatingStat } from '~/server/patch/rating/stat'
 import { enqueueTextModeration } from '~/server/moderation/submit'
 import { recordContentChanges } from '~/server/content/changes'
 import { applyContentGuard } from '~/server/content/guard'

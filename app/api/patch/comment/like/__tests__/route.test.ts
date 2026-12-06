@@ -74,19 +74,19 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/app/api/utils/message', () => ({
+vi.mock('~/server/message/message', () => ({
   createDedupMessage: createDedupMessageMock
 }))
 
-vi.mock('~/app/api/user/session/cache', () => ({
+vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateUserSessionMock
 }))
 
-vi.mock('~/app/api/message/unread/cache', () => ({
+vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: invalidateUnreadMock
 }))
 
-vi.mock('~/app/api/patch/comment/cache', () => ({
+vi.mock('~/server/patch/comment/cache', () => ({
   invalidatePatchCommentCache: invalidateCommentCacheMock
 }))
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildGalgameOrderBy } from '~/app/api/utils/galgameQuery'
+import { buildGalgameOrderBy } from '~/server/galgame/galgameQuery'
 import {
   kunOffsetSlice,
   kunPageSlice,

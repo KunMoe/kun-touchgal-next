@@ -1,9 +1,9 @@
 import { prisma } from '~/prisma/index'
 import type { KunTx } from '~/prisma/index'
-import { deletePatchById } from '~/app/api/patch/delete'
-import { deleteResource } from '~/app/api/admin/resource/delete'
-import { deleteComment } from '~/app/api/admin/comment/delete'
-import { deleteRating } from '~/app/api/admin/rating/delete'
+import { deletePatchById } from '~/server/patch/delete'
+import { deleteResource } from '~/server/admin/resource/delete'
+import { deleteComment } from '~/server/admin/comment/delete'
+import { deleteRating } from '~/server/admin/rating/delete'
 import {
   ADMIN_COMMENT_DELETE_LIMIT,
   ADMIN_RATING_DELETE_LIMIT,

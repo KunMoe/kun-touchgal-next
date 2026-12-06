@@ -19,7 +19,7 @@ vi.mock('~/server/auth/session', () => ({
   resolveKunSiteSession: resolveKunSiteSessionMock
 }))
 
-vi.mock('~/app/api/utils/pendingResourceCache', () => ({
+vi.mock('~/server/resource/pendingResourceCache', () => ({
   hasPendingResource: hasPendingResourceMock
 }))
 

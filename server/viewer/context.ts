@@ -1,7 +1,7 @@
 import 'server-only'
 import { parseCookies } from '~/utils/cookies'
 import { resolveKunSiteSession } from '~/server/auth/session'
-import { shouldBypassSharedCache } from '~/app/api/utils/contentVisibility'
+import { shouldBypassSharedCache } from '~/server/viewer/contentVisibility'
 import {
   PUBLIC_VISIBILITY,
   toPublicListView,

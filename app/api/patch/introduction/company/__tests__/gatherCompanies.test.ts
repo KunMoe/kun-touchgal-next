@@ -46,11 +46,11 @@ vi.mock('~/app/api/edit/batchTag', () => ({
   saveManualTagChange: saveManualTagChangeMock
 }))
 
-vi.mock('~/app/api/tag/cache', () => ({
+vi.mock('~/server/tag/cache', () => ({
   invalidateTagListCache: invalidateTagCacheMock
 }))
 
-vi.mock('~/app/api/company/cache', () => ({
+vi.mock('~/server/company/cache', () => ({
   invalidateCompanyListCache: invalidateCompanyCacheMock
 }))
 

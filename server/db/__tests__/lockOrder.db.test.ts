@@ -1061,7 +1061,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     ])(
       '锁住 patch 行之后才收集 ($kind): 排在前面提交的待审内容随游戏删掉, 它的任务一并清掉',
       async ({ insert, task }) => {
-        const { deletePatchById } = await import('~/app/api/patch/delete')
+        const { deletePatchById } = await import('~/server/patch/delete')
         const admin = await newAdmin()
         const author = await newUser()
         const patch = await newPatch(author.id)
@@ -1085,7 +1085,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     // 链接同理: 对手发布的新资源带一条 s3 链接。资源与链接读在 patch 行锁之前的话, 对象随级联
     // 失去最后一个引用, 却没有进删除出箱
     it('锁住 patch 行之后才读资源与链接: 排在前面提交的新资源的 s3 对象进删除出箱', async () => {
-      const { deletePatchById } = await import('~/app/api/patch/delete')
+      const { deletePatchById } = await import('~/server/patch/delete')
       const admin = await newAdmin()
       const author = await newUser()
       const patch = await newPatch(author.id)

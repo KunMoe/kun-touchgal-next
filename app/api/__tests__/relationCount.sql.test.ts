@@ -41,7 +41,7 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 }))
 
 // 直通缓存层: 这里只看查询
-vi.mock('~/app/api/patch/comment/cache', () => ({
+vi.mock('~/server/patch/comment/cache', () => ({
   withPatchCommentPageCache: (
     _patchId: number,
     _resourceId: number | null,
@@ -52,13 +52,13 @@ vi.mock('~/app/api/patch/comment/cache', () => ({
 }))
 
 // 键算不出来 (null) 时读穿透缓存不碰 Redis, 直接回源
-vi.mock('~/app/api/patch/resource/cache', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('~/app/api/patch/resource/cache')>()),
+vi.mock('~/server/patch/resource/cache', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/server/patch/resource/cache')>()),
   getPatchResourceDetailCacheKey: async () => null
 }))
 
-vi.mock('~/app/api/resource/cache', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('~/app/api/resource/cache')>()),
+vi.mock('~/server/resource/cache', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/server/resource/cache')>()),
   getResourceListCacheKey: async () => null
 }))
 

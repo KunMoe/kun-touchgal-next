@@ -31,7 +31,7 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/patch/rating/stat', () => ({
+vi.mock('~/server/patch/rating/stat', () => ({
   recomputePatchRatingStat: recomputeOneMock
 }))
 

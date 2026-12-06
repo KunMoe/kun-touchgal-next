@@ -27,7 +27,7 @@ vi.mock('~/server/auth/attemptBudget', () => ({
   reserveAttempt: reserveAttemptMock
 }))
 vi.mock('~/lib/log.server', () => ({ kunLog: kunLogMock }))
-vi.mock('~/app/api/utils/sendKunEmail', () => ({
+vi.mock('~/server/mail/sendKunEmail', () => ({
   sendKunEmail: sendKunEmailMock
 }))
 vi.mock('next/headers', () => ({

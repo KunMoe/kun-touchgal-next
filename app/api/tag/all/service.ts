@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { getTagSchema } from '~/validations/tag'
-import { getTagListCacheKey, tagListCache } from '../cache'
+import { getTagListCacheKey, tagListCache } from '~/server/tag/cache'
 import { kunPageSlice } from '~/server/db/offsetPage'
 import type { PatchVisibility } from '~/server/viewer/patchVisibility'
 

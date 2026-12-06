@@ -32,7 +32,7 @@ vi.mock('~/server/auth/session', () => ({
   }
 }))
 
-vi.mock('~/app/api/utils/pendingResourceCache', () => ({
+vi.mock('~/server/resource/pendingResourceCache', () => ({
   hasPendingResource: hasPendingResourceMock
 }))
 

@@ -25,7 +25,7 @@ vi.mock('~/prisma', () => ({
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { kunLog } from '~/lib/log.server'
-import { KUN_MARKDOWN_PROFILES } from '~/app/api/utils/render/profiles'
+import { KUN_MARKDOWN_PROFILES } from '~/server/render/profiles'
 import { getMoyuPatchResources } from '../service'
 
 // 缓存的是渲染结果: 键里带 note profile 的版本, 渲染策略递增后旧列表不再被读到

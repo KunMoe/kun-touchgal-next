@@ -14,8 +14,8 @@ import {
   isUserAvatarPendingKey
 } from '~/server/storage/imageObjects'
 import { decodeModerationTask } from '~/server/moderation/taskCodec'
-import { invalidatePatchContentCacheByPatchId } from '~/app/api/patch/cache'
-import { invalidatePatchCommentCache } from '~/app/api/patch/comment/cache'
+import { invalidatePatchContentCacheByPatchId } from '~/server/patch/cache'
+import { invalidatePatchCommentCache } from '~/server/patch/comment/cache'
 import { recordKunChanges } from '~/server/cache/publish'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { COMMENT_STATUS, RESOURCE_STATUS } from '~/constants/contentStatus'

@@ -16,11 +16,11 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/utils/render/profiles', () => ({
+vi.mock('~/server/render/profiles', () => ({
   KUN_MARKDOWN_PROFILES: { comment: { version: 1 } }
 }))
 
-vi.mock('~/app/api/utils/render/renderKunMarkdown', () => ({
+vi.mock('~/server/render/renderKunMarkdown', () => ({
   renderKunMarkdown: vi.fn(async (_profile: string, markdown: string) => ({
     ok: true,
     html: `<p>${markdown}</p>`,
@@ -29,7 +29,7 @@ vi.mock('~/app/api/utils/render/renderKunMarkdown', () => ({
 }))
 
 // 直通缓存层, 使断言只针对查询构造
-vi.mock('~/app/api/patch/comment/cache', () => ({
+vi.mock('~/server/patch/comment/cache', () => ({
   withPatchCommentPageCache: vi.fn(
     async (
       _patchId: number,

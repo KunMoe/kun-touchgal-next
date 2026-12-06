@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
-import { invalidateUnread } from '~/app/api/message/unread/cache'
+import { invalidateUnread } from '~/server/message/unread/cache'
 import { kunPageSlice } from '~/server/db/offsetPage'
 import {
   getConversationMessagesSchema,

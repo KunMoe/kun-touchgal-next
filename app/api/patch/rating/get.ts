@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { kunId, kunLimit, kunPage } from '~/validations/primitives'
 import { prisma } from '~/prisma/index'
-import type { KunViewer } from '~/app/api/utils/contentVisibility'
+import type { KunViewer } from '~/server/viewer/contentVisibility'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { KunPatchRating } from '~/types/api/galgame'
 import { visibleWhere } from '~/server/content/visibility'

@@ -4,11 +4,11 @@ import { kunLog } from '~/lib/log.server'
 import { kunOutboundFetch } from '~/lib/http/kunOutboundFetch'
 import { prisma } from '~/prisma'
 import { kunAbuseGate } from '~/server/abuse/budget'
-import { KUN_MARKDOWN_PROFILES } from '~/app/api/utils/render/profiles'
+import { KUN_MARKDOWN_PROFILES } from '~/server/render/profiles'
 import {
   KUN_EMPTY_SAFE_HTML,
   renderKunMarkdown
-} from '~/app/api/utils/render/renderKunMarkdown'
+} from '~/server/render/renderKunMarkdown'
 import { sliceCodePoints } from '~/utils/text/unicode'
 import type {
   KunMoyuPatchList,

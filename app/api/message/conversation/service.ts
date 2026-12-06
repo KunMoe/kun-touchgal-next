@@ -5,7 +5,7 @@ import {
   getConversationsSchema,
   createConversationSchema
 } from '~/validations/conversation'
-import { invalidateUserSession } from '~/app/api/user/session/cache'
+import { invalidateUserSession } from '~/server/auth/sessionCache'
 import { kunTx } from '~/server/db/tx'
 import { kunPageSlice } from '~/server/db/offsetPage'
 import { spendOnConversation } from '~/server/points/account'

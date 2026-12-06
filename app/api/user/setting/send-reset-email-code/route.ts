@@ -3,7 +3,7 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { sendVerificationCodeEmail } from '~/app/api/utils/sendVerificationCodeEmail'
 import { sendResetEmailVerificationCodeSchema } from '~/validations/user'
 import { checkKunCaptchaExist } from '~/app/api/utils/verifyKunCaptcha'
-import { getRemoteIp } from '~/app/api/utils/getRemoteIp'
+import { getRemoteIp } from '~/lib/http/getRemoteIp'
 import type { NextRequest } from 'next/server'
 
 const sendCode = async (

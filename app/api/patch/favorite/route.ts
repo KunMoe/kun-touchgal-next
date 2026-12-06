@@ -4,13 +4,13 @@ import { kunLog } from '~/lib/log.server'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { setPatchFavoriteSchema } from '~/validations/patch'
-import { createDedupMessage } from '~/app/api/utils/message'
-import { isFavoriteFolderVisibleTo } from '~/app/api/utils/contentVisibility'
-import { invalidateUnread } from '~/app/api/message/unread/cache'
+import { createDedupMessage } from '~/server/message/message'
+import { isFavoriteFolderVisibleTo } from '~/server/viewer/contentVisibility'
+import { invalidateUnread } from '~/server/message/unread/cache'
 import {
   invalidatePatchFavoriteCache,
   invalidatePatchContentCache
-} from '../cache'
+} from '~/server/patch/cache'
 
 const setPatchFavorite = async (
   input: z.infer<typeof setPatchFavoriteSchema>,

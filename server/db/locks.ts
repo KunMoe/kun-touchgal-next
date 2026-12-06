@@ -66,7 +66,7 @@ import type { KunTx } from '~/prisma/index'
 //      评价与资源点赞直接写点赞行
 //   M  patch 行的显式锁默认用 lockPatchRows (NKU)。自己写锁语句的只有这几处, 理由写在站点上:
 //      app/api/edit/update.ts 取 FU (要改唯一索引列, 先弱后强会与取 KS 的插入互等);
-//      app/api/patch/delete.ts 在 DELETE 之前先取 FU (挡住往这个游戏下面插内容的 KS, 拿到之后
+//      server/patch/delete.ts 在 DELETE 之前先取 FU (挡住往这个游戏下面插内容的 KS, 拿到之后
 //      才收集级联会带走的内容: 之前收集的话, 其间提交的内容的待审任务清不到);
 //      pinPatchRowsOfComments、server/content/rating/remove.ts 与
 //      app/api/patch/favorite/route.ts 取 KS (P 的例外);
@@ -200,7 +200,7 @@ export const pinPatchRowsOfComments = async (
 // 通告锁域 (pg_advisory_xact_lock 的首参)。全仓的域号只在这里分配: 新域取没用过的下一个号。
 // lockAdvisory 只收键名, 不收数字, 两个域撞号在调用点上写不出来
 export const ADVISORY_DOMAIN = {
-  // 第二参: patch.id。同一补丁的评分统计重算串行 (app/api/patch/rating/stat.ts)
+  // 第二参: patch.id。同一补丁的评分统计重算串行 (server/patch/rating/stat.ts)
   ratingStat: 481002,
   // 第二参固定为 0: 全站同一时刻至多一个进行中的群发 (server/mail/campaign.ts)
   mailCampaign: 481005

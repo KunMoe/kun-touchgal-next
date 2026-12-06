@@ -5,7 +5,7 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { integrationFailureMessage } from '~/server/integrations/core'
 import { prisma } from '~/prisma/index'
 import { gatherAndEnsurePatchCompanies } from '../_gatherCompanies'
-import { invalidateCompanyListCache } from '~/app/api/company/cache'
+import { invalidateCompanyListCache } from '~/server/company/cache'
 import { invalidatePatchRelationCaches } from '~/app/api/patch/introduction/_relationRoute'
 import { queueSearchSync } from '~/server/search/sync'
 

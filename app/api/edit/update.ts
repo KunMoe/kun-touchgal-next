@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { patchUpdateSchema } from '~/validations/edit'
-import { invalidatePatchContentCache } from '~/app/api/patch/cache'
+import { invalidatePatchContentCache } from '~/server/patch/cache'
 import { processSubmittedExternalData } from './processExternalData'
 import {
   enqueueSearchOutbox,

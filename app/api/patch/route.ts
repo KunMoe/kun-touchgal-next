@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { kunId } from '~/validations/primitives'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { getPatchById } from './get'
-import { deletePatchById } from './delete'
+import { deletePatchById } from '~/server/patch/delete'
 
 const uniqueIdSchema = z.object({
   uniqueId: z.string().min(8).max(8)

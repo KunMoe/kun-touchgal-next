@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { getUserInfoSchema } from '~/validations/user'
-import type { KunViewer } from '~/app/api/utils/contentVisibility'
+import type { KunViewer } from '~/server/viewer/contentVisibility'
 import type { UserRating } from '~/types/api/user'
 import { PatchRefSelectField } from '~/constants/api/select'
 import { visibleWhere } from '~/server/content/visibility'

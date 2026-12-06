@@ -76,7 +76,7 @@ vi.mock('~/lib/runtimePaths', () => ({
   resolveRuntimeFile: resolveRuntimeFileMock
 }))
 
-vi.mock('~/app/api/user/session/cache', () => ({
+vi.mock('~/server/auth/sessionCache', () => ({
   invalidateAllUserSessions: invalidateAllUserSessionsMock
 }))
 

@@ -7,7 +7,7 @@ import {
   parseGalgameFilterArray,
   toNumberParam
 } from '~/utils/galgameFilter'
-import { buildGalgameDateFilter } from '~/app/api/utils/galgameQuery'
+import { buildGalgameDateFilter } from '~/server/galgame/galgameQuery'
 
 // CJK 单字保证每个元素在 JSON 里恰好 3 字符且不触发转义 (ASCII 段含 " 与 \),
 // 251 个元素才能恰好压在 max(1007) 之内

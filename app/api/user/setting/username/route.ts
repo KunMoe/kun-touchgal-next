@@ -3,7 +3,7 @@ import { prisma } from '~/prisma/index'
 import { isUsernameTaken } from '~/server/identity/lookup'
 import { Prisma } from '~/prisma/generated/prisma/client'
 import { usernameServerSchema } from '~/validations/reserved-username.server'
-import { invalidateUserSession } from '~/app/api/user/session/cache'
+import { invalidateUserSession } from '~/server/auth/sessionCache'
 import { spendOnRename } from '~/server/points/account'
 import { POINT_GATE_MESSAGE } from '~/constants/points'
 

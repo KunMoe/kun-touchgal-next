@@ -31,7 +31,7 @@ vi.mock('~/utils/random', () => ({
   randomNormalInt: randomNormalIntMock
 }))
 
-vi.mock('~/app/api/user/session/cache', () => ({
+vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateUserSessionMock
 }))
 

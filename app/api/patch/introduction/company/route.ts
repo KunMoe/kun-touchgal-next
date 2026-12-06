@@ -3,7 +3,7 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { kunTx } from '~/server/db/tx'
 import { patchCompanyChangeSchema } from '~/validations/patch'
 import { enqueueSearchOutbox } from '~/server/search/sync'
-import { invalidateCompanyListCache } from '~/app/api/company/cache'
+import { invalidateCompanyListCache } from '~/server/company/cache'
 import { patchRelationHandler } from '~/app/api/patch/introduction/_relationRoute'
 import { getPatchCompanyItems } from '~/app/api/patch/_queries'
 

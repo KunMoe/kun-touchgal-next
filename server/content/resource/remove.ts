@@ -2,9 +2,9 @@ import {
   cleanupResourceCommentNotifications,
   enqueueResourceLinkDeletions,
   recalcPatchType
-} from '~/app/api/patch/resource/_helper'
+} from '~/server/patch/resource/_helper'
 import { recordKunChanges } from '~/server/cache/publish'
-import { invalidateUserSession } from '~/app/api/user/session/cache'
+import { invalidateUserSession } from '~/server/auth/sessionCache'
 import { deleteOrphanReports } from '~/server/report/pending'
 import {
   enqueueSearchOutboxBatch,

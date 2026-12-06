@@ -69,7 +69,7 @@ vi.mock('~/server/search/sync', () => ({
   kickSearchOutboxDrain: kickSearchOutboxDrainMock
 }))
 
-vi.mock('~/app/api/user/session/cache', () => ({
+vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateUserSessionMock
 }))
 

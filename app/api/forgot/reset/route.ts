@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { forgotPasswordResetSchema } from '~/validations/forgot'
 import { prisma } from '~/prisma/index'
-import { hashPassword } from '~/app/api/utils/algorithm'
+import { hashPassword } from '~/server/auth/algorithm'
 import {
   applyKunCredentialChange,
   finishKunSecurityEvent

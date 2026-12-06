@@ -5,7 +5,7 @@ import { kunTx } from '~/server/db/tx'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { KunTxContext } from '~/server/db/tx'
 import { submitAppealSchema } from '~/validations/appeal'
-import { renderKunMarkdownForWrite } from '~/app/api/utils/render/renderKunMarkdown'
+import { renderKunMarkdownForWrite } from '~/server/render/renderKunMarkdown'
 import {
   APPEAL_LINK_SELECT,
   getAppealModelName

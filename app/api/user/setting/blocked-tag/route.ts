@@ -6,7 +6,7 @@ import {
   MAX_BLOCKED_TAG_IDS,
   removeBlockedTagId
 } from '~/utils/blockedTag'
-import { invalidateUserSession } from '~/app/api/user/session/cache'
+import { invalidateUserSession } from '~/server/auth/sessionCache'
 
 const getBlockedTags = async (uid: number) => {
   const user = await prisma.user.findUnique({

@@ -1,5 +1,5 @@
 import { prisma } from '~/prisma/index'
-import { createMessage } from '~/app/api/utils/message'
+import { createMessage } from '~/server/message/message'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { isCreatorRole } from '~/constants/permission'
 

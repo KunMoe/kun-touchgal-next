@@ -1,7 +1,7 @@
 import { IncomingMessage, ServerResponse } from 'node:http'
 import { Socket } from 'node:net'
 import { cookies, headers } from 'next/headers'
-import { getRemoteIp } from '~/app/api/utils/getRemoteIp'
+import { getRemoteIp } from '~/lib/http/getRemoteIp'
 import { OIDC_ISSUER, OIDC_MOUNT_PATH } from '~/config/oidc'
 import { KUN_BODY_BUDGET } from '~/constants/bodyBudget'
 import { KunBodyLimitError, kunReadBody } from '~/lib/http/readBody'

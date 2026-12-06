@@ -6,13 +6,13 @@ import { prisma } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
 import { kunTx } from '~/server/db/tx'
 import { avatarSchema } from '~/validations/user'
-import { purgeCloudflareCache } from '~/app/api/utils/purgeCloudflareCache'
+import { purgeCloudflareCache } from '~/server/cdn/purgeCloudflareCache'
 import { archiveAvatarForModeration, uploadUserAvatar } from '../_upload'
 import {
   getUserAvatarKeys,
   getUserAvatarPendingKeys
 } from '~/server/storage/imageObjects'
-import { invalidateUserSession } from '~/app/api/user/session/cache'
+import { invalidateUserSession } from '~/server/auth/sessionCache'
 import {
   createModerationTask,
   hasPendingModeration,

@@ -56,7 +56,7 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/app/api/utils/getRemoteIp', () => ({
+vi.mock('~/lib/http/getRemoteIp', () => ({
   getRemoteIp: getRemoteIpMock
 }))
 
@@ -65,11 +65,11 @@ vi.mock('~/lib/redis', () => ({
   delKv: delKvMock
 }))
 
-vi.mock('~/app/api/resource/cache', () => ({
+vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: invalidateListMock
 }))
 
-vi.mock('~/app/api/patch/resource/cache', () => ({
+vi.mock('~/server/patch/resource/cache', () => ({
   invalidatePatchResourceDetailCache: invalidateDetailMock
 }))
 

@@ -2,19 +2,19 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { Prisma } from '~/prisma/generated/prisma/client'
 import { getPatchCommentSchema } from '~/validations/patch'
-import type { KunViewer } from '~/app/api/utils/contentVisibility'
-import { withPatchCommentPageCache } from './cache'
+import type { KunViewer } from '~/server/viewer/contentVisibility'
+import { withPatchCommentPageCache } from '~/server/patch/comment/cache'
 import {
   persistCommentHtml,
   resolveCommentHtml,
   type StaleCommentHtml
-} from './html'
+} from '~/server/patch/comment/html'
 import { can } from '~/constants/permission'
 import type { PatchComment } from '~/types/api/patch'
 import { COMMENT_STATUS } from '~/constants/contentStatus'
 import { visibleSql, visibleWhere } from '~/server/content/visibility'
 import { commentDtoSelect, findCommentRoot, toPatchComment } from './_dto'
-import { KUN_EMPTY_SAFE_HTML } from '~/app/api/utils/render/renderKunMarkdown'
+import { KUN_EMPTY_SAFE_HTML } from '~/server/render/renderKunMarkdown'
 import { kunPageSlice } from '~/server/db/offsetPage'
 
 // 共享缓存基线视角: status=0 公开可见, isLike 一律 false

@@ -4,7 +4,7 @@ import { prisma } from '~/prisma/index'
 import { defineLikeTarget, setLike } from '~/app/api/patch/_like'
 import { patchCommentLikeSchema } from '~/validations/patch'
 import { buildCommentLink } from '~/utils/patch/buildCommentLink'
-import { invalidatePatchCommentCache } from '~/app/api/patch/comment/cache'
+import { invalidatePatchCommentCache } from '~/server/patch/comment/cache'
 import {
   decideContentAction,
   isCommentContainerVisible

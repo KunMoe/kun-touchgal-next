@@ -13,7 +13,7 @@ vi.mock('~/prisma/index', () => rec.module)
 vi.mock('~/app/api/patch/resource/update', () => ({
   updatePatchResource: updateByRoleMock
 }))
-vi.mock('~/app/api/patch/resource/_helper', () => ({
+vi.mock('~/server/patch/resource/_helper', () => ({
   sanitizeResourceLinksForAuditLog: (links: Array<Record<string, unknown>>) =>
     links.map(({ content, password, code, hash, s3_key, ...rest }) => rest)
 }))

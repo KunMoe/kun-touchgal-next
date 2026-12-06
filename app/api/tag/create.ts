@@ -3,7 +3,7 @@ import { prisma } from '~/prisma/index'
 import { Prisma } from '~/prisma/generated/prisma/client'
 import { findTermConflict, tagTerms } from '~/server/term/identity'
 import { createTagSchema } from '~/validations/tag'
-import { invalidateTagListCache } from './cache'
+import { invalidateTagListCache } from '~/server/tag/cache'
 
 export const createTag = async (
   input: z.infer<typeof createTagSchema>,

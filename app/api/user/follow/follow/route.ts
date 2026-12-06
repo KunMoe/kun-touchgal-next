@@ -1,7 +1,7 @@
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { kunTx } from '~/server/db/tx'
-import { createDedupMessage } from '~/app/api/utils/message'
-import { invalidateUnread } from '~/app/api/message/unread/cache'
+import { createDedupMessage } from '~/server/message/message'
+import { invalidateUnread } from '~/server/message/unread/cache'
 import { userUidSchema } from '~/validations/user'
 
 const followUser = async (uid: number, currentUserUid: number) => {

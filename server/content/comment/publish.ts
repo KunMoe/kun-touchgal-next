@@ -4,13 +4,13 @@ import { buildCommentLink } from '~/utils/patch/buildCommentLink'
 import {
   buildMentionContent,
   extractMentionUserIds
-} from '~/app/api/utils/createMentionMessage'
-import { invalidateUnread } from '~/app/api/message/unread/cache'
+} from '~/server/message/createMentionMessage'
+import { invalidateUnread } from '~/server/message/unread/cache'
 import { reserveAbuseBudget } from '~/server/abuse/budget'
 
 // 评论「变为公开」时要发的站内信, 全仓只有这一份: 回复通知、资源一级评论通知、提及通知。
 // 直接发布、审核通过、申诉通过、管理员恢复都走 onCommentPublished; 评论被审核拦截时
-// 不发, 等它对他人可见后再补。清理侧见 app/api/patch/comment/notifications.ts, 两边的
+// 不发, 等它对他人可见后再补。清理侧见 server/patch/comment/notifications.ts, 两边的
 // link 都由 buildCommentLink 构造
 
 export interface CommentNotificationSubject {

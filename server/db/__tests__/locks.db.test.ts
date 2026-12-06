@@ -21,7 +21,7 @@ import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 // 3. 一组键的通告锁按键升序逐个取, 与传进来的顺序无关
 
 // 重算提交后的缓存失效落在 Redis 上, 与这里要看的事无关
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   invalidatePatchContentCache: vi.fn(async () => undefined)
 }))
 
@@ -42,7 +42,7 @@ vi.mock('~/server/storage/s3Outbox', () => ({
   enqueueS3Deletion: vi.fn()
 }))
 
-vi.mock('~/app/api/user/session/cache', () => ({
+vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: vi.fn()
 }))
 
@@ -54,7 +54,7 @@ interface Session {
 
 describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
   let prisma: Awaited<ReturnType<typeof openDbContract>>
-  let recalcPatchType: typeof import('~/app/api/patch/resource/_helper').recalcPatchType
+  let recalcPatchType: typeof import('~/server/patch/resource/_helper').recalcPatchType
   let kunTx: typeof import('~/server/db/tx').kunTx
   let lockAdvisory: typeof import('~/server/db/locks').lockAdvisory
   let ADVISORY_DOMAIN: typeof import('~/server/db/locks').ADVISORY_DOMAIN
@@ -63,7 +63,7 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
 
   beforeAll(async () => {
     prisma = await openDbContract()
-    ;({ recalcPatchType } = await import('~/app/api/patch/resource/_helper'))
+    ;({ recalcPatchType } = await import('~/server/patch/resource/_helper'))
     ;({ kunTx } = await import('~/server/db/tx'))
     ;({ lockAdvisory, ADVISORY_DOMAIN } = await import('~/server/db/locks'))
   })

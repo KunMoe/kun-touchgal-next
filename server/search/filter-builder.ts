@@ -1,8 +1,8 @@
-import { canonicalizeGalgameDateQuery } from '~/app/api/utils/galgameQuery'
+import { canonicalizeGalgameDateQuery } from '~/server/galgame/galgameQuery'
 import { GALGAME_STOP_WORD, GALGAME_STOP_WORDS } from './settings'
 
 // 将 zod 校验后的筛选参数翻译为 Meilisearch filter 表达式。
-// 纯函数，语义逐项对照 app/api/utils/galgameQuery.ts 的 Prisma 实现
+// 纯函数，语义逐项对照 server/galgame/galgameQuery.ts 的 Prisma 实现
 
 // 外部 ID 精确直查命中结果：vndb 走 vndbId OR vndbRelationId，dlsite 走 dlsiteCode
 export interface ExactIdMatch {

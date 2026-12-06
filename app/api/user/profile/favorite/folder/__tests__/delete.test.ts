@@ -19,7 +19,7 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   bumpPatchFavoriteCacheVersion: mocks.bumpVersion,
   invalidatePatchFavoriteCaches: mocks.invalidateStatus,
   invalidatePatchContentCacheByPatchId: mocks.invalidateContent

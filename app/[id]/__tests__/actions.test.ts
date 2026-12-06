@@ -19,7 +19,7 @@ vi.mock('~/app/api/patch/pageData', () => ({
   getPatchPageData: getPatchPageDataMock
 }))
 
-vi.mock('~/app/api/patch/views/put', () => ({
+vi.mock('~/server/patch/views/put', () => ({
   updatePatchViews: vi.fn()
 }))
 

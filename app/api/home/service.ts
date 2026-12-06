@@ -3,7 +3,7 @@ import { prisma } from '~/prisma/index'
 import { HOME_CACHE_DURATION } from '~/config/cache'
 import { GalgameCardSelectField, toGalgameCard } from '~/constants/api/select'
 import { createKunJsonCache } from '~/server/cache/jsonCache'
-import { getListResourceStatusWhere } from '~/app/api/utils/contentVisibility'
+import { getListResourceStatusWhere } from '~/server/viewer/contentVisibility'
 import {
   toCacheVariant,
   toPatchWhere,

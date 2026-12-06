@@ -1,7 +1,10 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { getCompanySchema } from '~/validations/company'
-import { companyListCache, getCompanyListCacheKey } from '../cache'
+import {
+  companyListCache,
+  getCompanyListCacheKey
+} from '~/server/company/cache'
 import { kunPageSlice } from '~/server/db/offsetPage'
 export const getCompany = async (input: z.infer<typeof getCompanySchema>) => {
   return companyListCache.getOrLoad(getCompanyListCacheKey(input), async () => {

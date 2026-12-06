@@ -35,7 +35,7 @@ vi.mock('~/app/api/utils/parseQuery', () => ({
   kunParsePostBody: parsePostMock
 }))
 
-vi.mock('~/app/api/utils/algorithm', () => ({
+vi.mock('~/server/auth/algorithm', () => ({
   DUMMY_PASSWORD_HASH: 'dummy',
   hashPassword: vi.fn(),
   needsPasswordRehash: () => false,
@@ -60,7 +60,7 @@ vi.mock('~/app/api/user/status/service', () => ({
   getUserStatus: vi.fn()
 }))
 
-vi.mock('~/app/api/utils/getRemoteIp', () => ({
+vi.mock('~/lib/http/getRemoteIp', () => ({
   getRemoteIp: () => '203.0.113.8'
 }))
 

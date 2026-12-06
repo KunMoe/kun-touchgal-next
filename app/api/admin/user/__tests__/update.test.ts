@@ -52,7 +52,7 @@ vi.mock('~/server/auth/securityEvents', async (importOriginal) => ({
   finishKunSecurityEvent: finishMock
 }))
 
-vi.mock('~/app/api/utils/algorithm', () => ({
+vi.mock('~/server/auth/algorithm', () => ({
   hashPassword: hashPasswordMock
 }))
 

@@ -1,9 +1,12 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { resourceSchema } from '~/validations/resource'
-import { getResourceListCache, getResourceListCacheKey } from './cache'
+import {
+  getResourceListCache,
+  getResourceListCacheKey
+} from '~/server/resource/cache'
 import { kunPageSlice } from '~/server/db/offsetPage'
-import { getListResourceStatusWhere } from '~/app/api/utils/contentVisibility'
+import { getListResourceStatusWhere } from '~/server/viewer/contentVisibility'
 import {
   toCacheVariant,
   toPatchWhere,

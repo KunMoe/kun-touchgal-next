@@ -2,7 +2,7 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { bioSchema } from '~/validations/user'
-import { invalidateUserSession } from '~/app/api/user/session/cache'
+import { invalidateUserSession } from '~/server/auth/sessionCache'
 import {
   enqueueTextModeration,
   hasPendingModeration,

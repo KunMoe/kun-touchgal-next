@@ -342,7 +342,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
   })
 
   // app/api 之外的 Route Handler (OIDC) 同样不在渲染过程里; 页面与页面读取器正是 fromHeaders 的用户
-  it('inv-viewer-01 管 Route Handler 与 app/api, 不管页面', async () => {
+  it('inv-viewer-01 管 Route Handler、app/api 与 server, 不管页面', async () => {
     const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-viewer-01')
     const [bad] = inv?.examples.bad ?? []
     const reportsAt = (file: string) =>
@@ -350,6 +350,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
 
     for (const file of [
       'app/api/home/service.ts',
+      'server/patch/cache.ts',
       'app/oidc/interaction/[uid]/confirm/route.ts',
       'app/feed/route.tsx',
       'app/opengraph-image.tsx',
@@ -362,6 +363,34 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
       'app/actions.ts',
       'app/admin/layout.tsx',
       'utils/actions/kunInvariantExample.ts'
+    ]) {
+      expect(await reportsAt(file), file).toEqual([])
+    }
+  })
+
+  // 缓存模块按文件名认。server 下只认 cache.ts: server/cache 的原语与会话缓存本来就该读写 Redis
+  it('inv-cache-02 管 app/api 与 server 下的缓存模块, 放过没迁的三个与 Redis 原语', async () => {
+    const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-cache-02')
+    const [bad] = inv?.examples.bad ?? []
+    const reportsAt = (file: string) =>
+      reportsOf(eslint, bad, file, 'kun/inv-cache-02')
+
+    for (const file of [
+      'server/tag/cache.ts',
+      'server/patch/comment/cache.ts',
+      'server/kunInvariantExample/cache.ts',
+      'app/api/utils/galgameListCache.ts',
+      'app/api/kunInvariantExample/cache.ts'
+    ]) {
+      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+    }
+    for (const file of [
+      'server/patch/cache.ts',
+      'server/message/unread/cache.ts',
+      'server/resource/pendingResourceCache.ts',
+      'server/cache/jsonCache.ts',
+      'server/auth/sessionCache.ts',
+      'app/api/tag/route.ts'
     ]) {
       expect(await reportsAt(file), file).toEqual([])
     }

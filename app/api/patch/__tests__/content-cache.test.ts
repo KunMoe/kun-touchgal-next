@@ -71,7 +71,7 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/utils/render/renderKunMarkdown', () => ({
+vi.mock('~/server/render/renderKunMarkdown', () => ({
   renderKunMarkdown: markdownMock
 }))
 
@@ -88,7 +88,7 @@ import { getPatchIntroduction } from '~/app/api/patch/introduction/service'
 import {
   getPatchCacheKey,
   getPatchIntroductionCacheKey
-} from '~/app/api/patch/cache'
+} from '~/server/patch/cache'
 
 const uniqueId = 'abcdefgh'
 const input = { uniqueId }

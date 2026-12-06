@@ -1,7 +1,7 @@
 import { prisma } from '~/prisma/index'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { enableEmailNoticeSchema } from '~/validations/user'
-import { invalidateUserSession } from '~/app/api/user/session/cache'
+import { invalidateUserSession } from '~/server/auth/sessionCache'
 
 const updateEmailNotice = async (uid: number, enableEmailNotice: boolean) => {
   const { count } = await prisma.user.updateMany({

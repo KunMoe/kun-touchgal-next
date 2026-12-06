@@ -8,7 +8,7 @@ import {
 import {
   canonicalizeGalgameDateQuery,
   type GalgameDateQuery
-} from './galgameQuery'
+} from '~/server/galgame/galgameQuery'
 
 // 年月在键里只由规范形决定 (Prisma 与 Meilisearch 的条件读的也是它): 语义相同 ⇒ 键相同,
 // 年份含 all 时再带随机串也铸不出新键 (P03-03)。不筛写 'all|all', 与改动前默认列表的键逐字节相同;

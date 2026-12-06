@@ -6,7 +6,7 @@ import {
   bindUploadedResource,
   enqueueResourceLinkDeletions,
   recalcPatchType
-} from './_helper'
+} from '~/server/patch/resource/_helper'
 import { enqueueSearchOutbox, queueSearchSync } from '~/server/search/sync'
 import { kickS3DeletionDrain } from '~/server/storage/s3Outbox'
 import {
@@ -19,7 +19,7 @@ import {
   resourceSubject,
   submittedLinkSubject
 } from '~/server/moderation/subject'
-import { renderKunMarkdownForWrite } from '~/app/api/utils/render/renderKunMarkdown'
+import { renderKunMarkdownForWrite } from '~/server/render/renderKunMarkdown'
 import { RESOURCE_STATUS } from '~/constants/contentStatus'
 import { markResourcePendingReview } from '~/server/content/resource/edit'
 import { linkStorageGateError } from './storageGate'

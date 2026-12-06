@@ -9,8 +9,8 @@ import {
   withPatchFavoriteStatus
 } from './_content'
 import { getPatchSummaryByUniqueId } from './_queries'
-import { getPatchCacheKey } from './cache'
-import type { KunViewer } from '~/app/api/utils/contentVisibility'
+import { getPatchCacheKey } from '~/server/patch/cache'
+import type { KunViewer } from '~/server/viewer/contentVisibility'
 
 const uniqueIdSchema = z.object({
   uniqueId: z.string().min(8).max(8)

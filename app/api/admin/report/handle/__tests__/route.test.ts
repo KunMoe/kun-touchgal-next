@@ -88,7 +88,7 @@ vi.mock('~/server/content/rating/remove', () => ({
   executeRatingRemoval: executeRatingRemovalMock
 }))
 
-vi.mock('~/app/api/message/unread/cache', () => ({
+vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: invalidateUnreadMock
 }))
 

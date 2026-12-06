@@ -31,7 +31,7 @@ const sendsKey = (email: string, day = getKunSiteDayKey()) =>
 const sent = vi.hoisted(() => ({ subjects: [] as string[] }))
 const browser = vi.hoisted(() => ({ jar: new Map<string, string>() }))
 
-vi.mock('~/app/api/utils/sendKunEmail', () => ({
+vi.mock('~/server/mail/sendKunEmail', () => ({
   sendKunEmail: async (payload: { subject: string }) => {
     sent.subjects.push(payload.subject)
   }

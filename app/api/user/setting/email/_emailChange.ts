@@ -9,7 +9,7 @@ import {
   renderKunEmail
 } from '~/constants/email/layout'
 import { escapeHtml } from '~/utils/escapeHtml'
-import { sendKunEmail } from '~/app/api/utils/sendKunEmail'
+import { sendKunEmail } from '~/server/mail/sendKunEmail'
 
 export type EmailChangeRevertPayload = {
   uid: number

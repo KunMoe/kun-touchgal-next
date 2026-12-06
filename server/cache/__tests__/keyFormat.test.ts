@@ -35,14 +35,14 @@ vi.mock('~/prisma/index', () => ({ prisma: {} }))
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 vi.mock('~/server/cache/stats', () => ({ kunRecordCacheOutcome: vi.fn() }))
 
-import { getTagListCacheKey } from '~/app/api/tag/cache'
-import { getCompanyListCacheKey } from '~/app/api/company/cache'
-import { getPatchResourceDetailCacheKey } from '~/app/api/patch/resource/cache'
-import { withPatchCommentPageCache } from '~/app/api/patch/comment/cache'
+import { getTagListCacheKey } from '~/server/tag/cache'
+import { getCompanyListCacheKey } from '~/server/company/cache'
+import { getPatchResourceDetailCacheKey } from '~/server/patch/resource/cache'
+import { withPatchCommentPageCache } from '~/server/patch/comment/cache'
 import {
   getCachedPatchFavoriteStatus,
   setCachedPatchFavoriteStatus
-} from '~/app/api/patch/cache'
+} from '~/server/patch/cache'
 import {
   getCachedAuthUser,
   getCachedUserSession,

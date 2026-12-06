@@ -2,7 +2,7 @@ import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { lockAdvisory } from '~/server/db/locks'
 import { recordAdminAudit, recordSystemAudit } from '~/server/audit/adminAudit'
-import { sendKunEmail } from '~/app/api/utils/sendKunEmail'
+import { sendKunEmail } from '~/server/mail/sendKunEmail'
 import {
   isCampaignTemplateId,
   kunUnsubscribePageUrl,

@@ -36,7 +36,7 @@ vi.mock('~/app/api/patch/introduction/company/_gatherCompanies', () => ({
   gatherAndEnsurePatchCompanies: gatherMock
 }))
 
-vi.mock('~/app/api/company/cache', () => ({
+vi.mock('~/server/company/cache', () => ({
   invalidateCompanyListCache: invalidateListMock
 }))
 

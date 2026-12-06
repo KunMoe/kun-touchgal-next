@@ -5,7 +5,7 @@ import { planTextModeration } from '~/server/moderation/submit'
 import { commentSubject } from '~/server/moderation/subject'
 import { kunTx } from '~/server/db/tx'
 import { editComment } from '~/server/content/comment/edit'
-import { prepareCommentContent } from '~/app/api/patch/comment/html'
+import { prepareCommentContent } from '~/server/patch/comment/html'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
 import type { KunActor } from '~/constants/role'
 

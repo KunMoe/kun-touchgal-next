@@ -5,11 +5,11 @@ import {
   getResourceVisibilityWhere,
   shouldBypassSharedCache,
   type KunViewer
-} from '~/app/api/utils/contentVisibility'
+} from '~/server/viewer/contentVisibility'
 import {
   getPatchResourceDetailCacheKey,
   patchResourceDetailCache
-} from './cache'
+} from '~/server/patch/resource/cache'
 import {
   resourceListInclude,
   resourceViewerInclude,

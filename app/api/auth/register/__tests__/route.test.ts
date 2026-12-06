@@ -32,7 +32,7 @@ vi.mock('~/app/api/utils/parseQuery', () => ({
   kunParsePostBody: kunParsePostBodyMock
 }))
 
-vi.mock('~/app/api/utils/algorithm', () => ({
+vi.mock('~/server/auth/algorithm', () => ({
   hashPassword: vi.fn(async () => 'password-hash')
 }))
 

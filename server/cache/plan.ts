@@ -20,16 +20,16 @@ import type { KunChange, KunResourceState } from './changes'
 // 进出公开集。新增写路径只需回答「改了哪个实体、前后是什么状态」, 不要在处理器里再推一遍。
 
 export type KunCacheTarget =
-  // 评论分页 (app/api/patch/comment/cache.ts), 按 patch 分片
+  // 评论分页 (server/patch/comment/cache.ts), 按 patch 分片
   | { cache: 'commentPage'; patchId: number }
-  // 补丁详情两键 patch:<uniqueId> 与 patch:introduction:* (app/api/patch/cache.ts)。
+  // 补丁详情两键 patch:<uniqueId> 与 patch:introduction:* (server/patch/cache.ts)。
   // 知道 uniqueId 时直接删键; 不知道时按 id 回库查 (被删的 patch 查不到, 所以删除必须带上)
   | { cache: 'patchContent'; patchId: number; uniqueId?: string }
-  // 资源详情 (app/api/patch/resource/cache.ts), 装该 patch 下 status=0 的全部 section
+  // 资源详情 (server/patch/resource/cache.ts), 装该 patch 下 status=0 的全部 section
   | { cache: 'resourceDetail'; patchId: number }
-  // 资源列表 (app/api/resource/cache.ts), 只列 section=patch 的公开资源
+  // 资源列表 (server/resource/cache.ts), 只列 section=patch 的公开资源
   | { cache: 'resourceList' }
-  // 作者的待审标记 (app/api/utils/pendingResourceCache.ts)
+  // 作者的待审标记 (server/resource/pendingResourceCache.ts)
   | { cache: 'pendingResource'; uid: number }
   // 标签列表与会社列表 (内嵌触发器维护的作品数)
   | { cache: 'tagList' }

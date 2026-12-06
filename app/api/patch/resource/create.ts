@@ -1,14 +1,14 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { patchResourceCreateSchema } from '~/validations/patch'
-import { createMessage } from '~/app/api/utils/message'
+import { createMessage } from '~/server/message/message'
 import {
   abandonBoundResourceObjects,
   bindUploadedResource,
   recalcPatchType
-} from './_helper'
-import { invalidateUserSession } from '~/app/api/user/session/cache'
-import { invalidateUnread } from '~/app/api/message/unread/cache'
+} from '~/server/patch/resource/_helper'
+import { invalidateUserSession } from '~/server/auth/sessionCache'
+import { invalidateUnread } from '~/server/message/unread/cache'
 import { enqueueSearchOutbox, queueSearchSync } from '~/server/search/sync'
 import {
   MODERATION_SKIP,
@@ -19,7 +19,7 @@ import {
   resourceSubject,
   submittedLinkSubject
 } from '~/server/moderation/subject'
-import { renderKunMarkdownForWrite } from '~/app/api/utils/render/renderKunMarkdown'
+import { renderKunMarkdownForWrite } from '~/server/render/renderKunMarkdown'
 import { can } from '~/constants/permission'
 import { linkStorageGateError } from './storageGate'
 import { resourceViewerInclude, toViewerResource } from './_dto'

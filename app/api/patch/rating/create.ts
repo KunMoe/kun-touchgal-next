@@ -2,8 +2,8 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { patchRatingCreateSchema } from '~/validations/patch'
-import { recomputePatchRatingStat } from './stat'
-import { invalidatePatchContentCache } from '~/app/api/patch/cache'
+import { recomputePatchRatingStat } from '~/server/patch/rating/stat'
+import { invalidatePatchContentCache } from '~/server/patch/cache'
 import {
   enqueueTextModeration,
   planTextModeration

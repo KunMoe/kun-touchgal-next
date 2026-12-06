@@ -27,7 +27,7 @@ vi.mock('~/prisma/index', () => ({
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
-import { invalidateTagListCache } from '~/app/api/tag/cache'
+import { invalidateTagListCache } from '~/server/tag/cache'
 import { getTag } from '~/app/api/tag/all/service'
 import { PUBLIC_VISIBILITY } from '~/server/viewer/patchVisibility'
 

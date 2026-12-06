@@ -1,8 +1,8 @@
 import { prisma } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
 import { saveManualTagChange } from './batchTag'
-import { invalidateCompanyListCache } from '~/app/api/company/cache'
-import { invalidateTagListCache } from '~/app/api/tag/cache'
+import { invalidateCompanyListCache } from '~/server/company/cache'
+import { invalidateTagListCache } from '~/server/tag/cache'
 import { enqueueSearchOutbox } from '~/server/search/sync'
 import {
   companyTerms,

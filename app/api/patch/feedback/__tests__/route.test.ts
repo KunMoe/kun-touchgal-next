@@ -42,7 +42,7 @@ vi.mock('~/prisma', () => ({
   }
 }))
 
-vi.mock('~/app/api/utils/message', () => ({
+vi.mock('~/server/message/message', () => ({
   createMessage: createMessageMock
 }))
 

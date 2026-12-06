@@ -6,7 +6,7 @@ import {
   buildGalgameDateFilter,
   buildGalgameOrderBy,
   buildGalgameWhere
-} from '~/app/api/utils/galgameQuery'
+} from '~/server/galgame/galgameQuery'
 import { withGalgameListCache } from '~/app/api/utils/galgameListCache'
 import { parseGalgameFilterArray } from '~/utils/galgameFilter'
 import {

@@ -4,7 +4,7 @@ import { getUserInfoSchema } from '~/validations/user'
 import {
   getResourceVisibilityWhere,
   type KunViewer
-} from '~/app/api/utils/contentVisibility'
+} from '~/server/viewer/contentVisibility'
 import {
   toPatchWhere,
   type PatchVisibility

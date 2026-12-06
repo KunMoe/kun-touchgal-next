@@ -6,7 +6,7 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { patchCommentUpdateSchema } from '~/validations/patch'
 import { getComment } from './get'
 import { updateComment } from './update'
-import { deleteComment } from './delete'
+import { deleteComment } from '~/server/admin/comment/delete'
 
 export const GET = kunRoute.get({
   auth: 'user',

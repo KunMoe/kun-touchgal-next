@@ -1,5 +1,5 @@
 import { kunRoute } from '~/app/api/utils/kunRoute'
-import { getRemoteIp } from '~/app/api/utils/getRemoteIp'
+import { getRemoteIp } from '~/lib/http/getRemoteIp'
 import { enableUser2FASchema } from '~/validations/user'
 import { confirmEnrollment } from '~/server/auth/twoFactorState'
 import { finishKunSecurityEvent } from '~/server/auth/securityEvents'

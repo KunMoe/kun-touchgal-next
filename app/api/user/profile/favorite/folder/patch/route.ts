@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
-import { isFavoriteFolderVisibleTo } from '~/app/api/utils/contentVisibility'
+import { isFavoriteFolderVisibleTo } from '~/server/viewer/contentVisibility'
 import { getFavoriteFolderPatchSchema } from '~/validations/user'
 import { GalgameCardSelectField, toGalgameCard } from '~/constants/api/select'
 import { kunPageSlice } from '~/server/db/offsetPage'

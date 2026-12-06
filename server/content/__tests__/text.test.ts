@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { renderKunMarkdown } from '~/app/api/utils/render/renderKunMarkdown'
+import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
 import { kunExcerpt, kunHtmlToText, kunRawExcerpt } from '../text'
 
 // 输入一律取真实渲染管线的产物: 投影的对象是读者实际拿到的 HTML。

@@ -8,7 +8,7 @@ import {
   setCachedPatchIntroductionIfAbsent
 } from '../_content'
 import { getPatchIntroductionContentByUniqueId } from '../_queries'
-import { getPatchIntroductionCacheKey } from '../cache'
+import { getPatchIntroductionCacheKey } from '~/server/patch/cache'
 
 const uniqueIdSchema = z.object({
   uniqueId: z.string().min(8).max(8)
