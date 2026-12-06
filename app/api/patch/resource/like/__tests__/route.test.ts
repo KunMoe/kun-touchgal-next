@@ -17,7 +17,7 @@ const {
   transactionMock,
   createDedupMessageMock,
   invalidateUserSessionMock,
-  invalidateResourceStatsListCacheMock,
+  invalidateResourceListCacheMock,
   invalidatePatchResourceDetailCacheMock,
   invalidateUnreadMock
 } = vi.hoisted(() => ({
@@ -35,7 +35,7 @@ const {
   transactionMock: vi.fn(),
   createDedupMessageMock: vi.fn(),
   invalidateUserSessionMock: vi.fn(),
-  invalidateResourceStatsListCacheMock: vi.fn(),
+  invalidateResourceListCacheMock: vi.fn(),
   invalidatePatchResourceDetailCacheMock: vi.fn(),
   invalidateUnreadMock: vi.fn()
 }))
@@ -86,7 +86,7 @@ vi.mock('~/app/api/message/unread/cache', () => ({
 }))
 
 vi.mock('~/app/api/resource/cache', () => ({
-  invalidateResourceStatsListCache: invalidateResourceStatsListCacheMock
+  invalidateResourceListCache: invalidateResourceListCacheMock
 }))
 
 vi.mock('~/app/api/patch/resource/cache', () => ({
@@ -129,7 +129,7 @@ beforeEach(() => {
   createDedupMessageMock.mockResolvedValue(undefined)
   invalidateUserSessionMock.mockResolvedValue(undefined)
   invalidateUnreadMock.mockResolvedValue(undefined)
-  invalidateResourceStatsListCacheMock.mockResolvedValue(undefined)
+  invalidateResourceListCacheMock.mockResolvedValue(undefined)
   invalidatePatchResourceDetailCacheMock.mockResolvedValue(undefined)
   transactionMock.mockImplementation(
     async (callback: (tx: typeof transactionClient) => Promise<unknown>) =>
@@ -178,6 +178,8 @@ describe('PUT /api/patch/resource/like', () => {
     )
     // 详情缓存内嵌 likeCount 且按 patch 分片失效, 不再靠全站 stats 版本覆盖
     expect(invalidatePatchResourceDetailCacheMock).toHaveBeenCalledWith(10)
+    // 点赞不失效资源列表: 按点赞数排序的那一类只靠 TTL
+    expect(invalidateResourceListCacheMock).not.toHaveBeenCalled()
     // 通知随事务落库后才失效作者未读缓存 (L-01): 事务内失效会被并发读回填旧值
     expect(invalidateUnreadMock).toHaveBeenCalledWith(1)
     expect(userUpdateMock.mock.invocationCallOrder[0]).toBeLessThan(
@@ -264,7 +266,7 @@ describe('PUT /api/patch/resource/like', () => {
     await expect(res.json()).resolves.toBe('未找到资源')
     expect(invalidateUserSessionMock).not.toHaveBeenCalled()
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
-    expect(invalidateResourceStatsListCacheMock).not.toHaveBeenCalled()
+    expect(invalidateResourceListCacheMock).not.toHaveBeenCalled()
     expect(invalidatePatchResourceDetailCacheMock).not.toHaveBeenCalled()
   })
 

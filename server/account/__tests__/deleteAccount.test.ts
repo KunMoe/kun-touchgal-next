@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
   enqueueS3Deletion: vi.fn(),
   kickS3DeletionDrain: vi.fn(),
   invalidatePatchResourceDetailCache: vi.fn(),
-  invalidateResourceStatsListCache: vi.fn(),
+  invalidateResourceListCache: vi.fn(),
   invalidatePatchCommentCache: vi.fn(),
   invalidatePatchContentCacheByPatchId: vi.fn()
 }))
@@ -52,7 +52,7 @@ vi.mock('~/app/api/patch/resource/cache', () => ({
   invalidatePatchResourceDetailCache: mocks.invalidatePatchResourceDetailCache
 }))
 vi.mock('~/app/api/resource/cache', () => ({
-  invalidateResourceStatsListCache: mocks.invalidateResourceStatsListCache
+  invalidateResourceListCache: mocks.invalidateResourceListCache
 }))
 vi.mock('~/app/api/patch/comment/cache', () => ({
   invalidatePatchCommentCache: mocks.invalidatePatchCommentCache
@@ -500,7 +500,8 @@ describe('deleteAccount', () => {
     expect(
       mocks.invalidatePatchResourceDetailCache.mock.calls.map(([id]) => id)
     ).toEqual([3, 4])
-    expect(mocks.invalidateResourceStatsListCache).toHaveBeenCalledTimes(1)
+    // 点赞数的变化不失效资源列表 (按点赞数排序的那一类只靠 TTL)
+    expect(mocks.invalidateResourceListCache).not.toHaveBeenCalled()
     expect(mocks.invalidatePatchCommentCache.mock.calls).toEqual([[4]])
     expect(mocks.invalidatePatchContentCacheByPatchId).toHaveBeenCalledWith([5])
     expect(mocks.kickS3DeletionDrain).toHaveBeenCalledTimes(1)
@@ -560,7 +561,7 @@ describe('deleteAccount', () => {
     expect(await deleteAccount(TARGET, admin)).toEqual({ done: true })
 
     expect(mocks.invalidatePatchResourceDetailCache).not.toHaveBeenCalled()
-    expect(mocks.invalidateResourceStatsListCache).not.toHaveBeenCalled()
+    expect(mocks.invalidateResourceListCache).not.toHaveBeenCalled()
     expect(mocks.invalidatePatchCommentCache).not.toHaveBeenCalled()
     expect(mocks.invalidatePatchContentCacheByPatchId).not.toHaveBeenCalled()
   })

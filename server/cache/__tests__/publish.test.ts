@@ -6,7 +6,6 @@ const mocks = vi.hoisted(() => ({
   patchContentById: vi.fn(),
   resourceDetail: vi.fn(),
   resourceList: vi.fn(),
-  resourceStatsList: vi.fn(),
   pendingResource: vi.fn(),
   tagList: vi.fn(),
   companyList: vi.fn()
@@ -23,8 +22,7 @@ vi.mock('~/app/api/patch/resource/cache', () => ({
   invalidatePatchResourceDetailCache: mocks.resourceDetail
 }))
 vi.mock('~/app/api/resource/cache', () => ({
-  invalidateResourceListCache: mocks.resourceList,
-  invalidateResourceStatsListCache: mocks.resourceStatsList
+  invalidateResourceListCache: mocks.resourceList
 }))
 vi.mock('~/app/api/utils/pendingResourceCache', () => ({
   invalidateUserPendingResourceCache: mocks.pendingResource
@@ -69,8 +67,7 @@ const everything: KunChange[] = [
     ownerId: 5,
     before: { status: 3, section: 'galgame' },
     after: null
-  },
-  { kind: 'resourceReaction', patchId: 10, reaction: 'download' }
+  }
 ]
 
 const record = (changes: KunChange[]) => {
@@ -103,7 +100,6 @@ describe('recordKunChanges', () => {
       'patchContent:10,30',
       'resourceDetail:10',
       'resourceList',
-      'resourceStatsList',
       'pendingResource:5,9',
       'tagList',
       'companyList'
@@ -121,7 +117,6 @@ describe('recordKunChanges', () => {
     expect(mocks.patchContentById.mock.calls).toEqual([[[10, 30]]])
     expect(mocks.resourceDetail.mock.calls).toEqual([[10]])
     expect(mocks.resourceList).toHaveBeenCalledTimes(1)
-    expect(mocks.resourceStatsList).toHaveBeenCalledTimes(1)
     expect(mocks.pendingResource.mock.calls).toEqual([[5], [9]])
     expect(mocks.tagList).toHaveBeenCalledTimes(1)
     expect(mocks.companyList).toHaveBeenCalledTimes(1)

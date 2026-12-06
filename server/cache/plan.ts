@@ -29,8 +29,6 @@ export type KunCacheTarget =
   | { cache: 'resourceDetail'; patchId: number }
   // 资源列表 (app/api/resource/cache.ts), 只列 section=patch 的公开资源
   | { cache: 'resourceList' }
-  // 资源列表里按下载数 / 点赞数排序的那一类
-  | { cache: 'resourceStatsList' }
   // 作者的待审标记 (app/api/utils/pendingResourceCache.ts)
   | { cache: 'pendingResource'; uid: number }
   // 标签列表与会社列表 (内嵌触发器维护的作品数)
@@ -120,11 +118,10 @@ export const planKunInvalidations = (
         break
       }
       case 'resourceReaction':
-        // 列表按下载数 / 点赞数排序是跨 patch 的聚合
-        targets.push({ cache: 'resourceStatsList' })
         // 资源详情内嵌两个计数, 但只失效点赞: 内嵌的下载数没有界面消费方 (卡片只渲染
         // likeCount, 列表按 sort_order 排序), 而下载是这份缓存最高频的写入。卡片若开始
-        // 渲染下载数, 这里要改成两者都失效
+        // 渲染下载数, 这里要改成两者都失效。资源列表不在这里失效: 它内嵌的下载数与按下载数 /
+        // 点赞数排序时的行序只靠 TTL (见 KUN_TTL_TOLERATED)
         if (change.reaction === 'like') {
           targets.push({ cache: 'resourceDetail', patchId: change.patchId })
         }
@@ -229,6 +226,14 @@ export const KUN_TTL_TOLERATED: readonly KunTtlTolerance[] = [
     accepted: 60,
     reason:
       '没有界面消费方 (资源卡片只渲染 likeCount, 列表按 sort_order 排序); 卡片若开始渲染下载数, 要在上面的 resourceReaction 规则里改成两者都失效'
+  },
+  {
+    caches: ['resource:list:*'],
+    field: 'download (资源的下载数), 以及按下载数 / 点赞数排序时的行序',
+    ttl: RESOURCE_LIST_CACHE_DURATION,
+    accepted: 60,
+    reason:
+      '按这两种排序的列表几乎没有人看 (生产 12 天 169 次请求、没有一次命中, T25 S0, 2026-12-06), 为它精确失效要让每次下载与点赞都多一次 Redis 写; 排行晚一分钟不影响任何判断'
   },
   {
     caches: ['patch:introduction:<uniqueId>'],
