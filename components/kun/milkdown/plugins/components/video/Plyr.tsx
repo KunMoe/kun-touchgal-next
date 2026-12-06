@@ -11,6 +11,13 @@ interface VideoPlayerProps {
   autoPlay?: boolean
 }
 
+// 只从文档里摘掉的 <video> 会把在途的下载读完, 去掉地址再 load() 才放得掉
+const releaseVideo = (video: HTMLVideoElement) => {
+  video.replaceChildren()
+  video.removeAttribute('src')
+  video.load()
+}
+
 export const KunPlyr = ({
   src,
   className = '',
@@ -128,6 +135,10 @@ export const KunPlyr = ({
         playerRef.current.destroy()
         playerRef.current = null
       }
+      // destroy() 只重置它自己用的那个元素, 随后把建播放器时克隆的原始 <video> (带着 <source>
+      // 与 preload) 放回 host, 这份克隆接着读同一个下载; 播放器还没建起来就卸载时, host 里是
+      // 上面建的那个 <video>
+      host.querySelectorAll('video').forEach(releaseVideo)
       host.replaceChildren()
     }
   }, [autoPlay, className, notifyReady, src])
