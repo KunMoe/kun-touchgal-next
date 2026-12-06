@@ -368,6 +368,37 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     }
   })
 
+  // 管的是「谁在导入」: app/ 之外的一切源码, 不分服务端与客户端、应用代码与脚本
+  it('inv-layer-01 管 app/ 之外的全部代码, 不管 app/ 自己与测试', async () => {
+    const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-layer-01')
+    const [bad] = inv?.examples.bad ?? []
+    const reportsAt = (file: string) =>
+      reportsOf(eslint, bad, file, 'kun/inv-layer-01')
+
+    for (const file of [
+      'server/tasks/kunInvariantExample.ts',
+      'lib/oidc/kunInvariantExample.ts',
+      'middleware/kunInvariantExample.ts',
+      'utils/actions/kunInvariantExample.ts',
+      'components/kun/KunInvariantExample.tsx',
+      'scripts/kunInvariantExample.ts',
+      'migration/kunInvariantExample.ts',
+      'proxy.ts',
+      'instrumentation.ts'
+    ]) {
+      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+    }
+    for (const file of [
+      'app/api/kunInvariantExample.ts',
+      'app/(main)/kunInvariantExample/actions.ts',
+      'app/page.tsx',
+      'server/__tests__/kunInvariantExample.test.ts',
+      '__tests__/kunInvariantExample.test.ts'
+    ]) {
+      expect(await reportsAt(file), file).toEqual([])
+    }
+  })
+
   // 缓存模块按文件名认。server 下只认 cache.ts: server/cache 的原语与会话缓存本来就该读写 Redis
   it('inv-cache-02 管 app/api 与 server 下的缓存模块, 放过没迁的三个与 Redis 原语', async () => {
     const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-cache-02')

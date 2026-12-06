@@ -33,6 +33,10 @@ const MEILI_DOCUMENT_WRITE =
 const MEILI_INDEX_ADMIN =
   '/^(createIndex|updateIndex|deleteIndex|deleteIndexIfExists|swapIndexes|(update|reset)(Settings|DisplayedAttributes|DistinctAttribute|Embedders|Faceting|FacetSearch|FilterableAttributes|LocalizedAttributes|NonSeparatorTokens|Pagination|PrefixSearch|ProximityPrecision|RankingRules|SearchableAttributes|SearchCutoffMs|SeparatorTokens|SortableAttributes|StopWords|Synonyms|TypoTolerance|Dictionary|ForeignKeys))$/'
 
+// inv-layer-01: 指向仓库根下 app/ 的说明符 (~/app/、./app/、../app/ …)。esquery 的正则字面量里
+// 不能出现斜杠, 写成 \x2F
+const APP_SOURCE = '/^(~\\x2F|\\.\\x2F|(\\.\\.\\x2F)+)app\\x2F/'
+
 // inv-content-05/06 共用。三张内容表的 Prisma delegate 名, user 上的同名关系字段与 _count 计数也叫这个名字
 const CONTENT_DELEGATE = '/^patch_(comment|rating|resource)$/'
 const CONTENT_UPDATE_METHODS = 'update|updateMany|updateManyAndReturn|upsert'
@@ -763,6 +767,51 @@ export const KUN_INVARIANTS = [
       good: [
         "import 'server-only'\nexport const load = async () => 1",
         "export const label = 'use server'"
+      ]
+    }
+  },
+  {
+    id: 'inv-layer-01',
+    aliases: ['T78'],
+    statement:
+      'app/ 之外的模块不得值导入 app/** (静态导入、转出与 import() 都算, 纯类型导入除外): app/ 是传输层, 被 app/ 之外复用的服务端代码放 server/<域>/',
+    reason:
+      '被多个入口复用的服务端代码曾经没有合法落点, 只能留在第一个用到它的路由目录里; cron 任务、审核 worker、proxy 侧鉴权与运维脚本要复用它, 就反向伸手进 app/api。结果是 14 个目录落在同一个目录级的环里, 「server 不得依赖 app」无从执行; 会话存储、渲染管线、各域的缓存失效都在客户端边界守护 (__tests__/client-bundle-boundary.test.ts) 当时的保护面之外。39 个被反向依赖的模块按依赖闭包一次搬到 server/ 之后, 这条才第一次能零豁免上线。import() 也拦: 被静态规则挡住时, 改成懒加载是最顺手的绕法。测试不拦 (server 下的用例要拿路由与服务放在一起比)。相对路径按写法认 (./app/、../app/), 仓库里没有第二个叫 app 的目录',
+    removeWhen: '依赖方向改由构建工具或模块边界机制执法',
+    ignores: ['app/**', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        `ImportDeclaration[source.value=${APP_SOURCE}][importKind!='type'] > :matches(ImportDefaultSpecifier, ImportNamespaceSpecifier, ImportSpecifier[importKind!='type'])`,
+        // 只为副作用导入, 没有成员
+        `ImportDeclaration[source.value=${APP_SOURCE}][specifiers.length=0]`,
+        `ExportNamedDeclaration[source.value=${APP_SOURCE}][exportKind!='type'] > ExportSpecifier[exportKind!='type']`,
+        `ExportAllDeclaration[source.value=${APP_SOURCE}][exportKind!='type']`,
+        `ImportExpression[source.value=${APP_SOURCE}]`
+      ]
+    },
+    examples: {
+      file: 'server/kunInvariantExample.ts',
+      bad: [
+        "import { getHomeData } from '~/app/api/home/service'",
+        "import { getHomeData } from '../app/api/home/service'",
+        "import { getHomeData } from '../../app/api/home/service.ts'",
+        "import { kunGetActions } from './app/actions'",
+        "import * as home from '~/app/api/home/service'",
+        "import { type HomeData, getHomeData } from '~/app/api/home/service'",
+        "import '~/app/api/home/service'",
+        "export { getHomeData } from '~/app/api/home/service'",
+        "export * from '~/app/api/home/service'",
+        "export const load = () => import('~/app/api/home/service')"
+      ],
+      good: [
+        "import type { GalgameListResponse } from '~/app/api/utils/galgameListCache'",
+        "import { type GalgameListResponse } from '~/app/api/utils/galgameListCache'",
+        "export type { GalgameListResponse } from '~/app/api/utils/galgameListCache'",
+        "export type Loader = typeof import('~/app/api/home/service')",
+        "import { recalcPatchType } from '~/server/patch/resource/_helper'",
+        "import { apply } from './apply'",
+        "import { helper } from '~/scripts/app/helper'"
       ]
     }
   },
