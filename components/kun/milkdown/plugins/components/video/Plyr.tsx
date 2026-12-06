@@ -103,7 +103,13 @@ export const KunPlyr = ({
           'airplay',
           'fullscreen'
         ],
-        settings: ['captions', 'quality', 'speed']
+        settings: ['captions', 'quality', 'speed'],
+        // 这两项的默认值都指向 cdn.plyr.io: 图标精灵是跨源地址时, Plyr 把它取回来用 innerHTML
+        // 注入页面; 销毁播放器时把 <video> 的地址换成那边的 blank.mp4 再 load()。同源的精灵由
+        // <use> 直接引用, 不取也不注入; 地址为空时 load() 照样重置这个元素, 只是不再发请求。
+        // public/plyr/ 那份与包里的是否一致由 ../__tests__/plyrVendorContract.test.ts 核对
+        iconUrl: '/plyr/plyr.svg',
+        blankVideo: ''
       })
       notifyReadyWhenLoaded()
     }, 0)
