@@ -69,7 +69,11 @@ describe('发布结果会变的介绍', () => {
     host.current = LOSSY_EDITED
     session.flush()
 
-    expect(session.verdict.kind).toBe('lossy')
+    // 片段取自作者的原文, 不是编辑器写出来的那一份
+    expect(session.verdict).toEqual({
+      kind: 'lossy',
+      excerpts: ['![](https://a.example/x.webp)']
+    })
     expect(host.setEditable.mock.calls).toEqual([[false]])
     expect(host.onChange).not.toHaveBeenCalled()
   })
