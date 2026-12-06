@@ -1,10 +1,7 @@
 import rehypeSanitize from 'rehype-sanitize'
 import rehypeStringify from 'rehype-stringify'
-import remarkGfm from 'remark-gfm'
-import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
-import { unified } from 'unified'
-import { remarkKunDirectives } from '~/utils/markdown/kunDialect'
+import { createKunSyntaxProcessor } from '~/utils/markdown/kunSyntax'
 import { kunListItemHandler } from './listItemHandler'
 import { KUN_MARKDOWN_PROFILES } from './profiles'
 import { rehypeKunFootnoteScope } from './rehypeKunFootnoteScope'
@@ -31,13 +28,8 @@ export type KunMarkdownProcessor = Processor<
 const createProcessor = (
   profile: KunMarkdownProfileSpec
 ): KunMarkdownProcessor => {
-  const processor = unified()
-
-  // 语法
-  processor.use(remarkParse).use(remarkGfm)
-  if (profile.directives !== 'off') {
-    processor.use(remarkKunDirectives, { mode: profile.directives })
-  }
+  // 语法。与可视化编辑器的往返门禁共用同一段
+  const processor = createKunSyntaxProcessor(profile.directives)
 
   // markdown 树上的变换
   if (profile.directives === 'render') {
