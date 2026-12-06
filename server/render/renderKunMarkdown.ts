@@ -8,7 +8,7 @@ import {
   MARKDOWN_MAX_TREE_DEPTH,
   exceedsCostFuse,
   treeDepthExceeds
-} from './markdownBudget'
+} from '~/utils/markdown/markdownBudget'
 import {
   coalesceMarkdownRender,
   getMarkdownHtmlCacheKey,

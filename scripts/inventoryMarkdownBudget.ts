@@ -5,13 +5,15 @@ import {
   MARKDOWN_MAX_TREE_DEPTH,
   measureMarkdownCost,
   measureTreeDepth
-} from '~/server/render/markdownBudget'
+} from '~/utils/markdown/markdownBudget'
 import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
 import { getKunMarkdownProcessor } from '~/server/render/processor'
 import { KUN_MARKDOWN_PROFILES } from '~/server/render/profiles'
 import type { KunMarkdownProfile } from '~/server/render/renderKunMarkdown'
 
-// 只读盘点: 现有内容在渲染预算 (markdownBudget.ts) 下的分布, 用来校准各个阈值。
+// 只读盘点: 现有内容在渲染预算 (utils/markdown/markdownBudget.ts) 下的分布, 用来校准
+// 各个阈值。
+
 // 不写库、不碰 Redis。改预算前后、发布前各跑一次:
 //   pnpm exec esno scripts/inventoryMarkdownBudget.ts
 //

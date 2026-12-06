@@ -1,7 +1,11 @@
 // 渲染预算: 解析后的结构上限与解析前的成本熔断。纯函数, 无依赖。
 //
 // 这里的常量属于渲染策略: 改动任何一个都会改变哪些内容被降级或拒收, 与改 sanitize
-// 策略一样要递增对应 profile 的 HTML 版本并回填 (见 sanitizeSchema.ts 头注释)
+// 策略一样要递增对应 profile 的 HTML 版本并回填 (见 server/render/sanitizeSchema.ts
+// 头注释)。
+//
+// 判预算的有两处: 服务端渲染 (server/render/renderKunMarkdown.ts) 与可视化编辑器的
+// 往返门禁 (roundTrip.ts, 进客户端的包), 所以放在这里而不在 server/ 下
 
 // 权威结构上限, 作用在解析后的真实 mdast 上: 约 63 层列表或 126 层引用
 export const MARKDOWN_MAX_TREE_DEPTH = 128

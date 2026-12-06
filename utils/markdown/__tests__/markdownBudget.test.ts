@@ -6,7 +6,7 @@ import {
   measureMarkdownCost,
   measureTreeDepth,
   treeDepthExceeds
-} from '~/server/render/markdownBudget'
+} from '~/utils/markdown/markdownBudget'
 
 const markers = (markdown: string) =>
   measureMarkdownCost(markdown).maxLineContainerMarkers

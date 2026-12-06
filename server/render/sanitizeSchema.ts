@@ -1,8 +1,9 @@
 // 净化策略属于渲染策略: 改了要递增 profiles.ts 里用到它的 profile 的版本 (评论还要在
 // 发布后运行 `pnpm backfill:comment-html`), 否则旧落库 HTML 仍按旧策略服务用户。
 // 漏递增会被 profileLock.test.ts 拦下。
-// markdownBudget.ts 里的渲染预算同属渲染策略, 改动时照此办理: 超出预算的评论是把降级
-// 结果按当前版本落库的, 不递增版本就放宽预算, 这些行会一直停在降级输出上。
+// utils/markdown/markdownBudget.ts 里的渲染预算同属渲染策略, 改动时照此办理: 超出
+// 预算的评论是把降级结果按当前版本落库的, 不递增版本就放宽预算, 这些行会一直停在
+// 降级输出上。
 import { defaultSchema } from 'rehype-sanitize'
 import {
   SAFE_LINK_PROTOCOL_NAMES,
