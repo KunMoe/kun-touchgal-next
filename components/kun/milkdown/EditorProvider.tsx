@@ -59,10 +59,9 @@ import {
 } from './plugins/components/placeholder/placeholderPlugin'
 import { KunLoading } from '../Loading'
 import { KunLossyNotice } from './LossyNotice'
-import { decideKunWriteBack } from './writeBackRule'
-import { classifyKunRoundTrip } from '~/utils/markdown/roundTrip'
+import { createKunVisualSession } from './visualSession'
 import type { KunRoundTripVerdict } from '~/utils/markdown/roundTrip'
-import type { KunWriteBackState } from './writeBackRule'
+import type { KunVisualSession } from './visualSession'
 
 // TODO:
 // import bash from 'refractor/lang/bash'
@@ -95,14 +94,6 @@ export interface KunVisualEditorProps {
   onLeave: () => void
 }
 
-// 一个编辑器实例从挂载到销毁是一次会话
-interface Session {
-  write: (markdown: string) => void
-  // 把视图里当前的文档立刻过一遍写回规则, 不等防抖
-  flush: () => void
-  accept: () => void
-}
-
 export const EditorProvider = ({
   value,
   onChange,
@@ -119,7 +110,7 @@ export const EditorProvider = ({
   })
 
   // 开发模式的严格模式会把编辑器建两遍, 前一个稍后才销毁: 活着的会话不止一个
-  const sessions = useRef(new Set<Session>())
+  const sessions = useRef(new Set<KunVisualSession>())
 
   const pluginViewFactory = usePluginViewFactory()
   const nodeViewFactory = useNodeViewFactory()
@@ -131,50 +122,38 @@ export const EditorProvider = ({
         ctx.set(rootCtx, root)
         ctx.set(defaultValueCtx, value)
 
-        // 写回表单的出口只有 session.write 一个, 规则见 writeBackRule.ts
-        let session: Session | null = null
+        // 写回表单的出口只有 session.write 一个 (visualSession.ts)
+        let session: KunVisualSession | null = null
         ctx
           .get(listenerCtx)
           .mounted(() => {
             const view = ctx.get(editorViewCtx)
             const serialize = ctx.get(serializerCtx)
-            // 基线取此刻视图里的文档, 不另解析一遍原文: 视图建起来时插件自发的改动
-            // (同步标题 id、补尾段落) 已经在里面了, 它们不是用户的编辑
-            const state: KunWriteBackState = {
-              source: value,
-              baseline: serialize(view.state.doc),
-              lastWritten: value
-            }
-            const verdict = classifyKunRoundTrip(value, state.baseline)
-            // 写回会改变发布结果的介绍先只读, 用户接受之后才放开
-            let canWrite = verdict.kind !== 'lossy'
-            if (!canWrite) {
-              view.setProps({ editable: () => false })
-            }
+            // 有的插件要等第一个事务才动文档 (结尾不是段落时补一个空段落)。先空转一次,
+            // 让它在取基线之前、在用户能把光标放进来之前落定。否则用户第一次点进编辑区
+            // 带出来的就是一个改了文档的事务, automd 会借它把光标所在那一块按「去掉
+            // 转义之后的 markdown」重读一遍: 写成 `\*注意\*` 的字面星号变成强调, 一个字
+            // 没打, 发布出来的内容变了
+            view.dispatch(view.state.tr.setMeta('addToHistory', false))
 
-            const write = (markdown: string) => {
-              const next = decideKunWriteBack(state, markdown, canWrite)
-              if (next !== null) {
-                onChangeRef.current(next)
-              }
-            }
-            session = {
-              write,
-              flush: () => write(serialize(view.state.doc)),
-              accept: () => {
-                canWrite = true
-                view.setProps({ editable: () => true })
-              }
-            }
-            sessions.current.add(session)
-            setVerdict(verdict)
+            const created = createKunVisualSession({
+              source: value,
+              read: () => serialize(view.state.doc),
+              setEditable: (editable) =>
+                view.setProps({ editable: () => editable }),
+              onChange: (markdown) => onChangeRef.current(markdown)
+            })
+            session = created
+            sessions.current.add(created)
+            setVerdict(created.verdict)
           })
           // 插件把输入攒 200ms 才序列化一次 (10 万字符的介绍序列化一次约 60ms)
           .markdownUpdated((_, markdown) => session?.write(markdown))
           // 失焦时不等那 200ms: 点「提交」之前最后几个字已经在表单里
           .blur(() => session?.flush())
-          // 这里只销账, 不能再序列化: 视图销毁排在各插件清理之后, 那时空行占位一类的
-          // 写法已经变了, 写出来的不是用户看到的那份文档
+          // 这里只销账, 不能再序列化: 视图销毁排在各插件清理之后, 序列化器这时已经
+          // 取不到; 用早先取到的那个写出来的也不是用户看到的那份文档 (空行占位
+          // `<br />` 写不出来了)
           .destroy(() => {
             if (session) {
               sessions.current.delete(session)

@@ -27,6 +27,8 @@ describe('decideKunWriteBack', () => {
     decideKunWriteBack(state, EDITED, true)
 
     expect(decideKunWriteBack(state, BASELINE, true)).toBe(SOURCE)
+    // 原文已经交出去了, 再来一份同样的不重复写
+    expect(decideKunWriteBack(state, BASELINE, true)).toBeNull()
   })
 
   it('同一份文档重复调用只写一次', () => {
