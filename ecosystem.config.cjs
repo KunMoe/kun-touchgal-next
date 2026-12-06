@@ -37,12 +37,50 @@ const webLogs = {
   log_date_format: 'YYYY-MM-DDTHH:mm:ss.SSSZ'
 }
 
-// 每个进程的库连接上限 (KUN_DB_POOL_MAX, validations/env-schema.ts)。一个进程只有一个连接池
-// (prisma/index.ts), 所以本站最多占用的库连接数就是各进程的上限之和, 不取决于打包器把服务端分成
-// 几层。web 的 20 等于合池之前一个进程里两个池 (页面层、Route Handler 层各 10) 的容量之和。
-// 金丝雀 (scripts/release/smoke.ts) 是部署时多起的一个 web 进程, 拿到的也是 web 的这个值
-const WEB_POOL_MAX = 20
+// —— 库连接预算 ——
+// 一个进程只有一个连接池 (prisma/index.ts), 最多开 KUN_DB_POOL_MAX 条库连接, 所以本站最多占用的库
+// 连接数就是各进程的上限之和, 不取决于打包器把服务端分成几层。改实例数、预算或上限只改下面的常量:
+// 「总和不超过预算」「每个 web 进程不低于下限」由算式与 scripts/release/__tests__/ecosystem.test.ts 保证
+const WEB_INSTANCES = 16
+// 库给本站的连接数。生产 PG (2026-12-06 实测): max_connections 1000, superuser_reserved_connections 5,
+// reserved_connections 0, 角色与库上没有单独的上限; 同一个 PG 上还有 discourse、cloudreve、
+// touchgal_api 三个库 (空闲时段共 13 条)。1000 − 5 − 留给其它项目的 200 − 留给运维的 95 (psql、备份、
+// 迁移与对账脚本、一次性 esno 脚本各自最多 10 条的池) = 700。改了库的 max_connections 或同机多了
+// 项目, 改这个数
+const DB_CONNECTION_BUDGET = 700
+// cron 进程: 作业原来就只用 instrumentation 层那一个 10 条的池, 容量没变。前提是它的 3001 端口不在
+// nginx 的上游里 (请求它的只有部署闸门的健康探测): 有流量进来的话, 请求会和作业共用这 10 条
 const CRON_POOL_MAX = 10
+// web 进程的封顶: 合池之前一个进程里两个池 (页面层、Route Handler 层各 10) 的容量之和, 预算再宽也
+// 不超过它。要调高先看 pg_stat_activity 里各进程是否长期顶在上限 (application_name 按进程归因)
+const WEB_POOL_CEILING = 20
+// 低于它说明问题已经不在应用层: 提高库的 max_connections 或另议连接复用层, 不要硬压上限
+const WEB_POOL_FLOOR = 4
+
+// 预算先扣掉 cron 的, 剩下的由 web 进程平分。金丝雀 (scripts/release/smoke.ts) 是部署时在线上进程
+// 之外多起的一个 web 进程, 拿到的环境变量就是 web 的这一份, 所以按 webInstances + 1 个进程分
+const kunDbPoolPlan = ({ budget, webInstances, cronPoolMax }) => {
+  const webPoolMax = Math.min(
+    WEB_POOL_CEILING,
+    Math.floor((budget - cronPoolMax) / (webInstances + 1))
+  )
+  if (webPoolMax < WEB_POOL_FLOOR) {
+    throw new Error(
+      `库连接预算 ${budget} 扣掉 cron 的 ${cronPoolMax} 条之后, 分给 ${webInstances} 个 web 进程与金丝雀, ` +
+        `每个进程只有 ${webPoolMax} 条, 低于 ${WEB_POOL_FLOOR}: 提高库的 max_connections 或减少实例数, 不要硬压上限`
+    )
+  }
+  return {
+    webPoolMax,
+    cronPoolMax,
+    total: webPoolMax * (webInstances + 1) + cronPoolMax
+  }
+}
+const dbPools = kunDbPoolPlan({
+  budget: DB_CONNECTION_BUDGET,
+  webInstances: WEB_INSTANCES,
+  cronPoolMax: CRON_POOL_MAX
+})
 
 module.exports = {
   apps: [
@@ -50,7 +88,7 @@ module.exports = {
       name: 'kun-touchgal-next',
       port: 3000,
       cwd,
-      instances: 16,
+      instances: WEB_INSTANCES,
       exec_mode: 'cluster',
       autorestart: true,
       watch: false,
@@ -62,7 +100,7 @@ module.exports = {
         ...commonEnv,
         PORT: 3000,
         KUN_ENABLE_CRON: 'false',
-        KUN_DB_POOL_MAX: String(WEB_POOL_MAX)
+        KUN_DB_POOL_MAX: String(dbPools.webPoolMax)
       }
     },
     {
@@ -82,11 +120,13 @@ module.exports = {
         ...commonEnv,
         PORT: 3001,
         KUN_ENABLE_CRON: 'true',
-        KUN_DB_POOL_MAX: String(CRON_POOL_MAX),
+        KUN_DB_POOL_MAX: String(dbPools.cronPoolMax),
         // 信号交给作业层 (server/cron.ts): 不设的话 Next 收到信号关掉 HTTP 就直接退出, 在途
         // 作业被当成崩溃。只能加在 cron 进程上: web 进程设了它, 收到信号时不会先关 HTTP
         NEXT_MANUAL_SIG_HANDLE: 'true'
       }
     }
-  ]
+  ],
+  // PM2 只取 apps, 这个键给测试用: 预算与算式
+  kunDbConnections: { budget: DB_CONNECTION_BUDGET, plan: kunDbPoolPlan }
 }
