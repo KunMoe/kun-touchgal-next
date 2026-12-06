@@ -125,6 +125,22 @@ describe('每个进程的库连接上限', () => {
     expect(kunDbConnections.budget).toBeLessThanOrEqual(995)
   })
 
+  // 算式的输入必须是 app 真正的实例数: 实例数另写一个字面量的话, 上限之和就与预算脱钩了
+  it('注入的上限就是按两个 app 的实际实例数从预算算出来的', () => {
+    stubCurrent('present')
+    const { apps, kunDbConnections } = loadEcosystem()
+    const web = apps.find((app) => app.env.KUN_ENABLE_CRON === 'false')!
+    const cron = apps.find((app) => app.env.KUN_ENABLE_CRON === 'true')!
+    expect(cron.instances).toBe(1)
+    const planned = kunDbConnections.plan({
+      budget: kunDbConnections.budget,
+      webInstances: web.instances,
+      cronPoolMax: poolMaxOf(cron.env)!
+    })
+    expect(poolMaxOf(web.env)).toBe(planned.webPoolMax)
+    expect(poolMaxOf(cron.env)).toBe(planned.cronPoolMax)
+  })
+
   it('金丝雀拿到的上限与 web 进程相同', () => {
     stubCurrent('present')
     const web = loadApps().find((app) => app.env.KUN_ENABLE_CRON === 'false')!
