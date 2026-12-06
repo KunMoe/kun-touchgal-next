@@ -1,5 +1,10 @@
 import { sliceCodePoints } from '~/utils/text/unicode'
 import { createKunSyntaxProcessor } from './kunSyntax'
+import {
+  MARKDOWN_MAX_TREE_DEPTH,
+  exceedsCostFuse,
+  treeDepthExceeds
+} from './markdownBudget'
 
 // 可视化编辑器的无损门禁: 一份原文经编辑器「读进来再写出去」之后, 发布出来还是不是
 // 同一样东西。
@@ -43,9 +48,21 @@ interface Side {
 
 const syntax = createKunSyntaxProcessor(KUN_ROUND_TRIP_DIRECTIVES).freeze()
 
-// 原文要一并交给 run: 指令方言靠它把没登记的指令还原成原文
-const parse = (markdown: string) =>
-  syntax.runSync(syntax.parse(markdown), markdown) as unknown as MdNode
+// 发布端的渲染预算 (server/render/renderKunMarkdown.ts): 解析之前按原文字符串判成本,
+// 解析之后、方言变换之前按树深判结构, 超出的整篇退成纯文本。这两样在下面比的树上
+// 看不出来 (写回的那一份只是多了些方括号), 所以照发布端的顺序各判一次; 超出预算的
+// 返回 null
+const parseWithinBudget = (markdown: string) => {
+  if (exceedsCostFuse(markdown)) {
+    return null
+  }
+  const tree = syntax.parse(markdown)
+  if (treeDepthExceeds(tree, MARKDOWN_MAX_TREE_DEPTH)) {
+    return null
+  }
+  // 原文要一并交给 run: 指令方言靠它把没登记的指令还原成原文
+  return syntax.runSync(tree, markdown) as unknown as MdNode
+}
 
 // 同名的定义以第一条为准, 与发布管线相同
 const collectDefinitions = (node: MdNode, into: Definitions = new Map()) => {
@@ -175,18 +192,27 @@ const collectChanged = (
 // 简介大半是 CRLF, 而两个编辑器都只写 LF
 const withLineFeeds = (markdown: string) => markdown.replace(/\r\n?/g, '\n')
 
+// 文档结尾的空格、制表符与换行不进发布结果。不用 trimEnd: 它连全角空格、不换行
+// 空格也去掉, 而那些是正文
+const withoutTail = (markdown: string) => markdown.replace(/[ \t\n]+$/, '')
+
 export const classifyKunRoundTrip = (
   original: string,
   written: string
 ): KunRoundTripVerdict => {
   const source = withLineFeeds(original)
   const normalized = withLineFeeds(written)
-  if (source.trimEnd() === normalized.trimEnd()) {
+  if (withoutTail(source) === withoutTail(normalized)) {
     return { kind: 'identical' }
   }
 
-  const before = parse(source)
-  const after = parse(normalized)
+  const before = parseWithinBudget(source)
+  const after = parseWithinBudget(normalized)
+  if (!before || !after) {
+    // 有一边发布出来是整篇纯文本, 另一边不是; 两边都是的话, 显示的就是原文本身,
+    // 而原文不一样
+    return { kind: 'lossy', excerpts: [] }
+  }
   const found: MdNode[] = []
   const changed = collectChanged(
     { nodes: visible(before), definitions: collectDefinitions(before) },

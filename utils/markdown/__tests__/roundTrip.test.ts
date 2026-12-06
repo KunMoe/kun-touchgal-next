@@ -19,6 +19,7 @@ describe('逐字相同', () => {
     ['结尾多一个换行', '## 简介\n\n正文', '## 简介\n\n正文\n'],
     ['结尾少了空白', '正文\n\n  \n', '正文\n'],
     ['完全一样', '* a\n* b\n', '* a\n* b\n'],
+    ['只有一个 CR 的旧式换行', '第一行\r第二行', '第一行\n第二行\n'],
     // 存量的简介大半是 CRLF, 两个编辑器都只写 LF
     [
       '换行是 CRLF',
@@ -140,6 +141,11 @@ describe('发布结果会变', () => {
     ).toEqual({ kind: 'lossy', excerpts: ['如下：\n'] })
   })
 
+  // 全角空格是正文, 不是可以略去的结尾空白
+  it('结尾的全角空格没了', () => {
+    expect(classifyKunRoundTrip('文字　', '文字\n').kind).toBe('lossy')
+  })
+
   it('文字变了', () => {
     expect(classifyKunRoundTrip('前文\n\n正文', '前文\n\n正 文\n')).toEqual({
       kind: 'lossy',
@@ -172,6 +178,77 @@ describe('发布结果会变', () => {
         '::kun-link{href="https://b.example" text="正版"}\n'
       ).kind
     ).toBe('lossy')
+  })
+})
+
+// 同名的定义, 发布端只认第一条
+describe('重复的链接定义', () => {
+  const source =
+    '[官网][r]\n\n[r]: https://one.example\n\n[r]: https://two.example'
+
+  it('写成第一条的地址, 发布结果不变', () => {
+    expect(
+      classifyKunRoundTrip(source, '[官网](https://one.example)\n')
+    ).toEqual({ kind: 'equivalent' })
+  })
+
+  it('写成后一条的地址, 链接换了去处', () => {
+    expect(
+      classifyKunRoundTrip(source, '[官网](https://two.example)\n').kind
+    ).toBe('lossy')
+  })
+})
+
+// 发布端按原文字符串与树深判渲染预算, 超出的整篇退成纯文本
+// (utils/markdown/markdownBudget.ts)。写法一变, 同样的内容可能落到预算的另一边
+describe('渲染预算', () => {
+  const lines = (line: (index: number) => string) =>
+    Array.from({ length: 1100 }, (_, index) => line(index)).join('\n')
+
+  // 裸网址被写成带方括号的链接: 树一样, 一段里的方括号却过了上限
+  const bare = lines((index) => `- 官网 www.a${index}.example`)
+  const bracketed = lines(
+    (index) => `* 官网 [www.a${index}.example](http://www.a${index}.example)`
+  )
+
+  it('写回的那一份超出成本上限', () => {
+    expect(classifyKunRoundTrip(bare, `${bracketed}\n`)).toEqual({
+      kind: 'lossy',
+      excerpts: []
+    })
+  })
+
+  it('原文超出、写回的那一份回到上限以内, 同样算变了', () => {
+    expect(classifyKunRoundTrip(bracketed, `${bare}\n`).kind).toBe('lossy')
+  })
+
+  it('两边都超出时显示的就是原文本身: 逐字相同才算没变', () => {
+    expect(classifyKunRoundTrip(bracketed, `${bracketed}\n`)).toEqual({
+      kind: 'identical'
+    })
+    expect(
+      classifyKunRoundTrip(bracketed, `${bracketed.replace('* ', '- ')}\n`).kind
+    ).toBe('lossy')
+  })
+
+  // 树深按方言变换之前的树算: 没填地址的短代码发布时不显示, 但它带着的标签多占一层。
+  // 编辑器写回时不带标签, 原文超出结构上限、写回的那一份没有
+  it('只有一边超出结构上限', () => {
+    const nested = (directive: string) => `${'>'.repeat(127)} ${directive}`
+
+    expect(
+      classifyKunRoundTrip(
+        nested('::kun-link[标签]{href="" text="正版"}'),
+        `${nested('::kun-link{href text="正版"}')}\n`
+      ).kind
+    ).toBe('lossy')
+    // 对照: 少一层引用, 两边都在上限以内, 发布结果相同
+    expect(
+      classifyKunRoundTrip(
+        nested('::kun-link[标签]{href="" text="正版"}').slice(1),
+        `${nested('::kun-link{href text="正版"}').slice(1)}\n`
+      )
+    ).toEqual({ kind: 'equivalent' })
   })
 })
 
