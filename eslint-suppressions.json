@@ -512,6 +512,11 @@
       "count": 1
     }
   },
+  "prisma/index.ts": {
+    "kun/inv-config-01": {
+      "count": 1
+    }
+  },
   "scripts/generateOidcJwks.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1

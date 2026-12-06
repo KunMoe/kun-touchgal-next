@@ -124,31 +124,28 @@ describe('REDIS_PORT: 类型转换写在 schema 里', () => {
 })
 
 describe('KUN_DB_POOL_MAX: 每个进程的连接池上限', () => {
-  const parseDb = (env: Record<string, string | undefined>) =>
-    kunServerEnvSchemas.db.safeParse({
-      KUN_DATABASE_URL: validEnv.KUN_DATABASE_URL,
-      ...env
-    })
+  const parsePool = (env: Record<string, string | undefined>) =>
+    kunServerEnvSchemas.dbPool.safeParse(env)
 
   it('不设时取 10 (dev、构建、脚本)', () => {
-    const result = parseDb({})
-    expect(result.success && result.data.poolMax).toBe(10)
+    const result = parsePool({})
+    expect(result.success && result.data.max).toBe(10)
   })
 
   it.each([
     ['1', 1],
     ['20', 20],
     ['50', 50]
-  ])('%s 解析成数字 %d', (value, poolMax) => {
-    const result = parseDb({ KUN_DB_POOL_MAX: value })
-    expect(result.success && result.data.poolMax).toBe(poolMax)
+  ])('%s 解析成数字 %d', (value, max) => {
+    const result = parsePool({ KUN_DB_POOL_MAX: value })
+    expect(result.success && result.data.max).toBe(max)
   })
 
   // 空串不当作没设: 写了这个键却没给值, 多半是算式或模板出了错, 不该悄悄退回 10
   it.each(['', ' 20', '20abc', '0', '51', '-1', '1.5', '1e1', '0x10'])(
     '拒绝 %j',
     (value) => {
-      expect(parseDb({ KUN_DB_POOL_MAX: value }).success).toBe(false)
+      expect(parsePool({ KUN_DB_POOL_MAX: value }).success).toBe(false)
       expect(
         envSchema.safeParse({ ...validEnv, KUN_DB_POOL_MAX: value }).success
       ).toBe(false)
@@ -156,12 +153,12 @@ describe('KUN_DB_POOL_MAX: 每个进程的连接池上限', () => {
   )
 
   it('PM2 的两个身份变量可缺, 空串当作没有', () => {
-    const bare = parseDb({ name: '', NODE_APP_INSTANCE: '' })
+    const bare = parsePool({ name: '', NODE_APP_INSTANCE: '' })
     expect(bare.success && bare.data).toMatchObject({
       pm2Name: undefined,
       pm2Instance: undefined
     })
-    const managed = parseDb({
+    const managed = parsePool({
       name: 'kun-touchgal-next',
       NODE_APP_INSTANCE: '0'
     })

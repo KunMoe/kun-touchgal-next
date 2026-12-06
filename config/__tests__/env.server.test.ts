@@ -111,10 +111,10 @@ describe('kunServerEnv: 按组解析当前进程的环境', () => {
     })
   })
 
-  it('db: 连接池上限不设时回落到 10, 设了是数字; PM2 的身份原样带出', () => {
-    expect(kunServerEnv.db()).toEqual({
-      url: kunValidEnv.KUN_DATABASE_URL,
-      poolMax: 10,
+  it('dbPool: 上限不设时回落到 10, 设了是数字; PM2 的身份原样带出; 不依赖库地址', () => {
+    vi.stubEnv('KUN_DATABASE_URL', undefined)
+    expect(kunServerEnv.dbPool()).toEqual({
+      max: 10,
       pm2Name: undefined,
       pm2Instance: undefined
     })
@@ -122,19 +122,18 @@ describe('kunServerEnv: 按组解析当前进程的环境', () => {
     vi.stubEnv('KUN_DB_POOL_MAX', '20')
     vi.stubEnv('name', 'kun-touchgal-next')
     vi.stubEnv('NODE_APP_INSTANCE', '3')
-    expect(kunServerEnv.db()).toEqual({
-      url: kunValidEnv.KUN_DATABASE_URL,
-      poolMax: 20,
+    expect(kunServerEnv.dbPool()).toEqual({
+      max: 20,
       pm2Name: 'kun-touchgal-next',
       pm2Instance: '3'
     })
 
     vi.stubEnv('KUN_DB_POOL_MAX', '0')
     expect(
-      (errorOf(() => kunServerEnv.db()) as KunEnvError).issues.map(
+      (errorOf(() => kunServerEnv.dbPool()) as KunEnvError).issues.map(
         ({ group, key }) => `${group}.${key}`
       )
-    ).toEqual(['db.KUN_DB_POOL_MAX'])
+    ).toEqual(['dbPool.KUN_DB_POOL_MAX'])
   })
 
   it.each([
@@ -150,12 +149,21 @@ describe('kunServerEnv: 按组解析当前进程的环境', () => {
 
 describe('assertServerEnv: 进程启动时的闸门', () => {
   it('完整的环境通过, 返回可选功能的开关状态', () => {
-    expect(assertServerEnv()).toEqual({ oidc: 'off', bangumi: 'anonymous' })
+    expect(assertServerEnv()).toEqual({
+      oidc: 'off',
+      bangumi: 'anonymous',
+      dbPoolMax: 10
+    })
 
     vi.stubEnv('OIDC_JWKS', '{"keys":[]}')
     vi.stubEnv('OIDC_SECRET_ENC_KEY', 'k'.repeat(32))
     vi.stubEnv('KUN_BANGUMI_TOKEN', 'tok')
-    expect(assertServerEnv()).toEqual({ oidc: 'on', bangumi: 'token' })
+    vi.stubEnv('KUN_DB_POOL_MAX', '20')
+    expect(assertServerEnv()).toEqual({
+      oidc: 'on',
+      bangumi: 'token',
+      dbPoolMax: 20
+    })
   })
 
   it('把所有分组的问题一次报全, 含不建访问器的分组', () => {

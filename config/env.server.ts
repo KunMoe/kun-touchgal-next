@@ -66,12 +66,14 @@ export const kunServerEnv = {
   email: () => readGroup('email'),
   imageBed: () => readGroup('imageBed'),
   bangumi: () => readGroup('bangumi'),
-  db: () => readGroup('db')
+  dbPool: () => readGroup('dbPool')
 }
 
 // 进程启动时的闸门 (instrumentation.ts 的 register() 最先调它): 解析全部分组, 有一组不过就把所有
 // 问题一次报出来; 调用方记一条日志后以退出码 1 结束进程。所以这里的规则必须是构建期 envSchema 的
-// 子集: 一条只在运行期生效的规则会让构建通过的发布起不来。返回值是可选功能的开关状态, 只有状态、没有取值
+// 子集: 一条只在运行期生效的规则会让构建通过的发布起不来。返回值是可选功能的开关状态 (只有状态、
+// 没有取值) 与这个进程的连接池上限: 不经部署链起来的进程 (pm2 resurrect 用了旧的 dump、检出被切回旧的
+// ecosystem) 拿不到 KUN_DB_POOL_MAX、悄悄退回缺省的 10, 启动日志里要看得出来
 export const assertServerEnv = () => {
   const issues = (
     Object.keys(kunServerEnvSchemas) as KunServerEnvGroup[]
@@ -84,6 +86,7 @@ export const assertServerEnv = () => {
   }
   return {
     oidc: kunServerEnv.oidc().jwks ? 'on' : 'off',
-    bangumi: kunServerEnv.bangumi().token ? 'token' : 'anonymous'
+    bangumi: kunServerEnv.bangumi().token ? 'token' : 'anonymous',
+    dbPoolMax: kunServerEnv.dbPool().max
   } as const
 }

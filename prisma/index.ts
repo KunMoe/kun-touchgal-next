@@ -13,15 +13,15 @@ import { kunProcessSingleton } from '~/lib/runtime/processSingleton'
 // 这个进程的数据库运行时: 一个连接池与架在它上面的 client。每个进程只构造一次 (下面的
 // kunProcessSingleton): 本模块在一个进程里会被求值两到三次 (页面层、Route Handler 层、cron 进程
 // 再加 instrumentation 层), 在模块顶层直接建池就是两到三个互不相通的池, 一边排满了队, 另一边
-// 的空闲连接也借不过来。收成一份之后, 一个进程最多开 KUN_DB_POOL_MAX 条库连接, 生产上的
-// 「各进程的上限之和不超过库的连接预算」由 ecosystem.config.cjs 的算式保证。
+// 的空闲连接也借不过来。收成一份之后, 一个进程最多开 KUN_DB_POOL_MAX 条库连接; 生产上各进程的
+// 上限由 ecosystem.config.cjs 从库的连接预算算出来, 总和不超过预算由那里的算式与测试保证。
 // 以后按类别拆池 (T66) 也落在这里: 拆出来的池是另一个登记了名字的单例, 计入同一条预算式
 const createKunPrismaRuntime = () => {
-  const { url, poolMax, pm2Name, pm2Instance } = kunServerEnv.db()
+  const { max, pm2Name, pm2Instance } = kunServerEnv.dbPool()
 
   const pool = new pg.Pool({
-    connectionString: url,
-    max: poolMax,
+    connectionString: `${process.env.KUN_DATABASE_URL}`,
+    max,
     // pg_stat_activity 里按进程归因: PM2 管的进程是 kun:<app 名>:<实例号>, 其余
     // (金丝雀、dev、esno 脚本) 是 kun:pid:<进程号>。连接串里自带 application_name 时以连接串为准
     application_name: pm2Name
@@ -53,12 +53,15 @@ const createKunPrismaRuntime = () => {
   }
 }
 
+export type KunPrismaRuntime = ReturnType<typeof createKunPrismaRuntime>
+
 const runtime = kunProcessSingleton('prisma', createKunPrismaRuntime)
 
 // client 是别的层构造的时候, 它抛出的错误要能被本层的 `instanceof Prisma.PrismaClientKnownRequestError`
 // 认出来 (唯一约束冲突、记录不存在的分支都靠它)。这成立是因为 Prisma 的 runtime 是不被打包的外部包,
-// 每个进程只加载一份。哪天升级之后它被打进了各层自己的包, 这里在模块求值时就抛错: dev 的第一个
-// 请求、部署链的金丝雀 (它请求两层的入口) 会先撞上, 不等到线上把这些分支悄悄变成 500
+// 每个进程只加载一份。哪天升级之后它被打进了各层自己的包, 后求值的那一层在这里抛错, 它的入口
+// 全部回 500: 生产构建启动时就预加载两层的入口, 部署链的金丝雀 (两层的入口都请求) 会先撞上;
+// dev 里是第一个落到另一层的请求。不等到线上把这些分支悄悄变成「未知错误」
 if (runtime.knownRequestError !== Prisma.PrismaClientKnownRequestError) {
   throw new Error(
     'prisma 运行时被别的层构造, 但两层的 Prisma.PrismaClientKnownRequestError 不是同一个类: ' +

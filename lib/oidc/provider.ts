@@ -112,10 +112,15 @@ const createProvider = () => {
 
 // provider 每个进程只建一个 (kunProcessSingleton): 本模块在页面层与 Route Handler 层各求值一次,
 // 两层要拿到同一个实例。首次用到时才构造; 没配签名密钥时构造抛错、不占槽, 下一次调用重试
+export interface KunOidcRuntime {
+  provider: Provider
+  callback: OidcCallback | undefined
+}
+
 const getOidcRuntime = () =>
   kunProcessSingleton('oidc', () => ({
     provider: createProvider(),
-    callback: undefined as OidcCallback | undefined
+    callback: undefined
   }))
 
 export const getOidcProvider = () => getOidcRuntime().provider

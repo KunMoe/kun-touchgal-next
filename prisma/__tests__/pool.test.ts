@@ -91,6 +91,8 @@ describe('每个进程一个池', () => {
     expect(pools).toHaveLength(1)
     expect(second.prisma).toBe(first.prisma)
     expect(third.prisma).toBe(first.prisma)
+    // 池上的 error 监听也只挂一次: 每层各挂一个的话, 一次连接错误会记两三条日志
+    expect(pools[0].pool.listenerCount('error')).toBe(1)
   })
 
   it('生产环境同样只建一个池', async () => {
@@ -114,15 +116,16 @@ describe('每个进程一个池', () => {
     }
     await expect(loadLayer()).resolves.toHaveProperty('prisma')
   })
+})
 
-  // 没连上库之前就失败的构造不占槽: 修好环境之后同一个进程里能再来一次
-  it('库地址不合法时构造失败且不占槽', async () => {
+// 库地址照旧原样交给 pg: 缺了也不在加载时失败, 没有 .env 的检出 (worktree) 里不查库的测试照常能跑
+describe('库地址', () => {
+  it('环境里没有 KUN_DATABASE_URL 时加载不抛错', async () => {
     delete slots[SLOT]
     pools.length = 0
-    vi.stubEnv('KUN_DATABASE_URL', 'not a url')
-    await expect(loadLayer()).rejects.toThrow('KUN_DATABASE_URL')
-    expect(pools).toHaveLength(0)
-    expect(Object.hasOwn(slots, SLOT)).toBe(false)
+    vi.stubEnv('KUN_DATABASE_URL', undefined)
+    await expect(loadLayer()).resolves.toHaveProperty('prisma')
+    expect(pools).toHaveLength(1)
   })
 })
 
@@ -137,13 +140,15 @@ describe('连接池上限: KUN_DB_POOL_MAX', () => {
     expect(pools[0].options.max).toBe(20)
   })
 
+  // 构造失败不占槽: 留一个半成品在槽里, 之后求值的那一层会把它当成建好的运行时拿去用
   it.each(['0', '51', '', '1.5', '20abc', '-1'])(
-    '拒绝 %j, 不带着错的上限建池',
+    '拒绝 %j, 不带着错的上限建池, 也不占槽',
     async (value) => {
       await expect(loadProcess({ KUN_DB_POOL_MAX: value })).rejects.toThrow(
         'KUN_DB_POOL_MAX'
       )
       expect(pools).toHaveLength(0)
+      expect(Object.hasOwn(slots, SLOT)).toBe(false)
     }
   )
 })
@@ -157,5 +162,12 @@ describe('连接的 application_name: 让 pg_stat_activity 按进程归因', () 
   it('不在 PM2 下的进程 (金丝雀、dev、脚本) 是 kun:pid:<进程号>', async () => {
     await loadProcess()
     expect(pools[0].options.application_name).toBe(`kun:pid:${process.pid}`)
+  })
+
+  it('有 app 名却没有实例号时用进程号顶上', async () => {
+    await loadProcess({ name: 'kun-touchgal-next' })
+    expect(pools[0].options.application_name).toBe(
+      `kun:kun-touchgal-next:${process.pid}`
+    )
   })
 })

@@ -45,7 +45,7 @@ describe('register', () => {
   it('最先校验环境, 通过之后才碰 sharp 与进程监听, 并记一条 config.ready', async () => {
     vi.stubEnv('NEXT_RUNTIME', 'nodejs')
     vi.stubEnv('KUN_ENABLE_CRON', 'false')
-    mockStartup(() => ({ oidc: 'on', bangumi: 'anonymous' }))
+    mockStartup(() => ({ oidc: 'on', bangumi: 'anonymous', dbPoolMax: 20 }))
 
     await register()
 
@@ -59,7 +59,7 @@ describe('register', () => {
     expect(JSON.parse(lines[0])).toMatchObject({
       level: 'info',
       event: 'config.ready',
-      fields: { oidc: 'on', bangumi: 'anonymous' }
+      fields: { oidc: 'on', bangumi: 'anonymous', dbPoolMax: 20 }
     })
   })
 

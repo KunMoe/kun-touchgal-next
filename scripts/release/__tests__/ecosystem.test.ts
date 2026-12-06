@@ -69,11 +69,10 @@ describe('ecosystem.config.cjs', () => {
 // 一个进程只有一个连接池 (prisma/index.ts), 上限由这里注入: 本站最多占用的库连接数是这些值之和
 describe('每个进程的库连接上限', () => {
   const poolMaxOf = (env: Record<string, unknown>) => {
-    const result = kunServerEnvSchemas.db.safeParse({
-      KUN_DATABASE_URL: 'postgresql://kun:kun@127.0.0.1:1/kun',
+    const result = kunServerEnvSchemas.dbPool.safeParse({
       KUN_DB_POOL_MAX: env.KUN_DB_POOL_MAX
     })
-    return result.success ? result.data.poolMax : null
+    return result.success ? result.data.max : null
   }
 
   // 没写的进程会悄悄退回缺省的 10; 写错的过不了启动闸门, 进程全部起不来

@@ -1,14 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { KunProcessSingletonName } from '~/lib/runtime/processSingleton'
+import type { KunProcessSingletons } from '~/lib/runtime/processSingleton'
 
-const keyOf = (name: KunProcessSingletonName) =>
-  Symbol.for(`kun.process.${name}`)
+type Name = keyof KunProcessSingletons
+const keyOf = (name: Name) => Symbol.for(`kun.process.${name}`)
 const slots = globalThis as unknown as Record<symbol, unknown>
 
-// 每次都重新求值模块: 模拟 Turbopack 的另一层 (另一份模块缓存, 同一个 globalThis)
+// 每次都重新求值模块: 模拟 Turbopack 的另一层 (另一份模块缓存, 同一个 globalThis)。
+// 台账把名字绑到了各自的类型上; 这里测的是槽的语义, 放什么都行, 所以取一个不带台账类型的视图
 const loadLayer = async () => {
   vi.resetModules()
-  return (await import('~/lib/runtime/processSingleton')).kunProcessSingleton
+  return (await import('~/lib/runtime/processSingleton'))
+    .kunProcessSingleton as <T>(name: Name, create: () => T) => T
 }
 
 afterEach(() => {

@@ -46,8 +46,8 @@ export const KUN_LOG_EVENTS = {
     ]
   },
   'process.unhandled': { level: 'error', fields: ['kind'] },
-  // 进程启动时环境校验通过, 带上可选功能的开关状态 (只有状态, 没有取值)
-  'config.ready': { level: 'info', fields: ['oidc', 'bangumi'] },
+  // 进程启动时环境校验通过, 带上可选功能的开关状态 (只有状态, 没有取值) 与这个进程的连接池上限
+  'config.ready': { level: 'info', fields: ['oidc', 'bangumi', 'dbPoolMax'] },
   // 进程启动时环境不合 schema, 记完这一条就以退出码 1 退出。err.message 里是分组、键名与原因, 不带取值
   'config.invalid': { level: 'error', fields: [] },
 
