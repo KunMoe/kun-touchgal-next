@@ -19,9 +19,11 @@ export const KunRedirectCard = ({ delaySeconds }: Props) => {
   const isMounted = useMounted()
   const searchParams = useSearchParams()
 
-  // 延时为 0 即不倒计时: 按钮一开始就可用
+  // 延时为 0 即不倒计时: 按钮一开始就可用。能不能跳由这两项现算, 不把「不倒计时」存进 state:
+  // 同一个实例换到新的延时 (从有到无) 时, 存下来的初值不会跟着变, 按钮会一直禁用
   const hasCountdown = delaySeconds > 0
-  const [isCountdownComplete, setIsCountdownComplete] = useState(!hasCountdown)
+  const [isCountdownComplete, setIsCountdownComplete] = useState(false)
+  const canProceed = !hasCountdown || isCountdownComplete
 
   const rawUrl = searchParams.get('url')
   const sanitizedUrl = rawUrl ? sanitizeUserHref(rawUrl) : null
@@ -84,7 +86,7 @@ export const KunRedirectCard = ({ delaySeconds }: Props) => {
           color="primary"
           variant="shadow"
           onPress={handleRedirect}
-          isDisabled={!isCountdownComplete || isInvalid}
+          isDisabled={!canProceed || isInvalid}
         >
           点击跳转
         </Button>

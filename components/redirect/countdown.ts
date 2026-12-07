@@ -6,3 +6,9 @@ export const getKunCountdownProgress = (delay: number, timeLeft: number) => {
   }
   return Math.min(100, Math.max(0, ((delay - timeLeft) / delay) * 100))
 }
+
+// 倒计时标签上的秒数。后台的延时不要求整数: 2.2 秒每秒减 1, timeLeft 依次是 2.2、1.2000000000000002、
+// 0.20000000000000018、-0.7999999999999998, 原样显示就是这些数。向上取整 (实际等的就是这么多秒),
+// 不显示负数
+export const getKunCountdownSeconds = (timeLeft: number) =>
+  Math.max(0, Math.ceil(timeLeft))

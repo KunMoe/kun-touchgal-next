@@ -2,7 +2,7 @@
 
 import { Progress } from '@heroui/react'
 import { useEffect, useState } from 'react'
-import { getKunCountdownProgress } from './countdown'
+import { getKunCountdownProgress, getKunCountdownSeconds } from './countdown'
 
 interface CountdownTimerProps {
   delay: number
@@ -34,7 +34,7 @@ export const CountdownTimer = ({ delay, onComplete }: CountdownTimerProps) => {
         className="max-w-2xl"
         color="primary"
         showValueLabel
-        label={`${timeLeft} 秒后跳转`}
+        label={`${getKunCountdownSeconds(timeLeft)} 秒后跳转`}
       />
     </div>
   )
