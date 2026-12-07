@@ -123,18 +123,31 @@ export const MentionsListDropdown = () => {
       const { dispatch, state } = view
       const { from, $from } = state.selection
 
-      const currentContent = $from.node().textContent
-      const untilAt = currentContent.lastIndexOf('@')
-      const offset = currentContent.length - untilAt
+      // 只在插入点之前的文字里找 @ (与 SlashProvider.getContent 一样用 \uFFFC 顶替行内的叶子
+      // 节点, 一个字符对应一个位置): 拿整段的 textContent 算, 插入点后面还有字时替换的起点会
+      // 往前错, 把 @ 前面的字一起删掉
+      const textBefore = $from.parent.textBetween(
+        0,
+        $from.parentOffset,
+        undefined,
+        '\uFFFC'
+      )
+      const untilAt = textBefore.lastIndexOf('@')
+      const offset = textBefore.length - untilAt
       const user = users.find((u) => u.id === userId)
 
       if (user?.name) {
         const link = linkSchema
           .type(ctx)
           .create({ href: `/user/${user.id}/comment` })
-        const node = state.schema.text(`@${user.name} `).mark([link])
+        // 链接只包住 @用户名, 后面的空格不带链接、插入点落在空格之后。链接 mark 没写 inclusive
+        // (ProseMirror 默认为 true), 插入点挨着链接末尾时, 接着键入或用输入法打的字都会进链接
+        const node = [
+          state.schema.text(`@${user.name}`, [link]),
+          state.schema.text(' ')
+        ]
 
-        if (from - offset > 0) {
+        if (untilAt >= 0) {
           const tr = state.tr.replaceWith(from - offset, from, node)
           dispatch(tr)
           view.focus()
