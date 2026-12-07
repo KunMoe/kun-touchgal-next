@@ -94,13 +94,19 @@ export const RewritePatch = ({ initial }: Props) => {
 
   return (
     <div className="flex-1 w-full p-4 mx-auto">
-      <Card className="w-full">
+      {/* 这张卡片与 CardBody 都不能是滚动容器: 简介编辑器的工具栏 (milkdown/plugins/Menu.tsx)
+          与代码编辑的搜索面板靠 position: sticky 贴住视口, sticky 只认最近的带 overflow 的祖先。
+          HeroUI 默认的 overflow-hidden 换成 overflow-clip (照样按圆角裁剪, 但不成为滚动容器),
+          CardBody 默认的 overflow-y-auto 换成 overflow-visible (这里的卡片高度随内容, 本来也不滚)。
+          比卡片宽的内容因此不能靠 CardBody 横向滚动, 由编辑器自己折行或滚动 (codemirror/theme.ts
+          的 .cm-line, styles/editor.css 的 .ProseMirror) */}
+      <Card className="w-full overflow-clip">
         <CardHeader className="flex gap-3">
           <div className="flex flex-col">
             <p className="text-2xl">编辑游戏信息</p>
           </div>
         </CardHeader>
-        <CardBody className="mt-4 space-y-12">
+        <CardBody className="mt-4 space-y-12 overflow-visible">
           <VNDBInput data={data} update={update} errors={errors.vndbId} />
           <VNDBRelationInput
             data={data}

@@ -6,6 +6,7 @@ import {
   defaultValueCtx,
   Editor,
   editorViewCtx,
+  editorViewOptionsCtx,
   rootCtx,
   serializerCtx
 } from '@milkdown/core'
@@ -159,6 +160,16 @@ export const EditorProvider = ({
               sessions.current.delete(session)
             }
           })
+
+        // 把选区滚进视口时避开页面顶上的遮挡 (ProseMirror 只认视口的边, 默认滚到离顶边 5px,
+        // 正落在顶栏下面): 顶栏 64px (HeroUI Navbar 默认 4rem) 加吸顶的工具栏 (Menu.tsx, 一行
+        // 40px; 宽 ≥ 560px 一行, 340–540px 两行, 最窄的 320px 三行), 按最坏的 64 + 120 留,
+        // 宽屏上只是多留出两行余量。其余三边照 ProseMirror 的默认 (阈值 0、边距 5)
+        ctx.update(editorViewOptionsCtx, (prev) => ({
+          ...prev,
+          scrollThreshold: { top: 184, right: 0, bottom: 0, left: 0 },
+          scrollMargin: { top: 189, right: 5, bottom: 5, left: 5 }
+        }))
 
         ctx.set(slash.key, {
           view: pluginViewFactory({

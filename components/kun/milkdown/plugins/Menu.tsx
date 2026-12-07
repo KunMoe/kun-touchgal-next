@@ -23,7 +23,11 @@ export const KunMilkdownPluginsMenu = ({ editorInfo }: Props) => {
   const buttonList = createButtons(call)
 
   return (
-    <div className="sticky top-0 flex flex-wrap">
+    // 页面滚过编辑器时贴在顶栏下面: top-16 是顶栏的高度 (HeroUI Navbar 默认 4rem, TopBar 没有改;
+    // --navbar-height 只写在 nav 元素自己身上, 这里读不到)。吸住时盖在正文上, 底色要不透明,
+    // 取宿主卡片的底色, 没吸住时看不出来; z-1 让它压住正文 (编辑区外层是 relative), 又低于 @ 提及
+    // 的下拉框 (z-10)、顶栏 (z-40) 及其移动端菜单 (z-30) 与弹窗。宿主卡片不能是滚动容器, 见宿主组件
+    <div className="sticky top-16 z-1 flex flex-wrap bg-content1">
       {buttonList.map(({ tooltip, icon, onPress, ariaLabel }, index) => (
         <MenuButton
           key={index}
