@@ -117,8 +117,7 @@ model user_message {
   id      Int    @id @default(autoincrement())
   type    String
   content String @db.VarChar(10007)
-  // 0 未读 / 1 已读。搬去 ticket.prisma 之前的旧工单行 (type 为 apply / feedback 且
-  // sender_id 非空) 还留着它们自己的取值, 没有读者
+  // 0 未读 / 1 已读 (工单 T43 起在 ticket.prisma, 这里的旧工单行由迁移 0027 删除)
   status  Int    @default(0)
   link    String @default("") @db.VarChar(1007)
 

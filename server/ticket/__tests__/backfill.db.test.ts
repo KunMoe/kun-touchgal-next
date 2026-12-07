@@ -19,6 +19,7 @@ const migration = (file: string) =>
 
 const BACKFILL = migration('0025_ticket_backfill.sql')
 const CATCHUP = migration('0026_ticket_backfill_catchup.sql')
+const CLEANUP = migration('0027_ticket_legacy_rows_delete.sql')
 
 const BEFORE = '2026-03-01 10:00:00.123'
 const HANDLED = '2026-03-02 11:30:00.456'
@@ -385,7 +386,7 @@ describe.skipIf(!dbContractUrl)('ticket backfill migrations', () => {
     }
   })
 
-  it('待处理的申请一个人只搬一条; 重复执行不再取序列号', async () => {
+  it('待处理的申请一个人只搬一条; 重复执行不再取序列号; 0027 只删搬过去的', async () => {
     await client.query('BEGIN')
     try {
       const [erin, frank, gina] = [
@@ -469,6 +470,36 @@ describe.skipIf(!dbContractUrl)('ticket backfill migrations', () => {
       const afterCatchup = await lastValues()
       await client.query(CATCHUP)
       expect(await lastValues()).toEqual(afterCatchup)
+
+      // 0027: 搬过去的与按一人一条没搬的 (frank 窗口里那条) 都删; 没搬过去的 (0026 之后才写的,
+      // 正常部署里不会有) 与发给用户的通知留着
+      const notice = await message({
+        type: 'apply',
+        content: '恭喜，您的创作者申请已通过！',
+        status: 0,
+        sender: null,
+        recipient: erin
+      })
+      const notCopied = await apply(gina, 3)
+      await client.query(CLEANUP)
+      await client.query(CLEANUP)
+      expect(
+        (
+          await client.query(
+            `SELECT id FROM user_message
+             WHERE type IN ('apply', 'feedback') ORDER BY id`
+          )
+        ).rows
+      ).toEqual([{ id: notice }, { id: notCopied }])
+      // 新表不受影响
+      expect(await pendingOf(erin)).toEqual([{ legacy: erinFirst }])
+      expect(
+        (
+          await one<{ n: string }>(
+            `SELECT count(*)::text AS n FROM user_feedback`
+          )
+        ).n
+      ).toBe('1')
     } finally {
       await client.query('ROLLBACK')
     }

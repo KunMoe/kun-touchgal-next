@@ -28,9 +28,9 @@ const SOFT_REFERENCES: Record<string, string> = {
   'search_outbox.patch_id':
     '补丁删除之后仍要入队一条意图, 由消费者按库的现状删除索引文档',
   'creator_application.legacy_message_id':
-    '搬迁来源 (user_message 里的旧申请行) 的 id, 只给搬迁的迁移去重; 外键会挡住日后删除那些旧行',
+    '搬迁来源 (user_message 里的旧申请行) 的 id, 只给搬迁的迁移去重; 来源行随后由 0027 删除, 外键会挡住它',
   'user_feedback.legacy_message_id':
-    '搬迁来源 (user_message 里的旧反馈行) 的 id, 只给搬迁的迁移去重; 外键会挡住日后删除那些旧行'
+    '搬迁来源 (user_message 里的旧反馈行) 的 id, 只给搬迁的迁移去重; 来源行随后由 0027 删除, 外键会挡住它'
 }
 
 const schemaDir = fileURLToPath(new URL('../schema/', import.meta.url))
