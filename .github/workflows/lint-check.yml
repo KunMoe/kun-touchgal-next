@@ -187,3 +187,4 @@ jobs:
           server/audit/__tests__/adminAudit.db.test.ts
           server/identity/__tests__/userIdentifier.db.test.ts
           scripts/taxonomy/__tests__/verify.db.test.ts
+          server/ticket/__tests__/backfill.db.test.ts

@@ -1,0 +1,62 @@
+// 工单: 创作者申请与用户反馈, 读写只在 server/ticket/。此前两者寄居在 user_message 里, 靠
+// type 加 sender_id 是否为空与通知区分, status 一列在三种行上各有一套意思, 反馈的游戏与正文
+// 拼成一段文本、处理时再反解 (T43)。迁移之前的行由 db/migrations/0025、0026 搬过来,
+// legacy_message_id 记来源行的 id, 新提交的为空
+
+// 创作者申请。一人同一时刻至多一条 pending: 提交时在申请人自己的 user 行锁下先判定再插入,
+// 不靠库约束
+// status: pending | approved | declined
+model creator_application {
+  id     Int    @id @default(autoincrement())
+  status String @default("pending") @db.VarChar(107)
+  // 拒绝原因; 通过的、迁移之前处理的为空串
+  reason String @default("") @db.VarChar(1007)
+
+  user_id Int
+  user    user @relation("user_creator_application", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  // 处理的管理员; 账号删除后置空, 申请本身保留。迁移之前处理的申请没有记录处理人
+  handler_id Int?
+  handler    user?     @relation("creator_application_handler", fields: [handler_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  handled_at DateTime?
+
+  legacy_message_id Int? @unique
+
+  created DateTime @default(now())
+  updated DateTime @updatedAt
+
+  @@index([user_id])
+  @@index([handler_id])
+}
+
+// 用户对游戏的反馈
+// status: open | handled
+model user_feedback {
+  id            Int    @id @default(autoincrement())
+  // 反馈正文原样保存, 上限与 createPatchFeedbackSchema 一致。迁移之前的行从拼接的文本里切出
+  // 正文; 反查不到游戏的保留整段原文 (游戏名只在那段文本里)
+  content       String @db.VarChar(5000)
+  status        String @default("open") @db.VarChar(107)
+  // 处理时给用户的回复, 可以为空
+  handler_reply String @default("") @db.VarChar(5000)
+
+  user_id Int
+  user    user @relation("user_feedback", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  // 反馈的游戏; 游戏删除后置空, 反馈保留 (管理端显示「游戏已删除」)
+  patch_id Int?
+  patch    patch? @relation(fields: [patch_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  handler_id Int?
+  handler    user?     @relation("user_feedback_handler", fields: [handler_id], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  handled_at DateTime?
+
+  legacy_message_id Int? @unique
+
+  created DateTime @default(now())
+  updated DateTime @updatedAt
+
+  @@index([user_id])
+  @@index([patch_id])
+  @@index([handler_id])
+}

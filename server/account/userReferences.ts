@@ -27,6 +27,8 @@ export const USER_REFERENCES = {
   'admin_log.user_id': 'set-null',
   'mail_campaign.created_by': 'set-null',
   'patch_report.handler_id': 'set-null',
+  'creator_application.handler_id': 'set-null',
+  'user_feedback.handler_id': 'set-null',
 
   'user_follow_relation.follower_id': 'cascade',
   'user_follow_relation.following_id': 'cascade',
@@ -43,7 +45,9 @@ export const USER_REFERENCES = {
   'moderation_appeal.user_id': 'cascade',
   'patch_report.sender_id': 'cascade',
   'patch_report.reported_user_id': 'cascade',
-  'user_email_change.user_id': 'cascade'
+  'user_email_change.user_id': 'cascade',
+  'creator_application.user_id': 'cascade',
+  'user_feedback.user_id': 'cascade'
 } as const satisfies Record<string, UserReferenceAction>
 
 export type UserReference = keyof typeof USER_REFERENCES

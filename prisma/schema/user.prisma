@@ -68,6 +68,12 @@ model user {
 
   email_change user_email_change[]
 
+  // 工单 (prisma/schema/ticket.prisma): 本人提交的, 与作为管理员处理过的
+  creator_application         creator_application[] @relation("user_creator_application")
+  creator_application_handled creator_application[] @relation("creator_application_handler")
+  feedback                    user_feedback[]       @relation("user_feedback")
+  feedback_handled            user_feedback[]       @relation("user_feedback_handler")
+
   created DateTime @default(now())
   updated DateTime @updatedAt
 }
@@ -111,6 +117,8 @@ model user_message {
   id      Int    @id @default(autoincrement())
   type    String
   content String @db.VarChar(10007)
+  // 0 未读 / 1 已读。搬去 ticket.prisma 之前的旧工单行 (type 为 apply / feedback 且
+  // sender_id 非空) 还留着它们自己的取值, 没有读者
   status  Int    @default(0)
   link    String @default("") @db.VarChar(1007)
 

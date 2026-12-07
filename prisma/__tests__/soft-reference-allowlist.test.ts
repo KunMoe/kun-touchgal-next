@@ -26,7 +26,11 @@ const SOFT_REFERENCES: Record<string, string> = {
   'patch.bangumi_id': 'Bangumi 的条目编号, 是外部站点的标识, 不是本库的行',
   'patch.steam_id': 'Steam 的 appid, 是外部站点的标识, 不是本库的行',
   'search_outbox.patch_id':
-    '补丁删除之后仍要入队一条意图, 由消费者按库的现状删除索引文档'
+    '补丁删除之后仍要入队一条意图, 由消费者按库的现状删除索引文档',
+  'creator_application.legacy_message_id':
+    '搬迁来源 (user_message 里的旧申请行) 的 id, 只给搬迁的迁移去重; 外键会挡住日后删除那些旧行',
+  'user_feedback.legacy_message_id':
+    '搬迁来源 (user_message 里的旧反馈行) 的 id, 只给搬迁的迁移去重; 外键会挡住日后删除那些旧行'
 }
 
 const schemaDir = fileURLToPath(new URL('../schema/', import.meta.url))
