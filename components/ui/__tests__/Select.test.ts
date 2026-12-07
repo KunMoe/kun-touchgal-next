@@ -14,6 +14,11 @@ type SelectElement = ReactElement<{
   disabledKeys?: string[]
   disallowEmptySelection?: boolean
   onSelectionChange: (keys: 'all' | Set<string>) => void
+  onPointerDown: (e: {
+    button: number
+    pointerType: string
+    currentTarget: { focus: (options?: FocusOptions) => void }
+  }) => void
   children: ReactElement<{
     textValue: string
     className?: string
@@ -300,5 +305,33 @@ describe('KunMultiSelect', () => {
     element.props.onSelectionChange(new Set(['all', 'future', '2026']))
 
     expect(onValuesChange).toHaveBeenCalledWith(['2026', 'all'])
+  })
+})
+
+// 鼠标打开后焦点回不到触发器 (弹窗里回到弹窗本身) 的修补只是一个 pointerdown: 这里守它接在两个组件上、
+// 只管鼠标与触控笔的主键; 焦点实际去哪儿要在浏览器里冒烟
+describe('按下触发器先聚焦它', () => {
+  const press = (
+    element: SelectElement,
+    event: { button: number; pointerType: string }
+  ) => {
+    const focus = vi.fn()
+    element.props.onPointerDown({ ...event, currentTarget: { focus } })
+    return focus
+  }
+
+  it.each([
+    ['KunSelect', () => single().element],
+    ['KunMultiSelect', () => multi().element]
+  ])('%s', (_name, element) => {
+    const mouse = press(element(), { button: 0, pointerType: 'mouse' })
+    const pen = press(element(), { button: 0, pointerType: 'pen' })
+    const touch = press(element(), { button: 0, pointerType: 'touch' })
+    const secondary = press(element(), { button: 2, pointerType: 'mouse' })
+
+    expect(mouse).toHaveBeenCalledWith({ preventScroll: true })
+    expect(pen).toHaveBeenCalledTimes(1)
+    expect(touch).not.toHaveBeenCalled()
+    expect(secondary).not.toHaveBeenCalled()
   })
 })

@@ -7,6 +7,7 @@ import {
   kunSelectKey
 } from './selectValue'
 import type { SelectProps } from '@heroui/react'
+import type { PointerEvent } from 'react'
 import type { KunSelectOption } from './selectValue'
 
 export type { KunSelectOption } from './selectValue'
@@ -111,6 +112,18 @@ const renderItems = <V extends string | number>(
     </SelectItem>
   ))
 
+// 鼠标 (触控笔) 按下触发器时先把焦点交给它。列表的 FocusScope 在第一次渲染时记下当前焦点, 关上后
+// 还给它 (Tab 移出列表也从它往后找); react-aria 的 useMenuTrigger 在 onPressStart 里先聚焦触发器
+// 正是为此, HeroUI 的 use-aria-multiselect 换掉这个 onPressStart 时把这一步丢了 (上游 2.4.21 仍然
+// 如此)。触发器又带着 preventFocusOnPress, 按下时焦点被还给按下之前的元素, 列表关上后焦点就回到那里
+// (弹窗里是弹窗本身)。这个 pointerdown 接在 HeroUI 自己的按压处理之后、列表渲染之前; 触屏走
+// useMenuTrigger 的 onPress, 那里已经聚焦
+const focusTriggerOnPress = (e: PointerEvent<HTMLElement>) => {
+  if (e.button === 0 && e.pointerType !== 'touch') {
+    e.currentTarget.focus({ preventScroll: true })
+  }
+}
+
 // 没有禁用项时不传: 每次渲染给一个新的空数组会让 HeroUI 重建禁用键集合
 const disabledKeysOf = <V extends string | number>(
   options: readonly KunSelectOption<V>[]
@@ -131,6 +144,7 @@ export const KunSelect = <V extends string | number>(
       selectionMode="single"
       selectedKeys={value === null ? [] : [kunSelectKey(value)]}
       disabledKeys={disabledKeysOf(options)}
+      onPointerDown={focusTriggerOnPress}
       onSelectionChange={(keys) => {
         const next = kunResolveSingleSelection(keys, options, value)
         if (next !== undefined) {
@@ -154,6 +168,7 @@ export const KunMultiSelect = <V extends string | number>(
       disallowEmptySelection={!allowEmpty}
       selectedKeys={values.map(kunSelectKey)}
       disabledKeys={disabledKeysOf(options)}
+      onPointerDown={focusTriggerOnPress}
       onSelectionChange={(keys) => {
         const next = kunResolveMultiSelection(keys, options, values, allowEmpty)
         if (next !== undefined) {
