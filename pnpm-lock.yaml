@@ -107,6 +107,7 @@ overrides:
 
 patchedDependencies:
   '@heroui/tabs@2.2.20': 45008b2ff7c8d283dd9dde523eb1e026d57333a5f3c7fed5b72af07b7e08b8c2
+  '@heroui/use-aria-multiselect@2.4.16': e544ecf70bee188b552c8d61c894b0dbc006134ae00554c2fb2c5ff716cf725b
   '@react-aria/i18n@3.12.10': 53bb21148230b673bdf1821505194080414ca1127a3acaa4b2dc23b071649e57
 
 importers:
@@ -8358,7 +8359,7 @@ snapshots:
       '@heroui/system': 2.4.19(@heroui/theme@2.4.19(tailwindcss@4.3.5))(framer-motion@14.10.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@heroui/theme': 2.4.19(tailwindcss@4.3.5)
       '@heroui/use-aria-button': 2.2.17(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@heroui/use-aria-multiselect': 2.4.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@heroui/use-aria-multiselect': 2.4.16(patch_hash=e544ecf70bee188b552c8d61c894b0dbc006134ae00554c2fb2c5ff716cf725b)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@heroui/use-form-reset': 2.0.1(react@19.3.1)
       '@heroui/use-safe-layout-effect': 2.1.8(react@19.3.1)
       '@react-aria/focus': 3.20.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -8603,7 +8604,7 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@heroui/use-aria-multiselect@2.4.16(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@heroui/use-aria-multiselect@2.4.16(patch_hash=e544ecf70bee188b552c8d61c894b0dbc006134ae00554c2fb2c5ff716cf725b)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@react-aria/i18n': 3.12.10(patch_hash=53bb21148230b673bdf1821505194080414ca1127a3acaa4b2dc23b071649e57)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@react-aria/interactions': 3.25.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

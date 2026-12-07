@@ -123,4 +123,5 @@ allowBuilds:
 
 patchedDependencies:
   '@heroui/tabs@2.2.20': patches/@heroui__tabs@2.2.20.patch
+  '@heroui/use-aria-multiselect@2.4.16': patches/@heroui__use-aria-multiselect@2.4.16.patch
   '@react-aria/i18n@3.12.10': patches/@react-aria__i18n@3.12.10.patch

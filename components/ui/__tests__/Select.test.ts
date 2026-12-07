@@ -162,7 +162,52 @@ describe('KunSelect', () => {
     expect(html).toMatch(/<option value="2" selected="">封禁<\/option>/)
     expect(html).toMatch(/data-slot="value"[^>]*>封禁</)
   })
+
+  // 触发器的无障碍名由它的 aria-labelledby 给出: 当前值在前、标签在后, 没有可见标签时指回
+  // 触发器自己 (取它的 aria-label)。@heroui/use-aria-multiselect@2.4.16 用逗号拼这个 id 列表,
+  // 拼出来的不是任何元素的 id, 浏览器整个忽略: 标签画在触发器外面的 (labelPlacement 为
+  // outside / outside-left) 无障碍名只剩当前值, 读成「30」。
+  // patches/@heroui__use-aria-multiselect@2.4.16.patch 改成空格分隔 (上游 2.4.21 同)。
+  // 升级 HeroUI 时删补丁, 这两条留着
+  it.each([
+    [
+      '标签在触发器外面',
+      { label: '状态', labelPlacement: 'outside-left' },
+      ['value', 'label']
+    ],
+    ['只有 aria-label', { 'aria-label': '状态' }, ['value', 'trigger']]
+  ] as const)(
+    '触发器的 aria-labelledby 指向真有的元素: %s',
+    (_name, chrome, slots) => {
+      const html = renderToStaticMarkup(
+        createElement(KunSelect<number>, {
+          ...chrome,
+          options: status,
+          value: 2,
+          onValueChange: () => {}
+        })
+      )
+
+      expect(labelledBySlots(html)).toEqual(slots)
+    }
+  )
 })
+
+// 触发器的 aria-labelledby 里每个 id 所在元素的 data-slot; 标记里没有这个 id 的记成 null
+const labelledBySlots = (html: string) => {
+  const openTagWith = (attribute: string) => {
+    const at = html.indexOf(attribute)
+    return at < 0
+      ? null
+      : html.slice(html.lastIndexOf('<', at), html.indexOf('>', at))
+  }
+  const trigger = openTagWith(' data-slot="trigger"') ?? ''
+  const ids = /aria-labelledby="([^"]*)"/.exec(trigger)?.[1].split(' ') ?? []
+  return ids.map(
+    (id) =>
+      /data-slot="([^"]*)"/.exec(openTagWith(` id="${id}"`) ?? '')?.[1] ?? null
+  )
+}
 
 // HeroUI 的 react-hook-form 写法: register 给出 onChange / onBlur / name / ref
 const registered = {

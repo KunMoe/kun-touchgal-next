@@ -1,0 +1,45 @@
+diff --git a/dist/chunk-MQVQK7AZ.mjs b/dist/chunk-MQVQK7AZ.mjs
+index 57bff008a80d5028e93bab4f66f6e0200aa85240..8c0bd237441ec94ad065f2b391619a02e14b13e8 100644
+--- a/dist/chunk-MQVQK7AZ.mjs
++++ b/dist/chunk-MQVQK7AZ.mjs
+@@ -86,7 +86,9 @@ function useMultiSelect(props, state, ref) {
+         valueId,
+         triggerProps["aria-labelledby"],
+         triggerProps["aria-label"] && !triggerProps["aria-labelledby"] ? triggerProps.id : null
+-      ].join(","),
++      // 本站补丁: id 列表按空格分隔 (上游 2.4.21 已改)。逗号拼出来的不是任何元素的 id, 浏览器
++      // 整个忽略, 触发器的无障碍名就只剩当前值
++      ].filter(Boolean).join(" "),
+       onFocus(e) {
+         if (state.isFocused) {
+           return;
+diff --git a/dist/index.js b/dist/index.js
+index 3dddf50d5ce924ff96b541a3a78c41875586225b..281ffbc9c77dcfb649a10132d1d47c48126931dc 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -114,7 +114,9 @@ function useMultiSelect(props, state, ref) {
+         valueId,
+         triggerProps["aria-labelledby"],
+         triggerProps["aria-label"] && !triggerProps["aria-labelledby"] ? triggerProps.id : null
+-      ].join(","),
++      // 本站补丁: id 列表按空格分隔 (上游 2.4.21 已改)。逗号拼出来的不是任何元素的 id, 浏览器
++      // 整个忽略, 触发器的无障碍名就只剩当前值
++      ].filter(Boolean).join(" "),
+       onFocus(e) {
+         if (state.isFocused) {
+           return;
+diff --git a/dist/use-multiselect.js b/dist/use-multiselect.js
+index ca302da0dfc4b8149e125ec979771a1bf908ae14..65faa21aec2affe84e51f77cef0d811572252c42 100644
+--- a/dist/use-multiselect.js
++++ b/dist/use-multiselect.js
+@@ -110,7 +110,9 @@ function useMultiSelect(props, state, ref) {
+         valueId,
+         triggerProps["aria-labelledby"],
+         triggerProps["aria-label"] && !triggerProps["aria-labelledby"] ? triggerProps.id : null
+-      ].join(","),
++      // 本站补丁: id 列表按空格分隔 (上游 2.4.21 已改)。逗号拼出来的不是任何元素的 id, 浏览器
++      // 整个忽略, 触发器的无障碍名就只剩当前值
++      ].filter(Boolean).join(" "),
+       onFocus(e) {
+         if (state.isFocused) {
+           return;
