@@ -143,8 +143,8 @@ export const RedirectSetting = ({ setting }: Props) => {
 
       <div className="flex items-center justify-between">
         <p className="text-default-500">
-          外链设置需要点击应用设置才能使设置生效。重定向时间立即生效;
-          开关与排除域名在访客重新加载页面后生效, 最长约 1 分钟
+          外链设置需要点击应用设置才能使设置生效: 重定向时间立即生效,
+          开关与排除域名在访客重新加载页面后生效 (最长约 1 分钟)
         </p>
         <KunButton
           variant="shadow"
