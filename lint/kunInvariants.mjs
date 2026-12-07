@@ -693,8 +693,8 @@ export const KUN_INVARIANTS = [
     files: ['app/**', 'server/**', 'middleware/**', 'utils/**', 'lib/**'],
     // 测试的输入夹具常写 { ...baseInput, role: 2 }; 测试要的 actor 走 __tests__/kunTestActor.ts
     ignores: ['server/auth/session.ts', '**/__tests__/**'],
-    // 只认写在展开之后的 role 键 (写在展开之前的会被展开盖掉, 换不掉角色): 会话 DTO
-    // ({ role: user.role, ..., ...redirectConfig }) 这类 role 在前的写法不报。
+    // 只认写在展开之后的 role 键 (写在展开之前的会被展开盖掉, 换不掉角色):
+    // ({ role: user.role, ..., ...extras }) 这类 role 在前的写法不报。
     // 展开的实参不限名字: ctx.actor、条件展开、任意变量名都算
     enforce: {
       kind: 'syntax',

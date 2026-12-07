@@ -85,7 +85,7 @@ export const KunRichText = ({ html, className, style, ref }: Props) => {
     }
 
     // 外链策略是站点配置, 挂载时就开始取: 等到访客去点链接, 用的多半已是后台的设置
-    // (还没取到时按出厂默认改写, 即走跳转页)
+    // (还没取到时按出厂默认改写: 走跳转页, 出厂排除列表里的域名直达)
     void ensureKunSiteConfig()
 
     const handlePrepare = (event: Event) => {
