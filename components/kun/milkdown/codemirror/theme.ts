@@ -70,7 +70,9 @@ export const kunCMTheme = () => {
     },
 
     '.cm-panels': {
-      backgroundColor: colors.background,
+      // 面板会被 pageViewport.ts 移到正文上面, 要不透明 (--heroui-background-100 没有定义,
+      // colors.background 算出来是透明的)。取宿主卡片的底色, 留在原位时看上去不变
+      backgroundColor: colors.content1,
       color: colors.foreground,
       borderRadius: '0.5rem',
       margin: '0.5rem'
