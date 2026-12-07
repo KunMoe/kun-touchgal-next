@@ -192,6 +192,13 @@ export const KUN_LOG_EVENTS = {
     fields: ['taskId', 'scope']
   },
   'moderation.pool_failed': { level: 'error', fields: ['stage'] },
+  // 取到的任务指向的内容已不在 (content_id 是软引用, 见 server/moderation/contentRef.ts),
+  // worker 不调模型、删掉了这一行。据此看删除方的清理漏了多少; contentId 为 null 说明入队时
+  // 就没带 id (送审入口的缺陷), 不是删除方漏清
+  'moderation.orphan_task': {
+    level: 'info',
+    fields: ['taskId', 'contentType', 'contentId']
+  },
   // 车道每次开合与疑似系统性故障 (server/moderation/breaker.ts 的 BreakerEvent)
   'moderation.breaker': {
     level: 'warn',

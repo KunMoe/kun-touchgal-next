@@ -42,6 +42,7 @@ import {
   markTaskManual
 } from '~/server/moderation/apply'
 import { createLaneBreaker } from '~/server/moderation/breaker'
+import { moderationContentExists } from '~/server/moderation/contentRef'
 import type {
   BreakerEvent,
   LaneBreaker,
@@ -423,6 +424,21 @@ const processTask = async (
       holdsProbe = false
     }
     try {
+      // content_id 是软引用 (contentRef.ts): 内容已不在就不调模型, 删掉手上这一行 (与删除方
+      // deletePendingModerationTasks 的效果相同), 只结算这一行、不是清扫。认领到并结算了,
+      // 算池的进展。放在这个 try 里: 探测时的库错误按这条任务的内部失败记账; 拿着的探测
+      // 名额没被回报, 由下面的 finally 归还 —— 内容没了说明不了依赖的状态
+      if (!(await moderationContentExists(prisma, task))) {
+        await prisma.moderation_task.deleteMany({
+          where: { id: task.id, status: 'pending' }
+        })
+        kunLog('moderation.orphan_task', {
+          taskId: task.id,
+          contentType: task.content_type,
+          contentId: task.content_id
+        })
+        return true
+      }
       if (task.content_type === 'avatar') {
         await processAvatarTask(
           task,
@@ -475,7 +491,7 @@ const processTask = async (
     }
     return true
   } finally {
-    // 拿了探测名额却没有调到依赖 (没抢到认领、命中黑名单或缓存、转人工、被中止): 归还,
+    // 拿了探测名额却没有调到依赖 (没抢到认领、内容已不在、命中黑名单或缓存、转人工、被中止): 归还,
     // 否则车道会停在 half_open 直到名额的占用期满
     if (holdsProbe) {
       breaker.releaseProbe()

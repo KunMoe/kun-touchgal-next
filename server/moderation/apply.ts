@@ -211,28 +211,37 @@ export const applyModerationVerdict = async (
 
     // 三类内容都是「仍在待审核才落定」: 通过转公开, 拒绝转隐藏。内容已离开待审核
     // (被管理员改过状态或已删除) 时迁移命令什么都不做。本条任务已在上面认领, 没有别的
-    // 在途任务要作废; 聚合重算、搜索入箱、缓存失效与评论的通知补发都在命令里
+    // 在途任务要作废; 聚合重算、搜索入箱、缓存失效与评论的通知补发都在命令里。
+    // transitioned: 这次裁决是否真的落到了内容上。三类内容以迁移命令在行锁下实际迁移的行为准
+    // (返回空即什么都没动); avatar / bio 的 user 行已在 FOR UPDATE 下更新, 恒为真
+    let transitioned = true
     switch (task.content_type) {
-      case 'comment':
-        await transitionComments(ctx, [contentId], {
+      case 'comment': {
+        const moved = await transitionComments(ctx, [contentId], {
           ...COMMENT_TRANSITIONS[approved ? 'verdictApprove' : 'verdictReject'],
           openTasks: 'keep'
         })
+        transitioned = moved.length > 0
         break
-      case 'rating':
-        await transitionRatings(ctx, [contentId], {
+      }
+      case 'rating': {
+        const moved = await transitionRatings(ctx, [contentId], {
           ...RATING_TRANSITIONS[approved ? 'verdictApprove' : 'verdictReject'],
           openTasks: 'keep'
         })
+        transitioned = moved.length > 0
         break
-      case 'resource':
-        await transitionResources(ctx, [contentId], {
+      }
+      case 'resource': {
+        const moved = await transitionResources(ctx, [contentId], {
           ...RESOURCE_TRANSITIONS[
             approved ? 'verdictApprove' : 'verdictReject'
           ],
           openTasks: 'keep'
         })
+        transitioned = moved.length > 0
         break
+      }
       case 'avatar': {
         if (approved) {
           // 通过分支在事务前已要求载荷可读 (S3 复制), 这里只为收窄类型
@@ -270,7 +279,11 @@ export const applyModerationVerdict = async (
       }
     }
 
-    if (!approved) {
+    // 拒绝通知只跟着「确实把内容拦下了」走, 不跟着裁决走: 内容已删除或已不在待审核时,
+    // 「未通过审核、可前往申诉」既不真实, 也申诉不了。判据留在这里、取自迁移的返回值, 不按
+    // 「待审 → 隐藏」从 recordContentChanges 推: 管理员隐藏待审内容也是这条迁移
+    const notified = !approved && transitioned
+    if (notified) {
       const notice =
         task.content_type === 'resource'
           ? MODERATION_REJECT_NOTICE.resource(text?.name ?? '')
@@ -293,7 +306,7 @@ export const applyModerationVerdict = async (
       )
     }
 
-    return { claimed: true }
+    return { claimed: true, notified }
   })
 
   if (typeof outcome === 'string' || !outcome.claimed) {
@@ -306,7 +319,7 @@ export const applyModerationVerdict = async (
 
   // post-commit side effects
   // 驳回通知在事务内写入, 提交后失效收件人未读缓存 (L-01): 事务内失效会被并发读回填旧值
-  if (!approved) {
+  if (outcome.notified) {
     await invalidateUnread(task.user_id).catch(() => undefined)
   }
   if (task.content_type === 'avatar') {

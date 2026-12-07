@@ -14,6 +14,10 @@ import { DependencyFailure, classifyHttpStatus } from '~/lib/resilience/failure'
 const {
   findTasksMock,
   updateTaskMock,
+  deleteTaskMock,
+  findCommentMock,
+  findRatingMock,
+  findResourceMock,
   findBlacklistMock,
   getKvMock,
   setKvMock,
@@ -25,6 +29,10 @@ const {
 } = vi.hoisted(() => ({
   findTasksMock: vi.fn(),
   updateTaskMock: vi.fn(),
+  deleteTaskMock: vi.fn(),
+  findCommentMock: vi.fn(),
+  findRatingMock: vi.fn(),
+  findResourceMock: vi.fn(),
   findBlacklistMock: vi.fn(),
   getKvMock: vi.fn(),
   setKvMock: vi.fn(),
@@ -37,8 +45,16 @@ const {
 
 vi.mock('~/prisma', () => ({
   prisma: {
-    moderation_task: { findMany: findTasksMock, updateMany: updateTaskMock },
-    moderation_blacklist: { findMany: findBlacklistMock }
+    moderation_task: {
+      findMany: findTasksMock,
+      updateMany: updateTaskMock,
+      deleteMany: deleteTaskMock
+    },
+    moderation_blacklist: { findMany: findBlacklistMock },
+    // 内容行的主键探测 (server/moderation/contentRef.ts)
+    patch_comment: { findUnique: findCommentMock },
+    patch_rating: { findUnique: findRatingMock },
+    patch_resource: { findUnique: findResourceMock }
   }
 }))
 vi.mock('~/lib/redis', () => ({ getKv: getKvMock, setKv: setKvMock }))
@@ -97,6 +113,18 @@ type UpdateArgs = { where: Where; data: Record<string, unknown> }
 
 let rows: Row[] = []
 let nextTaskId = 1
+
+// 内容表只记哪些行已被删除 (`${content_type}:${content_id}`): 主键探测查不到它们, 其余一律查得到
+let deletedContent = new Set<string>()
+const deleteContent = (contentType: string, contentId: number) =>
+  deletedContent.add(`${contentType}:${contentId}`)
+
+// 每类内容的主键探测落在哪张表上
+const CONTENT_LOOKUP = {
+  comment: findCommentMock,
+  rating: findRatingMock,
+  resource: findResourceMock
+}
 
 const excludedBy = (row: Row, exclusion: Exclusion) =>
   (exclusion.id === undefined || exclusion.id.in.includes(row.id)) &&
@@ -340,7 +368,18 @@ beforeEach(() => {
   vi.stubEnv('MODERATION_AI_VISION_MODEL', 'vision-model')
   rows = []
   nextTaskId = 1
+  deletedContent = new Set()
   recover()
+  for (const [contentType, lookup] of Object.entries(CONTENT_LOOKUP)) {
+    lookup.mockImplementation(async ({ where }: { where: { id: number } }) =>
+      deletedContent.has(`${contentType}:${where.id}`) ? null : { id: where.id }
+    )
+  }
+  deleteTaskMock.mockImplementation(async ({ where }: { where: Where }) => {
+    const before = rows.length
+    rows = rows.filter((row) => !matches(row, where))
+    return { count: before - rows.length }
+  })
 
   findTasksMock.mockImplementation(
     async ({
@@ -667,6 +706,126 @@ describe('回收过期租约', () => {
       reason: '多次处理未完成, 已转人工复核'
     })
     expect(moderateTextMock).not.toHaveBeenCalled()
+    // 反正要转人工: 不再去探测内容
+    expect(findCommentMock).not.toHaveBeenCalled()
+  })
+})
+
+// content_id 是软引用 (server/moderation/contentRef.ts): 删除方按 id 清理任务只是尽力而为,
+// 取到的任务指向的内容可能已经没了。worker 认领之后自己解析, 解析不到就只结算手上这一行
+describe('内容已不在', () => {
+  const rowExists = (task: Row) => rows.some((row) => row.id === task.id)
+
+  it.each(['comment', 'rating', 'resource'] as const)(
+    '%s 已删除: 认领之后不调模型, 只删掉手上这一行, 不记账',
+    async (contentType) => {
+      const task = addTask({
+        content_type: contentType,
+        content_id: 42,
+        patch_id: contentType === 'comment' ? null : 3
+      })
+      deleteContent(contentType, 42)
+
+      await runPool(newWorker())
+
+      const lookup = CONTENT_LOOKUP[contentType]
+      expect(lookup).toHaveBeenCalledTimes(1)
+      expect(lookup).toHaveBeenCalledWith({
+        where: { id: 42 },
+        select: { id: true }
+      })
+      // 认领在前、探测在后: 没认领到的行不归它结算
+      expect(claimsOf(task)).toHaveLength(1)
+      expect(updateTaskMock.mock.invocationCallOrder[0]).toBeLessThan(
+        lookup.mock.invocationCallOrder[0]
+      )
+      // 只按这一行的 id 删, 且只删仍在待处理的: 不是清扫
+      expect(deleteTaskMock).toHaveBeenCalledTimes(1)
+      expect(deleteTaskMock).toHaveBeenCalledWith({
+        where: { id: task.id, status: 'pending' }
+      })
+      expect(rowExists(task)).toBe(false)
+      expect(moderateTextMock).not.toHaveBeenCalled()
+      expect(applyModerationVerdictMock).not.toHaveBeenCalled()
+      expect(markTaskManualMock).not.toHaveBeenCalled()
+      expect(accountingOf(task)).toEqual([])
+      expect(kunLog).toHaveBeenCalledWith('moderation.orphan_task', {
+        taskId: task.id,
+        contentType,
+        contentId: 42
+      })
+    }
+  )
+
+  it('内容还在: 先探测, 再照常调模型、落裁决', async () => {
+    const task = addTask({ content_id: 10 })
+
+    await runPool(newWorker())
+
+    expect(findCommentMock).toHaveBeenCalledWith({
+      where: { id: 10 },
+      select: { id: true }
+    })
+    expect(findCommentMock.mock.invocationCallOrder[0]).toBeLessThan(
+      moderateTextMock.mock.invocationCallOrder[0]
+    )
+    expect(rowOf(task).status).toBe('approved')
+    expect(deleteTaskMock).not.toHaveBeenCalled()
+  })
+
+  // 头像与签名挂在 user 行上, 任务的 user_id 外键是 Cascade: 任务还在, 内容就在
+  it('avatar 与 bio 不探测', async () => {
+    const avatar = addAvatarTask()
+    const bio = addTask({ content_type: 'bio', content_id: null, user_id: 8 })
+
+    await runPool(newWorker())
+
+    for (const lookup of Object.values(CONTENT_LOOKUP)) {
+      expect(lookup).not.toHaveBeenCalled()
+    }
+    expect(moderateImageMock).toHaveBeenCalledTimes(1)
+    expect(modelCalledFor()).toEqual([bio.id])
+    expect(rowOf(avatar).status).toBe('approved')
+    expect(rowOf(bio).status).toBe('approved')
+    expect(deleteTaskMock).not.toHaveBeenCalled()
+  })
+
+  // 与这条任务别的内部失败一样记账: 不删任务, 也不调模型
+  it('探测时库出错: 按这条任务的内部失败记账', async () => {
+    const task = addTask()
+    findCommentMock.mockRejectedValueOnce(new Error('Connection terminated'))
+
+    await runPool(newWorker())
+
+    expect(rowOf(task)).toMatchObject({
+      status: 'pending',
+      retry: 1,
+      failure_kind: 'internal',
+      picked_at: null
+    })
+    expect(deleteTaskMock).not.toHaveBeenCalled()
+    expect(moderateTextMock).not.toHaveBeenCalled()
+    expect(kunLog).toHaveBeenCalledWith(
+      'moderation.attempt_failed',
+      { taskId: task.id, scope: 'internal' },
+      expect.any(Error)
+    )
+  })
+
+  // 认领到并结算了这一行: 是池的进展, 空出的槽位接着取后面的任务
+  it('结算掉的孤儿任务算池的进展: 同一次池里接着处理后面的任务', async () => {
+    const orphans = Array.from({ length: MODERATION_CONCURRENCY }, (_, index) =>
+      addTask({ content_id: 500 + index, next_attempt: at(-1_000) })
+    )
+    for (const orphan of orphans) {
+      deleteContent('comment', orphan.content_id!)
+    }
+    const later = addTask({ content_id: 10 })
+
+    await runPool(newWorker())
+
+    expect(orphans.some(rowExists)).toBe(false)
+    expect(rowOf(later).status).toBe('approved')
   })
 })
 
@@ -1052,6 +1211,20 @@ describe('探测名额', () => {
 
     await runAt(worker, 30_000)
     expect(rowOf(cached).status).toBe('approved')
+    expect(moderateTextMock).not.toHaveBeenCalled()
+    expect(worker.breakers.text.snapshot().state).toBe('half_open')
+
+    await probeAgainAt(worker, 45_000)
+  })
+
+  // 内容已删除对依赖的状态什么也说明不了
+  it('探测的那条内容已删除: 删掉这一行、归还名额, 车道不因此闭合', async () => {
+    const worker = await openThenWait()
+    const orphan = addTask({ content_id: 99, next_attempt: at(29_000) })
+    deleteContent('comment', 99)
+
+    await runAt(worker, 30_000)
+    expect(rows.some((row) => row.id === orphan.id)).toBe(false)
     expect(moderateTextMock).not.toHaveBeenCalled()
     expect(worker.breakers.text.snapshot().state).toBe('half_open')
 

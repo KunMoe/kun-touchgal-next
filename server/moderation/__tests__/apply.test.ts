@@ -402,6 +402,77 @@ describe('applyModerationVerdict', () => {
     expect(events).toEqual(['transaction-start', 'transaction-commit'])
   })
 
+  // 判拒时内容已删除或已离开待审核: 迁移命令在行锁下什么都没动, 这次拒绝没有拦下任何东西,
+  // 不发「未通过审核、可前往申诉」。迁移确实动了行时照常通知 (上面三类各自的拒绝用例)
+  it.each([
+    ['comment', 7, transitionCommentsMock],
+    ['rating', 5, transitionRatingsMock],
+    ['resource', 8, transitionResourcesMock]
+  ] as const)(
+    '判拒时 %s 已不在待审核: 任务照常落定, 不通知作者',
+    async (contentType, contentId, transitionMock) => {
+      transitionMock.mockResolvedValue([])
+
+      await expect(
+        applyModerationVerdict({
+          task: ratingTask({
+            content_type: contentType,
+            content_id: contentId
+          }),
+          approved: false,
+          rejectCode: 'ATK'
+        })
+      ).resolves.toBe(true)
+
+      expect(claimMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: 'rejected' })
+        })
+      )
+      expect(transitionMock).toHaveBeenCalledWith(
+        txContext,
+        [contentId],
+        expect.objectContaining({ openTasks: 'keep' })
+      )
+      expect(createMessage).not.toHaveBeenCalled()
+      expect(invalidateUnreadMock).not.toHaveBeenCalled()
+      expect(events).toEqual(['transaction-start', 'transaction-commit'])
+    }
+  )
+
+  // avatar / bio 的 user 行已在 FOR UPDATE 下更新: 拒绝总是落到了内容上, 照常通知
+  it.each(['avatar', 'bio'] as const)(
+    '判拒 %s 照常通知作者, 提交后失效未读',
+    async (contentType) => {
+      await expect(
+        applyModerationVerdict({
+          task: ratingTask({
+            content_type: contentType,
+            content_id: null,
+            patch_id: null
+          }),
+          approved: false,
+          rejectCode: 'AD'
+        })
+      ).resolves.toBe(true)
+
+      expect(createMessage).toHaveBeenCalledWith(
+        {
+          type: 'system',
+          content: MODERATION_REJECT_NOTICE[contentType](),
+          link: '',
+          recipient_id: 100
+        },
+        transactionClient
+      )
+      expect(events).toEqual([
+        'transaction-start',
+        'transaction-commit',
+        'invalidate-unread:100'
+      ])
+    }
+  )
+
   it('falls back to the reject code label when the verdict carries no reason', async () => {
     await expect(
       applyModerationVerdict({
