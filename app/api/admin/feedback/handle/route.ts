@@ -2,42 +2,43 @@ import * as z from 'zod'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
 import { adminHandleFeedbackSchema } from '~/validations/admin'
-import { sliceUntilDelimiterFromEnd } from '~/app/api/utils/sliceUntilDelimiterFromEnd'
 import { createMessage } from '~/server/message/message'
 import { invalidateUnread } from '~/server/message/unread/cache'
 import { kunTx } from '~/server/db/tx'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
+import { sliceCodePoints } from '~/utils/text/unicode'
 import type { KunActor } from '~/constants/role'
+
+// 通知里引用的反馈正文最多这么多个字符
+const QUOTED_FEEDBACK_LENGTH = 200
 
 const handleFeedback = async (
   input: z.infer<typeof adminHandleFeedbackSchema>,
   actor: KunActor
 ) => {
-  const message = await prisma.user_message.findUnique({
-    where: { id: input.messageId }
+  const { feedbackId, content: reply } = input
+  // 反馈人与正文都不会变, 在事务之前读出来; 「还没被处理」只由事务的第一条语句判定
+  const feedback = await prisma.user_feedback.findUnique({
+    where: { id: feedbackId },
+    select: { user_id: true, content: true }
   })
-  // 与 admin 反馈列表的 where 对齐: 只接受用户提交的反馈行,
-  // 排除其他类型消息与本路由自发的 sender_id 为空的「反馈已处理」通知
-  if (!message || message.type !== 'feedback' || message.sender_id === null) {
+  if (!feedback) {
     return '未找到该反馈'
   }
-  // 提成 const: 属性收窄不会带进事务回调闭包
-  const senderId = message.sender_id
-
-  const SLICED_CONTENT = sliceUntilDelimiterFromEnd(message.content).slice(
-    0,
-    200
-  )
-  const handleResult = input.content ? input.content : '无处理留言'
-  const feedbackContent = `您的反馈已处理\n\n反馈内容：${SLICED_CONTENT}\n处理回复：${handleResult}`
+  const uid = feedback.user_id
+  const replyShown = reply || '无处理留言'
 
   const failure = await kunTx('admin.feedback.handle', async (ctx) => {
-    const { tx: prisma } = ctx
-    // 幂等闸门: 仅未处理 (0) 的反馈可命中, 防止并发双击重复通知
-    const handled = await prisma.user_message.updateMany({
-      where: { id: input.messageId, status: 0 },
-      // status: 0 - unread, 1 - read, 2 - approve, 3 - decline
-      data: { status: { set: 1 } }
+    const { tx } = ctx
+    // 幂等闸门: 只有还没处理的反馈命中, 防止并发双击重复通知
+    const handled = await tx.user_feedback.updateMany({
+      where: { id: feedbackId, status: 'open' },
+      data: {
+        status: 'handled',
+        handler_reply: reply,
+        handler_id: actor.uid,
+        handled_at: new Date()
+      }
     })
     if (!handled.count) {
       ctx.fail('该反馈已被处理')
@@ -46,22 +47,22 @@ const handleFeedback = async (
     await createMessage(
       {
         type: 'feedback',
-        content: feedbackContent,
-        recipient_id: senderId,
+        content: `您的反馈已处理\n\n反馈内容：${sliceCodePoints(feedback.content, QUOTED_FEEDBACK_LENGTH)}\n处理回复：${replyShown}`,
+        recipient_id: uid,
         link: '/'
       },
-      prisma
+      tx
     )
 
-    await recordAdminAudit(prisma, actor, {
+    await recordAdminAudit(tx, actor, {
       action: 'feedback.handle',
-      summary: `管理员 ${actor.name} 处理了一条反馈 (消息 ID: ${input.messageId}, 用户 ID: ${senderId})\n处理回复: ${handleResult}`
+      summary: `管理员 ${actor.name} 处理了一条反馈 (反馈 ID: ${feedbackId}, 用户 ID: ${uid})\n处理回复: ${replyShown}`
     })
   })
   if (typeof failure === 'string') {
     return failure
   }
-  await invalidateUnread(senderId).catch(() => undefined)
+  await invalidateUnread(uid).catch(() => undefined)
   return {}
 }
 

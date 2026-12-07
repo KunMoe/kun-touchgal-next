@@ -34,13 +34,6 @@ export const MAIL_CAMPAIGN_STATUS_MAP: Record<string, string> = {
   cancelled: '已取消'
 }
 
-export const APPLICANT_STATUS_MAP: Record<number, string> = {
-  0: '待处理',
-  1: '已读',
-  2: '已通过',
-  3: '已拒绝'
-}
-
 // admin_log.type 的取值与日志页的类型标签。写入时由动作查表得出 (ADMIN_AUDIT_ACTIONS)
 export const ADMIN_LOG_TYPE_MAP = {
   create: '创建',

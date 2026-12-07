@@ -1,37 +1,15 @@
-import * as z from 'zod'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { createPatchFeedbackSchema } from '~/validations/patch'
-import { createMessage } from '~/server/message/message'
-import { prisma } from '~/prisma'
-
-const createFeedback = async (
-  input: z.infer<typeof createPatchFeedbackSchema>,
-  uid: number,
-  username: string
-) => {
-  const patch = await prisma.patch.findUnique({
-    where: { id: input.patchId },
-    select: { name: true, unique_id: true }
-  })
-  if (!patch) {
-    return '未找到 Galgame'
-  }
-
-  const STATIC_CONTENT = `${username} 对「${patch.name}」提交了反馈\n\n${input.content}`
-
-  await createMessage({
-    type: 'feedback',
-    content: STATIC_CONTENT,
-    sender_id: uid,
-    link: `/${patch.unique_id}`
-  })
-
-  return {}
-}
+import { submitFeedback } from '~/server/ticket/feedback'
 
 export const POST = kunRoute.post({
   auth: 'user',
   input: createPatchFeedbackSchema,
   abuse: ['feedback.create'],
-  handler: ({ input, actor }) => createFeedback(input, actor.uid, actor.name)
+  handler: ({ input, actor }) =>
+    submitFeedback({
+      uid: actor.uid,
+      patchId: input.patchId,
+      content: input.content
+    })
 })

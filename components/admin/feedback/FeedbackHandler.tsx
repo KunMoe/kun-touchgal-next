@@ -24,7 +24,7 @@ import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   initialFeedback: AdminFeedback
-  onHandled?: (feedbackId: number) => void
+  onHandled?: (feedbackId: number, reply: string) => void
 }
 
 export const FeedbackHandler = ({ initialFeedback, onHandled }: Props) => {
@@ -38,11 +38,12 @@ export const FeedbackHandler = ({ initialFeedback, onHandled }: Props) => {
   const handleUpdateFeedback = async () => {
     setUpdating(true)
     try {
-      const res = await kunFetchPost<KunResponse<AdminFeedback>>(
+      const reply = handleContent.trim()
+      const res = await kunFetchPost<KunResponse<{}>>(
         '/admin/feedback/handle',
         {
-          messageId: initialFeedback.id,
-          content: handleContent.trim()
+          feedbackId: initialFeedback.id,
+          content: reply
         }
       )
       if (typeof res === 'string') {
@@ -51,7 +52,7 @@ export const FeedbackHandler = ({ initialFeedback, onHandled }: Props) => {
         onCloseHandle()
         setHandleContent('')
         toast.success('处理反馈成功!')
-        onHandled?.(initialFeedback.id)
+        onHandled?.(initialFeedback.id, reply)
       }
     } catch (error) {
       errorReporter(error)
@@ -73,7 +74,9 @@ export const FeedbackHandler = ({ initialFeedback, onHandled }: Props) => {
             <MoreVertical size={16} />
           </Button>
         </DropdownTrigger>
-        <DropdownMenu disabledKeys={initialFeedback.status ? ['handle'] : []}>
+        <DropdownMenu
+          disabledKeys={initialFeedback.status === 'handled' ? ['handle'] : []}
+        >
           <DropdownItem key="handle" onPress={onOpenHandle}>
             处理该反馈
           </DropdownItem>

@@ -2,7 +2,7 @@ import 'server-only'
 
 import * as z from 'zod'
 import { adminPaginationSchema } from '~/validations/admin'
-import { getFeedback } from '~/app/api/admin/feedback/service'
+import { listFeedback } from '~/server/ticket/feedback'
 import { parseSuperAdminAction } from '~/utils/actions/parseSuperAdminAction'
 
 export const kunGetActions = async (
@@ -13,6 +13,6 @@ export const kunGetActions = async (
     return input
   }
 
-  const response = await getFeedback(input)
+  const response = await listFeedback(input)
   return response
 }

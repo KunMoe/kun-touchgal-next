@@ -1,42 +1,28 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
 
 const {
-  kunParsePostBodyMock,
   verifyHeaderCookieMock,
-  findMessageMock,
+  findFeedbackMock,
   transactionMock,
-  updateMessageMock,
+  gateMock,
   createMessageMock,
   createLogMock,
   invalidateUnreadMock
 } = vi.hoisted(() => ({
-  kunParsePostBodyMock: vi.fn(),
   verifyHeaderCookieMock: vi.fn(),
-  findMessageMock: vi.fn(),
+  findFeedbackMock: vi.fn(),
   transactionMock: vi.fn(),
-  updateMessageMock: vi.fn(),
+  gateMock: vi.fn(),
   createMessageMock: vi.fn(),
   createLogMock: vi.fn(),
   invalidateUnreadMock: vi.fn()
 }))
 
 const transactionClient = {
-  user_message: { updateMany: updateMessageMock },
+  user_feedback: { updateMany: gateMock },
   admin_log: { create: createLogMock }
 }
-
-vi.mock('next/server', () => ({
-  NextResponse: {
-    json: (body: unknown) =>
-      new Response(JSON.stringify(body), {
-        headers: { 'content-type': 'application/json' }
-      })
-  }
-}))
-
-vi.mock('~/app/api/utils/parseQuery', () => ({
-  kunParsePostBody: kunParsePostBodyMock
-}))
 
 vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
@@ -44,7 +30,7 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    user_message: { findUnique: findMessageMock },
+    user_feedback: { findUnique: findFeedbackMock },
     $transaction: transactionMock
   }
 }))
@@ -59,62 +45,95 @@ vi.mock('~/server/message/unread/cache', () => ({
 
 import { POST } from '~/app/api/admin/feedback/handle/route'
 
-const request = new Request('http://localhost/api/admin/feedback/handle', {
-  method: 'POST'
-}) as unknown as Parameters<typeof POST>[0]
+const NOW = new Date('2026-12-07T12:00:00.000Z')
+const REPORTER = 7
 
-const pendingFeedback = {
-  id: 1,
-  type: 'feedback',
-  status: 0,
-  sender_id: 7,
-  content: 'kun 对「测试游戏」提交了反馈\n\n下载链接失效'
-}
+const post = (body: Record<string, unknown>) =>
+  new NextRequest('http://localhost/api/admin/feedback/handle', {
+    method: 'POST',
+    body: JSON.stringify(body)
+  })
+
+const notice = (quoted: string, reply: string) =>
+  `您的反馈已处理\n\n反馈内容：${quoted}\n处理回复：${reply}`
+
+// 事务的开始与提交、事务里的每条语句、提交之后的副作用按发生的先后记下来
+const events: string[] = []
+const record =
+  (name: string, result: unknown) =>
+  async (...args: unknown[]) => {
+    events.push(
+      typeof args[0] === 'number' ? `${name}:${args[0] as number}` : name
+    )
+    return result
+  }
+const txStatements = () =>
+  events.slice(events.indexOf('tx:begin') + 1, events.indexOf('tx:commit'))
+const afterCommit = () => events.slice(events.indexOf('tx:commit') + 1)
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
   vi.resetAllMocks()
-  kunParsePostBodyMock.mockResolvedValue({
-    messageId: 1,
-    content: '已更换链接'
-  })
+  events.length = 0
   verifyHeaderCookieMock.mockResolvedValue({ uid: 99, role: 4, name: 'root' })
-  findMessageMock.mockResolvedValue(pendingFeedback)
-  updateMessageMock.mockResolvedValue({ count: 1 })
-  createMessageMock.mockResolvedValue({})
-  invalidateUnreadMock.mockResolvedValue(undefined)
+  findFeedbackMock.mockResolvedValue({
+    user_id: REPORTER,
+    content: '下载链接失效'
+  })
+  gateMock.mockImplementation(record('user_feedback.updateMany', { count: 1 }))
+  createMessageMock.mockImplementation(record('createMessage', {}))
+  createLogMock.mockImplementation(record('admin_log.create', {}))
+  invalidateUnreadMock.mockImplementation(record('invalidateUnread', undefined))
   transactionMock.mockImplementation(
-    async (callback: (tx: typeof transactionClient) => Promise<unknown>) =>
-      // 事务回调中途 return 字符串仍会提交, mock 须保持同一语义
-      callback(transactionClient)
+    async (callback: (tx: typeof transactionClient) => Promise<unknown>) => {
+      events.push('tx:begin')
+      const result = await callback(transactionClient)
+      events.push('tx:commit')
+      return result
+    }
   )
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 describe('POST /api/admin/feedback/handle', () => {
-  it('处理待办反馈: 置为已处理并通知发送者', async () => {
-    const response = await POST(request)
+  it('处理还没处理的反馈: 闸门在先并记下回复, 通知反馈人, 提交后失效未读', async () => {
+    const response = await POST(post({ feedbackId: 1, content: '已更换链接' }))
 
     await expect(response.json()).resolves.toEqual({})
-    // 幂等闸门: 仅 status=0 的反馈可命中, 状态判定收口在事务内
-    expect(updateMessageMock).toHaveBeenCalledWith({
-      where: { id: 1, status: 0 },
-      data: { status: { set: 1 } }
+    expect(findFeedbackMock).toHaveBeenCalledWith({
+      where: { id: 1 },
+      select: { user_id: true, content: true }
+    })
+    // 幂等闸门: 事务的第一条语句, 只有还没处理的反馈命中; 回复、处理人与处理时刻一起写下
+    expect(txStatements()[0]).toBe('user_feedback.updateMany')
+    expect(gateMock).toHaveBeenCalledWith({
+      where: { id: 1, status: 'open' },
+      data: {
+        status: 'handled',
+        handler_reply: '已更换链接',
+        handler_id: 99,
+        handled_at: NOW
+      }
     })
     expect(createMessageMock).toHaveBeenCalledWith(
-      expect.objectContaining({
+      {
         type: 'feedback',
-        recipient_id: 7,
-        content: expect.stringContaining(
-          '反馈内容：下载链接失效\n处理回复：已更换链接'
-        )
-      }),
+        content: notice('下载链接失效', '已更换链接'),
+        recipient_id: REPORTER,
+        link: '/'
+      },
       transactionClient
     )
-    expect(invalidateUnreadMock).toHaveBeenCalledWith(7)
+    expect(afterCommit()).toEqual([`invalidateUnread:${REPORTER}`])
   })
 
   // 审计写在事务客户端上: 与结案、通知一起提交
   it('处理成功记一条审计: 操作者、反馈与回复', async () => {
-    await POST(request)
+    await POST(post({ feedbackId: 1, content: '已更换链接' }))
 
     expect(createLogMock.mock.calls).toEqual([
       [
@@ -124,53 +143,80 @@ describe('POST /api/admin/feedback/handle', () => {
             user_id: 99,
             actor_name: 'root',
             content:
-              '管理员 root 处理了一条反馈 (消息 ID: 1, 用户 ID: 7)\n处理回复: 已更换链接'
+              '管理员 root 处理了一条反馈 (反馈 ID: 1, 用户 ID: 7)\n处理回复: 已更换链接'
           }
         }
       ]
     ])
+    expect(txStatements()).toHaveLength(3)
+  })
+
+  // P06-04: 旧实现从拼接的文本里按最后一个空行切出正文, 带空行的反馈只引用了最后一段
+  it('通知原样引用存下的正文: 空行之前的段落都在', async () => {
+    findFeedbackMock.mockResolvedValue({
+      user_id: REPORTER,
+      content: '下载链接失效\n\n补充: 第二个链接也失效\n\n谢谢'
+    })
+
+    await POST(post({ feedbackId: 1, content: '已更换链接' }))
+
+    expect(createMessageMock.mock.calls[0][0].content).toBe(
+      notice('下载链接失效\n\n补充: 第二个链接也失效\n\n谢谢', '已更换链接')
+    )
+  })
+
+  // 按码点截: 截在代理对中间会留下孤立代理, 整条通知就写不进库
+  it('正文过长时只引用前 200 个字符 (码点)', async () => {
+    findFeedbackMock.mockResolvedValue({
+      user_id: REPORTER,
+      content: `${'😀'.repeat(150)}${'a'.repeat(100)}`
+    })
+
+    await POST(post({ feedbackId: 1, content: '已更换链接' }))
+
+    expect(createMessageMock.mock.calls[0][0].content).toBe(
+      notice(`${'😀'.repeat(150)}${'a'.repeat(50)}`, '已更换链接')
+    )
+  })
+
+  // 反馈人取自反馈行: 请求里带的 uid 不起作用
+  it('反馈人取自反馈行, 不由请求给出', async () => {
+    const response = await POST(
+      post({ feedbackId: 1, content: '已更换链接', uid: 8 })
+    )
+
+    await expect(response.json()).resolves.toEqual({})
+    expect(createMessageMock).toHaveBeenCalledWith(
+      expect.objectContaining({ recipient_id: REPORTER }),
+      transactionClient
+    )
+    expect(afterCommit()).toEqual([`invalidateUnread:${REPORTER}`])
   })
 
   it('审计写不进去: 整个处理回滚 (异常原样抛出), 不失效未读缓存', async () => {
     createLogMock.mockRejectedValue(new Error('insert failed'))
 
-    await expect(POST(request)).rejects.toThrow('insert failed')
+    await expect(
+      POST(post({ feedbackId: 1, content: '已更换链接' }))
+    ).rejects.toThrow('insert failed')
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
   })
 
-  it('反馈不存在时返回业务错误而非抛错', async () => {
-    findMessageMock.mockResolvedValue(null)
+  it('反馈不存在: 回 未找到该反馈, 不开事务', async () => {
+    findFeedbackMock.mockResolvedValue(null)
 
-    const response = await POST(request)
-
-    await expect(response.json()).resolves.toBe('未找到该反馈')
-    expect(transactionMock).not.toHaveBeenCalled()
-  })
-
-  it('拒绝处理非反馈类型的消息', async () => {
-    findMessageMock.mockResolvedValue({ ...pendingFeedback, type: 'apply' })
-
-    const response = await POST(request)
+    const response = await POST(post({ feedbackId: 1, content: '已更换链接' }))
 
     await expect(response.json()).resolves.toBe('未找到该反馈')
     expect(transactionMock).not.toHaveBeenCalled()
   })
 
-  it('拒绝处理无发送者的反馈通知行', async () => {
-    // 本路由自发的「反馈已处理」通知也是 feedback 类型但 sender_id 为空,
-    // 与 admin 列表 sender_id not null 的过滤对齐
-    findMessageMock.mockResolvedValue({ ...pendingFeedback, sender_id: null })
+  it('闸门命中 0 行: 视为已处理, 不重复通知、不审计、不失效', async () => {
+    gateMock.mockImplementation(
+      record('user_feedback.updateMany', { count: 0 })
+    )
 
-    const response = await POST(request)
-
-    await expect(response.json()).resolves.toBe('未找到该反馈')
-    expect(transactionMock).not.toHaveBeenCalled()
-  })
-
-  it('闸门命中 0 行时视为已处理且不重复通知', async () => {
-    updateMessageMock.mockResolvedValue({ count: 0 })
-
-    const response = await POST(request)
+    const response = await POST(post({ feedbackId: 1, content: '已更换链接' }))
 
     await expect(response.json()).resolves.toBe('该反馈已被处理')
     expect(createMessageMock).not.toHaveBeenCalled()
@@ -178,17 +224,21 @@ describe('POST /api/admin/feedback/handle', () => {
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
   })
 
-  it('处理留言为空时回退默认文案', async () => {
-    kunParsePostBodyMock.mockResolvedValue({ messageId: 1, content: '' })
-
-    const response = await POST(request)
+  // 存下的回复就是管理员写的 (空串), 默认文案只用于展示
+  it('回复为空: 存空串, 通知与审计里显示默认文案', async () => {
+    const response = await POST(post({ feedbackId: 1, content: '' }))
 
     await expect(response.json()).resolves.toEqual({})
-    expect(createMessageMock).toHaveBeenCalledWith(
+    expect(gateMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        content: expect.stringContaining('处理回复：无处理留言')
-      }),
-      transactionClient
+        data: expect.objectContaining({ handler_reply: '' })
+      })
+    )
+    expect(createMessageMock.mock.calls[0][0].content).toBe(
+      notice('下载链接失效', '无处理留言')
+    )
+    expect(createLogMock.mock.calls[0][0].data.content).toContain(
+      '处理回复: 无处理留言'
     )
   })
 })

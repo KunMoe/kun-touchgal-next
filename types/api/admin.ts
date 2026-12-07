@@ -1,6 +1,9 @@
 import type { PatchResourceCore } from '~/types/api/patch'
 import type { PatchComment } from '~/types/api/comment'
-import type { Message } from '~/types/api/message'
+import type {
+  CreatorApplicationStatus,
+  FeedbackStatus
+} from '~/constants/ticket'
 import type { PurgedUserReference } from '~/server/account/userReferences'
 import type { ModerationHealth } from '~/server/moderation/health'
 
@@ -56,9 +59,8 @@ export type AdminUserPatchResult = Pick<
 
 export interface AdminCreator {
   id: number
-  content: string
-  status: number
-  sender: KunUser | null
+  status: CreatorApplicationStatus
+  user: KunUser
   patchResourceCount: number
   created: Date | string
 }
@@ -99,7 +101,17 @@ export interface AdminRating {
   created: Date | string
 }
 
-export type AdminFeedback = Message
+export interface AdminFeedback {
+  id: number
+  content: string
+  status: FeedbackStatus
+  // 处理时给用户的回复, 没写为空串
+  reply: string
+  user: KunUser
+  // 游戏已删除 (或搬迁之前就反查不到) 时为 null
+  patch: { uniqueId: string; name: string } | null
+  created: Date | string
+}
 
 export type AdminReportTargetType = 'comment' | 'rating'
 

@@ -1,5 +1,4 @@
 import * as z from 'zod'
-import { prisma } from '~/prisma/index'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { createMessage } from '~/server/message/message'
 import { approveCreatorSchema } from '~/validations/admin'
@@ -10,6 +9,7 @@ import {
 import { invalidateUnread } from '~/server/message/unread/cache'
 import { kunTx } from '~/server/db/tx'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
+import { readCreatorApplicant } from '~/server/ticket/creatorApplication'
 import { KUN_ROLE } from '~/constants/role'
 import type { KunActor } from '~/constants/role'
 
@@ -17,36 +17,23 @@ const approveCreator = async (
   input: z.infer<typeof approveCreatorSchema>,
   actor: KunActor
 ) => {
-  const { messageId, uid } = input
-  const message = await prisma.user_message.findUnique({
-    where: { id: messageId }
-  })
-  if (!message || message.type !== 'apply') {
+  const { applicationId } = input
+  const applicant = await readCreatorApplicant(applicationId)
+  if (!applicant) {
     return '未找到该创作者请求'
   }
-  if (message.sender_id !== uid) {
-    return '申请人与目标用户不匹配'
-  }
-  const creator = await prisma.user.findUnique({
-    where: { id: message.sender_id ?? 0 },
-    include: {
-      _count: {
-        select: {
-          patch_resource: true
-        }
-      }
-    }
-  })
-  if (!creator) {
-    return '未找到该创作者'
-  }
+  const { uid } = applicant
+
   const failure = await kunTx('admin.creator.approve', async (ctx) => {
     const { tx: prisma } = ctx
-    // 幂等闸门: 仅未处理 (0/1) 的申请可通过, 防止重复处理与并发双击
-    const handled = await prisma.user_message.updateMany({
-      where: { id: messageId, status: { in: [0, 1] } },
-      // status: 0 - unread, 1 - read, 2 - approve, 3 - decline
-      data: { status: { set: 2 } }
+    // 幂等闸门: 只有待处理的申请可以通过, 防止重复处理与并发双击
+    const handled = await prisma.creator_application.updateMany({
+      where: { id: applicationId, status: 'pending' },
+      data: {
+        status: 'approved',
+        handler_id: actor.uid,
+        handled_at: new Date()
+      }
     })
     if (!handled.count) {
       ctx.fail('该申请已被处理, 请刷新后重试')
@@ -65,7 +52,7 @@ const approveCreator = async (
       {
         type: 'apply',
         content: '恭喜，您的创作者申请已通过！',
-        recipient_id: message.sender_id ?? undefined,
+        recipient_id: uid,
         link: '/apply/success'
       },
       prisma
@@ -73,7 +60,7 @@ const approveCreator = async (
 
     await recordAdminAudit(prisma, actor, {
       action: 'creator.approve',
-      summary: `管理员 ${actor.name} 同意了一位创作者申请\n\n创作者信息:\n用户名:${creator.name}\n已发布资源数:${creator._count.patch_resource}`
+      summary: `管理员 ${actor.name} 同意了一位创作者申请\n\n创作者信息:\n用户名:${applicant.name}\n已发布资源数:${applicant.resourceCount}`
     })
   })
   if (typeof failure === 'string') {

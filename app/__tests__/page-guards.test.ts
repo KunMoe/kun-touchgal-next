@@ -204,21 +204,36 @@ describe('app/edit/page 分流', () => {
   })
 })
 
-// 角色取自 kunGetActions (库内 user.role), 未登录时它返回 role 0
-describe('app/apply/page 守卫 (isCreatorRole)', () => {
-  it.each([0, 1])('role %i 渲染申请表单并传入资源数', async (role) => {
-    kunGetActionsMock.mockResolvedValue({ count: 2, role })
+// 判定取自 kunGetActions (getCreatorEligibility: 角色读库里的 user.role, 未登录为 guest)
+describe('app/apply/page 分流 (CreatorEligibility)', () => {
+  it('已经是创作者: 重定向到申请成功页', async () => {
+    kunGetActionsMock.mockResolvedValue({ kind: 'creator' })
+
+    await expectRedirectTo(ApplyPage, '/apply/success')
+  })
+
+  // 与刚提交完时看到的是同一页
+  it('有待处理的申请: 重定向到审核中页', async () => {
+    kunGetActionsMock.mockResolvedValue({
+      kind: 'pending',
+      applicationId: 9,
+      resourceCount: 3
+    })
+
+    await expectRedirectTo(ApplyPage, '/apply/pending')
+  })
+
+  it.each([
+    { kind: 'guest' },
+    { kind: 'eligible', resourceCount: 3 },
+    { kind: 'insufficient', resourceCount: 2 }
+  ])('$kind: 渲染申请页并原样传入判定', async (eligibility) => {
+    kunGetActionsMock.mockResolvedValue(eligibility)
 
     const element = await render(ApplyPage)
 
     expect(redirectMock).not.toHaveBeenCalled()
     expect(element.type).toBe(ApplyContainer)
-    expect(element.props.count).toBe(2)
-  })
-
-  it.each([2, 3, 4])('role %i 重定向到申请成功页', async (role) => {
-    kunGetActionsMock.mockResolvedValue({ count: 5, role })
-
-    await expectRedirectTo(ApplyPage, '/apply/success')
+    expect(element.props.eligibility).toBe(eligibility)
   })
 })

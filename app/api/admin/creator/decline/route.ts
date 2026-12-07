@@ -1,44 +1,35 @@
 import * as z from 'zod'
-import { prisma } from '~/prisma/index'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { createMessage } from '~/server/message/message'
 import { declineCreatorSchema } from '~/validations/admin'
 import { invalidateUnread } from '~/server/message/unread/cache'
 import { kunTx } from '~/server/db/tx'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
+import { readCreatorApplicant } from '~/server/ticket/creatorApplication'
 import type { KunActor } from '~/constants/role'
 
-const approveCreator = async (
+const declineCreator = async (
   input: z.infer<typeof declineCreatorSchema>,
   actor: KunActor
 ) => {
-  const { messageId, reason } = input
-  const message = await prisma.user_message.findUnique({
-    where: { id: messageId }
-  })
-  if (!message || message.type !== 'apply') {
+  const { applicationId, reason } = input
+  const applicant = await readCreatorApplicant(applicationId)
+  if (!applicant) {
     return '未找到该创作者请求'
   }
-  const creator = await prisma.user.findUnique({
-    where: { id: message.sender_id ?? 0 },
-    include: {
-      _count: {
-        select: {
-          patch_resource: true
-        }
-      }
-    }
-  })
-  if (!creator) {
-    return '未找到该创作者'
-  }
+  const { uid } = applicant
+
   const failure = await kunTx('admin.creator.decline', async (ctx) => {
     const { tx: prisma } = ctx
-    // 幂等闸门: 仅未处理 (0/1) 的申请可拒绝, 同时挡掉「通过后再拒绝」
-    const handled = await prisma.user_message.updateMany({
-      where: { id: messageId, status: { in: [0, 1] } },
-      // status: 0 - unread, 1 - read, 2 - approve, 3 - decline
-      data: { status: { set: 3 } }
+    // 幂等闸门: 只有待处理的申请可以拒绝, 同时挡掉「通过后再拒绝」
+    const handled = await prisma.creator_application.updateMany({
+      where: { id: applicationId, status: 'pending' },
+      data: {
+        status: 'declined',
+        reason,
+        handler_id: actor.uid,
+        handled_at: new Date()
+      }
     })
     if (!handled.count) {
       ctx.fail('该申请已被处理, 请刷新后重试')
@@ -48,7 +39,7 @@ const approveCreator = async (
       {
         type: 'apply',
         content: `您的创作者申请未通过，原因：${reason}`,
-        recipient_id: message.sender_id ?? undefined,
+        recipient_id: uid,
         link: '/'
       },
       prisma
@@ -56,15 +47,13 @@ const approveCreator = async (
 
     await recordAdminAudit(prisma, actor, {
       action: 'creator.decline',
-      summary: `管理员 ${actor.name} 拒绝了一位创作者申请\n\n拒绝原因:${reason}\n创作者信息:\n用户名:${creator.name}\n已发布资源数:${creator._count.patch_resource}`
+      summary: `管理员 ${actor.name} 拒绝了一位创作者申请\n\n拒绝原因:${reason}\n创作者信息:\n用户名:${applicant.name}\n已发布资源数:${applicant.resourceCount}`
     })
   })
   if (typeof failure === 'string') {
     return failure
   }
-  if (message.sender_id) {
-    await invalidateUnread(message.sender_id).catch(() => undefined)
-  }
+  await invalidateUnread(uid).catch(() => undefined)
   return {}
 }
 
@@ -73,5 +62,5 @@ export const PUT = kunRoute.put({
   capability: 'admin.access',
   audit: ['creator.decline'],
   input: declineCreatorSchema,
-  handler: ({ input, actor }) => approveCreator(input, actor)
+  handler: ({ input, actor }) => declineCreator(input, actor)
 })

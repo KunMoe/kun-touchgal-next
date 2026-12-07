@@ -59,7 +59,9 @@ import type { KunTx } from '~/prisma/index'
 //      先对 admin_setting 的日戳行取 NKU (这一行没有别的写者), 再由一条 UPDATE 按扫描顺序对
 //      日计数非 0 的 user 行取 NKU; 不碰内容行与 patch 行。一条语句锁住多个 user 行这一点
 //      与它还是自动提交的单条语句时相同: 与同时拿着不止一个 user 行的事务可能互等 (读代码),
-//      被回滚的若是它, 日戳跟着回滚, 下一分钟重来
+//      被回滚的若是它, 日戳跟着回滚, 下一分钟重来。提交创作者申请 (server/ticket/creatorApplication.ts)
+//      的第一条语句是对申请人自己的 user 行取 FU, 让同一个人的提交排队; 之后只读计数、插入申请
+//      行 (外键检查对同一行取 KS, 已被 FU 覆盖), 不碰内容行与 patch 行
 //   A  通告锁: mailCampaign 是事务的第一条语句; ratingStat 排在评价行之后 (写完评价再重算
 //      统计), 一批补丁按 id 升序。点赞与收藏不取通告锁 (481003 / 481004 已退役, 见下面的
 //      RETIRED_ADVISORY_DOMAIN): 收藏与评论点赞的第一条语句是各自的钉锁 (P 的例外、K),

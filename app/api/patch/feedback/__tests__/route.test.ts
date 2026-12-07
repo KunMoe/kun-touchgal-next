@@ -1,30 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
 
 const {
-  kunParsePostBodyMock,
   verifyHeaderCookieMock,
   findPatchMock,
-  findUserMock,
+  createFeedbackMock,
   createMessageMock
 } = vi.hoisted(() => ({
-  kunParsePostBodyMock: vi.fn(),
   verifyHeaderCookieMock: vi.fn(),
   findPatchMock: vi.fn(),
-  findUserMock: vi.fn(),
+  createFeedbackMock: vi.fn(),
   createMessageMock: vi.fn()
-}))
-
-vi.mock('next/server', () => ({
-  NextResponse: {
-    json: (body: unknown) =>
-      new Response(JSON.stringify(body), {
-        headers: { 'content-type': 'application/json' }
-      })
-  }
-}))
-
-vi.mock('~/app/api/utils/parseQuery', () => ({
-  kunParsePostBody: kunParsePostBodyMock
 }))
 
 // 路由声明了频率预算: 不 mock 的话会去连真实 Redis (连上就写计数, 连不上就放行), 都不该在单测里发生
@@ -35,71 +21,67 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma', () => ({
+vi.mock('~/prisma/index', () => ({
   prisma: {
     patch: { findUnique: findPatchMock },
-    user: { findUnique: findUserMock }
+    user_feedback: { create: createFeedbackMock }
   }
 }))
 
+// 反馈不再写进站内信表
 vi.mock('~/server/message/message', () => ({
   createMessage: createMessageMock
 }))
 
 import { POST } from '~/app/api/patch/feedback/route'
 
-const request = new Request('http://localhost/api/patch/feedback', {
-  method: 'POST'
-}) as unknown as Parameters<typeof POST>[0]
+const post = (body: Record<string, unknown>) =>
+  new NextRequest('http://localhost/api/patch/feedback', {
+    method: 'POST',
+    body: JSON.stringify(body)
+  })
 
 describe('POST /api/patch/feedback', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    kunParsePostBodyMock.mockResolvedValue({
-      patchId: 100,
-      content: '下载链接失效'
-    })
-    verifyHeaderCookieMock.mockResolvedValue({ uid: 7, name: 'kun' })
-    createMessageMock.mockResolvedValue({ id: 1 })
+    verifyHeaderCookieMock.mockResolvedValue({ uid: 7, role: 1, name: 'kun' })
+    findPatchMock.mockResolvedValue({ id: 100 })
+    createFeedbackMock.mockResolvedValue({ id: 1 })
   })
 
-  it('Galgame 不存在时返回错误, 不写入含 undefined 的反馈消息', async () => {
-    findPatchMock.mockResolvedValue(null)
+  // P06-04: 从请求体到库, 正文一个字符都不变 (空行、首尾空白), 也不再与游戏名拼在一起
+  it('反馈人取自会话, 游戏与正文分列写入工单表, 正文原样', async () => {
+    const content = '  下载链接失效\n\n补充: 第二个链接也失效\n\n\n谢谢  '
 
-    const response = await POST(request)
+    const response = await POST(post({ patchId: 100, content, uid: 8 }))
 
-    await expect(response.json()).resolves.toBe('未找到 Galgame')
+    await expect(response.json()).resolves.toEqual({})
+    expect(createFeedbackMock).toHaveBeenCalledWith({
+      data: { user_id: 7, patch_id: 100, content }
+    })
     expect(createMessageMock).not.toHaveBeenCalled()
   })
 
-  it('写入的反馈消息带游戏名与跳转链接', async () => {
-    findPatchMock.mockResolvedValue({ name: '测试游戏', unique_id: 'abcd1234' })
+  it('Galgame 不存在: 回 未找到 Galgame, 不写入', async () => {
+    findPatchMock.mockResolvedValue(null)
 
-    const response = await POST(request)
+    const response = await POST(
+      post({ patchId: 100, content: '下载链接已经失效了啊啊' })
+    )
 
-    await expect(response.json()).resolves.toEqual({})
-    expect(findPatchMock).toHaveBeenCalledWith({
-      where: { id: 100 },
-      select: { name: true, unique_id: true }
-    })
-    expect(createMessageMock).toHaveBeenCalledWith({
-      type: 'feedback',
-      content: 'kun 对「测试游戏」提交了反馈\n\n下载链接失效',
-      sender_id: 7,
-      link: '/abcd1234'
-    })
-    // 用户名取自鉴权层 (verifyAndLoadUser 已用库中最新 name 覆盖 payload),
-    // 不得再查一次 user
-    expect(findUserMock).not.toHaveBeenCalled()
+    await expect(response.json()).resolves.toBe('未找到 Galgame')
+    expect(createFeedbackMock).not.toHaveBeenCalled()
   })
 
   it('未登录时不查库', async () => {
     verifyHeaderCookieMock.mockResolvedValue(null)
 
-    const response = await POST(request)
+    const response = await POST(
+      post({ patchId: 100, content: '下载链接已经失效了啊啊' })
+    )
 
     await expect(response.json()).resolves.toBe('用户未登录')
     expect(findPatchMock).not.toHaveBeenCalled()
-    expect(createMessageMock).not.toHaveBeenCalled()
+    expect(createFeedbackMock).not.toHaveBeenCalled()
   })
 })

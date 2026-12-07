@@ -2,27 +2,23 @@
 
 import { Chip } from '@heroui/react'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
-import { APPLICANT_STATUS_MAP } from '~/constants/admin'
+import { CREATOR_APPLICATION_STATUS_MAP } from '~/constants/ticket'
 import { ActionButton } from './ActionButton'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
 import type { AdminCreator } from '~/types/api/admin'
+import type { CreatorApplicationStatus } from '~/constants/ticket'
 
 interface RenderCellProps {
   creator: AdminCreator
   columnKey: string
-  onUpdate: (creatorId: number, status: number) => void
+  onUpdate: (creatorId: number, status: CreatorApplicationStatus) => void
 }
 
-const getStatusColor = (status: number) => {
-  switch (status) {
-    case 2:
-      return 'success'
-    case 3:
-      return 'danger'
-    default:
-      return 'warning'
-  }
-}
+const STATUS_COLOR = {
+  pending: 'warning',
+  approved: 'success',
+  declined: 'danger'
+} as const satisfies Record<CreatorApplicationStatus, string>
 
 export const RenderCell = ({
   creator,
@@ -30,33 +26,29 @@ export const RenderCell = ({
   onUpdate
 }: RenderCellProps) => {
   switch (columnKey) {
-    case 'sender':
+    case 'user':
       return (
-        <>
-          {creator.sender && (
-            <KunUser
-              user={creator.sender}
-              userProps={{
-                name: creator.sender.name,
-                description: `已发布 ${creator.patchResourceCount} 个资源`,
-                avatarProps: {
-                  src: creator.sender?.avatar
-                }
-              }}
-            />
-          )}
-        </>
+        <KunUser
+          user={creator.user}
+          userProps={{
+            name: creator.user.name,
+            description: `已发布 ${creator.patchResourceCount} 个资源`,
+            avatarProps: {
+              src: creator.user.avatar
+            }
+          }}
+        />
       )
     case 'status':
       return (
-        <Chip color={getStatusColor(creator.status)} variant="flat" size="sm">
-          {APPLICANT_STATUS_MAP[creator.status]}
+        <Chip color={STATUS_COLOR[creator.status]} variant="flat" size="sm">
+          {CREATOR_APPLICATION_STATUS_MAP[creator.status]}
         </Chip>
       )
     case 'created':
       return <KunTimeAgo date={creator.created} />
     case 'actions':
-      return creator.status === 0 ? (
+      return creator.status === 'pending' ? (
         <ActionButton creator={creator} onUpdate={onUpdate} />
       ) : (
         <Chip variant="flat" color="success">

@@ -66,10 +66,12 @@ export const Feedback = ({ initialFeedbacks, total: initialTotal }: Props) => {
   }
 
   // 处理成功后就地把该条标记为已处理, 不整表刷新
-  const handleFeedbackHandled = (feedbackId: number) => {
+  const handleFeedbackHandled = (feedbackId: number, reply: string) => {
     setFeedbacks((prev) =>
       prev.map((feedback) =>
-        feedback.id === feedbackId ? { ...feedback, status: 1 } : feedback
+        feedback.id === feedbackId
+          ? { ...feedback, status: 'handled', reply }
+          : feedback
       )
     )
   }

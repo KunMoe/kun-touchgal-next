@@ -274,12 +274,11 @@ export const adminDisableUser2FASchema = z.object({
 })
 
 export const approveCreatorSchema = z.object({
-  messageId: kunId('消息 ID'),
-  uid: kunId('用户 ID')
+  applicationId: kunId('申请 ID')
 })
 
 export const declineCreatorSchema = z.object({
-  messageId: kunId('消息 ID'),
+  applicationId: kunId('申请 ID'),
   reason: z
     .string()
     .trim()
@@ -318,7 +317,7 @@ export const adminMailCampaignActionSchema = z.object({
 })
 
 export const adminHandleFeedbackSchema = z.object({
-  messageId: kunId('消息 ID'),
+  feedbackId: kunId('反馈 ID'),
   content: z
     .string()
     .trim()

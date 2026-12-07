@@ -63,7 +63,7 @@ vi.mock('~/server/resource/cache', async (importOriginal) => ({
 }))
 
 import { getComment as getAdminComment } from '~/app/api/admin/comment/get'
-import { getAdminCreator } from '~/app/api/admin/creator/service'
+import { listCreatorApplications } from '~/server/ticket/creatorApplication'
 import { getRating as getAdminRating } from '~/app/api/admin/rating/get'
 import { getUserInfo as getAdminUser } from '~/app/api/admin/user/get'
 import { getHomeData } from '~/app/api/home/service'
@@ -193,8 +193,8 @@ const wholeTableCases = [
   },
   {
     site: '后台创作者申请列表的申请人资源数',
-    file: 'app/api/admin/creator/service.ts',
-    run: () => getAdminCreator(page),
+    file: 'server/ticket/creatorApplication.ts',
+    run: () => listCreatorApplications(page),
     wholeTable: ['patch_resource']
   },
   {
@@ -279,12 +279,8 @@ const relationCountSites: Record<
   { uses: number; kind: 'list' | 'single' }
 > = {
   'app/api/admin/comment/get.ts': { uses: 1, kind: 'list' },
-  'app/api/admin/creator/approve/route.ts': { uses: 1, kind: 'single' },
-  'app/api/admin/creator/decline/route.ts': { uses: 1, kind: 'single' },
-  'app/api/admin/creator/service.ts': { uses: 1, kind: 'list' },
   'app/api/admin/rating/get.ts': { uses: 1, kind: 'list' },
   'app/api/admin/user/get.ts': { uses: 1, kind: 'list' },
-  'app/api/apply/route.ts': { uses: 1, kind: 'single' },
   'app/api/home/service.ts': { uses: 1, kind: 'list' },
   'app/api/patch/comment/_dto.ts': { uses: 1, kind: 'list' },
   'app/api/patch/rating/get.ts': { uses: 1, kind: 'list' },
@@ -302,7 +298,8 @@ const relationCountSites: Record<
   'app/api/user/profile/favorite/folder/update.ts': { uses: 1, kind: 'single' },
   'app/api/user/profile/floating/route.ts': { uses: 1, kind: 'single' },
   'app/api/user/profile/rating/service.ts': { uses: 1, kind: 'list' },
-  'app/api/user/status/info/service.ts': { uses: 1, kind: 'single' }
+  'app/api/user/status/info/service.ts': { uses: 1, kind: 'single' },
+  'server/ticket/creatorApplication.ts': { uses: 1, kind: 'list' }
 }
 
 // 导出的、带着关系 _count 的共享参数对象 (「文件#名字」), 以及导入它的文件。拿它去查询的

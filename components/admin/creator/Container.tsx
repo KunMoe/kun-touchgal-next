@@ -16,6 +16,7 @@ import { KunTableSkeleton } from '~/components/kun/TableSkeleton'
 import { useMounted } from '~/hooks/useMounted'
 import { KunPagination } from '~/components/kun/Pagination'
 import type { AdminCreator } from '~/types/api/admin'
+import type { CreatorApplicationStatus } from '~/constants/ticket'
 import toast from 'react-hot-toast'
 
 interface Props {
@@ -24,7 +25,7 @@ interface Props {
 }
 
 const columns = [
-  { name: '申请人', uid: 'sender' },
+  { name: '申请人', uid: 'user' },
   { name: '状态', uid: 'status' },
   { name: '时间', uid: 'created' },
   { name: '操作', uid: 'actions' }
@@ -82,8 +83,11 @@ export const Creator = ({ initialCreators, initialTotal }: Props) => {
     fetchData()
   }, [page])
 
-  // 同意/拒绝后就地更新该行状态 (2 - 同意, 3 - 拒绝), 不整表刷新
-  const handleCreatorUpdated = (creatorId: number, status: number) => {
+  // 同意/拒绝后就地更新该行状态, 不整表刷新
+  const handleCreatorUpdated = (
+    creatorId: number,
+    status: CreatorApplicationStatus
+  ) => {
     setCreators((prev) =>
       prev.map((creator) =>
         creator.id === creatorId ? { ...creator, status } : creator

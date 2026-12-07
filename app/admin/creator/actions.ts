@@ -2,7 +2,7 @@ import 'server-only'
 
 import * as z from 'zod'
 import { adminPaginationSchema } from '~/validations/admin'
-import { getAdminCreator } from '~/app/api/admin/creator/service'
+import { listCreatorApplications } from '~/server/ticket/creatorApplication'
 import { parseSuperAdminAction } from '~/utils/actions/parseSuperAdminAction'
 
 export const kunGetActions = async (
@@ -13,6 +13,6 @@ export const kunGetActions = async (
     return input
   }
 
-  const response = await getAdminCreator(input)
+  const response = await listCreatorApplications(input)
   return response
 }

@@ -14,21 +14,6 @@
       "count": 1
     }
   },
-  "app/api/admin/creator/approve/route.ts": {
-    "kun/inv-status-01": {
-      "count": 3
-    }
-  },
-  "app/api/admin/creator/decline/route.ts": {
-    "kun/inv-status-01": {
-      "count": 3
-    }
-  },
-  "app/api/admin/feedback/handle/route.ts": {
-    "kun/inv-status-01": {
-      "count": 2
-    }
-  },
   "app/api/admin/report/handle/service.ts": {
     "kun/inv-status-01": {
       "count": 4
@@ -40,11 +25,6 @@
     },
     "kun/inv-status-01": {
       "count": 3
-    }
-  },
-  "app/api/apply/route.ts": {
-    "kun/inv-status-01": {
-      "count": 1
     }
   },
   "app/api/auth/login/route.ts": {
@@ -171,19 +151,11 @@
       "count": 1
     }
   },
-  "components/admin/creator/RenderCell.tsx": {
-    "kun/inv-status-01": {
-      "count": 1
-    }
-  },
   "components/admin/feedback/Container.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
     },
     "kun/inv-list-01": {
-      "count": 1
-    },
-    "kun/inv-status-01": {
       "count": 1
     }
   },

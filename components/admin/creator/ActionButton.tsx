@@ -13,13 +13,14 @@ import {
 } from '@heroui/react'
 import { kunFetchPut } from '~/utils/kunFetch'
 import type { AdminCreator } from '~/types/api/admin'
+import type { CreatorApplicationStatus } from '~/constants/ticket'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import toast from 'react-hot-toast'
 import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   creator: AdminCreator
-  onUpdate: (creatorId: number, status: number) => void
+  onUpdate: (creatorId: number, status: CreatorApplicationStatus) => void
 }
 
 export const ActionButton = ({ creator, onUpdate }: Props) => {
@@ -33,13 +34,12 @@ export const ActionButton = ({ creator, onUpdate }: Props) => {
     setApproving(true)
     try {
       const res = await kunFetchPut<KunResponse<{}>>('/admin/creator/approve', {
-        messageId: creator.id,
-        uid: creator.sender?.id
+        applicationId: creator.id
       })
       kunErrorHandler(res, () => {
         toast.success('同意申请成功!')
         onCloseApprove()
-        onUpdate(creator.id, 2)
+        onUpdate(creator.id, 'approved')
       })
     } catch (error) {
       errorReporter(error)
@@ -59,13 +59,13 @@ export const ActionButton = ({ creator, onUpdate }: Props) => {
     serDeclining(true)
     try {
       const res = await kunFetchPut<KunResponse<{}>>('/admin/creator/decline', {
-        messageId: creator.id,
+        applicationId: creator.id,
         reason
       })
       kunErrorHandler(res, () => {
         toast.success('拒绝申请成功!')
         onCloseDecline()
-        onUpdate(creator.id, 3)
+        onUpdate(creator.id, 'declined')
       })
     } catch (error) {
       errorReporter(error)

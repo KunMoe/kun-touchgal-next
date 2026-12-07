@@ -1,24 +1,23 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NextRequest } from 'next/server'
 
 const {
-  kunParsePutBodyMock,
   verifyHeaderCookieMock,
-  findMessageMock,
-  findUserMock,
+  findApplicationMock,
+  countResourcesMock,
   transactionMock,
-  updateMessageMock,
+  gateMock,
   updateUserMock,
   createAdminLogMock,
   createMessageMock,
   invalidateUserSessionMock,
   invalidateUnreadMock
 } = vi.hoisted(() => ({
-  kunParsePutBodyMock: vi.fn(),
   verifyHeaderCookieMock: vi.fn(),
-  findMessageMock: vi.fn(),
-  findUserMock: vi.fn(),
+  findApplicationMock: vi.fn(),
+  countResourcesMock: vi.fn(),
   transactionMock: vi.fn(),
-  updateMessageMock: vi.fn(),
+  gateMock: vi.fn(),
   updateUserMock: vi.fn(),
   createAdminLogMock: vi.fn(),
   createMessageMock: vi.fn(),
@@ -27,23 +26,10 @@ const {
 }))
 
 const transactionClient = {
-  user_message: { updateMany: updateMessageMock },
+  creator_application: { updateMany: gateMock },
   user: { updateMany: updateUserMock },
   admin_log: { create: createAdminLogMock }
 }
-
-vi.mock('next/server', () => ({
-  NextResponse: {
-    json: (body: unknown) =>
-      new Response(JSON.stringify(body), {
-        headers: { 'content-type': 'application/json' }
-      })
-  }
-}))
-
-vi.mock('~/app/api/utils/parseQuery', () => ({
-  kunParsePutBody: kunParsePutBodyMock
-}))
 
 vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
@@ -51,8 +37,8 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    user_message: { findUnique: findMessageMock },
-    user: { findUnique: findUserMock },
+    creator_application: { findUnique: findApplicationMock },
+    patch_resource: { count: countResourcesMock },
     $transaction: transactionMock
   }
 }))
@@ -71,57 +57,87 @@ vi.mock('~/server/message/unread/cache', () => ({
 
 import { PUT } from '~/app/api/admin/creator/approve/route'
 
-const request = new Request('http://localhost/api/admin/creator/approve', {
-  method: 'PUT'
-}) as unknown as Parameters<typeof PUT>[0]
+const NOW = new Date('2026-12-07T12:00:00.000Z')
+const APPLICANT = 7
+
+const put = (body: Record<string, unknown>) =>
+  new NextRequest('http://localhost/api/admin/creator/approve', {
+    method: 'PUT',
+    body: JSON.stringify(body)
+  })
+
+// 事务的开始与提交、事务里的每条语句、提交之后的副作用按发生的先后记下来
+const events: string[] = []
+const record =
+  (name: string, result: unknown) =>
+  async (...args: unknown[]) => {
+    events.push(
+      typeof args[0] === 'number' ? `${name}:${args[0] as number}` : name
+    )
+    return result
+  }
+const txStatements = () =>
+  events.slice(events.indexOf('tx:begin') + 1, events.indexOf('tx:commit'))
+const afterCommit = () => events.slice(events.indexOf('tx:commit') + 1)
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
   vi.resetAllMocks()
-  kunParsePutBodyMock.mockResolvedValue({ messageId: 1, uid: 7 })
-  // 操作者取自会话 (kunRoute 的 actor), 入口不再为拼文案重查 user
+  events.length = 0
   verifyHeaderCookieMock.mockResolvedValue({ uid: 99, role: 4, name: 'admin' })
-  findMessageMock.mockResolvedValue({
-    id: 1,
-    type: 'apply',
-    status: 0,
-    sender_id: 7
+  findApplicationMock.mockResolvedValue({
+    user_id: APPLICANT,
+    user: { name: 'creator' }
   })
-  findUserMock.mockImplementation(
-    async ({ where }: { where: { id: number } }) =>
-      where.id === 7
-        ? { id: 7, name: 'creator', role: 1, _count: { patch_resource: 3 } }
-        : null
+  countResourcesMock.mockResolvedValue(3)
+  gateMock.mockImplementation(
+    record('creator_application.updateMany', { count: 1 })
   )
-  updateMessageMock.mockResolvedValue({ count: 1 })
-  updateUserMock.mockResolvedValue({ count: 1 })
-  createAdminLogMock.mockResolvedValue({})
-  createMessageMock.mockResolvedValue({})
-  invalidateUserSessionMock.mockResolvedValue(undefined)
-  invalidateUnreadMock.mockResolvedValue(undefined)
+  updateUserMock.mockImplementation(record('user.updateMany', { count: 1 }))
+  createMessageMock.mockImplementation(record('createMessage', {}))
+  createAdminLogMock.mockImplementation(record('admin_log.create', {}))
+  invalidateUserSessionMock.mockImplementation(
+    record('invalidateUserSession', undefined)
+  )
+  invalidateUnreadMock.mockImplementation(record('invalidateUnread', undefined))
   transactionMock.mockImplementation(
-    async (callback: (tx: typeof transactionClient) => Promise<unknown>) =>
-      // 事务回调中途 return 字符串仍会提交, mock 须保持同一语义
-      callback(transactionClient)
+    async (callback: (tx: typeof transactionClient) => Promise<unknown>) => {
+      events.push('tx:begin')
+      const result = await callback(transactionClient)
+      events.push('tx:commit')
+      return result
+    }
   )
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 describe('PUT /api/admin/creator/approve', () => {
-  it('approves a pending application and promotes the applicant', async () => {
-    const response = await PUT(request)
+  it('通过待处理的申请: 闸门在先, 提拔申请人、通知、审计, 提交后失效会话与未读', async () => {
+    const response = await PUT(put({ applicationId: 1 }))
 
     await expect(response.json()).resolves.toEqual({})
-    // 幂等闸门: 仅未处理 (0/1) 的申请可命中
-    expect(updateMessageMock).toHaveBeenCalledWith({
-      where: { id: 1, status: { in: [0, 1] } },
-      data: { status: { set: 2 } }
+    // 幂等闸门: 事务的第一条语句, 只有待处理的申请命中; 写下处理人与处理时刻
+    expect(txStatements()[0]).toBe('creator_application.updateMany')
+    expect(gateMock).toHaveBeenCalledWith({
+      where: { id: 1, status: 'pending' },
+      data: { status: 'approved', handler_id: 99, handled_at: NOW }
     })
-    // 防降级: 只提升 role < 2 的用户, 在任管理员不受 role 覆盖影响
+    // 防降级 (#6): 只提升 role < 2 的用户, 在任管理员不受影响
     expect(updateUserMock).toHaveBeenCalledWith({
-      where: { id: 7, role: { lt: 2 } },
+      where: { role: { lt: 2 }, id: APPLICANT },
       data: { role: { set: 2 } }
     })
     expect(createMessageMock).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'apply', recipient_id: 7 }),
+      {
+        type: 'apply',
+        content: '恭喜，您的创作者申请已通过！',
+        recipient_id: APPLICANT,
+        link: '/apply/success'
+      },
       transactionClient
     )
     expect(createAdminLogMock).toHaveBeenCalledWith({
@@ -133,16 +149,41 @@ describe('PUT /api/admin/creator/approve', () => {
           '管理员 admin 同意了一位创作者申请\n\n创作者信息:\n用户名:creator\n已发布资源数:3'
       }
     })
-    // user 只为申请人查一次, 不查操作者
-    expect(findUserMock.mock.calls.map(([args]) => args.where.id)).toEqual([7])
-    expect(invalidateUserSessionMock).toHaveBeenCalledWith(7)
-    expect(invalidateUnreadMock).toHaveBeenCalledWith(7)
+    expect(txStatements()).toHaveLength(4)
+    // 升权的收尾 (finishKunSecurityEvent: 只失效会话缓存, 不登出) 与未读失效都在提交之后
+    expect(afterCommit()).toEqual([
+      `invalidateUserSession:${APPLICANT}`,
+      `invalidateUnread:${APPLICANT}`
+    ])
   })
 
-  it('rejects re-approving an already handled application', async () => {
-    updateMessageMock.mockResolvedValue({ count: 0 })
+  // 申请人取自申请行: 请求里带的 uid 不起作用 (旧接口要求前端传 uid 再比对)
+  it('申请人取自申请行, 不由请求给出', async () => {
+    const response = await PUT(put({ applicationId: 1, uid: 8 }))
 
-    const response = await PUT(request)
+    await expect(response.json()).resolves.toEqual({})
+    expect(findApplicationMock).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 1 } })
+    )
+    expect(updateUserMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: APPLICANT })
+      })
+    )
+    expect(createMessageMock).toHaveBeenCalledWith(
+      expect.objectContaining({ recipient_id: APPLICANT }),
+      transactionClient
+    )
+    expect(events).not.toContain('invalidateUserSession:8')
+    expect(events).not.toContain('invalidateUnread:8')
+  })
+
+  it('已处理过的申请: 闸门命中 0 行, 不提拔、不通知、不审计、不失效', async () => {
+    gateMock.mockImplementation(
+      record('creator_application.updateMany', { count: 0 })
+    )
+
+    const response = await PUT(put({ applicationId: 1 }))
 
     await expect(response.json()).resolves.toBe('该申请已被处理, 请刷新后重试')
     expect(updateUserMock).not.toHaveBeenCalled()
@@ -152,36 +193,35 @@ describe('PUT /api/admin/creator/approve', () => {
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
   })
 
-  it('rejects a uid that does not match the applicant', async () => {
-    kunParsePutBodyMock.mockResolvedValue({ messageId: 1, uid: 8 })
+  // #6: 申请人在积压期间已被提拔, 角色更新命中 0 行不算失败, 申请照样标记通过
+  it('申请人已经是创作者以上: 角色更新命中 0 行, 申请照样通过', async () => {
+    updateUserMock.mockImplementation(record('user.updateMany', { count: 0 }))
 
-    const response = await PUT(request)
+    const response = await PUT(put({ applicationId: 1 }))
 
-    await expect(response.json()).resolves.toBe('申请人与目标用户不匹配')
-    expect(transactionMock).not.toHaveBeenCalled()
+    await expect(response.json()).resolves.toEqual({})
+    expect(createMessageMock).toHaveBeenCalledTimes(1)
+    expect(createAdminLogMock).toHaveBeenCalledTimes(1)
+    expect(afterCommit()).toEqual([
+      `invalidateUserSession:${APPLICANT}`,
+      `invalidateUnread:${APPLICANT}`
+    ])
   })
 
-  it('rejects a message that is not a creator application', async () => {
-    findMessageMock.mockResolvedValue({
-      id: 1,
-      type: 'feedback',
-      status: 0,
-      sender_id: 7
-    })
+  it('申请不存在: 回 未找到该创作者请求, 不开事务', async () => {
+    findApplicationMock.mockResolvedValue(null)
 
-    const response = await PUT(request)
+    const response = await PUT(put({ applicationId: 1 }))
 
     await expect(response.json()).resolves.toBe('未找到该创作者请求')
     expect(transactionMock).not.toHaveBeenCalled()
   })
 
-  it('still succeeds when the applicant was promoted meanwhile', async () => {
-    // role >= 2 时 updateMany 命中 0 行不算失败, 申请照样标记通过
-    updateUserMock.mockResolvedValue({ count: 0 })
+  it('请求体只认 applicationId: 缺了它不查库', async () => {
+    const response = await PUT(put({ messageId: 1, uid: 7 }))
 
-    const response = await PUT(request)
-
-    await expect(response.json()).resolves.toEqual({})
-    expect(createMessageMock).toHaveBeenCalled()
+    expect(typeof (await response.json())).toBe('string')
+    expect(findApplicationMock).not.toHaveBeenCalled()
+    expect(transactionMock).not.toHaveBeenCalled()
   })
 })
