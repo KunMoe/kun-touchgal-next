@@ -8,9 +8,13 @@
 
 /* overflow-x-auto: 比编辑区宽、自己又不滚动的内容 (单元格里的长串把整张表撑宽) 在编辑区里横向滚动。
    宿主卡片为了让工具栏吸顶不能再是滚动容器 (见 components/edit/create/CreatePatch.tsx 卡片上的注释),
-   溢出编辑区就会被卡片裁掉; 代码块自己会滚, 图片有 max-w-full, 段落与链接会断词 */
+   溢出编辑区就会被卡片裁掉; 代码块自己会滚, 图片有 max-w-full, 段落与链接会断词。
+   whitespace-pre-wrap: 浏览器改完 DOM 之后 ProseMirror 把 DOM 读回文档 (它自己的样式表也是 pre-wrap,
+   不设它每次加载都在控制台警告)。外层 .milkdown 的 pre-line 下, Chrome 会把行内元素 (链接、行内代码)
+   后面打的空格、段中连打的空格、段末留下的空格换成不换行空格 U+00A0, 提及插在段末的空格则在接着打字时
+   被吞掉; 读回来就进了文档与写回表单的 markdown */
 .milkdown .ProseMirror {
-  @apply border-default-200 focus:ring-primary-200 focus:border-primary-500 min-h-[300px] overflow-x-auto rounded-lg border p-4 transition-colors duration-200 focus:ring-2 focus:outline-none;
+  @apply border-default-200 focus:ring-primary-200 focus:border-primary-500 min-h-[300px] overflow-x-auto rounded-lg border p-4 whitespace-pre-wrap transition-colors duration-200 focus:ring-2 focus:outline-none;
 }
 
 .milkdown h1,
