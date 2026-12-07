@@ -108,6 +108,7 @@ overrides:
 patchedDependencies:
   '@heroui/tabs@2.2.20': 45008b2ff7c8d283dd9dde523eb1e026d57333a5f3c7fed5b72af07b7e08b8c2
   '@heroui/use-aria-multiselect@2.4.16': e544ecf70bee188b552c8d61c894b0dbc006134ae00554c2fb2c5ff716cf725b
+  '@milkdown/plugin-automd@7.23.1': 97289872f2b78d14121e3efd91c20f6ced82d526b203f4ab025899a592e18b65
   '@react-aria/i18n@3.12.10': 53bb21148230b673bdf1821505194080414ca1127a3acaa4b2dc23b071649e57
 
 importers:
@@ -170,7 +171,7 @@ importers:
         version: 3.1.1(@types/react@19.3.3)(react@19.3.1)
       '@milkdown/plugin-automd':
         specifier: 7.23.1
-        version: 7.23.1
+        version: 7.23.1(patch_hash=97289872f2b78d14121e3efd91c20f6ced82d526b203f4ab025899a592e18b65)
       '@next/mdx':
         specifier: ^16.5.0
         version: 16.5.0(@mdx-js/loader@3.1.1)(@mdx-js/react@3.1.1(@types/react@19.3.3)(react@19.3.1))
@@ -9176,7 +9177,7 @@ snapshots:
       - supports-color
       - typescript
 
-  '@milkdown/plugin-automd@7.23.1':
+  '@milkdown/plugin-automd@7.23.1(patch_hash=97289872f2b78d14121e3efd91c20f6ced82d526b203f4ab025899a592e18b65)':
     dependencies:
       '@milkdown/core': 7.23.1
       '@milkdown/ctx': 7.23.1

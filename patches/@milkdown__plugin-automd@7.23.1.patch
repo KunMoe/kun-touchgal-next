@@ -1,0 +1,13 @@
+diff --git a/lib/index.js b/lib/index.js
+index b6c9d50d34f41c94801f7b6c3df06011d5d79bc5..6d029362585385cd150c95012378934bf898c397 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -161,7 +161,7 @@ function getContextByState(ctx, state) {
+ 		for (const curr of rawNodes) {
+ 			if (!curr) continue;
+ 			const prev = mergedNodes[mergedNodes.length - 1];
+-			const prevIsLink = prev && prev.marks.some((m) => m.type.name === "link");
++			const prevIsLink = prev && prev.marks.some((m) => m.type.name === "link" && typeof m.attrs.href === "string" && m.attrs.href.startsWith("mailto:")); // 本站补丁: 只并邮箱 (mailto) 链接。上游对任何链接都并, 在含链接的段落里改一个字, 链接后面的文字就进了链接 (src/ 没跟着改, 运行时只用 lib/)
+ 			const currIsText = curr.isText && !curr.marks.some((m) => m.type.name === "link");
+ 			if (prevIsLink && currIsText && prev.text && curr.text) {
+ 				const combined = prev.text + curr.text;
