@@ -106,7 +106,11 @@ describe('siteConfigStore', () => {
       '开关不是布尔值',
       { externalLink: { enableRedirect: 'false', excludedDomains: [] } }
     ],
-    ['排除列表不是数组', { externalLink: { enableRedirect: false } }]
+    ['排除列表不是数组', { externalLink: { enableRedirect: false } }],
+    [
+      '排除列表里有不是字符串的项',
+      { externalLink: { enableRedirect: true, excludedDomains: [null] } }
+    ]
   ])(
     '应答的形状不对 (%s) 时保留出厂默认, 下一次调用重试',
     async (_name, body) => {

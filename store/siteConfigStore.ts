@@ -27,7 +27,8 @@ const isLinkPolicy = (value: unknown): value is KunLinkPolicy => {
   const policy = value as Partial<KunLinkPolicy> | null | undefined
   return (
     typeof policy?.enableRedirect === 'boolean' &&
-    Array.isArray(policy.excludedDomains)
+    Array.isArray(policy.excludedDomains) &&
+    policy.excludedDomains.every((domain) => typeof domain === 'string')
   )
 }
 
