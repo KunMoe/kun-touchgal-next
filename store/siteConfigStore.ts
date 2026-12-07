@@ -20,20 +20,35 @@ const kunSiteConfigStore = createStore<KunPublicSiteConfig>()(() => ({
 let isLoaded = false
 let pending: Promise<void> | null = null
 
-// 确保配置在加载: 同一时刻只发一个请求, 取到之后不再发; 失败 (kunFetch 以字符串回报) 时保留出厂
-// 默认, 下一次调用重试。服务端渲染时不发请求
+// 应答里的外链策略形状对不对。页面上每一条外链都拿它去判, 所以 2xx 的应答也不照单全收 (中间层
+// 回的别的 JSON、新旧构建并存时形状不同的应答): 缺了它渲染外链的组件会抛错, 开关不是布尔值
+// 则所有外链都绕过跳转页
+const isLinkPolicy = (value: unknown): value is KunLinkPolicy => {
+  const policy = value as Partial<KunLinkPolicy> | null | undefined
+  return (
+    typeof policy?.enableRedirect === 'boolean' &&
+    Array.isArray(policy.excludedDomains)
+  )
+}
+
+// 确保配置在加载: 同一时刻只发一个请求, 取到之后不再发; 失败 (kunFetch 以字符串回报) 或应答的
+// 形状不对时保留出厂默认, 下一次调用重试。服务端渲染时不发请求
 export const ensureKunSiteConfig = (): Promise<void> => {
   if (isLoaded || typeof window === 'undefined') {
     return Promise.resolve()
   }
 
-  pending ??= kunFetchGet<KunPublicSiteConfig>('/site/config').then((res) => {
-    pending = null
-    if (typeof res !== 'string') {
-      isLoaded = true
-      kunSiteConfigStore.setState({ externalLink: res.externalLink })
-    }
-  })
+  pending ??= kunFetchGet<KunPublicSiteConfig>('/site/config')
+    .then((res) => {
+      const externalLink = typeof res === 'string' ? null : res?.externalLink
+      if (isLinkPolicy(externalLink)) {
+        kunSiteConfigStore.setState({ externalLink })
+        isLoaded = true
+      }
+    })
+    .finally(() => {
+      pending = null
+    })
   return pending
 }
 

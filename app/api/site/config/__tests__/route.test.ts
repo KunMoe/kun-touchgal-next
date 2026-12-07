@@ -60,6 +60,18 @@ describe('GET /api/site/config', () => {
     })
   })
 
+  // Redis 没有、库里有: 回的仍只是那两项, 不是库里的整行
+  it('库里读到的设置同样只回两项', async () => {
+    getKvMock.mockResolvedValue(null)
+    findSettingMock.mockResolvedValue({ key: 'redirect', value: savedConfig })
+
+    const response = await GET(request)
+
+    await expect(response.json()).resolves.toEqual({
+      externalLink: { enableRedirect: false, excludedDomains: ['example.com'] }
+    })
+  })
+
   it('不读会话', async () => {
     await GET(request)
 
