@@ -18,7 +18,7 @@ export const kunReleaseGuardPath = fileURLToPath(
   new URL('./guard.mjs', import.meta.url)
 )
 
-// 相对 standalone / 发布根。后五项是 postbuild 复制进 standalone 的运行期文件
+// 相对 standalone / 发布根。后四项是 postbuild 复制进 standalone 的运行期文件
 export const kunReleaseRequiredFiles = (distDir: string): string[] => [
   'server.js',
   '.env',
@@ -28,8 +28,7 @@ export const kunReleaseRequiredFiles = (distDir: string): string[] => [
   'public/logo.webp',
   'public/sooner/こじかひわ.webp',
   'public/cap/cap_wasm_bg.wasm',
-  'posts',
-  'config/redirect.json'
+  'posts'
 ]
 
 export interface KunGuardEscape {

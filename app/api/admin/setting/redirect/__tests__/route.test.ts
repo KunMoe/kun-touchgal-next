@@ -9,8 +9,6 @@ const {
   findSettingMock,
   upsertSettingMock,
   createLogMock,
-  readFileMock,
-  resolveRuntimeFileMock,
   invalidateAllUserSessionsMock
 } = vi.hoisted(() => ({
   kunParsePutBodyMock: vi.fn(),
@@ -20,8 +18,6 @@ const {
   findSettingMock: vi.fn(),
   upsertSettingMock: vi.fn(),
   createLogMock: vi.fn(),
-  readFileMock: vi.fn(),
-  resolveRuntimeFileMock: vi.fn(),
   invalidateAllUserSessionsMock: vi.fn()
 }))
 
@@ -68,19 +64,12 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('fs/promises', () => ({
-  readFile: readFileMock
-}))
-
-vi.mock('~/lib/runtimePaths', () => ({
-  resolveRuntimeFile: resolveRuntimeFileMock
-}))
-
 vi.mock('~/server/auth/sessionCache', () => ({
   invalidateAllUserSessions: invalidateAllUserSessionsMock
 }))
 
 import { GET, PUT } from '~/app/api/admin/setting/redirect/route'
+import { kunFactoryRedirectConfig } from '~/config/redirect'
 
 const REDIS_KEY = 'admin:config:redirect'
 
@@ -90,12 +79,6 @@ const savedConfig = {
   enableRedirect: true,
   excludedDomains: ['example.com'],
   delaySeconds: 3
-}
-
-const fileConfig = {
-  enableRedirect: false,
-  excludedDomains: [],
-  delaySeconds: 5
 }
 
 const getRequest = new Request(
@@ -118,22 +101,19 @@ beforeEach(() => {
     events.push('redis')
   })
   createLogMock.mockResolvedValue({})
-  readFileMock.mockResolvedValue(JSON.stringify(fileConfig))
-  resolveRuntimeFileMock.mockReturnValue('/tmp/config/redirect.json')
   invalidateAllUserSessionsMock.mockImplementation(async () => {
     events.push('sessions')
   })
 })
 
 describe('GET /api/admin/setting/redirect', () => {
-  it('returns the cached config on a redis hit without touching db or disk', async () => {
+  it('returns the cached config on a redis hit without touching the db', async () => {
     getKvMock.mockResolvedValue(JSON.stringify(savedConfig))
 
     const response = await GET(getRequest)
 
     await expect(response.json()).resolves.toEqual(savedConfig)
     expect(findSettingMock).not.toHaveBeenCalled()
-    expect(readFileMock).not.toHaveBeenCalled()
   })
 
   it('falls back to admin_setting on a redis miss and backfills the cache', async () => {
@@ -150,18 +130,16 @@ describe('GET /api/admin/setting/redirect', () => {
       JSON.stringify(savedConfig),
       86400
     )
-    // 事实源在库中命中时绝不能再读构建期打包的旧文件
-    expect(readFileMock).not.toHaveBeenCalled()
   })
 
-  it('reads the factory default file only when both redis and db are empty', async () => {
+  // 出厂默认编译在包里 (config/redirect.ts), 不再从磁盘读
+  it('falls back to the factory default only when both redis and db are empty', async () => {
     const response = await GET(getRequest)
 
-    await expect(response.json()).resolves.toEqual(fileConfig)
-    expect(readFileMock).toHaveBeenCalled()
+    await expect(response.json()).resolves.toEqual(kunFactoryRedirectConfig)
     expect(setKvMock).toHaveBeenCalledWith(
       REDIS_KEY,
-      JSON.stringify(fileConfig),
+      JSON.stringify(kunFactoryRedirectConfig),
       86400
     )
   })

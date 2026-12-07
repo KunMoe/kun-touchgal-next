@@ -30,16 +30,6 @@ const copyDirectory = async (src: string, dest: string): Promise<void> => {
   }
 }
 
-const copyRuntimeFile = async (src: string, dest: string): Promise<void> => {
-  try {
-    await mkdir(path.dirname(dest), { recursive: true })
-    await copyFile(src, dest)
-  } catch (error) {
-    console.error(`Error copying file from ${src} to ${dest}:`, error)
-    throw error
-  }
-}
-
 const waitForAllCopies = async (copyTasks: Promise<void>[]) => {
   const results = await Promise.allSettled(copyTasks)
   const rejectedResult = results.find((result) => result.status === 'rejected')
@@ -57,11 +47,7 @@ const copyFiles = async () => {
         path.join(distDir, 'static'),
         path.join(standaloneDir, distDir, 'static')
       ),
-      copyDirectory('posts', path.join(standaloneDir, 'posts')),
-      copyRuntimeFile(
-        'config/redirect.json',
-        path.join(standaloneDir, 'config/redirect.json')
-      )
+      copyDirectory('posts', path.join(standaloneDir, 'posts'))
     ])
 
     console.log('Files copied successfully.')
