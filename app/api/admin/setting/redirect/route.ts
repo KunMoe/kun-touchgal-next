@@ -9,7 +9,6 @@ import {
   ADMIN_REDIRECT_SETTING_KEY,
   getRedirectConfig
 } from './getRedirectConfig'
-import { invalidateAllUserSessions } from '~/server/auth/sessionCache'
 import { toWellFormedDeep } from '~/utils/text/unicode'
 
 export const GET = kunRoute.get({
@@ -44,7 +43,6 @@ export const PUT = kunRoute.put({
       JSON.stringify(value),
       ADMIN_REDIRECT_CONFIG_CACHE_DURATION
     )
-    await invalidateAllUserSessions()
     return {}
   }
 })

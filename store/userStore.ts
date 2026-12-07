@@ -23,18 +23,17 @@ export const KUN_GUEST_USER: UserState = {
   dailyUploadMb: toKunDailyUploadQuota(0),
   enableEmailNotice: false,
   allowPrivateMessage: true,
-  blockedTagIds: [],
-
-  enableRedirect: true,
-  excludedDomains: [],
-  delaySeconds: 5
+  blockedTagIds: []
 }
 
-// 存储里的 user 读回时规整形状。上一版 (存储版本 0) 的 user 带 dailyImageLimit (没有人读) 与
-// dailyUploadLimit (名字叫上限, 装的是当日已用的 MB), 这一版把后者换成 dailyUploadMb 这个值对象;
-// 已经是新形状的原样留着, 没有 user 时回 undefined。每次读回都过一遍 (下面的 merge), 不只在
-// 版本号变的时候: 版本号对、形状却是旧的存储也读得到 —— 回滚之后还开着的新页面里登录, 旧服务端
-// 回的是旧形状, 会被按这一版的版本号写进去
+// 存储里的 user 读回时规整成这一版的形状; 已经是这一版形状的原样留着, 没有 user 时回 undefined。
+// - 版本 0 的 user 带 dailyImageLimit (没有人读) 与 dailyUploadLimit (名字叫上限, 装的是当日已用的
+//   MB), 后者换成 dailyUploadMb 这个值对象
+// - 版本 0 与 1 的 user 带外链跳转的三项 (enableRedirect / excludedDomains / delaySeconds): 那是站点
+//   配置, 不是访客的数据, 已经不经会话下发 (store/siteConfigStore.ts 与 /redirect 的服务端渲染),
+//   读回时去掉
+// 每次读回都过一遍 (下面的 merge), 不只在版本号变的时候: 版本号对、形状却是旧的存储也读得到 ——
+// 回滚之后还开着的新页面里登录, 旧服务端回的是旧形状, 会被按这一版的版本号写进去
 export const readKunStoredUser = (
   persisted: unknown
 ): UserState | undefined => {
@@ -42,11 +41,20 @@ export const readKunStoredUser = (
   if (!user || typeof user !== 'object') {
     return undefined
   }
-  const { dailyImageLimit, dailyUploadLimit, ...rest } =
-    user as Partial<UserState> & {
-      dailyImageLimit?: unknown
-      dailyUploadLimit?: unknown
-    }
+  const {
+    dailyImageLimit,
+    dailyUploadLimit,
+    enableRedirect,
+    excludedDomains,
+    delaySeconds,
+    ...rest
+  } = user as Partial<UserState> & {
+    dailyImageLimit?: unknown
+    dailyUploadLimit?: unknown
+    enableRedirect?: unknown
+    excludedDomains?: unknown
+    delaySeconds?: unknown
+  }
   const quota = rest.dailyUploadMb
   return {
     ...rest,
@@ -65,14 +73,14 @@ export const kunUserStore = createStore<UserStoreState>()(
     name: 'kun-patch-user-store',
     storage: createJSONStorage(() => window.localStorage),
     skipHydration: true,
-    // 存储形状是 { state: { user }, version: 1 }。版本对不上时 zustand 才调 migrate, 没有 migrate
-    // 就直接弃用存储里的状态 (记一条 console.error): 还没升级的构建读到版本 1 只是当作没存过,
-    // 不会拿着不认识的形状往下走。这里只接版本 0, 原样交给 merge 去规整 (不接的话存储被弃用,
+    // 存储形状是 { state: { user }, version: 2 }。版本对不上时 zustand 才调 migrate, 没有 migrate
+    // 就直接弃用存储里的状态 (记一条 console.error): 还没升级的构建读到版本 2 只是当作没存过,
+    // 不会拿着不认识的形状往下走。这里只接版本 0 与 1, 原样交给 merge 去规整 (不接的话存储被弃用,
     // 回查不可达时本该沿用的登录用户就成了访客); 别的版本是更新的构建写下的, 抛出去就等于没有
     // migrate —— 不读它, 不拿这一版的规则去改写它
-    version: 1,
+    version: 2,
     migrate: (persisted, version) => {
-      if (version !== 0) {
+      if (version !== 0 && version !== 1) {
         throw new Error(`kun-patch-user-store: unknown version ${version}`)
       }
       return persisted as Pick<UserStoreState, 'user'>

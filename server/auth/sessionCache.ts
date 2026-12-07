@@ -32,7 +32,7 @@ export const getUserSessionInvalidationKv = (uid: number) =>
 // 快照的形状版本: UserState 换字段形状时加一。发布与回滚期间新旧构建共用一个 Redis, 键里带上
 // 它, 两边就读不到对方写下的条目。不带的话, 回滚回去的旧构建会命中新形状的条目、把缺字段的
 // 用户交给旧页面, 而且刷新仍是同一条, 要等它过期。代次与版本键仍然共用, 失效的语义不变
-const USER_SESSION_SHAPE = 's2'
+const USER_SESSION_SHAPE = 's3'
 
 const getUserSessionCacheKey = (
   uid: number,

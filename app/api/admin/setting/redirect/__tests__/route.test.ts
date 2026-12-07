@@ -64,6 +64,7 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
+// 路由已经不导入它: 留着这个 mock, 只为断言改设置不再失效会话 (加回去的话下面的用例会红)
 vi.mock('~/server/auth/sessionCache', () => ({
   invalidateAllUserSessions: invalidateAllUserSessionsMock
 }))
@@ -157,7 +158,7 @@ describe('GET /api/admin/setting/redirect', () => {
 })
 
 describe('PUT /api/admin/setting/redirect', () => {
-  it('writes through to admin_setting, refreshes cache and invalidates sessions', async () => {
+  it('writes through to admin_setting and refreshes the cache', async () => {
     const response = await PUT(putRequest)
 
     await expect(response.json()).resolves.toEqual({})
@@ -171,11 +172,18 @@ describe('PUT /api/admin/setting/redirect', () => {
       JSON.stringify(savedConfig),
       86400
     )
-    expect(invalidateAllUserSessionsMock).toHaveBeenCalled()
   })
 
-  // 跳转设置决定全站外链去哪里: 改动与审计同一个事务, 提交之后才刷缓存、失效会话
-  it('records the change in the same transaction, before touching redis or sessions', async () => {
+  // 跳转设置不再随会话下发 (访客经 GET /api/site/config 与 /redirect 的服务端渲染拿到它):
+  // 改它不必让全站的会话缓存与鉴权缓存重新回源
+  it('does not invalidate user sessions', async () => {
+    await PUT(putRequest)
+
+    expect(invalidateAllUserSessionsMock).not.toHaveBeenCalled()
+  })
+
+  // 跳转设置决定全站外链去哪里: 改动与审计同一个事务, 提交之后才刷缓存
+  it('records the change in the same transaction, before touching redis', async () => {
     await PUT(putRequest)
 
     expect(createLogMock.mock.calls).toEqual([
@@ -190,20 +198,14 @@ describe('PUT /api/admin/setting/redirect', () => {
         }
       ]
     ])
-    expect(events).toEqual([
-      'transaction-start',
-      'transaction-commit',
-      'redis',
-      'sessions'
-    ])
+    expect(events).toEqual(['transaction-start', 'transaction-commit', 'redis'])
   })
 
-  it('leaves redis and sessions alone when the audit row cannot be written', async () => {
+  it('leaves redis alone when the audit row cannot be written', async () => {
     createLogMock.mockRejectedValue(new Error('insert failed'))
 
     await expect(PUT(putRequest)).rejects.toThrow('insert failed')
     expect(setKvMock).not.toHaveBeenCalled()
-    expect(invalidateAllUserSessionsMock).not.toHaveBeenCalled()
   })
 
   it('returns the validation error message without persisting anything', async () => {
@@ -248,7 +250,7 @@ describe('PUT /api/admin/setting/redirect', () => {
 
     await expect(response.json()).resolves.toBe('本页面仅超级管理员可访问')
     expect(upsertSettingMock).not.toHaveBeenCalled()
-    expect(invalidateAllUserSessionsMock).not.toHaveBeenCalled()
+    expect(setKvMock).not.toHaveBeenCalled()
   })
 })
 

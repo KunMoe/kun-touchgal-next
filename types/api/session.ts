@@ -15,10 +15,6 @@ export interface UserState {
   enableEmailNotice: boolean
   allowPrivateMessage: boolean
   blockedTagIds: number[]
-
-  enableRedirect: boolean
-  excludedDomains: string[]
-  delaySeconds: number
 }
 
 // 登录第一步通过、等待 2FA 第二步时的临时令牌载荷 (cookie kun-galgame-patch-moe-2fa-token)

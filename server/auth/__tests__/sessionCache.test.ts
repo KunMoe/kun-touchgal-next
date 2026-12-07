@@ -47,10 +47,7 @@ const userState: UserState = {
   dailyUploadMb: { used: 12.5, limit: 5120 },
   enableEmailNotice: true,
   allowPrivateMessage: true,
-  blockedTagIds: [],
-  enableRedirect: false,
-  excludedDomains: [],
-  delaySeconds: 0
+  blockedTagIds: []
 }
 
 beforeEach(() => {
@@ -110,17 +107,22 @@ describe('会话 (UserState) 缓存', () => {
   })
 
   // 发布与回滚期间新旧构建共用一个 Redis。键里的形状版本让两边互不读对方的条目: 这一版不读
-  // 上一版的键, 上一版 (只认不带形状版本的键) 也读不到这一版写下的 —— 否则回滚之后旧构建会把
-  // 没有 dailyUploadLimit 的用户交给旧页面, 刷新也还是同一条
-  it('读写的键带形状版本, 与上一版的键不是同一个', async () => {
+  // 前几版的键, 前几版也读不到这一版写下的 —— 否则回滚之后旧构建会把缺字段的用户交给旧页面
+  // (s2 的页面还从用户状态里读外链跳转的三项, 更早的读 dailyUploadLimit), 刷新也还是同一条
+  it.each([
+    ['不带形状版本的', (tail: string) => `session:user:${tail}`],
+    ['s2 的', (tail: string) => `session:user:s2:${tail}`]
+  ])('读写的键带形状版本 s3, 与%s键不是同一个', async (_name, keyOf) => {
     const scope = await getUserSessionCacheScope(uid)
-    const previousBuildKey = `session:user:${scope.generation}:${scope.version}:${uid}`
+    const previousBuildKey = keyOf(
+      `${scope.generation}:${scope.version}:${uid}`
+    )
 
     await setCachedUserSession(uid, userState, scope)
 
     expect(kvStore.has(previousBuildKey)).toBe(false)
     expect([...kvStore.keys()]).toContain(
-      `session:user:s2:${scope.generation}:${scope.version}:${uid}`
+      `session:user:s3:${scope.generation}:${scope.version}:${uid}`
     )
 
     kvStore.clear()

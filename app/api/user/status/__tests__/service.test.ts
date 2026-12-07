@@ -9,14 +9,6 @@ vi.mock('~/prisma/index', () => ({
   prisma: { user: { findUnique: findUniqueMock } }
 }))
 
-vi.mock('~/app/api/admin/setting/redirect/getRedirectConfig', () => ({
-  getRedirectConfig: vi.fn(async () => ({
-    enableRedirect: true,
-    excludedDomains: [],
-    delaySeconds: 5
-  }))
-}))
-
 // 审核关闭: 不查暂存的头像与签名
 vi.mock('~/server/moderation/config', () => ({
   getModerationConfig: vi.fn(async () => ({ enabled: false }))
@@ -69,5 +61,31 @@ describe('getUserStatus 的每日额度', () => {
     ]
     expect(select.daily_upload_size).toBe(true)
     expect(select).not.toHaveProperty('daily_image_count')
+  })
+})
+
+// 外链跳转设置对所有访客都一样, 原来却展开进每个用户的状态里: 游客没有会话, 永远拿不到它。
+// 现在由 GET /api/site/config 与 /redirect 的服务端渲染下发。这个文件没有 mock 跳转设置的读取:
+// 会话路径再去读它, 用例会因为连不上 Redis 而失败
+describe('getUserStatus 只带访客自己的数据', () => {
+  it('不下发外链跳转设置的三项', async () => {
+    const state = await getUserStatus(7)
+
+    expect(state).not.toHaveProperty('enableRedirect')
+    expect(state).not.toHaveProperty('excludedDomains')
+    expect(state).not.toHaveProperty('delaySeconds')
+    expect(Object.keys(state).sort()).toEqual([
+      'allowPrivateMessage',
+      'avatar',
+      'bio',
+      'blockedTagIds',
+      'dailyCheckIn',
+      'dailyUploadMb',
+      'enableEmailNotice',
+      'moemoepoint',
+      'name',
+      'role',
+      'uid'
+    ])
   })
 })

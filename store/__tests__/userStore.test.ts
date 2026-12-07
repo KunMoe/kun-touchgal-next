@@ -19,10 +19,7 @@ const USER = {
   dailyUploadMb: { used: 0, limit: 5120 },
   enableEmailNotice: false,
   allowPrivateMessage: true,
-  blockedTagIds: [1, 2, 3],
-  enableRedirect: true,
-  excludedDomains: [],
-  delaySeconds: 5
+  blockedTagIds: [1, 2, 3]
 }
 const UNREAD = {
   hasUnreadNotification: false,
@@ -30,11 +27,21 @@ const UNREAD = {
   asOf: 1
 }
 
+// 版本 1 的存储里的用户: 还带着外链跳转设置的三项 (站点配置, 那时随会话下发)
+const V1_USER = {
+  ...USER,
+  enableRedirect: true,
+  excludedDomains: ['example.com'],
+  delaySeconds: 5
+}
+
 // 版本 0 的存储里的用户: 没有 dailyUploadMb, dailyUploadLimit 装的是当日已用的 MB
 const V0_USER = (() => {
-  const { dailyUploadMb, ...rest } = USER
+  const { dailyUploadMb, ...rest } = V1_USER
   return { ...rest, dailyImageLimit: 3, dailyUploadLimit: 12.5 }
 })()
+
+const REDIRECT_KEYS = ['enableRedirect', 'excludedDomains', 'delaySeconds']
 
 let items: Map<string, string>
 
@@ -88,7 +95,7 @@ describe('userStore 不碰设置 cookie', () => {
 })
 
 describe('userStore 的持久化', () => {
-  it('存储形状是 { state: { user }, version: 1 }, 不带 status', async () => {
+  it('存储形状是 { state: { user }, version: 2 }, 不带 status', async () => {
     createCookieJar()
     const { reconcileKunSession } = await import('~/store/session')
 
@@ -96,7 +103,7 @@ describe('userStore 的持久化', () => {
 
     expect(JSON.parse(items.get('kun-patch-user-store')!)).toEqual({
       state: { user: USER },
-      version: 1
+      version: 2
     })
   })
 
@@ -105,7 +112,7 @@ describe('userStore 的持久化', () => {
     createCookieJar()
     items.set(
       'kun-patch-user-store',
-      JSON.stringify({ state: { user: USER }, version: 1 })
+      JSON.stringify({ state: { user: USER }, version: 2 })
     )
     const { kunUserStore } = await import('~/store/userStore')
     const { loadKunStoredUid } = await import('~/store/session')
@@ -123,7 +130,7 @@ describe('userStore 的持久化', () => {
       'kun-patch-user-store',
       JSON.stringify({
         state: { user: USER, status: 'authenticated' },
-        version: 1
+        version: 2
       })
     )
     const { kunUserStore } = await import('~/store/userStore')
@@ -149,6 +156,18 @@ describe('userStore 读回存储里的用户', () => {
     })
     expect(user).not.toHaveProperty('dailyImageLimit')
     expect(user).not.toHaveProperty('dailyUploadLimit')
+  })
+
+  // 那三项是站点配置: 留在 user 里的话, 存储里就一直带着一份没人读、也不再更新的旧设置
+  it('readKunStoredUser: 版本 1 的用户带的外链跳转三项去掉, 其余原样', async () => {
+    const { readKunStoredUser } = await import('~/store/userStore')
+
+    const user = readKunStoredUser({ user: V1_USER })
+
+    expect(user).toEqual(USER)
+    for (const key of REDIRECT_KEYS) {
+      expect(user).not.toHaveProperty(key)
+    }
   })
 
   it('readKunStoredUser: 旧的已用量不是数字时按 0', async () => {
@@ -194,7 +213,7 @@ describe('userStore 读回存储里的用户', () => {
   )
 
   // 回查不可达时顶栏沿用这份用户 (keepKunStoredSession): 缺 dailyUploadMb 的话发布资源弹窗会崩
-  it('读到版本 0 的存储: 换成新形状读回, 并按版本 1 写回', async () => {
+  it('读到版本 0 的存储: 换成新形状读回, 并按版本 2 写回', async () => {
     createCookieJar()
     items.set(
       'kun-patch-user-store',
@@ -211,17 +230,36 @@ describe('userStore 读回存储里的用户', () => {
     expect(kunUserStore.getState().user).not.toHaveProperty('dailyImageLimit')
     expect(JSON.parse(items.get('kun-patch-user-store')!)).toEqual({
       state: { user },
-      version: 1
+      version: 2
     })
   })
 
-  // 回滚之后还开着的新页面里登录: 旧服务端回的是旧形状, 被按版本 1 写进存储。版本号对不上
-  // 才跑的 migrate 管不到它, 所以规整放在每次读回都跑的 merge 里
-  it('版本号是 1、形状却是旧的存储: 读回时照样规整', async () => {
+  // 上一版 (版本 1) 留下的存储: 不接的话整份被弃用, 回查不可达时本该沿用的登录用户就成了访客
+  it('读到版本 1 的存储: 去掉外链跳转三项读回, 并按版本 2 写回', async () => {
     createCookieJar()
     items.set(
       'kun-patch-user-store',
-      JSON.stringify({ state: { user: V0_USER }, version: 1 })
+      JSON.stringify({ state: { user: V1_USER }, version: 1 })
+    )
+    const { kunUserStore } = await import('~/store/userStore')
+    const { loadKunStoredUid } = await import('~/store/session')
+
+    expect(await loadKunStoredUid()).toBe(USER.uid)
+
+    expect(kunUserStore.getState()).toEqual({ status: 'pending', user: USER })
+    expect(JSON.parse(items.get('kun-patch-user-store')!)).toEqual({
+      state: { user: USER },
+      version: 2
+    })
+  })
+
+  // 回滚之后还开着的新页面里登录: 旧服务端回的是旧形状, 被按版本 2 写进存储。版本号对不上
+  // 才跑的 migrate 管不到它, 所以规整放在每次读回都跑的 merge 里
+  it('版本号是 2、形状却是旧的存储: 读回时照样规整', async () => {
+    createCookieJar()
+    items.set(
+      'kun-patch-user-store',
+      JSON.stringify({ state: { user: V0_USER }, version: 2 })
     )
     const { kunUserStore } = await import('~/store/userStore')
     const { loadKunStoredUid } = await import('~/store/session')
@@ -235,12 +273,12 @@ describe('userStore 读回存储里的用户', () => {
   })
 
   // 更新的构建写下的存储 (将来再换一次形状, 之后回滚到这一版): 不拿这一版的规则去读它、改写它。
-  // 按版本 0 的规则接下来的话, 不认识的键被留下、dailyUploadMb 被补成 0, 再以版本 1 写回
+  // 按旧版本的规则接下来的话, 不认识的键被留下、dailyUploadMb 被补成 0, 再以版本 2 写回
   it('不认识的版本: 不读、也不在读回时改写存储, 当作没存过', async () => {
     createCookieJar()
     const newer = JSON.stringify({
       state: { user: { ...USER, uid: 9, dailyUpload: { usedMb: 4000 } } },
-      version: 2
+      version: 3
     })
     items.set('kun-patch-user-store', newer)
     const { kunUserStore, KUN_GUEST_USER } = await import('~/store/userStore')

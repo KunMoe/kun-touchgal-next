@@ -19,9 +19,6 @@ const user = (uid: number, patch: Partial<UserState> = {}): UserState => ({
   enableEmailNotice: false,
   allowPrivateMessage: true,
   blockedTagIds: [],
-  enableRedirect: true,
-  excludedDomains: [],
-  delaySeconds: 5,
   ...patch
 })
 const A = user(7)
