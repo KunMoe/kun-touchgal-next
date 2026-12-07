@@ -22,7 +22,7 @@ const getUserFloatingProfile = async (
         role: true,
         _count: {
           select: {
-            following: true,
+            followed_by: true,
             patch: true,
             patch_resource: true
           }
@@ -53,9 +53,8 @@ const getUserFloatingProfile = async (
     moemoepoint: data.moemoepoint,
     role: data.role,
     isFollow: Boolean(followRelation),
-    // 关系命名与语义相反: user.following 是关注此用户的关系行, 即粉丝数
     _count: {
-      follower: data._count.following,
+      follower: data._count.followed_by,
       patch: data._count.patch,
       patch_resource: data._count.patch_resource
     }

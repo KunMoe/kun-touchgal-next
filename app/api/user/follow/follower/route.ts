@@ -25,8 +25,8 @@ const getUserFollower = async (
             bio: true,
             _count: {
               select: {
-                follower: true,
-                following: true
+                followed_by: true,
+                follows: true
               }
             }
           }
@@ -59,8 +59,8 @@ const getUserFollower = async (
     name: relation.follower.name,
     avatar: relation.follower.avatar,
     bio: relation.follower.bio,
-    follower: relation.follower._count.following,
-    following: relation.follower._count.follower,
+    follower: relation.follower._count.followed_by,
+    following: relation.follower._count.follows,
     isFollow: followedIds.has(relation.follower.id)
   }))
 

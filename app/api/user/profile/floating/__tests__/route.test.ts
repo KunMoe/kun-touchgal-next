@@ -57,7 +57,7 @@ const seedUser = () => {
     bio: 'alpha',
     moemoepoint: 100,
     role: 1,
-    _count: { following: 5, patch: 2, patch_resource: 3 }
+    _count: { followed_by: 5, patch: 2, patch_resource: 3 }
   })
 }
 
@@ -73,7 +73,7 @@ beforeEach(() => {
 })
 
 describe('GET /api/user/profile/floating', () => {
-  it('只 select 最小字段且计数取 following (粉丝数)', async () => {
+  it('只 select 最小字段且计数取 followed_by (粉丝数)', async () => {
     seedUser()
 
     const response = await GET(mockRequest)
@@ -90,7 +90,7 @@ describe('GET /api/user/profile/floating', () => {
         role: true,
         _count: {
           select: {
-            following: true,
+            followed_by: true,
             patch: true,
             patch_resource: true
           }
@@ -99,7 +99,7 @@ describe('GET /api/user/profile/floating', () => {
     })
   })
 
-  it('响应 _count.follower 映射自 _count.following', async () => {
+  it('响应 _count.follower 映射自 _count.followed_by', async () => {
     seedUser()
 
     const response = await GET(mockRequest)

@@ -34,8 +34,8 @@ const userRow = {
     patch: 2,
     patch_comment: 3,
     patch_rating: 4,
-    follower: 5,
-    following: 6
+    follows: 5,
+    followed_by: 6
   }
 }
 

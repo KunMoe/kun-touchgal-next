@@ -24,8 +24,8 @@ export const getUserProfile = async (
             patch: true,
             patch_comment: true,
             patch_rating: true,
-            follower: true,
-            following: true
+            followed_by: true,
+            follows: true
           }
         }
       }
@@ -52,12 +52,7 @@ export const getUserProfile = async (
     return '未找到用户'
   }
 
-  // 关系命名与语义相反: user.following 是关注此用户的关系行, user.follower 是此用户关注他人的关系行
-  const {
-    follower: followingCount,
-    following: followerCount,
-    ...count
-  } = data._count
+  const { followed_by, follows, ...count } = data._count
 
   const user: UserInfo = {
     id: data.id,
@@ -70,8 +65,8 @@ export const getUserProfile = async (
     status: data.status,
     registerTime: String(data.register_time),
     moemoepoint: data.moemoepoint,
-    follower: followerCount,
-    following: followingCount,
+    follower: followed_by,
+    following: follows,
     isFollow: Boolean(followRelation),
     _count: {
       ...count,

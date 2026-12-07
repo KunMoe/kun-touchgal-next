@@ -43,8 +43,11 @@ model user {
   patch_rating      patch_rating[]
   patch_rating_like patch_rating_like[]
 
-  following       user_follow_relation[] @relation("user_following")
-  follower        user_follow_relation[] @relation("user_follower")
+  // 关注关系的两个反向字段按 user 视角命名: followed_by 是关注此用户的关系行 (粉丝),
+  // follows 是此用户关注别人的关系行。不与关系模型一侧的 follower / following 同名:
+  // 同名时从 user 读过去, 两个词的意思正好相反
+  followed_by     user_follow_relation[] @relation("user_following")
+  follows         user_follow_relation[] @relation("user_follower")
   patch           patch[]                @relation("user_patch")
   patch_comment   patch_comment[]        @relation("user_patch_comment")
   patch_resource  patch_resource[]       @relation("user_patch_resource")

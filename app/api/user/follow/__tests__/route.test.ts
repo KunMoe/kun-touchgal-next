@@ -69,7 +69,7 @@ const seedFollowerQuery = () => {
             name: 'Alice',
             avatar: '/alice.webp',
             bio: 'alpha',
-            _count: { follower: 3, following: 1 }
+            _count: { followed_by: 1, follows: 3 }
           }
         },
         {
@@ -78,7 +78,7 @@ const seedFollowerQuery = () => {
             name: 'Bob',
             avatar: '/bob.webp',
             bio: 'beta',
-            _count: { follower: 4, following: 0 }
+            _count: { followed_by: 0, follows: 4 }
           }
         }
       ]
@@ -107,7 +107,7 @@ const seedFollowingQuery = () => {
             name: 'Carol',
             avatar: '/carol.webp',
             bio: 'gamma',
-            _count: { follower: 8, following: 2 }
+            _count: { followed_by: 2, follows: 8 }
           }
         },
         {
@@ -116,7 +116,7 @@ const seedFollowingQuery = () => {
             name: 'Dave',
             avatar: '/dave.webp',
             bio: 'delta',
-            _count: { follower: 5, following: 0 }
+            _count: { followed_by: 0, follows: 5 }
           }
         }
       ]
@@ -167,8 +167,8 @@ describe('GET /api/user/follow/follower', () => {
             bio: true,
             _count: {
               select: {
-                follower: true,
-                following: true
+                followed_by: true,
+                follows: true
               }
             }
           }
@@ -251,8 +251,8 @@ describe('GET /api/user/follow/following', () => {
             bio: true,
             _count: {
               select: {
-                follower: true,
-                following: true
+                followed_by: true,
+                follows: true
               }
             }
           }
