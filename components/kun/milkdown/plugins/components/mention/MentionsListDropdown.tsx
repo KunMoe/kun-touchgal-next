@@ -86,6 +86,37 @@ export const MentionsListDropdown = () => {
     slashProvider.current?.update(view, prevState)
   })
 
+  // 焦点进出编辑区不产生事务, 上面的 update 只在视图更新时才跑: shouldShow 经 getContent
+  // 已经要求「焦点在编辑区或下拉框里」, 但失焦之后没有人再判一次, 下拉框就一直开着。
+  // 这里在焦点变化时自己判: 移出时等焦点落定 (focusout 的当下 activeElement 还是 body),
+  // 编辑区与下拉框都没有焦点就收起; 回到编辑区时让 SlashProvider 重判一次 (不带 prevState
+  // 的 update 不会因「文档与选区都没变」被跳过), 插入点还在 @ 查询里就重新出现
+  useEffect(() => {
+    const div = ref.current
+    if (loading || !view || !div) {
+      return
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const onFocusOut = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (!view.hasFocus() && !div.contains(document.activeElement)) {
+          slashProvider.current?.hide()
+        }
+      })
+    }
+    const onFocusIn = () => slashProvider.current?.update(view)
+    view.dom.addEventListener('focusout', onFocusOut)
+    view.dom.addEventListener('focusin', onFocusIn)
+    div.addEventListener('focusout', onFocusOut)
+    return () => {
+      clearTimeout(timer)
+      view.dom.removeEventListener('focusout', onFocusOut)
+      view.dom.removeEventListener('focusin', onFocusIn)
+      div.removeEventListener('focusout', onFocusOut)
+    }
+  }, [loading, view])
+
   const onMentionItemClick = (userId: number) => {
     action((ctx) => {
       const view = ctx.get(editorViewCtx)
@@ -146,9 +177,13 @@ export const MentionsListDropdown = () => {
   }, [debouncedQuery])
 
   return (
+    // 在下拉框里按下鼠标不夺走编辑区的焦点: 选项要等 click 才选中, 按下时焦点若落到下拉框
+    // 之外 (Safari 点击不一定把焦点给被点的元素, 可能落到 body), 上面的失焦判定会在抬起之前
+    // 把它收起, 这次点击就落空了。要用捕获阶段: 选项 (react-aria) 的 mousedown 会停止冒泡
     <div
       ref={ref}
       aria-expanded="false"
+      onMouseDownCapture={(e) => e.preventDefault()}
       className={cn(
         `absolute data-[show='false']:hidden z-10`,
         'w-full px-1 py-2 shadow max-w-64 bg-background border-small rounded-small border-default-200 dark:border-default-100'
