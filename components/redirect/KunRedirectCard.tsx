@@ -6,16 +6,22 @@ import { Button, Card, CardBody, CardFooter, Snippet } from '@heroui/react'
 import { ExternalLink, ShieldAlert } from 'lucide-react'
 import { CountdownTimer } from './CountdownTimer'
 import { useSearchParams } from 'next/navigation'
-import { useUserStore } from '~/store/userStore'
 import { useMounted } from '~/hooks/useMounted'
 import { isRedirectableUrl, sanitizeUserHref } from '~/utils/safeUrl'
 
-export const KunRedirectCard = () => {
+interface Props {
+  // 后台设的跳转延时, 由页面在服务端读出后传进来: 倒计时挂载之前它就已经定了, 不从客户端的 store 取
+  // (store 是挂载之后才异步填上的, 倒计时只在挂载那一刻采样一次)
+  delaySeconds: number
+}
+
+export const KunRedirectCard = ({ delaySeconds }: Props) => {
   const isMounted = useMounted()
   const searchParams = useSearchParams()
-  const userConfig = useUserStore((state) => state.user)
 
-  const [isCountdownComplete, setIsCountdownComplete] = useState(false)
+  // 延时为 0 即不倒计时: 按钮一开始就可用
+  const hasCountdown = delaySeconds > 0
+  const [isCountdownComplete, setIsCountdownComplete] = useState(!hasCountdown)
 
   const rawUrl = searchParams.get('url')
   const sanitizedUrl = rawUrl ? sanitizeUserHref(rawUrl) : null
@@ -64,9 +70,9 @@ export const KunRedirectCard = () => {
           </Snippet>
         </div>
 
-        {isMounted && !isInvalid && (
+        {isMounted && !isInvalid && hasCountdown && (
           <CountdownTimer
-            delay={userConfig.delaySeconds}
+            delay={delaySeconds}
             onComplete={() => setIsCountdownComplete(true)}
           />
         )}

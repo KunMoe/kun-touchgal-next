@@ -90,6 +90,14 @@ export const KUN_LOG_EVENTS = {
     throttleBy: 'ns'
   },
 
+  // —— 站点配置 ——
+  // 外链跳转设置读不到 (Redis 或库抛错): 跳转页与公开的站点配置接口这一次按出厂默认应答
+  'site.redirect_config_fallback': {
+    level: 'warn',
+    fields: [],
+    throttleMs: MINUTE
+  },
+
   // —— 认证与会话 ——
   // 2FA、二次验证、邮箱验证码依赖的 Redis / 库调用失败, 本次按不可用拒绝
   'auth.dependency_failed': {

@@ -2,6 +2,7 @@
 
 import { Progress } from '@heroui/react'
 import { useEffect, useState } from 'react'
+import { getKunCountdownProgress } from './countdown'
 
 interface CountdownTimerProps {
   delay: number
@@ -10,7 +11,7 @@ interface CountdownTimerProps {
 
 export const CountdownTimer = ({ delay, onComplete }: CountdownTimerProps) => {
   const [timeLeft, setTimeLeft] = useState(delay)
-  const progress = ((delay - timeLeft) / delay) * 100
+  const progress = getKunCountdownProgress(delay, timeLeft)
 
   useEffect(() => {
     if (timeLeft <= 0) {

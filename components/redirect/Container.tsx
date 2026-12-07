@@ -6,7 +6,11 @@ import { KunImage } from '~/components/ui/Image'
 import { KunRedirectCard } from './KunRedirectCard'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 
-export const KunRedirectContainer = () => {
+interface Props {
+  delaySeconds: number
+}
+
+export const KunRedirectContainer = ({ delaySeconds }: Props) => {
   return (
     <div className="container mx-auto my-8">
       <div className="flex flex-col items-center justify-center gap-8">
@@ -16,7 +20,7 @@ export const KunRedirectContainer = () => {
         </div>
 
         <Suspense>
-          <KunRedirectCard />
+          <KunRedirectCard delaySeconds={delaySeconds} />
         </Suspense>
 
         <div className="max-w-2xl">
