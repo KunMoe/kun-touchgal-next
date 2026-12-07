@@ -141,7 +141,7 @@ export const RedirectSetting = ({ setting }: Props) => {
         </CardBody>
       </Card>
 
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <p className="text-default-500">
           外链设置需要点击应用设置才能使设置生效: 重定向时间立即生效,
           开关与排除域名在访客重新加载页面后生效 (最长约 1 分钟)
