@@ -1,9 +1,12 @@
+import { errors } from 'oidc-provider'
 import { prisma } from '~/prisma/index'
 import {
   delKv,
   delKvs,
+  evalKvScript,
   getKv,
   getKvSetMembers,
+  setKvIfAbsent,
   setKvsAndAddKvSetMembers
 } from '~/lib/redis'
 import { decryptClientSecret } from './secret'
@@ -24,6 +27,27 @@ const mainKey = (name: string, id: string) => `oidc:${name}:${id}`
 const grantKey = (grantId: string) => `oidc:grant:${grantId}`
 const userCodeKey = (userCode: string) => `oidc:userCode:${userCode}`
 const uidKey = (uid: string) => `oidc:uid:${uid}`
+
+// consume 的比较交换: 键的值还是读到的那一份才写回, SET … KEEPTTL 留着键自己剩下的寿命。
+// 键已不在 (过期、destroy、按 grant 吊销) 或已被改写时不写、返回 0: 不会把刚删掉的键写回来
+const CONSUME_IF_UNCHANGED_SCRIPT = `
+  if redis.call("get", KEYS[1]) ~= ARGV[1] then
+    return 0
+  end
+  redis.call("set", KEYS[1], ARGV[2], "KEEPTTL")
+  return 1
+`
+
+// consume 没能由自己把条目标成已消费时抛出 (上游契约: 返回 false 不够, provider 不看返回值)。
+// 与上游顺序路径上同一情形的错误同类, 输掉并发的请求收到协议里的 400 而不是 500 的 server_error:
+// PAR 在授权端点被消费 (actions/authorization/respond.js), 其余在令牌端点 (helpers/grant_source.js、
+// actions/grants/refresh_token.js)
+const consumeRejection = (name: string) =>
+  name === 'PushedAuthorizationRequest'
+    ? new errors.InvalidRequestUri(
+        'request_uri is invalid, expired, or was already used'
+      )
+    : new errors.InvalidGrant(`${name} already consumed or removed`)
 
 // Client（依赖方应用）是长期配置，从 Prisma oidc_client 表读取并映射为 provider 元数据。
 // upsert/destroy 空实现——client 生命周期由 admin API 管理。
@@ -70,6 +94,17 @@ const createClientAdapter = (): Adapter => ({
 const createRedisModelAdapter = (name: string): Adapter => ({
   async upsert(id, payload, expiresIn) {
     const key = mainKey(name, id)
+    // ReplayDetection 登记「这个 jti 用过了」: 上游先 find、没找到才 save, 并发的两次重放都找不到、
+    // 都登记得上。这里只在键不存在时写 (SET NX), 已有未过期的登记就拒绝, 并发里只过得去一个。
+    // 调用方有 DPoP 证明与 JWT 客户端认证, 这里分不出是哪个端点, 取各端点都合法的 invalid_request。
+    // 上游登记时总带着寿命 (models/replay_detection.js 的 save(exp - now))
+    if (name === 'ReplayDetection') {
+      const ttl = expiresIn as number
+      if (!(await setKvIfAbsent(key, JSON.stringify(payload), ttl))) {
+        throw new errors.InvalidRequest('replay detected')
+      }
+      return
+    }
     const values = [
       { key, value: JSON.stringify(payload), ttlSeconds: expiresIn }
     ]
@@ -120,26 +155,32 @@ const createRedisModelAdapter = (name: string): Adapter => ({
     return raw ? (JSON.parse(raw) as AdapterPayload) : undefined
   },
 
+  // 只有把条目从「未消费」标成「已消费」的那一次调用成功, 其余一律拒绝。provider 先 find、看过
+  // consumed 才来 consume, 并发的两个请求都会走到这里; 一次性对象 (授权码、refresh token、PAR)
+  // 签发之后除了 consume 没有别的写入, 值变了就是别人先消费了。键不在 (过期、destroy、按 grant
+  // 吊销) 也拒绝: 顺序路径上这就是 not found, 放过去会在已吊销的 grant 上接着签发令牌。
+  // PAR 不挂 grant, 键不在只会是刚过期 (寿命 60 秒): 上游对早已过期的 PAR 不调 consume、照常
+  // 放行, 这里拒掉的只是「find 之后、consume 之前」到期的那一瞬。
+  // Redis 出错原样抛出 (失败即拒绝)
   async consume(id) {
     const key = mainKey(name, id)
     const raw = await getKv(key)
     if (!raw) {
-      return
+      throw consumeRejection(name)
     }
     const payload = JSON.parse(raw) as AdapterPayload
+    if (payload.consumed) {
+      throw consumeRejection(name)
+    }
     payload.consumed = nowSeconds()
-    // 保留剩余 TTL；若缺失（理论上不会）则用有界兜底，避免 key 永久残留在 Redis。
-    const ttl = payload.exp ? payload.exp - nowSeconds() : 0
-    await setKvsAndAddKvSetMembers(
-      [
-        {
-          key,
-          value: JSON.stringify(payload),
-          ttlSeconds: ttl > 0 ? ttl : 600
-        }
-      ],
-      { key: 'oidc:noop', members: [] }
+    const swapped = await evalKvScript<number>(
+      CONSUME_IF_UNCHANGED_SCRIPT,
+      [key],
+      [raw, JSON.stringify(payload)]
     )
+    if (swapped !== 1) {
+      throw consumeRejection(name)
+    }
   },
 
   async destroy(id) {
