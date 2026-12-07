@@ -1,7 +1,10 @@
 'use client'
 
 import { useEffect, useImperativeHandle, useRef } from 'react'
-import { getKunUserSnapshot } from '~/store/userStore'
+import {
+  ensureKunSiteConfig,
+  getKunExternalLinkPolicy
+} from '~/store/siteConfigStore'
 import { cn } from '~/utils/cn'
 import { kunInnerHtml } from '~/utils/kunInnerHtml'
 import { resolveKunLinkNavigation } from '~/utils/kunLinkNavigation'
@@ -32,7 +35,7 @@ const closestLink = (target: EventTarget | null, root: HTMLElement) => {
     : null
 }
 
-// 按用户此刻的外链设置改写这条链接, 返回它还能不能点
+// 按此刻的外链策略改写这条链接, 返回它还能不能点
 const applyLinkPolicy = (anchor: HTMLAnchorElement) => {
   let original = ORIGINAL_HREF.get(anchor)
   if (original === undefined) {
@@ -42,7 +45,10 @@ const applyLinkPolicy = (anchor: HTMLAnchorElement) => {
     ORIGINAL_HREF.set(anchor, original)
   }
 
-  const navigation = resolveKunLinkNavigation(original, getKunUserSnapshot())
+  const navigation = resolveKunLinkNavigation(
+    original,
+    getKunExternalLinkPolicy()
+  )
   if (!navigation) {
     anchor.removeAttribute('href')
     anchor.removeAttribute('target')
@@ -77,6 +83,10 @@ export const KunRichText = ({ html, className, style, ref }: Props) => {
     if (!root) {
       return
     }
+
+    // 外链策略是站点配置, 挂载时就开始取: 等到访客去点链接, 用的多半已是后台的设置
+    // (还没取到时按出厂默认改写, 即走跳转页)
+    void ensureKunSiteConfig()
 
     const handlePrepare = (event: Event) => {
       const anchor = closestLink(event.target, root)

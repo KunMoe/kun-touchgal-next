@@ -224,6 +224,8 @@ const GUEST_ACCESS: Record<string, string> = {
   'GET /api/resource': '资源列表, 按请求视角过滤',
   'POST /api/search': '搜索, 按请求视角过滤',
   'POST /api/search/tag': '搜索页的标签建议, 搜索页对游客公开',
+  'GET /api/site/config':
+    '对所有访客都一样的站点配置 (外链策略), 游客页面上的链接也要用; 不读会话',
   'GET /api/tag': '待裁定 X01-03: 标签详情, 标签页对游客隐藏而本接口不拦',
   'GET /api/tag/galgame':
     '待裁定 X01-03: 标签下的作品列表, 标签页对游客隐藏而本接口不拦',

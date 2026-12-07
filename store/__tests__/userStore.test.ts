@@ -61,11 +61,11 @@ describe('userStore 不碰设置 cookie', () => {
     const jar = createCookieJar(JAR)
     const { useSettingStore } = await import('~/store/settingStore')
     const { reconcileKunSession } = await import('~/store/session')
-    const { getKunUserSnapshot } = await import('~/store/userStore')
+    const { kunUserStore } = await import('~/store/userStore')
     await useSettingStore.persist.rehydrate()
 
     reconcileKunSession({ user: USER, unread: UNREAD })
-    expect(getKunUserSnapshot()).toEqual(USER)
+    expect(kunUserStore.getState().user).toEqual(USER)
     expect(jar.writes).toBe(0)
     expect(jar.snapshot()).toEqual(JAR)
   })
@@ -75,13 +75,13 @@ describe('userStore 不碰设置 cookie', () => {
     const { useSettingStore } = await import('~/store/settingStore')
     const { patchKunUser, reconcileKunSession } =
       await import('~/store/session')
-    const { getKunUserSnapshot } = await import('~/store/userStore')
+    const { kunUserStore } = await import('~/store/userStore')
     await useSettingStore.persist.rehydrate()
 
     reconcileKunSession({ user: USER, unread: UNREAD })
     patchKunUser({ blockedTagIds: [9] })
 
-    expect(getKunUserSnapshot().blockedTagIds).toEqual([9])
+    expect(kunUserStore.getState().user.blockedTagIds).toEqual([9])
     expect(jar.writes).toBe(0)
     expect(useSettingStore.getState().data.kunNsfwEnable).toBe('all')
   })

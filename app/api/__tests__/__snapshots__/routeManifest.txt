@@ -132,6 +132,7 @@ DELETE /api/patch                                        user capability=galgame
 GET /api/resource                                        optional
 POST /api/search                                         optional
 POST /api/search/tag                                     public
+GET /api/site/config                                     public
 GET /api/tag/all                                         user
 GET /api/tag/galgame                                     optional
 GET /api/tag                                             public

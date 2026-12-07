@@ -5,7 +5,7 @@ import {
   sanitizeUserHref
 } from '~/utils/safeUrl'
 
-// 用户的外链跳转设置, 即 UserState 里同名的两项
+// 站点的外链策略: 后台外链跳转设置里的两项, 对所有访客都一样 (客户端经 store/siteConfigStore.ts 取)
 export interface KunLinkPolicy {
   enableRedirect: boolean
   excludedDomains: readonly string[]

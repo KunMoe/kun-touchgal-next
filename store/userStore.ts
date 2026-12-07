@@ -89,6 +89,3 @@ export const kunUserStore = createStore<UserStoreState>()(
 
 export const useUserStore = <T>(selector: (state: UserStoreState) => T): T =>
   useStore(kunUserStore, selector)
-
-// 事件处理器里读当前值用 (不订阅)
-export const getKunUserSnapshot = () => kunUserStore.getState().user

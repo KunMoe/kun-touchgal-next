@@ -1986,7 +1986,7 @@ export const KUN_INVARIANTS = [
         "export { kunUnreadStore } from '~/store/messageStore'"
       ],
       good: [
-        "import { useUserStore, getKunUserSnapshot } from '~/store/userStore'",
+        "import { useUserStore, KUN_GUEST_USER } from '~/store/userStore'",
         "import { useMessageStore } from '~/store/messageStore'",
         "import { patchKunUser, signInKunSession } from '~/store/session'",
         "import type { KunSessionStatus } from '~/store/userStore'",

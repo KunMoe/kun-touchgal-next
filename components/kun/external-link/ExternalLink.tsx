@@ -1,7 +1,7 @@
 'use client'
 
 import { Link } from '@heroui/react'
-import { useUserStore } from '~/store/userStore'
+import { useKunExternalLinkPolicy } from '~/store/siteConfigStore'
 import { resolveKunLinkNavigation } from '~/utils/kunLinkNavigation'
 import type { ReactNode } from 'react'
 import type { LinkProps } from '@heroui/react'
@@ -19,8 +19,8 @@ export const KunExternalLink = ({
   showAnchorIcon = true,
   ...props
 }: Props) => {
-  const userConfig = useUserStore((state) => state.user)
-  const navigation = resolveKunLinkNavigation(link, userConfig)
+  const policy = useKunExternalLinkPolicy()
+  const navigation = resolveKunLinkNavigation(link, policy)
 
   return (
     <Link
