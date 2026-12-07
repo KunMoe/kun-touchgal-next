@@ -1,4 +1,5 @@
-// 工单: 创作者申请与用户反馈, 读写只在 server/ticket/。此前两者寄居在 user_message 里, 靠
+// 工单: 创作者申请与用户反馈。判定、提交与列表在 server/ticket/, 后台的处理在各自的 route
+// 文件 (管理审计按入口的导入闭包对账)。此前两者寄居在 user_message 里, 靠
 // type 加 sender_id 是否为空与通知区分, status 一列在三种行上各有一套意思, 反馈的游戏与正文
 // 拼成一段文本、处理时再反解 (T43)。迁移之前的行由 db/migrations/0025、0026 搬过来,
 // legacy_message_id 记来源行的 id, 新提交的为空

@@ -384,4 +384,93 @@ describe.skipIf(!dbContractUrl)('ticket backfill migrations', () => {
       await client.query('ROLLBACK')
     }
   })
+
+  it('待处理的申请一个人只搬一条; 重复执行不再取序列号', async () => {
+    await client.query('BEGIN')
+    try {
+      const [erin, frank, gina] = [
+        await newUser(),
+        await newUser(),
+        await newUser()
+      ]
+      const game = await newPatch(erin)
+      const apply = (sender: number, status: number) =>
+        message({
+          type: 'apply',
+          content: '申请成为创作者',
+          status,
+          sender,
+          recipient: null
+        })
+      const lastValues = async () =>
+        one<{ application: string; feedback: string }>(
+          `SELECT (SELECT last_value FROM creator_application_id_seq)::text AS application,
+                  (SELECT last_value FROM user_feedback_id_seq)::text AS feedback`
+        )
+      const pendingOf = async (uid: number) =>
+        (
+          await client.query(
+            `SELECT legacy_message_id AS legacy FROM creator_application
+             WHERE user_id = $1 AND status = 'pending' ORDER BY id`,
+            [uid]
+          )
+        ).rows
+
+      // 旧代码先查后插, 并发时同一个人会有两条待处理: 只搬最早的那条; 已处理的照搬
+      const erinFirst = await apply(erin, 0)
+      await apply(erin, 1)
+      const erinApproved = await apply(erin, 2)
+      await message({
+        type: 'feedback',
+        content: 'erin 对「搬迁」提交了反馈\n\n正文',
+        status: 0,
+        sender: erin,
+        recipient: null,
+        link: `/${game.uniqueId}`
+      })
+
+      await client.query(BACKFILL)
+      expect(await pendingOf(erin)).toEqual([{ legacy: erinFirst }])
+      expect(
+        (
+          await client.query(
+            `SELECT legacy_message_id AS legacy FROM creator_application
+             WHERE user_id = $1 AND status = 'approved'`,
+            [erin]
+          )
+        ).rows
+      ).toEqual([{ legacy: erinApproved }])
+
+      // 已经搬过的行在 SELECT 里就排除: 重复执行不取序列号, 新行的 id 不跳号
+      const afterFirst = await lastValues()
+      await client.query(BACKFILL)
+      expect(await lastValues()).toEqual(afterFirst)
+
+      // 切换窗口: frank 经旧代码交了一次, 切换之后又经新代码交了一次; gina 只经旧代码交了一次
+      await apply(frank, 0)
+      const { id: frankNew } = await one<{ id: number }>(
+        `INSERT INTO creator_application (user_id, updated) VALUES ($1, now()) RETURNING id`,
+        [frank]
+      )
+      const ginaWindow = await apply(gina, 0)
+
+      await client.query(CATCHUP)
+      expect(
+        (
+          await client.query(
+            `SELECT id FROM creator_application WHERE user_id = $1 AND status = 'pending'`,
+            [frank]
+          )
+        ).rows
+      ).toEqual([{ id: frankNew }])
+      expect(await pendingOf(gina)).toEqual([{ legacy: ginaWindow }])
+      expect(await pendingOf(erin)).toEqual([{ legacy: erinFirst }])
+
+      const afterCatchup = await lastValues()
+      await client.query(CATCHUP)
+      expect(await lastValues()).toEqual(afterCatchup)
+    } finally {
+      await client.query('ROLLBACK')
+    }
+  })
 })
