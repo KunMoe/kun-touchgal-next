@@ -81,7 +81,7 @@ describe('/api/home/random', () => {
     // select 只取 id 是 Index Only Scan 的前提, 防止退回 select unique_id
     expect(findManyMock).toHaveBeenCalledWith({
       where: { content_limit: 'sfw' },
-      orderBy: { id: 'asc' },
+      orderBy: [{ id: 'asc' }],
       skip: 5,
       take: 1,
       select: { id: true }

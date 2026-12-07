@@ -52,11 +52,12 @@ vi.mock('~/server/auth/securityEvents', async (importOriginal) => ({
   finishKunSecurityEvent: finishMock
 }))
 
-vi.mock('~/app/api/utils/algorithm', () => ({
+vi.mock('~/server/auth/algorithm', () => ({
   hashPassword: hashPasswordMock
 }))
 
 import { updateUser } from '~/app/api/admin/user/update'
+import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 import { adminPatchUserSchema } from '~/validations/admin'
 
 // 库里存量的保留名用户: uid 1 (超管本人) 与冒名的 admin 都属于这一类
@@ -93,11 +94,12 @@ const savedResult = {
   moemoepoint: 105
 }
 
-const setupTarget = (overrides: Partial<typeof target> = {}, adminRole = 4) => {
+// 操作者取自会话 (kunRoute 的 actor): 名字与角色都从它来, 服务不再重查操作者的 user 行
+const admin = kunTestActor({ uid: 99, role: 4, name: 'root-admin' })
+
+const setupTarget = (overrides: Partial<typeof target> = {}) => {
   findUserMock.mockReset()
-  findUserMock
-    .mockResolvedValueOnce({ ...target, ...overrides })
-    .mockResolvedValueOnce({ role: adminRole, name: 'root-admin' })
+  findUserMock.mockResolvedValueOnce({ ...target, ...overrides })
 }
 
 // 没写进库: 没开事务, 也没吊销会话
@@ -192,7 +194,7 @@ describe('adminPatchUserSchema 合并契约', () => {
 
 describe('updateUser 只写请求里带的列', () => {
   it('只改签名: 写入体只有签名, 返回写后读回的行', async () => {
-    await expect(updateUser({ uid: 7, bio: 'hi' }, 99)).resolves.toEqual(
+    await expect(updateUser({ uid: 7, bio: 'hi' }, admin)).resolves.toEqual(
       savedResult
     )
 
@@ -207,13 +209,25 @@ describe('updateUser 只写请求里带的列', () => {
     expect(createLogMock.mock.calls[0][0].data.content).toContain(
       '更改内容:\n{"uid":7,"bio":"hi"}'
     )
+    // 只读了目标用户; 审计记在会话里的操作者名下
+    expect(findUserMock.mock.calls).toEqual([
+      [expect.objectContaining({ where: { id: 7 } })]
+    ])
+    expect(createLogMock.mock.calls[0][0].data).toMatchObject({
+      type: 'update',
+      user_id: 99,
+      actor_name: 'root-admin'
+    })
+    expect(createLogMock.mock.calls[0][0].data.content).toMatch(
+      /^管理员 root-admin 更改了一个用户的信息\n/
+    )
     expect(finishMock).toHaveBeenCalledWith(7, 'admin-edited')
   })
 
   it('只带状态即可封禁负余额、计数超过上限的存量保留名用户', async () => {
     setupTarget({ moemoepoint: -5, daily_image_count: 51 })
 
-    await expect(updateUser({ uid: 7, status: 2 }, 99)).resolves.toEqual(
+    await expect(updateUser({ uid: 7, status: 2 }, admin)).resolves.toEqual(
       savedResult
     )
 
@@ -226,7 +240,7 @@ describe('updateUser 只写请求里带的列', () => {
   })
 
   it('清零图片计数: 写 0', async () => {
-    await updateUser({ uid: 7, resetDailyImageCount: true }, 99)
+    await updateUser({ uid: 7, resetDailyImageCount: true }, admin)
 
     expect(updateUserMock.mock.calls).toEqual([
       [{ where: { id: 7 }, data: { daily_image_count: 0 } }]
@@ -236,7 +250,7 @@ describe('updateUser 只写请求里带的列', () => {
   it('用户在查询之后被删了: 整笔回滚, 不吊销会话', async () => {
     updateUserMock.mockResolvedValue({ count: 0 })
 
-    await expect(updateUser({ uid: 7, bio: 'hi' }, 99)).rejects.toThrow(
+    await expect(updateUser({ uid: 7, bio: 'hi' }, admin)).rejects.toThrow(
       '用户 7 已不存在'
     )
 
@@ -247,7 +261,7 @@ describe('updateUser 只写请求里带的列', () => {
 describe('updateUser 保留用户名', () => {
   it('名字与原名相同 (只差前后空白, 已被 trim) 时不判保留词', async () => {
     await expect(
-      updateUser({ uid: 7, name: 'admin', status: 2 }, 99)
+      updateUser({ uid: 7, name: 'admin', status: 2 }, admin)
     ).resolves.toEqual(savedResult)
 
     expect(queryRawMock).not.toHaveBeenCalled()
@@ -256,7 +270,7 @@ describe('updateUser 保留用户名', () => {
   it('拒绝把用户改名为保留词, 不落库', async () => {
     setupTarget({ name: 'kun' })
 
-    await expect(updateUser({ uid: 7, name: 'Official' }, 99)).resolves.toBe(
+    await expect(updateUser({ uid: 7, name: 'Official' }, admin)).resolves.toBe(
       reservedUsernameMessage
     )
 
@@ -267,7 +281,7 @@ describe('updateUser 保留用户名', () => {
 
   it('允许把存量保留名用户改成非保留名', async () => {
     await expect(
-      updateUser({ uid: 7, name: 'kun-admin' }, 99)
+      updateUser({ uid: 7, name: 'kun-admin' }, admin)
     ).resolves.toEqual(savedResult)
 
     expect(
@@ -284,7 +298,7 @@ describe('updateUser 新名字的规则与查重 (T18)', () => {
     setupTarget({ name: 'kun' })
 
     await expect(
-      updateUser({ uid: 7, name: 'victim@qq.com' }, 99)
+      updateUser({ uid: 7, name: 'victim@qq.com' }, admin)
     ).resolves.toBe(emailShapedUsernameMessage)
 
     expect(queryRawMock).not.toHaveBeenCalled()
@@ -295,7 +309,7 @@ describe('updateUser 新名字的规则与查重 (T18)', () => {
     setupTarget({ name: 'legacy@qq.com' })
 
     await expect(
-      updateUser({ uid: 7, name: 'legacy@qq.com', status: 2 }, 99)
+      updateUser({ uid: 7, name: 'legacy@qq.com', status: 2 }, admin)
     ).resolves.toEqual(savedResult)
 
     expect(queryRawMock).not.toHaveBeenCalled()
@@ -305,7 +319,7 @@ describe('updateUser 新名字的规则与查重 (T18)', () => {
     setupTarget({ name: 'kun' })
     queryRawMock.mockResolvedValue([{ id: 9 }])
 
-    await expect(updateUser({ uid: 7, name: 'Taken' }, 99)).resolves.toBe(
+    await expect(updateUser({ uid: 7, name: 'Taken' }, admin)).resolves.toBe(
       '该用户名已被其他用户使用'
     )
 
@@ -316,7 +330,7 @@ describe('updateUser 新名字的规则与查重 (T18)', () => {
     queryRawMock.mockResolvedValue([{ id: 9 }])
 
     await expect(
-      updateUser({ uid: 7, email: 'TAKEN@example.com' }, 99)
+      updateUser({ uid: 7, email: 'TAKEN@example.com' }, admin)
     ).resolves.toBe('该邮箱已被其他用户使用')
 
     expectNothingWritten()
@@ -332,7 +346,7 @@ describe('updateUser 新名字的规则与查重 (T18)', () => {
       })
     )
 
-    await expect(updateUser({ uid: 7, name: 'Fresh' }, 99)).resolves.toBe(
+    await expect(updateUser({ uid: 7, name: 'Fresh' }, admin)).resolves.toBe(
       '该用户名或邮箱已被其他用户使用'
     )
 
@@ -345,7 +359,7 @@ describe('updateUser 改了密码或邮箱 (账号恢复)', () => {
     ['设了新密码', { password: 'newpass123' }, false],
     ['改了邮箱', { email: 'recovered@example.com' }, true]
   ])('%s: 走刷新安全戳的事件', async (_label, change, checksEmail) => {
-    await expect(updateUser({ uid: 7, ...change }, 99)).resolves.toEqual(
+    await expect(updateUser({ uid: 7, ...change }, admin)).resolves.toEqual(
       savedResult
     )
 
@@ -371,7 +385,7 @@ describe('updateUser 改了密码或邮箱 (账号恢复)', () => {
   })
 
   it('带着与原值相同的邮箱: 不查重, 不算账号恢复', async () => {
-    await updateUser({ uid: 7, email: 'target@example.com' }, 99)
+    await updateUser({ uid: 7, email: 'target@example.com' }, admin)
 
     expect(queryRawMock).not.toHaveBeenCalled()
     expect(updateUserMock.mock.calls[0][0].data).not.toHaveProperty(
@@ -381,7 +395,7 @@ describe('updateUser 改了密码或邮箱 (账号恢复)', () => {
   })
 
   it('只改资料与权限: 不刷新戳', async () => {
-    await updateUser({ uid: 7, role: 2 }, 99)
+    await updateUser({ uid: 7, role: 2 }, admin)
 
     expect(updateUserMock.mock.calls[0][0].data).not.toHaveProperty(
       'security_stamp'
@@ -403,7 +417,7 @@ describe('updateUser 超级管理员账号', () => {
     setupTarget({ role: 4 })
 
     await expect(
-      updateUser({ uid: 7, bio: 'hi', ...change }, 99)
+      updateUser({ uid: 7, bio: 'hi', ...change }, admin)
     ).resolves.toBe('不能在后台修改超级管理员的邮箱、密码、角色或状态')
 
     expect(queryRawMock).not.toHaveBeenCalled()
@@ -423,7 +437,7 @@ describe('updateUser 超级管理员账号', () => {
           moemoepointDelta: 5,
           resetDailyImageCount: true
         },
-        99
+        admin
       )
     ).resolves.toEqual(savedResult)
 
@@ -446,7 +460,7 @@ describe('updateUser 角色按 delta 判定', () => {
     async (targetRole) => {
       setupTarget({ role: targetRole })
 
-      await expect(updateUser({ uid: 7, role: 4 }, 99)).resolves.toBe(
+      await expect(updateUser({ uid: 7, role: 4 }, admin)).resolves.toBe(
         '不能将用户设置为该角色'
       )
 
@@ -461,7 +475,7 @@ describe('updateUser 角色按 delta 判定', () => {
   ])('可以把 role %i 改成 role %i', async (from, to) => {
     setupTarget({ role: from })
 
-    await expect(updateUser({ uid: 7, role: to }, 99)).resolves.toEqual(
+    await expect(updateUser({ uid: 7, role: to }, admin)).resolves.toEqual(
       savedResult
     )
 
@@ -471,12 +485,16 @@ describe('updateUser 角色按 delta 判定', () => {
     expect(finishMock).toHaveBeenCalledWith(7, 'admin-edited')
   })
 
-  it('操作者在库里已不是超级管理员时不能改任何人的角色', async () => {
-    setupTarget({ role: 1 }, 3)
+  // 操作者的角色取自会话的 actor (会话层从库或鉴权缓存读出), 不再另读操作者的 user 行
+  it('操作者已不是超级管理员时不能改任何人的角色', async () => {
+    setupTarget({ role: 1 })
 
-    await expect(updateUser({ uid: 7, role: 2 }, 99)).resolves.toBe(
-      '设置用户为管理员仅限超级管理员可用'
-    )
+    await expect(
+      updateUser(
+        { uid: 7, role: 2 },
+        kunTestActor({ uid: 99, role: 3, name: 'root-admin' })
+      )
+    ).resolves.toBe('设置用户为管理员仅限超级管理员可用')
 
     expectNothingWritten()
   })
@@ -485,7 +503,7 @@ describe('updateUser 角色按 delta 判定', () => {
 describe('updateUser 萌萌点按差值调整', () => {
   it('只调萌萌点: 不进凭据写入, 按差值写, 记入审计并吊销会话', async () => {
     await expect(
-      updateUser({ uid: 7, moemoepointDelta: -30 }, 99)
+      updateUser({ uid: 7, moemoepointDelta: -30 }, admin)
     ).resolves.toEqual(savedResult)
 
     expect(updateUserMock).not.toHaveBeenCalled()
@@ -505,7 +523,7 @@ describe('updateUser 萌萌点按差值调整', () => {
   })
 
   it('与别的列一起改: 萌萌点不进凭据写入体', async () => {
-    await updateUser({ uid: 7, bio: 'hi', moemoepointDelta: 10 }, 99)
+    await updateUser({ uid: 7, bio: 'hi', moemoepointDelta: 10 }, admin)
 
     expect(updateUserMock.mock.calls).toEqual([
       [{ where: { id: 7 }, data: { bio: 'hi' } }]
@@ -516,7 +534,7 @@ describe('updateUser 萌萌点按差值调整', () => {
   })
 
   it('不带差值时不写萌萌点', async () => {
-    await updateUser({ uid: 7, status: 2 }, 99)
+    await updateUser({ uid: 7, status: 2 }, admin)
 
     expect(adjustUserMock).not.toHaveBeenCalled()
   })

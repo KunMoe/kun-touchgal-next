@@ -6,6 +6,7 @@ import {
   KUN_MODERATION_ENABLED_KEY
 } from '~/config/redis'
 import { prisma } from '~/prisma/index'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { clearModerationConfigCache } from '~/server/moderation/config'
 import { getModerationSetting } from './service'
 
@@ -18,13 +19,9 @@ export const GET = kunRoute.get({
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['setting.moderation'],
   input: adminUpdateModerationSettingSchema,
   handler: async ({ input, actor }) => {
-    const admin = await prisma.user.findUnique({ where: { id: actor.uid } })
-    if (!admin) {
-      return '未找到该管理员'
-    }
-
     const previous = await getModerationSetting()
 
     if (input.enabled) {
@@ -39,12 +36,9 @@ export const PUT = kunRoute.put({
     }
     clearModerationConfigCache()
 
-    await prisma.admin_log.create({
-      data: {
-        type: 'update',
-        user_id: actor.uid,
-        content: `管理员 ${admin.name} 更新了 AI 审核设置\n启用审核: ${previous.enabled} -> ${input.enabled}\n灰度模式: ${previous.dryRun} -> ${input.dryRun}`
-      }
+    await recordAdminAudit(prisma, actor, {
+      action: 'setting.moderation',
+      summary: `管理员 ${actor.name} 更新了 AI 审核设置\n启用审核: ${previous.enabled} -> ${input.enabled}\n灰度模式: ${previous.dryRun} -> ${input.dryRun}`
     })
 
     return {}

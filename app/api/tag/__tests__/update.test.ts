@@ -41,7 +41,7 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/tag/cache', () => ({
+vi.mock('~/server/tag/cache', () => ({
   invalidateTagListCache: invalidateMock
 }))
 
@@ -51,7 +51,7 @@ vi.mock('~/server/search/sync', () => ({
 }))
 
 // 关联补丁的详情与简介内嵌标签 / 会社名, 改名与删除要失效它们 (D06-01)
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   invalidatePatchContentCacheByPatchId: patchContentMock
 }))
 

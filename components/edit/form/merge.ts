@@ -1,13 +1,20 @@
 import { mergePatchAlias } from '~/utils/mergePatchAlias'
 import { normalizeExternalId } from '~/utils/normalizeExternalId'
-import { parseCommaSeparatedStringArray } from '~/utils/normalizeStringArray'
 import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
 import type { KunExternalIdSource } from '~/utils/normalizeExternalId'
+import type {
+  BangumiSnapshot,
+  DlsiteSnapshot,
+  ExternalDeveloper,
+  SteamSnapshot,
+  VndbSnapshot
+} from '~/constants/externalSource'
 
 // 外部数据源抓取结果并入表单的规则。全部是纯函数: 入参是「响应到达时」表单的最新状态,
 // 不是点击按钮那一刻的快照, 所以请求期间的输入与另一路抓取的结果都还在。
 // 并入规则 (别名只追加、发售日期以抓取结果为准、抓取结果为空则保留原值、标签与会社
-// 整组替换) 沿用各组件原来的写法
+// 整组替换) 沿用各组件原来的写法。抓取结果是服务端适配器 (server/integrations/) 的快照,
+// 标签与会社已按各来源的导入策略筛过; 表单只存会社名 (官网等线协议重塑, 见 T56 暂缓项 a)
 
 type Form = PatchFormDataShape
 
@@ -27,17 +34,13 @@ const isRequestedIdCurrent = (
 ) =>
   normalizeExternalId(source, prev[EXTERNAL_ID_FIELD[source]]) === requestedId
 
-export interface VndbFetchResult {
-  titles: string[]
-  released: string
-  tags: string[]
-  developers: string[]
-}
+const developerNames = (developers: ExternalDeveloper[]) =>
+  developers.map((developer) => developer.name)
 
 export const mergeVndbFetch = (
   prev: Form,
   requestedId: string,
-  result: VndbFetchResult
+  result: VndbSnapshot
 ): Partial<Form> | null =>
   isRequestedIdCurrent(prev, 'vndb', requestedId)
     ? {
@@ -45,11 +48,11 @@ export const mergeVndbFetch = (
         alias: mergePatchAlias(prev.alias, result.titles, prev.name),
         released: result.released || prev.released,
         vndbTags: result.tags,
-        vndbDevelopers: result.developers
+        vndbDevelopers: developerNames(result.developers)
       }
     : null
 
-export interface VndbRelationFetchResult extends VndbFetchResult {
+export interface VndbRelationFetchResult extends VndbSnapshot {
   // Release 所属的 VN
   vndbId: string
 }
@@ -57,7 +60,7 @@ export interface VndbRelationFetchResult extends VndbFetchResult {
 // Release 自己的标题与发售日期排在所属 VN 的前面
 export const combineVndbRelationFetch = (
   relation: { vndbId: string; titles: string[]; released: string },
-  vn: VndbFetchResult
+  vn: VndbSnapshot
 ): VndbRelationFetchResult => ({
   vndbId: relation.vndbId,
   titles: [...new Set([...relation.titles, ...vn.titles])],
@@ -78,22 +81,14 @@ export const mergeVndbRelationFetch = (
         alias: mergePatchAlias(prev.alias, result.titles, prev.name),
         released: result.released || prev.released,
         vndbTags: result.tags,
-        vndbDevelopers: result.developers
+        vndbDevelopers: developerNames(result.developers)
       }
     : null
-
-export interface BangumiFetchResult {
-  name: string
-  nameCn: string
-  released: string
-  tags: string[]
-  developers: string[]
-}
 
 export const mergeBangumiFetch = (
   prev: Form,
   requestedId: string,
-  result: BangumiFetchResult
+  result: BangumiSnapshot
 ): Partial<Form> | null =>
   isRequestedIdCurrent(prev, 'bangumi', requestedId)
     ? {
@@ -106,23 +101,11 @@ export const mergeBangumiFetch = (
         ),
         released: result.released || prev.released,
         bangumiTags: result.tags,
-        bangumiDevelopers: result.developers
+        bangumiDevelopers: developerNames(result.developers)
       }
     : null
 
-export interface SteamFetchResult {
-  name: string
-  aliases: {
-    english?: string
-    japanese?: string
-    tchinese?: string
-  }
-  releaseDate: string
-  tags: string[]
-  developers: { name: string; link: string }[]
-}
-
-export const steamAliasTitles = (result: SteamFetchResult): string[] =>
+export const steamAliasTitles = (result: SteamSnapshot): string[] =>
   [
     result.aliases.japanese,
     result.aliases.english,
@@ -132,51 +115,36 @@ export const steamAliasTitles = (result: SteamFetchResult): string[] =>
 export const mergeSteamFetch = (
   prev: Form,
   requestedId: string,
-  result: SteamFetchResult
+  result: SteamSnapshot
 ): Partial<Form> | null =>
   isRequestedIdCurrent(prev, 'steam', requestedId)
     ? {
         steamId: requestedId,
         alias: mergePatchAlias(prev.alias, steamAliasTitles(result), prev.name),
-        released: result.releaseDate || prev.released,
+        released: result.released || prev.released,
         steamTags: result.tags,
-        steamDevelopers: result.developers.map((developer) => developer.name)
+        steamDevelopers: developerNames(result.developers)
       }
     : null
 
-export interface DlsiteFetchResult {
-  rj_code: string
-  title_default: string
-  title_jp?: string
-  title_en?: string
-  release_date?: string
-  tags?: string
-  circle_name?: string
-  circle_link?: string
-}
-
-export const parseDlsiteTags = (raw?: string) =>
-  parseCommaSeparatedStringArray(raw ?? '')
-
+// DLsite 的会社就是社团 (快照里至多一个), 社团页链接作新建会社的官网
 export const mergeDlsiteFetch = (
   prev: Form,
   requestedId: string,
-  result: DlsiteFetchResult
+  result: DlsiteSnapshot
 ): Partial<Form> | null =>
   isRequestedIdCurrent(prev, 'dlsite', requestedId)
     ? {
         dlsiteCode: requestedId,
-        dlsiteCircleName: result.circle_name?.trim() ?? '',
-        dlsiteCircleLink: result.circle_link?.trim() ?? '',
+        dlsiteCircleName: result.developers[0]?.name ?? '',
+        dlsiteCircleLink: result.developers[0]?.website ?? '',
         alias: mergePatchAlias(
           prev.alias,
-          [result.title_jp, result.title_en].filter(
-            (title): title is string => !!title
-          ),
+          [result.titleJp, result.titleEn],
           prev.name
         ),
-        dlsiteTags: parseDlsiteTags(result.tags),
-        released: result.release_date || prev.released
+        dlsiteTags: result.tags,
+        released: result.released || prev.released
       }
     : null
 

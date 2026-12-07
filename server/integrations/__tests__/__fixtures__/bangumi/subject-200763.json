@@ -1,0 +1,377 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.bgm.tv/v0/subjects/200763"
+  },
+  "status": 200,
+  "body": {
+    "date": "2018-06-29",
+    "platform": "游戏",
+    "images": {
+      "small": "https://lain.bgm.tv/r/200/pic/cover/l/b2/72/200763_s2kSG.jpg",
+      "grid": "https://lain.bgm.tv/r/100/pic/cover/l/b2/72/200763_s2kSG.jpg",
+      "large": "https://lain.bgm.tv/pic/cover/l/b2/72/200763_s2kSG.jpg",
+      "medium": "https://lain.bgm.tv/r/800/pic/cover/l/b2/72/200763_s2kSG.jpg",
+      "common": "https://lain.bgm.tv/r/400/pic/cover/l/b2/72/200763_s2kSG.jpg"
+    },
+    "summary": "亡くなった祖母の遺品整理のために夏休みを利用して、\r\n鳥白島にやって来た主人公の鷹原 羽依里(たかはら はいり)。\r\n祖母の思い出の品の片付けを手伝いながら、\r\n初めて触れる「島の生活」に戸惑いつつも、順応していく。\r\n\r\n海を見つめる少女と出会った。\r\n不思議な蝶を探す少女と出会った。\r\n思い出と海賊船を探す少女と出会った。\r\n静かな灯台で暮らす少女と出会った。\r\n\r\n島で新しい仲間が出来た――",
+    "name": "Summer Pockets",
+    "name_cn": "夏日口袋",
+    "tags": [
+      {
+        "name": "key",
+        "count": 2394,
+        "total_count": 20432
+      },
+      {
+        "name": "Galgame",
+        "count": 2134,
+        "total_count": 464726
+      },
+      {
+        "name": "麻枝准",
+        "count": 1565,
+        "total_count": 9336
+      },
+      {
+        "name": "全年龄",
+        "count": 1136,
+        "total_count": 37672
+      },
+      {
+        "name": "新島夕",
+        "count": 1108,
+        "total_count": 3874
+      },
+      {
+        "name": "水月陵",
+        "count": 592,
+        "total_count": 4559
+      },
+      {
+        "name": "和泉つばす",
+        "count": 435,
+        "total_count": 5543
+      },
+      {
+        "name": "2018",
+        "count": 346,
+        "total_count": 8678
+      },
+      {
+        "name": "催泪",
+        "count": 340,
+        "total_count": 7878
+      },
+      {
+        "name": "na-ga",
+        "count": 324,
+        "total_count": 466
+      },
+      {
+        "name": "PC",
+        "count": 261,
+        "total_count": 329477
+      },
+      {
+        "name": "GAL",
+        "count": 255,
+        "total_count": 47983
+      },
+      {
+        "name": "新岛夕",
+        "count": 167,
+        "total_count": 4038
+      },
+      {
+        "name": "AVG",
+        "count": 154,
+        "total_count": 73042
+      },
+      {
+        "name": "游戏",
+        "count": 89,
+        "total_count": 162940
+      },
+      {
+        "name": "VisualArt",
+        "count": 87,
+        "total_count": 443
+      },
+      {
+        "name": "魁",
+        "count": 50,
+        "total_count": 423
+      },
+      {
+        "name": "ADV",
+        "count": 47,
+        "total_count": 52811
+      },
+      {
+        "name": "治愈",
+        "count": 37,
+        "total_count": 6773
+      },
+      {
+        "name": "这是要搞事",
+        "count": 28,
+        "total_count": 31
+      },
+      {
+        "name": "汉化",
+        "count": 24,
+        "total_count": 33383
+      },
+      {
+        "name": "剧情",
+        "count": 23,
+        "total_count": 7008
+      },
+      {
+        "name": "纯爱",
+        "count": 19,
+        "total_count": 31539
+      },
+      {
+        "name": "ハサマ",
+        "count": 19,
+        "total_count": 50
+      },
+      {
+        "name": "神作",
+        "count": 18,
+        "total_count": 19666
+      },
+      {
+        "name": "Android",
+        "count": 15,
+        "total_count": 19734
+      },
+      {
+        "name": "折户伸治",
+        "count": 13,
+        "total_count": 104
+      },
+      {
+        "name": "小原好美",
+        "count": 13,
+        "total_count": 19
+      },
+      {
+        "name": "iOS",
+        "count": 13,
+        "total_count": 18575
+      },
+      {
+        "name": "高森奈津美",
+        "count": 13,
+        "total_count": 563
+      }
+    ],
+    "infobox": [
+      {
+        "key": "中文名",
+        "value": "夏日口袋"
+      },
+      {
+        "key": "别名",
+        "value": [
+          {
+            "v": "サマーポケッツ"
+          },
+          {
+            "v": "サマポケ"
+          },
+          {
+            "v": "SP"
+          },
+          {
+            "v": "夏之宝箱"
+          },
+          {
+            "v": "Summer Pokemon、夏日岛可梦、夏日蒐集"
+          },
+          {
+            "v": "Summer Ping pong、夏日桌球"
+          }
+        ]
+      },
+      {
+        "key": "平台",
+        "value": [
+          {
+            "v": "PC"
+          },
+          {
+            "v": "Nintendo Switch"
+          },
+          {
+            "v": "iOS"
+          },
+          {
+            "v": "Android"
+          }
+        ]
+      },
+      {
+        "key": "游戏类型",
+        "value": "恋愛ADV"
+      },
+      {
+        "key": "游戏引擎",
+        "value": "SiglusEngine"
+      },
+      {
+        "key": "游玩人数",
+        "value": "1人"
+      },
+      {
+        "key": "发行日期",
+        "value": "2018年6月29日"
+      },
+      {
+        "key": "售价",
+        "value": [
+          {
+            "v": "8,800円+税(PC)"
+          },
+          {
+            "v": "7,200円＋税(NS パッケージ版 希望小売価格)"
+          },
+          {
+            "v": "6,926円(税込)(NS ダウンロード版 販売価格)"
+          }
+        ]
+      },
+      {
+        "key": "开发",
+        "value": "VISUAL ARTS / Key"
+      },
+      {
+        "key": "剧本",
+        "value": "新島夕(共通パート / 鳴瀬しろは / 久島鴎)、魁(空門蒼)、ハサマ(紬ヴェンダース)"
+      },
+      {
+        "key": "website",
+        "value": [
+          {
+            "v": "http://key.visualarts.gr.jp/summer/"
+          }
+        ]
+      },
+      {
+        "key": "链接",
+        "value": [
+          {
+            "k": "ErogameScape",
+            "v": "https://erogamescape.org/~ap2/ero/toukei_kaiseki/game.php?game=24606"
+          },
+          {
+            "k": "VNDB",
+            "v": "https://vndb.org/v20424"
+          },
+          {
+            "k": "Getchu",
+            "v": "http://www.getchu.com/soft.phtml?id=1056296"
+          },
+          {
+            "k": "DLsite",
+            "v": "https://www.dlsite.com/maniax/work/=/product_id/VJ012005.html"
+          },
+          {
+            "k": "Steam",
+            "v": "https://store.steampowered.com/app/897220/"
+          }
+        ]
+      },
+      {
+        "key": "其他发行日期",
+        "value": [
+          {
+            "v": "2019年6月20日(NS)"
+          },
+          {
+            "v": "2020年2月6日(Steam)"
+          },
+          {
+            "v": "2018年12月17日(iOS)"
+          },
+          {
+            "v": "2018年12月19日(Android)"
+          }
+        ]
+      },
+      {
+        "key": "CERO分级",
+        "value": "C"
+      },
+      {
+        "key": "原画",
+        "value": "Na-Ga、和泉つばす、永山ゆうのん、ふむゆん"
+      },
+      {
+        "key": "音乐",
+        "value": "折戸伸治、麻枝准、どんまる、竹下智博、水月陵"
+      },
+      {
+        "key": "SD原画",
+        "value": "えんぎよし"
+      },
+      {
+        "key": "制作人",
+        "value": "丘野塔也"
+      },
+      {
+        "key": "原作",
+        "value": "麻枝准(原案)"
+      },
+      {
+        "key": "协力",
+        "value": "今科理央(剧本)"
+      }
+    ],
+    "rating": {
+      "rank": 204,
+      "total": 5955,
+      "count": {
+        "1": 22,
+        "2": 2,
+        "3": 11,
+        "4": 18,
+        "5": 52,
+        "6": 229,
+        "7": 874,
+        "8": 2309,
+        "9": 1718,
+        "10": 720
+      },
+      "score": 8.2
+    },
+    "total_episodes": 0,
+    "collection": {
+      "on_hold": 368,
+      "dropped": 122,
+      "wish": 2381,
+      "collect": 7601,
+      "doing": 769
+    },
+    "id": 200763,
+    "eps": 0,
+    "meta_tags": [
+      "Galgame",
+      "PC",
+      "游戏",
+      "全年龄",
+      "iOS",
+      "ADV",
+      "NS",
+      "Android"
+    ],
+    "volumes": 0,
+    "series": false,
+    "locked": false,
+    "nsfw": false,
+    "type": 4
+  }
+}

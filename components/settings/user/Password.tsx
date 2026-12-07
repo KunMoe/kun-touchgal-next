@@ -1,41 +1,38 @@
 'use client'
 
-import { useState } from 'react'
-import * as z from 'zod'
-import { Controller, useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { Card, CardBody, CardFooter, CardHeader } from '@heroui/card'
-import { Input } from '@heroui/input'
-import { Divider } from '@heroui/divider'
-import { Link } from '@heroui/link'
+import type * as z from 'zod'
+import { Controller } from 'react-hook-form'
+import {
+  Card,
+  CardBody,
+  CardFooter,
+  CardHeader,
+  Input,
+  Divider,
+  Link
+} from '@heroui/react'
 import toast from 'react-hot-toast'
 import { passwordSchema } from '~/validations/user'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { useKunSignOut } from '~/hooks/useKunSession'
-import { KunButton } from '~/components/ui/Button'
+import { KunForm, KunSubmitButton } from '~/components/kun/form/KunForm'
+import { useKunZodForm } from '~/components/kun/form/useKunZodForm'
 type PasswordFormData = z.infer<typeof passwordSchema>
 
 export const Password = () => {
   const signOut = useKunSignOut()
-  const [loading, setLoading] = useState(false)
 
-  const {
-    control,
-    formState: { errors },
-    reset,
-    handleSubmit
-  } = useForm<PasswordFormData>({
-    resolver: zodResolver(passwordSchema),
+  const { form, submit, errorOf } = useKunZodForm(passwordSchema, {
+    inline: ['oldPassword', 'newPassword'],
     defaultValues: {
       oldPassword: '',
       newPassword: ''
     }
   })
+  const { control, reset } = form
 
   const handleUpdatePassword = async (data: PasswordFormData) => {
-    setLoading(true)
-
     try {
       const res = await kunFetchPost<KunResponse<{}>>(
         '/user/setting/password',
@@ -47,14 +44,12 @@ export const Password = () => {
       })
     } catch {
       toast.error('更改密码失败, 请稍后重试')
-    } finally {
-      setLoading(false)
     }
   }
 
   return (
     <Card className="w-full overflow-hidden rounded-[22px] border border-default-200/60 bg-background text-sm shadow-[0_12px_32px_rgba(15,23,42,0.05)] dark:bg-content1 dark:shadow-[0_12px_32px_rgba(0,0,0,0.15)]">
-      <form className="contents" onSubmit={handleSubmit(handleUpdatePassword)}>
+      <KunForm className="contents" onSubmit={submit(handleUpdatePassword)}>
         <CardHeader className="flex-col items-start gap-1 px-5 pb-0 pt-5">
           <h2 className="text-xl font-semibold text-foreground">密码</h2>
           <p className="max-w-2xl leading-6 text-default-500">
@@ -71,8 +66,7 @@ export const Password = () => {
                 type="password"
                 label="旧密码"
                 autoComplete="current-password"
-                isInvalid={!!errors.oldPassword}
-                errorMessage={errors.oldPassword?.message}
+                {...errorOf('oldPassword')}
               />
             )}
           />
@@ -85,8 +79,7 @@ export const Password = () => {
                 type="password"
                 label="新密码"
                 autoComplete="new-password"
-                isInvalid={!!errors.newPassword}
-                errorMessage={errors.newPassword?.message}
+                {...errorOf('newPassword')}
               />
             )}
           />
@@ -97,15 +90,13 @@ export const Password = () => {
             密码长度为 6 到 1000 个字符，至少包含数字和英语字母，可包含
             @!#$%^&*()_-+=\/ 等特殊字符。
           </p>
-          <KunButton
+          <KunSubmitButton
             color="primary"
             variant="solid"
             className="w-full sm:ml-auto sm:w-auto"
-            type="submit"
-            isPending={loading}
           >
             保存
-          </KunButton>
+          </KunSubmitButton>
         </CardFooter>
 
         <Divider />
@@ -115,7 +106,7 @@ export const Password = () => {
             忘记密码?
           </Link>
         </CardFooter>
-      </form>
+      </KunForm>
     </Card>
   )
 }

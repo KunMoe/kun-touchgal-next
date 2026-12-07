@@ -1,7 +1,7 @@
-import { Input } from '@heroui/input'
-import { Button } from '@heroui/react'
+import { Input } from '@heroui/react'
 import { Search } from 'lucide-react'
 import { KunLoading } from '~/components/kun/Loading'
+import { KunForm, KunSubmitButton } from '~/components/kun/form/KunForm'
 import type { FC } from 'react'
 
 interface SearchCompaniesProps {
@@ -19,26 +19,28 @@ export const SearchCompanies: FC<SearchCompaniesProps> = ({
 }) => {
   return (
     <>
-      <Input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="可以用空格分隔您的搜索关键字"
-        endContent={
-          <Button
-            isIconOnly
-            variant="light"
-            aria-label="搜索 Galgame 会社"
-            onPress={() => handleSearch()}
-          >
-            <Search />
-          </Button>
-        }
-        onKeyDown={(e) => {
-          // 输入法选字的回车不算提交, Safari 只能靠 keyCode 229 识别
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return
-          if (e.key === 'Enter') handleSearch()
+      {/* 不把 handleSearch 的 Promise 交给 KunForm: 那样搜索期间图标按钮会进入在途并挡住再次搜索 */}
+      <KunForm
+        role="search"
+        onSubmit={() => {
+          handleSearch()
         }}
-      />
+      >
+        <Input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="可以用空格分隔您的搜索关键字"
+          endContent={
+            <KunSubmitButton
+              isIconOnly
+              variant="light"
+              aria-label="搜索 Galgame 会社"
+            >
+              <Search />
+            </KunSubmitButton>
+          }
+        />
+      </KunForm>
       {searching && <KunLoading hint="正在搜索会社数据..." />}
     </>
   )

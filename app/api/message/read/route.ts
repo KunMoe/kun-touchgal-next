@@ -2,7 +2,7 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
 import { clearReadMessageSchema } from '~/validations/message'
 import { getUnreadMessageStatus } from '../unread/service'
-import { invalidateUnread } from '~/app/api/message/unread/cache'
+import { invalidateUnread } from '~/server/message/unread/cache'
 import { isPrismaTransactionConflict } from '~/server/db/txErrors'
 
 const MESSAGE_BATCH_SIZE = 5000

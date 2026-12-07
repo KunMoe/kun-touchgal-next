@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { verifyHeaderCookie } from '~/middleware/_verifyHeaderCookie'
+import { viewerSessionOfRequest } from '~/server/viewer/fromRequest'
 import {
   kunParseDeleteQuery,
   kunParseFormData,
@@ -17,6 +18,7 @@ import type { NextRequest } from 'next/server'
 import type { KunCapability } from '~/constants/permission'
 import type { KunViolationCode } from '~/server/db/violations'
 import type { KunAbusePolicyName } from '~/server/abuse/policies'
+import type { AdminAuditAction } from '~/server/audit/adminAudit'
 
 // Route Handler 的入口构造器 (T10): 每个导出的 HTTP 方法在定义处声明访问级别, auth 必填,
 // kun/inv-route-01 要求它是字面量, app/api/__tests__/routeManifest.test.ts 把全部声明列成清单。
@@ -32,6 +34,8 @@ import type { KunAbusePolicyName } from '~/server/abuse/policies'
 // - 解析函数只在用到的分支里引用: 测试 mock parseQuery 时只给本路由用的那一个, 访问工厂里
 //   没有的导出会抛错, 所以不能在模块顶层建函数表
 // - 除解析与鉴权 helper 外不读 req; 路由的第二个参数允许缺省
+// - 会话结论只经 viewerSessionOfRequest 读已建好的上下文, 不为此新建: 只 mock 了
+//   verifyHeaderCookie 的路由测试没有上下文, 未登录的分支照旧走到底
 
 // public: 不读会话; optional: 读会话, 游客也放行; user: 必须登录, 可再要求一项能力
 export type KunRouteAuth = 'public' | 'optional' | 'user'
@@ -82,6 +86,13 @@ interface KunRouteDefBase<A extends KunRouteAuth, I, P> {
   // 或只在部分分支计数 (moyu 只在缓存未命中时) 的, 在属主处调 reserveAbuseBudget
   abuse?: A extends 'user' ? readonly KunAbusePolicyName[] : never
   legacyDeny?: A extends 'user' ? KunRouteLegacyDeny : never
+  // 只给 user: 这个入口成功的写入记在哪些管理审计动作名下 (server/audit/adminAudit.ts), 或写明
+  // 不留痕的理由。kunRoute 不替 handler 写日志 (留什么只有 handler 知道), 这个字段是声明:
+  // app/api/__tests__/routeManifest.test.ts 要求特权写入口必须写, 并核对声明的动作确实出现在
+  // 本入口导入闭包里的 recordAdminAudit 调用上
+  audit?: A extends 'user'
+    ? readonly AdminAuditAction[] | { readonly exempt: string }
+    : never
   handler: (
     ctx: KunRouteContext<A, I, P>
   ) => Promise<KunRouteResult> | KunRouteResult
@@ -124,6 +135,7 @@ type KunRouteAnyDef = KunRouteDefBase<KunRouteAuth, unknown, unknown> & {
 } & KunRouteBodyBudget
 
 const KUN_UNAUTHENTICATED = '用户未登录'
+const KUN_SESSION_UNAVAILABLE = '会话服务暂时不可用'
 
 // 能力表只回答是否 (表里不放文案); 拒绝文案按这项能力的最低角色给出
 const forbiddenMessage = (capability: KunCapability) =>
@@ -159,6 +171,22 @@ type KunRouteAuthResult =
   | { ok: true; actor: KunRoutePayload | null | undefined }
   | { ok: false; response: Response }
 
+// 这个请求的会话结论是「不可用」(没拿到 Redis 或库的答复) 时的应答, 否则 null。没拿到答复不是
+// 「未登录」: 回 503, 不回 200 的业务错误; 客户端的 kunFetch 把非 2xx 当作请求没有得到应答,
+// 不当成处理器给出的否定。user 的入口由 authorize 调。optional 的入口不可用时照旧按游客放行;
+// 其中拿游客的答案回答「访客本人的事实」的 (2FA 状态、OIDC 同意页的提交), 在 handler 里没有 actor
+// 时先问这一句。public 的入口不解析会话, 没有结论可读, 在那里调恒为 null
+export const kunSessionUnavailableResponse = async (
+  req: NextRequest
+): Promise<Response | null> => {
+  const session = await viewerSessionOfRequest(req)
+  if (session?.kind !== 'unavailable') {
+    return null
+  }
+  kunLog('auth.session_unavailable', { source: 'route' }, session.cause)
+  return NextResponse.json(KUN_SESSION_UNAVAILABLE, { status: 503 })
+}
+
 const authorize = async (
   req: NextRequest,
   def: KunRouteAnyDef
@@ -172,6 +200,10 @@ const authorize = async (
     return { ok: true, actor: payload }
   }
   if (!payload) {
+    const unavailable = await kunSessionUnavailableResponse(req)
+    if (unavailable) {
+      return { ok: false, response: unavailable }
+    }
     const deny = def.legacyDeny
     return {
       ok: false,

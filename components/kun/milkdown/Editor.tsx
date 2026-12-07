@@ -2,12 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { KunLoading } from '~/components/kun/Loading'
-
-interface KunEditorProps {
-  valueMarkdown: string
-  saveMarkdown: (markdown: string) => void
-  placeholder?: string
-}
+import type { KunVisualEditorProps } from './EditorProvider'
 
 const KunEditorImpl = dynamic(
   () => import('./EditorImpl').then((mod) => mod.KunEditorImpl),
@@ -17,6 +12,6 @@ const KunEditorImpl = dynamic(
   }
 )
 
-export const KunEditor = (props: KunEditorProps) => {
+export const KunEditor = (props: KunVisualEditorProps) => {
   return <KunEditorImpl {...props} />
 }

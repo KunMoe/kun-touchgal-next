@@ -1,7 +1,10 @@
 import { randomBytes } from 'crypto'
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
+import { kunTx } from '~/server/db/tx'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { encryptClientSecret } from '~/lib/oidc/secret'
+import type { KunActor } from '~/constants/role'
 import type {
   oidcClientCreateSchema,
   oidcClientUpdateSchema
@@ -11,6 +14,20 @@ import type {
   AdminOidcClientWithSecret
 } from '~/types/api/oidc'
 
+// 进审计日志的字段是白名单: 逐个点名的非机密配置。client_secret (明文与密文) 不在其中,
+// 以后给这张表加列也不会自动带进日志
+const auditView = (client: AdminOidcClient) => ({
+  client_id: client.client_id,
+  client_name: client.client_name,
+  redirect_uris: client.redirect_uris,
+  post_logout_redirect_uris: client.post_logout_redirect_uris,
+  scopes: client.scopes,
+  grant_types: client.grant_types,
+  token_endpoint_auth_method: client.token_endpoint_auth_method,
+  is_first_party: client.is_first_party,
+  disabled: client.disabled
+})
+
 export const getOidcClients = async (): Promise<AdminOidcClient[]> => {
   return prisma.oidc_client.findMany({
     orderBy: { created: 'desc' },
@@ -18,50 +35,83 @@ export const getOidcClients = async (): Promise<AdminOidcClient[]> => {
   })
 }
 
-export const createOidcClient = async (
-  input: z.infer<typeof oidcClientCreateSchema>
-): Promise<AdminOidcClientWithSecret> => {
+// 三个写入口都与审计日志同一个事务: first-party 客户端会跳过同意页、自动建 Grant, 谁在什么
+// 时候建了它、把回调地址改成了什么必须查得到
+export const createOidcClient = (
+  input: z.infer<typeof oidcClientCreateSchema>,
+  actor: KunActor
+): Promise<AdminOidcClientWithSecret | string> => {
   // 明文 secret 仅在创建响应里一次性返回给管理员，落库存 AES-256-GCM 密文。
   const clientSecret = randomBytes(32).toString('base64url')
-  const row = await prisma.oidc_client.create({
-    data: {
-      client_id: `touchgal_${randomBytes(8).toString('hex')}`,
-      client_secret: encryptClientSecret(clientSecret),
-      client_name: input.client_name,
-      redirect_uris: input.redirect_uris,
-      post_logout_redirect_uris: input.post_logout_redirect_uris,
-      scopes: input.scopes,
-      grant_types: input.grant_types,
-      response_types: ['code'],
-      token_endpoint_auth_method: input.token_endpoint_auth_method,
-      is_first_party: input.is_first_party
-    },
-    omit: { client_secret: true }
+  return kunTx('admin.oidc.create', async ({ tx }) => {
+    const row = await tx.oidc_client.create({
+      data: {
+        client_id: `touchgal_${randomBytes(8).toString('hex')}`,
+        client_secret: encryptClientSecret(clientSecret),
+        client_name: input.client_name,
+        redirect_uris: input.redirect_uris,
+        post_logout_redirect_uris: input.post_logout_redirect_uris,
+        scopes: input.scopes,
+        grant_types: input.grant_types,
+        response_types: ['code'],
+        token_endpoint_auth_method: input.token_endpoint_auth_method,
+        is_first_party: input.is_first_party
+      },
+      omit: { client_secret: true }
+    })
+    await recordAdminAudit(tx, actor, {
+      action: 'oidc_client.create',
+      summary: `管理员 ${actor.name} 创建了 OIDC 客户端 (ID: ${row.id})\n\n${JSON.stringify(auditView(row))}`
+    })
+    return { ...row, client_secret: clientSecret }
   })
-  return { ...row, client_secret: clientSecret }
 }
 
-export const updateOidcClient = async (
-  input: z.infer<typeof oidcClientUpdateSchema>
+export const updateOidcClient = (
+  input: z.infer<typeof oidcClientUpdateSchema>,
+  actor: KunActor
 ) => {
   const { id, ...rest } = input
-  return prisma.oidc_client.update({
-    where: { id },
-    data: {
-      client_name: rest.client_name,
-      redirect_uris: rest.redirect_uris,
-      post_logout_redirect_uris: rest.post_logout_redirect_uris,
-      scopes: rest.scopes,
-      grant_types: rest.grant_types,
-      token_endpoint_auth_method: rest.token_endpoint_auth_method,
-      is_first_party: rest.is_first_party,
-      disabled: rest.disabled
-    },
-    omit: { client_secret: true }
+  return kunTx('admin.oidc.update', async ({ tx }) => {
+    // 更新前的配置一并记下: 审计上线之前建的客户端没有创建日志可以回查。读在同一个事务里、
+    // 没有加锁: 两位管理员同时改同一个客户端时, 后提交的那条里的「更新前」可能早于对方的提交。
+    // 客户端不存在时下面的 update 照旧抛 P2025, 走不到写日志
+    const before = await tx.oidc_client.findUnique({
+      where: { id },
+      omit: { client_secret: true }
+    })
+    const row = await tx.oidc_client.update({
+      where: { id },
+      data: {
+        client_name: rest.client_name,
+        redirect_uris: rest.redirect_uris,
+        post_logout_redirect_uris: rest.post_logout_redirect_uris,
+        scopes: rest.scopes,
+        grant_types: rest.grant_types,
+        token_endpoint_auth_method: rest.token_endpoint_auth_method,
+        is_first_party: rest.is_first_party,
+        disabled: rest.disabled
+      },
+      omit: { client_secret: true }
+    })
+    await recordAdminAudit(tx, actor, {
+      action: 'oidc_client.update',
+      summary: `管理员 ${actor.name} 更新了 OIDC 客户端 (ID: ${row.id})\n\n更新前:\n${JSON.stringify(before && auditView(before))}\n\n更新后:\n${JSON.stringify(auditView(row))}`
+    })
+    return row
   })
 }
 
-export const deleteOidcClient = async (id: number) => {
-  await prisma.oidc_client.delete({ where: { id } })
-  return {}
+export const deleteOidcClient = async (id: number, actor: KunActor) => {
+  const failure = await kunTx('admin.oidc.delete', async ({ tx }) => {
+    const row = await tx.oidc_client.delete({
+      where: { id },
+      omit: { client_secret: true }
+    })
+    await recordAdminAudit(tx, actor, {
+      action: 'oidc_client.delete',
+      summary: `管理员 ${actor.name} 删除了 OIDC 客户端 (ID: ${row.id})\n\n${JSON.stringify(auditView(row))}`
+    })
+  })
+  return failure ?? {}
 }

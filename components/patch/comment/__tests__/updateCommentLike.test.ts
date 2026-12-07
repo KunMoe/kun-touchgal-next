@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { updateCommentLike } from '~/components/patch/comment/updateCommentLike'
 import type { PatchComment } from '~/types/api/patch'
+import type { KunSafeHtml } from '~/types/content'
 
 const comment = (
   id: number,
@@ -9,7 +10,7 @@ const comment = (
 ): PatchComment => ({
   id,
   uniqueId: 'p',
-  content: `c${id}`,
+  content: `c${id}` as KunSafeHtml,
   isSpoiler: false,
   status: 0,
   parentId,

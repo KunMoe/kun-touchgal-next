@@ -2,24 +2,16 @@
 
 import { useEffect } from 'react'
 import { Controller, useFieldArray } from 'react-hook-form'
-import { Input } from '@heroui/input'
-import { Button } from '@heroui/button'
-import { Card, CardBody } from '@heroui/card'
-import { Chip } from '@heroui/chip'
-import { Select, SelectItem } from '@heroui/select'
-import { Divider } from '@heroui/divider'
+import { Input, Button, Card, CardBody, Chip, Divider } from '@heroui/react'
 import { Plus, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useShallow } from 'zustand/react/shallow'
 import { SUPPORTED_RESOURCE_LINK_MAP, storageTypes } from '~/constants/resource'
-import {
-  KUN_LINK_STORAGES,
-  allowedLinkStorages,
-  defaultLinkStorage
-} from '~/constants/permission'
+import { allowedLinkStorages, defaultLinkStorage } from '~/constants/permission'
 import { fetchLinkData, fetchListData } from './fetchAlistSize'
 import { parseResourceLink } from '~/utils/resourceLink'
 import { FileUploadContainer } from '../upload/FileUploadContainer'
+import { KunSelect } from '~/components/ui/Select'
 import { useUserStore } from '~/store/userStore'
 import {
   discardUpload,
@@ -28,7 +20,6 @@ import {
   releasesStoredFile,
   switchStorage
 } from '../form/linkDraft'
-import type { KunLinkStorage } from '~/constants/permission'
 import type { ResourceUploads } from '../form/useResourceUploads'
 import type {
   ControlType,
@@ -58,9 +49,6 @@ type LinkErrors = Partial<
   >
 >
 
-const isLinkStorage = (value: string): value is KunLinkStorage =>
-  KUN_LINK_STORAGES.some((storage) => storage === value)
-
 export const ResourceLinksInput = ({
   control,
   errors,
@@ -77,6 +65,10 @@ export const ResourceLinksInput = ({
   )
   const allowedStorages = allowedLinkStorages(subject, section)
   const defaultStorage = defaultLinkStorage(subject, section)
+  const storageOptions = storageTypes.map((type) => ({
+    ...type,
+    isDisabled: !allowedStorages.includes(type.value)
+  }))
   const { fields, append, remove } = useFieldArray({
     control,
     name: 'links'
@@ -182,32 +174,16 @@ export const ResourceLinksInput = ({
                 </Button>
               </div>
 
-              <Select
+              <KunSelect
                 label="存储类型"
-                selectedKeys={[link.storage]}
-                onSelectionChange={(key) => {
-                  const value = Array.from(key).join('')
-                  if (isLinkStorage(value)) {
-                    setValue(`links.${index}`, switchStorage(link, value))
-                  }
+                options={storageOptions}
+                value={link.storage}
+                onValueChange={(storage) => {
+                  setValue(`links.${index}`, switchStorage(link, storage))
                 }}
-                disabledKeys={KUN_LINK_STORAGES.filter(
-                  (storage) => !allowedStorages.includes(storage)
-                )}
                 isInvalid={!!linkErrors?.storage}
                 errorMessage={linkErrors?.storage?.message}
-              >
-                {storageTypes.map((type) => (
-                  <SelectItem key={type.value} textValue={type.label}>
-                    <div className="flex flex-col">
-                      <span className="text">{type.label}</span>
-                      <span className="text-small text-default-500">
-                        {type.description}
-                      </span>
-                    </div>
-                  </SelectItem>
-                ))}
-              </Select>
+              />
 
               {releasesStoredFile(link) && (
                 <p className="text-sm text-warning-600">

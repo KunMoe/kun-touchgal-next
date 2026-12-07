@@ -1,6 +1,6 @@
 import { buildBlockedTagWhere } from '~/utils/blockedTag'
 import type { Prisma } from '~/prisma/generated/prisma/client'
-import type { KunViewer } from '~/app/api/utils/contentVisibility'
+import type { KunViewer } from '~/server/viewer/contentVisibility'
 
 export type ContentLimit = 'sfw' | 'nsfw'
 

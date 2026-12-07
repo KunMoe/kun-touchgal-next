@@ -3,15 +3,10 @@ import { createCodeMirrorState, createCodeMirrorView } from './setup'
 
 export interface CodemirrorProps {
   markdown: string
-  setCmAPI: (api: { update: (markdown: string) => void }) => void
   onChange: (getString: () => string) => void
 }
 
-export const Codemirror: FC<CodemirrorProps> = ({
-  markdown,
-  setCmAPI,
-  onChange
-}) => {
+export const Codemirror: FC<CodemirrorProps> = ({ markdown, onChange }) => {
   const divRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<ReturnType<typeof createCodeMirrorView>>(null)
 
@@ -27,20 +22,10 @@ export const Codemirror: FC<CodemirrorProps> = ({
     })
     editorRef.current = editor
 
-    setCmAPI({
-      update: (markdown: string) => {
-        const state = createCodeMirrorState({
-          onChange,
-          content: markdown
-        })
-        editor.setState(state)
-      }
-    })
-
     return () => {
       editor.destroy()
     }
-  }, [onChange, setCmAPI])
+  }, [onChange])
 
   useEffect(() => {
     if (

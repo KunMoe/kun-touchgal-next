@@ -6,7 +6,7 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { patchRatingUpdateSchema } from '~/validations/admin'
 import { getRating } from './get'
 import { updateRating } from './update'
-import { deleteRating } from './delete'
+import { deleteRating } from '~/server/admin/rating/delete'
 
 export const GET = kunRoute.get({
   auth: 'user',
@@ -18,6 +18,7 @@ export const GET = kunRoute.get({
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['rating.update'],
   input: patchRatingUpdateSchema,
   handler: ({ input, actor }) => updateRating(input, actor)
 })
@@ -25,6 +26,7 @@ export const PUT = kunRoute.put({
 export const DELETE = kunRoute.delete({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['rating.delete'],
   input: adminDeleteRatingSchema,
-  handler: ({ input, actor }) => deleteRating(input, actor.uid)
+  handler: ({ input, actor }) => deleteRating(input, actor)
 })

@@ -33,7 +33,7 @@ import type { KunTx } from '~/prisma/index'
 //        - 不要在碰内容行之前先对 patch 行取 NKU / FU: 资源编辑是「资源行 FU → patch.update」
 //      例外 (KS 钉住): 评论的变更 (迁移、编辑、删除, 以及先锁评论行的审核裁决与申诉处理) 和
 //      放行公开评价的评价删除 (只删非公开评价的不改统计, 不钉), 在锁内容行之前先对 patch 取 KS;
-//      收藏的 toggle 在碰收藏关系行之前同样先钉 (取消收藏删关系行, 计数触发器随即改 patch 行)。删游戏是「资源行 → patch 行 FU → 级联的评论 /
+//      收藏 / 取消收藏在碰收藏关系行之前同样先钉 (取消收藏删关系行, 计数触发器随即改 patch 行)。删游戏是「资源行 → patch 行 FU → 级联的评论 /
 //      评价」, 评论 / 评价行它不预锁; 子表一侧钉住 patch 就排在它前面或后面, 不会各拿一把。KS 与
 //      NKU 相容, 不与本条的其它路径成环。不要反过来让删游戏预锁评论行: 回复是「补丁 KS →
 //      父评论 KS」(规则 K), 那样两边成环。资源删除锁资源下的评论行时不钉 patch: 它先拿着
@@ -46,19 +46,27 @@ import type { KunTx } from '~/prisma/index'
 //      举报) 不在此列, 一把锁成不了环
 //   K  往内容行下面挂东西的插入 (回复、资源评论): 回复在插入之前按「资源 → 补丁 → 父评论」显式
 //      取 KS, 与级联删除同向; 资源下的一级评论只显式取资源的, 补丁的 KS 来自 INSERT 的外键检查。
-//      评论点赞的 toggle 在动点赞行与这条赞的站内信之前先对评论行取 KS: 删这些行的评论删除、
+//      评论的点赞 / 取消点赞在动点赞行与这条赞的站内信之前先对评论行取 KS: 删这些行的评论删除、
 //      资源删除都拿着评论行的 FU, 两边在评论行上排队。删号收尾的 user.delete 也经级联删被删
 //      用户自己的点赞行与站内信, 它不碰评论行: 只可能与这个用户自己在途的请求互等, 收尾有
 //      retry: 2
 //   U  作者 user 行的写 (萌萌点) 排在内容行与 patch 行之后, 不预先锁。审核裁决一开始就取
 //      user 行, 但内容类任务取的是 KS (与 NKU 的写相容), 取 FU 的头像 / 签名任务不碰内容行。
 //      删号的收尾先对被删用户取 FU, 但名下还有内容时不写、直接提交; 清除器调用的删除服务
-//      不碰 user 行
-//   A  通告锁: likeToggle / favoriteFolder / mailCampaign 是事务的第一条语句; ratingStat 排在
-//      评价行之后 (写完评价再重算统计), 一批补丁按 id 升序
+//      不碰 user 行。管理审计的插入 (server/audit/adminAudit.ts) 经外键检查对操作者自己的
+//      user 行取 KS, 写在事务里靠后的位置 (删游戏时在 patch 行的 FU 之后): 同样是「user 行
+//      在后」, 只会与删除这位管理员账号的收尾互等。每日重置 (server/tasks/resetDailyTask.ts)
+//      先对 admin_setting 的日戳行取 NKU (这一行没有别的写者), 再由一条 UPDATE 按扫描顺序对
+//      日计数非 0 的 user 行取 NKU; 不碰内容行与 patch 行。一条语句锁住多个 user 行这一点
+//      与它还是自动提交的单条语句时相同: 与同时拿着不止一个 user 行的事务可能互等 (读代码),
+//      被回滚的若是它, 日戳跟着回滚, 下一分钟重来
+//   A  通告锁: mailCampaign 是事务的第一条语句; ratingStat 排在评价行之后 (写完评价再重算
+//      统计), 一批补丁按 id 升序。点赞与收藏不取通告锁 (481003 / 481004 已退役, 见下面的
+//      RETIRED_ADVISORY_DOMAIN): 收藏与评论点赞的第一条语句是各自的钉锁 (P 的例外、K),
+//      评价与资源点赞直接写点赞行
 //   M  patch 行的显式锁默认用 lockPatchRows (NKU)。自己写锁语句的只有这几处, 理由写在站点上:
 //      app/api/edit/update.ts 取 FU (要改唯一索引列, 先弱后强会与取 KS 的插入互等);
-//      app/api/patch/delete.ts 在 DELETE 之前先取 FU (挡住往这个游戏下面插内容的 KS, 拿到之后
+//      server/patch/delete.ts 在 DELETE 之前先取 FU (挡住往这个游戏下面插内容的 KS, 拿到之后
 //      才收集级联会带走的内容: 之前收集的话, 其间提交的内容的待审任务清不到);
 //      pinPatchRowsOfComments、server/content/rating/remove.ts 与
 //      app/api/patch/favorite/route.ts 取 KS (P 的例外);
@@ -118,10 +126,10 @@ import type { KunTx } from '~/prisma/index'
 //     管不到, NKU 与 KS 相容; 删号的清除器一批删 100 条评论, 两种混在一批是常态): 资源删除在拿
 //     patch 行之前先升序锁住资源下的评论行 (规则 C)。lockOrder.db.test.ts 的 R9, 改之前必现
 //   - R6 里取消收藏的一支 (收藏关系行 → 经计数触发器到 patch 行) ↔ 删游戏 (patch 行 → 级联到
-//     收藏关系行): 收藏的 toggle 在碰关系行之前先钉住 patch 行 (规则 P 的例外)。
+//     收藏关系行): 收藏 / 取消收藏在碰关系行之前先钉住 patch 行 (规则 P 的例外)。
 //     lockOrder.db.test.ts 的 R6, 改之前必现
 //   - R10 取消评论点赞 (点赞行 → 这条赞的站内信) ↔ 删评论、删资源 (先按链接删评论区的站内信,
-//     之后才经级联删到点赞行): 点赞的 toggle 先对评论行取 KS, 与拿着评论行 FU 的删除在评论行
+//     之后才经级联删到点赞行): 评论点赞先对评论行取 KS, 与拿着评论行 FU 的删除在评论行
 //     上排队 (规则 K; 删资源一侧靠的是 R9 加的评论行锁)。lockOrder.db.test.ts 的 R10, 改之前必现
 
 // 锁只在事务里才持有到提交。KunTx 在类型上也接受顶层 prisma (它是结构超集), 而顶层客户端
@@ -192,13 +200,8 @@ export const pinPatchRowsOfComments = async (
 // 通告锁域 (pg_advisory_xact_lock 的首参)。全仓的域号只在这里分配: 新域取没用过的下一个号。
 // lockAdvisory 只收键名, 不收数字, 两个域撞号在调用点上写不出来
 export const ADVISORY_DOMAIN = {
-  // 第二参: patch.id。同一补丁的评分统计重算串行 (app/api/patch/rating/stat.ts)
+  // 第二参: patch.id。同一补丁的评分统计重算串行 (server/patch/rating/stat.ts)
   ratingStat: 481002,
-  // 第二参: 收藏夹 id。同一收藏夹的 toggle 串行 (app/api/patch/favorite/route.ts)
-  favoriteFolder: 481003,
-  // 第二参: 点赞者 uid。评价 / 评论 / 资源三条点赞路由共用: toggle 的键是 (user, target),
-  // 同一用户的并发请求必共享 uid, 按 uid 串行即覆盖竞态, 且不牵连热门目标下其他用户的点赞
-  likeToggle: 481004,
   // 第二参固定为 0: 全站同一时刻至多一个进行中的群发 (server/mail/campaign.ts)
   mailCampaign: 481005
 } as const
@@ -213,9 +216,20 @@ export const EXTERNAL_ADVISORY_DOMAIN = {
 
 // 退役的域, 号不复用: 历史记录与排障时在 pg_locks 里看到的 classid 只该有一个含义。
 // patchType: 同一补丁的聚合重算曾按 (481001, patch.id) 串行, 现在由 lockPatchRows 的行锁承担
-// (两把总是相邻获取的锁并成一把)
+// (两把总是相邻获取的锁并成一把)。
+// favoriteFolder / likeToggle: 收藏曾按 (481003, 收藏夹 id)、三种点赞曾按 (481004, 点赞者 uid)
+// 串行, 为的是让「读当前状态再翻转」的 toggle 可线性化。请求改成期望状态、事务内的副作用以
+// 关系行的 count 为门之后 (T54), 同一 (用户, 目标) 的并发请求由关系表的复合唯一约束排成先后,
+// 不再需要它们。两把锁的键比 (用户, 目标) 粗, 去掉之后同一用户对不同目标的点赞、同一收藏夹
+// 里不同 Galgame 的收藏也并行了: 它们之间没有共享的关系行, 共享的作者 user 行只被单条自增
+// 的 UPDATE (萌萌点) 写、排在事务最后, 收藏夹行上只有外键检查取的 KEY SHARE; 通知的 link
+// 带目标 id, 不会互相去重或误删 (评论旧通知的 OR 条件可能两边都命中同一条, 后到的 DELETE
+// 跳过已删的行)。真库契约在 app/api/patch/__tests__/like.db.test.ts 与
+// app/api/patch/favorite/__tests__/route.db.test.ts, 契约里第三条连接全程占着这两把锁
 export const RETIRED_ADVISORY_DOMAIN = {
-  patchType: 481001
+  patchType: 481001,
+  favoriteFolder: 481003,
+  likeToggle: 481004
 } as const
 
 // 事务级通告锁: 提交 / 回滚时自动释放。用 $executeRaw 而不是 $queryRaw: pg adapter 无法

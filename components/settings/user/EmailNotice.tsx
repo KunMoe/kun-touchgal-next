@@ -1,12 +1,11 @@
 'use client'
 
-import { Card, CardBody, CardFooter, CardHeader } from '@heroui/card'
+import { Card, CardBody, CardFooter, CardHeader, Switch } from '@heroui/react'
 import { useUserStore } from '~/store/userStore'
 import { patchKunUser } from '~/store/session'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import toast from 'react-hot-toast'
-import { Switch } from '@heroui/react'
 
 export const EmailNotice = () => {
   const user = useUserStore((state) => state.user)

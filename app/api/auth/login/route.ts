@@ -8,7 +8,7 @@ import {
   hashPassword,
   needsPasswordRehash,
   verifyPassword
-} from '~/app/api/utils/algorithm'
+} from '~/server/auth/algorithm'
 import {
   establishKunSession,
   generateKunStatelessToken,
@@ -24,7 +24,7 @@ import { loginSchema } from '~/validations/auth'
 import { prisma } from '~/prisma/index'
 import { checkKunCaptchaExist } from '~/app/api/utils/verifyKunCaptcha'
 import { getUserStatus } from '~/app/api/user/status/service'
-import { getRemoteIp } from '~/app/api/utils/getRemoteIp'
+import { getRemoteIp } from '~/lib/http/getRemoteIp'
 import { findUserForLogin } from '~/server/identity/lookup'
 import { classifyLoginIdentifier } from '~/validations/identifier'
 import {

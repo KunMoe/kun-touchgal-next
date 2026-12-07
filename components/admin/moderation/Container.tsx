@@ -6,18 +6,14 @@ import {
   CardBody,
   Chip,
   Input,
-  Select,
-  SelectItem
-} from '@heroui/react'
-import {
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
   useDisclosure
-} from '@heroui/modal'
-import { useEffect, useState, type Key } from 'react'
+} from '@heroui/react'
+import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import {
   kunFetchDelete,
@@ -27,7 +23,7 @@ import {
 } from '~/utils/kunFetch'
 import { errorReporter } from '~/utils/kunErrorHandler'
 import { KunCardSkeleton } from '~/components/kun/CardSkeleton'
-import { KunListError } from '~/components/kun/ListError'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import { KunPagination } from '~/components/kun/Pagination'
 import { useKunPagedList } from '~/hooks/useKunPagedList'
 import { canReviewModerationTask, ModerationTaskCard } from './Card'
@@ -46,22 +42,30 @@ import type {
   AdminModerationTask
 } from '~/types/api/admin'
 import { KunButton } from '~/components/ui/Button'
+import { KunMultiSelect, KunSelect } from '~/components/ui/Select'
+import type { KunSelectOption } from '~/components/ui/Select'
 
-const statusFilterOptions = [
-  { key: 'all', label: '全部' },
-  ...Object.entries(MODERATION_TASK_STATUS_MAP).map(([key, label]) => ({
-    key,
+const statusFilterOptions: KunSelectOption<string>[] = [
+  { value: 'all', label: '全部' },
+  ...Object.entries(MODERATION_TASK_STATUS_MAP).map(([value, label]) => ({
+    value,
     label
   }))
 ]
 
-const failureKindFilterOptions = [
-  { key: 'all', label: '全部失败类别' },
-  ...Object.entries(MODERATION_FAILURE_KIND_MAP).map(([key, label]) => ({
-    key,
+const failureKindFilterOptions: KunSelectOption<string>[] = [
+  { value: 'all', label: '全部失败类别' },
+  ...Object.entries(MODERATION_FAILURE_KIND_MAP).map(([value, label]) => ({
+    value,
     label
   }))
 ]
+
+const blacklistTypeOptions: KunSelectOption<string>[] =
+  MODERATION_TEXT_CONTENT_TYPE.map((type) => ({
+    value: type,
+    label: MODERATION_CONTENT_TYPE_MAP[type]
+  }))
 
 type BatchAction = 'approve' | 'reject' | 'retry'
 
@@ -224,20 +228,12 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
     await fetchBlacklist()
   }
 
-  const handleStatusChange = (keys: 'all' | Set<Key>) => {
-    const key = Array.from(keys)[0] as string | undefined
-    if (!key) {
-      return
-    }
-    list.setQuery({ status: key })
+  const handleStatusChange = (status: string) => {
+    list.setQuery({ status })
   }
 
-  const handleFailureKindChange = (keys: 'all' | Set<Key>) => {
-    const key = Array.from(keys)[0] as string | undefined
-    if (!key) {
-      return
-    }
-    list.setQuery({ failureKind: key })
+  const handleFailureKindChange = (failureKind: string) => {
+    list.setQuery({ failureKind })
   }
 
   const hasSelectableTask = list.items.some(canReviewModerationTask)
@@ -332,26 +328,20 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex w-full flex-wrap gap-3 sm:w-auto">
-          <Select
+          <KunSelect
             aria-label="任务状态筛选"
             className="w-full sm:w-40"
-            selectedKeys={new Set([query.status])}
-            onSelectionChange={handleStatusChange}
-          >
-            {statusFilterOptions.map((option) => (
-              <SelectItem key={option.key}>{option.label}</SelectItem>
-            ))}
-          </Select>
-          <Select
+            options={statusFilterOptions}
+            value={query.status}
+            onValueChange={handleStatusChange}
+          />
+          <KunSelect
             aria-label="失败类别筛选"
             className="w-full sm:w-44"
-            selectedKeys={new Set([query.failureKind])}
-            onSelectionChange={handleFailureKindChange}
-          >
-            {failureKindFilterOptions.map((option) => (
-              <SelectItem key={option.key}>{option.label}</SelectItem>
-            ))}
-          </Select>
+            options={failureKindFilterOptions}
+            value={query.failureKind}
+            onValueChange={handleFailureKindChange}
+          />
         </div>
         <Button variant="flat" onPress={() => handleOpenBlacklist()}>
           黑名单管理
@@ -406,7 +396,7 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
         </div>
       </div>
 
-      <div className="space-y-4">
+      <KunListRegion className="space-y-4">
         {loading ? (
           <KunCardSkeleton count={3} />
         ) : list.status === 'error' ? (
@@ -436,7 +426,7 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
             </p>
           </div>
         )}
-      </div>
+      </KunListRegion>
 
       <div className="flex justify-center">
         <KunPagination
@@ -496,27 +486,14 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
                 value={blacklistPattern}
                 onValueChange={setBlacklistPattern}
               />
-              <Select
+              <KunMultiSelect
                 aria-label="生效类型"
-                selectionMode="multiple"
                 placeholder="全部类型"
                 className="sm:max-w-44"
-                selectedKeys={new Set(blacklistTypes)}
-                // 多选模式下 Cmd/Ctrl+A 全选会发出字面量 'all' 而非 Set
-                onSelectionChange={(keys) =>
-                  setBlacklistTypes(
-                    keys === 'all'
-                      ? [...MODERATION_TEXT_CONTENT_TYPE]
-                      : (Array.from(keys) as string[])
-                  )
-                }
-              >
-                {MODERATION_TEXT_CONTENT_TYPE.map((type) => (
-                  <SelectItem key={type}>
-                    {MODERATION_CONTENT_TYPE_MAP[type]}
-                  </SelectItem>
-                ))}
-              </Select>
+                options={blacklistTypeOptions}
+                values={blacklistTypes}
+                onValuesChange={setBlacklistTypes}
+              />
               <KunButton
                 color="primary"
                 isPending={blacklistLoading}

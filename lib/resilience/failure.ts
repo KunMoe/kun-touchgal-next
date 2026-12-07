@@ -8,10 +8,13 @@
 //
 // 前三类对同一依赖的所有请求同时成立, 只有 request 该由发起它的那一条承担
 
+import type { ExternalSource } from '~/constants/externalSource'
+
 export type FailureScope =
   'transient' | 'rate_limited' | 'misconfigured' | 'request'
 
-export type KunDependency = 'moderation_ai' | 's3'
+// 外部元数据来源 (VNDB、Bangumi、Steam、DLsite) 由 server/integrations/core.ts 在边界上分类
+export type KunDependency = 'moderation_ai' | 's3' | ExternalSource
 
 export class DependencyFailure extends Error {
   readonly dependency: KunDependency

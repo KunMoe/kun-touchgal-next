@@ -2,6 +2,7 @@ import * as z from 'zod'
 import {
   OBJECT_STORAGE_MAX_FILE_SIZE_BYTES,
   OBJECT_STORAGE_MAX_FILE_SIZE_ERROR,
+  RESOURCE_DAILY_UPLOAD_LIMIT_ERROR,
   RESOURCE_DAILY_UPLOAD_LIMIT_MB
 } from '~/constants/resource'
 import { prisma } from '~/prisma'
@@ -68,7 +69,7 @@ export const POST = kunRoute.post({
       user.daily_upload_size + fileSizeInMB >
       RESOURCE_DAILY_UPLOAD_LIMIT_MB
     ) {
-      return '您今日的上传大小已达到 5GB 限额'
+      return RESOURCE_DAILY_UPLOAD_LIMIT_ERROR
     }
 
     const pending = await prisma.patch_resource.findFirst({

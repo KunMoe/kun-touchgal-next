@@ -51,7 +51,7 @@ vi.mock('~/server/search/sync', () => ({
   kickSearchOutboxDrain: kickSearchOutboxDrainMock
 }))
 
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   invalidatePatchContentCache: invalidatePatchContentCacheMock
 }))
 

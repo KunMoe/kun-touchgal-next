@@ -1,7 +1,7 @@
 import 'server-only'
 import { parseCookies } from '~/utils/cookies'
-import { verifyKunTokenWithUser } from '~/server/auth/session'
-import { shouldBypassSharedCache } from '~/app/api/utils/contentVisibility'
+import { resolveKunSiteSession } from '~/server/auth/session'
+import { shouldBypassSharedCache } from '~/server/viewer/contentVisibility'
 import {
   PUBLIC_VISIBILITY,
   toPublicListView,
@@ -9,6 +9,7 @@ import {
   type PatchVisibility,
   type PublicListView
 } from './patchVisibility'
+import type { KunSiteSession } from '~/server/auth/session'
 
 const KUN_AUTH_TOKEN_COOKIE = 'kun-galgame-patch-moe-token'
 // 设置 store (zustand persist) 写出的分级设置 cookie。服务端只在本文件读它 (kun/inv-viewer-02 执法)。
@@ -16,19 +17,16 @@ const KUN_AUTH_TOKEN_COOKIE = 'kun-galgame-patch-moe-token'
 const KUN_NSFW_SETTING_COOKIE =
   'kun-patch-setting-store|state|data|kunNsfwEnable'
 
-type VerifiedSession = NonNullable<
-  Awaited<ReturnType<typeof verifyKunTokenWithUser>>
->
-
-export type ViewerSession =
-  | ({ readonly kind: 'authenticated' } & VerifiedSession)
-  | { readonly kind: 'anonymous' }
+// 会话解析器的三态原样带进视角: 匿名是正面结论 (令牌不成立、会话已吊销、账号封禁),
+// 不可用是没拿到 Redis 或库的答复。viewer / visibility / listView 只认已认证, 其余两种一律
+// 按游客 (fail-closed, 不可用永远换不来授权); 要分清的入口读 session() (kunRoute 据此回 503)
+export type ViewerSession = KunSiteSession
 
 const ANONYMOUS_SESSION: ViewerSession = Object.freeze({ kind: 'anonymous' })
 
 // 一个请求的视角: 是谁、能看到哪些作品、列表响应能不能进共享缓存。
 // Route Handler 经 fromRequest、页面经 fromHeaders 各建一个, 建好后往下传;
-// 同一个上下文里会话至多校验一次 (校验带 Redis 读写, 见 verifyKunTokenPayload)
+// 同一个上下文里会话至多校验一次 (校验带 Redis 读写, 见 resolveKunSiteSession)
 export const createViewerContext = (cookieHeader: string) => {
   // 服务端读这两个 cookie 只在这里解码, 与 proxy 用同一个 parseCookies。畸形转义回落原值:
   // 回落后的 token 校验不过, 回落后的分级设置不在枚举里
@@ -41,8 +39,7 @@ export const createViewerContext = (cookieHeader: string) => {
     if (!token) {
       return ANONYMOUS_SESSION
     }
-    const verified = await verifyKunTokenWithUser(token)
-    return verified ? { kind: 'authenticated', ...verified } : ANONYMOUS_SESSION
+    return resolveKunSiteSession(token)
   }
   const session = () => (pendingSession ??= loadSession())
 

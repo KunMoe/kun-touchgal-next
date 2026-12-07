@@ -1,9 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Chip } from '@heroui/chip'
-import { Card, CardBody } from '@heroui/card'
-import { Image } from '@heroui/image'
+import { Chip, Card, CardBody } from '@heroui/react'
+import { KunImage } from '~/components/ui/Image'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import Link from 'next/link'
 import { KunPatchAttribute } from '~/components/kun/PatchAttribute'
@@ -33,11 +32,10 @@ export const UserResourceCard = ({ resource }: Props) => {
       <CardBody className="p-4">
         <div className="flex flex-col gap-4 sm:flex-row">
           <div className="relative w-full sm:h-auto sm:w-40">
-            {/* opacity-100 经 twMerge 顶掉 HeroUI img slot 的 opacity-0, 否则 SSR 封面要等水合才可见 */}
-            <Image
+            <KunImage
               src={bannerImageSrc}
               alt={resource.patchName}
-              className="object-cover rounded-lg size-full max-h-52 opacity-100"
+              className="object-cover rounded-lg size-full max-h-52"
               radius="lg"
               onError={() => setBannerFailed(true)}
             />

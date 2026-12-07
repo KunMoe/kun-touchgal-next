@@ -4,6 +4,7 @@ import type { NextRequest } from 'next/server'
 
 const {
   verifyHeaderCookieMock,
+  viewerSessionOfRequestMock,
   getQueryMock,
   deleteQueryMock,
   postBodyMock,
@@ -12,6 +13,7 @@ const {
   kunAbuseGateMock
 } = vi.hoisted(() => ({
   verifyHeaderCookieMock: vi.fn(),
+  viewerSessionOfRequestMock: vi.fn(),
   getQueryMock: vi.fn(),
   deleteQueryMock: vi.fn(),
   postBodyMock: vi.fn(),
@@ -32,6 +34,10 @@ vi.mock('next/server', () => ({
 }))
 vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
+}))
+// 这个请求的会话结论; 不设就是没有结论 (只 mock 了 verifyHeaderCookie 的路由测试都是这样)
+vi.mock('~/server/viewer/fromRequest', () => ({
+  viewerSessionOfRequest: viewerSessionOfRequestMock
 }))
 vi.mock('~/server/abuse/budget', () => ({ kunAbuseGate: kunAbuseGateMock }))
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
@@ -101,6 +107,88 @@ describe('访问级别', () => {
     expect(handler).not.toHaveBeenCalled()
   })
 
+  it('user 会话结论是匿名时照旧是 200 的未登录', async () => {
+    verifyHeaderCookieMock.mockResolvedValue(null)
+    viewerSessionOfRequestMock.mockResolvedValue({ kind: 'anonymous' })
+    const response = await kunRoute.get({
+      auth: 'user',
+      handler: async () => ({})
+    })(req)
+
+    expect(viewerSessionOfRequestMock).toHaveBeenCalledWith(req)
+    expect(response.status).toBe(200)
+    await expect(body(response)).resolves.toBe('用户未登录')
+    expect(kunLog).not.toHaveBeenCalled()
+  })
+
+  // 没拿到会话服务的答复不是「未登录」: 503 让客户端把它当作请求没有得到应答
+  it('user 会话服务不可用时回 503, 不进 handler, 记一条日志', async () => {
+    const cause = new Error('redis down')
+    verifyHeaderCookieMock.mockResolvedValue(null)
+    viewerSessionOfRequestMock.mockResolvedValue({ kind: 'unavailable', cause })
+    const handler = vi.fn(async () => ({}))
+    const response = await kunRoute.post({ auth: 'user', handler })(req)
+
+    expect(response.status).toBe(503)
+    await expect(body(response)).resolves.toBe('会话服务暂时不可用')
+    expect(handler).not.toHaveBeenCalled()
+    expect(kunLog).toHaveBeenCalledTimes(1)
+    expect(kunLog).toHaveBeenCalledWith(
+      'auth.session_unavailable',
+      { source: 'route' },
+      cause
+    )
+  })
+
+  it('user 会话服务不可用时 legacyDeny 的文案与 401 不生效', async () => {
+    verifyHeaderCookieMock.mockResolvedValue(null)
+    viewerSessionOfRequestMock.mockResolvedValue({
+      kind: 'unavailable',
+      cause: new Error('db down')
+    })
+    const response = await kunRoute.get({
+      auth: 'user',
+      legacyDeny: { unauthenticated: '请先登录', unauthenticatedStatus: 401 },
+      handler: async () => ({})
+    })(req)
+
+    expect(response.status).toBe(503)
+    await expect(body(response)).resolves.toBe('会话服务暂时不可用')
+  })
+
+  it('auth-first 的入口在会话服务不可用时同样回 503, 不解析输入', async () => {
+    verifyHeaderCookieMock.mockResolvedValue(null)
+    viewerSessionOfRequestMock.mockResolvedValue({
+      kind: 'unavailable',
+      cause: new Error('redis down')
+    })
+    const response = await kunRoute.post({
+      auth: 'user',
+      order: 'auth-first',
+      input: schema,
+      handler: async () => ({})
+    })(req)
+
+    expect(response.status).toBe(503)
+    expect(postBodyMock).not.toHaveBeenCalled()
+  })
+
+  it('optional 会话服务不可用时照旧按游客放行, 不看会话结论', async () => {
+    verifyHeaderCookieMock.mockResolvedValue(null)
+    viewerSessionOfRequestMock.mockResolvedValue({
+      kind: 'unavailable',
+      cause: new Error('redis down')
+    })
+    const handler = vi.fn(async () => ({ ok: true }))
+    const response = await kunRoute.get({ auth: 'optional', handler })(req)
+
+    expect(response.status).toBe(200)
+    expect(handler).toHaveBeenCalledWith(
+      expect.objectContaining({ actor: null })
+    )
+    expect(viewerSessionOfRequestMock).not.toHaveBeenCalled()
+  })
+
   it('user 已登录时把 actor 交给 handler', async () => {
     verifyHeaderCookieMock.mockResolvedValue(user)
     const handler = vi.fn(async () => ({}))
@@ -109,6 +197,8 @@ describe('访问级别', () => {
     expect(handler).toHaveBeenCalledWith(
       expect.objectContaining({ actor: user, req })
     )
+    // 已登录的请求不读会话结论
+    expect(viewerSessionOfRequestMock).not.toHaveBeenCalled()
   })
 
   it('能力不足按能力的最低角色给出拒绝文案', async () => {
@@ -560,6 +650,26 @@ describe('类型', () => {
       auth: 'user',
       // @ts-expect-error 不在策略表里的名字
       abuse: ['content.like'],
+      handler: async () => ({})
+    })
+
+    kunRoute.post({
+      auth: 'optional',
+      // @ts-expect-error audit 只能跟 user (游客入口没有可以记名的操作者)
+      audit: ['user.update'],
+      handler: async () => ({})
+    })
+
+    kunRoute.post({
+      auth: 'user',
+      // @ts-expect-error 没登记的审计动作
+      audit: ['user.purge'],
+      handler: async () => ({})
+    })
+
+    kunRoute.post({
+      auth: 'user',
+      audit: { exempt: '这一行自带操作者' },
       handler: async () => ({})
     })
 

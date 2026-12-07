@@ -1,6 +1,6 @@
 'use client'
 
-import { Chip, Input, Select, SelectItem } from '@heroui/react'
+import { Chip, Input } from '@heroui/react'
 import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useDebounce } from 'use-debounce'
@@ -10,11 +10,17 @@ import { kunShouldBackfillDeletedRow } from '~/utils/pagination'
 import { useMounted } from '~/hooks/useMounted'
 import { KunCardSkeleton } from '~/components/kun/CardSkeleton'
 import { KunPagination } from '~/components/kun/Pagination'
+import { KunSelect } from '~/components/ui/Select'
 import { AdminResourceApplyCard } from './Card'
 import { ResourceApprovalButton } from './ApprovalButton'
 import type { AdminResource } from '~/types/api/admin'
 import type { PatchResource } from '~/types/api/patch'
+import type { KunSelectOption } from '~/components/ui/Select'
 import toast from 'react-hot-toast'
+
+const pageSizeOptions: KunSelectOption<number>[] = [30, 50, 100, 500].map(
+  (value) => ({ value, label: String(value) })
+)
 
 interface Props {
   initialResources: AdminResource[]
@@ -180,24 +186,17 @@ export const ResourceApply = ({ initialResources, initialTotal }: Props) => {
 
       <div className="flex items-center justify-center gap-2 text-sm text-default-500">
         <span>每页显示</span>
-        <Select
+        <KunSelect
           aria-label="每页显示数量"
           size="sm"
           className="w-20"
-          selectedKeys={new Set([String(limit)])}
-          onSelectionChange={(keys) => {
-            const val = Number(Array.from(keys)[0])
-            if (val && val !== limit) {
-              setLimit(val)
-              setPage(1)
-            }
+          options={pageSizeOptions}
+          value={limit}
+          onValueChange={(value) => {
+            setLimit(value)
+            setPage(1)
           }}
-        >
-          <SelectItem key="30">30</SelectItem>
-          <SelectItem key="50">50</SelectItem>
-          <SelectItem key="100">100</SelectItem>
-          <SelectItem key="500">500</SelectItem>
-        </Select>
+        />
         <span>条，共 {total} 条</span>
       </div>
     </div>

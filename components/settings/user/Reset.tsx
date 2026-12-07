@@ -10,9 +10,9 @@ import {
   ModalContent,
   ModalFooter,
   ModalHeader,
-  useDisclosure
+  useDisclosure,
+  Button
 } from '@heroui/react'
-import { Button } from '@heroui/button'
 import { useRouter } from '@bprogress/next/app'
 import toast from 'react-hot-toast'
 import { useState } from 'react'

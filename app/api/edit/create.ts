@@ -17,7 +17,7 @@ import { kunMoyuMoe } from '~/config/moyu-moe'
 import { postToIndexNow } from './_postToIndexNow'
 import { processSubmittedExternalData } from './processExternalData'
 import { normalizeGalgameExternalIds } from './_editFields'
-import { invalidateUserSession } from '~/app/api/user/session/cache'
+import { invalidateUserSession } from '~/server/auth/sessionCache'
 import {
   enqueueSearchOutbox,
   kickSearchOutboxDrain

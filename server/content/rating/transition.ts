@@ -1,5 +1,5 @@
 import { RATING_STATUS } from '~/constants/contentStatus'
-import { recomputePatchRatingStats } from '~/app/api/patch/rating/stat'
+import { recomputePatchRatingStats } from '~/server/patch/rating/stat'
 import { settleOpenTasks } from '~/server/content/derivatives'
 import { recordContentChanges } from '~/server/content/changes'
 import type { Prisma } from '~/prisma/generated/prisma/client'

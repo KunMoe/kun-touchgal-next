@@ -7,6 +7,7 @@ const {
   transactionMock,
   updateMessageMock,
   createMessageMock,
+  createLogMock,
   invalidateUnreadMock
 } = vi.hoisted(() => ({
   kunParsePostBodyMock: vi.fn(),
@@ -15,11 +16,13 @@ const {
   transactionMock: vi.fn(),
   updateMessageMock: vi.fn(),
   createMessageMock: vi.fn(),
+  createLogMock: vi.fn(),
   invalidateUnreadMock: vi.fn()
 }))
 
 const transactionClient = {
-  user_message: { updateMany: updateMessageMock }
+  user_message: { updateMany: updateMessageMock },
+  admin_log: { create: createLogMock }
 }
 
 vi.mock('next/server', () => ({
@@ -46,11 +49,11 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/utils/message', () => ({
+vi.mock('~/server/message/message', () => ({
   createMessage: createMessageMock
 }))
 
-vi.mock('~/app/api/message/unread/cache', () => ({
+vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: invalidateUnreadMock
 }))
 
@@ -74,7 +77,7 @@ beforeEach(() => {
     messageId: 1,
     content: '已更换链接'
   })
-  verifyHeaderCookieMock.mockResolvedValue({ uid: 99, role: 4 })
+  verifyHeaderCookieMock.mockResolvedValue({ uid: 99, role: 4, name: 'root' })
   findMessageMock.mockResolvedValue(pendingFeedback)
   updateMessageMock.mockResolvedValue({ count: 1 })
   createMessageMock.mockResolvedValue({})
@@ -107,6 +110,32 @@ describe('POST /api/admin/feedback/handle', () => {
       transactionClient
     )
     expect(invalidateUnreadMock).toHaveBeenCalledWith(7)
+  })
+
+  // 审计写在事务客户端上: 与结案、通知一起提交
+  it('处理成功记一条审计: 操作者、反馈与回复', async () => {
+    await POST(request)
+
+    expect(createLogMock.mock.calls).toEqual([
+      [
+        {
+          data: {
+            type: 'update',
+            user_id: 99,
+            actor_name: 'root',
+            content:
+              '管理员 root 处理了一条反馈 (消息 ID: 1, 用户 ID: 7)\n处理回复: 已更换链接'
+          }
+        }
+      ]
+    ])
+  })
+
+  it('审计写不进去: 整个处理回滚 (异常原样抛出), 不失效未读缓存', async () => {
+    createLogMock.mockRejectedValue(new Error('insert failed'))
+
+    await expect(POST(request)).rejects.toThrow('insert failed')
+    expect(invalidateUnreadMock).not.toHaveBeenCalled()
   })
 
   it('反馈不存在时返回业务错误而非抛错', async () => {
@@ -145,6 +174,7 @@ describe('POST /api/admin/feedback/handle', () => {
 
     await expect(response.json()).resolves.toBe('该反馈已被处理')
     expect(createMessageMock).not.toHaveBeenCalled()
+    expect(createLogMock).not.toHaveBeenCalled()
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
   })
 

@@ -1,12 +1,16 @@
 import { prisma } from '~/prisma/index'
-import { renderKunMarkdown } from '~/app/api/utils/render/renderKunMarkdown'
+import {
+  KUN_EMPTY_SAFE_HTML,
+  renderKunMarkdown
+} from '~/server/render/renderKunMarkdown'
 import {
   getResourceVisibilityWhere,
   type KunViewer
-} from '~/app/api/utils/contentVisibility'
+} from '~/server/viewer/contentVisibility'
 import { GalgameCardSelectField, toGalgameCard } from '~/constants/api/select'
 import { resourceInclude, toViewerResource } from './_dto'
 import type { PatchResource } from '~/types/api/patch'
+import type { KunSafeHtml } from '~/types/content'
 
 export interface ResourceDetailOther {
   id: number
@@ -21,7 +25,7 @@ export interface ResourceDetailOther {
 
 export interface PatchResourceDetail {
   // noteHtml 只在详情页渲染, 列表 / 创建 / 编辑的响应都不带
-  resource: PatchResource & { noteHtml: string }
+  resource: PatchResource & { noteHtml: KunSafeHtml }
   patchName: string
   contentLimit: string
   galgame: GalgameCard
@@ -91,7 +95,7 @@ export const getPatchResourceDetail = async (
   return {
     resource: {
       ...toViewerResource(data),
-      noteHtml: noteRender?.html ?? ''
+      noteHtml: noteRender?.html ?? KUN_EMPTY_SAFE_HTML
     },
     patchName: gal.name,
     contentLimit: gal.content_limit,

@@ -1,5 +1,5 @@
 import { RATING_STATUS } from '~/constants/contentStatus'
-import { recomputePatchRatingStats } from '~/app/api/patch/rating/stat'
+import { recomputePatchRatingStats } from '~/server/patch/rating/stat'
 import { deleteOrphanReports } from '~/server/report/pending'
 import { purgeContentDerivatives } from '~/server/content/derivatives'
 import { recordContentChanges } from '~/server/content/changes'

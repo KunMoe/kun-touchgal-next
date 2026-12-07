@@ -4,11 +4,12 @@ import { getUserInfoSchema } from '~/validations/user'
 import {
   getResourceVisibilityWhere,
   type KunViewer
-} from '~/app/api/utils/contentVisibility'
+} from '~/server/viewer/contentVisibility'
 import {
   toPatchWhere,
   type PatchVisibility
 } from '~/server/viewer/patchVisibility'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import type { UserResource } from '~/types/api/user'
 
 export const getUserPatchResource = async (
@@ -16,8 +17,7 @@ export const getUserPatchResource = async (
   visibility: PatchVisibility,
   viewer: KunViewer
 ) => {
-  const { uid, page, limit } = input
-  const offset = (page - 1) * limit
+  const { uid } = input
   const visibilityWhere = toPatchWhere(visibility)
   const resourceStatusWhere = getResourceVisibilityWhere(viewer)
 
@@ -37,9 +37,7 @@ export const getUserPatchResource = async (
           select: { id: true, unique_id: true, name: true, banner: true }
         }
       },
-      orderBy: { created: 'desc' },
-      skip: offset,
-      take: limit
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
     }),
     prisma.patch_resource.count({
       where: { user_id: uid, patch: visibilityWhere, ...resourceStatusWhere }

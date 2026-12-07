@@ -3,6 +3,8 @@ import { createRequire } from 'module'
 import path from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { kunReleaseLayout } from '../layout.cjs'
+import { kunCanaryEnv } from '../canaryInputs'
+import { kunServerEnvSchemas } from '~/validations/env-schema'
 
 const require = createRequire(import.meta.url)
 const ecosystemPath = require.resolve('../../../ecosystem.config.cjs')
@@ -13,13 +15,34 @@ interface App {
   name: string
   cwd: string
   script: string
+  instances: number
+  env: Record<string, unknown>
+}
+
+interface DbPoolPlan {
+  webPoolMax: number
+  cronPoolMax: number
+  total: number
+}
+
+interface Ecosystem {
+  apps: App[]
+  kunDbConnections: {
+    budget: number
+    plan: (input: {
+      budget: number
+      webInstances: number
+      cronPoolMax: number
+    }) => DbPoolPlan
+  }
 }
 
 // ecosystem 在 require 时看一次 current 在不在: 每次都重新加载
-const loadApps = () => {
+const loadEcosystem = () => {
   delete require.cache[ecosystemPath]
-  return (require(ecosystemPath) as { apps: App[] }).apps
+  return require(ecosystemPath) as Ecosystem
 }
+const loadApps = () => loadEcosystem().apps
 
 // 发布根在检出之外, 测试不去那里建目录: 只替换 ecosystem 对 current 的那一次 lstat
 const stubCurrent = (state: 'present' | 'absent') => {
@@ -59,5 +82,124 @@ describe('ecosystem.config.cjs', () => {
 
   it('looks for current next to the checkout, never inside it', () => {
     expect(path.relative(repoDir, currentLink).startsWith('..')).toBe(true)
+  })
+})
+
+// 一个进程只有一个连接池 (prisma/index.ts), 上限由这里注入: 本站最多占用的库连接数是这些值之和
+describe('每个进程的库连接上限', () => {
+  const poolMaxOf = (env: Record<string, unknown>) => {
+    const result = kunServerEnvSchemas.dbPool.safeParse({
+      KUN_DB_POOL_MAX: env.KUN_DB_POOL_MAX
+    })
+    return result.success ? result.data.max : null
+  }
+
+  // 没写的进程会悄悄退回缺省的 10; 写错的过不了启动闸门, 进程全部起不来
+  it('两个 app 都显式给出, 值过得了启动闸门的校验', () => {
+    stubCurrent('present')
+    for (const app of loadApps()) {
+      expect(app.env, app.name).toHaveProperty('KUN_DB_POOL_MAX')
+      expect(poolMaxOf(app.env), app.name).toBe(Number(app.env.KUN_DB_POOL_MAX))
+    }
+  })
+
+  // 合池之前一个 web 进程是两个各 10 条的池。现在的预算下 web 拿得到封顶的 20; 改了预算或实例数
+  // 让它掉下来, 合池之后的容量就比原来小, 这条变红是要改的人知道这件事
+  it('现在的预算下 web 进程的上限是封顶的 20, 不低于合池之前两个池的容量之和', () => {
+    stubCurrent('present')
+    const web = loadApps().find((app) => app.env.KUN_ENABLE_CRON === 'false')!
+    expect(poolMaxOf(web.env)).toBe(20)
+  })
+
+  // 本站最多占用的库连接: 每个进程一个池, 上限之和。金丝雀是部署时多起的一个 web 进程
+  it('各进程的上限之和 (含金丝雀) 不超过库给本站的连接预算', () => {
+    stubCurrent('present')
+    const { apps, kunDbConnections } = loadEcosystem()
+    const total =
+      apps.reduce(
+        (sum, app) => sum + app.instances * (poolMaxOf(app.env) ?? Infinity),
+        0
+      ) + Number(kunCanaryEnv(repoDir).KUN_DB_POOL_MAX)
+    expect(total).toBeLessThanOrEqual(kunDbConnections.budget)
+    // 2026-12-06 实测生产库的 max_connections 是 1000, 超级用户保留 5 条: 预算不可能比它们的差更大
+    expect(kunDbConnections.budget).toBeLessThanOrEqual(995)
+  })
+
+  // 算式的输入必须是 app 真正的实例数: 实例数另写一个字面量的话, 上限之和就与预算脱钩了
+  it('注入的上限就是按两个 app 的实际实例数从预算算出来的', () => {
+    stubCurrent('present')
+    const { apps, kunDbConnections } = loadEcosystem()
+    const web = apps.find((app) => app.env.KUN_ENABLE_CRON === 'false')!
+    const cron = apps.find((app) => app.env.KUN_ENABLE_CRON === 'true')!
+    expect(cron.instances).toBe(1)
+    const planned = kunDbConnections.plan({
+      budget: kunDbConnections.budget,
+      webInstances: web.instances,
+      cronPoolMax: poolMaxOf(cron.env)!
+    })
+    expect(poolMaxOf(web.env)).toBe(planned.webPoolMax)
+    expect(poolMaxOf(cron.env)).toBe(planned.cronPoolMax)
+  })
+
+  it('金丝雀拿到的上限与 web 进程相同', () => {
+    stubCurrent('present')
+    const web = loadApps().find((app) => app.env.KUN_ENABLE_CRON === 'false')!
+    expect(kunCanaryEnv(repoDir).KUN_DB_POOL_MAX).toBe(web.env.KUN_DB_POOL_MAX)
+  })
+
+  // PostgreSQL 把超过 63 字节的 application_name 截断 (prisma/index.ts 拼的 kun:<app 名>:<实例号>)
+  it('app 名拼出的 application_name 不会被库截断', () => {
+    stubCurrent('present')
+    for (const app of loadApps()) {
+      expect(
+        Buffer.byteLength(`kun:${app.name}:${app.instances - 1}`),
+        app.name
+      ).toBeLessThan(64)
+    }
+  })
+})
+
+describe('库连接预算的算式', () => {
+  const plan = (budget: number, webInstances = 16, cronPoolMax = 10) =>
+    loadEcosystem().kunDbConnections.plan({
+      budget,
+      webInstances,
+      cronPoolMax
+    })
+
+  it('预算宽裕时 web 进程封顶在 20, 不随预算涨', () => {
+    expect(plan(700)).toEqual({ webPoolMax: 20, cronPoolMax: 10, total: 350 })
+    expect(plan(5000).webPoolMax).toBe(20)
+  })
+
+  // 16 个 web 进程加一个金丝雀平分扣掉 cron 之后的余量, 向下取整
+  it('预算吃紧时按 web 进程数加一 (金丝雀) 平分', () => {
+    expect(plan(150)).toEqual({ webPoolMax: 8, cronPoolMax: 10, total: 146 })
+    expect(plan(78).webPoolMax).toBe(4)
+  })
+
+  it('每个 web 进程分不到 4 条时拒绝出配置, 不硬压上限', () => {
+    expect(() => plan(77)).toThrow('max_connections')
+    expect(() => plan(0)).toThrow('max_connections')
+  })
+
+  it('任何出得了配置的预算与实例数, 总和都不超过预算', () => {
+    for (const webInstances of [1, 4, 16, 32]) {
+      for (let budget = 0; budget <= 800; budget += 7) {
+        let result: DbPoolPlan
+        try {
+          result = plan(budget, webInstances)
+        } catch {
+          continue
+        }
+        expect(result.total, `${budget} / ${webInstances}`).toBe(
+          result.webPoolMax * (webInstances + 1) + result.cronPoolMax
+        )
+        expect(result.total, `${budget} / ${webInstances}`).toBeLessThanOrEqual(
+          budget
+        )
+        expect(result.webPoolMax).toBeGreaterThanOrEqual(4)
+      }
+    }
   })
 })

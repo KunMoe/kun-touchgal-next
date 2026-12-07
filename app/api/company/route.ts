@@ -12,7 +12,7 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { companyTerms, findTermConflict } from '~/server/term/identity'
 import { normalizeAliasList } from '~/utils/term/normalize'
 import { getCompanyById } from './service'
-import { invalidateCompanyListCache } from './cache'
+import { invalidateCompanyListCache } from '~/server/company/cache'
 import {
   enqueueSearchOutboxBatch,
   kickSearchOutboxDrain

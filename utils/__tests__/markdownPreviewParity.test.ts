@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { kunMarkdownCorpus } from '~/app/api/utils/render/__tests__/fixtures/markdownCorpus'
-import { renderKunMarkdown } from '~/app/api/utils/render/renderKunMarkdown'
+import { kunMarkdownCorpus } from '~/server/render/__tests__/fixtures/markdownCorpus'
+import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
 import { kunHtmlToText } from '~/server/content/text'
 import { markdownToPreviewHtml } from '~/utils/markdownPreview'
 

@@ -3,6 +3,7 @@ import { Prisma } from '~/prisma/generated/prisma/client'
 import { visibleSql } from '~/server/content/visibility'
 import type { KunTx } from '~/prisma/index'
 import type { PatchComment } from '~/types/api/patch'
+import type { KunSafeHtml } from '~/types/content'
 import type { ContentViewer } from '~/utils/content/policy'
 
 // 评论 DTO 只在这里产出: 评论分页, 以及发布与编辑的响应。前端拿发布 / 编辑的响应整条
@@ -82,7 +83,7 @@ const toKunUser = (user: KunUser): KunUser => ({
 // 渲染的。摘要只在这里由 html 派生
 export const toPatchComment = (
   row: CommentDtoRow,
-  ctx: CommentThread & { html: string; isLike: boolean },
+  ctx: CommentThread & { html: KunSafeHtml; isLike: boolean },
   reply: PatchComment[] = []
 ): PatchComment => ({
   id: row.id,
@@ -174,7 +175,7 @@ export const resolveCommentThread = async (
 export const toWrittenComment = async (
   db: KunTx,
   row: CommentWriteRow,
-  html: string
+  html: KunSafeHtml
 ): Promise<PatchComment> =>
   toPatchComment(row, {
     html,

@@ -1,7 +1,15 @@
 import { NextResponse } from 'next/server'
+import { kunSiteOrigin } from '~/config/env.public'
 import { kunMoyuMoe } from '~/config/moyu-moe'
+import {
+  kunEmailButton,
+  kunEmailHeading,
+  kunEmailNotYou,
+  kunEmailText,
+  renderKunEmail
+} from '~/constants/email/layout'
 import { escapeHtml } from '~/utils/escapeHtml'
-import { sendKunEmail } from '~/app/api/utils/sendKunEmail'
+import { sendKunEmail } from '~/server/mail/sendKunEmail'
 
 export type EmailChangeRevertPayload = {
   uid: number
@@ -13,69 +21,29 @@ export type EmailChangeRevertPayload = {
 export const createEmailChangeRevertKey = (token: string) =>
   `email-change-revert:${token}`
 
-const getSiteAddress = () => {
-  const envAddress =
-    process.env.NODE_ENV === 'development'
-      ? process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV
-      : process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD
-
-  return envAddress || kunMoyuMoe.domain.main
-}
-
 const createEmailChangeRevertLink = (token: string) => {
-  return `${getSiteAddress()}/api/user/setting/email/revert?token=${encodeURIComponent(token)}`
+  return `${kunSiteOrigin()}/api/user/setting/email/revert?token=${encodeURIComponent(token)}`
 }
 
 const createEmailChangeNotificationTemplate = (
   oldEmail: string,
   newEmail: string,
   revertLink: string
-) => {
-  const safeOldEmail = escapeHtml(oldEmail)
-  const safeNewEmail = escapeHtml(newEmail)
-  const safeRevertLink = escapeHtml(revertLink)
-  const iconImage = `${getSiteAddress()}/logo.webp`
-
-  return `
-<!doctype html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${kunMoyuMoe.titleShort} 邮箱变更提醒</title>
-  </head>
-  <body style="background-color: #e4e4e7; margin: 0; padding: 40px 0">
-    <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 8px; overflow: hidden">
-      <div style="background: #e6f1fe; padding: 24px; text-align: center">
-        <img src="${iconImage}" alt="${kunMoyuMoe.titleShort}" style="height: 48px" />
-        <h1 style="color: #27272a; font-size: 24px; margin: 12px 0 0 0">
-          邮箱变更提醒
-        </h1>
-      </div>
-      <div style="padding: 32px; color: #374151; font-size: 16px; line-height: 24px">
-        <p style="margin: 0 0 16px 0">
-          我们收到了将您的账户邮箱从 ${safeOldEmail} 更改为 ${safeNewEmail} 的请求。
-        </p>
-        <p style="margin: 0 0 24px 0">
-          如果这是您本人操作, 可以忽略这封邮件。如果不是您本人操作, 请尽快点击下面的链接撤销本次邮箱变更。
-        </p>
-        <p style="text-align: center; margin: 0 0 24px 0">
-          <a
-            href="${safeRevertLink}"
-            style="display: inline-block; background: #006fee; color: #ffffff; text-decoration: none; padding: 12px 20px; border-radius: 8px"
-          >
-            撤销邮箱变更
-          </a>
-        </p>
-        <p style="color: #71717a; font-size: 14px; margin: 0">
-          撤销链接 24 小时内有效。为了保护账户安全, 建议您同时修改密码并检查账户的 2FA 设置。
-        </p>
-      </div>
-    </div>
-  </body>
-</html>
-  `
-}
+) =>
+  renderKunEmail({
+    title: `${kunMoyuMoe.titleShort} 邮箱变更提醒`,
+    body: [
+      kunEmailHeading('邮箱变更提醒'),
+      kunEmailText(
+        `我们收到了将您的 ${kunMoyuMoe.titleShort} 账户邮箱从 <strong>${escapeHtml(oldEmail)}</strong> 更改为 <strong>${escapeHtml(newEmail)}</strong> 的请求。`
+      ),
+      kunEmailText('如果这是您本人操作, 忽略这封邮件即可。'),
+      kunEmailNotYou(
+        '请尽快点击下面的按钮撤销本次邮箱变更。撤销链接 24 小时内有效; 为了保护账户安全, 建议您同时修改密码并检查账户的 2FA 设置。'
+      ),
+      kunEmailButton(escapeHtml(revertLink), '撤销邮箱变更')
+    ]
+  })
 
 // 经 sendKunEmail 发: 与其它发信同一个请求形状, 带 15 秒超时 (中继挂住时改邮箱请求不会一直挂着),
 // 失败记 email.send_failed (只记状态与中继错误码, 不记响应体)

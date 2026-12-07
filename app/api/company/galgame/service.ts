@@ -6,7 +6,7 @@ import {
   buildGalgameDateFilter,
   buildGalgameOrderBy,
   buildGalgameWhere
-} from '~/app/api/utils/galgameQuery'
+} from '~/server/galgame/galgameQuery'
 import { withGalgameListCache } from '~/app/api/utils/galgameListCache'
 import { parseGalgameFilterArray } from '~/utils/galgameFilter'
 import {
@@ -16,6 +16,7 @@ import {
 import { queryGalgameIds } from '~/server/search/query'
 import { MeiliBadRequestError, withMeiliEngine } from '~/server/search/failure'
 import { fetchGalgameCardsByIds } from '~/server/galgame/cards'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import {
   toPatchWhere,
   toSearchVisibility,
@@ -63,8 +64,6 @@ const legacyGetPatchByCompany = async (
 ) => {
   const {
     companyId,
-    page,
-    limit,
     sortField,
     sortOrder,
     selectedType,
@@ -72,7 +71,6 @@ const legacyGetPatchByCompany = async (
     selectedPlatform,
     minRatingCount
   } = input
-  const offset = (page - 1) * limit
   const orderBy = buildGalgameOrderBy(sortField, sortOrder)
   const where = {
     company: {
@@ -94,9 +92,7 @@ const legacyGetPatchByCompany = async (
     prisma.patch.findMany({
       where,
       select: GalgameCardSelectField,
-      orderBy,
-      take: limit,
-      skip: offset
+      ...kunPageSlice(input, orderBy)
     }),
     prisma.patch.count({
       where

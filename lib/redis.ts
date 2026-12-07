@@ -1,6 +1,7 @@
 import Redis from 'ioredis'
 import type { RedisOptions } from 'ioredis'
 import { randomUUID } from 'crypto'
+import { kunServerEnv } from '~/config/env.server'
 import { kunLog } from '~/lib/log.server'
 
 const KUN_PATCH_REDIS_PREFIX = 'kun:touchgal'
@@ -52,10 +53,13 @@ const EXPIRE_KV_IF_TTL_LESS_THAN_SCRIPT = `
   return 0
 `
 
+// 模块加载时读一次: 端口转成数字、空密码归一为 undefined 都写在 schema 里 (validations/env-schema.ts)
+const { host, port, password } = kunServerEnv.redis()
+
 const redisOptions: RedisOptions = {
-  port: parseInt(process.env.REDIS_PORT!),
-  host: process.env.REDIS_HOST,
-  password: process.env.REDIS_PASSWORD || undefined,
+  port,
+  host,
+  password,
   lazyConnect: true,
   enableOfflineQueue: false,
   maxRetriesPerRequest: 1,

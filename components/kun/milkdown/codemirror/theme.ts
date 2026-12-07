@@ -59,6 +59,9 @@ export const kunCMTheme = () => {
       borderRadius: '0.375rem',
       maxWidth: '100%',
       whiteSpace: 'pre-wrap',
+      // 没有断点的长串 (图片地址里的哈希) 也在行内折行: 编辑器不横向滚动, 宿主卡片也不能
+      // 再是滚动容器 (搜索面板与工具栏要吸住视口), 溢出的部分会被卡片裁掉、够不着
+      overflowWrap: 'anywhere',
       '&:hover': {
         backgroundColor: colors.overlayLight
       }
@@ -70,7 +73,9 @@ export const kunCMTheme = () => {
     },
 
     '.cm-panels': {
-      backgroundColor: colors.background,
+      // 面板吸在视口底边时盖在正文上面, 要不透明 (--heroui-background-100 没有定义,
+      // colors.background 算出来是透明的)。取宿主卡片的底色, 留在原位时看上去不变
+      backgroundColor: colors.content1,
       color: colors.foreground,
       borderRadius: '0.5rem',
       margin: '0.5rem'

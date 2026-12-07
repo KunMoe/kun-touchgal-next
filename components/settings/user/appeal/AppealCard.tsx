@@ -1,8 +1,6 @@
 'use client'
 
-import { Button } from '@heroui/button'
-import { Chip } from '@heroui/chip'
-import { Modal, useDisclosure } from '@heroui/modal'
+import { Button, Chip, Modal, useDisclosure } from '@heroui/react'
 import { withUnchangedFields } from '~/utils/appealPayload'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunAppealPayload } from '~/components/kun/AppealPayload'

@@ -6,7 +6,7 @@ import * as z from 'zod'
 import { verifyHeaderCookie } from '~/utils/actions/verifyHeaderCookie'
 import { safeParseSchema } from '~/utils/actions/safeParseSchema'
 import { getPatchPageData } from '~/app/api/patch/pageData'
-import { updatePatchViews } from '~/app/api/patch/views/put'
+import { updatePatchViews } from '~/server/patch/views/put'
 
 const uniqueIdSchema = z.object({
   uniqueId: z.string().min(8).max(8)

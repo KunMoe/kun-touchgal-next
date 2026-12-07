@@ -179,8 +179,11 @@ jobs:
           prisma/__tests__/pgErrorFixtures.db.test.ts
           app/api/user/status/check-in/__tests__/route.db.test.ts
           app/api/patch/favorite/__tests__/route.db.test.ts
+          app/api/patch/__tests__/like.db.test.ts
           app/api/patch/__tests__/writeResponse.db.test.ts
           app/api/message/conversation/__tests__/service.db.test.ts
           server/mail/__tests__/campaign.db.test.ts
+          server/tasks/__tests__/resetDailyTask.db.test.ts
+          server/audit/__tests__/adminAudit.db.test.ts
           server/identity/__tests__/userIdentifier.db.test.ts
           scripts/taxonomy/__tests__/verify.db.test.ts

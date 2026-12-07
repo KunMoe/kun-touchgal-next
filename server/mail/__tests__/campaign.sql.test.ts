@@ -21,7 +21,7 @@ const { recorder, sendKunEmailMock } = await vi.hoisted(async () => ({
 
 vi.mock('~/prisma/index', () => recorder.module)
 
-vi.mock('~/app/api/utils/sendKunEmail', () => ({
+vi.mock('~/server/mail/sendKunEmail', () => ({
   sendKunEmail: sendKunEmailMock
 }))
 

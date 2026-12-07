@@ -95,7 +95,7 @@ describe('客户端 schema 不校验保留词', () => {
   const registerInput = {
     name: 'admin',
     email: 'kun@qq.com',
-    code: 'Abc1234',
+    code: '123456',
     password: 'pass1234'
   }
 
@@ -138,7 +138,7 @@ describe('服务端 schema 拦截保留词', () => {
   const registerInput = {
     name: 'kun',
     email: 'kun@qq.com',
-    code: 'Abc1234',
+    code: '123456',
     password: 'pass1234'
   }
   // 管理端改用户信息的保留词校验不在 schema 层 (只有名字确实变了才判, schema 看不到

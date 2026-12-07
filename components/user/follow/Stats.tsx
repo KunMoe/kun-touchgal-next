@@ -6,9 +6,9 @@ import {
   ModalBody,
   ModalContent,
   ModalHeader,
-  useDisclosure
-} from '@heroui/modal'
-import { Button } from '@heroui/button'
+  useDisclosure,
+  Button
+} from '@heroui/react'
 import { Telescope, Users } from 'lucide-react'
 import { UserList } from './UserList'
 import type { UserInfo } from '~/types/api/user'

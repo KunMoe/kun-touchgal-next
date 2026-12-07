@@ -1,14 +1,13 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { repoRoot, resolveSpecifier } from './importGraph'
 
 // 服务端字面量泄漏进 client chunk 已经发生过两次 (保留用户名词表、审核 prompt
 // 原文)。上一版防线只扫 'use client' 文件本身与 validations/*, 中间层是盲区:
 // 审核 prompt 就是经 constants/moderation.ts 这一跳进的 chunk——那份文件的 label
 // 表有四个客户端组件在用。所以这里从 'use client' 出发沿 import 边做传递闭包,
-// 任意深度引用 server/** 或 *.server.ts 都会红, 并打印完整链路。
-const repoRoot = fileURLToPath(new URL('../', import.meta.url))
+// 任意深度引用只在服务端运行的模块 (isServerModule) 都会红, 并打印完整链路。
 
 const listSourceFiles = (dir: string) =>
   readdirSync(join(repoRoot, dir), { recursive: true, encoding: 'utf-8' })
@@ -30,7 +29,9 @@ const readSource = (file: string) => readFileSync(file, { encoding: 'utf-8' })
 const STATIC_IMPORT =
   /^[ \t]*(?:import|export)(\s+type\b)?(?:(?!^[ \t]*(?:import|export)\b)[\s\S])*?\sfrom\s*['"]([^'"]+)['"]/gm
 const BARE_IMPORT = /^[ \t]*import\s*['"]([^'"]+)['"]/gm
-const DYNAMIC_IMPORT = /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g
+// 说明符前面可以有块注释 (webpack 的 magic comment); 不带插值的反引号与引号同样是字面量
+const DYNAMIC_IMPORT =
+  /\bimport\s*\(\s*(?:\/\*[\s\S]*?\*\/\s*)*(['"`])([^'"`$]+)\1/g
 
 const collectSpecifiers = (source: string) => {
   const specifiers: string[] = []
@@ -44,47 +45,52 @@ const collectSpecifiers = (source: string) => {
     specifiers.push(match[1])
   }
   for (const match of source.matchAll(DYNAMIC_IMPORT)) {
-    specifiers.push(match[1])
+    specifiers.push(match[2])
   }
   return specifiers
 }
 
-// 只补全 .ts / .tsx / index。刻意不解析 .d.ts: 声明文件不产生运行时代码,
-// `import { KunTreeNode } from '~/lib/mdx/types'` 这类值导入语法引类型的写法
-// 解析为 null 跳过才是对的。裸包名 (node_modules) 同样跳过。
-const resolveSpecifier = (specifier: string, fromFile: string) => {
-  let base: string
-  if (specifier.startsWith('~/')) {
-    base = join(repoRoot, specifier.slice(2))
-  } else if (specifier.startsWith('.')) {
-    base = resolve(dirname(fromFile), specifier)
-  } else {
-    return null
-  }
-
-  const candidates = [
-    `${base}.ts`,
-    `${base}.tsx`,
-    join(base, 'index.ts'),
-    join(base, 'index.tsx')
-  ]
-  for (const candidate of candidates) {
-    if (existsSync(candidate) && statSync(candidate).isFile()) {
-      return candidate
-    }
-  }
-  return null
-}
+// 只在服务端运行的模块 (T78)。原先只认 server/** 与 *.server.ts: 会话存储、缓存失效、Prisma
+// 入口这些同样只该在服务端的代码不在保护面内。这里扩的是「走到哪里算违规」的目标, 不是出发的
+// 入口集合 (把 constants / utils 整体当入口扫会误报 utils/actions, 已否决)。
+// 客户端能合法导入的服务端模块只有带 'use server' 的 Server Function, 全仓禁写
+// (kun/inv-server-01); 放开的那天要先在这里认它, 否则会被报成违规
+const SERVER_ONLY_DIRS = [
+  'server/',
+  'app/api/',
+  'middleware/',
+  'prisma/',
+  'utils/actions/',
+  'lib/oidc/',
+  'lib/http/',
+  'lib/crypto/',
+  'lib/runtime/'
+]
+const SERVER_ONLY_FILES = [
+  'lib/redis.ts',
+  'lib/s3.ts',
+  'lib/meilisearch.ts',
+  'lib/runtimePaths.ts'
+]
 
 const isServerModule = (file: string) => {
   const rel = relative(repoRoot, file)
-  return rel.startsWith('server/') || /\.server\.tsx?$/.test(rel)
+  return (
+    SERVER_ONLY_DIRS.some((dir) => rel.startsWith(dir)) ||
+    SERVER_ONLY_FILES.includes(rel) ||
+    /\.server\.tsx?$/.test(rel)
+  )
 }
+
+// 第一条语句是 'use client' 的文件才是客户端入口; 指令前面可以有注释与空行
+const CLIENT_DIRECTIVE =
+  /^(?:\s|\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*(['"])use client\1/
+const isClientEntry = (source: string) => CLIENT_DIRECTIVE.test(source)
 
 const clientEntries = [
   ...listSourceFiles('components'),
   ...listSourceFiles('app')
-].filter((file) => /^\s*(['"])use client\1/.test(readSource(file)))
+].filter((file) => isClientEntry(readSource(file)))
 
 const closure = new Set(clientEntries)
 const violations: string[] = []
@@ -143,6 +149,18 @@ describe('import 提取', () => {
     ])
   })
 
+  it('抓得到反引号与带注释的 import()', () => {
+    expect(
+      collectSpecifiers(
+        [
+          'const a = import(`~/a`)',
+          `const b = import(/* webpackPrefetch: true */ '~/b')`,
+          `const c = import(\n  /* webpackChunkName: "c" */\n  '~/c'\n)`
+        ].join('\n')
+      )
+    ).toEqual(['~/a', '~/b', '~/c'])
+  })
+
   // 整句 type-only 才擦除; 混合写法里的 b 是值导入, 模块照进 bundle
   it('排除整句 type-only, 保留内联 type 的混合写法', () => {
     expect(collectSpecifiers(`import type { a } from '~/a'`)).toEqual([])
@@ -164,6 +182,23 @@ describe('import 提取', () => {
         `export type A = {\n  b: string\n}\nimport { c } from '~/a'`
       )
     ).toEqual(['~/a'])
+  })
+})
+
+// 入口判定漏掉一个文件, 它与它带进来的整片模块就不在闭包里, 两层扫描都看不到它
+describe('客户端入口判定', () => {
+  it('指令前面的注释与空行不影响', () => {
+    expect(isClientEntry(`'use client'\nimport a from 'a'`)).toBe(true)
+    expect(isClientEntry('"use client"')).toBe(true)
+    expect(isClientEntry(`// 说明\n'use client'`)).toBe(true)
+    expect(isClientEntry(`/* 说明 */\n\n'use client'`)).toBe(true)
+  })
+
+  it('指令不是第一条语句的不算', () => {
+    expect(isClientEntry(`import a from 'a'\n'use client'`)).toBe(false)
+    expect(
+      isClientEntry(`// 被 'use client' 组件导入\nexport const a = 1`)
+    ).toBe(false)
   })
 })
 
@@ -198,6 +233,15 @@ describe('客户端模块图不得触达服务端模块', () => {
     expect(violations).toEqual([])
   })
 
+  // 改名或删掉之后, 留在表里的旧路径不再匹配任何模块, 那一块就静默掉出保护面
+  it('谓词里列的目录与文件都存在', () => {
+    expect(
+      [...SERVER_ONLY_DIRS, ...SERVER_ONLY_FILES].filter(
+        (entry) => !existsSync(join(repoRoot, entry))
+      )
+    ).toEqual([])
+  })
+
   // 别名解析写错时每条边都会 resolve 成 null, 闭包缩成起点集, 违规恒为空——
   // 静默全绿比漏报更糟, 下面三条断言就是为了让那种情况炸出来。
   // 比的是"闭包比起点集多出多少", 不是绝对值: `~/` 分支失效时相对路径仍在工作,
@@ -213,9 +257,22 @@ describe('客户端模块图不得触达服务端模块', () => {
     expect(closure).toContain(join(repoRoot, 'utils/kunFetch.ts'))
   })
 
+  // 公开配置的读取口随 kunFetch 进每一个客户端包。它一旦导入 env-schema, 整份键名表与各组的
+  // 规则就跟着下发; config/env.server.ts 由上面的 .server 后缀拦, schema 靠这一条
+  it('闭包含 config/env.public.ts, 且没有经它把 env-schema 带进来', () => {
+    expect(closure).toContain(join(repoRoot, 'config/env.public.ts'))
+    expect(closure).not.toContain(join(repoRoot, 'validations/env-schema.ts'))
+  })
+
   it('相对路径解析生效', () => {
     expect(resolveSpecifier('./kunFetch', join(repoRoot, 'utils/x.ts'))).toBe(
       join(repoRoot, 'utils/kunFetch.ts')
     )
+  })
+
+  it('带 .js 后缀的说明符解析到同名的 .ts', () => {
+    expect(
+      resolveSpecifier('~/utils/kunFetch.js', join(repoRoot, 'utils/x.ts'))
+    ).toBe(join(repoRoot, 'utils/kunFetch.ts'))
   })
 })

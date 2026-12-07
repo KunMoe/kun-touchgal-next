@@ -86,12 +86,12 @@ vi.mock('~/app/api/company/service', () => ({
   getCompanyById: vi.fn()
 }))
 
-vi.mock('~/app/api/company/cache', () => ({
+vi.mock('~/server/company/cache', () => ({
   invalidateCompanyListCache: invalidateMock
 }))
 
 // 关联补丁的简介内嵌会社名, 改名与删除要失效它们
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   invalidatePatchContentCacheByPatchId: patchContentMock
 }))
 

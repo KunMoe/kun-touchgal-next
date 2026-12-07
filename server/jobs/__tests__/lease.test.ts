@@ -20,7 +20,6 @@ import {
   DEFAULT_LEASE_STALL_MS,
   DEFAULT_LEASE_TTL_SECONDS,
   LeaseLostError,
-  claimJobSlot,
   withJobLease
 } from '~/server/jobs/lease'
 import type { JobLease } from '~/server/jobs/lease'
@@ -285,22 +284,6 @@ describe('信号与收尾', () => {
       { job: 'drain' },
       expect.any(Error)
     )
-  })
-})
-
-describe('时间槽标记', () => {
-  it('占到标记返回 true, 已被占返回 false; 标记不释放', async () => {
-    acquireKvLockMock.mockResolvedValueOnce('token').mockResolvedValueOnce(null)
-    const slot = { key: 'cron:reset-daily:lock', ttlSeconds: 3600 }
-
-    await expect(claimJobSlot('reset_daily', slot)).resolves.toBe(true)
-    await expect(claimJobSlot('reset_daily', slot)).resolves.toBe(false)
-    expect(acquireKvLockMock).toHaveBeenCalledWith(
-      'cron:reset-daily:lock',
-      3600
-    )
-    expect(releaseKvLockMock).not.toHaveBeenCalled()
-    expect(renewKvLockMock).not.toHaveBeenCalled()
   })
 })
 

@@ -1,4 +1,4 @@
-import { Card, CardBody } from '@heroui/card'
+import { Card, CardBody } from '@heroui/react'
 
 interface Props {
   count?: number

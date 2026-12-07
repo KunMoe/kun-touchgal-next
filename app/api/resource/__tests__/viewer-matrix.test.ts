@@ -40,7 +40,7 @@ vi.mock(
     (await import('~/server/viewer/__tests__/viewerMatrix')).prismaModule
 )
 vi.mock(
-  '~/app/api/utils/pendingResourceCache',
+  '~/server/resource/pendingResourceCache',
   async () =>
     (await import('~/server/viewer/__tests__/viewerMatrix'))
       .pendingResourceModule
@@ -59,33 +59,26 @@ import { GET } from '~/app/api/resource/route'
 import { kunGetActions } from '~/app/resource/actions'
 
 const CONTENT_VERSION_KEY = 'resource:list:version:content'
-const STATS_VERSION_KEY = 'resource:list:version:stats'
 // 版本键预置为非默认值, 证明版本号进了列表键
 const VERSION_SEED = {
-  [CONTENT_VERSION_KEY]: 'rc1',
-  [STATS_VERSION_KEY]: 'rs1'
+  [CONTENT_VERSION_KEY]: 'rc1'
 }
 
-// 键 = 'resource:list:' + sha1(<content>|<stats>|<sortField>|<sortOrder>|<page>|<limit>|<视角>).hex.slice(0, 16)
-// created 排序只读内容版本, 统计版本恒为 '0'; download / like 排序两个版本都读
-const CREATED_SFW_KEY = 'resource:list:0a902f67ec675903' // sha1('rc1|0|created|desc|1|24|sfw:')
-const CREATED_ALL_KEY = 'resource:list:af91db6c2694b3b4' // sha1('rc1|0|created|desc|1|24|all:')
-const CREATED_NSFW_KEY = 'resource:list:cd3ff9bbf2ae1a16' // sha1('rc1|0|created|desc|1|24|nsfw:')
-const DOWNLOAD_SFW_KEY = 'resource:list:37b937e80d0666f2' // sha1('rc1|rs1|download|desc|1|24|sfw:')
-const DOWNLOAD_ALL_KEY = 'resource:list:83568668d7b73066' // sha1('rc1|rs1|download|desc|1|24|all:')
+// 键 = 'resource:list:' + sha1(<content>|<sortField>|<sortOrder>|<page>|<limit>|<视角>).hex.slice(0, 16)
+// 各种排序都只读内容版本; 按 download / like 排序的那一类不再带全站的统计版本, 只靠 TTL
+const CREATED_SFW_KEY = 'resource:list:e7821f6be11dd2b4' // sha1('rc1|created|desc|1|24|sfw:')
+const CREATED_ALL_KEY = 'resource:list:401cea8746681e54' // sha1('rc1|created|desc|1|24|all:')
+const CREATED_NSFW_KEY = 'resource:list:a9ae1cbb4f02b297' // sha1('rc1|created|desc|1|24|nsfw:')
+const DOWNLOAD_SFW_KEY = 'resource:list:b78a8146fca63b34' // sha1('rc1|download|desc|1|24|sfw:')
+const DOWNLOAD_ALL_KEY = 'resource:list:1d574aa22fe16d29' // sha1('rc1|download|desc|1|24|all:')
 const RESOURCE_TTL = 60
 
 type SortField = 'created' | 'download'
 
-const versionRead = (sortField: SortField): RedisCall => [
-  'getKvs',
-  sortField === 'created'
-    ? [CONTENT_VERSION_KEY]
-    : [CONTENT_VERSION_KEY, STATS_VERSION_KEY]
-]
+const versionRead: RedisCall = ['getKvs', [CONTENT_VERSION_KEY]]
 
-const sharedTrace = (sortField: SortField, key: string): RedisCall[] => [
-  versionRead(sortField),
+const sharedTrace = (key: string): RedisCall[] => [
+  versionRead,
   ...sharedMissTrace(key, RESOURCE_TTL)
 ]
 
@@ -113,42 +106,42 @@ const createdRows: ResourceRow[] = [
     sortField: 'created',
     patch: SFW,
     status: PUBLIC_STATUS,
-    redis: sharedTrace('created', CREATED_SFW_KEY)
+    redis: sharedTrace(CREATED_SFW_KEY)
   },
   {
     viewer: V.guestForged,
     sortField: 'created',
     patch: SFW,
     status: PUBLIC_STATUS,
-    redis: sharedTrace('created', CREATED_SFW_KEY)
+    redis: sharedTrace(CREATED_SFW_KEY)
   },
   {
     viewer: V.staleToken,
     sortField: 'created',
     patch: SFW,
     status: PUBLIC_STATUS,
-    redis: sharedTrace('created', CREATED_SFW_KEY)
+    redis: sharedTrace(CREATED_SFW_KEY)
   },
   {
     viewer: V.userSfw,
     sortField: 'created',
     patch: SFW,
     status: PUBLIC_STATUS,
-    redis: sharedTrace('created', CREATED_SFW_KEY)
+    redis: sharedTrace(CREATED_SFW_KEY)
   },
   {
     viewer: V.userAll,
     sortField: 'created',
     patch: ALL,
     status: PUBLIC_STATUS,
-    redis: sharedTrace('created', CREATED_ALL_KEY)
+    redis: sharedTrace(CREATED_ALL_KEY)
   },
   {
     viewer: V.userNsfw,
     sortField: 'created',
     patch: NSFW_ONLY,
     status: PUBLIC_STATUS,
-    redis: sharedTrace('created', CREATED_NSFW_KEY)
+    redis: sharedTrace(CREATED_NSFW_KEY)
   },
   {
     viewer: V.blockerMirror,
@@ -183,7 +176,7 @@ const createdRows: ResourceRow[] = [
     sortField: 'created',
     patch: SFW,
     status: PUBLIC_STATUS,
-    redis: sharedTrace('created', CREATED_SFW_KEY)
+    redis: sharedTrace(CREATED_SFW_KEY)
   },
   {
     viewer: V.pendingAuthor,
@@ -208,21 +201,21 @@ const createdRows: ResourceRow[] = [
   }
 ]
 
-// 统计版本参与键的排序字段
+// 按下载数排序: 键里同样只有内容版本
 const downloadRows: ResourceRow[] = [
   {
     viewer: V.guest,
     sortField: 'download',
     patch: SFW,
     status: PUBLIC_STATUS,
-    redis: sharedTrace('download', DOWNLOAD_SFW_KEY)
+    redis: sharedTrace(DOWNLOAD_SFW_KEY)
   },
   {
     viewer: V.userAll,
     sortField: 'download',
     patch: ALL,
     status: PUBLIC_STATUS,
-    redis: sharedTrace('download', DOWNLOAD_ALL_KEY)
+    redis: sharedTrace(DOWNLOAD_ALL_KEY)
   },
   {
     viewer: V.blockerMirror,

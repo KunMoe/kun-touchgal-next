@@ -46,7 +46,7 @@ vi.mock('~/app/api/company/service', () => ({
   getCompanyById: vi.fn()
 }))
 
-vi.mock('~/app/api/company/cache', () => ({
+vi.mock('~/server/company/cache', () => ({
   invalidateCompanyListCache: invalidateMock
 }))
 

@@ -27,7 +27,7 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/patch/rating/stat', () => ({
+vi.mock('~/server/patch/rating/stat', () => ({
   recomputePatchRatingStat: recomputeMock
 }))
 
@@ -36,7 +36,7 @@ vi.mock('~/server/moderation/submit', () => ({
   planTextModeration: preScreenMock
 }))
 
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   invalidatePatchContentCache: invalidateContentMock
 }))
 

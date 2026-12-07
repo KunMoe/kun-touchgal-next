@@ -33,7 +33,7 @@ import { KunNull } from '~/components/kun/Null'
 import { kunFetchGet } from '~/utils/kunFetch'
 import { useKunNextRouter } from '~/components/kun/KunRouterProvider'
 import type { PatchResource } from '~/types/api/patch'
-import type { KunMoyuPatchResource } from '~/types/api/kun/moyu-moe'
+import type { KunMoyuRenderedResource } from '~/types/api/kun/moyu-moe'
 import Link from 'next/link'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import { cn } from '~/utils/cn'
@@ -86,7 +86,9 @@ export const ResourceTabs = ({
     number | null
   >(null)
 
-  const [kunResources, setKunResources] = useState<KunMoyuPatchResource[]>([])
+  const [kunResources, setKunResources] = useState<KunMoyuRenderedResource[]>(
+    []
+  )
   const [kunLoading, setKunLoading] = useState(false)
   const [kunLoaded, setKunLoaded] = useState(false)
   const [kunError, setKunError] = useState<string | null>(null)
@@ -136,7 +138,7 @@ export const ResourceTabs = ({
 
     try {
       setKunLoading(true)
-      const response = await kunFetchGet<KunMoyuPatchResource[] | string>(
+      const response = await kunFetchGet<KunMoyuRenderedResource[] | string>(
         '/patch/moyu',
         { vndbId }
       )

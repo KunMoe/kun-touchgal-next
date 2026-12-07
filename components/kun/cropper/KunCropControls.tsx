@@ -8,6 +8,7 @@ interface CropControlsProps {
   onScaleChange: (value: number) => void
   onRotateChange: (value: number) => void
   onOpenMosaic: () => void
+  isDisabled?: boolean
 }
 
 export const KunCropControls = ({
@@ -15,7 +16,8 @@ export const KunCropControls = ({
   rotate,
   onScaleChange,
   onRotateChange,
-  onOpenMosaic
+  onOpenMosaic,
+  isDisabled
 }: CropControlsProps) => {
   return (
     <div className="flex flex-col w-full max-w-md gap-4 p-4">
@@ -30,6 +32,7 @@ export const KunCropControls = ({
           onChange={(value) => onScaleChange(Number(value))}
           className="max-w-md"
           label="图片缩放比例"
+          isDisabled={isDisabled}
         />
       </div>
 
@@ -44,12 +47,18 @@ export const KunCropControls = ({
           onChange={(value) => onRotateChange(Number(value))}
           className="max-w-md"
           label="图片旋转角度"
+          isDisabled={isDisabled}
         />
       </div>
 
       <div className="flex flex-col gap-2">
         <label className="text-sm text-default-700">马赛克</label>
-        <Button color="secondary" variant="flat" onPress={onOpenMosaic}>
+        <Button
+          color="secondary"
+          variant="flat"
+          onPress={onOpenMosaic}
+          isDisabled={isDisabled}
+        >
           点击使用马赛克工具
         </Button>
       </div>

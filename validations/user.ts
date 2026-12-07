@@ -6,6 +6,7 @@ import {
 } from '~/utils/validate'
 import { nonEmptyFileSchema } from './file'
 import { captchaVerifyTokenSchema } from './captcha'
+import { newEmailSchema } from './identifier'
 import {
   kunTotpCodeMessage,
   optionalBackupCodeSchema,
@@ -43,7 +44,7 @@ export const stepUpProofSchema = z.object({
 
 export const resetEmailSchema = z
   .object({
-    email: z.string().email({ message: '请输入合法的邮箱格式' }),
+    email: newEmailSchema,
     code: z
       .string()
       .regex(kunValidMailConfirmCodeRegex, { message: '邮箱验证码格式无效' })
@@ -51,7 +52,7 @@ export const resetEmailSchema = z
   .extend(stepUpProofSchema.shape)
 
 export const sendResetEmailVerificationCodeSchema = z.object({
-  email: z.string().email({ message: '请输入合法的邮箱格式' }),
+  email: newEmailSchema,
   captcha: captchaVerifyTokenSchema
 })
 

@@ -1,0 +1,268 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.bgm.tv/v0/subjects/2134"
+  },
+  "status": 200,
+  "body": {
+    "date": "2009-08-15",
+    "platform": "游戏",
+    "images": {
+      "small": "https://lain.bgm.tv/r/200/pic/cover/l/fc/a0/2134_TNQCZ.jpg",
+      "grid": "https://lain.bgm.tv/r/100/pic/cover/l/fc/a0/2134_TNQCZ.jpg",
+      "large": "https://lain.bgm.tv/pic/cover/l/fc/a0/2134_TNQCZ.jpg",
+      "medium": "https://lain.bgm.tv/r/800/pic/cover/l/fc/a0/2134_TNQCZ.jpg",
+      "common": "https://lain.bgm.tv/r/400/pic/cover/l/fc/a0/2134_TNQCZ.jpg"
+    },
+    "summary": "售日期：2009年8月15日（C76）\r\n类别：格斗动作游戏\r\n系列第12.3作，是其中格斗动作类游戏的第3作。\r\n加入五个人物，五个新的天气效果，改变了天气及角色符卡性质，增加了整体游戏性。",
+    "name": "東方非想天則　～ 超弩級ギニョルの謎を追え",
+    "name_cn": "东方非想天则 ～ 追寻特大型人偶之谜",
+    "tags": [
+      {
+        "name": "东方",
+        "count": 263,
+        "total_count": 3880
+      },
+      {
+        "name": "东方非想天则",
+        "count": 210,
+        "total_count": 227
+      },
+      {
+        "name": "东方Project",
+        "count": 194,
+        "total_count": 3438
+      },
+      {
+        "name": "FTG",
+        "count": 186,
+        "total_count": 5308
+      },
+      {
+        "name": "ZUN",
+        "count": 172,
+        "total_count": 2241
+      },
+      {
+        "name": "黄昏",
+        "count": 147,
+        "total_count": 261
+      },
+      {
+        "name": "PC",
+        "count": 91,
+        "total_count": 328229
+      },
+      {
+        "name": "上海アリス幻樂団",
+        "count": 64,
+        "total_count": 3247
+      },
+      {
+        "name": "FXTZ",
+        "count": 57,
+        "total_count": 57
+      },
+      {
+        "name": "核弹",
+        "count": 50,
+        "total_count": 53
+      },
+      {
+        "name": "同人",
+        "count": 50,
+        "total_count": 34003
+      },
+      {
+        "name": "⑨",
+        "count": 40,
+        "total_count": 132
+      },
+      {
+        "name": "中国",
+        "count": 26,
+        "total_count": 2830
+      },
+      {
+        "name": "c76",
+        "count": 25,
+        "total_count": 44
+      },
+      {
+        "name": "早苗",
+        "count": 23,
+        "total_count": 25
+      },
+      {
+        "name": "東方Project",
+        "count": 18,
+        "total_count": 2130
+      },
+      {
+        "name": "⑥⑥⑥⑥⑥⑥⑥⑥",
+        "count": 15,
+        "total_count": 15
+      },
+      {
+        "name": "黄昏フロンティア",
+        "count": 15,
+        "total_count": 306
+      },
+      {
+        "name": "2009",
+        "count": 13,
+        "total_count": 3970
+      },
+      {
+        "name": "格斗",
+        "count": 11,
+        "total_count": 2211
+      },
+      {
+        "name": "FXT",
+        "count": 11,
+        "total_count": 29
+      },
+      {
+        "name": "東方",
+        "count": 11,
+        "total_count": 912
+      },
+      {
+        "name": "游戏",
+        "count": 9,
+        "total_count": 161439
+      },
+      {
+        "name": "风险投资",
+        "count": 7,
+        "total_count": 7
+      },
+      {
+        "name": "触手",
+        "count": 4,
+        "total_count": 2653
+      },
+      {
+        "name": "TOHO",
+        "count": 4,
+        "total_count": 6
+      },
+      {
+        "name": "弹幕",
+        "count": 4,
+        "total_count": 1385
+      },
+      {
+        "name": "浪费人参",
+        "count": 3,
+        "total_count": 592
+      },
+      {
+        "name": "黄昏边境",
+        "count": 3,
+        "total_count": 8
+      },
+      {
+        "name": "BUG研究者經過",
+        "count": 2,
+        "total_count": 2
+      }
+    ],
+    "infobox": [
+      {
+        "key": "中文名",
+        "value": "东方非想天则 ～ 追寻特大型人偶之谜"
+      },
+      {
+        "key": "别名",
+        "value": [
+          {
+            "v": "弾幕幻想格闘：東方非想天則　～ 超弩級ギニョルの謎を追え"
+          }
+        ]
+      },
+      {
+        "key": "平台",
+        "value": [
+          {
+            "v": "PC"
+          }
+        ]
+      },
+      {
+        "key": "游戏类型",
+        "value": "FTG"
+      },
+      {
+        "key": "游玩人数",
+        "value": "1~2"
+      },
+      {
+        "key": "发行日期",
+        "value": "2009年8月15日"
+      },
+      {
+        "key": "售价",
+        "value": "2000円"
+      },
+      {
+        "key": "website",
+        "value": "http://www.tasofro.net/touhou123"
+      },
+      {
+        "key": "链接",
+        "value": [
+          {
+            "k": "ErogameScape",
+            "v": "https://erogamescape.org/~ap2/ero/toukei_kaiseki/game.php?game=14700"
+          }
+        ]
+      },
+      {
+        "key": "游戏开发商",
+        "value": [
+          {
+            "v": "黄昏フロンティア"
+          },
+          {
+            "v": "上海アリス幻樂団"
+          }
+        ]
+      }
+    ],
+    "rating": {
+      "rank": 393,
+      "total": 1126,
+      "count": {
+        "1": 2,
+        "2": 0,
+        "3": 1,
+        "4": 3,
+        "5": 8,
+        "6": 48,
+        "7": 232,
+        "8": 517,
+        "9": 207,
+        "10": 108
+      },
+      "score": 8
+    },
+    "total_episodes": 0,
+    "collection": {
+      "on_hold": 51,
+      "dropped": 24,
+      "wish": 128,
+      "collect": 1329,
+      "doing": 231
+    },
+    "id": 2134,
+    "eps": 0,
+    "meta_tags": ["PC", "FTG", "游戏"],
+    "volumes": 0,
+    "series": false,
+    "locked": false,
+    "nsfw": false,
+    "type": 4
+  }
+}

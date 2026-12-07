@@ -2,7 +2,6 @@
 
 import { Card, CardBody, CardFooter } from '@heroui/react'
 import { ArrowRight, Calendar, Type } from 'lucide-react'
-import { Image } from '@heroui/image'
 import { KunPostMetadata } from '~/lib/mdx/types'
 import { formatDate } from '~/utils/time'
 import Link from 'next/link'
@@ -26,12 +25,10 @@ export const KunAboutCard = ({ post }: Props) => {
           className="relative w-full overflow-hidden bg-default-100"
           style={{ aspectRatio: '16/9' }}
         >
-          {/* opacity-95 经 twMerge 顶掉 HeroUI img slot 的 opacity-0, 否则 SSR 头图要等水合才可见 */}
-          <Image
-            removeWrapper
-            radius="none"
+          {/* 原生 img: 一页 29 张头图要 loading="lazy", 而 KunImage 不收 loading (HeroUI 的探测图带 lazy 时 Chrome 不发请求, 见 components/ui/Image.tsx)。z-10 与 motion-reduce 沿用原来 HeroUI img slot 给的类, 层叠不变 */}
+          <img
             alt={post.title}
-            className="absolute inset-0 block size-full object-cover opacity-95 transition-all duration-300 group-hover:scale-105"
+            className="absolute inset-0 z-10 block size-full object-cover opacity-95 transition-all duration-300 group-hover:scale-105 motion-reduce:transition-none"
             loading="lazy"
             src={post.banner}
           />

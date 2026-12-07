@@ -7,14 +7,14 @@ import { getKv, setKv, setKvIfAbsent } from '~/lib/redis'
 import { kunLog } from '~/lib/log.server'
 import { prisma } from '~/prisma/index'
 import { roundOneDecimal } from '~/utils/rating/average'
-import { renderKunMarkdown } from '~/app/api/utils/render/renderKunMarkdown'
+import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
 import { kunRecordCacheOutcome } from '~/server/cache/stats'
 import {
   getCachedPatchFavoriteStatus,
   getPatchCacheKey,
   getPatchIntroductionCacheKey,
   setCachedPatchFavoriteStatus
-} from './cache'
+} from '~/server/patch/cache'
 import type {
   Patch,
   PatchIntroduction,

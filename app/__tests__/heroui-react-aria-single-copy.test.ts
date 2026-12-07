@@ -20,16 +20,20 @@ const packageRoot = (fromDir: string, name: string) => {
   return entry.slice(0, entry.lastIndexOf(marker) + marker.length - 1)
 }
 
+// 项目只声明了 @heroui/react 与 @heroui/theme, 子包不在根 node_modules 里: 从 @heroui/react 出发解析
+const heroReact = packageRoot(root, '@heroui/react')
+
 describe('react-aria 家族只有一份实例', () => {
   it('每个 @react-aria / @react-stately / @react-types 包在锁文件里只有一个快照', () => {
     const keys = new Map<string, Set<string>>()
     for (const [, name, key] of snapshots.matchAll(
-      /^ {2}'?(@react-(?:aria|stately|types)\/[a-z-]+)@([^:\s']+)'?:/gm
+      /^ {2}'?(@react-(?:aria|stately|types)\/[a-z0-9-]+)@([^:\s']+)'?:/gm
     )) {
       keys.set(name, (keys.get(name) ?? new Set()).add(key))
     }
     const duplicated = [...keys].filter(([, set]) => set.size > 1)
-    expect(keys.size).toBeGreaterThan(0)
+    // 包名带数字的 (@react-aria/i18n) 也要数到
+    expect(keys.has('@react-aria/i18n')).toBe(true)
     expect(duplicated.map(([name]) => name)).toEqual([])
   })
 
@@ -40,7 +44,7 @@ describe('react-aria 家族只有一份实例', () => {
   })
 
   it('use-aria-overlay 与 <Overlay> 共用同一份 FocusScope', () => {
-    const popover = packageRoot(root, '@heroui/popover')
+    const popover = packageRoot(heroReact, '@heroui/popover')
     const overlay = packageRoot(popover, '@heroui/use-aria-overlay')
     const overlays = packageRoot(popover, '@react-aria/overlays')
     expect(packageRoot(overlays, '@react-aria/focus')).toBe(
@@ -49,7 +53,7 @@ describe('react-aria 家族只有一份实例', () => {
   })
 
   it('useDialog 与 <Overlay> 共用同一份 OverlayContext', () => {
-    const popover = packageRoot(root, '@heroui/popover')
+    const popover = packageRoot(heroReact, '@heroui/popover')
     const dialog = packageRoot(popover, '@react-aria/dialog')
     expect(packageRoot(dialog, '@react-aria/overlays')).toBe(
       packageRoot(popover, '@react-aria/overlays')
@@ -62,6 +66,26 @@ describe('react-aria 家族只有一份实例', () => {
     )
     // 升级 HeroUI 时这里变红: 删掉 pnpm-workspace.yaml 里的整段钉版本, 按新版本发布日期重算
     expect(dependencies['@heroui/react']).toBe('2.8.1')
+  })
+
+  // utils/cn.ts 与 styles/tailwind.css 直接用 @heroui/theme, 所以它是声明出来的直接依赖。版本必须
+  // 跟着 @heroui/react: 两份 theme 意味着 Tailwind 扫的类名与组件运行时拼的类名来自不同的文件
+  it('@heroui/theme 的声明与 @heroui/react 依赖的是同一份', () => {
+    const { dependencies } = JSON.parse(
+      readFileSync(join(root, 'package.json'), 'utf8')
+    )
+    const heroReactManifest = JSON.parse(
+      readFileSync(join(heroReact, 'package.json'), 'utf8')
+    )
+    expect(dependencies['@heroui/theme']).toBe(
+      heroReactManifest.dependencies['@heroui/theme']
+    )
+    expect([
+      ...snapshots.matchAll(/^ {2}'?@heroui\/theme@[^:\s']+'?:/gm)
+    ]).toHaveLength(1)
+    expect(packageRoot(root, '@heroui/theme')).toBe(
+      packageRoot(heroReact, '@heroui/theme')
+    )
   })
 
   it('HeroUIProvider 显式传 locale="zh-CN"', () => {

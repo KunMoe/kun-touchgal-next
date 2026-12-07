@@ -16,10 +16,16 @@ export const metadata: Metadata = kunMetadata
 
 interface Props {
   params: Promise<{ uid: string }>
+  searchParams: Promise<{ unavailable?: string }>
 }
 
-export default async function OidcInteractionPage({ params }: Props) {
+export default async function OidcInteractionPage({
+  params,
+  searchParams
+}: Props) {
   const { uid } = await params
+  // 同意页的提交因为站点会话不可用被原样退回 (confirm/route.ts)
+  const { unavailable } = await searchParams
   const provider = getOidcProvider()
   const interactionPath = `${OIDC_MOUNT_PATH}/interaction/${uid}`
   const bridge = await buildHeadersBridge(interactionPath)
@@ -62,6 +68,7 @@ export default async function OidcInteractionPage({ params }: Props) {
         clientName={client?.client_name ?? clientId}
         scopes={scopes}
         interactionPath={interactionPath}
+        sessionUnavailable={unavailable !== undefined}
       />
     )
   }

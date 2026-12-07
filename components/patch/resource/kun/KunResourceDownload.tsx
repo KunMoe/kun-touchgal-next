@@ -1,47 +1,25 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Button, User } from '@heroui/react'
 import { ChevronDown, ChevronUp, Download } from 'lucide-react'
+import { KunRichText } from '~/components/kun/rich-text/KunRichText'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunResourceDownloadCard } from './KunDownloadCard'
 import Link from 'next/link'
-import type { KunMoyuPatchResource } from '~/types/api/kun/moyu-moe'
+import type { KunMoyuRenderedResource } from '~/types/api/kun/moyu-moe'
 
 interface Props {
-  resource: KunMoyuPatchResource
+  resource: KunMoyuRenderedResource
 }
 
 const COLLAPSED_HEIGHT_PX = 96
 
 export const KunResourceDownload = ({ resource }: Props) => {
   const [showLinks, setShowLinks] = useState(false)
-  const [note, setNote] = useState('')
-
   const [isNoteExpanded, setIsNoteExpanded] = useState(false)
   const [isNoteOverflowing, setIsNoteOverflowing] = useState(false)
   const noteContentRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    const getResourceNoteHtml = async () => {
-      // DOMPurify 只有「补丁」分区的鲲补丁资源用得到, 与 markdownToHtml 一并按需加载;
-      // 备注来自第三方, 净化不能省
-      const [{ markdownToHtml }, { default: DOMPurify }] = await Promise.all([
-        import('./markdownToHtml'),
-        import('isomorphic-dompurify')
-      ])
-      const html = await markdownToHtml(resource.note)
-      if (cancelled) {
-        return
-      }
-      setNote(DOMPurify.sanitize(html))
-    }
-    getResourceNoteHtml()
-    return () => {
-      cancelled = true
-    }
-  }, [resource.note])
 
   useLayoutEffect(() => {
     const element = noteContentRef.current
@@ -52,15 +30,15 @@ export const KunResourceDownload = ({ resource }: Props) => {
         setIsNoteOverflowing(false)
       }
     }
-  }, [note])
+  }, [resource.noteHtml])
 
   return (
     <div className="space-y-3">
-      {resource.name && !resource.note && (
+      {resource.name && !resource.noteHtml && (
         <p className="mt-2 whitespace-pre-wrap">{resource.name}</p>
       )}
 
-      {resource.note ? (
+      {resource.noteHtml ? (
         <div className="w-full">
           <div className="flex flex-col gap-1">
             <h3 className="font-medium">
@@ -72,19 +50,14 @@ export const KunResourceDownload = ({ resource }: Props) => {
           </div>
 
           <div className="relative mt-2">
-            <div
+            <KunRichText
               ref={noteContentRef}
-              className={`kun-prose kun-prose-compact max-w-none overflow-hidden transition-all duration-300 ease-in-out`}
+              html={resource.noteHtml}
+              className="max-w-none overflow-hidden transition-all duration-300 ease-in-out"
               style={{
                 maxHeight: isNoteExpanded ? '' : `${COLLAPSED_HEIGHT_PX}px`
               }}
-            >
-              <div
-                dangerouslySetInnerHTML={{
-                  __html: note
-                }}
-              />
-            </div>
+            />
 
             {isNoteOverflowing && !isNoteExpanded && (
               <div className="absolute bottom-0 left-0 w-full h-12 bg-gradient-to-t from-content1 to-transparent" />

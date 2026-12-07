@@ -2,13 +2,13 @@ import * as z from 'zod'
 import { convert } from 'html-to-text'
 import { prisma } from '~/prisma/index'
 import { adminReportPaginationSchema } from '~/validations/admin'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import type { AdminReport, AdminReportTargetType } from '~/types/api/admin'
 
 export const getReport = async (
   input: z.infer<typeof adminReportPaginationSchema>
 ) => {
-  const { page, limit, tab, targetType } = input
-  const offset = (page - 1) * limit
+  const { tab, targetType } = input
 
   const where = {
     target_type: targetType,
@@ -44,9 +44,7 @@ export const getReport = async (
           }
         }
       },
-      orderBy: { created: 'desc' },
-      skip: offset,
-      take: limit
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
     }),
     prisma.patch_report.count({ where })
   ])

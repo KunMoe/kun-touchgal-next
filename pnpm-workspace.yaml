@@ -1,19 +1,4 @@
-publicHoistPattern:
-  - '*@heroui/*'
-
 enablePrePostScripts: true
-
-auditConfig:
-  ignoreGhsas:
-    # minimatch <11.0.1 globParts 放大：受影响代码 firstPhasePreProcess 只在 optimizationLevel>=2 时执行，
-    # 3.1.5 不含该代码；10.2.6 的消费者只剩 @typescript-eslint/typescript-estree（eslint 10.15 起与 @eslint/config-array 已用 11.x），未设置该选项，
-    # 模式全部来自仓库自有 lint 配置。
-    # 11.x 删除了 makeRe 与可调用的默认导出，eslint-plugin-import / react / jsx-a11y 仍依赖 ^3 无法强升；
-    # 这些插件迁到 minimatch>=11.0.1 后删除此条并加 override
-    - GHSA-g3hv-75wg-m249
-    # deepmerge <=4.3.1 原型投毒：上游无修复版（npm 最新即 4.3.1）。唯一调用方是 @heroui/theme 的 heroui() Tailwind 插件，
-    # 构建期合并 styles/hero.ts 的静态主题配置，不接触外部输入。deepmerge 发布修复版后删除此条并加 override
-    - GHSA-gcqx-w48m-w2h4
 
 overrides:
   hono: '>=4.12.27'
@@ -27,12 +12,11 @@ overrides:
   fast-xml-builder: '>=1.1.7'
   '@rvf/set-get': '>=7.0.2'
   jws: '3.2.3'
-  dompurify: '>=3.4.16'
+  dompurify: '>=3.5.0'
   tar: '>=7.5.21'
-  undici: '>=8.12.3 <9'
   form-data: '>=4.0.6'
   valibot: '>=1.4.2'
-  sharp: '>=0.35.5'
+  sharp: '>=0.35.6'
   colord: '>=2.9.4 <3'
   mysql2: '>=3.23.1 <4'
   'gray-matter>js-yaml': '>=3.15.2 <4'
@@ -47,6 +31,11 @@ overrides:
   'eslint-plugin-import>minimatch': '3.1.5'
   'eslint-plugin-jsx-a11y>minimatch': '3.1.5'
   'eslint-plugin-react>minimatch': '3.1.5'
+  'minimatch@11': '>=11.0.10 <12'
+  # typescript-estree 8.73 起才声明 ^11.0.1；8.65 与 8.73 调用 minimatch 的只有同一行具名导出
+  # minimatch(filePath, pattern, { dot: true })（allowDefaultProject，本仓库未配置）。typescript-eslint 升到 >=8.73 后删除此条
+  '@typescript-eslint/typescript-estree>minimatch': '>=11.0.10 <12'
+  cross-spawn: '>=7.1.2 <8'
   'minimatch@3>brace-expansion': '1.1.21'
   'brace-expansion@5': '>=5.0.12 <6'
   find-my-way: '>=9.7.0'
@@ -134,5 +123,6 @@ allowBuilds:
 
 patchedDependencies:
   '@heroui/tabs@2.2.20': patches/@heroui__tabs@2.2.20.patch
+  '@heroui/use-aria-multiselect@2.4.16': patches/@heroui__use-aria-multiselect@2.4.16.patch
+  '@milkdown/plugin-automd@7.23.1': patches/@milkdown__plugin-automd@7.23.1.patch
   '@react-aria/i18n@3.12.10': patches/@react-aria__i18n@3.12.10.patch
-  next@16.4.6: patches/next@16.4.6.patch

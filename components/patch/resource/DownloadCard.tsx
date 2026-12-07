@@ -1,8 +1,6 @@
 'use client'
 
-import { Snippet } from '@heroui/snippet'
-import { Chip } from '@heroui/chip'
-import { Tooltip } from '@heroui/tooltip'
+import { Snippet, Chip, Tooltip } from '@heroui/react'
 import { Cloud, Copy, Database, Link as LinkIcon } from 'lucide-react'
 import { Microsoft } from '~/components/kun/icons/Microsoft'
 import { SUPPORTED_RESOURCE_LINK_MAP } from '~/constants/resource'

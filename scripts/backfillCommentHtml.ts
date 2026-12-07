@@ -1,10 +1,10 @@
 import { prisma } from '~/prisma/index'
-import { KUN_MARKDOWN_PROFILES } from '~/app/api/utils/render/profiles'
+import { KUN_MARKDOWN_PROFILES } from '~/server/render/profiles'
 import {
   persistCommentHtml,
   resolveCommentHtml,
   type StaleCommentHtml
-} from '~/app/api/patch/comment/html'
+} from '~/server/patch/comment/html'
 
 const COMMENT_HTML_VERSION = KUN_MARKDOWN_PROFILES.comment.version
 const BATCH_SIZE = 200

@@ -8,7 +8,7 @@ import {
 import { commentSubject } from '~/server/moderation/subject'
 import { kunTx } from '~/server/db/tx'
 import { editComment } from '~/server/content/comment/edit'
-import { prepareCommentContent } from './html'
+import { prepareCommentContent } from '~/server/patch/comment/html'
 import { commentWriteSelect, toWrittenComment } from './_dto'
 import type { KunActor } from '~/constants/role'
 import {

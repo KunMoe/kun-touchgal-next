@@ -1,16 +1,13 @@
-import { invalidatePatchCommentCache } from '~/app/api/patch/comment/cache'
+import { invalidatePatchCommentCache } from '~/server/patch/comment/cache'
 import {
   invalidatePatchContentCache,
   invalidatePatchContentCacheByPatchId
-} from '~/app/api/patch/cache'
-import { invalidatePatchResourceDetailCache } from '~/app/api/patch/resource/cache'
-import {
-  invalidateResourceListCache,
-  invalidateResourceStatsListCache
-} from '~/app/api/resource/cache'
-import { invalidateUserPendingResourceCache } from '~/app/api/utils/pendingResourceCache'
-import { invalidateTagListCache } from '~/app/api/tag/cache'
-import { invalidateCompanyListCache } from '~/app/api/company/cache'
+} from '~/server/patch/cache'
+import { invalidatePatchResourceDetailCache } from '~/server/patch/resource/cache'
+import { invalidateResourceListCache } from '~/server/resource/cache'
+import { invalidateUserPendingResourceCache } from '~/server/resource/pendingResourceCache'
+import { invalidateTagListCache } from '~/server/tag/cache'
+import { invalidateCompanyListCache } from '~/server/company/cache'
 import { planKunInvalidations } from './plan'
 import type { KunChange } from './changes'
 import type { KunCacheTarget } from './plan'
@@ -91,12 +88,6 @@ const toInvalidations = (
   }
   if (flags.has('resourceList')) {
     invalidations.push(['resourceList', () => invalidateResourceListCache()])
-  }
-  if (flags.has('resourceStatsList')) {
-    invalidations.push([
-      'resourceStatsList',
-      () => invalidateResourceStatsListCache()
-    ])
   }
   const pendingOwners = ascending(pendingOwnerIds)
   if (pendingOwners.length) {

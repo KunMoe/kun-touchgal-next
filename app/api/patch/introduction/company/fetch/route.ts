@@ -2,9 +2,10 @@ import { NextResponse } from 'next/server'
 import * as z from 'zod'
 import { kunId } from '~/validations/primitives'
 import { kunRoute } from '~/app/api/utils/kunRoute'
+import { integrationFailureMessage } from '~/server/integrations/core'
 import { prisma } from '~/prisma/index'
 import { gatherAndEnsurePatchCompanies } from '../_gatherCompanies'
-import { invalidateCompanyListCache } from '~/app/api/company/cache'
+import { invalidateCompanyListCache } from '~/server/company/cache'
 import { invalidatePatchRelationCaches } from '~/app/api/patch/introduction/_relationRoute'
 import { queueSearchSync } from '~/server/search/sync'
 
@@ -53,8 +54,17 @@ export const POST = kunRoute.post({
       actor.uid
     )
 
+    // 有来源没拿到结果时逐个说明 (文案与编辑页抓取同出 integrationFailureMessage): 来源故障、凭据
+    // 不对与「确实没有会社」不是一回事, 该怎么处理也不一样
+    const failureText = result.failures
+      .map(integrationFailureMessage)
+      .join('; ')
     if (result.fetched === 0) {
-      return NextResponse.json('未能从外部来源获取到会社信息')
+      return NextResponse.json(
+        failureText
+          ? `未能获取到会社信息: ${failureText}`
+          : '未能从外部来源获取到会社信息'
+      )
     }
 
     // 非事务多步写入为尽力而为语义（与旧 vndb 路径一致），崩溃窗口由每日对账兜底
@@ -81,7 +91,9 @@ export const POST = kunRoute.post({
     })
 
     return NextResponse.json({
-      message: `成功关联 ${companies.length} 个会社`,
+      message: failureText
+        ? `成功关联 ${companies.length} 个会社 (${failureText})`
+        : `成功关联 ${companies.length} 个会社`,
       companies
     })
   }

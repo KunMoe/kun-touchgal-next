@@ -1,4 +1,4 @@
-import { Chip } from '@heroui/chip'
+import { Chip } from '~/components/ui/Chip'
 import { getAllPosts } from '~/lib/mdx/getPosts'
 import { KunAboutCard } from '~/components/doc/Card'
 import { kunMetadata } from './metadata'

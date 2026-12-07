@@ -94,7 +94,7 @@ vi.mock('~/server/moderation/submit', () => ({
   enqueueTextModeration: vi.fn()
 }))
 
-vi.mock('~/app/api/patch/comment/html', () => ({
+vi.mock('~/server/patch/comment/html', () => ({
   prepareCommentContent: prepareMock
 }))
 
@@ -165,7 +165,7 @@ const runGate = async (
   })
   switch (action) {
     case 'like':
-      parseBodyMock.mockResolvedValue({ commentId: COMMENT_ID })
+      parseBodyMock.mockResolvedValue({ commentId: COMMENT_ID, isLike: true })
       return routeResult(await likeComment(request))
     case 'report':
       parseBodyMock.mockResolvedValue({

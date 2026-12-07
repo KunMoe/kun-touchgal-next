@@ -151,17 +151,18 @@ describe('资源的写入场景 (资源闸门)', () => {
 })
 
 describe('资源计数', () => {
-  it('点赞失效统计列表与资源详情', () => {
+  it('点赞只失效资源详情', () => {
     expect(
       plan([{ kind: 'resourceReaction', patchId: P, reaction: 'like' }])
-    ).toEqual([DETAIL, 'resourceStatsList'])
+    ).toEqual([DETAIL])
   })
 
-  // 详情内嵌的下载数没有界面消费方, 而下载是这份缓存最高频的写入
-  it('下载只失效统计列表', () => {
+  // 详情内嵌的下载数没有界面消费方; 列表按下载数 / 点赞数排序的那一类只靠 60 秒 TTL
+  // (KUN_TTL_TOLERATED)。下载是全站最高频的写入, 不失效任何共享缓存
+  it('下载不失效任何缓存', () => {
     expect(
       plan([{ kind: 'resourceReaction', patchId: P, reaction: 'download' }])
-    ).toEqual(['resourceStatsList'])
+    ).toEqual([])
   })
 })
 
@@ -260,7 +261,7 @@ describe('去重', () => {
       { kind: 'resourceReaction', patchId: P, reaction: 'like' },
       { kind: 'resourceReaction', patchId: P, reaction: 'download' }
     ]).map(fmt)
-    expect(targets).toEqual([DETAIL, LIST, 'resourceStatsList'])
+    expect(targets).toEqual([DETAIL, LIST])
   })
 
   it('没有变更就没有目标', () => {

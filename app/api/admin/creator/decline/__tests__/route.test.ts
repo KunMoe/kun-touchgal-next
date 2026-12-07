@@ -52,11 +52,11 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/utils/message', () => ({
+vi.mock('~/server/message/message', () => ({
   createMessage: createMessageMock
 }))
 
-vi.mock('~/app/api/message/unread/cache', () => ({
+vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: invalidateUnreadMock
 }))
 
@@ -69,7 +69,8 @@ const request = new Request('http://localhost/api/admin/creator/decline', {
 beforeEach(() => {
   vi.resetAllMocks()
   kunParsePutBodyMock.mockResolvedValue({ messageId: 1, reason: '资源不足' })
-  verifyHeaderCookieMock.mockResolvedValue({ uid: 99, role: 4 })
+  // 操作者取自会话 (kunRoute 的 actor), 入口不再为拼文案重查 user
+  verifyHeaderCookieMock.mockResolvedValue({ uid: 99, role: 4, name: 'admin' })
   findMessageMock.mockResolvedValue({
     id: 1,
     type: 'apply',
@@ -80,7 +81,7 @@ beforeEach(() => {
     async ({ where }: { where: { id: number } }) =>
       where.id === 7
         ? { id: 7, name: 'creator', role: 1, _count: { patch_resource: 3 } }
-        : { id: 99, name: 'admin', role: 4 }
+        : null
   )
   updateMessageMock.mockResolvedValue({ count: 1 })
   createAdminLogMock.mockResolvedValue({})
@@ -107,6 +108,17 @@ describe('PUT /api/admin/creator/decline', () => {
       expect.objectContaining({ type: 'apply', recipient_id: 7 }),
       transactionClient
     )
+    expect(createAdminLogMock).toHaveBeenCalledWith({
+      data: {
+        type: 'decline',
+        user_id: 99,
+        actor_name: 'admin',
+        content:
+          '管理员 admin 拒绝了一位创作者申请\n\n拒绝原因:资源不足\n创作者信息:\n用户名:creator\n已发布资源数:3'
+      }
+    })
+    // user 只为申请人查一次, 不查操作者
+    expect(findUserMock.mock.calls.map(([args]) => args.where.id)).toEqual([7])
     expect(invalidateUnreadMock).toHaveBeenCalledWith(7)
   })
 

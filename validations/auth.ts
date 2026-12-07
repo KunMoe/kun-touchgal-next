@@ -8,7 +8,7 @@ import {
 } from '~/utils/validate'
 import { isKunWhitelistedEmailDomain } from '~/constants/email/whitelist'
 import { captchaVerifyTokenSchema } from './captcha'
-import { loginIdentifierSchema } from './identifier'
+import { loginIdentifierSchema, newEmailSchema } from './identifier'
 import { secondFactorCodeSchema } from './secondFactor'
 
 const kunWhitelistedEmailDomainMessage =
@@ -28,9 +28,9 @@ export const registerSchema = z
     name: z.string().regex(kunUsernameRegex, {
       message: '非法的用户名，用户名为 1~17 位任意字符'
     }),
-    email: z.string().email({ message: '请输入合法的邮箱格式' }),
+    email: newEmailSchema,
     code: z.string().regex(kunValidMailConfirmCodeRegex, {
-      message: '非法的邮箱验证码，验证码为 7 位数字和大小写字母组合'
+      message: '非法的邮箱验证码，验证码为 6 位数字'
     }),
     password: z.string().trim().regex(kunPasswordRegex, {
       message:
@@ -47,7 +47,7 @@ export const sendRegisterEmailVerificationCodeSchema = z
     name: z.string().regex(kunUsernameRegex, {
       message: '非法的用户名，用户名为 1~17 位任意字符'
     }),
-    email: z.string().email({ message: '请输入合法的邮箱格式' }),
+    email: newEmailSchema,
     captcha: captchaVerifyTokenSchema
   })
   .refine((data) => isKunWhitelistedEmailDomain(data.email), {

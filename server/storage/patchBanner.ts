@@ -8,7 +8,7 @@ import {
   enqueueSearchOutbox,
   kickSearchOutboxDrain
 } from '~/server/search/sync'
-import { purgeCloudflareCache } from '~/app/api/utils/purgeCloudflareCache'
+import { purgeCloudflareCache } from '~/server/cdn/purgeCloudflareCache'
 import { enqueueS3Deletion, kickS3DeletionDrain } from './s3Outbox'
 import { isS3ObjectReferenced } from './references'
 import {

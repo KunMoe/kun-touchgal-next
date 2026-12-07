@@ -2,7 +2,7 @@ import 'server-only'
 import { parseCookies } from '~/utils/cookies'
 import {
   decodeKunSessionToken,
-  deleteKunTokenSession
+  deleteKunTokenSessionIfCurrent
 } from '~/server/auth/session'
 import { kunCookieOptions } from '~/server/auth/cookieOptions'
 import { kunLog } from '~/lib/log.server'
@@ -49,14 +49,20 @@ export const registerKunSiteLogout = (provider: Provider) => {
       return
     }
 
-    // provider 会话已经销毁, 这里失败也照样清 cookie: 浏览器这一侧总能退出
-    await deleteKunTokenSession(site.uid, site.jti).catch((error) => {
-      kunLog(
-        'auth.session_revoke_failed',
-        { reason: 'oidc_logout', uid: site.uid },
-        error
-      )
-    })
+    // provider 会话已经销毁, 这里失败也照样清 cookie: 浏览器这一侧总能退出。
+    // 只吊销 cookie 里这张令牌自己 (与站点登出同一个函数): 同一个会话重签之前的旧令牌验签仍成立,
+    // 不能拿它把重签之后的会话踢掉。没删 (存着的已是另一张, 或会话已不在) 不是失败。
+    // 已知的窄竞态: 同一个浏览器的另一个标签页正好在重签 (改邮箱、开关 2FA、退出其它设备),
+    // 这个请求带的还是重签之前的 cookie 而重签的应答后到, 站点会话就留了下来
+    await deleteKunTokenSessionIfCurrent(site.uid, site.jti, token).catch(
+      (error) => {
+        kunLog(
+          'auth.session_revoke_failed',
+          { reason: 'oidc_logout', uid: site.uid },
+          error
+        )
+      }
+    )
     clearSiteCookie(ctx as KoaContextWithOIDC)
   })
 }

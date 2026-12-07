@@ -2,9 +2,8 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Card, CardBody } from '@heroui/card'
-import { Chip } from '@heroui/chip'
-import { Image } from '@heroui/image'
+import { Card, CardBody, Chip } from '@heroui/react'
+import { KunImage } from '~/components/ui/Image'
 import { SUPPORTED_TYPE_MAP } from '~/constants/resource'
 import { cn } from '~/utils/cn'
 import { kunCjkIndentClass } from '~/utils/kunCjkIndent'
@@ -102,12 +101,11 @@ export const GalgameSummaryCard = ({ galgame }: Props) => {
     >
       <CardBody className="flex flex-row items-stretch gap-4 p-0 sm:gap-6">
         <div className="relative aspect-video w-32 shrink-0 bg-default-100 sm:w-48">
-          {/* opacity-100 经 twMerge 顶掉 HeroUI img slot 的 opacity-0, 否则 SSR 封面要等水合才可见 */}
-          <Image
+          <KunImage
             radius="none"
             removeWrapper
             alt={galgame.name}
-            className="absolute inset-0 size-full object-cover opacity-100"
+            className="absolute inset-0 size-full object-cover"
             src={
               galgame.banner && !bannerFailed
                 ? bannerVariantUrl(galgame.banner, 'mini')

@@ -17,12 +17,13 @@ const signingKey = generateKeyPairSync('rsa', {
   modulusLength: 2048
 }).privateKey.export({ format: 'jwk' }) as JWK
 
-// 站点 cookie 'site-<uid>' 对应的会话 (verifyKunTokenWithUser 的返回形状), 不在 live 里就是失效
+// 站点 cookie 'site-<uid>' 对应的会话 (resolveKunSiteSession 的返回形状), 不在 live 里就是失效
 export const siteSessionResolver =
   (live: Set<number>) => async (token: string) => {
     const uid = Number(token.replace('site-', ''))
     return live.has(uid)
       ? {
+          kind: 'authenticated',
           payload: {
             iss: '',
             aud: '',
@@ -33,7 +34,7 @@ export const siteSessionResolver =
           },
           user: { id: uid, name: 'u', role: 1, status: 0, blocked_tag_ids: [] }
         }
-      : null
+      : { kind: 'anonymous' }
   }
 
 // accounts: findAccount 认的账号, 删掉即模拟封禁或删号

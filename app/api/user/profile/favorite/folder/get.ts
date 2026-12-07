@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
-import { getFavoriteFolderVisibilityWhere } from '~/app/api/utils/contentVisibility'
+import { getFavoriteFolderVisibilityWhere } from '~/server/viewer/contentVisibility'
+import { kunPageSlice, type KunTotalOrderBy } from '~/server/db/offsetPage'
 import type { UserFavoritePatchFolder } from '~/types/api/user'
 import type { getFavoriteFoldersSchema } from '~/validations/user'
 
@@ -11,7 +12,13 @@ export const getFolders = async (
 ) => {
   const where = getFavoriteFolderVisibilityWhere(pageUid, currentUserUid)
 
-  const paginated = input.page != null && input.limit != null
+  const { page, limit } = input
+  const paginated = page != null && limit != null
+  // 不分页 (个人主页的收藏页取整份) 与分页同一个顺序
+  const orderBy: KunTotalOrderBy<{ created: 'desc' }> = [
+    { created: 'desc' },
+    { id: 'desc' }
+  ]
 
   const [folders, total] = await Promise.all([
     prisma.user_patch_favorite_folder.findMany({
@@ -28,9 +35,7 @@ export const getFolders = async (
           select: { patch: { where: { folder: { user_id: pageUid } } } }
         }
       },
-      orderBy: { created: 'desc' },
-      skip: paginated ? (input.page! - 1) * input.limit! : undefined,
-      take: paginated ? input.limit : undefined
+      ...(paginated ? kunPageSlice({ page, limit }, orderBy) : { orderBy })
     }),
     paginated
       ? prisma.user_patch_favorite_folder.count({ where })

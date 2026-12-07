@@ -1,7 +1,6 @@
 'use client'
 
-import { Tooltip } from '@heroui/tooltip'
-import { Button } from '@heroui/button'
+import { Tooltip, Button } from '@heroui/react'
 import { Search } from 'lucide-react'
 import { useRouter } from '@bprogress/next/app'
 import { useHotkeys } from 'react-hotkeys-hook'

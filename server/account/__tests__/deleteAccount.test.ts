@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
   enqueueS3Deletion: vi.fn(),
   kickS3DeletionDrain: vi.fn(),
   invalidatePatchResourceDetailCache: vi.fn(),
-  invalidateResourceStatsListCache: vi.fn(),
+  invalidateResourceListCache: vi.fn(),
   invalidatePatchCommentCache: vi.fn(),
   invalidatePatchContentCacheByPatchId: vi.fn()
 }))
@@ -32,32 +32,32 @@ vi.mock('~/server/auth/securityEvents', () => ({
   applyKunCredentialChange: mocks.applyKunCredentialChange,
   finishKunSecurityEvent: mocks.finishKunSecurityEvent
 }))
-vi.mock('~/app/api/patch/delete', () => ({
+vi.mock('~/server/patch/delete', () => ({
   deletePatchById: mocks.deletePatchById
 }))
-vi.mock('~/app/api/admin/resource/delete', () => ({
+vi.mock('~/server/admin/resource/delete', () => ({
   deleteResource: mocks.deleteResource
 }))
-vi.mock('~/app/api/admin/comment/delete', () => ({
+vi.mock('~/server/admin/comment/delete', () => ({
   deleteComment: mocks.deleteComment
 }))
-vi.mock('~/app/api/admin/rating/delete', () => ({
+vi.mock('~/server/admin/rating/delete', () => ({
   deleteRating: mocks.deleteRating
 }))
 vi.mock('~/server/storage/s3Outbox', () => ({
   enqueueS3Deletion: mocks.enqueueS3Deletion,
   kickS3DeletionDrain: mocks.kickS3DeletionDrain
 }))
-vi.mock('~/app/api/patch/resource/cache', () => ({
+vi.mock('~/server/patch/resource/cache', () => ({
   invalidatePatchResourceDetailCache: mocks.invalidatePatchResourceDetailCache
 }))
-vi.mock('~/app/api/resource/cache', () => ({
-  invalidateResourceStatsListCache: mocks.invalidateResourceStatsListCache
+vi.mock('~/server/resource/cache', () => ({
+  invalidateResourceListCache: mocks.invalidateResourceListCache
 }))
-vi.mock('~/app/api/patch/comment/cache', () => ({
+vi.mock('~/server/patch/comment/cache', () => ({
   invalidatePatchCommentCache: mocks.invalidatePatchCommentCache
 }))
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   invalidatePatchContentCacheByPatchId:
     mocks.invalidatePatchContentCacheByPatchId
 }))
@@ -226,8 +226,13 @@ describe('deleteAccount', () => {
     )
     const [ban] = rec.attempts
     expect(labelsOf(ban)).toEqual(['admin_log.create'])
-    expect(ban.statements[0].args).toMatchObject({
-      data: { type: 'delete', user_id: admin.uid }
+    expect(ban.statements[0].args).toEqual({
+      data: {
+        type: 'delete',
+        user_id: admin.uid,
+        actor_name: admin.name,
+        content: `管理员 Admin 开始删除一个用户 (先封禁, 再分批清除其内容)\n\n${JSON.stringify(snapshot)}`
+      }
     })
     expect(
       (ban.statements[0].args as { data: { content: string } }).data.content
@@ -277,10 +282,10 @@ describe('deleteAccount', () => {
       mocks.deleteComment.mock.calls.map(([input]) => input.commentIds.length)
     ).toEqual([100, 50])
     expect(mocks.deleteRating.mock.calls).toEqual([
-      [{ ratingIds: range(3000, 5) }, admin.uid]
+      [{ ratingIds: range(3000, 5) }, admin]
     ])
     // 后台删除服务以操作者身份写各自的审计日志
-    expect(mocks.deleteResource.mock.calls[0][1]).toBe(admin.uid)
+    expect(mocks.deleteResource.mock.calls[0][1]).toBe(admin)
     // 删号不收回发布奖励: 清除器调用的服务都不碰 user 行
     expect(
       mocks.deleteResource.mock.calls.map(([, , options]) => options)
@@ -378,7 +383,7 @@ describe('deleteAccount', () => {
 
     const result = await deleteAccount(TARGET, admin, { budgetMs: 15_000 })
 
-    expect(mocks.deletePatchById.mock.calls).toEqual([[{ patchId: 1 }]])
+    expect(mocks.deletePatchById.mock.calls).toEqual([[{ patchId: 1 }, admin]])
     expect(result).toEqual({
       done: false,
       remaining: { 'patch.user_id': 2 }
@@ -434,7 +439,7 @@ describe('deleteAccount', () => {
     ])
     expect(mocks.deleteComment).toHaveBeenCalledWith(
       { commentIds: [77] },
-      admin.uid
+      admin
     )
     expect(labelsOf(second)).toContain('user.delete')
     expect(events.filter((e) => e === 'finalize:enqueueAvatar')).toHaveLength(1)
@@ -477,8 +482,13 @@ describe('deleteAccount', () => {
     )
     expect(labels.slice(-2)).toEqual(['user.delete', 'admin_log.create'])
     expect(rec.argsOf('user.delete')).toEqual([{ where: { id: TARGET } }])
-    expect(rec.argsOf('admin_log.create')[0]).toMatchObject({
-      data: { type: 'delete', user_id: admin.uid }
+    expect(rec.argsOf('admin_log.create')[0]).toEqual({
+      data: {
+        type: 'delete',
+        user_id: admin.uid,
+        actor_name: admin.name,
+        content: `管理员 Admin 删除了一个用户\n\n${JSON.stringify(snapshot)}`
+      }
     })
     // 投影只算公开的资源 / 评论
     expect(
@@ -490,7 +500,8 @@ describe('deleteAccount', () => {
     expect(
       mocks.invalidatePatchResourceDetailCache.mock.calls.map(([id]) => id)
     ).toEqual([3, 4])
-    expect(mocks.invalidateResourceStatsListCache).toHaveBeenCalledTimes(1)
+    // 点赞数的变化不失效资源列表 (按点赞数排序的那一类只靠 TTL)
+    expect(mocks.invalidateResourceListCache).not.toHaveBeenCalled()
     expect(mocks.invalidatePatchCommentCache.mock.calls).toEqual([[4]])
     expect(mocks.invalidatePatchContentCacheByPatchId).toHaveBeenCalledWith([5])
     expect(mocks.kickS3DeletionDrain).toHaveBeenCalledTimes(1)
@@ -550,7 +561,7 @@ describe('deleteAccount', () => {
     expect(await deleteAccount(TARGET, admin)).toEqual({ done: true })
 
     expect(mocks.invalidatePatchResourceDetailCache).not.toHaveBeenCalled()
-    expect(mocks.invalidateResourceStatsListCache).not.toHaveBeenCalled()
+    expect(mocks.invalidateResourceListCache).not.toHaveBeenCalled()
     expect(mocks.invalidatePatchCommentCache).not.toHaveBeenCalled()
     expect(mocks.invalidatePatchContentCacheByPatchId).not.toHaveBeenCalled()
   })

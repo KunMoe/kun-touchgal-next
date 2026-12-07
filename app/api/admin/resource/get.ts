@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminResourcePaginationSchema } from '~/validations/admin'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import {
   toPatchWhere,
   type ContentLimit
@@ -14,8 +15,7 @@ export const getPatchResource = async (
   input: z.infer<typeof adminResourcePaginationSchema>,
   contentLimit: ContentLimit | null
 ) => {
-  const { page, limit, search, searchType, userId, resourceId } = input
-  const offset = (page - 1) * limit
+  const { search, searchType, userId, resourceId } = input
 
   const searchFilter = search
     ? searchType === 'info'
@@ -68,9 +68,7 @@ export const getPatchResource = async (
   const [data, total] = await Promise.all([
     prisma.patch_resource.findMany({
       where,
-      take: limit,
-      skip: offset,
-      orderBy: { created: 'desc' },
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
       include: adminResourceInclude
     }),
     prisma.patch_resource.count({ where })

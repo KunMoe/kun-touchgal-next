@@ -1,18 +1,15 @@
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { adminModerationRetrySchema } from '~/validations/admin'
 import { requeueModerationTask } from '~/server/moderation/apply'
 
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['moderation.retry'],
   input: adminModerationRetrySchema,
   handler: async ({ input, actor }) => {
-    const admin = await prisma.user.findUnique({ where: { id: actor.uid } })
-    if (!admin) {
-      return '未找到该管理员'
-    }
-
     const task = await prisma.moderation_task.findUnique({
       where: { id: input.taskId }
     })
@@ -32,12 +29,9 @@ export const PUT = kunRoute.put({
       return '该任务已被处理, 请刷新后重试'
     }
 
-    await prisma.admin_log.create({
-      data: {
-        type: 'update',
-        user_id: actor.uid,
-        content: `管理员 ${admin.name} 将审核任务 (ID: ${task.id}, 类型: ${task.content_type}, 用户 ID: ${task.user_id}) 重新加入审核队列`
-      }
+    await recordAdminAudit(prisma, actor, {
+      action: 'moderation.retry',
+      summary: `管理员 ${actor.name} 将审核任务 (ID: ${task.id}, 类型: ${task.content_type}, 用户 ID: ${task.user_id}) 重新加入审核队列`
     })
 
     return {}

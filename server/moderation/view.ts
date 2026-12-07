@@ -1,6 +1,6 @@
-import { renderKunMarkdown } from '~/app/api/utils/render/renderKunMarkdown'
+import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
 import { kunHtmlToText } from '~/server/content/text'
-import type { KunMarkdownProfile } from '~/app/api/utils/render/renderKunMarkdown'
+import type { KunMarkdownProfile } from '~/server/render/renderKunMarkdown'
 import { sliceCodePoints, stripInvisible } from '~/utils/text/unicode'
 import { normalizeModerationText } from './prefilter'
 import { segmentMaxLength } from './subject'

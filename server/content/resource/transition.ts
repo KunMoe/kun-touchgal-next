@@ -1,4 +1,4 @@
-import { recalcPatchType } from '~/app/api/patch/resource/_helper'
+import { recalcPatchType } from '~/server/patch/resource/_helper'
 import { recordKunChanges } from '~/server/cache/publish'
 import {
   enqueueSearchOutboxBatch,

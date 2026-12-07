@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { upsertComment } from '~/components/patch/comment/upsertComment'
 import type { PatchComment } from '~/types/api/patch'
+import type { KunSafeHtml } from '~/types/content'
 
 const comment = (
   id: number,
@@ -9,7 +10,7 @@ const comment = (
 ): PatchComment => ({
   id,
   uniqueId: 'p',
-  content: `c${id}`,
+  content: `c${id}` as KunSafeHtml,
   isLike: false,
   isSpoiler: false,
   status: 0,
@@ -42,7 +43,10 @@ describe('upsertComment', () => {
   it('编辑过的根评论按 id 整条替换, 保留本地已有的回复', () => {
     const replies = [comment(11, 1)]
     const prev = [root(1, replies), root(2)]
-    const edited = comment(1, null, { content: '改后', status: 1 })
+    const edited = comment(1, null, {
+      content: '改后' as KunSafeHtml,
+      status: 1
+    })
 
     const next = upsertComment(prev, edited)
 
@@ -61,7 +65,7 @@ describe('upsertComment', () => {
 
   it('编辑过的回复按 id 在原位替换', () => {
     const prev = [root(1, [comment(11, 1), comment(12, 1)])]
-    const edited = comment(11, 1, { content: '改后', status: 1 })
+    const edited = comment(11, 1, { content: '改后' as KunSafeHtml, status: 1 })
 
     const next = upsertComment(prev, edited)
 

@@ -46,25 +46,10 @@ export const RewritePatch = ({ initial }: Props) => {
   const baseFingerprint = useStore(store, (state) => state.baseFingerprint)
   const [errors, setErrors] = useState<SubmitErrors>({})
 
-  const getIntroduction = useCallback(
-    () => store.getState().data.introduction,
-    [store]
-  )
   const setIntroduction = useCallback(
     (introduction: string) => store.getState().update({ introduction }),
     [store]
   )
-
-  const addAlias = (newAlias: string) => {
-    const alias = newAlias.trim()
-    if (data.alias.includes(alias)) {
-      toast.error('请不要使用重复的别名')
-      return
-    }
-    if (alias) {
-      update((prev) => ({ alias: [...prev.alias, alias] }))
-    }
-  }
 
   const [rewriting, setRewriting] = useState(false)
   const handleSubmit = async () => {
@@ -108,14 +93,20 @@ export const RewritePatch = ({ initial }: Props) => {
   }
 
   return (
-    <form className="flex-1 w-full p-4 mx-auto">
-      <Card className="w-full">
+    <div className="flex-1 w-full p-4 mx-auto">
+      {/* 这张卡片与 CardBody 都不能是滚动容器: 简介编辑器的工具栏 (milkdown/plugins/Menu.tsx)
+          与代码编辑的搜索面板靠 position: sticky 贴住视口, sticky 只认最近的带 overflow 的祖先。
+          HeroUI 默认的 overflow-hidden 换成 overflow-clip (照样按圆角裁剪, 但不成为滚动容器),
+          CardBody 默认的 overflow-y-auto 换成 overflow-visible (这里的卡片高度随内容, 本来也不滚)。
+          比卡片宽的内容因此不能靠 CardBody 横向滚动, 由编辑器自己折行或滚动 (codemirror/theme.ts
+          的 .cm-line, styles/editor.css 的 .ProseMirror) */}
+      <Card className="w-full overflow-clip">
         <CardHeader className="flex gap-3">
           <div className="flex flex-col">
             <p className="text-2xl">编辑游戏信息</p>
           </div>
         </CardHeader>
-        <CardBody className="mt-4 space-y-12">
+        <CardBody className="mt-4 space-y-12 overflow-visible">
           <VNDBInput data={data} update={update} errors={errors.vndbId} />
           <VNDBRelationInput
             data={data}
@@ -154,8 +145,8 @@ export const RewritePatch = ({ initial }: Props) => {
               <p className="text-xs text-danger-500">{errors.introduction}</p>
             )}
             <KunDualEditorProvider
-              getMarkdown={getIntroduction}
-              setMarkdown={setIntroduction}
+              value={data.introduction}
+              onChange={setIntroduction}
             />
           </div>
 
@@ -163,13 +154,7 @@ export const RewritePatch = ({ initial }: Props) => {
 
           <AliasManager
             aliasList={data.alias}
-            onAddAlias={addAlias}
-            onRemoveAlias={(index) =>
-              update((prev) => ({
-                alias: prev.alias.filter((_, i) => i !== index)
-              }))
-            }
-            onReorderAlias={(nextAlias) => update({ alias: nextAlias })}
+            onChange={(alias) => update({ alias })}
             errors={errors.alias}
           />
 
@@ -213,6 +198,6 @@ export const RewritePatch = ({ initial }: Props) => {
           </KunButton>
         </CardBody>
       </Card>
-    </form>
+    </div>
   )
 }

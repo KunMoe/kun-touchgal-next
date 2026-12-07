@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { kunRoute } from '~/app/api/utils/kunRoute'
-import { createMessage } from '~/app/api/utils/message'
+import { createMessage } from '~/server/message/message'
 import { declinePatchResourceSchema } from '~/validations/admin'
 import { kunTx } from '~/server/db/tx'
 import { RESOURCE_STATUS } from '~/constants/contentStatus'
@@ -9,11 +9,13 @@ import {
   executeResourceRemoval,
   planResourceRemoval
 } from '~/server/content/resource/remove'
-import { invalidateUnread } from '~/app/api/message/unread/cache'
+import { invalidateUnread } from '~/server/message/unread/cache'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
+import type { KunActor } from '~/constants/role'
 
 const declinePatchResource = async (
   input: z.infer<typeof declinePatchResourceSchema>,
-  adminUid: number
+  actor: KunActor
 ) => {
   const { resourceId, reason } = input
 
@@ -26,11 +28,6 @@ const declinePatchResource = async (
   })
   if (!resource) {
     return '该资源不存在'
-  }
-
-  const admin = await prisma.user.findUnique({ where: { id: adminUid } })
-  if (!admin) {
-    return '管理员不存在'
   }
 
   const result = await kunTx('admin.resource.decline', async (ctx) => {
@@ -56,12 +53,9 @@ const declinePatchResource = async (
       ctx.tx
     )
 
-    await ctx.tx.admin_log.create({
-      data: {
-        type: 'decline',
-        user_id: adminUid,
-        content: `管理员 ${admin.name} 拒绝了一条资源\n\n拒绝原因:${reason}\nGalgame 名称:${resource.patch.name}\n资源 ID:${resource.id}\n资源标题:${resource.name}\n上传用户:${resource.user.name}`
-      }
+    await recordAdminAudit(ctx.tx, actor, {
+      action: 'resource.decline',
+      summary: `管理员 ${actor.name} 拒绝了一条资源\n\n拒绝原因:${reason}\nGalgame 名称:${resource.patch.name}\n资源 ID:${resource.id}\n资源标题:${resource.name}\n上传用户:${resource.user.name}`
     })
   })
   if (typeof result === 'string') {
@@ -76,7 +70,8 @@ const declinePatchResource = async (
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['resource.decline'],
   legacyDeny: { unauthenticated: '未登录', forbidden: '仅超级管理员可访问' },
   input: declinePatchResourceSchema,
-  handler: ({ input, actor }) => declinePatchResource(input, actor.uid)
+  handler: ({ input, actor }) => declinePatchResource(input, actor)
 })

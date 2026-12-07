@@ -59,3 +59,27 @@ export const formatDate = (
     date.getUTCMinutes()
   )}`
 }
+
+const KUN_DAY_MS = 24 * 60 * 60 * 1000
+
+// 站点日: 「今天」在仓库里只有这一处定义, 与上面的展示口径同为固定的 UTC+8, 不随进程的
+// 时区变。每日额度的重置 (server/tasks/resetDailyTask.ts) 与按天的统计都从这里取, 不要写
+// setHours(0, 0, 0, 0) 一类按宿主时区算的日界线
+
+// 这个时刻落在哪个站点日, YYYYMMDD 的整数: 能直接比先后, 落库时也不经过时间戳列
+export const getKunSiteDayKey = (at: number | Date = Date.now()): number => {
+  const date = new Date(new Date(at).getTime() + KUN_SITE_TIMEZONE_OFFSET_MS)
+  return (
+    date.getUTCFullYear() * 10000 +
+    (date.getUTCMonth() + 1) * 100 +
+    date.getUTCDate()
+  )
+}
+
+// 这个时刻所在站点日的 0 点
+export const getKunSiteDayStart = (at: number | Date = Date.now()): Date => {
+  const shifted = new Date(at).getTime() + KUN_SITE_TIMEZONE_OFFSET_MS
+  return new Date(
+    Math.floor(shifted / KUN_DAY_MS) * KUN_DAY_MS - KUN_SITE_TIMEZONE_OFFSET_MS
+  )
+}

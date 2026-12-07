@@ -1,23 +1,25 @@
 import { createHash } from 'crypto'
-import { delKv, getKv, setKv, setKvIfAbsent } from '~/lib/redis'
-import { kunLog } from '~/lib/log.server'
 import { GALGAME_LIST_CACHE_DURATION } from '~/config/cache'
-import { kunCacheSingleflight } from './cacheSingleflight'
+import { createKunJsonCache } from '~/server/cache/jsonCache'
 import {
   toCacheVariant,
   type PublicListView
 } from '~/server/viewer/patchVisibility'
+import {
+  canonicalizeGalgameDateQuery,
+  type GalgameDateQuery
+} from '~/server/galgame/galgameQuery'
 
-const normalizeFilterValues = (values: string[]) => [...new Set(values)].sort()
+// 年月在键里只由规范形决定 (Prisma 与 Meilisearch 的条件读的也是它): 语义相同 ⇒ 键相同,
+// 年份含 all 时再带随机串也铸不出新键 (P03-03)。不筛写 'all|all', 与改动前默认列表的键逐字节相同;
+// 其余写规范形的 JSON, 值里带逗号或竖线也拼不出别的输入的键 (原先按逗号直接拼接,
+// ["2020,2021"] 与 ["2020","2021"] 落到同一个键, 前者查不到东西, 空结果就占住了后者的缓存)
+const toDateKeySegment = (query: GalgameDateQuery) =>
+  query.kind === 'any' ? 'all|all' : JSON.stringify(query)
 
 export interface GalgameListResponse {
   galgames: GalgameCard[]
   total: number
-}
-
-interface GalgameListCacheResult {
-  response: GalgameListResponse | null
-  canWrite: boolean
 }
 
 interface GalgameListCacheKeyInput {
@@ -41,9 +43,12 @@ interface WithGalgameListCacheOptions {
   query: () => Promise<GalgameListResponse>
 }
 
-const logGalgameListCacheError = (message: string, error: unknown) => {
-  kunLog('cache.degraded', { ns: 'galgame:list', op: message }, error)
-}
+// 作品列表、标签页、会社页三个端点共用
+const galgameListCache = createKunJsonCache<GalgameListResponse>({
+  namespace: 'galgame:list',
+  ttlSeconds: GALGAME_LIST_CACHE_DURATION,
+  singleflight: true
+})
 
 const getGalgameListCacheKey = (
   {
@@ -63,77 +68,11 @@ const getGalgameListCacheKey = (
     String(input.page),
     String(input.limit),
     String(input.minRatingCount),
-    normalizeFilterValues(years).join(','),
-    normalizeFilterValues(months).join(','),
+    toDateKeySegment(canonicalizeGalgameDateQuery(years, months)),
     cacheVariant
   ].join('|')
   const hash = createHash('sha1').update(parts).digest('hex').slice(0, 16)
   return `${cacheKeyPrefix}:${hash}`
-}
-
-const deleteGalgameListCache = async (cacheKey: string) => {
-  try {
-    await delKv(cacheKey)
-  } catch (error) {
-    logGalgameListCacheError(
-      'Failed to delete invalid galgame list cache:',
-      error
-    )
-  }
-}
-
-const getCachedGalgameList = async (
-  cacheKey: string
-): Promise<GalgameListCacheResult> => {
-  let cached: string | null
-
-  try {
-    cached = await getKv(cacheKey)
-  } catch (error) {
-    logGalgameListCacheError('Failed to read galgame list cache:', error)
-    return { response: null, canWrite: false }
-  }
-
-  if (!cached) {
-    return { response: null, canWrite: true }
-  }
-
-  try {
-    return {
-      response: JSON.parse(cached) as GalgameListResponse,
-      canWrite: true
-    }
-  } catch (error) {
-    logGalgameListCacheError('Failed to parse galgame list cache:', error)
-    await deleteGalgameListCache(cacheKey)
-    return { response: null, canWrite: true }
-  }
-}
-
-const setGalgameListCache = async (
-  cacheKey: string,
-  response: GalgameListResponse
-) => {
-  try {
-    await setKv(cacheKey, JSON.stringify(response), GALGAME_LIST_CACHE_DURATION)
-  } catch (error) {
-    logGalgameListCacheError('Failed to write galgame list cache:', error)
-  }
-}
-
-const setGalgameListCacheIfAbsent = async (
-  cacheKey: string,
-  response: GalgameListResponse
-) => {
-  try {
-    await setKvIfAbsent(
-      cacheKey,
-      JSON.stringify(response),
-      GALGAME_LIST_CACHE_DURATION
-    )
-  } catch (error) {
-    logGalgameListCacheError('Failed to write galgame list cache:', error)
-  }
 }
 
 export const withGalgameListCache = async (
@@ -141,27 +80,11 @@ export const withGalgameListCache = async (
 ): Promise<GalgameListResponse> => {
   // 只有 shared 视角读写共享缓存 (各视角的含义见 ListView)
   if (options.view.kind !== 'shared') {
-    return options.query()
+    return galgameListCache.bypass(options.query)
   }
 
-  const cacheKey = getGalgameListCacheKey(options, toCacheVariant(options.view))
-
-  const cached = await getCachedGalgameList(cacheKey)
-  if (cached.response) {
-    return cached.response
-  }
-
-  // 缓存读失败 (canWrite=false) 不参与单飞, 避免阻塞在锁上
-  if (!cached.canWrite) {
-    return options.query()
-  }
-
-  return kunCacheSingleflight({
-    cacheKey,
-    readCache: () => getCachedGalgameList(cacheKey),
-    writeCache: (response) => setGalgameListCache(cacheKey, response),
-    writeCacheIfAbsent: (response) =>
-      setGalgameListCacheIfAbsent(cacheKey, response),
-    query: options.query
-  })
+  return galgameListCache.getOrLoad(
+    getGalgameListCacheKey(options, toCacheVariant(options.view)),
+    options.query
+  )
 }

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { kunCacheSingleflight } from '~/app/api/utils/cacheSingleflight'
+import { kunCacheSingleflight } from '~/server/cache/singleflight'
 import {
   PATCH_NOT_FOUND,
   buildCachedPatch,
@@ -9,8 +9,8 @@ import {
   withPatchFavoriteStatus
 } from './_content'
 import { getPatchSummaryByUniqueId } from './_queries'
-import { getPatchCacheKey } from './cache'
-import type { KunViewer } from '~/app/api/utils/contentVisibility'
+import { getPatchCacheKey } from '~/server/patch/cache'
+import type { KunViewer } from '~/server/viewer/contentVisibility'
 
 const uniqueIdSchema = z.object({
   uniqueId: z.string().min(8).max(8)

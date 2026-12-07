@@ -1,0 +1,276 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.bgm.tv/v0/subjects/7708"
+  },
+  "status": 200,
+  "body": {
+    "date": "1996-09-27",
+    "platform": "游戏",
+    "images": {
+      "small": "https://lain.bgm.tv/r/200/pic/cover/l/84/25/7708_3m4g9.jpg",
+      "grid": "https://lain.bgm.tv/r/100/pic/cover/l/84/25/7708_3m4g9.jpg",
+      "large": "https://lain.bgm.tv/pic/cover/l/84/25/7708_3m4g9.jpg",
+      "medium": "https://lain.bgm.tv/r/800/pic/cover/l/84/25/7708_3m4g9.jpg",
+      "common": "https://lain.bgm.tv/r/400/pic/cover/l/84/25/7708_3m4g9.jpg"
+    },
+    "summary": "樱花大战，是日本世嘉公司发行的系列游戏作品。1996年9月27日，樱花大战首次登场于SEGA Saturn电视游戏平台上，其最大的特点是完美融合了恋爱养成类游戏和策略类游戏要素，结合源于日本宝冢歌剧的文化因素，获得了极高的人气。其续作也陆续在SEGA Saturn，Dreamcast，PlayStation 2等电视游戏平台和个人电脑上推出。樱花大战还包括真人舞台剧、动画、漫画等在内的一系列衍生作",
+    "name": "サクラ大戦",
+    "name_cn": "樱花大战",
+    "tags": [
+      {
+        "name": "SEGA",
+        "count": 115,
+        "total_count": 5377
+      },
+      {
+        "name": "SLG",
+        "count": 81,
+        "total_count": 23791
+      },
+      {
+        "name": "PC",
+        "count": 76,
+        "total_count": 329266
+      },
+      {
+        "name": "樱花大战",
+        "count": 75,
+        "total_count": 305
+      },
+      {
+        "name": "サクラ大戦",
+        "count": 71,
+        "total_count": 111
+      },
+      {
+        "name": "Galgame",
+        "count": 60,
+        "total_count": 464428
+      },
+      {
+        "name": "AVG",
+        "count": 59,
+        "total_count": 72995
+      },
+      {
+        "name": "童年回忆",
+        "count": 30,
+        "total_count": 232
+      },
+      {
+        "name": "恋爱",
+        "count": 30,
+        "total_count": 2340
+      },
+      {
+        "name": "童年回忆（大雾",
+        "count": 20,
+        "total_count": 20
+      },
+      {
+        "name": "SS",
+        "count": 18,
+        "total_count": 722
+      },
+      {
+        "name": "1996",
+        "count": 16,
+        "total_count": 654
+      },
+      {
+        "name": "PSP",
+        "count": 14,
+        "total_count": 32024
+      },
+      {
+        "name": "GAL",
+        "count": 12,
+        "total_count": 47959
+      },
+      {
+        "name": "DC",
+        "count": 9,
+        "total_count": 760
+      },
+      {
+        "name": "SRPG",
+        "count": 6,
+        "total_count": 6991
+      },
+      {
+        "name": "大神",
+        "count": 6,
+        "total_count": 323
+      },
+      {
+        "name": "游戏性",
+        "count": 5,
+        "total_count": 4276
+      },
+      {
+        "name": "游戏",
+        "count": 5,
+        "total_count": 162836
+      },
+      {
+        "name": "田中公平",
+        "count": 4,
+        "total_count": 5
+      },
+      {
+        "name": "汉化",
+        "count": 3,
+        "total_count": 33380
+      },
+      {
+        "name": "日系",
+        "count": 2,
+        "total_count": 3551
+      },
+      {
+        "name": "童年",
+        "count": 2,
+        "total_count": 9373
+      },
+      {
+        "name": "ADV",
+        "count": 2,
+        "total_count": 52769
+      },
+      {
+        "name": "經典",
+        "count": 2,
+        "total_count": 7
+      },
+      {
+        "name": "广井王子",
+        "count": 2,
+        "total_count": 14
+      },
+      {
+        "name": "日本",
+        "count": 2,
+        "total_count": 3533
+      },
+      {
+        "name": "单机游戏",
+        "count": 1,
+        "total_count": 684
+      },
+      {
+        "name": "RedEntertainment",
+        "count": 1,
+        "total_count": 8
+      },
+      {
+        "name": "战斗",
+        "count": 1,
+        "total_count": 4004
+      }
+    ],
+    "infobox": [
+      {
+        "key": "中文名",
+        "value": "樱花大战"
+      },
+      {
+        "key": "别名",
+        "value": [
+          {
+            "v": "Sakura Wars"
+          },
+          {
+            "v": "Sakura Taisen"
+          }
+        ]
+      },
+      {
+        "key": "平台",
+        "value": "SS,PC,DC"
+      },
+      {
+        "key": "游戏类型",
+        "value": "AVG/SLG"
+      },
+      {
+        "key": "游玩人数",
+        "value": "1人"
+      },
+      {
+        "key": "发行日期",
+        "value": "1996-09-27"
+      },
+      {
+        "key": "开发",
+        "value": "SEGA、株式会社レッド・エンタテインメント"
+      },
+      {
+        "key": "发行",
+        "value": "SEGA、Акелла、天人互动、大新資訊股份有限公司、YBM Sisa"
+      },
+      {
+        "key": "剧本",
+        "value": "あかほりさとる"
+      },
+      {
+        "key": "website",
+        "value": "http://www.sakura-taisen.com/"
+      },
+      {
+        "key": "链接",
+        "value": [
+          {
+            "k": "ErogameScape",
+            "v": "https://erogamescape.org/~ap2/ero/toukei_kaiseki/game.php?game=5369"
+          },
+          {
+            "k": "VNDB",
+            "v": "https://vndb.org/v952"
+          }
+        ]
+      },
+      {
+        "key": "游戏开发商",
+        "value": "SEGA"
+      },
+      {
+        "key": "音乐",
+        "value": "田中公平"
+      }
+    ],
+    "rating": {
+      "rank": 584,
+      "total": 354,
+      "count": {
+        "1": 0,
+        "2": 2,
+        "3": 1,
+        "4": 0,
+        "5": 6,
+        "6": 21,
+        "7": 81,
+        "8": 143,
+        "9": 77,
+        "10": 23
+      },
+      "score": 7.9
+    },
+    "total_episodes": 0,
+    "collection": {
+      "on_hold": 54,
+      "dropped": 29,
+      "wish": 394,
+      "collect": 447,
+      "doing": 40
+    },
+    "id": 7708,
+    "eps": 0,
+    "meta_tags": ["AVG", "Galgame", "PC", "SLG", "游戏", "DC", "SS"],
+    "volumes": 0,
+    "series": false,
+    "locked": false,
+    "nsfw": false,
+    "type": 4
+  }
+}

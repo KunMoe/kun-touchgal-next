@@ -3,8 +3,7 @@
 import { useMemo } from 'react'
 import { useTheme } from 'next-themes'
 import { useMounted } from '~/hooks/useMounted'
-import { Tooltip } from '@heroui/tooltip'
-import { Button } from '@heroui/button'
+import { Tooltip, Button } from '@heroui/react'
 import { Moon, Sun, SunMoon } from 'lucide-react'
 
 enum Theme {

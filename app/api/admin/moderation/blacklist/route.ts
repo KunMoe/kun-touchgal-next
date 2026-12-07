@@ -2,6 +2,7 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { formatModerationContentTypeLabel } from '~/constants/moderation'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
 import {
   adminModerationBlacklistCreateSchema,
   adminModerationBlacklistDeleteSchema
@@ -36,6 +37,7 @@ export const GET = kunRoute.get({
 export const POST = kunRoute.post({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['moderation_blacklist.create'],
   input: adminModerationBlacklistCreateSchema,
   handler: async ({ input, actor }) => {
     const duplicated = await prisma.moderation_blacklist.findFirst({
@@ -56,12 +58,9 @@ export const POST = kunRoute.post({
             user_id: actor.uid
           }
         })
-        await tx.admin_log.create({
-          data: {
-            type: 'create',
-            user_id: actor.uid,
-            content: `管理员添加了审核黑名单模式: ${input.pattern} (生效类型: ${typeLabel})`
-          }
+        await recordAdminAudit(tx, actor, {
+          action: 'moderation_blacklist.create',
+          summary: `管理员添加了审核黑名单模式: ${input.pattern} (生效类型: ${typeLabel})`
         })
       }
     )
@@ -73,6 +72,7 @@ export const POST = kunRoute.post({
 export const DELETE = kunRoute.delete({
   auth: 'user',
   capability: 'admin.access',
+  audit: ['moderation_blacklist.delete'],
   input: adminModerationBlacklistDeleteSchema,
   handler: async ({ input, actor }) => {
     const item = await prisma.moderation_blacklist.findUnique({
@@ -86,12 +86,9 @@ export const DELETE = kunRoute.delete({
       'admin.moderation.blacklist.delete',
       async ({ tx }) => {
         await tx.moderation_blacklist.delete({ where: { id: item.id } })
-        await tx.admin_log.create({
-          data: {
-            type: 'delete',
-            user_id: actor.uid,
-            content: `管理员删除了审核黑名单模式: ${item.pattern}`
-          }
+        await recordAdminAudit(tx, actor, {
+          action: 'moderation_blacklist.delete',
+          summary: `管理员删除了审核黑名单模式: ${item.pattern}`
         })
       }
     )

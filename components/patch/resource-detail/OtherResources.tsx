@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Card, CardBody, CardHeader } from '@heroui/card'
+import { Card, CardBody, CardHeader } from '@heroui/react'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { getResourcePageTitle } from '~/utils/patch/getResourcePageTitle'
 import { cn } from '~/utils/cn'

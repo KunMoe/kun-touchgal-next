@@ -24,8 +24,8 @@ vi.mock('~/lib/redis', () => ({
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
-import { getKunMarkdownProcessor } from '~/app/api/utils/render/processor'
-import { KUN_MARKDOWN_PROFILES } from '~/app/api/utils/render/profiles'
+import { getKunMarkdownProcessor } from '~/server/render/processor'
+import { KUN_MARKDOWN_PROFILES } from '~/server/render/profiles'
 
 const COMMENT_HTML_VERSION = KUN_MARKDOWN_PROFILES.comment.version
 const markdownCommentProcessor = getKunMarkdownProcessor('comment')

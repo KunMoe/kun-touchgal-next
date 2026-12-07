@@ -8,18 +8,16 @@ import {
   Dropdown,
   DropdownTrigger,
   DropdownMenu,
-  DropdownItem
-} from '@heroui/dropdown'
-import { Button } from '@heroui/react'
-import {
+  DropdownItem,
+  Button,
   Modal,
   ModalContent,
   ModalHeader,
   ModalBody,
   ModalFooter,
-  useDisclosure
-} from '@heroui/modal'
-import { Textarea } from '@heroui/input'
+  useDisclosure,
+  Textarea
+} from '@heroui/react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { kunFetchPut, kunFetchDelete } from '~/utils/kunFetch'
 import toast from 'react-hot-toast'

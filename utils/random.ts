@@ -21,14 +21,3 @@ export const randomNormalInt = (min: number, max: number) => {
     if (r <= accum) return min + i
   }
 }
-
-export const generateRandomString = (length: number) => {
-  const charset = '023456789abcdefghjkmnopqrstuvwxyz'
-  const array = new Uint8Array(length)
-  globalThis.crypto.getRandomValues(array)
-  let code = ''
-  for (let i = 0; i < length; i++) {
-    code += charset[array[i] % charset.length]
-  }
-  return code.toUpperCase()
-}

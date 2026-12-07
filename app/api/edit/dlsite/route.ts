@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
 import * as z from 'zod'
 import { kunRoute } from '~/app/api/utils/kunRoute'
-import { kunLog } from '~/lib/log.server'
-import { fetchDlsiteData } from '~/lib/arnebiae/dlsite'
+import { integrationFailureMessage } from '~/server/integrations/core'
+import { getDlsiteSnapshot } from '~/server/integrations/dlsite'
 
 const dlsiteSchema = z.object({
   code: z.string().regex(/^(RJ|VJ)\d+$/i, 'DLSite Code 格式不正确')
@@ -14,15 +14,10 @@ export const POST = kunRoute.post({
   abuse: ['external.fetch', 'upstream.dlsite'],
   handler: async ({ input }) => {
     try {
-      const data = await fetchDlsiteData(input.code)
-      return NextResponse.json(data)
+      const snapshot = await getDlsiteSnapshot(input.code)
+      return NextResponse.json(snapshot ?? '未找到对应的 DLSite 数据')
     } catch (error) {
-      kunLog(
-        'external.request_failed',
-        { source: 'dlsite', id: input.code },
-        error
-      )
-      return NextResponse.json('DLSite API 请求失败, 请稍后重试')
+      return NextResponse.json(integrationFailureMessage(error))
     }
   }
 })

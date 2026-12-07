@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
-  findAdminMock,
   findAppealMock,
   transactionMock,
   claimAppealMock,
@@ -23,7 +22,6 @@ const {
   transitionResourcesMock,
   invalidateUnreadMock
 } = vi.hoisted(() => ({
-  findAdminMock: vi.fn(),
   findAppealMock: vi.fn(),
   transactionMock: vi.fn(),
   claimAppealMock: vi.fn(),
@@ -58,19 +56,19 @@ const transactionClient = {
   admin_log: { create: createLogMock }
 }
 
+// 没有 user: 操作者取自会话 (kunRoute 的 actor), 服务不再为拼文案重查 user, 重查即抛错
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    user: { findUnique: findAdminMock },
     moderation_appeal: { findUnique: findAppealMock },
     $transaction: transactionMock
   }
 }))
 
-vi.mock('~/app/api/utils/message', () => ({
+vi.mock('~/server/message/message', () => ({
   createMessage: createMessageMock
 }))
 
-vi.mock('~/app/api/utils/render/renderKunMarkdown', () => ({
+vi.mock('~/server/render/renderKunMarkdown', () => ({
   renderKunMarkdownForWrite: renderForWriteMock
 }))
 
@@ -103,13 +101,16 @@ vi.mock('~/server/content/resource/transition', () => ({
   transitionResources: transitionResourcesMock
 }))
 
-vi.mock('~/app/api/message/unread/cache', () => ({
+vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: invalidateUnreadMock
 }))
 
 import { handleAppeal } from '~/app/api/admin/appeal/handle'
+import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 import { APPEAL_RESULT_NOTICE } from '~/constants/appeal'
 import { MODERATION_CONTENT_TYPE_MAP } from '~/constants/moderation'
+
+const admin = kunTestActor({ uid: 99, role: 4, name: 'admin' })
 
 const ratingAppeal = {
   id: 1,
@@ -125,7 +126,6 @@ const txContext = expect.objectContaining({ tx: transactionClient })
 beforeEach(() => {
   vi.clearAllMocks()
   events.length = 0
-  findAdminMock.mockResolvedValue({ id: 99, name: 'admin' })
   findAppealMock.mockResolvedValue(ratingAppeal)
   claimAppealMock.mockResolvedValue({ count: 1 })
   executeRawMock.mockResolvedValue(1)
@@ -167,22 +167,14 @@ beforeEach(() => {
 })
 
 describe('handleAppeal 预检', () => {
-  it('管理员不存在', async () => {
-    findAdminMock.mockResolvedValue(null)
-
-    expect(await handleAppeal({ appealId: 1, approve: true }, 99)).toBe(
-      '未找到该管理员'
-    )
-  })
-
   it('申诉不存在或已被处理', async () => {
     findAppealMock.mockResolvedValue(null)
-    expect(await handleAppeal({ appealId: 1, approve: true }, 99)).toBe(
+    expect(await handleAppeal({ appealId: 1, approve: true }, admin)).toBe(
       '未找到该申诉'
     )
 
     findAppealMock.mockResolvedValue({ ...ratingAppeal, status: 'approved' })
-    expect(await handleAppeal({ appealId: 1, approve: true }, 99)).toBe(
+    expect(await handleAppeal({ appealId: 1, approve: true }, admin)).toBe(
       '该申诉已被处理'
     )
     expect(transactionMock).not.toHaveBeenCalled()
@@ -213,7 +205,7 @@ describe('handleAppeal 锁序', () => {
         executeRawMock.mockClear()
         claimAppealMock.mockClear()
 
-        expect(await handleAppeal({ appealId: 1, approve }, 99)).toEqual({})
+        expect(await handleAppeal({ appealId: 1, approve }, admin)).toEqual({})
 
         const statements = executeRawMock.mock.calls.map(
           ([template, ...values]) => ({
@@ -241,7 +233,7 @@ describe('handleAppeal 锁序', () => {
 describe('handleAppeal approve rating', () => {
   // 评分统计的重算与详情缓存的失效都在迁移命令里, 随同一事务
   it('restores the hidden rating with the appealed summary through the transition command', async () => {
-    const result = await handleAppeal({ appealId: 1, approve: true }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: true }, admin)
 
     expect(result).toEqual({})
     // 只从隐藏 (2) 转公开 (0); 隐藏态的内容没有在途审核任务
@@ -264,6 +256,16 @@ describe('handleAppeal approve rating', () => {
     )
     expect(createMessageMock.mock.calls[0][1]).toBe(transactionClient)
     expect(createLogMock).toHaveBeenCalledTimes(1)
+    // 操作者的 uid 与名字取自会话里的 actor
+    expect(createLogMock).toHaveBeenCalledWith({
+      data: {
+        type: 'approve',
+        user_id: 99,
+        actor_name: 'admin',
+        content:
+          '管理员 admin 通过了申诉 (ID: 1, 类型: rating, 内容 ID: 5, 用户 ID: 7), 内容已恢复展示'
+      }
+    })
     expect(events).toEqual(['transaction-start', 'transaction-commit'])
     expect(invalidateUnreadMock).toHaveBeenCalledWith(7)
   })
@@ -271,7 +273,7 @@ describe('handleAppeal approve rating', () => {
   it('returns an error and rolls back when the rating is no longer hidden', async () => {
     transitionRatingsMock.mockResolvedValue([])
 
-    const result = await handleAppeal({ appealId: 1, approve: true }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: true }, admin)
 
     expect(result).toBe(
       '内容已不存在或状态已变更, 无法通过, 可拒绝该申诉以关闭'
@@ -286,7 +288,7 @@ describe('handleAppeal approve rating', () => {
   it('returns an error and touches nothing when the appeal was already handled', async () => {
     claimAppealMock.mockResolvedValue({ count: 0 })
 
-    const result = await handleAppeal({ appealId: 1, approve: true }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: true }, admin)
 
     expect(result).toBe('该申诉已被处理, 请刷新后重试')
     expect(transitionRatingsMock).not.toHaveBeenCalled()
@@ -304,7 +306,7 @@ describe('handleAppeal approve rating', () => {
       }
     })
 
-    const result = await handleAppeal({ appealId: 1, approve: true }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: true }, admin)
 
     expect(result).toEqual({})
     expect(transactionMock).toHaveBeenCalledTimes(2)
@@ -325,7 +327,7 @@ describe('handleAppeal approve comment', () => {
 
   // 评论恢复公开后的缓存失效与通知补发 (创建时被拦截而没发的) 由迁移命令登记
   it('writes the appealed text together with its rendered html and version', async () => {
-    const result = await handleAppeal({ appealId: 1, approve: true }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: true }, admin)
 
     expect(result).toEqual({})
     expect(renderForWriteMock).toHaveBeenCalledWith('comment', '改过的评论')
@@ -349,7 +351,7 @@ describe('handleAppeal approve comment', () => {
       '评论中的引用、列表、方括号等格式嵌套过多, 请精简后再提交'
     )
 
-    const result = await handleAppeal({ appealId: 1, approve: true }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: true }, admin)
 
     expect(result).toBe('申诉提交的正文无法渲染, 无法通过, 可拒绝该申诉以关闭')
     expect(transactionMock).not.toHaveBeenCalled()
@@ -394,7 +396,7 @@ describe('handleAppeal approve resource links', () => {
   })
 
   it('writes the appealed link fields back after the resource row is locked', async () => {
-    const result = await handleAppeal({ appealId: 1, approve: true }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: true }, admin)
 
     expect(result).toEqual({})
     // 只从隐藏 (resource 为 1) 转公开, 连同申诉里的名称与介绍
@@ -430,14 +432,14 @@ describe('handleAppeal approve resource links', () => {
       '资源备注中的引用、列表、方括号等格式嵌套过多, 请精简后再提交'
     )
 
-    const result = await handleAppeal({ appealId: 1, approve: true }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: true }, admin)
 
     expect(result).toBe('申诉提交的正文无法渲染, 无法通过, 可拒绝该申诉以关闭')
     expect(transactionMock).not.toHaveBeenCalled()
   })
 
   it('links the approved notice to the appeal page filtered to approved appeals', async () => {
-    await handleAppeal({ appealId: 1, approve: true }, 99)
+    await handleAppeal({ appealId: 1, approve: true }, admin)
 
     // 申诉页默认只显示可申诉内容, 不带状态就看不到刚通过的这一条
     expect(createMessageMock.mock.calls[0][0].link).toBe(
@@ -446,7 +448,7 @@ describe('handleAppeal approve resource links', () => {
   })
 
   it('never writes the address or the size of an s3 link, whatever the payload carries', async () => {
-    await handleAppeal({ appealId: 1, approve: true }, 99)
+    await handleAppeal({ appealId: 1, approve: true }, admin)
 
     // 站内存储的地址与大小由服务端按绑定的上传文件写下: 只写两个口令。大小还可改的时候
     // 提交、至今没处理的申诉, 载荷里改过的大小同样不写回
@@ -462,7 +464,7 @@ describe('handleAppeal approve resource links', () => {
       { id: 22, storage: 's3' }
     ])
 
-    await handleAppeal({ appealId: 1, approve: true }, 99)
+    await handleAppeal({ appealId: 1, approve: true }, admin)
 
     expect(updateLinkMock).toHaveBeenCalledWith({
       where: { id: 22 },
@@ -477,7 +479,7 @@ describe('handleAppeal approve resource links', () => {
       { id: 22, storage: 'touchgal' }
     ])
 
-    const result = await handleAppeal({ appealId: 1, approve: true }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: true }, admin)
 
     expect(result).toEqual({})
     expect(updateLinkMock).toHaveBeenCalledTimes(1)
@@ -493,7 +495,7 @@ describe('handleAppeal approve resource links', () => {
       rows.map((row) => ({ ...row, storage: 'user' }))
     )
 
-    const result = await handleAppeal({ appealId: 1, approve: true }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: true }, admin)
 
     // 管理员复核的内容对不上现有链接: 整体失败并回滚 (已做的恢复公开随之撤销),
     // 不部分套用, 不通知不记日志。拒绝申诉会删除仍隐藏的资源, 文案里带上不删资源的
@@ -513,7 +515,7 @@ describe('handleAppeal approve resource links', () => {
       payload: { ...resourceAppeal.payload, modelName: 'DeepSeek-V3' }
     })
 
-    const result = await handleAppeal({ appealId: 1, approve: true }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: true }, admin)
 
     expect(result).toEqual({})
     // 模型型号只属于 AI 翻译补丁: 以库中的类型为条件写, 不看载荷
@@ -538,7 +540,7 @@ describe('handleAppeal approve resource links', () => {
     })
     transitionResourcesMock.mockResolvedValue([])
 
-    await handleAppeal({ appealId: 1, approve: true }, 99)
+    await handleAppeal({ appealId: 1, approve: true }, admin)
 
     expect(updateResourceMock).not.toHaveBeenCalled()
   })
@@ -549,7 +551,7 @@ describe('handleAppeal approve resource links', () => {
       payload: { name: '新标题', note: '新介绍' }
     })
 
-    const result = await handleAppeal({ appealId: 1, approve: true }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: true }, admin)
 
     expect(result).toEqual({})
     expect(updateResourceMock).not.toHaveBeenCalled()
@@ -560,7 +562,7 @@ describe('handleAppeal approve resource links', () => {
   it('does not touch link rows when the resource is no longer hidden', async () => {
     transitionResourcesMock.mockResolvedValue([])
 
-    const result = await handleAppeal({ appealId: 1, approve: true }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: true }, admin)
 
     expect(result).toBe(
       '内容已不存在或状态已变更, 无法通过, 可拒绝该申诉以关闭'
@@ -572,7 +574,7 @@ describe('handleAppeal approve resource links', () => {
 
 describe('handleAppeal reject', () => {
   it('deletes a still-hidden rating and writes notice + audit inside the transaction', async () => {
-    const result = await handleAppeal({ appealId: 1, approve: false }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: false }, admin)
 
     expect(result).toEqual({})
     // 守卫: 行锁下仍是隐藏态 (2) 才删 (R1)
@@ -591,6 +593,15 @@ describe('handleAppeal reject', () => {
       APPEAL_RESULT_NOTICE.rejected(MODERATION_CONTENT_TYPE_MAP.rating)
     )
     expect(createLogMock).toHaveBeenCalledTimes(1)
+    expect(createLogMock).toHaveBeenCalledWith({
+      data: {
+        type: 'decline',
+        user_id: 99,
+        actor_name: 'admin',
+        content:
+          '管理员 admin 拒绝了申诉 (ID: 1, 类型: rating, 内容 ID: 5, 用户 ID: 7), 内容已删除'
+      }
+    })
     expect(executeRatingRemovalMock.mock.invocationCallOrder[0]).toBeLessThan(
       createMessageMock.mock.invocationCallOrder[0]
     )
@@ -605,7 +616,7 @@ describe('handleAppeal reject', () => {
       skipped: [{ id: 5, reason: 'status', status: 0 }]
     })
 
-    const result = await handleAppeal({ appealId: 1, approve: false }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: false }, admin)
 
     expect(result).toEqual({})
     expect(executeRatingRemovalMock).not.toHaveBeenCalled()
@@ -622,7 +633,7 @@ describe('handleAppeal reject', () => {
       skipped: [{ id: 5, reason: 'gone' }]
     })
 
-    const result = await handleAppeal({ appealId: 1, approve: false }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: false }, admin)
 
     expect(result).toEqual({})
     expect(executeRatingRemovalMock).not.toHaveBeenCalled()
@@ -635,7 +646,7 @@ describe('handleAppeal reject', () => {
     // 认领失败: 整体回滚, 不删不通知, 不留下孤儿 pending 申诉 (R2)
     claimAppealMock.mockResolvedValue({ count: 0 })
 
-    const result = await handleAppeal({ appealId: 1, approve: false }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: false }, admin)
 
     expect(result).toBe('该申诉已被处理, 请刷新后重试')
     expect(planRatingRemovalMock).not.toHaveBeenCalled()
@@ -654,7 +665,7 @@ describe('handleAppeal reject', () => {
     // 删除连同资源评论区的站内信、任务、申诉与孤儿举报的清理, S3 与搜索出箱,
     // 缓存失效, 都在命令里 (此前这条路径不清评论派生物)
     it('deletes the resource through the removal command, guarded on the hidden status', async () => {
-      const result = await handleAppeal({ appealId: 1, approve: false }, 99)
+      const result = await handleAppeal({ appealId: 1, approve: false }, admin)
 
       expect(result).toEqual({})
       // 守卫: 行锁下仍是隐藏态 (resource 为 1) 才删; 收回发布奖励
@@ -683,7 +694,7 @@ describe('handleAppeal reject', () => {
         refundPublishReward: false
       })
 
-      const result = await handleAppeal({ appealId: 1, approve: false }, 99)
+      const result = await handleAppeal({ appealId: 1, approve: false }, admin)
 
       expect(result).toEqual({})
       // 资源保留 → 其评论仍在, 什么都不清理
@@ -700,7 +711,7 @@ describe('handleAppeal reject', () => {
         refundPublishReward: false
       })
 
-      const result = await handleAppeal({ appealId: 1, approve: false }, 99)
+      const result = await handleAppeal({ appealId: 1, approve: false }, admin)
 
       expect(result).toEqual({})
       expect(executeResourceRemovalMock).not.toHaveBeenCalled()
@@ -719,7 +730,7 @@ describe('handleAppeal reject', () => {
     })
 
     it('deletes the comment through the removal command, guarded on the hidden status', async () => {
-      const result = await handleAppeal({ appealId: 1, approve: false }, 99)
+      const result = await handleAppeal({ appealId: 1, approve: false }, admin)
 
       expect(result).toEqual({})
       // 守卫: 行锁下仍是隐藏态 (2) 才删
@@ -752,7 +763,7 @@ describe('handleAppeal reject', () => {
         subtree: []
       })
 
-      const result = await handleAppeal({ appealId: 1, approve: false }, 99)
+      const result = await handleAppeal({ appealId: 1, approve: false }, admin)
 
       expect(result).toEqual({})
       expect(executeCommentRemovalMock).not.toHaveBeenCalled()
@@ -771,7 +782,7 @@ describe('handleAppeal reject', () => {
         subtree: []
       })
 
-      const result = await handleAppeal({ appealId: 1, approve: false }, 99)
+      const result = await handleAppeal({ appealId: 1, approve: false }, admin)
 
       expect(result).toEqual({})
       expect(executeCommentRemovalMock).not.toHaveBeenCalled()
@@ -786,7 +797,7 @@ describe('handleAppeal reject', () => {
     it('does not touch the comment when the appeal was already handled', async () => {
       claimAppealMock.mockResolvedValue({ count: 0 })
 
-      const result = await handleAppeal({ appealId: 1, approve: false }, 99)
+      const result = await handleAppeal({ appealId: 1, approve: false }, admin)
 
       expect(result).toBe('该申诉已被处理, 请刷新后重试')
       expect(planCommentRemovalMock).not.toHaveBeenCalled()
@@ -805,7 +816,7 @@ describe('handleAppeal reject', () => {
       }
     })
 
-    const result = await handleAppeal({ appealId: 1, approve: false }, 99)
+    const result = await handleAppeal({ appealId: 1, approve: false }, admin)
 
     expect(result).toEqual({})
     expect(transactionMock).toHaveBeenCalledTimes(2)

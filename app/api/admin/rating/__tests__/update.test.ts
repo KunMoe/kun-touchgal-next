@@ -59,7 +59,6 @@ beforeEach(() => {
     created,
     updated: created
   })
-  findAdminMock.mockResolvedValue({ id: 99, name: 'admin' })
   planTextModerationMock.mockResolvedValue(SKIP)
   editRatingMock.mockResolvedValue({ row: { id: 1 }, skipped: undefined })
   createLogMock.mockResolvedValue({})
@@ -74,9 +73,11 @@ describe('updateRating', () => {
     await expect(
       updateRating(
         { ratingId: 1, shortSummary: 'new' },
-        kunTestActor({ uid: 99, role: 4 })
+        kunTestActor({ uid: 99, role: 4, name: 'admin' })
       )
     ).resolves.toEqual({})
+    // 操作者取自会话 (kunRoute 的 actor), 服务不再为拼文案重查 user
+    expect(findAdminMock).not.toHaveBeenCalled()
 
     // 参数整体精确匹配: 只写短评; 后台编辑不设守卫 (隐藏、待审的评价都能改)
     expect(editRatingMock).toHaveBeenCalledTimes(1)
@@ -93,6 +94,19 @@ describe('updateRating', () => {
     expect(createLogMock.mock.calls[0][0].data.content).toContain(
       '"short_summary":"old"'
     )
+    expect(createLogMock.mock.calls).toEqual([
+      [
+        {
+          data: {
+            type: 'update',
+            user_id: 99,
+            actor_name: 'admin',
+            content:
+              '管理员 admin 更新了一条评价的简评\n原评价: {"id":1,"recommend":"yes","overall":8,"play_status":"finished_main","short_summary":"old","spoiler_level":"none","status":0,"user_id":101,"patch_id":10,"created":"2026-01-01T00:00:00.000Z","updated":"2026-01-01T00:00:00.000Z"}'
+          }
+        }
+      ]
+    ])
   })
 
   // 送审豁免只看操作者的真实角色 (超级管理员豁免), 后台入口不另开口子

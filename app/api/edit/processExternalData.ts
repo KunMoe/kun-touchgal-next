@@ -1,8 +1,8 @@
 import { prisma } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
 import { saveManualTagChange } from './batchTag'
-import { invalidateCompanyListCache } from '~/app/api/company/cache'
-import { invalidateTagListCache } from '~/app/api/tag/cache'
+import { invalidateCompanyListCache } from '~/server/company/cache'
+import { invalidateTagListCache } from '~/server/tag/cache'
 import { enqueueSearchOutbox } from '~/server/search/sync'
 import {
   companyTerms,
@@ -11,39 +11,33 @@ import {
   resolveExistingTerms,
   tagTerms
 } from '~/server/term/identity'
+import {
+  collectExternalTerms,
+  externalTermsFromFields,
+  officialWebsitesByName
+} from '~/utils/externalSource'
 import type { ManualTagChange } from './batchTag'
+import type {
+  ExternalFieldsShape,
+  ExternalSource
+} from '~/constants/externalSource'
+import type { CollectedExternalTerms } from '~/utils/externalSource'
 
-interface SubmittedExternalData {
-  vndbTags: string[]
-  vndbDevelopers: string[]
-  bangumiTags: string[]
-  bangumiDevelopers: string[]
-  steamTags: string[]
-  steamDevelopers: string[]
-  dlsiteTags: string[]
-  dlsiteCircleName: string
-  dlsiteCircleLink: string
-}
 interface ExternalDataMutationState {
   tagChanged: boolean
   companyChanged: boolean
 }
 
+// tags 已由 collectExternalTerms 按导入优先级去重, 每个名字记着先给出它的来源
 const ensureTagsWithSources = async (
   patchId: number,
-  tagSources: { names: string[]; source: string }[],
+  tags: CollectedExternalTerms['tags'],
   uid: number,
   mutationState: ExternalDataMutationState
 ) => {
-  const tagSourceByName = new Map<string, string>()
-
-  for (const { names, source } of tagSources) {
-    for (const name of names) {
-      if (name && !tagSourceByName.has(name)) {
-        tagSourceByName.set(name, source)
-      }
-    }
-  }
+  const tagSourceByName = new Map<string, ExternalSource>(
+    tags.map(({ name, source }) => [name, source])
+  )
 
   // 超出 name VarChar(107) 的标签单独丢弃,避免一条坏名使整批 createMany
   // 失败进而丢掉其余来源的全部关联
@@ -151,7 +145,7 @@ export const ensureCompanies = async (
 
 export const processSubmittedExternalData = async (
   patchId: number,
-  data: SubmittedExternalData,
+  data: ExternalFieldsShape,
   tagChange: ManualTagChange,
   uid: number
 ) => {
@@ -162,39 +156,21 @@ export const processSubmittedExternalData = async (
     companyChanged: false
   }
 
-  const tagTask = ensureTagsWithSources(
-    patchId,
-    [
-      { names: data.vndbTags, source: 'vndb' },
-      { names: data.bangumiTags, source: 'bangumi' },
-      { names: data.steamTags, source: 'steam' },
-      { names: data.dlsiteTags, source: 'dlsite' }
-    ],
-    uid,
-    mutationState
+  // 与编辑页 chip 同一个函数产生: 优先级、去重与官网取首见只在 utils/externalSource.ts
+  const { tags, companies } = collectExternalTerms(
+    externalTermsFromFields(data)
   )
 
-  // 跨来源合并去重后单次处理,避免多来源同名会社并发重复创建
-  const dlsiteCircleName = data.dlsiteCircleName.trim()
-  const dlsiteCircleLink = data.dlsiteCircleLink.trim()
-  const developerNames = [
-    ...data.vndbDevelopers,
-    ...data.bangumiDevelopers,
-    ...data.steamDevelopers,
-    ...(dlsiteCircleName ? [dlsiteCircleName] : [])
-  ]
-  const officialWebsiteByName = new Map<string, string[]>()
-  if (dlsiteCircleName && dlsiteCircleLink) {
-    officialWebsiteByName.set(dlsiteCircleName, [dlsiteCircleLink])
-  }
+  const tagTask = ensureTagsWithSources(patchId, tags, uid, mutationState)
 
-  const companyTask = developerNames.length
+  // 跨来源合并去重后单次处理,避免多来源同名会社并发重复创建
+  const companyTask = companies.length
     ? ensureCompanies(
         patchId,
-        developerNames,
+        companies.map((company) => company.name),
         uid,
         mutationState,
-        officialWebsiteByName
+        officialWebsitesByName(companies)
       )
     : null
 

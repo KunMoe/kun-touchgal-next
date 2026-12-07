@@ -8,7 +8,7 @@ import { getUserStatus } from '~/app/api/user/status/service'
 import { parseCookies } from '~/utils/cookies'
 import { verify2FA } from '~/app/api/utils/verify2FA'
 import { verifyLogin2FASchema } from '~/validations/auth'
-import { getRemoteIp } from '~/app/api/utils/getRemoteIp'
+import { getRemoteIp } from '~/lib/http/getRemoteIp'
 import {
   consumeTwoFactorChallenge,
   reserveTwoFactorAttempt

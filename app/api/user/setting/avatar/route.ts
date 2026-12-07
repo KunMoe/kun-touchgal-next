@@ -1,17 +1,18 @@
 import { randomUUID } from 'crypto'
 import { kunRoute } from '~/app/api/utils/kunRoute'
+import { kunServerEnv } from '~/config/env.server'
 import { KUN_BODY_BUDGET } from '~/constants/bodyBudget'
 import { prisma } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
 import { kunTx } from '~/server/db/tx'
 import { avatarSchema } from '~/validations/user'
-import { purgeCloudflareCache } from '~/app/api/utils/purgeCloudflareCache'
+import { purgeCloudflareCache } from '~/server/cdn/purgeCloudflareCache'
 import { archiveAvatarForModeration, uploadUserAvatar } from '../_upload'
 import {
   getUserAvatarKeys,
   getUserAvatarPendingKeys
 } from '~/server/storage/imageObjects'
-import { invalidateUserSession } from '~/app/api/user/session/cache'
+import { invalidateUserSession } from '~/server/auth/sessionCache'
 import {
   createModerationTask,
   hasPendingModeration,
@@ -22,7 +23,7 @@ import { ImageRejection, admitImage } from '~/server/image/pipeline'
 import type { KunActor } from '~/constants/role'
 
 const getAvatarUrls = (uid: number) => {
-  const imageBedUrl = process.env.KUN_VISUAL_NOVEL_IMAGE_BED_URL
+  const imageBedUrl = kunServerEnv.imageBed().url
   const keys = getUserAvatarKeys(uid)
 
   return {
@@ -78,7 +79,7 @@ const updateUserAvatar = async (actor: KunActor, avatar: ArrayBuffer) => {
   const { avatarMiniUrl } = getAvatarUrls(uid)
   const imageLink = `${avatarMiniUrl}?v=${avatarVersion}`
 
-  const imageBedUrl = process.env.KUN_VISUAL_NOVEL_IMAGE_BED_URL
+  const imageBedUrl = kunServerEnv.imageBed().url
   const keys = getUserAvatarKeys(uid)
 
   // pendingKeys 存在 ⟺ moderation.intercept: 走暂存审核流程

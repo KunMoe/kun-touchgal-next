@@ -132,6 +132,20 @@ describe('getPatchResource', () => {
     }
   )
 
+  // 这两种排序不再带全站的统计版本: 每次下载 / 点赞都换一次版本, 缓存从来没有命中过
+  it.each(['created', 'download', 'like'] as const)(
+    'keys %s-sorted lists by the content version only',
+    async (sortField) => {
+      getKvMock.mockResolvedValue(JSON.stringify(CACHED_RESPONSE))
+
+      await getPatchResource({ ...INPUT, sortField }, ALL_VIEW)
+
+      expect(getKvsMock.mock.calls).toEqual([
+        [['resource:list:version:content']]
+      ])
+    }
+  )
+
   it('queries once and writes cache when the lock is acquired on miss', async () => {
     getKvMock.mockResolvedValue(null)
     acquireKvLockMock.mockResolvedValue('token-1')

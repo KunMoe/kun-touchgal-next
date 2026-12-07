@@ -73,6 +73,10 @@ const POOL_CLIENT_ID = 0
 
 const { builtins } = pg.types
 
+// 预置行里的 jsonb 值。光看 JS 值分不出一个数字是 int4 还是 jsonb, 所以要显式标出来
+const JSONB_VALUE = Symbol('sqlRecorder.jsonb')
+export const jsonbValue = (value: unknown) => ({ [JSONB_VALUE]: value })
+
 // 预置行按「驱动解析完线上文本、交给 adapter 之前」的形态回放: int8 是字符串,
 // 无时区的 timestamp 是带 +00:00 的 ISO 串 (adapter 自己的解析器产出的样子)
 const encodeValue = (value: unknown) => {
@@ -83,6 +87,13 @@ const encodeValue = (value: unknown) => {
     return {
       dataTypeID: builtins.TIMESTAMP,
       value: value.toISOString().replace('Z', '+00:00')
+    }
+  }
+  // jsonb 列: adapter 的解析器原样留着 JSON 文本, 交给查询引擎去解
+  if (typeof value === 'object' && JSONB_VALUE in value) {
+    return {
+      dataTypeID: builtins.JSONB,
+      value: JSON.stringify(value[JSONB_VALUE])
     }
   }
   switch (typeof value) {

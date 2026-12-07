@@ -20,18 +20,16 @@ import type { KunChange, KunResourceState } from './changes'
 // 进出公开集。新增写路径只需回答「改了哪个实体、前后是什么状态」, 不要在处理器里再推一遍。
 
 export type KunCacheTarget =
-  // 评论分页 (app/api/patch/comment/cache.ts), 按 patch 分片
+  // 评论分页 (server/patch/comment/cache.ts), 按 patch 分片
   | { cache: 'commentPage'; patchId: number }
-  // 补丁详情两键 patch:<uniqueId> 与 patch:introduction:* (app/api/patch/cache.ts)。
+  // 补丁详情两键 patch:<uniqueId> 与 patch:introduction:* (server/patch/cache.ts)。
   // 知道 uniqueId 时直接删键; 不知道时按 id 回库查 (被删的 patch 查不到, 所以删除必须带上)
   | { cache: 'patchContent'; patchId: number; uniqueId?: string }
-  // 资源详情 (app/api/patch/resource/cache.ts), 装该 patch 下 status=0 的全部 section
+  // 资源详情 (server/patch/resource/cache.ts), 装该 patch 下 status=0 的全部 section
   | { cache: 'resourceDetail'; patchId: number }
-  // 资源列表 (app/api/resource/cache.ts), 只列 section=patch 的公开资源
+  // 资源列表 (server/resource/cache.ts), 只列 section=patch 的公开资源
   | { cache: 'resourceList' }
-  // 资源列表里按下载数 / 点赞数排序的那一类
-  | { cache: 'resourceStatsList' }
-  // 作者的待审标记 (app/api/utils/pendingResourceCache.ts)
+  // 作者的待审标记 (server/resource/pendingResourceCache.ts)
   | { cache: 'pendingResource'; uid: number }
   // 标签列表与会社列表 (内嵌触发器维护的作品数)
   | { cache: 'tagList' }
@@ -120,11 +118,10 @@ export const planKunInvalidations = (
         break
       }
       case 'resourceReaction':
-        // 列表按下载数 / 点赞数排序是跨 patch 的聚合
-        targets.push({ cache: 'resourceStatsList' })
         // 资源详情内嵌两个计数, 但只失效点赞: 内嵌的下载数没有界面消费方 (卡片只渲染
         // likeCount, 列表按 sort_order 排序), 而下载是这份缓存最高频的写入。卡片若开始
-        // 渲染下载数, 这里要改成两者都失效
+        // 渲染下载数, 这里要改成两者都失效。资源列表不在这里失效: 它内嵌的下载数与按下载数 /
+        // 点赞数排序时的行序只靠 TTL (见 KUN_TTL_TOLERATED)
         if (change.reaction === 'like') {
           targets.push({ cache: 'resourceDetail', patchId: change.patchId })
         }
@@ -229,6 +226,14 @@ export const KUN_TTL_TOLERATED: readonly KunTtlTolerance[] = [
     accepted: 60,
     reason:
       '没有界面消费方 (资源卡片只渲染 likeCount, 列表按 sort_order 排序); 卡片若开始渲染下载数, 要在上面的 resourceReaction 规则里改成两者都失效'
+  },
+  {
+    caches: ['resource:list:*'],
+    field: 'download (资源的下载数), 以及按下载数 / 点赞数排序时的行序',
+    ttl: RESOURCE_LIST_CACHE_DURATION,
+    accepted: 60,
+    reason:
+      '按这两种排序的列表几乎没有人看 (生产 12 天 169 次请求、没有一次命中, T25 S0, 2026-12-06), 为它精确失效要让每次下载与点赞都多一次 Redis 写; 排行晚一分钟不影响任何判断'
   },
   {
     caches: ['patch:introduction:<uniqueId>'],

@@ -5,7 +5,7 @@ import { finishKunSecurityEvent } from '~/server/auth/securityEvents'
 import { tokenStampOf } from '~/server/auth/securityStamp'
 import { verifyVerificationCode } from '~/app/api/utils/verifyVerificationCode'
 import { resetEmailSchema } from '~/validations/user'
-import { getRemoteIp } from '~/app/api/utils/getRemoteIp'
+import { getRemoteIp } from '~/lib/http/getRemoteIp'
 import { delKv } from '~/lib/redis'
 import { kunLog } from '~/lib/log.server'
 import { requireStepUp } from '~/server/auth/stepUp'
@@ -50,9 +50,9 @@ const updateEmail = async (
     return EMAIL_CHANGE_COOLDOWN_MESSAGE
   }
 
-  const isCodeValid = await verifyVerificationCode(input.email, input.code)
-  if (!isCodeValid) {
-    return '您的验证码无效, 请重新输入'
+  const codeCheck = await verifyVerificationCode(input.email, input.code)
+  if (!codeCheck.ok) {
+    return codeCheck.message
   }
 
   const stepUp = await requireStepUp(payload.uid, 'email.change', input, {

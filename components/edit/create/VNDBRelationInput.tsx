@@ -177,7 +177,10 @@ export const VNDBRelationInput = ({
               value: preview.titles.filter((title) => title !== data.name)
             },
             { label: '标签', value: preview.tags },
-            { label: '开发商', value: preview.developers },
+            {
+              label: '开发商',
+              value: preview.developers.map((d) => d.name)
+            },
             { label: '发售日期', value: preview.released }
           ]}
         />

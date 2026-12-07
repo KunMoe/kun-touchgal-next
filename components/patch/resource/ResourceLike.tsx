@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { kunFetchPut } from '~/utils/kunFetch'
-import { Tooltip } from '@heroui/tooltip'
+import { Tooltip } from '@heroui/react'
 import { ThumbsUp } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
 import toast from 'react-hot-toast'
@@ -46,7 +46,7 @@ export const ResourceLikeButton = ({
 
     const res = await kunFetchPut<KunResponse<boolean>>(
       '/patch/resource/like',
-      { resourceId }
+      { resourceId, isLike: !isLike }
     )
 
     setLoading(false)

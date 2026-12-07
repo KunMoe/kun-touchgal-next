@@ -1,7 +1,8 @@
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { lockAdvisory } from '~/server/db/locks'
-import { sendKunEmail } from '~/app/api/utils/sendKunEmail'
+import { recordAdminAudit, recordSystemAudit } from '~/server/audit/adminAudit'
+import { sendKunEmail } from '~/server/mail/sendKunEmail'
 import {
   isCampaignTemplateId,
   kunUnsubscribePageUrl,
@@ -86,12 +87,9 @@ export const createCampaign = async (
       },
       select: { id: true }
     })
-    await tx.admin_log.create({
-      data: {
-        type: 'create',
-        user_id: actor.uid,
-        content: `管理员 ${actor.name} 发起了群发邮件任务 #${campaign.id} (模板 ${input.templateId}, 预计 ${total} 封)\n标题: ${input.title}`
-      }
+    await recordAdminAudit(tx, actor, {
+      action: 'mail_campaign.create',
+      summary: `管理员 ${actor.name} 发起了群发邮件任务 #${campaign.id} (模板 ${input.templateId}, 预计 ${total} 封)\n标题: ${input.title}`
     })
 
     return { campaignId: campaign.id }
@@ -124,12 +122,10 @@ export const transitionCampaign = async (
         )
       }
 
-      await tx.admin_log.create({
-        data: {
-          type: 'update',
-          user_id: actor.uid,
-          content: `管理员 ${actor.name} ${action === 'cancel' ? '取消了' : '继续发送'}群发邮件任务 #${campaignId}`
-        }
+      await recordAdminAudit(tx, actor, {
+        action:
+          action === 'cancel' ? 'mail_campaign.cancel' : 'mail_campaign.resume',
+        summary: `管理员 ${actor.name} ${action === 'cancel' ? '取消了' : '继续发送'}群发邮件任务 #${campaignId}`
       })
     }
   )
@@ -225,12 +221,10 @@ const finishCampaign = async (campaignId: number, cursor: number) => {
       where: { id: campaignId },
       select: { sent: true, failed: true, created_by: true }
     })
-    await tx.admin_log.create({
-      data: {
-        type: 'update',
-        user_id: finished.created_by,
-        content: `群发邮件任务 #${campaignId} 已发送完毕 (成功 ${finished.sent} 封, 失败 ${finished.failed} 封)`
-      }
+    // 没有会话: 这一行由 cron 写, 挂在发起人名下
+    await recordSystemAudit(tx, finished.created_by, {
+      action: 'mail_campaign.finish',
+      summary: `群发邮件任务 #${campaignId} 已发送完毕 (成功 ${finished.sent} 封, 失败 ${finished.failed} 封)`
     })
   })
   return failure === undefined

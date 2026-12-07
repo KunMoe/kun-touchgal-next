@@ -6,6 +6,7 @@ import {
   MODERATION_REASON_MAX_LENGTH
 } from '~/constants/moderation'
 import type { ModerationContentType } from '~/constants/moderation'
+import { kunOutboundFetch } from '~/lib/http/kunOutboundFetch'
 import {
   DependencyFailure,
   classifyHttpStatus,
@@ -131,32 +132,33 @@ const requestChatCompletion = async (
 
   // try/catch 只包网络调用 (这里与下面的读流循环): 传输层的失败是依赖的, 其余代码
   // 抛的错不该被算到依赖头上
-  const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-    method: 'POST',
-    // 单次调用超时: 约束任务处理耗时在认领租约内 (见 MODERATION_AI_TIMEOUT_MS); 超时会
-    // abort 请求与响应体读取, 抛错后由 worker 走退避重试, 而非无限占用槽位
-    signal: AbortSignal.any([
-      AbortSignal.timeout(MODERATION_AI_TIMEOUT_MS),
-      ...(signal ? [signal] : [])
-    ]),
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`
-    },
-    body: JSON.stringify({
-      model,
-      messages,
-      temperature: 0,
-      // 走 SSE 流式: Cloudflare 免费版 ~100s 无数据即 504, 非流式下慢推理模型必超;
-      // 流式响应持续推 delta (网关注入的心跳同理), 只要流不断就不会触发该超时
-      stream: true,
-      // 见 MODERATION_AI_MAX_TOKENS: 这是上限而非实际消耗, 非推理模型仍只输出几个 token
-      max_tokens: MODERATION_AI_MAX_TOKENS,
-      // 思考强度: 仅在配置时透传 OpenAI 兼容的 reasoning_effort, 合法取值由
-      // provider 决定故不做枚举校验; 未配置则不带该字段, 交给 provider 默认
-      ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {})
-    })
-  }).catch((error) => {
+  const res = await kunOutboundFetch(
+    `${baseUrl.replace(/\/+$/, '')}/chat/completions`,
+    {
+      method: 'POST',
+      // 单次调用超时: 约束任务处理耗时在认领租约内 (见 MODERATION_AI_TIMEOUT_MS); 超时会
+      // abort 请求与响应体读取, 抛错后由 worker 走退避重试, 而非无限占用槽位
+      timeoutMs: MODERATION_AI_TIMEOUT_MS,
+      signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature: 0,
+        // 走 SSE 流式: Cloudflare 免费版 ~100s 无数据即 504, 非流式下慢推理模型必超;
+        // 流式响应持续推 delta (网关注入的心跳同理), 只要流不断就不会触发该超时
+        stream: true,
+        // 见 MODERATION_AI_MAX_TOKENS: 这是上限而非实际消耗, 非推理模型仍只输出几个 token
+        max_tokens: MODERATION_AI_MAX_TOKENS,
+        // 思考强度: 仅在配置时透传 OpenAI 兼容的 reasoning_effort, 合法取值由
+        // provider 决定故不做枚举校验; 未配置则不带该字段, 交给 provider 默认
+        ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {})
+      })
+    }
+  ).catch((error) => {
     throw toDependencyFailure('moderation_ai', error)
   })
   if (!res.ok) {

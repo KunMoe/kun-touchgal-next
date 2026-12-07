@@ -9,8 +9,12 @@ import { describe, expect, it } from 'vitest'
 // patches/@heroui__tabs@2.2.20.patch 把底块换成纯 <span>, 类名与原来逐字相同.
 // 升级 HeroUI 到 ≥2.8.5 (tabs ≥2.2.24, 上游已改为纯 CSS 定位的 cursor) 时: 删 patch、删本测试.
 const resolveHeroUITabsRoot = () => {
+  // 子包不在根 node_modules 里, 从 @heroui/react 出发解析
   const require = createRequire(import.meta.url)
-  const pkg = realpathSync(require.resolve('@heroui/tabs/package.json'))
+  const react = realpathSync(require.resolve('@heroui/react/package.json'))
+  const pkg = realpathSync(
+    createRequire(react).resolve('@heroui/tabs/package.json')
+  )
   return dirname(pkg)
 }
 

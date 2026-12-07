@@ -14,7 +14,7 @@ const recorder = await vi.hoisted(async () =>
 
 vi.mock('~/prisma/index', () => recorder.module)
 
-vi.mock('~/app/api/user/session/cache', () => ({
+vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: vi.fn()
 }))
 

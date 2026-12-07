@@ -2,14 +2,11 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { resourceSchema } from '~/validations/resource'
 import {
-  getCachedResourceList,
-  getResourceListCacheKey,
-  setResourceListCache,
-  setResourceListCacheIfAbsent
-} from './cache'
-import { getListResourceStatusWhere } from '~/app/api/utils/contentVisibility'
-import { kunCacheSingleflight } from '~/app/api/utils/cacheSingleflight'
-import { kunRecordCacheOutcome } from '~/server/cache/stats'
+  getResourceListCache,
+  getResourceListCacheKey
+} from '~/server/resource/cache'
+import { kunPageSlice } from '~/server/db/offsetPage'
+import { getListResourceStatusWhere } from '~/server/viewer/contentVisibility'
 import {
   toCacheVariant,
   toPatchWhere,
@@ -17,16 +14,13 @@ import {
 } from '~/server/viewer/patchVisibility'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { PatchResource, ResourceListResponse } from '~/types/api/resource'
-import type { KunCacheNamespace, KunCacheOutcome } from '~/server/cache/stats'
 
 const queryPatchResource = async (
   input: z.infer<typeof resourceSchema>,
   visibilityWhere: Prisma.patchWhereInput,
   statusWhere: Prisma.patch_resourceWhereInput
 ): Promise<ResourceListResponse> => {
-  const { sortField, sortOrder, page, limit } = input
-
-  const offset = (page - 1) * limit
+  const { sortField, sortOrder } = input
 
   const orderByField: Prisma.patch_resourceOrderByWithRelationInput =
     sortField === 'like'
@@ -35,10 +29,8 @@ const queryPatchResource = async (
 
   const [resourcesData, total] = await Promise.all([
     prisma.patch_resource.findMany({
-      take: limit,
-      skip: offset,
       // 点赞 / 下载数大量并列, 无 id 兜底时并列项顺序随执行计划漂移, 翻页会重复或漏项
-      orderBy: [orderByField, { id: sortOrder }],
+      ...kunPageSlice(input, [orderByField, { id: sortOrder }]),
       where: { patch: visibilityWhere, section: 'patch', ...statusWhere },
       select: {
         id: true,
@@ -117,51 +109,16 @@ export const getPatchResource = async (
   const visibilityWhere = toPatchWhere(view.visibility)
   const statusWhere = getListResourceStatusWhere(view)
 
-  // 键带全站 stats 版本的两种排序单独记, 供决定它们是否改用纯 TTL
-  const ns: KunCacheNamespace =
-    input.sortField === 'download' || input.sortField === 'like'
-      ? 'resource:list:stats'
-      : 'resource:list'
-  const startedAt = performance.now()
-  let sourceMs: number | undefined
-  const query = async () => {
-    const queryStartedAt = performance.now()
-    const response = await queryPatchResource(
-      input,
-      visibilityWhere,
-      statusWhere
-    )
-    sourceMs = performance.now() - queryStartedAt
-    return response
-  }
-  const done = (response: ResourceListResponse, outcome: KunCacheOutcome) => {
-    kunRecordCacheOutcome(ns, outcome, performance.now() - startedAt, sourceMs)
-    return response
-  }
+  const cache = getResourceListCache(input)
+  const load = () => queryPatchResource(input, visibilityWhere, statusWhere)
 
   // 只有 shared 视角读写共享缓存 (各视角的含义见 ListView), 其余视角按设计直读
   if (view.kind !== 'shared') {
-    return done(await query(), 'direct')
+    return cache.bypass(load)
   }
 
-  const cacheKey = await getResourceListCacheKey(input, toCacheVariant(view))
-  const cached = await getCachedResourceList(cacheKey)
-  if (cached.response) {
-    return done(cached.response, 'hit')
-  }
-
-  // 版本号读取失败 (cacheKey 为 null) 与缓存读失败均不参与单飞
-  if (!cacheKey || !cached.canWrite) {
-    return done(await query(), 'degraded')
-  }
-
-  const response = await kunCacheSingleflight({
-    cacheKey,
-    readCache: () => getCachedResourceList(cacheKey),
-    writeCache: (response) => setResourceListCache(cacheKey, response),
-    writeCacheIfAbsent: (response) =>
-      setResourceListCacheIfAbsent(cacheKey, response),
-    query
-  })
-  return done(response, sourceMs === undefined ? 'wait' : 'miss')
+  return cache.getOrLoad(
+    getResourceListCacheKey(input, toCacheVariant(view)),
+    load
+  )
 }

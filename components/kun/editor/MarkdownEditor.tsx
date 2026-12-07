@@ -8,8 +8,7 @@ import {
   useState,
   useTransition
 } from 'react'
-import { Button } from '@heroui/button'
-import { Tooltip } from '@heroui/tooltip'
+import { Button, Tooltip } from '@heroui/react'
 import { useDebounce } from 'use-debounce'
 import { isKunTransportFailure, kunFetchGet } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
@@ -30,6 +29,7 @@ import {
   PenLine
 } from 'lucide-react'
 import { cn } from '~/utils/cn'
+import { kunInnerHtml } from '~/utils/kunInnerHtml'
 import { markdownToPreviewHtml } from '~/utils/markdownPreview'
 
 interface Props {
@@ -509,7 +509,7 @@ export const KunMarkdownEditor = ({
           <div
             className="kun-prose kun-prose-compact overflow-y-auto px-4 py-3 text-sm"
             style={{ height: `${contentHeight}px` }}
-            dangerouslySetInnerHTML={{ __html: previewHtml }}
+            dangerouslySetInnerHTML={kunInnerHtml(previewHtml)}
           />
         )}
       </div>

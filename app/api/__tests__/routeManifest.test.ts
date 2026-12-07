@@ -1,7 +1,12 @@
-import { globSync, readFileSync } from 'node:fs'
+import { existsSync, globSync, readFileSync, statSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
+import { KUN_CAPABILITY } from '~/constants/permission'
+import { KUN_ROLE } from '~/constants/role'
+import { ADMIN_AUDIT_ACTIONS } from '~/server/audit/adminAudit'
+import type { AdminAuditAction } from '~/server/audit/adminAudit'
 
 // 全站 Route Handler 的访问清单 (T10)。kun/inv-route-01 要求每个导出的 HTTP 方法都由
 // kunRoute.<method>({ ... }) 定义、访问相关的字段都是字面量, 所以这里静态读源码就能拿到
@@ -25,6 +30,8 @@ interface RouteDecl {
   legacyDeny: Record<string, string>
   // 频率预算的策略名 (server/abuse/policies.ts); 不是字面量的元素记成 <非字面量>
   abuse: string[]
+  // 管理审计的声明 (server/audit/adminAudit.ts): 记在哪些动作名下, 或不留痕的理由; 没写是 null
+  audit: { actions: string[] } | { exempt: string } | null
 }
 
 const literalText = (node: ts.Expression): string | null => {
@@ -63,6 +70,16 @@ const readDef = (object: ts.ObjectLiteralExpression) => {
     }
   }
   const abuse = fields.get('abuse')
+  const audit = fields.get('audit')
+  const exempt =
+    audit && ts.isObjectLiteralExpression(audit)
+      ? audit.properties.find(
+          (property): property is ts.PropertyAssignment =>
+            ts.isPropertyAssignment(property) &&
+            ts.isIdentifier(property.name) &&
+            property.name.text === 'exempt'
+        )
+      : undefined
   return {
     auth: text('auth'),
     capability: text('capability'),
@@ -76,7 +93,18 @@ const readDef = (object: ts.ObjectLiteralExpression) => {
         ? abuse.elements.map((element) =>
             ts.isStringLiteralLike(element) ? element.text : '<非字面量>'
           )
-        : ['<非字面量>']
+        : ['<非字面量>'],
+    audit: !audit
+      ? null
+      : ts.isArrayLiteralExpression(audit)
+        ? {
+            actions: audit.elements.map((element) =>
+              ts.isStringLiteralLike(element) ? element.text : '<非字面量>'
+            )
+          }
+        : exempt
+          ? { exempt: literalText(exempt.initializer) ?? '<非字面量>' }
+          : { actions: ['<非字面量>'] }
   }
 }
 
@@ -148,7 +176,8 @@ const collectRoutes = () => {
                 form: false,
                 maxBytes: null,
                 legacyDeny: {},
-                abuse: []
+                abuse: [],
+                audit: null
               })
         })
       }
@@ -195,6 +224,8 @@ const GUEST_ACCESS: Record<string, string> = {
   'GET /api/resource': '资源列表, 按请求视角过滤',
   'POST /api/search': '搜索, 按请求视角过滤',
   'POST /api/search/tag': '搜索页的标签建议, 搜索页对游客公开',
+  'GET /api/site/config':
+    '对所有访客都一样的站点配置 (外链策略), 游客页面上的链接也要用; 不读会话',
   'GET /api/tag': '待裁定 X01-03: 标签详情, 标签页对游客隐藏而本接口不拦',
   'GET /api/tag/galgame':
     '待裁定 X01-03: 标签下的作品列表, 标签页对游客隐藏而本接口不拦',
@@ -205,6 +236,8 @@ const GUEST_ACCESS: Record<string, string> = {
   'GET /api/user/setting/2fa/status': '游客回固定的「未启用」, 不带任何数据',
   'GET /api/user/session':
     '会话探测, 自己解析令牌以区分无效 (401) 与暂时不可用 (503)',
+  'POST /api/user/status/logout':
+    '登出, 自己验签: 会话服务不可用时也要清得掉本机的 cookie',
   'GET /api/user/setting/email/revert': '凭邮件里的一次性撤销令牌',
   'POST /api/user/setting/email/revert': '凭邮件里的一次性撤销令牌',
   'GET /oidc/[...path]': 'oidc-provider 透传, 按协议认客户端与 provider 会话',
@@ -216,7 +249,7 @@ const GUEST_ACCESS: Record<string, string> = {
   'OPTIONS /oidc/[...path]': 'oidc-provider 透传',
   'GET /oidc/interaction/[uid]/confirm': '未登录时转本站登录页',
   'POST /oidc/interaction/[uid]/confirm':
-    '站点登录态与 SSO 会话不一致时以 login_required 结束授权'
+    '站点登录态与 SSO 会话不一致时以 login_required 结束授权; 站点会话不可用时退回同意页'
 }
 
 // 前缀下的入口不得低于这里的要求; 例外逐条写理由
@@ -259,7 +292,11 @@ const formatDecl = (decl: RouteDecl) =>
     ...Object.entries(decl.legacyDeny).map(
       ([key, value]) => `legacyDeny.${key}=${value}`
     ),
-    decl.abuse.length > 0 && `abuse=${decl.abuse.join(',')}`
+    decl.abuse.length > 0 && `abuse=${decl.abuse.join(',')}`,
+    decl.audit &&
+      ('actions' in decl.audit
+        ? `audit=${decl.audit.actions.join(',')}`
+        : `audit=exempt(${decl.audit.exempt})`)
   ]
     .filter(Boolean)
     .join(' ')
@@ -323,5 +360,307 @@ describe('Route Handler 访问清单', () => {
     await expect(`${decls.map(formatDecl).join('\n')}\n`).toMatchFileSnapshot(
       './__snapshots__/routeManifest.txt'
     )
+  })
+})
+
+// 管理审计的覆盖 (T58)。「这个特权入口要不要留痕」以前全凭写的人记得: OIDC 客户端管理上线时
+// 三个写入口一条日志都没有。现在特权写入口 (能力的最低角色是超级管理员、方法不是 GET) 必须在
+// kunRoute 的 audit 字段表态: 记在哪些动作名下, 或写明不留痕的理由 (清单快照里看得到)。
+// 声明不是自证, 与该 route 文件导入闭包里的 recordAdminAudit / recordSystemAudit 调用两边对账:
+// 声明了的动作闭包里要写得到 (删掉那次调用、或照抄别的入口的声明却没接上写入, 变红);
+// 闭包里写得到的动作这个文件要声明 (清单快照因此是「每个入口会记下什么」的全表, 某个公共模块
+// 把审计写者拖进一大片入口的闭包时也会变红)。
+// 闭包按文件算 (同一个文件的各方法共用一个闭包), 所以同文件各方法声明的动作不许重复:
+// 新增的方法照抄兄弟方法的声明过不了
+const AUDIT_ENTRY_CALLS = new Set(['recordAdminAudit', 'recordSystemAudit'])
+
+const resolveImport = (specifier: string, fromFile: string) => {
+  const base = specifier.startsWith('~/')
+    ? join(repoRoot, specifier.slice(2))
+    : specifier.startsWith('.')
+      ? resolve(dirname(join(repoRoot, fromFile)), specifier)
+      : null
+  if (!base) {
+    return null
+  }
+  for (const candidate of [
+    `${base}.ts`,
+    `${base}.tsx`,
+    join(base, 'index.ts'),
+    join(base, 'index.tsx')
+  ]) {
+    if (existsSync(candidate) && statSync(candidate).isFile()) {
+      return relative(repoRoot, candidate)
+    }
+  }
+  return null
+}
+
+// 整句 import type / export type 与成员全带 type 的写法会被编译器擦除, 不产生运行时依赖
+const isErasedImport = (statement: ts.ImportDeclaration) => {
+  const clause = statement.importClause
+  if (!clause) {
+    return false
+  }
+  if (clause.isTypeOnly) {
+    return true
+  }
+  const bindings = clause.namedBindings
+  return (
+    !clause.name &&
+    !!bindings &&
+    ts.isNamedImports(bindings) &&
+    bindings.elements.length > 0 &&
+    bindings.elements.every((element) => element.isTypeOnly)
+  )
+}
+
+interface AuditModule {
+  imports: string[]
+  // recordAdminAudit / recordSystemAudit 调用上 action 的字面量 (三元的两支都算)
+  actions: string[]
+  // 同上, 只算 recordSystemAudit 的
+  systemActions: string[]
+  // action 里读不出字面量的调用 (变量、函数调用): 对账做不了, 一律判错
+  opaque: string[]
+}
+
+const auditModules = new Map<string, AuditModule>()
+
+const readAuditModule = (file: string): AuditModule => {
+  const cached = auditModules.get(file)
+  if (cached) {
+    return cached
+  }
+  const source = ts.createSourceFile(
+    file,
+    readFileSync(join(repoRoot, file), 'utf-8'),
+    ts.ScriptTarget.Latest,
+    true
+  )
+  const scanned: AuditModule = {
+    imports: [],
+    actions: [],
+    systemActions: [],
+    opaque: []
+  }
+  const addImport = (node: ts.Expression | undefined) => {
+    if (node && ts.isStringLiteralLike(node)) {
+      const resolved = resolveImport(node.text, file)
+      // 生成的 Prisma client 不会调审计入口, 体积又大, 不往里走
+      if (resolved && !resolved.startsWith('prisma/generated/')) {
+        scanned.imports.push(resolved)
+      }
+    }
+  }
+  // action 的取值: 字面量, 或两支都读得出字面量的三元 (条件里的字符串不算)
+  const actionLiterals = (node: ts.Expression): string[] => {
+    if (ts.isStringLiteralLike(node)) {
+      return [node.text]
+    }
+    if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) {
+      return actionLiterals(node.expression)
+    }
+    if (ts.isConditionalExpression(node)) {
+      const branches = [node.whenTrue, node.whenFalse].map(actionLiterals)
+      return branches.every((branch) => branch.length) ? branches.flat() : []
+    }
+    return []
+  }
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && !isErasedImport(node)) {
+      addImport(node.moduleSpecifier)
+    } else if (ts.isExportDeclaration(node) && !node.isTypeOnly) {
+      addImport(node.moduleSpecifier)
+    } else if (ts.isCallExpression(node)) {
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        addImport(node.arguments[0])
+      }
+      // 直接按名字调, 或经命名空间 (audit.recordAdminAudit)
+      const callee = ts.isIdentifier(node.expression)
+        ? node.expression.text
+        : ts.isPropertyAccessExpression(node.expression)
+          ? node.expression.name.text
+          : ''
+      if (AUDIT_ENTRY_CALLS.has(callee)) {
+        const entry = node.arguments[2]
+        const action =
+          entry && ts.isObjectLiteralExpression(entry)
+            ? entry.properties.find(
+                (property): property is ts.PropertyAssignment =>
+                  ts.isPropertyAssignment(property) &&
+                  ts.isIdentifier(property.name) &&
+                  property.name.text === 'action'
+              )
+            : undefined
+        const literals = action ? actionLiterals(action.initializer) : []
+        if (literals.length) {
+          scanned.actions.push(...literals)
+          if (callee === 'recordSystemAudit') {
+            scanned.systemActions.push(...literals)
+          }
+        } else {
+          const { line } = source.getLineAndCharacterOfPosition(node.getStart())
+          scanned.opaque.push(`${file}:${line + 1}`)
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  auditModules.set(file, scanned)
+  return scanned
+}
+
+const auditActionsReachableFrom = (entry: string) => {
+  const seen = new Set([entry])
+  const queue = [entry]
+  const actions = new Set<string>()
+  while (queue.length) {
+    const scanned = readAuditModule(queue.pop()!)
+    scanned.actions.forEach((action) => actions.add(action))
+    for (const imported of scanned.imports) {
+      if (!seen.has(imported)) {
+        seen.add(imported)
+        queue.push(imported)
+      }
+    }
+  }
+  return actions
+}
+
+// 没有入口的写者 (只经 recordSystemAudit 写): 动作不由任何 route 声明
+const SYSTEM_AUDIT_ACTIONS: Partial<Record<AdminAuditAction, string>> = {
+  'mail_campaign.finish':
+    'cron 进程推进群发任务到发完时收尾 (server/mail/campaign.ts), 没有请求'
+}
+
+const isPrivilegedWrite = (decl: RouteDecl) =>
+  decl.exportName !== 'GET' &&
+  decl.capability !== null &&
+  KUN_CAPABILITY[decl.capability as keyof typeof KUN_CAPABILITY] ===
+    KUN_ROLE.SUPER_ADMIN
+
+describe('管理审计覆盖', () => {
+  const declaring = decls.filter((decl) => decl.audit !== null)
+  const actionsOf = (decl: RouteDecl) =>
+    decl.audit && 'actions' in decl.audit ? decl.audit.actions : []
+
+  it('读到了特权写入口', () => {
+    expect(decls.filter(isPrivilegedWrite).length).toBeGreaterThanOrEqual(30)
+  })
+
+  it('每个特权写入口都声明了审计动作或不留痕的理由', () => {
+    const silent = decls
+      .filter((decl) => isPrivilegedWrite(decl) && decl.audit === null)
+      .map(keyOf)
+    expect(silent).toEqual([])
+  })
+
+  it('声明是字面量: 动作非空且都登记过, 豁免带理由; GET 不声明', () => {
+    for (const decl of declaring) {
+      expect(decl.exportName, keyOf(decl)).not.toBe('GET')
+      if (decl.audit && 'exempt' in decl.audit) {
+        expect(decl.audit.exempt, keyOf(decl)).not.toBe('<非字面量>')
+        expect(decl.audit.exempt.trim().length, keyOf(decl)).toBeGreaterThan(5)
+      } else {
+        expect(actionsOf(decl).length, keyOf(decl)).toBeGreaterThan(0)
+        for (const action of actionsOf(decl)) {
+          expect(Object.keys(ADMIN_AUDIT_ACTIONS), keyOf(decl)).toContain(
+            action
+          )
+        }
+      }
+    }
+  })
+
+  it('声明的动作都出现在该入口导入闭包里的写入调用上', () => {
+    const unbacked = declaring.flatMap((decl) => {
+      const reachable = auditActionsReachableFrom(decl.file)
+      return actionsOf(decl)
+        .filter((action) => !reachable.has(action))
+        .map((action) => `${keyOf(decl)}: ${action}`)
+    })
+    expect(unbacked).toEqual([])
+  })
+
+  // 闭包按文件算: 同文件的方法共用一个闭包, 只有动作名各不相同, 「声明的动作写得到」才落到方法上
+  it('同一个 route 文件里各方法声明的动作互不重复', () => {
+    const repeated = [...new Set(declaring.map((decl) => decl.file))].flatMap(
+      (file) => {
+        const actions = declaring
+          .filter((decl) => decl.file === file)
+          .flatMap(actionsOf)
+        return actions
+          .filter((action, index) => actions.indexOf(action) !== index)
+          .map((action) => `${file}: ${action}`)
+      }
+    )
+    expect(repeated).toEqual([])
+  })
+
+  it('入口导入闭包里写得到的动作都在该文件的声明里', () => {
+    const undeclared = files.flatMap((file) => {
+      const declared = new Set(
+        decls.filter((decl) => decl.file === file).flatMap(actionsOf)
+      )
+      return [...auditActionsReachableFrom(file)]
+        .filter(
+          (action) => !declared.has(action) && !(action in SYSTEM_AUDIT_ACTIONS)
+        )
+        .map((action) => `${file}: ${action}`)
+    })
+    expect(undeclared).toEqual([])
+  })
+
+  // 闭包之外的写者 (cron 任务、脚本) 也扫到: 范围与 kun/inv-audit-01 的 files 相同
+  const scanEverything = () => {
+    for (const file of globSync(
+      [
+        'app/**/*.{ts,tsx}',
+        'server/**/*.ts',
+        'lib/**/*.ts',
+        'utils/**/*.ts',
+        'scripts/**/*.ts'
+      ],
+      { cwd: repoRoot }
+    )) {
+      if (!file.includes('__tests__')) {
+        readAuditModule(file)
+      }
+    }
+    return [...auditModules.values()]
+  }
+
+  it('写入调用的 action 都读得出字面量', () => {
+    expect(scanEverything().flatMap((scanned) => scanned.opaque)).toEqual([])
+  })
+
+  it('登记的每个动作都归某个入口声明, 或登记为没有入口的写者', () => {
+    const declared = new Set(declaring.flatMap(actionsOf))
+    const unclaimed = Object.keys(ADMIN_AUDIT_ACTIONS).filter(
+      (action) => !declared.has(action) && !(action in SYSTEM_AUDIT_ACTIONS)
+    )
+    expect(unclaimed).toEqual([])
+    for (const action of Object.keys(SYSTEM_AUDIT_ACTIONS)) {
+      expect(declared.has(action), `${action} 已有入口声明`).toBe(false)
+    }
+  })
+
+  // 系统写者不记名称快照、挂在别的账号名下: 只许用登记过的系统动作, 反过来系统动作也只经它写
+  it('recordSystemAudit 只写登记过的系统动作, 每个系统动作都有它的调用', () => {
+    const scanned = scanEverything()
+    const system = new Set(scanned.flatMap((item) => item.systemActions))
+    expect([...system].sort()).toEqual(Object.keys(SYSTEM_AUDIT_ACTIONS).sort())
+    const viaSession = scanned.flatMap((item) => {
+      const rest = [...item.actions]
+      for (const action of item.systemActions) {
+        rest.splice(rest.indexOf(action), 1)
+      }
+      return rest
+    })
+    expect(
+      viaSession.filter((action) => action in SYSTEM_AUDIT_ACTIONS)
+    ).toEqual([])
   })
 })

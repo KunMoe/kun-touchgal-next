@@ -1,7 +1,12 @@
+import { kunSiteOrigin } from '~/config/env.public'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import { escapeHtml } from '~/utils/escapeHtml'
-import { touchgalTemplate } from './templates/touchgal'
-import { announcementTemplate } from './templates/announcement'
+import {
+  kunEmailEyebrow,
+  kunEmailFootnote,
+  kunEmailHeading,
+  renderKunEmail
+} from './layout'
 
 // 群发邮件的模板。标题与正文是超级管理员写的受信 HTML, 原样进邮件 (字段名里的 Html 说的
 // 就是这件事), 不做任何占位符替换: 正文里写的 {{email}}、$& 都只是普通文字。
@@ -17,14 +22,35 @@ export interface CampaignTemplateSlots extends CampaignSlots {
   unsubscribeHref: string
 }
 
+// 两份模板是同一个版式 (constants/email/layout.ts), 差别只在标题上方有没有一行性质标记
+const campaignTemplate =
+  (eyebrow?: string) =>
+  ({ titleHtml, contentHtml, unsubscribeHref }: CampaignTemplateSlots) =>
+    renderKunEmail({
+      title: kunMoyuMoe.titleShort,
+      body: [
+        ...(eyebrow ? [kunEmailEyebrow(eyebrow)] : []),
+        kunEmailHeading(titleHtml),
+        contentHtml
+      ],
+      footer: [
+        kunEmailFootnote(
+          `此邮件由系统自动发送, 请勿直接回复。如有任何问题, 请联系 <a href="${kunMoyuMoe.domain.main}" target="_blank">${kunMoyuMoe.titleShort}</a>。`
+        ),
+        kunEmailFootnote(
+          `不想再收到此类邮件? 请点击 <a href="${unsubscribeHref}" target="_blank">退订邮件</a>。`
+        )
+      ]
+    })
+
 export const CAMPAIGN_TEMPLATES = {
   touchgal: {
     name: `${kunMoyuMoe.titleShort} 全体消息`,
-    render: touchgalTemplate
+    render: campaignTemplate()
   },
   announcement: {
     name: `${kunMoyuMoe.titleShort} 重要公告`,
-    render: announcementTemplate
+    render: campaignTemplate('重要公告')
   }
 } as const
 
@@ -38,11 +64,7 @@ export const CAMPAIGN_TEMPLATE_IDS = Object.keys(CAMPAIGN_TEMPLATES) as [
 
 // 退订落地页。发信时在它后面带上收件人的参数; 预览里没有收件人, 用它本身占位
 export const kunUnsubscribePageUrl = () =>
-  `${
-    process.env.NODE_ENV === 'development'
-      ? process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV
-      : process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD
-  }/auth/email-notice`
+  `${kunSiteOrigin()}/auth/email-notice`
 
 export const renderCampaignEmail = (
   id: CampaignTemplateId,

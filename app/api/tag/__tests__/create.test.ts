@@ -15,7 +15,7 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/tag/cache', () => ({
+vi.mock('~/server/tag/cache', () => ({
   invalidateTagListCache: invalidateMock
 }))
 

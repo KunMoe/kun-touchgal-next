@@ -4,7 +4,10 @@ import { errors } from 'oidc-provider'
 import { getOidcProvider } from '~/lib/oidc/provider'
 import { findAccount } from '~/lib/oidc/account'
 import { buildRequestBridge } from '~/lib/oidc/webToNode'
-import { kunRoute } from '~/app/api/utils/kunRoute'
+import {
+  kunRoute,
+  kunSessionUnavailableResponse
+} from '~/app/api/utils/kunRoute'
 import { OIDC_MOUNT_PATH } from '~/config/oidc'
 
 export const runtime = 'nodejs'
@@ -38,18 +41,27 @@ const needsFreshLogin = (details: InteractionDetails, authTime: number) => {
   )
 }
 
+// 回到本站页面的重定向一律写相对的 Location, 由浏览器按它当前所在的源解析。不拿 req.url 当基址:
+// 自托管下它的主机是进程的监听地址 (localhost:3000), 不是用户访问的域名, 拼出来的绝对地址把人
+// 带到他自己的机器上 (X07-09)。NextResponse.redirect 只收绝对地址, 所以直接构造应答
+const redirectWithinSite = (path: string, status: 303 | 307) =>
+  new NextResponse(null, { status, headers: { Location: path } })
+
+// uid 是解码过的路由参数, 进 Location 之前要重新编码: 头的值只收 Latin-1 且不能带换行,
+// 原样拼进去时 /oidc/interaction/%E4%BD%A0/confirm 这样的请求会在构造应答时抛错 (500)。
+// provider 签发的 uid 只有 URL 安全字符, 编码前后相同
+const interactionPathOf = (uid: string) =>
+  `${OIDC_MOUNT_PATH}/interaction/${encodeURIComponent(uid)}`
+
 // 完成 login 交互：确认本站登录态后把 accountId 与站点的认证时刻写入 provider session。
 export const GET = kunRoute.get({
   auth: 'optional',
   params: ({ uid }) => ({ uid }),
   handler: async ({ req, params: { uid }, actor: payload }) => {
-    const interactionPath = `${OIDC_MOUNT_PATH}/interaction/${uid}`
-    const loginUrl = new URL(
-      `/login?from=${encodeURIComponent(interactionPath)}`,
-      req.url
-    )
+    const interactionPath = interactionPathOf(uid)
+    const loginPath = `/login?from=${encodeURIComponent(interactionPath)}`
     if (!payload) {
-      return NextResponse.redirect(loginUrl)
+      return redirectWithinSite(loginPath, 307)
     }
 
     const provider = getOidcProvider()
@@ -63,7 +75,7 @@ export const GET = kunRoute.get({
       const details = await provider.interactionDetails(bridge.req, bridge.res)
       if (needsFreshLogin(details, authTime)) {
         // 去站点登录页重新输入凭据, 登录后回到交互页再走一次 confirm
-        return NextResponse.redirect(loginUrl)
+        return redirectWithinSite(loginPath, 307)
       }
       // 站点会话判为有效 (鉴权缓存还没过期), provider 却已认不出这个账号 (刚封禁或删号):
       // 照样写进 login 结果的话, 授权端点载不到账号又要求登录, 浏览器在两边之间来回跳转不停
@@ -81,7 +93,7 @@ export const GET = kunRoute.get({
       // interaction 已被消费或过期（如后台 fetch 跑完 303 链后的重放）：
       // 回 interaction 页渲染「会话已失效」提示，而非 500。
       if (error instanceof errors.SessionNotFound) {
-        return NextResponse.redirect(new URL(interactionPath, req.url), 303)
+        return redirectWithinSite(interactionPath, 303)
       }
       throw error
     }
@@ -105,10 +117,7 @@ export const POST = kunRoute.post({
     } catch (error) {
       // 重复提交（如回退后再次点击同意）时 interaction 已不存在，同样回落友好提示。
       if (error instanceof errors.SessionNotFound) {
-        return NextResponse.redirect(
-          new URL(`${OIDC_MOUNT_PATH}/interaction/${uid}`, req.url),
-          303
-        )
+        return redirectWithinSite(interactionPathOf(uid), 303)
       }
       throw error
     }
@@ -128,6 +137,15 @@ export const POST = kunRoute.post({
     // 同意页停留期间站点可能已登出或换了账号: 建 Grant 之前再按站点会话 (kunRoute 在入口
     // 解析的那份) 复核一次, 不一致就结束这次授权, 不替 SSO 会话里的旧账号授权
     if (!viewer || String(viewer.uid) !== accountId) {
+      // 没拿到站点会话的答复不是「登录态已变化」: 不结束这次授权, 回同意页并说明原因
+      // (page.tsx 读 unavailable 参数)。交互还在, 会话服务恢复后再点一次即可, 不必回依赖方
+      // 重新发起。这是原生表单的提交, 所以不把那句 503 交给浏览器当页面
+      if (!viewer && (await kunSessionUnavailableResponse(req))) {
+        return redirectWithinSite(
+          `${interactionPathOf(uid)}?unavailable=1`,
+          303
+        )
+      }
       await provider.interactionFinished(bridge.req, bridge.res, {
         error: 'login_required',
         error_description: '站点登录态已变化, 请重新登录'

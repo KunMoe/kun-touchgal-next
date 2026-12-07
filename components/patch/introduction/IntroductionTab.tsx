@@ -2,13 +2,14 @@
 
 import { memo, useEffect, useRef, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { Card, CardBody } from '@heroui/card'
+import { Card, CardBody } from '@heroui/react'
 import dynamic from 'next/dynamic'
 import { Info } from './Info'
 import { PatchTag } from './Tag'
 import { PatchCompany } from './Company'
 import { SAFE_MEDIA_PROTOCOLS, sanitizeUserUrl } from '~/utils/safeUrl'
-import { useKunExternalLinkNavigation } from '~/components/kun/external-link/useKunExternalLinkNavigation'
+import { isKunActivationKey } from '~/utils/kunKeyboard'
+import { KunRichText } from '~/components/kun/rich-text/KunRichText'
 import type { PatchIntroduction } from '~/types/api/patch'
 
 const KunPlyr = dynamic(
@@ -80,8 +81,6 @@ export const IntroductionTab = memo(function IntroductionTab({
 }: Props) {
   const contentRef = useRef<HTMLDivElement>(null)
 
-  useKunExternalLinkNavigation(contentRef, intro.introduction)
-
   useEffect(() => {
     const content = contentRef.current
     if (!content) {
@@ -124,7 +123,7 @@ export const IntroductionTab = memo(function IntroductionTab({
     }
 
     const handleVideoKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Enter' && event.key !== ' ') {
+      if (!isKunActivationKey(event)) {
         return
       }
 
@@ -151,10 +150,10 @@ export const IntroductionTab = memo(function IntroductionTab({
   return (
     <Card className="p-1 sm:p-8">
       <CardBody className="p-4 space-y-6">
-        <div
+        <KunRichText
           ref={contentRef}
-          dangerouslySetInnerHTML={{ __html: intro.introduction }}
-          className="kun-prose kun-prose-compact max-w-none"
+          html={intro.introduction}
+          className="max-w-none"
         />
 
         {/* <div className="mt-4">

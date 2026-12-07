@@ -1,4 +1,4 @@
-import { Card, CardBody } from '@heroui/card'
+import { Card, CardBody } from '~/components/ui/Card'
 import { FileText, MessageCircle, Package, Star } from 'lucide-react'
 import type { UserInfo } from '~/types/api/user'
 

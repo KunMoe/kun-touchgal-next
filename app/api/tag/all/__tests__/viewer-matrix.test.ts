@@ -32,7 +32,7 @@ vi.mock(
     (await import('~/server/viewer/__tests__/viewerMatrix')).prismaModule
 )
 vi.mock(
-  '~/app/api/utils/pendingResourceCache',
+  '~/server/resource/pendingResourceCache',
   async () =>
     (await import('~/server/viewer/__tests__/viewerMatrix'))
       .pendingResourceModule

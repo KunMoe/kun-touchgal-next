@@ -80,7 +80,7 @@ vi.mock('~/app/api/utils/verify2FA', () => ({
   verify2FA: verify2FAMock
 }))
 
-vi.mock('~/app/api/utils/getRemoteIp', () => ({
+vi.mock('~/lib/http/getRemoteIp', () => ({
   getRemoteIp: () => '203.0.113.8'
 }))
 

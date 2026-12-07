@@ -59,25 +59,25 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/patch/resource/_helper', () => ({
+vi.mock('~/server/patch/resource/_helper', () => ({
   bindUploadedResource: bindUploadedResourceMock,
   enqueueResourceLinkDeletions: enqueueResourceLinkDeletionsMock,
   recalcPatchType: recalcPatchTypeMock
 }))
 
-vi.mock('~/app/api/patch/resource/cache', () => ({
+vi.mock('~/server/patch/resource/cache', () => ({
   invalidatePatchResourceDetailCache: invalidatePatchResourceDetailCacheMock
 }))
 
-vi.mock('~/app/api/resource/cache', () => ({
+vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: invalidateResourceListCacheMock
 }))
 
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   invalidatePatchContentCache: invalidatePatchContentCacheMock
 }))
 
-vi.mock('~/app/api/utils/pendingResourceCache', () => ({
+vi.mock('~/server/resource/pendingResourceCache', () => ({
   invalidateUserPendingResourceCache: invalidateUserPendingResourceCacheMock
 }))
 

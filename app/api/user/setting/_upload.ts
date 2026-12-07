@@ -1,3 +1,4 @@
+import { kunServerEnv } from '~/config/env.server'
 import { copyObject, uploadImageToS3 } from '~/lib/s3'
 import { kunLog } from '~/lib/log.server'
 import { ImageRejection, encodeVariants } from '~/server/image/pipeline'
@@ -29,7 +30,7 @@ export const archiveAvatarForModeration = async (
       archiveKey,
       AbortSignal.timeout(MODERATION_S3_TIMEOUT_MS)
     )
-    return `${process.env.KUN_VISUAL_NOVEL_IMAGE_BED_URL}/${archiveKey}`
+    return `${kunServerEnv.imageBed().url}/${archiveKey}`
   } catch (error) {
     kunLog('moderation.avatar_archive_failed', {}, error)
     return undefined

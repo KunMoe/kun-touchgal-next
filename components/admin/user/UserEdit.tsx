@@ -11,8 +11,6 @@ import {
   ModalContent,
   ModalFooter,
   ModalHeader,
-  Select,
-  SelectItem,
   Textarea,
   useDisclosure
 } from '@heroui/react'
@@ -26,6 +24,7 @@ import { useUserStore } from '~/store/userStore'
 import { kunAdminUserChanges } from '~/components/admin/user/changes'
 import type { AdminUser, AdminUserPatchResult } from '~/types/api/admin'
 import { KunButton } from '~/components/ui/Button'
+import { KunSelect } from '~/components/ui/Select'
 
 interface Props {
   initialUser: AdminUser
@@ -39,7 +38,8 @@ const roleOptions = Object.entries(KUN_ROLE_LABEL).map(([value, label]) => ({
 
 const statusOptions = Object.entries(USER_STATUS_MAP).map(([value, label]) => ({
   value: Number(value),
-  label
+  label,
+  isDisabled: Number(value) === 1
 }))
 
 export const UserEdit = ({ initialUser, onUpdated }: Props) => {
@@ -174,30 +174,21 @@ export const UserEdit = ({ initialUser, onUpdated }: Props) => {
                 isDisabled={superAdminTarget}
                 onChange={(e) => handleChange('email', e.target.value)}
               />
-              {/* 再点一次已选项不清空: 清空后 Number('') 是 0, 状态 0 即解封 */}
-              <Select
+              {/* KunSelect 只回调选项表里的值: 再点一次已选项清不成 Number('') 即 0, 状态 0 即解封 */}
+              <KunSelect
                 label="角色"
-                selectedKeys={[String(formUser.role)]}
-                disallowEmptySelection
                 isDisabled={superAdminTarget}
-                onChange={(e) => handleChange('role', Number(e.target.value))}
-              >
-                {assignableRoles.map((role) => (
-                  <SelectItem key={role.value}>{role.label}</SelectItem>
-                ))}
-              </Select>
-              <Select
+                options={assignableRoles}
+                value={formUser.role}
+                onValueChange={(role) => handleChange('role', role)}
+              />
+              <KunSelect
                 label="状态"
-                selectedKeys={[String(formUser.status)]}
-                disallowEmptySelection
                 isDisabled={superAdminTarget}
-                onChange={(e) => handleChange('status', Number(e.target.value))}
-                disabledKeys={['1']}
-              >
-                {statusOptions.map((status) => (
-                  <SelectItem key={status.value}>{status.label}</SelectItem>
-                ))}
-              </Select>
+                options={statusOptions}
+                value={formUser.status}
+                onValueChange={(status) => handleChange('status', status)}
+              />
               <Input
                 label="今日已用图片"
                 value={String(resetImageCount ? 0 : formUser.dailyImageCount)}

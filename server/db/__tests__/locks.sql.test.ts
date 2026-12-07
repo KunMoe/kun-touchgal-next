@@ -80,17 +80,15 @@ describe('lockPatchRows', () => {
 describe('lockAdvisory', () => {
   it('单个键: 两个参数都以整数绑定 (::int 的两参数重载), 与随后的写在同一个事务里', async () => {
     await prisma.$transaction(async (tx) => {
-      await lockAdvisory(tx, 'favoriteFolder', 5)
-      await tx.user_patch_favorite_folder_relation.deleteMany({
-        where: { folder_id: 5, patch_id: 9 }
-      })
+      await lockAdvisory(tx, 'ratingStat', 5)
+      await tx.patch_rating_stat.deleteMany({ where: { patch_id: 5 } })
     })
 
     const [lock] = expectSameClientTransaction(recorder.take(), [
       /^SELECT pg_advisory_xact_lock\(\$1::int, \$2::int\)$/,
-      /^DELETE FROM "public"\."user_patch_favorite_folder_relation"/
+      /^DELETE FROM "public"\."patch_rating_stat"/
     ])
-    expect(lock.values).toEqual([ADVISORY_DOMAIN.favoriteFolder, 5])
+    expect(lock.values).toEqual([ADVISORY_DOMAIN.ratingStat, 5])
   })
 
   it('一组键: 一条语句按键升序逐个取, 键以一个整数数组绑定', async () => {
@@ -108,7 +106,7 @@ describe('lockAdvisory', () => {
   })
 
   it('拿到顶层客户端时抛错, 不发锁语句', async () => {
-    await expect(lockAdvisory(prisma, 'likeToggle', 1)).rejects.toThrow(
+    await expect(lockAdvisory(prisma, 'mailCampaign', 0)).rejects.toThrow(
       '事务客户端'
     )
     await expect(lockAdvisory(prisma, 'ratingStat', [1, 2])).rejects.toThrow(
@@ -120,7 +118,8 @@ describe('lockAdvisory', () => {
 })
 
 describe('通告锁域登记', () => {
-  // 域号落在库的锁表里: 两个域撞号就成了同一把锁。退役的 481001 留在登记里占着号, 不复用
+  // 域号落在库的锁表里: 两个域撞号就成了同一把锁。退役的号 (481001、481003、481004) 留在
+  // 登记里占着, 不复用
   it('在用、库外持有与退役的域号各不相同, 退役的号还占着', () => {
     const numbers = [
       ...Object.values(ADVISORY_DOMAIN),
@@ -128,6 +127,8 @@ describe('通告锁域登记', () => {
       ...Object.values(RETIRED_ADVISORY_DOMAIN)
     ]
     expect(new Set(numbers).size).toBe(numbers.length)
-    expect(Object.values(RETIRED_ADVISORY_DOMAIN)).toContain(481001)
+    expect(Object.values(RETIRED_ADVISORY_DOMAIN)).toEqual(
+      expect.arrayContaining([481001, 481003, 481004])
+    )
   })
 })

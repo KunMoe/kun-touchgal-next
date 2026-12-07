@@ -1,7 +1,7 @@
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { recordKunChanges } from '~/server/cache/publish'
-import { invalidateTagListCache } from './cache'
+import { invalidateTagListCache } from '~/server/tag/cache'
 import {
   enqueueSearchOutboxBatch,
   kickSearchOutboxDrain

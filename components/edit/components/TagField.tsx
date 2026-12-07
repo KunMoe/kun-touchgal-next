@@ -8,44 +8,13 @@ import {
   normalizeStringArray,
   parseCommaSeparatedStringArray
 } from '~/utils/normalizeStringArray'
-import { removeExternalTag } from '~/utils/removeExternalPatchData'
+import {
+  collectExternalTerms,
+  externalTermsFromFields,
+  removeExternalTerm
+} from '~/utils/externalSource'
+import { EXTERNAL_SOURCE_META } from '~/constants/externalSource'
 import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
-
-interface TagEntry {
-  name: string
-  source: string
-}
-
-const SOURCE_COLORS: Record<
-  string,
-  'primary' | 'secondary' | 'success' | 'warning'
-> = {
-  VNDB: 'secondary',
-  Bangumi: 'success',
-  Steam: 'warning',
-  DLsite: 'primary'
-}
-
-const collectExternalTags = (data: PatchFormDataShape): TagEntry[] => {
-  const entries: TagEntry[] = []
-
-  for (const name of data.vndbTags) {
-    if (name.trim()) entries.push({ name: name.trim(), source: 'VNDB' })
-  }
-  for (const name of data.bangumiTags) {
-    if (name.trim()) entries.push({ name: name.trim(), source: 'Bangumi' })
-  }
-  for (const name of data.steamTags) {
-    if (name.trim()) entries.push({ name: name.trim(), source: 'Steam' })
-  }
-  for (const name of data.dlsiteTags) {
-    if (name.trim()) entries.push({ name: name.trim(), source: 'DLsite' })
-  }
-
-  return entries.filter(
-    (entry, i, arr) => arr.findIndex((e) => e.name === entry.name) === i
-  )
-}
 
 // 游戏现有的标签。按 id 标记移除, 不进文本框: 名字经逗号文本往返会被拆开
 // (名字里可以有逗号), 提交时就成了「删掉原标签、新建几个碎片」
@@ -64,7 +33,8 @@ interface Props {
 }
 
 export const TagField = ({ data, update, errors, existing }: Props) => {
-  const externalTags = collectExternalTags(data)
+  // 与提交后入库的是同一份: 一个 chip 就是一个会被关联的标签
+  const externalTags = collectExternalTerms(externalTermsFromFields(data)).tags
   const [manualTagInput, setManualTagInput] = useState(() =>
     normalizeStringArray(data.tag).join(',')
   )
@@ -143,13 +113,15 @@ export const TagField = ({ data, update, errors, existing }: Props) => {
                 key={`${entry.source}-${entry.name}`}
                 variant="flat"
                 size="sm"
-                color={SOURCE_COLORS[entry.source]}
+                color={EXTERNAL_SOURCE_META[entry.source].color}
                 onClose={() =>
-                  update((prev) => removeExternalTag(prev, entry.name))
+                  update((prev) => removeExternalTerm(prev, 'tag', entry.name))
                 }
               >
                 {entry.name}
-                <span className="ml-1 opacity-60">({entry.source})</span>
+                <span className="ml-1 opacity-60">
+                  ({EXTERNAL_SOURCE_META[entry.source].label})
+                </span>
               </Chip>
             ))}
           </div>

@@ -2,6 +2,7 @@ import { prisma } from '~/prisma/index'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { viewerContextFromRequest } from '~/server/viewer/fromRequest'
 import { toPatchWhere } from '~/server/viewer/patchVisibility'
+import { kunOffsetSlice } from '~/server/db/offsetPage'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 
 const getRandomUniqueId = async (visibilityWhere: Prisma.patchWhereInput) => {
@@ -14,9 +15,7 @@ const getRandomUniqueId = async (visibilityWhere: Prisma.patchWhereInput) => {
   // 直接取 unique_id 会对被跳过的行逐行回表, 退化为全表扫描 + 排序
   const [randomPatch] = await prisma.patch.findMany({
     where: visibilityWhere,
-    orderBy: { id: 'asc' },
-    skip: Math.floor(Math.random() * count),
-    take: 1,
+    ...kunOffsetSlice(Math.floor(Math.random() * count), 1, [{ id: 'asc' }]),
     select: { id: true }
   })
   const found = randomPatch

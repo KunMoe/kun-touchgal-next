@@ -1,18 +1,15 @@
 'use client'
 
 import type { z } from 'zod'
-import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
-import { Input } from '@heroui/react'
-import { Card, CardBody, CardHeader } from '@heroui/card'
-import { Divider } from '@heroui/react'
+import { Input, Card, CardBody, CardHeader, Divider } from '@heroui/react'
 import { LockKeyhole } from 'lucide-react'
 import type { forgotPasswordResetSchema } from '~/validations/forgot'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import toast from 'react-hot-toast'
 import { useRouter } from '@bprogress/next/app'
-import { KunButton } from '~/components/ui/Button'
+import { KunForm, KunSubmitButton } from '~/components/kun/form/KunForm'
 
 type ResetFormData = z.infer<typeof forgotPasswordResetSchema>
 
@@ -22,7 +19,6 @@ interface Props {
 
 export const ResetForm = ({ token }: Props) => {
   const router = useRouter()
-  const [loading, setLoading] = useState(false)
 
   const { control, watch, reset } = useForm<ResetFormData>({
     defaultValues: {
@@ -38,7 +34,6 @@ export const ResetForm = ({ token }: Props) => {
       return
     }
 
-    setLoading(true)
     const res = await kunFetchPost<KunResponse<undefined>>('/forgot/reset', {
       ...data,
       token
@@ -48,7 +43,6 @@ export const ResetForm = ({ token }: Props) => {
       toast.success('重置密码成功! 正在跳转到登录页')
       router.push('/login')
     })
-    setLoading(false)
   }
 
   return (
@@ -64,7 +58,10 @@ export const ResetForm = ({ token }: Props) => {
       </CardHeader>
       <Divider />
       <CardBody className="space-y-4 p-6">
-        <form className="space-y-4">
+        <KunForm
+          className="space-y-4"
+          onSubmit={() => handleResetPassword(watch())}
+        >
           <Controller
             name="newPassword"
             control={control}
@@ -97,15 +94,10 @@ export const ResetForm = ({ token }: Props) => {
               />
             )}
           />
-          <KunButton
-            color="primary"
-            className="w-full"
-            isPending={loading}
-            onPress={() => handleResetPassword(watch())}
-          >
+          <KunSubmitButton color="primary" className="w-full">
             确认重置密码
-          </KunButton>
-        </form>
+          </KunSubmitButton>
+        </KunForm>
       </CardBody>
     </Card>
   )

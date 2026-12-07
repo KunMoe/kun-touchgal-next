@@ -8,11 +8,12 @@ import {
   resolveReplyView
 } from '~/components/patch/comment/replyPagination'
 import type { PatchComment } from '~/types/api/patch'
+import type { KunSafeHtml } from '~/types/content'
 
 const comment = (id: number, parentId: number | null): PatchComment => ({
   id,
   uniqueId: 'p',
-  content: `c${id}`,
+  content: `c${id}` as KunSafeHtml,
   isLike: false,
   isSpoiler: false,
   status: 0,

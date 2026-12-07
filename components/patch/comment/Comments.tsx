@@ -1,12 +1,15 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Card, CardBody } from '@heroui/card'
-import { Button } from '@heroui/button'
-import { Pagination } from '@heroui/pagination'
-import { Divider } from '@heroui/divider'
-import { Chip } from '@heroui/chip'
-import { Tooltip } from '@heroui/tooltip'
+import {
+  Card,
+  CardBody,
+  Button,
+  Pagination,
+  Divider,
+  Chip,
+  Tooltip
+} from '@heroui/react'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
 import { MessageCircle, PenLine } from 'lucide-react'
 import { kunFetchGet } from '~/utils/kunFetch'

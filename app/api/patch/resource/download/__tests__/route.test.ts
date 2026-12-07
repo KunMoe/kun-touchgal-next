@@ -11,8 +11,9 @@ const {
   resourceUpdateMock,
   linkUpdateMock,
   transactionMock,
-  invalidateStatsMock,
-  invalidateDetailMock
+  invalidateListMock,
+  invalidateDetailMock,
+  kunLogMock
 } = vi.hoisted(() => ({
   parsePutBodyMock: vi.fn(),
   verifyHeaderCookieMock: vi.fn(),
@@ -24,8 +25,9 @@ const {
   resourceUpdateMock: vi.fn(),
   linkUpdateMock: vi.fn(),
   transactionMock: vi.fn(),
-  invalidateStatsMock: vi.fn(),
-  invalidateDetailMock: vi.fn()
+  invalidateListMock: vi.fn(),
+  invalidateDetailMock: vi.fn(),
+  kunLogMock: vi.fn()
 }))
 
 const transactionClient = {
@@ -54,7 +56,7 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/app/api/utils/getRemoteIp', () => ({
+vi.mock('~/lib/http/getRemoteIp', () => ({
   getRemoteIp: getRemoteIpMock
 }))
 
@@ -63,17 +65,19 @@ vi.mock('~/lib/redis', () => ({
   delKv: delKvMock
 }))
 
-vi.mock('~/app/api/resource/cache', () => ({
-  invalidateResourceStatsListCache: invalidateStatsMock
+vi.mock('~/server/resource/cache', () => ({
+  invalidateResourceListCache: invalidateListMock
 }))
 
-vi.mock('~/app/api/patch/resource/cache', () => ({
+vi.mock('~/server/patch/resource/cache', () => ({
   invalidatePatchResourceDetailCache: invalidateDetailMock
 }))
 
 vi.mock('~/prisma/index', () => ({
   prisma: { $transaction: transactionMock }
 }))
+
+vi.mock('~/lib/log.server', () => ({ kunLog: kunLogMock }))
 
 import { PUT } from '~/app/api/patch/resource/download/route'
 
@@ -95,7 +99,7 @@ beforeEach(() => {
   patchUpdateMock.mockResolvedValue({})
   resourceUpdateMock.mockResolvedValue({})
   linkUpdateMock.mockResolvedValue({})
-  invalidateStatsMock.mockResolvedValue(undefined)
+  invalidateListMock.mockResolvedValue(undefined)
   invalidateDetailMock.mockResolvedValue(undefined)
   transactionMock.mockImplementation(
     async (callback: (tx: typeof transactionClient) => Promise<unknown>) =>
@@ -104,7 +108,7 @@ beforeEach(() => {
 })
 
 describe('PUT /api/patch/resource/download', () => {
-  it('合法链条时三张表各自增一次并失效统计缓存', async () => {
+  it('合法链条时三张表各自增一次, 不失效共享缓存', async () => {
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toEqual({})
 
@@ -133,10 +137,13 @@ describe('PUT /api/patch/resource/download', () => {
         patchUpdateMock.mock.invocationCallOrder[0]
       ].sort((a, b) => a - b)
     )
-    expect(invalidateStatsMock).toHaveBeenCalledTimes(1)
-    // 锁定豁免: download 计数无 UI 消费方, 刻意不失效详情缓存;
-    // 若有人恢复失效调用 (mock 仍拦截 cache 模块), 此断言变红提醒复议
+    // 锁定豁免: 下载不失效共享缓存。详情内嵌的下载数没有界面消费方, 列表按下载数排序的
+    // 那一类只靠 60 秒 TTL (server/cache/plan.ts 的 KUN_TTL_TOLERATED)。若有人恢复
+    // 失效调用, 这几条断言变红提醒复议: 调的是这两个 helper 时前两条红; 调的是 mock 上
+    // 没有的导出时, 错误抛在提交后的副作用里、被 kunTx 记成 tx.settle_failed, 第三条红
+    expect(invalidateListMock).not.toHaveBeenCalled()
     expect(invalidateDetailMock).not.toHaveBeenCalled()
+    expect(kunLogMock).not.toHaveBeenCalled()
   })
 
   it('去重命中时短路: 不查库、不自增、不失效缓存', async () => {
@@ -147,7 +154,7 @@ describe('PUT /api/patch/resource/download', () => {
 
     expect(transactionMock).not.toHaveBeenCalled()
     expect(patchUpdateMock).not.toHaveBeenCalled()
-    expect(invalidateStatsMock).not.toHaveBeenCalled()
+    expect(invalidateListMock).not.toHaveBeenCalled()
     expect(invalidateDetailMock).not.toHaveBeenCalled()
   })
 
@@ -163,7 +170,7 @@ describe('PUT /api/patch/resource/download', () => {
     expect(patchUpdateMock).not.toHaveBeenCalled()
     expect(resourceUpdateMock).not.toHaveBeenCalled()
     expect(linkUpdateMock).not.toHaveBeenCalled()
-    expect(invalidateStatsMock).not.toHaveBeenCalled()
+    expect(invalidateListMock).not.toHaveBeenCalled()
     expect(invalidateDetailMock).not.toHaveBeenCalled()
     expect(delKvMock).toHaveBeenCalledWith('download:dedup:u:99:2')
   })

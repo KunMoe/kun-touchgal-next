@@ -1,6 +1,6 @@
 'use client'
 
-import { Button } from '@heroui/button'
+import { Button } from '@heroui/react'
 import { BadgeCheck, Pencil, Shield } from 'lucide-react'
 import { useRouter } from '@bprogress/next/app'
 import { can, canApplyCreator } from '~/constants/permission'

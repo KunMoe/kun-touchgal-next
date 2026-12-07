@@ -13,9 +13,9 @@ import {
   ModalHeader,
   useDisclosure
 } from '@heroui/react'
-import { Image } from '@heroui/image'
 import { Trash2 } from 'lucide-react'
 import Link from 'next/link'
+import { KunImage } from '~/components/ui/Image'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { kunFetchPut } from '~/utils/kunFetch'
 import { bannerVariantUrl } from '~/utils/imageVariant'
@@ -50,7 +50,7 @@ export const UserGalgameCard = ({
       try {
         const res = await kunFetchPut<KunResponse<{ added: boolean }>>(
           `/patch/favorite`,
-          { patchId: galgame.id, folderId }
+          { patchId: galgame.id, folderId, isAdd: false }
         )
         kunErrorHandler(res, () => {
           onCloseDelete()
@@ -89,8 +89,7 @@ export const UserGalgameCard = ({
       >
         <CardHeader className="p-0">
           <div className="relative w-full overflow-hidden rounded-t-lg opacity-90">
-            {/* opacity-90 经 twMerge 顶掉 HeroUI img slot 的 opacity-0, 否则 SSR 封面要等水合才可见 */}
-            <Image
+            <KunImage
               alt={galgame.name}
               className="size-full object-cover opacity-90"
               radius="none"

@@ -46,6 +46,10 @@ export const KUN_LOG_EVENTS = {
     ]
   },
   'process.unhandled': { level: 'error', fields: ['kind'] },
+  // 进程启动时环境校验通过, 带上可选功能的开关状态 (只有状态, 没有取值) 与这个进程的连接池上限
+  'config.ready': { level: 'info', fields: ['oidc', 'bangumi', 'dbPoolMax'] },
+  // 进程启动时环境不合 schema, 记完这一条就以退出码 1 退出。err.message 里是分组、键名与原因, 不带取值
+  'config.invalid': { level: 'error', fields: [] },
 
   // —— 请求入口 ——
   // kunRoute 兜底翻译的三类 Prisma 违例 (外键、唯一、目标行不存在)
@@ -86,8 +90,16 @@ export const KUN_LOG_EVENTS = {
     throttleBy: 'ns'
   },
 
+  // —— 站点配置 ——
+  // 外链跳转设置读不到 (Redis 或库抛错): 跳转页与公开的站点配置接口这一次按出厂默认应答
+  'site.redirect_config_fallback': {
+    level: 'warn',
+    fields: [],
+    throttleMs: MINUTE
+  },
+
   // —— 认证与会话 ——
-  // 2FA、二次验证依赖的 Redis / 库调用失败, 本次按不可用拒绝
+  // 2FA、二次验证、邮箱验证码依赖的 Redis / 库调用失败, 本次按不可用拒绝
   'auth.dependency_failed': {
     level: 'error',
     fields: ['stage'],
@@ -100,10 +112,13 @@ export const KUN_LOG_EVENTS = {
     throttleMs: MINUTE,
     throttleBy: 'source'
   },
-  // 应当登出的会话没删掉
+  // 应当登出的会话没删掉。登出是游客入口 (凭一张验签成立的令牌就到得了), 会话服务不可用期间
+  // 每个登出请求都会走到这里, 所以按 reason 节流; 压下的条数记在下一条的 suppressed 里
   'auth.session_revoke_failed': {
     level: 'error',
-    fields: ['reason', 'uid']
+    fields: ['reason', 'uid'],
+    throttleMs: MINUTE,
+    throttleBy: 'reason'
   },
   // 令牌上的安全戳与库里的不符 (server/auth/securityStamp.ts)
   'auth.security_stamp_mismatch': {
@@ -150,10 +165,15 @@ export const KUN_LOG_EVENTS = {
   'image.encode_failed': { level: 'warn', fields: [] },
 
   // —— 出站调用 ——
+  // 外部元数据来源的失败只由 server/integrations/core.ts 记 (scope 是 lib/resilience/failure.ts
+  // 的范围); moyu 在自己的 catch 里记
   'external.request_failed': {
     level: 'warn',
-    fields: ['source', 'id', 'status']
+    fields: ['source', 'id', 'status', 'scope']
   },
+  // 上游答复了「拿不到」(Steam 代理的 success: false), 当作没有这个条目; reason 是上游给的原因。
+  // 录样本时没见过这种应答, 它是不存在、锁区还是代理自己的故障还没核实, 所以记 warn
+  'external.not_found': { level: 'warn', fields: ['source', 'id', 'reason'] },
   'cdn.purge_failed': { level: 'warn', fields: ['via', 'status', 'files'] },
   // 中继的原始响应体不写: 里面可能带收件地址
   'email.send_failed': {
@@ -298,6 +318,23 @@ export const KUN_LOG_EVENTS = {
   'job.shutdown_waiting': { level: 'info', fields: ['jobs'] },
   'job.shutdown_grace_expired': { level: 'warn', fields: ['jobs'] },
   'job.shutdown_failed': { level: 'error', fields: [] },
+  // 每日重置的日戳动了才记 (平时每分钟一拍的「还没到」不记): outcome 是 seeded (第一次运行,
+  // 只记下今天) / reset (清零了 rows 行) / lost-race (读到之后、推进之前日戳被别人动了)。
+  // from 是推进之前的日戳 (YYYYMMDD, 不能相减算天数); 它不是 day 的前一天, 说明这之间没有一次
+  // 清零成功过: cron 没在跑、每一拍都失败, 或刚从没有这套机制的旧构建换回来
+  'job.daily_reset': {
+    level: 'info',
+    fields: ['outcome', 'day', 'from', 'rows']
+  },
+  // 日戳的值不对劲。problem: invalid (不是整数) 与 future (比明天还新) 已改回今天、没有清零,
+  // stored 是原值; ahead (日戳是明天: 时钟回拨过) 没有动它, 真到了明天不会再清。
+  // ahead 每一拍都会走到, 所以每种 problem 每小时至多一条
+  'job.daily_reset_stamp': {
+    level: 'warn',
+    fields: ['problem', 'day', 'stored'],
+    throttleMs: 60 * MINUTE,
+    throttleBy: 'problem'
+  },
   // 群发每拍一行 (空闲的拍不记): 发到哪了、为什么停
   'mail.campaign_step': {
     level: 'info',

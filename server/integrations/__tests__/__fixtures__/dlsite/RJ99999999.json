@@ -1,0 +1,10 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://dlapi.arnebiae.com/api/dlsite?code=RJ99999999"
+  },
+  "status": 404,
+  "body": {
+    "error": "DLSITE_PRODUCT_NOT_FOUND"
+  }
+}

@@ -1,4 +1,5 @@
 import { Tag } from './tag'
+import type { KunSafeHtml } from '~/types/content'
 import { Company } from './company'
 
 export interface Patch {
@@ -56,7 +57,7 @@ export interface PatchIntroduction {
   bangumiId?: number | null
   steamId?: number | null
   dlsiteCode?: string | null
-  introduction: string
+  introduction: KunSafeHtml
   released: string
   alias: string[]
   tag: Tag[]
@@ -119,7 +120,7 @@ export interface PatchResource extends PatchResourceCore {
 export interface PatchComment {
   id: number
   uniqueId: string
-  content: string
+  content: KunSafeHtml
   contentPreview?: string
   isLike: boolean
   isSpoiler: boolean

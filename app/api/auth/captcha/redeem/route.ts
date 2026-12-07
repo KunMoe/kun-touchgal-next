@@ -4,6 +4,7 @@ import { kunParsePostBody } from '~/app/api/utils/parseQuery'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { generateCaptchaVerifyToken } from '~/app/api/utils/verifyKunCaptcha'
 import { setKv, setKvIfAbsent } from '~/lib/redis'
+import { kunServerEnv } from '~/config/env.server'
 import { capRedeemSchema } from '~/validations/captcha'
 import {
   KUN_CAP_CHALLENGE_SCOPE,
@@ -22,7 +23,7 @@ export const POST = kunRoute.post({
     }
 
     const result = await validateChallenge(
-      process.env.KUN_CAP_SECRET!,
+      kunServerEnv.auth().capSecret,
       { token: input.token, solutions: input.solutions },
       {
         scope: KUN_CAP_CHALLENGE_SCOPE,

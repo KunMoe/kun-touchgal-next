@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NextRequest } from 'next/server'
 
 const {
-  verifyKunTokenWithUserMock,
+  resolveKunSiteSessionMock,
   hasPendingResourceMock,
   headersMock,
   cookiesMock,
   renderCache
 } = vi.hoisted(() => ({
-  verifyKunTokenWithUserMock: vi.fn(),
+  resolveKunSiteSessionMock: vi.fn(),
   hasPendingResourceMock: vi.fn(),
   headersMock: vi.fn(),
   cookiesMock: vi.fn(),
@@ -16,10 +16,10 @@ const {
 }))
 
 vi.mock('~/server/auth/session', () => ({
-  verifyKunTokenWithUser: verifyKunTokenWithUserMock
+  resolveKunSiteSession: resolveKunSiteSessionMock
 }))
 
-vi.mock('~/app/api/utils/pendingResourceCache', () => ({
+vi.mock('~/server/resource/pendingResourceCache', () => ({
   hasPendingResource: hasPendingResourceMock
 }))
 
@@ -41,7 +41,10 @@ vi.mock('react', () => ({
 }))
 
 import { createViewerContext } from '~/server/viewer/context'
-import { viewerContextFromRequest } from '~/server/viewer/fromRequest'
+import {
+  viewerContextFromRequest,
+  viewerSessionOfRequest
+} from '~/server/viewer/fromRequest'
 import { getViewerContext } from '~/server/viewer/fromHeaders'
 import { verifyHeaderCookie as verifyRequestCookie } from '~/middleware/_verifyHeaderCookie'
 import { verifyHeaderCookie as verifyRenderCookie } from '~/utils/actions/verifyHeaderCookie'
@@ -57,10 +60,17 @@ const sessionOf = (role: number, blocked: number[] = DB_BLOCKED) => ({
   user: { id: 7, name: 'kun', role, status: 0, blocked_tag_ids: blocked }
 })
 
-// 只有 'good' 这个 token 对应一个有效会话; blocked 是库里的屏蔽列表
+const DOWN = new Error('redis down')
+
+// 只有 'good' 这个 token 对应一个有效会话; blocked 是库里的屏蔽列表。'down' 是会话服务
+// 没给出答复 (Redis 或库不可用), 其余 token 是确实无效
 const useSession = (role = 1, blocked: number[] = DB_BLOCKED) => {
-  verifyKunTokenWithUserMock.mockImplementation(async (token: string) =>
-    token === 'good' ? sessionOf(role, blocked) : null
+  resolveKunSiteSessionMock.mockImplementation(async (token: string) =>
+    token === 'good'
+      ? { kind: 'authenticated', ...sessionOf(role, blocked) }
+      : token === 'down'
+        ? { kind: 'unavailable', cause: DOWN }
+        : { kind: 'anonymous' }
   )
 }
 
@@ -83,14 +93,14 @@ describe('session / viewer', () => {
 
     await expect(ctx.session()).resolves.toEqual({ kind: 'anonymous' })
     await expect(ctx.viewer()).resolves.toBeNull()
-    expect(verifyKunTokenWithUserMock).not.toHaveBeenCalled()
+    expect(resolveKunSiteSessionMock).not.toHaveBeenCalled()
   })
 
   it('空 token 与没有 token 一样', async () => {
     const ctx = createViewerContext(`${TOKEN}=`)
 
     await expect(ctx.viewer()).resolves.toBeNull()
-    expect(verifyKunTokenWithUserMock).not.toHaveBeenCalled()
+    expect(resolveKunSiteSessionMock).not.toHaveBeenCalled()
   })
 
   it('token 校验不过是匿名', async () => {
@@ -114,7 +124,7 @@ describe('session / viewer', () => {
     await createViewerContext(`${TOKEN}=a%2Cb`).viewer()
     await createViewerContext(`${TOKEN}=100%`).viewer()
 
-    expect(verifyKunTokenWithUserMock.mock.calls).toEqual([['a,b'], ['100%']])
+    expect(resolveKunSiteSessionMock.mock.calls).toEqual([['a,b'], ['100%']])
   })
 
   it('同一个上下文里并发与先后取用都只校验一次', async () => {
@@ -132,7 +142,33 @@ describe('session / viewer', () => {
     await ctx.visibility()
     await ctx.viewer()
 
-    expect(verifyKunTokenWithUserMock).toHaveBeenCalledTimes(1)
+    expect(resolveKunSiteSessionMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('会话服务不可用: session 带出不可用与原因, viewer / visibility / listView 一律按游客 (fail-closed)', async () => {
+    const ctx = createViewerContext(
+      cookieHeader({ [TOKEN]: 'down', [NSFW]: 'all' })
+    )
+
+    await expect(ctx.session()).resolves.toEqual({
+      kind: 'unavailable',
+      cause: DOWN
+    })
+    await expect(ctx.viewer()).resolves.toBeNull()
+    await expect(ctx.visibility()).resolves.toEqual({
+      contentLimit: 'sfw',
+      blockedTagIds: []
+    })
+    const guestView = {
+      kind: 'shared',
+      visibility: { contentLimit: 'sfw', blockedTagIds: [] }
+    }
+    await expect(ctx.listView()).resolves.toEqual(guestView)
+    await expect(
+      ctx.listView({ personalizedByPendingResource: true })
+    ).resolves.toEqual(guestView)
+    expect(hasPendingResourceMock).not.toHaveBeenCalled()
+    expect(resolveKunSiteSessionMock).toHaveBeenCalledTimes(1)
   })
 
   it('无效 token 也只校验一次', async () => {
@@ -142,7 +178,7 @@ describe('session / viewer', () => {
 
     await Promise.all([ctx.viewer(), ctx.visibility(), ctx.listView()])
 
-    expect(verifyKunTokenWithUserMock).toHaveBeenCalledTimes(1)
+    expect(resolveKunSiteSessionMock).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -178,6 +214,7 @@ describe('visibility', () => {
     [undefined, false],
     ['', false],
     ['stale', false],
+    ['down', false],
     ['good', true]
   ] as const
 
@@ -201,12 +238,12 @@ describe('visibility', () => {
   // 有效会话的屏蔽列表恒取鉴权结果, 与那份副本无关
   it(`全组合 ${matrix.length} 例与预期一致, 每例至多校验一次会话`, async () => {
     for (const { header, expected, verifications } of matrix) {
-      verifyKunTokenWithUserMock.mockClear()
+      resolveKunSiteSessionMock.mockClear()
 
       const ctx = createViewerContext(`_ga=GA1.2.3; third=%E0%A4%A; ${header}`)
 
       expect(await ctx.visibility(), header).toEqual(expected)
-      expect(verifyKunTokenWithUserMock, header).toHaveBeenCalledTimes(
+      expect(resolveKunSiteSessionMock, header).toHaveBeenCalledTimes(
         verifications
       )
     }
@@ -371,11 +408,11 @@ describe('两个适配器', () => {
     expect(viewerContextFromRequest(req)).toBe(viewerContextFromRequest(req))
     await verifyRequestCookie(req)
     await viewerContextFromRequest(req).visibility()
-    expect(verifyKunTokenWithUserMock).toHaveBeenCalledTimes(1)
+    expect(resolveKunSiteSessionMock).toHaveBeenCalledTimes(1)
 
     // 别的请求对象另建一个
     await verifyRequestCookie(makeReq(`${TOKEN}=good`))
-    expect(verifyKunTokenWithUserMock).toHaveBeenCalledTimes(2)
+    expect(resolveKunSiteSessionMock).toHaveBeenCalledTimes(2)
   })
 
   it('Route Handler 侧的 verifyHeaderCookie 返回会话 payload 或 null', async () => {
@@ -385,7 +422,30 @@ describe('两个适配器', () => {
     await expect(
       verifyRequestCookie(makeReq(`${TOKEN}=stale`))
     ).resolves.toBeNull()
+    await expect(
+      verifyRequestCookie(makeReq(`${TOKEN}=down`))
+    ).resolves.toBeNull()
     await expect(verifyRequestCookie(makeReq(null))).resolves.toBeNull()
+  })
+
+  it('viewerSessionOfRequest 给出这个请求已经解析出的会话结论, 不新建上下文也不再校验', async () => {
+    const down = makeReq(`${TOKEN}=down`)
+    const stale = makeReq(`${TOKEN}=stale`)
+
+    // 还没人读过这个请求的会话: 没有结论
+    expect(viewerSessionOfRequest(down)).toBeUndefined()
+    expect(resolveKunSiteSessionMock).not.toHaveBeenCalled()
+
+    await verifyRequestCookie(down)
+    await verifyRequestCookie(stale)
+    await expect(viewerSessionOfRequest(down)).resolves.toEqual({
+      kind: 'unavailable',
+      cause: DOWN
+    })
+    await expect(viewerSessionOfRequest(stale)).resolves.toEqual({
+      kind: 'anonymous'
+    })
+    expect(resolveKunSiteSessionMock).toHaveBeenCalledTimes(2)
   })
 
   it('fromHeaders 读原始 Cookie 头 (不经 cookies()), 一次渲染共用一个上下文', async () => {
@@ -412,13 +472,13 @@ describe('两个适配器', () => {
     })
     expect(headersMock).toHaveBeenCalledTimes(1)
     expect(cookiesMock).not.toHaveBeenCalled()
-    expect(verifyKunTokenWithUserMock).toHaveBeenCalledTimes(1)
+    expect(resolveKunSiteSessionMock).toHaveBeenCalledTimes(1)
   })
 
   it('页面侧没有 Cookie 头时是匿名', async () => {
     headersMock.mockResolvedValue(new Headers())
 
     await expect(verifyRenderCookie()).resolves.toBeNull()
-    expect(verifyKunTokenWithUserMock).not.toHaveBeenCalled()
+    expect(resolveKunSiteSessionMock).not.toHaveBeenCalled()
   })
 })

@@ -1,0 +1,517 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "https://vndbapi.arnebiae.com/kana/vn",
+    "body": {
+      "filters": ["id", "=", "v1894"],
+      "fields": "title, titles.lang, titles.title, aliases, released, tags{name,spoiler,lie,category}, developers{name,type}",
+      "results": 1
+    }
+  },
+  "status": 200,
+  "body": {
+    "more": false,
+    "results": [
+      {
+        "aliases": [
+          "Sonoyoko",
+          "その横顔を見つめてしまう ～A profile 完全版～"
+        ],
+        "developers": [
+          {
+            "id": "p56",
+            "name": "AKABEiSOFT2",
+            "type": "co"
+          },
+          {
+            "id": "p477",
+            "name": "Mixed Up",
+            "type": "co"
+          },
+          {
+            "id": "p1051",
+            "name": "AKABEiSOFT",
+            "type": "ng"
+          }
+        ],
+        "id": "v1894",
+        "released": "2005-01-21",
+        "tags": [
+          {
+            "category": "tech",
+            "id": "g32",
+            "lie": false,
+            "name": "ADV",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g48",
+            "lie": false,
+            "name": "High School",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g60",
+            "lie": false,
+            "name": "Modern Day Earth",
+            "spoiler": 0
+          },
+          {
+            "category": "ero",
+            "id": "g95",
+            "lie": false,
+            "name": "Non-blood-related Brother/Sister Incest",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g96",
+            "lie": false,
+            "name": "Romance",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g133",
+            "lie": false,
+            "name": "Male Protagonist",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g147",
+            "lie": false,
+            "name": "Drama",
+            "spoiler": 0
+          },
+          {
+            "category": "tech",
+            "id": "g148",
+            "lie": false,
+            "name": "Multiple Endings",
+            "spoiler": 0
+          },
+          {
+            "category": "tech",
+            "id": "g149",
+            "lie": false,
+            "name": "Enforced Playing Order",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g163",
+            "lie": false,
+            "name": "Bullying",
+            "spoiler": 1
+          },
+          {
+            "category": "cont",
+            "id": "g173",
+            "lie": false,
+            "name": "Mother Support Character",
+            "spoiler": 0
+          },
+          {
+            "category": "tech",
+            "id": "g180",
+            "lie": false,
+            "name": "Early Branching Plot",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g186",
+            "lie": false,
+            "name": "Ojousama Heroine",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g192",
+            "lie": false,
+            "name": "Yandere Heroine",
+            "spoiler": 1
+          },
+          {
+            "category": "cont",
+            "id": "g195",
+            "lie": false,
+            "name": "Deredere Heroine",
+            "spoiler": 1
+          },
+          {
+            "category": "cont",
+            "id": "g196",
+            "lie": false,
+            "name": "Sickly Heroine",
+            "spoiler": 2
+          },
+          {
+            "category": "cont",
+            "id": "g199",
+            "lie": false,
+            "name": "Sports",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g201",
+            "lie": false,
+            "name": "Protagonist's Childhood Friend as a Heroine",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g222",
+            "lie": false,
+            "name": "Fictional Modern Day Japanese Town",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g228",
+            "lie": false,
+            "name": "Protagonist's Non-blood-related Sister as a Heroine",
+            "spoiler": 0
+          },
+          {
+            "category": "ero",
+            "id": "g236",
+            "lie": false,
+            "name": "Low Sexual Content",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g257",
+            "lie": false,
+            "name": "Timid Heroine",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g290",
+            "lie": true,
+            "name": "Heroine with Multiple Personalities",
+            "spoiler": 2
+          },
+          {
+            "category": "ero",
+            "id": "g300",
+            "lie": false,
+            "name": "Late Sexual Content",
+            "spoiler": 0
+          },
+          {
+            "category": "tech",
+            "id": "g355",
+            "lie": false,
+            "name": "Brief NVL Scenes",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g373",
+            "lie": false,
+            "name": "Student Heroine",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g454",
+            "lie": false,
+            "name": "Slice of Life",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g464",
+            "lie": false,
+            "name": "Heroine with Sexual Experience",
+            "spoiler": 1
+          },
+          {
+            "category": "cont",
+            "id": "g506",
+            "lie": false,
+            "name": "Gender Bending",
+            "spoiler": 2
+          },
+          {
+            "category": "cont",
+            "id": "g544",
+            "lie": false,
+            "name": "Student Protagonist",
+            "spoiler": 0
+          },
+          {
+            "category": "tech",
+            "id": "g596",
+            "lie": false,
+            "name": "Nakige",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g646",
+            "lie": false,
+            "name": "Prostitute Heroine",
+            "spoiler": 2
+          },
+          {
+            "category": "tech",
+            "id": "g794",
+            "lie": false,
+            "name": "Lots of Event CGs",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g874",
+            "lie": false,
+            "name": "Pretending Heroine",
+            "spoiler": 2
+          },
+          {
+            "category": "ero",
+            "id": "g894",
+            "lie": false,
+            "name": "Sixty-nine",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g1053",
+            "lie": false,
+            "name": "Heroine with Ahoge",
+            "spoiler": 0
+          },
+          {
+            "category": "ero",
+            "id": "g1297",
+            "lie": false,
+            "name": "Doggy Style",
+            "spoiler": 0
+          },
+          {
+            "category": "ero",
+            "id": "g1313",
+            "lie": false,
+            "name": "Reverse Netorare",
+            "spoiler": 2
+          },
+          {
+            "category": "ero",
+            "id": "g1356",
+            "lie": false,
+            "name": "Ejaculation Choice",
+            "spoiler": 0
+          },
+          {
+            "category": "tech",
+            "id": "g1467",
+            "lie": false,
+            "name": "Meaningless Choices",
+            "spoiler": 0
+          },
+          {
+            "category": "ero",
+            "id": "g1581",
+            "lie": false,
+            "name": "Cowgirl",
+            "spoiler": 0
+          },
+          {
+            "category": "ero",
+            "id": "g1582",
+            "lie": false,
+            "name": "Reverse Cowgirl",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g603",
+            "lie": false,
+            "name": "Childishly Violent Heroine",
+            "spoiler": 0
+          },
+          {
+            "category": "ero",
+            "id": "g733",
+            "lie": false,
+            "name": "Defloration",
+            "spoiler": 0
+          },
+          {
+            "category": "ero",
+            "id": "g878",
+            "lie": false,
+            "name": "Missionary Position",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g1184",
+            "lie": false,
+            "name": "High School Student Protagonist",
+            "spoiler": 0
+          },
+          {
+            "category": "ero",
+            "id": "g1190",
+            "lie": false,
+            "name": "Cunnilingus",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g1306",
+            "lie": false,
+            "name": "Protagonist's Ex as a Heroine",
+            "spoiler": 1
+          },
+          {
+            "category": "cont",
+            "id": "g1659",
+            "lie": false,
+            "name": "Lazy Heroine",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g1761",
+            "lie": false,
+            "name": "Half-orphan Protagonist",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g1762",
+            "lie": false,
+            "name": "Half-orphan Heroine",
+            "spoiler": 0
+          },
+          {
+            "category": "ero",
+            "id": "g3140",
+            "lie": false,
+            "name": "Single Handjob",
+            "spoiler": 0
+          },
+          {
+            "category": "ero",
+            "id": "g3147",
+            "lie": false,
+            "name": "Single Blowjob",
+            "spoiler": 0
+          },
+          {
+            "category": "ero",
+            "id": "g3155",
+            "lie": false,
+            "name": "Vaginal Fingering",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g3415",
+            "lie": false,
+            "name": "Heroine with Small Breasts (Non-Loli)",
+            "spoiler": 0
+          },
+          {
+            "category": "tech",
+            "id": "g3037",
+            "lie": false,
+            "name": "No \"Keep Voice on Click\" Option",
+            "spoiler": 0
+          },
+          {
+            "category": "tech",
+            "id": "g3212",
+            "lie": false,
+            "name": "Flat Tints Only",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g387",
+            "lie": false,
+            "name": "Prostitution",
+            "spoiler": 1
+          },
+          {
+            "category": "cont",
+            "id": "g3610",
+            "lie": false,
+            "name": "Heroine with Pre-story Virginity Loss to the Protagonist",
+            "spoiler": 2
+          },
+          {
+            "category": "cont",
+            "id": "g2864",
+            "lie": false,
+            "name": "Transgender Support Character",
+            "spoiler": 2
+          },
+          {
+            "category": "cont",
+            "id": "g534",
+            "lie": false,
+            "name": "Love Overcomes All",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g497",
+            "lie": false,
+            "name": "Heroine with Psychological Problems",
+            "spoiler": 2
+          },
+          {
+            "category": "cont",
+            "id": "g337",
+            "lie": false,
+            "name": "Dramatic Love Triangle",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g3171",
+            "lie": false,
+            "name": "High School Student Heroine",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g3203",
+            "lie": false,
+            "name": "Protagonist's Younger Sister as a Heroine",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g3137",
+            "lie": false,
+            "name": "Non-sexual Child Abuse",
+            "spoiler": 1
+          }
+        ],
+        "title": "A profile",
+        "titles": [
+          {
+            "lang": "ja",
+            "title": "ア プロフィール"
+          },
+          {
+            "lang": "zh-Hans",
+            "title": "凝视那侧脸 ～a profile 完全版～"
+          }
+        ]
+      }
+    ]
+  }
+}

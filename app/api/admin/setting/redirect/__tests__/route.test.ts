@@ -8,8 +8,7 @@ const {
   setKvMock,
   findSettingMock,
   upsertSettingMock,
-  readFileMock,
-  resolveRuntimeFileMock,
+  createLogMock,
   invalidateAllUserSessionsMock
 } = vi.hoisted(() => ({
   kunParsePutBodyMock: vi.fn(),
@@ -18,8 +17,7 @@ const {
   setKvMock: vi.fn(),
   findSettingMock: vi.fn(),
   upsertSettingMock: vi.fn(),
-  readFileMock: vi.fn(),
-  resolveRuntimeFileMock: vi.fn(),
+  createLogMock: vi.fn(),
   invalidateAllUserSessionsMock: vi.fn()
 }))
 
@@ -45,38 +43,43 @@ vi.mock('~/lib/redis', () => ({
   setKv: setKvMock
 }))
 
+// 读走顶层客户端; 写 (upsert 与审计) 在同一个事务里, 事务客户端与顶层客户端分开摆,
+// 写落在顶层客户端上 (事务之外) 会因为没有这个方法而失败
+const transactionClient = {
+  admin_setting: { upsert: upsertSettingMock },
+  admin_log: { create: createLogMock }
+}
+
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    admin_setting: { findUnique: findSettingMock, upsert: upsertSettingMock }
+    admin_setting: { findUnique: findSettingMock },
+    $transaction: async (
+      run: (tx: typeof transactionClient) => Promise<unknown>
+    ) => {
+      events.push('transaction-start')
+      const result = await run(transactionClient)
+      events.push('transaction-commit')
+      return result
+    }
   }
 }))
 
-vi.mock('fs/promises', () => ({
-  readFile: readFileMock
-}))
-
-vi.mock('~/lib/runtimePaths', () => ({
-  resolveRuntimeFile: resolveRuntimeFileMock
-}))
-
-vi.mock('~/app/api/user/session/cache', () => ({
+// 路由已经不导入它: 留着这个 mock, 只为断言改设置不再失效会话 (加回去的话下面的用例会红)
+vi.mock('~/server/auth/sessionCache', () => ({
   invalidateAllUserSessions: invalidateAllUserSessionsMock
 }))
 
 import { GET, PUT } from '~/app/api/admin/setting/redirect/route'
+import { kunFactoryRedirectConfig } from '~/config/redirect'
 
 const REDIS_KEY = 'admin:config:redirect'
+
+const events: string[] = []
 
 const savedConfig = {
   enableRedirect: true,
   excludedDomains: ['example.com'],
   delaySeconds: 3
-}
-
-const fileConfig = {
-  enableRedirect: false,
-  excludedDomains: [],
-  delaySeconds: 5
 }
 
 const getRequest = new Request(
@@ -89,26 +92,29 @@ const putRequest = new Request('http://localhost/api/admin/setting/redirect', {
 
 beforeEach(() => {
   vi.resetAllMocks()
-  verifyHeaderCookieMock.mockResolvedValue({ uid: 1, role: 4 })
+  events.length = 0
+  verifyHeaderCookieMock.mockResolvedValue({ uid: 1, role: 4, name: 'root' })
   kunParsePutBodyMock.mockResolvedValue(savedConfig)
   getKvMock.mockResolvedValue(null)
   findSettingMock.mockResolvedValue(null)
   upsertSettingMock.mockResolvedValue({})
-  setKvMock.mockResolvedValue(undefined)
-  readFileMock.mockResolvedValue(JSON.stringify(fileConfig))
-  resolveRuntimeFileMock.mockReturnValue('/tmp/config/redirect.json')
-  invalidateAllUserSessionsMock.mockResolvedValue(undefined)
+  setKvMock.mockImplementation(async () => {
+    events.push('redis')
+  })
+  createLogMock.mockResolvedValue({})
+  invalidateAllUserSessionsMock.mockImplementation(async () => {
+    events.push('sessions')
+  })
 })
 
 describe('GET /api/admin/setting/redirect', () => {
-  it('returns the cached config on a redis hit without touching db or disk', async () => {
+  it('returns the cached config on a redis hit without touching the db', async () => {
     getKvMock.mockResolvedValue(JSON.stringify(savedConfig))
 
     const response = await GET(getRequest)
 
     await expect(response.json()).resolves.toEqual(savedConfig)
     expect(findSettingMock).not.toHaveBeenCalled()
-    expect(readFileMock).not.toHaveBeenCalled()
   })
 
   it('falls back to admin_setting on a redis miss and backfills the cache', async () => {
@@ -125,18 +131,16 @@ describe('GET /api/admin/setting/redirect', () => {
       JSON.stringify(savedConfig),
       86400
     )
-    // 事实源在库中命中时绝不能再读构建期打包的旧文件
-    expect(readFileMock).not.toHaveBeenCalled()
   })
 
-  it('reads the factory default file only when both redis and db are empty', async () => {
+  // 出厂默认编译在包里 (config/redirect.ts), 不再从磁盘读
+  it('falls back to the factory default only when both redis and db are empty', async () => {
     const response = await GET(getRequest)
 
-    await expect(response.json()).resolves.toEqual(fileConfig)
-    expect(readFileMock).toHaveBeenCalled()
+    await expect(response.json()).resolves.toEqual(kunFactoryRedirectConfig)
     expect(setKvMock).toHaveBeenCalledWith(
       REDIS_KEY,
-      JSON.stringify(fileConfig),
+      JSON.stringify(kunFactoryRedirectConfig),
       86400
     )
   })
@@ -154,7 +158,7 @@ describe('GET /api/admin/setting/redirect', () => {
 })
 
 describe('PUT /api/admin/setting/redirect', () => {
-  it('writes through to admin_setting, refreshes cache and invalidates sessions', async () => {
+  it('writes through to admin_setting and refreshes the cache', async () => {
     const response = await PUT(putRequest)
 
     await expect(response.json()).resolves.toEqual({})
@@ -168,7 +172,40 @@ describe('PUT /api/admin/setting/redirect', () => {
       JSON.stringify(savedConfig),
       86400
     )
-    expect(invalidateAllUserSessionsMock).toHaveBeenCalled()
+  })
+
+  // 跳转设置不再随会话下发 (访客经 GET /api/site/config 与 /redirect 的服务端渲染拿到它):
+  // 改它不必让全站的会话缓存与鉴权缓存重新回源
+  it('does not invalidate user sessions', async () => {
+    await PUT(putRequest)
+
+    expect(invalidateAllUserSessionsMock).not.toHaveBeenCalled()
+  })
+
+  // 跳转设置决定全站外链去哪里: 改动与审计同一个事务, 提交之后才刷缓存
+  it('records the change in the same transaction, before touching redis', async () => {
+    await PUT(putRequest)
+
+    expect(createLogMock.mock.calls).toEqual([
+      [
+        {
+          data: {
+            type: 'update',
+            user_id: 1,
+            actor_name: 'root',
+            content: `管理员 root 更新了外链跳转设置\n\n${JSON.stringify(savedConfig)}`
+          }
+        }
+      ]
+    ])
+    expect(events).toEqual(['transaction-start', 'transaction-commit', 'redis'])
+  })
+
+  it('leaves redis alone when the audit row cannot be written', async () => {
+    createLogMock.mockRejectedValue(new Error('insert failed'))
+
+    await expect(PUT(putRequest)).rejects.toThrow('insert failed')
+    expect(setKvMock).not.toHaveBeenCalled()
   })
 
   it('returns the validation error message without persisting anything', async () => {
@@ -213,7 +250,7 @@ describe('PUT /api/admin/setting/redirect', () => {
 
     await expect(response.json()).resolves.toBe('本页面仅超级管理员可访问')
     expect(upsertSettingMock).not.toHaveBeenCalled()
-    expect(invalidateAllUserSessionsMock).not.toHaveBeenCalled()
+    expect(setKvMock).not.toHaveBeenCalled()
   })
 })
 

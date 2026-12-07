@@ -1,5 +1,8 @@
 import { prisma } from '~/prisma/index'
-import { kunRoute } from '~/app/api/utils/kunRoute'
+import {
+  kunRoute,
+  kunSessionUnavailableResponse
+} from '~/app/api/utils/kunRoute'
 
 const get2FAStatus = async (uid?: number) => {
   if (!uid) {
@@ -26,5 +29,15 @@ const get2FAStatus = async (uid?: number) => {
 
 export const GET = kunRoute.get({
   auth: 'optional',
-  handler: async ({ actor: payload }) => get2FAStatus(payload?.uid)
+  handler: async ({ req, actor: payload }) => {
+    // 游客回固定的「未启用」。会话不可用不是游客: 拿这句否定作答, 安全设置会把开着两步验证的
+    // 账号显示成「未开启」
+    if (!payload) {
+      const unavailable = await kunSessionUnavailableResponse(req)
+      if (unavailable) {
+        return unavailable
+      }
+    }
+    return get2FAStatus(payload?.uid)
+  }
 })

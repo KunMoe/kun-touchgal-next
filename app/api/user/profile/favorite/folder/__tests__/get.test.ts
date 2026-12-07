@@ -110,7 +110,11 @@ describe('getFolders', () => {
       42
     )
 
-    expect(findManyMock.mock.calls[0][0]).toMatchObject({ skip: 10, take: 5 })
+    expect(findManyMock.mock.calls[0][0]).toMatchObject({
+      orderBy: [{ created: 'desc' }, { id: 'desc' }],
+      skip: 10,
+      take: 5
+    })
     expect(countMock).toHaveBeenCalledWith({ where: { user_id: 42 } })
     expect(total).toBe(12)
   })
@@ -118,10 +122,11 @@ describe('getFolders', () => {
   it('不分页时不查总数', async () => {
     const { total } = await getFolders({}, 42, 42)
 
-    expect(findManyMock.mock.calls[0][0]).toMatchObject({
-      skip: undefined,
-      take: undefined
-    })
+    // 不分页时整份取回, 顺序与分页时相同
+    const args = findManyMock.mock.calls[0][0]
+    expect(args.orderBy).toEqual([{ created: 'desc' }, { id: 'desc' }])
+    expect(args).not.toHaveProperty('skip')
+    expect(args).not.toHaveProperty('take')
     expect(countMock).not.toHaveBeenCalled()
     expect(total).toBe(0)
   })

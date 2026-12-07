@@ -2,8 +2,7 @@
 
 import { useState } from 'react'
 import { kunFetchPut } from '~/utils/kunFetch'
-import { Button } from '@heroui/button'
-import { Tooltip } from '@heroui/tooltip'
+import { Button, Tooltip } from '@heroui/react'
 import { ThumbsUp } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
 import toast from 'react-hot-toast'
@@ -34,7 +33,8 @@ export const RatingLikeButton = ({ rating, isDisabled }: Props) => {
 
     setLoading(true)
     const res = await kunFetchPut<KunResponse<boolean>>('/patch/rating/like', {
-      ratingId: rating.id
+      ratingId: rating.id,
+      isLike: !liked
     })
     setLoading(false)
 

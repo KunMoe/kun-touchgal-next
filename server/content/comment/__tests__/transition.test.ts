@@ -15,19 +15,19 @@ const { commentPageMock, patchContentMock, onCommentPublishedMock } =
 vi.mock('~/prisma/index', () => rec.module)
 // submit.ts 读审核配置要连 Redis; 这里只用到它的 deletePendingModerationTasks
 vi.mock('~/server/moderation/config', () => ({ getModerationConfig: vi.fn() }))
-vi.mock('~/app/api/patch/comment/cache', () => ({
+vi.mock('~/server/patch/comment/cache', () => ({
   invalidatePatchCommentCache: commentPageMock
 }))
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   invalidatePatchContentCacheByPatchId: patchContentMock
 }))
-vi.mock('~/app/api/patch/resource/cache', () => ({
+vi.mock('~/server/patch/resource/cache', () => ({
   invalidatePatchResourceDetailCache: vi.fn()
 }))
-vi.mock('~/app/api/resource/cache', () => ({
+vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: vi.fn()
 }))
-vi.mock('~/app/api/utils/pendingResourceCache', () => ({
+vi.mock('~/server/resource/pendingResourceCache', () => ({
   invalidateUserPendingResourceCache: vi.fn()
 }))
 vi.mock('~/server/content/comment/publish', () => ({

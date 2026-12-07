@@ -1,9 +1,6 @@
 'use client'
 
-import { Card, CardBody } from '@heroui/card'
-import { Chip } from '@heroui/chip'
-import { Link } from '@heroui/link'
-import { Tooltip } from '@heroui/tooltip'
+import { Card, CardBody, Chip, Link, Tooltip } from '@heroui/react'
 import { Heart } from 'lucide-react'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { buildCommentLink } from '~/utils/patch/buildCommentLink'

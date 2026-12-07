@@ -1,4 +1,4 @@
-import { Card, CardBody, CardHeader } from '@heroui/card'
+import { Card, CardBody, CardHeader } from '~/components/ui/Card'
 import Image from 'next/image'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 

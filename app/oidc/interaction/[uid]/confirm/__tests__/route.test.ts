@@ -4,6 +4,7 @@ import { errors } from 'oidc-provider'
 const {
   findAccountMock,
   verifyHeaderCookieMock,
+  viewerSessionOfRequestMock,
   getOidcProviderMock,
   buildRequestBridgeMock,
   interactionFinishedMock,
@@ -16,6 +17,7 @@ const {
 } = vi.hoisted(() => ({
   findAccountMock: vi.fn(),
   verifyHeaderCookieMock: vi.fn(),
+  viewerSessionOfRequestMock: vi.fn(),
   getOidcProviderMock: vi.fn(),
   buildRequestBridgeMock: vi.fn(),
   interactionFinishedMock: vi.fn(),
@@ -28,14 +30,10 @@ const {
 }))
 
 vi.mock('next/server', () => ({
-  NextResponse: {
-    json: (body: unknown, init?: ResponseInit) =>
-      new Response(JSON.stringify(body), init),
-    redirect: (url: URL | string, status?: number) =>
-      new Response(null, {
-        status: status ?? 307,
-        headers: { location: String(url) }
-      })
+  NextResponse: class extends Response {
+    static json(body: unknown, init?: ResponseInit) {
+      return new Response(JSON.stringify(body), init)
+    }
   }
 }))
 
@@ -55,7 +53,15 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
+// 这个请求的会话结论; 默认没有 (resetAllMocks 之后回 undefined), 即不是「不可用」
+vi.mock('~/server/viewer/fromRequest', () => ({
+  viewerSessionOfRequest: viewerSessionOfRequestMock
+}))
+
+vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
+
 import { GET, POST } from '~/app/oidc/interaction/[uid]/confirm/route'
+import { kunLog } from '~/lib/log.server'
 
 class GrantMock {
   static find = grantFindMock
@@ -67,9 +73,13 @@ class GrantMock {
   constructor(public initArgs: unknown) {}
 }
 
-const confirmUrl = 'http://localhost/oidc/interaction/uid123/confirm'
-const interactionUrl = 'http://localhost/oidc/interaction/uid123'
-const resumeUrl = 'http://localhost/oidc/auth/uid123'
+// 自托管下 handler 拿到的 req.url 就是这个样子: 主机是进程的监听地址, 不是用户访问的域名
+const confirmUrl = 'http://localhost:3000/oidc/interaction/uid123/confirm'
+// 路由自己发的重定向 (回交互页、去登录页) 是相对地址, 由浏览器按当前的源解析 (X07-09)
+const interactionPath = '/oidc/interaction/uid123'
+const loginPath = '/login?from=%2Foidc%2Finteraction%2Fuid123'
+// provider 经 bridge 给出的续跳地址, 原样透传
+const resumeUrl = 'https://sso.kun.test/oidc/auth/uid123'
 
 const createBridge = () => ({
   req: { push: vi.fn() },
@@ -79,7 +89,9 @@ const createBridge = () => ({
     new Response(null, { status: 303, headers: { location: resumeUrl } })
 })
 
-const routeContext = () => ({ params: Promise.resolve({ uid: 'uid123' }) })
+const routeContext = (uid = 'uid123') => ({
+  params: Promise.resolve({ uid })
+})
 
 // 时间轴 (秒): 站点登录 → 交互创建 → 此刻
 const SITE_LOGIN_IAT = 1_700_000_000
@@ -126,10 +138,48 @@ describe('OIDC confirm route GET', () => {
 
     const res = await GET(getRequest(), routeContext())
 
-    expect(res.headers.get('location')).toBe(
-      'http://localhost/login?from=%2Foidc%2Finteraction%2Fuid123'
-    )
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toBe(loginPath)
     expect(interactionFinishedMock).not.toHaveBeenCalled()
+  })
+
+  // req.url 的主机是监听地址: 拿它当基址拼出来的 Location 会把浏览器带到 localhost:3000
+  it('回到本站的重定向不带 req.url 的主机', async () => {
+    verifyHeaderCookieMock.mockResolvedValue(null)
+    const login = await GET(getRequest(), routeContext())
+    expect(login.headers.get('location')).not.toContain('localhost')
+
+    verifyHeaderCookieMock.mockResolvedValue({ uid: 7, iat: SITE_LOGIN_IAT })
+    interactionDetailsMock.mockRejectedValue(
+      new errors.SessionNotFound('interaction session not found')
+    )
+    const expired = await GET(getRequest(), routeContext())
+    expect(expired.headers.get('location')).toBe(interactionPath)
+  })
+
+  // 路由参数是解码过的: 非 Latin-1 字符或换行原样进 Location 会让应答构造不出来 (500)
+  it.each([
+    ['你', '/oidc/interaction/%E4%BD%A0'],
+    ['a\r\nSet-Cookie: x=1', '/oidc/interaction/a%0D%0ASet-Cookie%3A%20x%3D1'],
+    ['a/b?c#d', '/oidc/interaction/a%2Fb%3Fc%23d']
+  ])('uid 为 %j 时 Location 里是编码后的路径段', async (uid, path) => {
+    verifyHeaderCookieMock.mockResolvedValue({ uid: 7, iat: SITE_LOGIN_IAT })
+    interactionDetailsMock.mockRejectedValue(
+      new errors.SessionNotFound('interaction session not found')
+    )
+    const expired = await GET(getRequest(), routeContext(uid))
+    expect(expired.status).toBe(303)
+    expect(expired.headers.get('location')).toBe(path)
+
+    verifyHeaderCookieMock.mockResolvedValue(null)
+    const login = await GET(getRequest(), routeContext(uid))
+    expect(login.headers.get('location')).toBe(
+      `/login?from=${encodeURIComponent(path)}`
+    )
+
+    const posted = await POST(postRequest(), routeContext(uid))
+    expect(posted.status).toBe(303)
+    expect(posted.headers.get('location')).toBe(path)
   })
 
   it('已登录时以 accountId 与站点登录时刻完成 login 交互并透传 303', async () => {
@@ -158,9 +208,7 @@ describe('OIDC confirm route GET', () => {
     const res = await GET(getRequest(), routeContext())
 
     // 认证发生在交互开始之前: 即使令牌是交互之后重签的, prompt=login 也要重新登录
-    expect(res.headers.get('location')).toBe(
-      'http://localhost/login?from=%2Foidc%2Finteraction%2Fuid123'
-    )
+    expect(res.headers.get('location')).toBe(loginPath)
     expect(interactionFinishedMock).not.toHaveBeenCalled()
   })
 
@@ -190,7 +238,7 @@ describe('OIDC confirm route GET', () => {
     const res = await GET(getRequest(), routeContext())
 
     expect(res.status).toBe(303)
-    expect(res.headers.get('location')).toBe(interactionUrl)
+    expect(res.headers.get('location')).toBe(interactionPath)
     expect(interactionFinishedMock).not.toHaveBeenCalled()
   })
 
@@ -213,9 +261,7 @@ describe('OIDC confirm route GET', () => {
 
     const res = await GET(getRequest(), routeContext())
 
-    expect(res.headers.get('location')).toBe(
-      'http://localhost/login?from=%2Foidc%2Finteraction%2Fuid123'
-    )
+    expect(res.headers.get('location')).toBe(loginPath)
     expect(interactionFinishedMock).not.toHaveBeenCalled()
   })
 
@@ -262,7 +308,7 @@ describe('OIDC confirm route GET', () => {
     const res = await GET(getRequest(), routeContext())
 
     expect(res.status).toBe(303)
-    expect(res.headers.get('location')).toBe(interactionUrl)
+    expect(res.headers.get('location')).toBe(interactionPath)
   })
 
   it('非 SessionNotFound 错误继续抛出', async () => {
@@ -294,7 +340,7 @@ describe('OIDC confirm route POST', () => {
     const res = await POST(postRequest(), routeContext())
 
     expect(res.status).toBe(303)
-    expect(res.headers.get('location')).toBe(interactionUrl)
+    expect(res.headers.get('location')).toBe(interactionPath)
     expect(interactionFinishedMock).not.toHaveBeenCalled()
   })
 
@@ -376,6 +422,59 @@ describe('OIDC confirm route POST', () => {
       expect.anything(),
       expect.anything(),
       expect.objectContaining({ error: 'login_required' })
+    )
+    expect(res.status).toBe(303)
+  })
+
+  // 没拿到站点会话的答复不是「登录态已变化」: 以 login_required 结束会把这次交互消费掉,
+  // 用户得回依赖方重新发起。原生表单的提交, 所以回同意页 (带 unavailable, 页面据此给提示)
+  it('站点会话不可用时 303 回同意页, 不建 Grant, 不结束交互', async () => {
+    const cause = new Error('redis down')
+    verifyHeaderCookieMock.mockResolvedValue(null)
+    viewerSessionOfRequestMock.mockResolvedValue({ kind: 'unavailable', cause })
+    interactionDetailsMock.mockResolvedValue({
+      session: { accountId: '7' },
+      grantId: undefined,
+      prompt: { details: { missingOIDCScope: ['openid'] } },
+      params: { client_id: 'client-1' }
+    })
+
+    const res = await POST(postRequest(), routeContext())
+
+    expect(res.status).toBe(303)
+    expect(res.headers.get('location')).toBe(`${interactionPath}?unavailable=1`)
+    expect(interactionFinishedMock).not.toHaveBeenCalled()
+    expect(grantSaveMock).not.toHaveBeenCalled()
+    expect(grantFindMock).not.toHaveBeenCalled()
+    expect(kunLog).toHaveBeenCalledWith(
+      'auth.session_unavailable',
+      { source: 'route' },
+      cause
+    )
+  })
+
+  it('取消授权不看站点会话: 不可用时照样以 access_denied 结束', async () => {
+    verifyHeaderCookieMock.mockResolvedValue(null)
+    viewerSessionOfRequestMock.mockResolvedValue({
+      kind: 'unavailable',
+      cause: new Error('redis down')
+    })
+    interactionDetailsMock.mockResolvedValue({
+      session: { accountId: '7' },
+      grantId: undefined,
+      prompt: { details: {} },
+      params: { client_id: 'client-1' }
+    })
+
+    const res = await POST(
+      postRequest(`${confirmUrl}?error=access_denied`),
+      routeContext()
+    )
+
+    expect(interactionFinishedMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ error: 'access_denied' })
     )
     expect(res.status).toBe(303)
   })

@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { kunId } from '~/validations/primitives'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
-import type { KunViewer } from '~/app/api/utils/contentVisibility'
+import type { KunViewer } from '~/server/viewer/contentVisibility'
 import { commentContainerWhere } from '~/server/content/visibility'
 
 const commentIdSchema = z.object({

@@ -1,10 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Card, CardBody } from '@heroui/card'
-import { Chip } from '@heroui/chip'
-import { Link } from '@heroui/link'
-import { Tooltip } from '@heroui/tooltip'
+import { Card, CardBody, Chip, Link, Tooltip } from '@heroui/react'
 import { Eye, EyeOff, Star, ThumbsUp } from 'lucide-react'
 import {
   KUN_GALGAME_RATING_PLAY_STATUS_MAP,

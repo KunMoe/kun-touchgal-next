@@ -4,7 +4,7 @@ import {
   acknowledgePatchViewBuffer,
   acknowledgePatchViewBufferEntries,
   checkoutPatchViewBuffer
-} from '~/app/api/patch/views/buffer'
+} from '~/server/patch/views/buffer'
 import { defineScheduledJob } from '~/server/jobs/registry'
 
 const FLUSH_BATCH_SIZE = 1000

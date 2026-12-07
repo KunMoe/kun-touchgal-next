@@ -1,14 +1,18 @@
 'use client'
 
-import { Avatar, Button, Card, CardBody, Chip } from '@heroui/react'
 import {
+  Avatar,
+  Button,
+  Card,
+  CardBody,
+  Chip,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
   useDisclosure
-} from '@heroui/modal'
+} from '@heroui/react'
 import { useState } from 'react'
 import Link from 'next/link'
 import { ExternalLink } from 'lucide-react'

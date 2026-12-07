@@ -1,14 +1,12 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminFeedbackPaginationSchema } from '~/validations/admin'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import type { Message } from '~/types/api/message'
 
 export const getFeedback = async (
   input: z.infer<typeof adminFeedbackPaginationSchema>
 ) => {
-  const { page, limit } = input
-  const offset = (page - 1) * limit
-
   const [data, total] = await Promise.all([
     prisma.user_message.findMany({
       where: { type: 'feedback', sender_id: { not: null } },
@@ -21,9 +19,7 @@ export const getFeedback = async (
           }
         }
       },
-      orderBy: [{ created: 'desc' }, { id: 'desc' }],
-      skip: offset,
-      take: limit
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
     }),
     prisma.user_message.count({
       where: { type: 'feedback', sender_id: { not: null } }

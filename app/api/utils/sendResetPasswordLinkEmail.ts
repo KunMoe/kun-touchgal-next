@@ -1,7 +1,8 @@
 import { randomUUID } from 'crypto'
-import { getRemoteIp } from './getRemoteIp'
-import { sendKunEmail } from './sendKunEmail'
+import { getRemoteIp } from '~/lib/http/getRemoteIp'
+import { sendKunEmail } from '~/server/mail/sendKunEmail'
 import { getKv, setKv } from '~/lib/redis'
+import { kunSiteOrigin } from '~/config/env.public'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import { createKunResetPasswordEmailTemplate } from '~/constants/email/verify-templates'
 
@@ -13,15 +14,6 @@ export const createForgotPasswordResetKey = (token: string) =>
 export type ForgotPasswordResetPayload = {
   uid: number
   email: string
-}
-
-const getSiteAddress = () => {
-  const envAddress =
-    process.env.NODE_ENV === 'development'
-      ? process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV
-      : process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD
-
-  return envAddress || kunMoyuMoe.domain.main
 }
 
 export const sendResetPasswordLinkEmail = async (
@@ -48,7 +40,7 @@ export const sendResetPasswordLinkEmail = async (
   await setKv(`limit:email:${email}`, '1', 60)
   await setKv(`limit:ip:${ip}`, '1', 60)
 
-  const resetLink = `${getSiteAddress()}/auth/forgot/reset?token=${encodeURIComponent(token)}`
+  const resetLink = `${kunSiteOrigin()}/auth/forgot/reset?token=${encodeURIComponent(token)}`
 
   return sendKunEmail({
     to: [email],

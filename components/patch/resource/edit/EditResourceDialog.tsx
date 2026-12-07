@@ -1,7 +1,7 @@
 'use client'
 
-import { Button } from '@heroui/button'
 import {
+  Button,
   ModalBody,
   ModalContent,
   ModalFooter,
@@ -64,6 +64,7 @@ export const EditResourceDialog = ({
     watch,
     formState: { errors }
   } = useForm<ResourceFormValues>({
+    // eslint-disable-next-line kun/inv-form-03 -- 资源表单校验的是 toRequest 之后的请求体, 由 setValue / trigger 驱动, 不走 handleSubmit; 错误出口在 ResourceLinksInput 与 ResourceDetailsForm
     resolver: resourceFormResolver,
     defaultValues: fromResource(resource)
   })
@@ -95,7 +96,7 @@ export const EditResourceDialog = ({
       </ModalHeader>
 
       <ModalBody>
-        <form className="space-y-6">
+        <div className="space-y-6">
           <ResourceSectionSelect
             errors={errors}
             section={watch().section}
@@ -125,7 +126,7 @@ export const EditResourceDialog = ({
             errors={errors}
             section={watch().section}
           />
-        </form>
+        </div>
       </ModalBody>
 
       <ModalFooter>

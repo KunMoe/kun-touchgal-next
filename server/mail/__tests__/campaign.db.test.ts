@@ -26,7 +26,7 @@ const { sendKunEmailMock } = vi.hoisted(() => ({
 }))
 
 // 绝不真的发信
-vi.mock('~/app/api/utils/sendKunEmail', () => ({
+vi.mock('~/server/mail/sendKunEmail', () => ({
   sendKunEmail: sendKunEmailMock
 }))
 

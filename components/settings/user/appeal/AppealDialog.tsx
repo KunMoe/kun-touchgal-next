@@ -2,16 +2,18 @@
 
 import { useId, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Button } from '@heroui/button'
-import { Card, CardBody } from '@heroui/card'
-import { Chip } from '@heroui/chip'
-import { Input, Textarea } from '@heroui/input'
 import {
+  Button,
+  Card,
+  CardBody,
+  Chip,
+  Input,
+  Textarea,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader
-} from '@heroui/modal'
+} from '@heroui/react'
 import toast from 'react-hot-toast'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'

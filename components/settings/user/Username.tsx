@@ -1,22 +1,25 @@
 'use client'
 
-import { Card, CardBody, CardFooter, CardHeader } from '@heroui/card'
-import { Input } from '@heroui/input'
-import { Button } from '@heroui/button'
-import { useUserStore } from '~/store/userStore'
-import { patchKunUser } from '~/store/session'
-import { useState } from 'react'
-import { kunFetchPost } from '~/utils/kunFetch'
-import { kunErrorHandler } from '~/utils/kunErrorHandler'
-import { usernameSchema } from '~/validations/user'
 import {
+  Card,
+  CardBody,
+  CardFooter,
+  CardHeader,
+  Input,
+  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
   useDisclosure
-} from '@heroui/modal'
+} from '@heroui/react'
+import { useUserStore } from '~/store/userStore'
+import { patchKunUser } from '~/store/session'
+import { useState } from 'react'
+import { kunFetchPost } from '~/utils/kunFetch'
+import { kunErrorHandler } from '~/utils/kunErrorHandler'
+import { usernameSchema } from '~/validations/user'
 import toast from 'react-hot-toast'
 import {
   meetsPointGate,

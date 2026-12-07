@@ -97,7 +97,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     '$id 在真实配置下是 error',
     async ({ id, examples }) => {
       const config = await eslint.calculateConfigForFile(examples.file)
-      expect(config.rules[`kun/${id}`]?.[0]).toBe(2)
+      expect(config?.rules?.[`kun/${id}`]?.[0]).toBe(2)
     }
   )
 
@@ -137,7 +137,8 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
   // 测试做不了生产写入, 却常要 mock / 断言这些方法 (inv-content-05/06), 输入夹具也常写
   // { ...baseInput, role: 2 } (inv-authz-03), 构造操作者要用 kunTestActor (inv-authz-04),
   // 拼 Cookie 头要写镜像 cookie 的名字 (inv-viewer-02), 路由与页面读取器要放在一起比 (inv-viewer-01),
-  // 索引查询的测试要直接调 queryGalgameIds (inv-search-02);
+  // 索引查询的测试要直接调 queryGalgameIds (inv-search-02), 管理日志的测试要摆数据、断言
+  // admin_log.create 的入参 (inv-audit-01);
   // 示例路径不在 __tests__ 下, 上面照常执行
   it.each([
     'inv-content-05',
@@ -146,7 +147,8 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     'inv-authz-04',
     'inv-viewer-01',
     'inv-viewer-02',
-    'inv-search-02'
+    'inv-search-02',
+    'inv-audit-01'
   ])('%s 不管 __tests__ 下的文件', async (id) => {
     const inv = KUN_INVARIANTS.find((item) => item.id === id)
     expect(inv?.examples.file).not.toContain('__tests__')
@@ -158,6 +160,158 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
         `kun/${id}`
       )
       expect(reports, bad).toEqual([])
+    }
+  })
+
+  // 浏览器里的 fetch (kunFetch、Cap 的求解请求、Alist 取大小) 由浏览器自己管超时与取消, 不归这条管;
+  // 服务端代码 (含 app 下默认是 Server Component 的页面与布局) 都要拦。作用域收窄或放宽都会让这条变红
+  it('inv-outbound-01 只在服务端代码执法, 带 use client 的文件与封装自身放行', async () => {
+    const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-outbound-01')
+    const [bad] = inv?.examples.bad ?? []
+    const reportsAt = (file: string, code = bad) =>
+      reportsOf(eslint, code, file, 'kun/inv-outbound-01')
+
+    for (const file of [
+      'utils/kunFetch.ts',
+      'components/kun/auth/useKunCap.ts',
+      'hooks/useKunKeyedQuery.ts',
+      'config/kunInvariantExample.ts',
+      'scripts/release/smoke.ts',
+      'lib/http/kunOutboundFetch.ts',
+      'server/__tests__/kunInvariantExample.test.ts'
+    ]) {
+      expect(await reportsAt(file), file).toEqual([])
+    }
+    expect(
+      await reportsAt(
+        'app/(main)/kunInvariantExample/page.tsx',
+        `'use client'\n${bad}`
+      )
+    ).toEqual([])
+    for (const file of [
+      'app/api/kunInvariantExample/route.ts',
+      'app/oidc/kunInvariantExample/route.ts',
+      'app/feed/route.tsx',
+      'app/(main)/kunInvariantExample/actions.ts',
+      'app/(main)/kunInvariantExample/page.tsx',
+      'app/(main)/kunInvariantExample/layout.tsx',
+      'app/(main)/kunInvariantExample/_data.ts',
+      'app/sitemap.ts',
+      'server/integrations/kunInvariantExample.ts',
+      'lib/kunInvariantExample.ts',
+      'middleware/kunInvariantExample.ts',
+      'utils/actions/kunInvariantExample.ts',
+      'prisma/kunInvariantExample.ts',
+      'instrumentation.ts',
+      'proxy.ts'
+    ]) {
+      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+    }
+  })
+
+  // 富文本的落点与「另起 root」各只留登记的那几个文件 (T59)。每个豁免文件旁边都配了一个同目录的
+  // 虚构路径: 名单少一个、或被放宽成整个目录, 这条都会变红
+  it('inv-richtext-01/02 只放行登记的文件', async () => {
+    const cases = [
+      {
+        id: 'inv-richtext-01',
+        allowed: [
+          'components/kun/rich-text/KunRichText.tsx',
+          'components/kun/editor/MarkdownEditor.tsx',
+          'lib/mdx/element/KunCode.tsx',
+          'components/admin/email/EmailPreview.tsx'
+        ],
+        banned: [
+          'components/patch/comment/CommentContent.tsx',
+          'components/patch/introduction/IntroductionTab.tsx',
+          'components/patch/resource-detail/ResourceDetail.tsx',
+          'components/patch/resource/kun/KunResourceDownload.tsx',
+          'components/kun/rich-text/KunInvariantExample.tsx',
+          'components/kun/editor/KunInvariantExample.tsx',
+          'lib/mdx/element/KunInvariantExample.tsx',
+          'components/admin/email/KunInvariantExample.tsx',
+          'app/(main)/kunInvariantExample/page.tsx'
+        ]
+      },
+      {
+        id: 'inv-richtext-02',
+        allowed: ['components/patch/introduction/IntroductionTab.tsx'],
+        banned: [
+          'components/patch/comment/CommentContent.tsx',
+          'components/kun/rich-text/KunRichText.tsx',
+          'components/kun/milkdown/plugins/components/video/videoPlugin.tsx',
+          'components/patch/introduction/KunInvariantExample.tsx'
+        ]
+      }
+    ]
+    for (const { id, allowed, banned } of cases) {
+      const inv = KUN_INVARIANTS.find((item) => item.id === id)
+      const [bad] = inv?.examples.bad ?? []
+      for (const file of allowed) {
+        expect(await reportsOf(eslint, bad, file, `kun/${id}`), file).toEqual(
+          []
+        )
+      }
+      for (const file of banned) {
+        expect(
+          (await reportsOf(eslint, bad, file, `kun/${id}`)).length,
+          file
+        ).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  // 表单三条 (T63) 各只放行自己登记的那一个文件: KunForm 自己画 <form>, kunKeyboard 自己比
+  // 'Enter', useKunZodForm 自己接 resolver。豁免文件旁边配了同目录的虚构路径: 名单被放宽成
+  // 整个目录、或作用域被收窄, 这条都会变红。资源表单自带的 resolver 是行内豁免, 路径本身照报
+  it('inv-form-01/02/03 只放行登记的文件', async () => {
+    const cases = [
+      {
+        id: 'inv-form-01',
+        allowed: ['components/kun/form/KunForm.tsx'],
+        banned: [
+          'components/kun/form/KunInvariantExample.tsx',
+          'components/login/Login.tsx',
+          'app/oidc/interaction/[uid]/KunInvariantExample.tsx'
+        ]
+      },
+      {
+        id: 'inv-form-02',
+        allowed: ['utils/kunKeyboard.ts'],
+        banned: [
+          'utils/kunInvariantExample.ts',
+          'components/kun/form/KunListInput.tsx',
+          'hooks/useKunInvariantExample.ts',
+          'store/kunInvariantExample.ts',
+          'lib/kunInvariantExample.ts',
+          'app/(main)/kunInvariantExample/page.tsx'
+        ]
+      },
+      {
+        id: 'inv-form-03',
+        allowed: ['components/kun/form/useKunZodForm.ts'],
+        banned: [
+          'components/kun/form/KunForm.tsx',
+          'components/patch/resource/form/resolver.ts',
+          'components/settings/user/Email.tsx',
+          'hooks/useKunInvariantExample.ts'
+        ]
+      }
+    ]
+    for (const { id, allowed, banned } of cases) {
+      const inv = KUN_INVARIANTS.find((item) => item.id === id)
+      const [bad] = inv?.examples.bad ?? []
+      for (const file of allowed) {
+        expect(await reportsOf(eslint, bad, file, `kun/${id}`), file).toEqual(
+          []
+        )
+      }
+      for (const file of banned) {
+        expect(
+          (await reportsOf(eslint, bad, file, `kun/${id}`)).length,
+          file
+        ).toBeGreaterThan(0)
+      }
     }
   })
 
@@ -188,7 +342,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
   })
 
   // app/api 之外的 Route Handler (OIDC) 同样不在渲染过程里; 页面与页面读取器正是 fromHeaders 的用户
-  it('inv-viewer-01 管 Route Handler 与 app/api, 不管页面', async () => {
+  it('inv-viewer-01 管 Route Handler、app/api 与 server, 不管页面', async () => {
     const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-viewer-01')
     const [bad] = inv?.examples.bad ?? []
     const reportsAt = (file: string) =>
@@ -196,6 +350,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
 
     for (const file of [
       'app/api/home/service.ts',
+      'server/patch/cache.ts',
       'app/oidc/interaction/[uid]/confirm/route.ts',
       'app/feed/route.tsx',
       'app/opengraph-image.tsx',
@@ -208,6 +363,65 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
       'app/actions.ts',
       'app/admin/layout.tsx',
       'utils/actions/kunInvariantExample.ts'
+    ]) {
+      expect(await reportsAt(file), file).toEqual([])
+    }
+  })
+
+  // 管的是「谁在导入」: app/ 之外的一切源码, 不分服务端与客户端、应用代码与脚本
+  it('inv-layer-01 管 app/ 之外的全部代码, 不管 app/ 自己与测试', async () => {
+    const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-layer-01')
+    const [bad] = inv?.examples.bad ?? []
+    const reportsAt = (file: string) =>
+      reportsOf(eslint, bad, file, 'kun/inv-layer-01')
+
+    for (const file of [
+      'server/tasks/kunInvariantExample.ts',
+      'lib/oidc/kunInvariantExample.ts',
+      'middleware/kunInvariantExample.ts',
+      'utils/actions/kunInvariantExample.ts',
+      'components/kun/KunInvariantExample.tsx',
+      'scripts/kunInvariantExample.ts',
+      'migration/kunInvariantExample.ts',
+      'proxy.ts',
+      'instrumentation.ts'
+    ]) {
+      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+    }
+    for (const file of [
+      'app/api/kunInvariantExample.ts',
+      'app/(main)/kunInvariantExample/actions.ts',
+      'app/page.tsx',
+      'server/__tests__/kunInvariantExample.test.ts',
+      '__tests__/kunInvariantExample.test.ts'
+    ]) {
+      expect(await reportsAt(file), file).toEqual([])
+    }
+  })
+
+  // 缓存模块按文件名认。server 下只认 cache.ts: server/cache 的原语与会话缓存本来就该读写 Redis
+  it('inv-cache-02 管 app/api 与 server 下的缓存模块, 放过没迁的三个与 Redis 原语', async () => {
+    const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-cache-02')
+    const [bad] = inv?.examples.bad ?? []
+    const reportsAt = (file: string) =>
+      reportsOf(eslint, bad, file, 'kun/inv-cache-02')
+
+    for (const file of [
+      'server/tag/cache.ts',
+      'server/patch/comment/cache.ts',
+      'server/kunInvariantExample/cache.ts',
+      'app/api/utils/galgameListCache.ts',
+      'app/api/kunInvariantExample/cache.ts'
+    ]) {
+      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+    }
+    for (const file of [
+      'server/patch/cache.ts',
+      'server/message/unread/cache.ts',
+      'server/resource/pendingResourceCache.ts',
+      'server/cache/jsonCache.ts',
+      'server/auth/sessionCache.ts',
+      'app/api/tag/route.ts'
     ]) {
       expect(await reportsAt(file), file).toEqual([])
     }
@@ -302,6 +516,123 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     }
   })
 
+  // 读取口只有登记的那两个文件, 放行的还有构建期的入口与脚本。每个放行的文件旁边都配了同目录的
+  // 虚构路径: 名单被放宽成整个 config/ 或 validations/, 这条会变红
+  it('inv-config-01 全仓执法, 只放行登记的读取口、构建入口、脚本与测试', async () => {
+    const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-config-01')
+    const [bad] = inv?.examples.bad ?? []
+    const reportsAt = (file: string, code = bad) =>
+      reportsOf(eslint, code, file, 'kun/inv-config-01')
+
+    for (const file of [
+      'config/env.public.ts',
+      'config/env.server.ts',
+      'validations/dotenv-check.ts',
+      'next.config.ts',
+      'prisma.config.ts',
+      'instrumentation.ts',
+      'ecosystem.config.cjs',
+      'scripts/release/smoke.ts',
+      'scripts/release/layout.cjs',
+      'migration/kunInvariantExample.ts',
+      'server/__tests__/kunInvariantExample.test.ts'
+    ]) {
+      expect(await reportsAt(file), file).toEqual([])
+    }
+    for (const file of [
+      'config/oidc.ts',
+      'kunInvariantExample.config.cjs',
+      'lib/kunInvariantExample.cjs',
+      'config/kunInvariantExample.ts',
+      'validations/env-schema.ts',
+      'validations/kunInvariantExample.ts',
+      'utils/kunFetch.ts',
+      'components/kun/KunInvariantExample.tsx',
+      'constants/email/kunInvariantExample.ts',
+      'middleware/kunInvariantExample.ts',
+      'lib/kunInvariantExample.ts',
+      'server/auth/kunInvariantExample.ts',
+      'app/api/kunInvariantExample/route.ts',
+      'app/(main)/kunInvariantExample/page.tsx',
+      'proxy.ts'
+    ]) {
+      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+    }
+    // 客户端组件里判断开发环境也走读取口, 不就地读 NODE_ENV
+    expect(
+      (
+        await reportsAt(
+          'components/kun/KunInvariantExample.tsx',
+          "'use client'\nexport const isDev = process.env.NODE_ENV === 'development'"
+        )
+      ).length
+    ).toBeGreaterThan(0)
+  })
+
+  // 管的是查询与查询片段 (共享的 select、分页参数) 能落脚的目录。客户端目录里的 skip 是别的东西
+  // (各种库的选项名), zod 字段表也可能叫这个名字; scripts/ 是批处理, 按主键分批, 也可以用 Prisma 的
+  // 游标写法 (cursor + skip: 1)。写 skip 的只有原语自己。作用域收窄或放宽都会让这条变红
+  it('inv-page-01 管服务端目录, 只放过 offsetPage.ts 与测试', async () => {
+    const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-page-01')
+    const [bad] = inv?.examples.bad ?? []
+    const reportsAt = (file: string) =>
+      reportsOf(eslint, bad, file, 'kun/inv-page-01')
+
+    for (const file of [
+      'app/api/kunInvariantExample.ts',
+      'app/kunInvariantExample/actions.ts',
+      'server/galgame/kunInvariantExample.ts',
+      'server/db/kunInvariantExample.ts',
+      'lib/kunInvariantExample.ts',
+      'utils/kunInvariantExample.ts',
+      'constants/api/kunInvariantExample.ts',
+      'middleware/kunInvariantExample.ts',
+      'prisma/kunInvariantExample.ts'
+    ]) {
+      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+    }
+    for (const file of [
+      'server/db/offsetPage.ts',
+      'app/api/__tests__/kunInvariantExample.test.ts',
+      'components/kun/KunInvariantExample.tsx',
+      'hooks/kunInvariantExample.ts',
+      'store/kunInvariantExample.ts',
+      'validations/kunInvariantExample.ts',
+      'scripts/kunInvariantExample.ts'
+    ]) {
+      expect(await reportsAt(file), file).toEqual([])
+    }
+  })
+
+  // 展开之后再写 orderBy 是另一条选择器: 它报的是那个 orderBy, 不是 skip
+  it('inv-page-01 报展开原语之后另写的 orderBy, 不报嵌套的与展开之前没有原语的', async () => {
+    const reportsFor = (code: string) =>
+      reportsOf(
+        eslint,
+        code,
+        'app/api/kunInvariantExample.ts',
+        'kun/inv-page-01'
+      )
+    const call = "kunPageSlice(input, [{ id: 'desc' }])"
+
+    const after = await reportsFor(
+      `export const q = (db: any, input: any) => db.patch.findMany({ ...${call}, orderBy: { created: 'desc' } })`
+    )
+    expect(after).toHaveLength(1)
+    // 报在后写的那个 orderBy 上 (第 1 行, 展开之后)
+    expect(after[0].column).toBeGreaterThan(
+      'export const q = (db: any, input: any) => db.patch.findMany({ ...'.length
+    )
+
+    for (const code of [
+      `export const q = (db: any, input: any) => db.patch.findMany({ ...${call}, include: { alias: { orderBy: { id: 'asc' } } } })`,
+      `export const q = (db: any, input: any) => db.patch.findMany({ where: { id: 1 }, ...${call} })`,
+      "export const q = (db: any, rest: any) => db.patch.findMany({ ...rest, orderBy: { created: 'desc' } })"
+    ]) {
+      expect(await reportsFor(code), code).toEqual([])
+    }
+  })
+
   // 这正是不用核心 no-restricted-* 承载不变量的原因: flat config 里后出现的同名规则
   // 带选项即整体替换。每条不变量各占一个 id 之后, 别人再怎么用核心规则都盖不到它
   it('后来的核心 no-restricted-* 块覆盖不了已登记的不变量', async () => {
@@ -385,6 +716,20 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
   })
 })
 
+// 只管某几个文件的不变量 (files 里不带通配符的条目): 文件改名或挪走之后规则不再匹配任何东西,
+// lint 照样全绿
+describe('kun 不变量的作用范围', () => {
+  it('files 里写死的路径都还存在', () => {
+    const missing = KUN_INVARIANTS.flatMap((inv) =>
+      (inv.files ?? [])
+        .filter((file) => !/[*?{[]/.test(file))
+        .filter((file) => !existsSync(join(repoRoot, file)))
+        .map((file) => `${inv.id}: ${file}`)
+    )
+    expect(missing).toEqual([])
+  })
+})
+
 // 基线按「路径 + 规则 + 条数」记账。删掉文件后 lint 不会报残留的条目, 日后同路径的
 // 新文件会白得这些额度; 所以删文件、改名之后必须跑 pnpm lint:prune
 describe('lint 抑制基线', () => {
@@ -396,6 +741,17 @@ describe('lint 抑制基线', () => {
       (file) => !existsSync(join(repoRoot, file))
     )
     expect(missing).toEqual([])
+  })
+
+  // 方向规则上线时零违规: 基线里出现它的条目 (例如跑了 eslint --suppress-all) 等于悄悄开了一条反向边
+  it('基线里没有 kun/inv-layer-01 的条目', () => {
+    const suppressions = JSON.parse(
+      readFileSync(join(repoRoot, 'eslint-suppressions.json'), 'utf-8')
+    ) as Record<string, Record<string, unknown>>
+    const exempted = Object.entries(suppressions)
+      .filter(([, rules]) => 'kun/inv-layer-01' in rules)
+      .map(([file]) => file)
+    expect(exempted).toEqual([])
   })
 })
 

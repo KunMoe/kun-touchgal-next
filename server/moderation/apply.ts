@@ -1,11 +1,12 @@
 import { prisma } from '~/prisma/index'
 import { Prisma } from '~/prisma/generated/prisma/client'
 import type { moderation_taskModel } from '~/prisma/generated/prisma/models'
-import { createMessage } from '~/app/api/utils/message'
-import { invalidateUserSession } from '~/app/api/user/session/cache'
-import { invalidateUnread } from '~/app/api/message/unread/cache'
-import { purgeCloudflareCache } from '~/app/api/utils/purgeCloudflareCache'
+import { createMessage } from '~/server/message/message'
+import { invalidateUserSession } from '~/server/auth/sessionCache'
+import { invalidateUnread } from '~/server/message/unread/cache'
+import { purgeCloudflareCache } from '~/server/cdn/purgeCloudflareCache'
 import { copyObject, deleteFileFromS3 } from '~/lib/s3'
+import { kunServerEnv } from '~/config/env.server'
 import { kunLog } from '~/lib/log.server'
 import { toDependencyFailure } from '~/lib/resilience/failure'
 import { kunTx } from '~/server/db/tx'
@@ -309,7 +310,7 @@ export const applyModerationVerdict = async (
     await invalidateUnread(task.user_id).catch(() => undefined)
   }
   if (task.content_type === 'avatar') {
-    const imageBedUrl = process.env.KUN_VISUAL_NOVEL_IMAGE_BED_URL
+    const imageBedUrl = kunServerEnv.imageBed().url
     await invalidateUserSession(task.user_id)
     // 载荷不可读时没有可清理的对象 key (此时只可能是拒绝分支)
     if (!avatar) {

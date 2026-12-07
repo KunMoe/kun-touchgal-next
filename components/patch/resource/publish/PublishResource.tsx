@@ -2,9 +2,9 @@
 
 import { useRef, useState, type ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
-import { Button } from '@heroui/button'
-import { Link } from '@heroui/link'
 import {
+  Button,
+  Link,
   ModalBody,
   ModalContent,
   ModalFooter,
@@ -32,6 +32,21 @@ import type { PatchResource } from '~/types/api/patch'
 import type { ResourceFormValues } from '../form/linkDraft'
 import { contentPhase } from '~/constants/contentStatus'
 import { KunButton } from '~/components/ui/Button'
+import { kunUploadQuotaView } from './uploadQuotaView'
+import type { KunDailyQuota } from '~/utils/dailyQuota'
+
+// 对象存储的每日额度。只在有对象存储权限的分支里渲染: 读额度这件事不牵连用不到它的用户
+const UploadQuotaNotice = ({ quota }: { quota: KunDailyQuota }) => {
+  const view = kunUploadQuotaView(quota)
+
+  return (
+    <div className="space-y-1">
+      <p>{view.limit}</p>
+      <p>{view.usage}</p>
+      <Progress size="sm" value={view.percent} aria-label="今日上传额度" />
+    </div>
+  )
+}
 
 interface CreateResourceProps {
   patchId: number
@@ -68,6 +83,7 @@ export const PublishResource = ({
     formState: { errors },
     watch
   } = useForm<ResourceFormValues>({
+    // eslint-disable-next-line kun/inv-form-03 -- 资源表单校验的是 toRequest 之后的请求体, 由 setValue / trigger 驱动, 不走 handleSubmit; 错误出口在 ResourceLinksInput 与 ResourceDetailsForm
     resolver: resourceFormResolver,
     defaultValues: {
       patchId,
@@ -127,8 +143,6 @@ export const PublishResource = ({
     }
   }
 
-  const progress = Math.min((user.dailyUploadLimit / 5120) * 100, 100)
-
   const sectionIcons: Record<string, ReactNode> = {
     galgame: <Gamepad2 className="size-8" />,
     patch: <Puzzle className="size-8" />
@@ -141,15 +155,7 @@ export const PublishResource = ({
         {(sectionConfirmed || !needsSectionPreselection) && (
           <div className="text-sm font-medium text-default-500">
             {can(user, 'storage.s3') ? (
-              <div className="space-y-1">
-                <p>每日上传总额度为 5GB (5120MB)，上传越多可用额度越高。</p>
-                <p>{`今日剩余上传额度 ${user.dailyUploadLimit.toFixed(3)} MB`}</p>
-                <Progress
-                  size="sm"
-                  value={progress}
-                  aria-label="今日上传额度"
-                />
-              </div>
+              <UploadQuotaNotice quota={user.dailyUploadMb} />
             ) : (
               <>
                 普通用户至少上传 3
@@ -192,7 +198,7 @@ export const PublishResource = ({
             </div>
           </div>
         ) : (
-          <form className="space-y-6">
+          <div className="space-y-6">
             {!needsSectionPreselection && (
               <ResourceSectionSelect
                 errors={errors}
@@ -227,7 +233,7 @@ export const PublishResource = ({
               errors={errors}
               section={watch().section}
             />
-          </form>
+          </div>
         )}
       </ModalBody>
 

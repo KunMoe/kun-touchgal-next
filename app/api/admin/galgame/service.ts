@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminGalgamePaginationSchema } from '~/validations/admin'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import {
   toPatchWhere,
   type ContentLimit
@@ -11,8 +12,7 @@ export const getGalgame = async (
   input: z.infer<typeof adminGalgamePaginationSchema>,
   contentLimit: ContentLimit | null
 ) => {
-  const { page, limit, search } = input
-  const offset = (page - 1) * limit
+  const { search } = input
   // 后台列表只按分级过滤, 不套用屏蔽标签
   const nsfwEnable = toPatchWhere({ contentLimit, blockedTagIds: [] })
 
@@ -29,9 +29,7 @@ export const getGalgame = async (
   const [data, total] = await Promise.all([
     prisma.patch.findMany({
       where,
-      take: limit,
-      skip: offset,
-      orderBy: { created: 'desc' },
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
       select: {
         id: true,
         unique_id: true,

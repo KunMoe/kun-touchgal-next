@@ -5,7 +5,7 @@ import { recordKunChanges } from '~/server/cache/publish'
 import { findTermConflict, tagTerms } from '~/server/term/identity'
 import { normalizeAliasList } from '~/utils/term/normalize'
 import { updateTagSchema } from '~/validations/tag'
-import { invalidateTagListCache } from './cache'
+import { invalidateTagListCache } from '~/server/tag/cache'
 import {
   enqueueSearchOutboxBatch,
   kickSearchOutboxDrain

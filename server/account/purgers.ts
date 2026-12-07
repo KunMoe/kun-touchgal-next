@@ -1,9 +1,9 @@
 import { prisma } from '~/prisma/index'
 import type { KunTx } from '~/prisma/index'
-import { deletePatchById } from '~/app/api/patch/delete'
-import { deleteResource } from '~/app/api/admin/resource/delete'
-import { deleteComment } from '~/app/api/admin/comment/delete'
-import { deleteRating } from '~/app/api/admin/rating/delete'
+import { deletePatchById } from '~/server/patch/delete'
+import { deleteResource } from '~/server/admin/resource/delete'
+import { deleteComment } from '~/server/admin/comment/delete'
+import { deleteRating } from '~/server/admin/rating/delete'
 import {
   ADMIN_COMMENT_DELETE_LIMIT,
   ADMIN_RATING_DELETE_LIMIT,
@@ -43,9 +43,9 @@ const PATCH_PURGE_BATCH = 10
 // 并发的另一个删号请求 (504 之后重点、两位管理员同时删) 已经删掉这个游戏: deletePatchById 事务外
 // 的预检还看得到它, 事务内等到 patch 行锁之后行已不在, patch.delete 命中 0 行抛 P2025。与其余
 // 服务返回字符串同义
-const deletePatchIfPresent = async (patchId: number) => {
+const deletePatchIfPresent = async (patchId: number, actor: KunActor) => {
   try {
-    await deletePatchById({ patchId })
+    await deletePatchById({ patchId }, actor)
   } catch (error) {
     if (!(
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -61,7 +61,7 @@ const idsOf = (rows: Array<{ id: number }>) => rows.map((row) => row.id)
 export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
   'patch.user_id': {
     remaining: (db, uid) => db.patch.count({ where: { user_id: uid } }),
-    step: async ({ targetUid, deadline }) => {
+    step: async ({ targetUid, actor, deadline }) => {
       const ids = idsOf(
         await prisma.patch.findMany({
           where: { user_id: targetUid },
@@ -76,7 +76,7 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
         if (handled.length && Date.now() >= deadline) {
           break
         }
-        await deletePatchIfPresent(patchId)
+        await deletePatchIfPresent(patchId, actor)
         handled.push(patchId)
       }
       return handled
@@ -96,7 +96,7 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
       )
       if (ids.length) {
         // 不收回发布奖励: 被删用户的 user 行在收尾时整行删除
-        await deleteResource({ resourceIds: ids }, actor.uid, {
+        await deleteResource({ resourceIds: ids }, actor, {
           refundPublishReward: false
         })
       }
@@ -115,7 +115,7 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
         })
       )
       if (ids.length) {
-        await deleteComment({ commentIds: ids }, actor.uid)
+        await deleteComment({ commentIds: ids }, actor)
       }
       return ids
     }
@@ -132,7 +132,7 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
         })
       )
       if (ids.length) {
-        await deleteRating({ ratingIds: ids }, actor.uid)
+        await deleteRating({ ratingIds: ids }, actor)
       }
       return ids
     }

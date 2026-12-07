@@ -2,9 +2,8 @@
 
 import { useEffect } from 'react'
 import { kunFetchPut } from '~/utils/kunFetch'
-import { Button } from '@heroui/react'
+import { Button, Card, CardBody } from '@heroui/react'
 import { AtSign, Bell, Globe, MessageSquare, UserPlus } from 'lucide-react'
-import { Card, CardBody } from '@heroui/card'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import toast from 'react-hot-toast'

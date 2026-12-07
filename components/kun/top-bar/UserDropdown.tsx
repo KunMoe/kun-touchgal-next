@@ -4,18 +4,16 @@ import {
   Dropdown,
   DropdownItem,
   DropdownMenu,
-  DropdownTrigger
-} from '@heroui/dropdown'
-import { Avatar } from '@heroui/avatar'
-import { Button } from '@heroui/button'
-import {
+  DropdownTrigger,
+  Avatar,
+  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
   useDisclosure
-} from '@heroui/modal'
+} from '@heroui/react'
 import {
   ArrowLeftRight,
   CalendarCheck,
@@ -240,14 +238,22 @@ export const UserDropdown = () => {
 
   const handleLogOut = async () => {
     setLoading(true)
-    const res = await kunFetchPost<KunResponse<{}>>('/user/status/logout')
+    const res = await kunFetchPost<KunResponse<{ revokeConfirmed?: boolean }>>(
+      '/user/status/logout'
+    )
     setLoading(false)
     // 请求没有得到 2xx 应答时会话可能还在, 保留登录态; 处理器答复「未登录」同样算已登出
     if (typeof res === 'string' && isKunTransportFailure(res)) {
-      toast.error(res)
+      toast.error(`退出登录失败: ${res}`)
       return
     }
-    signOut('manual')
+    // 本机已经退出。服务端那条会话没能确认已吊销 (revokeConfirmed: false, 登出时会话服务
+    // 不可用) 就换一句提示
+    signOut(
+      typeof res !== 'string' && res.revokeConfirmed === false
+        ? 'manual-unconfirmed'
+        : 'manual'
+    )
   }
 
   const [checking, setChecking] = useState(false)

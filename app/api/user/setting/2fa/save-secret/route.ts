@@ -1,6 +1,6 @@
 import { toDataURL } from 'qrcode'
 import { kunRoute } from '~/app/api/utils/kunRoute'
-import { getRemoteIp } from '~/app/api/utils/getRemoteIp'
+import { getRemoteIp } from '~/lib/http/getRemoteIp'
 import { beginTwoFactorEnrollmentSchema } from '~/validations/user'
 import { requireStepUp } from '~/server/auth/stepUp'
 import { beginEnrollment } from '~/server/auth/twoFactorState'

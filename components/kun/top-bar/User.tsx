@@ -1,11 +1,15 @@
 'use client'
 
 import { useEffect, useSyncExternalStore } from 'react'
-import { NavbarContent, NavbarItem } from '@heroui/navbar'
+import {
+  NavbarContent,
+  NavbarItem,
+  Button,
+  Skeleton,
+  Tooltip
+} from '@heroui/react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Button } from '@heroui/button'
-import { Skeleton } from '@heroui/skeleton'
 import { useUserStore } from '~/store/userStore'
 import { useMessageStore } from '~/store/messageStore'
 import { useSettingStore } from '~/store/settingStore'
@@ -22,7 +26,6 @@ import { ThemeSwitcher } from './ThemeSwitcher'
 import { useMounted } from '~/hooks/useMounted'
 import { KunSearch } from './Search'
 import { UserMessageBell } from './UserMessageBell'
-import { Tooltip } from '@heroui/tooltip'
 import { RandomGalgameButton } from '~/components/home/carousel/RandomGalgameButton'
 import { buildKunLoginHref } from '~/utils/loginRedirect'
 import { deriveTopBarView } from './topBarView'

@@ -1,5 +1,6 @@
 import { generateChallenge } from 'capjs-core'
 import { kunRoute } from '~/app/api/utils/kunRoute'
+import { kunServerEnv } from '~/config/env.server'
 import { KUN_CAP_CHALLENGE_SCOPE } from '~/constants/captcha'
 
 // Cap widget 的挑战签发端点。挑战是 HMAC 签名的 JWT, 签发零存储,
@@ -9,7 +10,7 @@ import { KUN_CAP_CHALLENGE_SCOPE } from '~/constants/captcha'
 export const POST = kunRoute.post({
   auth: 'public',
   handler: () =>
-    generateChallenge(process.env.KUN_CAP_SECRET!, {
+    generateChallenge(kunServerEnv.auth().capSecret, {
       scope: KUN_CAP_CHALLENGE_SCOPE,
       challengeCount: 50,
       challengeSize: 32,

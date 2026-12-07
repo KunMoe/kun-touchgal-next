@@ -6,7 +6,7 @@ import {
 } from '~/utils/list/kunListMachine'
 import { useKunListCore, type KunListHookOptions } from './useKunListCore'
 
-// 分页列表 (admin 容器、消息、收藏夹)。生命周期规则见 utils/list/kunListMachine.ts:
+// 分页列表 (admin 容器、消息、收藏夹、设置页的申诉记录)。生命周期规则见 utils/list/kunListMachine.ts:
 // 新容器用它, 不要再照抄某个容器里的 requestId 守卫、钳制与静默补齐
 export const useKunPagedList = <T, Q extends KunListQuery<Q>>(
   options: KunListHookOptions<T, Q>

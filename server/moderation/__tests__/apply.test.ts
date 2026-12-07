@@ -38,7 +38,7 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/utils/message', () => ({
+vi.mock('~/server/message/message', () => ({
   createMessage: vi.fn()
 }))
 
@@ -56,15 +56,15 @@ vi.mock('~/server/content/resource/transition', () => ({
   transitionResources: transitionResourcesMock
 }))
 
-vi.mock('~/app/api/user/session/cache', () => ({
+vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: vi.fn()
 }))
 
-vi.mock('~/app/api/message/unread/cache', () => ({
+vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: invalidateUnreadMock
 }))
 
-vi.mock('~/app/api/utils/purgeCloudflareCache', () => ({
+vi.mock('~/server/cdn/purgeCloudflareCache', () => ({
   purgeCloudflareCache: vi.fn()
 }))
 
@@ -83,10 +83,10 @@ import {
 } from '~/server/moderation/apply'
 import { DependencyFailure } from '~/lib/resilience/failure'
 import { Prisma } from '~/prisma/generated/prisma/client'
-import { purgeCloudflareCache } from '~/app/api/utils/purgeCloudflareCache'
+import { purgeCloudflareCache } from '~/server/cdn/purgeCloudflareCache'
 import { copyObject, deleteFileFromS3 } from '~/lib/s3'
-import { invalidateUserSession } from '~/app/api/user/session/cache'
-import { createMessage } from '~/app/api/utils/message'
+import { invalidateUserSession } from '~/server/auth/sessionCache'
+import { createMessage } from '~/server/message/message'
 import {
   MODERATION_REJECT_CODE_MAP,
   MODERATION_REJECT_NOTICE

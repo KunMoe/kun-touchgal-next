@@ -119,7 +119,7 @@ const runGate = async (
   const actor = actorOf(viewer)
   switch (action) {
     case 'like':
-      parseBodyMock.mockResolvedValue({ resourceId: RESOURCE_ID })
+      parseBodyMock.mockResolvedValue({ resourceId: RESOURCE_ID, isLike: true })
       return (await likeResource(request)).json()
     case 'edit':
       return updatePatchResource(UPDATE_INPUT, actor, 'front')

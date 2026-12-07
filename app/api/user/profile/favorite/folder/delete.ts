@@ -6,7 +6,7 @@ import { recordKunChanges } from '~/server/cache/publish'
 import {
   bumpPatchFavoriteCacheVersion,
   invalidatePatchFavoriteCaches
-} from '~/app/api/patch/cache'
+} from '~/server/patch/cache'
 import type { favoriteFolderIdSchema } from '~/validations/user'
 
 const PATCH_FAVORITE_EXACT_INVALIDATE_LIMIT = 500
@@ -63,22 +63,22 @@ export const deleteFolder = async (
     { retry: 2 }
   )
 
-  try {
-    if (truncated) {
-      await bumpPatchFavoriteCacheVersion(uid)
-    } else {
+  // 缓存失效失败不影响删除结果 (版本跳变永不抛, 失败自己记日志)
+  if (truncated) {
+    await bumpPatchFavoriteCacheVersion(uid)
+  } else {
+    try {
       await invalidatePatchFavoriteCaches(
         relations.map((relation) => relation.patch.unique_id),
         uid
       )
+    } catch (error) {
+      kunLog(
+        'cache.invalidate_failed',
+        { ns: 'patch:favorite', op: 'del' },
+        error
+      )
     }
-  } catch (error) {
-    // 缓存失效失败不影响删除结果
-    kunLog(
-      'cache.invalidate_failed',
-      { ns: 'patch:favorite', op: truncated ? 'bump_version' : 'del' },
-      error
-    )
   }
 
   return {}

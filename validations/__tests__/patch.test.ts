@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   patchResourceCreateSchema,
   patchResourceUpdateSchema,
-  togglePatchFavoriteSchema
+  patchCommentLikeSchema,
+  patchRatingLikeSchema,
+  patchResourceLikeSchema,
+  setPatchFavoriteSchema
 } from '~/validations/patch'
 
 const baseInput = {
@@ -447,13 +450,74 @@ describe('资源链接按存储类型判别', () => {
   })
 })
 
-// 收藏切换拿 folderId 拼 advisory lock 的 ::int 参数: 小数进去 PG 报 22P02 (500)
-describe('togglePatchFavoriteSchema 的 id 必须是整数', () => {
+// 收藏拿 folderId 拼 advisory lock 的 ::int 参数: 小数进去 PG 报 22P02 (500)
+describe('setPatchFavoriteSchema 的 id 必须是整数', () => {
   it.each([
-    [{ patchId: 1, folderId: 1.5 }, '收藏文件夹 ID 无效'],
-    [{ patchId: 1.5, folderId: 1 }, '游戏 ID 无效']
+    [{ patchId: 1, folderId: 1.5, isAdd: true }, '收藏文件夹 ID 无效'],
+    [{ patchId: 1.5, folderId: 1, isAdd: true }, '游戏 ID 无效']
   ])('%j 被拒', (input, message) => {
-    const result = togglePatchFavoriteSchema.safeParse(input)
+    const result = setPatchFavoriteSchema.safeParse(input)
+    expect(result.success ? '' : result.error.issues[0].message).toBe(message)
+  })
+})
+
+// 期望状态必填且只收布尔: 缺字段的是上线前打开的旧页面, 字符串 'false' 若被强转就成了 true
+describe('setPatchFavoriteSchema 的 isAdd', () => {
+  it.each([
+    [{ patchId: 1, folderId: 1 }],
+    [{ patchId: 1, folderId: 1, isAdd: 'false' }]
+  ])('%j 被拒, 提示刷新', (input) => {
+    const result = setPatchFavoriteSchema.safeParse(input)
+    expect(result.success ? '' : result.error.issues[0].message).toBe(
+      '页面已更新, 请刷新后重试'
+    )
+  })
+
+  it('布尔原样通过', () => {
+    expect(
+      setPatchFavoriteSchema.parse({ patchId: 1, folderId: 2, isAdd: false })
+    ).toEqual({ patchId: 1, folderId: 2, isAdd: false })
+  })
+})
+
+describe('三种点赞的 schema', () => {
+  const schemas = [
+    [
+      'patchRatingLikeSchema',
+      patchRatingLikeSchema,
+      'ratingId',
+      '评价 ID 无效'
+    ],
+    [
+      'patchCommentLikeSchema',
+      patchCommentLikeSchema,
+      'commentId',
+      '评论 ID 无效'
+    ],
+    [
+      'patchResourceLikeSchema',
+      patchResourceLikeSchema,
+      'resourceId',
+      '资源 ID 无效'
+    ]
+  ] as const
+
+  it.each(schemas)('%s 的 isLike 必填且只收布尔', (_name, schema, idKey) => {
+    for (const input of [{ [idKey]: 1 }, { [idKey]: 1, isLike: 'false' }]) {
+      const result = schema.safeParse(input)
+      expect(result.success ? '' : result.error.issues[0].message).toBe(
+        '页面已更新, 请刷新后重试'
+      )
+    }
+    expect(schema.parse({ [idKey]: 1, isLike: false })).toEqual({
+      [idKey]: 1,
+      isLike: false
+    })
+  })
+
+  // ID 文案沿用迁移前各路由私有的 schema
+  it.each(schemas)('%s 的 ID 必须是整数', (_name, schema, idKey, message) => {
+    const result = schema.safeParse({ [idKey]: 1.5, isLike: true })
     expect(result.success ? '' : result.error.issues[0].message).toBe(message)
   })
 })

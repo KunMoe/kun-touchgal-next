@@ -1,16 +1,21 @@
 'use client'
 
 import { memo, useState } from 'react'
-import { Card, CardBody, CardHeader } from '@heroui/card'
-import { Button, Chip, Tooltip, Textarea } from '@heroui/react'
 import {
+  Card,
+  CardBody,
+  CardHeader,
+  Button,
+  Chip,
+  Tooltip,
+  Textarea,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
   useDisclosure
-} from '@heroui/modal'
+} from '@heroui/react'
 import { Eye, EyeOff, Pencil, Star, Trash2, TriangleAlert } from 'lucide-react'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'

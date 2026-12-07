@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import { getUserFollowStatusSchema } from '~/validations/user'
 import type { UserFollow } from '~/types/api/user'
 
@@ -8,13 +9,12 @@ const getUserFollower = async (
   input: z.infer<typeof getUserFollowStatusSchema>,
   currentUserUid: number | undefined
 ) => {
-  const { uid, page, limit } = input
-  const offset = (page - 1) * limit
+  const { uid } = input
 
   const [data, total] = await Promise.all([
     prisma.user_follow_relation.findMany({
-      take: limit,
-      skip: offset,
+      // 不写 orderBy 时 Prisma 也补 ORDER BY id ASC; 写出来, 不靠没有写进类型的引擎行为
+      ...kunPageSlice(input, [{ id: 'asc' }]),
       where: { following_id: uid },
       select: {
         follower: {

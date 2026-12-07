@@ -16,6 +16,7 @@ import {
   setKvsAndAddKvSetMembers
 } from '~/lib/redis'
 import { kunLog } from '~/lib/log.server'
+import { kunServerEnv } from '~/config/env.server'
 import { prisma } from '~/prisma/index'
 import { toKunRole } from '~/constants/role'
 import { kunCookieOptions } from './cookieOptions'
@@ -304,9 +305,10 @@ const issueKunSessionToken = async (
   context?: LoginSessionContext,
   authTime = nowSeconds()
 ) => {
+  const { jwtSecret, jwtIss, jwtAud } = kunServerEnv.auth()
   const payload: KunGalgamePayload = {
-    iss: process.env.JWT_ISS!,
-    aud: process.env.JWT_AUD!,
+    iss: jwtIss,
+    aud: jwtAud,
     jti: randomUUID(),
     uid: subject.id,
     name: subject.name,
@@ -316,7 +318,7 @@ const issueKunSessionToken = async (
     cs: stampValueOf(subject.security_stamp)
   }
 
-  const token = jwt.sign(payload, process.env.JWT_SECRET!, {
+  const token = jwt.sign(payload, jwtSecret, {
     expiresIn: KUN_ACCESS_TOKEN_EXPIRES_SECONDS
   })
   await setKunTokenSession(
@@ -356,7 +358,7 @@ export const reissueKunSessionToken = async (
     cs: stampValueOf(stamp),
     exp: current.exp
   }
-  const token = jwt.sign(payload, process.env.JWT_SECRET!)
+  const token = jwt.sign(payload, kunServerEnv.auth().jwtSecret)
   const replaced = await replaceKvIfExists(
     getAccessTokenKey(current.uid, current.jti),
     token,
@@ -429,7 +431,7 @@ export const generateKunStatelessToken = (
   payload: Record<string, string | number | boolean>,
   expire: number
 ) => {
-  const token = jwt.sign(payload, process.env.JWT_SECRET!, {
+  const token = jwt.sign(payload, kunServerEnv.auth().jwtSecret, {
     expiresIn: expire
   })
   return token
@@ -452,10 +454,11 @@ const ANONYMOUS_SITE_SESSION: KunSiteSession = Object.freeze({
 // 只验签、不查 Redis 与库: 不能当作「已登录」, 只用于「这张 cookie 是谁签的」(依赖方登出)
 export const decodeKunSessionToken = (token: string) => {
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET!, {
+    const { jwtSecret, jwtIss, jwtAud } = kunServerEnv.auth()
+    const payload = jwt.verify(token, jwtSecret, {
       algorithms: ['HS256'],
-      issuer: process.env.JWT_ISS!,
-      audience: process.env.JWT_AUD!
+      issuer: jwtIss,
+      audience: jwtAud
     }) as KunGalgamePayload
     return typeof payload.uid === 'number' && typeof payload.jti === 'string'
       ? payload
@@ -557,8 +560,12 @@ export const resolveKunSiteSession = async (
     if (tokenStamp !== user.securityStamp) {
       const tokenKey = getAccessTokenKey(payload.uid, payload.jti)
       // 同一会话的并发请求: 重签已把存储里的令牌换成新的, 这个请求手里还是重签之前的 cookie。
-      // 这是重签的正常竞态, 不记成可疑的不一致
-      const superseded = (await getKv(tokenKey)) !== token
+      // 这是重签的正常竞态, 不记成可疑的不一致。这次读只决定记不记日志: 读不到就照常记,
+      // 不因此把会话判成不可用
+      const superseded = await getKv(tokenKey).then(
+        (stored) => stored !== token,
+        () => false
+      )
       if (
         rejectOnStampMismatch(
           'site',
@@ -594,14 +601,6 @@ export const resolveKunSiteSession = async (
   } catch (cause) {
     return { kind: 'unavailable', cause }
   }
-}
-
-// 授权一侧 (路由、页面、视角): 只认已认证, 匿名与不可用一律当未登录 (fail-closed)
-export const verifyKunTokenWithUser = async (token: string) => {
-  const session = await resolveKunSiteSession(token)
-  return session.kind === 'authenticated'
-    ? { payload: session.payload, user: session.user }
-    : null
 }
 
 export const getKunLoginSessions = async (
@@ -650,6 +649,24 @@ export const deleteKunTokenSession = async (uid: number, jti: string) => {
 
   await cleanupLoginSessions(uid, [jti])
   return true
+}
+
+// 登出用: 存储里仍是请求带来的这张令牌时才吊销 (比较与删除在同一段脚本里, 一次往返)。
+// 同一个会话重签之前的旧令牌 (jti 相同) 验签仍然成立, 但已经不能认证, 也不能拿它把重签之后的
+// 会话踢掉。返回是否删了; 没删 (会话已不在, 或存着的是另一张令牌) 不是失败
+export const deleteKunTokenSessionIfCurrent = async (
+  uid: number,
+  jti: string,
+  token: string
+) => {
+  const tokenKey = getAccessTokenKey(uid, jti)
+  return delKvsAndRemoveKvSetMembersIfKvEquals(
+    tokenKey,
+    token,
+    [tokenKey, getLoginSessionKey(uid, jti)],
+    getLoginSessionsKey(uid),
+    [jti]
+  )
 }
 
 export const deleteOtherKunTokenSessions = async (

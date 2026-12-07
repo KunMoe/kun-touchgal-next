@@ -76,29 +76,29 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/patch/resource/_helper', () => ({
+vi.mock('~/server/patch/resource/_helper', () => ({
   bindUploadedResource: bindUploadedResourceMock,
   enqueueResourceLinkDeletions: enqueueResourceLinkDeletionsMock,
   recalcPatchType: recalcPatchTypeMock
 }))
 
-vi.mock('~/app/api/resource/cache', () => ({
+vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: invalidateResourceListCacheMock
 }))
 
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   invalidatePatchContentCache: invalidatePatchContentCacheMock
 }))
 
-vi.mock('~/app/api/user/session/cache', () => ({
+vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateUserSessionMock
 }))
 
-vi.mock('~/app/api/message/unread/cache', () => ({
+vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: vi.fn()
 }))
 
-vi.mock('~/app/api/utils/pendingResourceCache', () => ({
+vi.mock('~/server/resource/pendingResourceCache', () => ({
   invalidateUserPendingResourceCache: invalidateUserPendingResourceCacheMock
 }))
 
@@ -118,7 +118,7 @@ vi.mock('~/server/moderation/submit', () => ({
   planTextModeration: planTextModerationMock
 }))
 
-vi.mock('~/app/api/utils/message', () => ({
+vi.mock('~/server/message/message', () => ({
   createMessage: createMessageMock
 }))
 

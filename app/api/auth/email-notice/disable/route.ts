@@ -3,7 +3,7 @@ import { delKv, getKv } from '~/lib/redis'
 import { prisma } from '~/prisma/index'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { disableEmailNoticeSchema } from '~/validations/auth'
-import { invalidateUserSession } from '~/app/api/user/session/cache'
+import { invalidateUserSession } from '~/server/auth/sessionCache'
 import { verifyUnsubscribeToken } from '~/server/mail/unsubscribeToken'
 
 // 改用签名令牌之前, 群发时按邮箱写进 Redis 的一次性验证码 (七天有效)。发信一侧已不再写它,

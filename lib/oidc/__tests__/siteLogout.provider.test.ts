@@ -13,26 +13,26 @@ import type { Server } from 'node:http'
 // 依赖方发起的登出在真实 oidc-provider 上跑一遍, 看站点会话有没有跟着退出
 
 const {
-  verifyKunTokenWithUserMock,
-  deleteKunTokenSessionMock,
+  resolveKunSiteSessionMock,
+  deleteIfCurrentMock,
   hasPendingResourceMock
 } = vi.hoisted(() => ({
-  verifyKunTokenWithUserMock: vi.fn(),
-  deleteKunTokenSessionMock: vi.fn(),
+  resolveKunSiteSessionMock: vi.fn(),
+  deleteIfCurrentMock: vi.fn(),
   hasPendingResourceMock: vi.fn()
 }))
 
 // 站点 cookie 'site-<uid>' 当作 uid 的会话令牌 (登出只验签名, 不经 Redis 解析)
 vi.mock('~/server/auth/session', () => ({
-  verifyKunTokenWithUser: verifyKunTokenWithUserMock,
-  deleteKunTokenSession: deleteKunTokenSessionMock,
+  resolveKunSiteSession: resolveKunSiteSessionMock,
+  deleteKunTokenSessionIfCurrent: deleteIfCurrentMock,
   decodeKunSessionToken: (token: string) => {
     const uid = Number(token.replace('site-', ''))
     return Number.isInteger(uid) ? { uid, jti: `jti-${uid}` } : null
   }
 }))
 
-vi.mock('~/app/api/utils/pendingResourceCache', () => ({
+vi.mock('~/server/resource/pendingResourceCache', () => ({
   hasPendingResource: hasPendingResourceMock
 }))
 
@@ -95,10 +95,10 @@ describe('依赖方登出 × 站点会话', () => {
     siteSessions.clear()
     siteSessions.add(7)
     siteSessions.add(8)
-    verifyKunTokenWithUserMock.mockImplementation(
+    resolveKunSiteSessionMock.mockImplementation(
       siteSessionResolver(siteSessions)
     )
-    deleteKunTokenSessionMock.mockResolvedValue(true)
+    deleteIfCurrentMock.mockResolvedValue(true)
   })
 
   it('同一个账号点「是」: 吊销这个浏览器的站点会话并清掉站点 cookie', async () => {
@@ -108,8 +108,9 @@ describe('依赖方登出 × 站点会话', () => {
     const res = await rpLogout(b, 7, 'yes')
 
     expect(res.status).toBe(303)
-    expect(deleteKunTokenSessionMock).toHaveBeenCalledTimes(1)
-    expect(deleteKunTokenSessionMock).toHaveBeenCalledWith(7, 'jti-7')
+    expect(deleteIfCurrentMock).toHaveBeenCalledTimes(1)
+    // 带着 cookie 里的那张令牌去吊销: 存着的就是它才删 (重签之前的旧令牌踢不掉重签之后的会话)
+    expect(deleteIfCurrentMock).toHaveBeenCalledWith(7, 'jti-7', 'site-7')
     expect(clearsSiteCookie(res)).toBe(true)
   })
 
@@ -117,7 +118,7 @@ describe('依赖方登出 × 站点会话', () => {
     const b = browser()
     await loginOnce(b, provider, 7)
     const error = new Error('redis down')
-    deleteKunTokenSessionMock.mockRejectedValue(error)
+    deleteIfCurrentMock.mockRejectedValue(error)
 
     const res = await rpLogout(b, 7, 'yes')
 
@@ -128,6 +129,19 @@ describe('依赖方登出 × 站点会话', () => {
       { reason: 'oidc_logout', uid: 7 },
       error
     )
+  })
+
+  it('存着的已是另一张令牌 (没删) 不算失败: 照样清 cookie, 不记日志', async () => {
+    const b = browser()
+    await loginOnce(b, provider, 7)
+    deleteIfCurrentMock.mockResolvedValue(false)
+
+    const res = await rpLogout(b, 7, 'yes')
+
+    expect(res.status).toBe(303)
+    expect(deleteIfCurrentMock).toHaveBeenCalledTimes(1)
+    expect(clearsSiteCookie(res)).toBe(true)
+    expect(kunLog).not.toHaveBeenCalled()
   })
 
   it('确认失败 (xsrf 不对) 时 provider 会话还在, 站点也不退', async () => {
@@ -141,7 +155,7 @@ describe('依赖方登出 × 站点会话', () => {
     })
 
     expect(res.status).toBe(400)
-    expect(deleteKunTokenSessionMock).not.toHaveBeenCalled()
+    expect(deleteIfCurrentMock).not.toHaveBeenCalled()
     expect(clearsSiteCookie(res)).toBe(false)
     // provider 会话仍在: 再授权零交互
     expect((await follow(b, authorizeUrl(), 7, provider)).kind).toBe('code')
@@ -150,8 +164,11 @@ describe('依赖方登出 × 站点会话', () => {
   it('Redis 不可用 (站点会话解析失败) 时照样按 cookie 的签名退出站点', async () => {
     const b = browser()
     await loginOnce(b, provider, 7)
-    verifyKunTokenWithUserMock.mockRejectedValue(new Error('redis down'))
-    deleteKunTokenSessionMock.mockRejectedValue(new Error('redis down'))
+    resolveKunSiteSessionMock.mockResolvedValue({
+      kind: 'unavailable',
+      cause: new Error('redis down')
+    })
+    deleteIfCurrentMock.mockRejectedValue(new Error('redis down'))
 
     const res = await rpLogout(b, 7, 'yes')
 
@@ -166,7 +183,7 @@ describe('依赖方登出 × 站点会话', () => {
     const res = await rpLogout(b, 7, 'no')
 
     expect(res.status).toBe(303)
-    expect(deleteKunTokenSessionMock).not.toHaveBeenCalled()
+    expect(deleteIfCurrentMock).not.toHaveBeenCalled()
     expect(clearsSiteCookie(res)).toBe(false)
   })
 
@@ -177,7 +194,7 @@ describe('依赖方登出 × 站点会话', () => {
     const res = await rpLogout(b, 8, 'yes')
 
     expect(res.status).toBe(303)
-    expect(deleteKunTokenSessionMock).not.toHaveBeenCalled()
+    expect(deleteIfCurrentMock).not.toHaveBeenCalled()
     expect(clearsSiteCookie(res)).toBe(false)
   })
 
@@ -188,7 +205,7 @@ describe('依赖方登出 × 站点会话', () => {
     const res = await rpLogout(b, undefined, 'yes')
 
     expect(res.status).toBe(303)
-    expect(deleteKunTokenSessionMock).not.toHaveBeenCalled()
+    expect(deleteIfCurrentMock).not.toHaveBeenCalled()
   })
 
   it('换号流程经过的 end_session_confirm 不会把新登录的站点会话踢掉', async () => {
@@ -216,7 +233,7 @@ describe('依赖方登出 × 站点会话', () => {
     expect(done).toEqual({ kind: 'code', sub: '8' })
     // 途中确实经过了上游自动提交的登出确认 (登出旧账号 7 的 provider 会话)
     expect(visited).toContain('/session/end/confirm')
-    expect(deleteKunTokenSessionMock).not.toHaveBeenCalled()
+    expect(deleteIfCurrentMock).not.toHaveBeenCalled()
     expect(responses.some(clearsSiteCookie)).toBe(false)
   })
 

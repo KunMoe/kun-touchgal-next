@@ -1,9 +1,10 @@
 import * as z from 'zod'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
-import { isFavoriteFolderVisibleTo } from '~/app/api/utils/contentVisibility'
+import { isFavoriteFolderVisibleTo } from '~/server/viewer/contentVisibility'
 import { getFavoriteFolderPatchSchema } from '~/validations/user'
 import { GalgameCardSelectField, toGalgameCard } from '~/constants/api/select'
+import { kunPageSlice } from '~/server/db/offsetPage'
 
 // 公开收藏夹的内容与个人主页同样只给登录用户看 (9-03 发现 2 站长裁定)
 export const GET = kunRoute.get({
@@ -26,8 +27,6 @@ const getPatchByFolder = async (
     return '您无权查看该私密文件夹'
   }
 
-  const { page, limit } = input
-  const offset = (page - 1) * limit
   const where = { folder_id: input.folderId }
 
   const [total, relations] = await Promise.all([
@@ -39,9 +38,7 @@ const getPatchByFolder = async (
           select: GalgameCardSelectField
         }
       },
-      skip: offset,
-      take: limit,
-      orderBy: [{ created: 'desc' }, { id: 'asc' }]
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'asc' }])
     })
   ])
 

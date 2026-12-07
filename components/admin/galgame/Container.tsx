@@ -2,8 +2,6 @@
 
 import {
   Input,
-  Select,
-  SelectItem,
   Table,
   TableBody,
   TableCell,
@@ -20,8 +18,14 @@ import { KunTableSkeleton } from '~/components/kun/TableSkeleton'
 import { useMounted } from '~/hooks/useMounted'
 import { useDebounce } from 'use-debounce'
 import { KunPagination } from '~/components/kun/Pagination'
+import { KunSelect } from '~/components/ui/Select'
 import type { AdminGalgame } from '~/types/api/admin'
+import type { KunSelectOption } from '~/components/ui/Select'
 import toast from 'react-hot-toast'
+
+const pageSizeOptions: KunSelectOption<number>[] = [30, 50, 100, 500].map(
+  (value) => ({ value, label: String(value) })
+)
 
 const columns = [
   { name: '封面', uid: 'banner' },
@@ -145,24 +149,17 @@ export const Galgame = ({ initialGalgames, initialTotal }: Props) => {
 
       <div className="flex items-center justify-center gap-2 text-sm text-default-500">
         <span>每页显示</span>
-        <Select
+        <KunSelect
           aria-label="每页显示数量"
           size="sm"
           className="w-20"
-          selectedKeys={new Set([String(limit)])}
-          onSelectionChange={(keys) => {
-            const val = Number(Array.from(keys)[0])
-            if (val && val !== limit) {
-              setLimit(val)
-              setPage(1)
-            }
+          options={pageSizeOptions}
+          value={limit}
+          onValueChange={(value) => {
+            setLimit(value)
+            setPage(1)
           }}
-        >
-          <SelectItem key="30">30</SelectItem>
-          <SelectItem key="50">50</SelectItem>
-          <SelectItem key="100">100</SelectItem>
-          <SelectItem key="500">500</SelectItem>
-        </Select>
+        />
         <span>条，共 {total} 条</span>
       </div>
     </div>

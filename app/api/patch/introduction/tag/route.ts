@@ -3,7 +3,7 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { kunTx } from '~/server/db/tx'
 import { patchTagChangeSchema } from '~/validations/patch'
 import { enqueueSearchOutbox } from '~/server/search/sync'
-import { invalidateTagListCache } from '~/app/api/tag/cache'
+import { invalidateTagListCache } from '~/server/tag/cache'
 import { patchRelationHandler } from '~/app/api/patch/introduction/_relationRoute'
 import { getPatchTagItems } from '~/app/api/patch/_queries'
 

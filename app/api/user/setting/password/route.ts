@@ -7,7 +7,7 @@ import {
   applyKunCredentialChange,
   finishKunSecurityEvent
 } from '~/server/auth/securityEvents'
-import { getRemoteIp } from '~/app/api/utils/getRemoteIp'
+import { getRemoteIp } from '~/lib/http/getRemoteIp'
 import { passwordSchema } from '~/validations/user'
 import type { NextRequest } from 'next/server'
 import type { KunRoutePayload } from '~/app/api/utils/kunRoute'

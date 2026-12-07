@@ -12,8 +12,6 @@ import {
   ModalContent,
   ModalFooter,
   ModalHeader,
-  Select,
-  SelectItem,
   Snippet,
   Switch,
   Table,
@@ -33,12 +31,14 @@ import type {
   AdminOidcClientWithSecret
 } from '~/types/api/oidc'
 import { KunButton } from '~/components/ui/Button'
+import { KunSelect } from '~/components/ui/Select'
+import type { KunSelectOption } from '~/components/ui/Select'
 
 const ALL_SCOPES = ['openid', 'profile', 'email', 'offline_access']
-const AUTH_METHODS = [
-  { key: 'client_secret_basic', label: 'client_secret_basic（机密应用）' },
-  { key: 'client_secret_post', label: 'client_secret_post（机密应用）' },
-  { key: 'none', label: 'none（公开应用 / SPA，需 PKCE）' }
+const AUTH_METHODS: KunSelectOption<string>[] = [
+  { value: 'client_secret_basic', label: 'client_secret_basic（机密应用）' },
+  { value: 'client_secret_post', label: 'client_secret_post（机密应用）' },
+  { value: 'none', label: 'none（公开应用 / SPA，需 PKCE）' }
 ]
 
 const emptyForm = {
@@ -322,17 +322,14 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
                 </Checkbox>
               ))}
             </CheckboxGroup>
-            <Select
+            <KunSelect
               label="客户端认证方式"
-              selectedKeys={[form.authMethod]}
-              onChange={(event) =>
-                setForm((prev) => ({ ...prev, authMethod: event.target.value }))
+              options={AUTH_METHODS}
+              value={form.authMethod}
+              onValueChange={(authMethod) =>
+                setForm((prev) => ({ ...prev, authMethod }))
               }
-            >
-              {AUTH_METHODS.map((method) => (
-                <SelectItem key={method.key}>{method.label}</SelectItem>
-              ))}
-            </Select>
+            />
             <div className="flex gap-6">
               <Switch
                 isSelected={form.isFirstParty}

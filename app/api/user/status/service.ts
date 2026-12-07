@@ -1,7 +1,7 @@
 import { prisma } from '~/prisma/index'
-import { getRedirectConfig } from '~/app/api/admin/setting/redirect/getRedirectConfig'
 import { getModerationConfig } from '~/server/moderation/config'
 import { decodeModerationTask } from '~/server/moderation/taskCodec'
+import { toKunDailyUploadQuota } from '~/utils/dailyQuota'
 import type { UserState } from '~/types/api/session'
 
 // 本人视角合并审核中的头像/签名暂存值, 保证提交后刷新页面显示一致
@@ -39,31 +39,29 @@ const getPendingProfileValues = async (uid: number) => {
 }
 
 export const getUserStatus = async (uid: number) => {
-  // 三者仅依赖 uid、互不依赖: 并行拉取以缩短会话缓存未命中路径的串行长度。
-  // null / status===2 的早退在结果就绪后判定, 代价是错误路径多跑 pending/redirect (罕见)
-  const [user, { pendingAvatar, pendingBio }, redirectConfig] =
-    await Promise.all([
-      prisma.user.findUnique({
-        where: { id: uid },
-        select: {
-          id: true,
-          name: true,
-          avatar: true,
-          bio: true,
-          moemoepoint: true,
-          role: true,
-          status: true,
-          daily_check_in: true,
-          daily_image_count: true,
-          daily_upload_size: true,
-          enable_email_notice: true,
-          allow_private_message: true,
-          blocked_tag_ids: true
-        }
-      }),
-      getPendingProfileValues(uid),
-      getRedirectConfig()
-    ])
+  // 两者仅依赖 uid、互不依赖: 并行拉取以缩短会话缓存未命中路径的串行长度。
+  // null / status===2 的早退在结果就绪后判定, 代价是错误路径多跑 pending (罕见)。
+  // 这里只放访客自己的数据: 站点配置 (外链跳转设置) 不经会话下发
+  const [user, { pendingAvatar, pendingBio }] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: uid },
+      select: {
+        id: true,
+        name: true,
+        avatar: true,
+        bio: true,
+        moemoepoint: true,
+        role: true,
+        status: true,
+        daily_check_in: true,
+        daily_upload_size: true,
+        enable_email_notice: true,
+        allow_private_message: true,
+        blocked_tag_ids: true
+      }
+    }),
+    getPendingProfileValues(uid)
+  ])
   if (!user) {
     return '用户未找到'
   }
@@ -78,12 +76,10 @@ export const getUserStatus = async (uid: number) => {
     moemoepoint: user.moemoepoint,
     role: user.role,
     dailyCheckIn: user.daily_check_in,
-    dailyImageLimit: user.daily_image_count,
-    dailyUploadLimit: user.daily_upload_size,
+    dailyUploadMb: toKunDailyUploadQuota(user.daily_upload_size),
     enableEmailNotice: user.enable_email_notice,
     allowPrivateMessage: user.allow_private_message,
-    blockedTagIds: user.blocked_tag_ids,
-    ...redirectConfig
+    blockedTagIds: user.blocked_tag_ids
   }
 
   return responseData

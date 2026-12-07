@@ -15,6 +15,14 @@ const emailShape = z.string().trim().email()
 export const isEmailShaped = (value: string) =>
   emailShape.safeParse(value).success
 
+// 收新邮箱的入口 (注册、改邮箱, 以及它们各自的发码) 共用: 邮箱判定与上面相同, 另加长度上限
+// (RFC 5321 的路径上限)。验证码与发码冷却的 Redis 键里是邮箱本身, 没有上限的话键可以跟
+// 请求体一样长。登录与找回密码不套它: 那两处拿输入去找已有的账号, 不拿它写键
+export const newEmailSchema = z
+  .string()
+  .max(254, { message: '邮箱不能超过 254 个字符' })
+  .email({ message: '请输入合法的邮箱格式' })
+
 export type LoginIdentifier =
   { kind: 'email'; raw: string } | { kind: 'name'; raw: string }
 

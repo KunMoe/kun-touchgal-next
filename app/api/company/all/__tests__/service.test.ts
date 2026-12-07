@@ -27,7 +27,7 @@ vi.mock('~/prisma/index', () => ({
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
-import { invalidateCompanyListCache } from '~/app/api/company/cache'
+import { invalidateCompanyListCache } from '~/server/company/cache'
 import { getCompany } from '~/app/api/company/all/service'
 
 const COMPANIES = [{ id: 1, name: 'Key', count: 7, alias: ['VisualArt’s/Key'] }]
@@ -56,7 +56,8 @@ describe('getCompany', () => {
         count: true,
         alias: true
       },
-      orderBy: { count: 'desc' }
+      // 同计数的会社大量并列: 只按 count 排序时 skip/take 会跨页重复或漏掉, 须带 id 决胜
+      orderBy: [{ count: 'desc' }, { id: 'desc' }]
     })
     const cacheKey = getKvMock.mock.calls[1][0] as string
     expect(setKvMock).toHaveBeenCalledWith(

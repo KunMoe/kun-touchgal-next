@@ -1,7 +1,7 @@
 import { prisma } from '~/prisma/index'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { allowPrivateMessageSchema } from '~/validations/user'
-import { invalidateUserSession } from '~/app/api/user/session/cache'
+import { invalidateUserSession } from '~/server/auth/sessionCache'
 
 const updateAllowPrivateMessage = async (
   uid: number,

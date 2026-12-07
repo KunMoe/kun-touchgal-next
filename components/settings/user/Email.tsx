@@ -1,47 +1,42 @@
 'use client'
 
 import { useState } from 'react'
-import * as z from 'zod'
-import { Controller, useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { Card, CardBody, CardFooter, CardHeader } from '@heroui/card'
-import { Input } from '@heroui/input'
-import { Button } from '@heroui/button'
+import type * as z from 'zod'
+import { Controller } from 'react-hook-form'
 import {
+  Card,
+  CardBody,
+  CardFooter,
+  CardHeader,
+  Input,
+  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
   useDisclosure
-} from '@heroui/modal'
+} from '@heroui/react'
 import { KeyRound, Mail, ShieldCheck } from 'lucide-react'
 import { EmailVerification } from '~/components/kun/verification-code/Code'
 import { resetEmailSchema } from '~/validations/user'
 import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import toast from 'react-hot-toast'
-import { KunButton } from '~/components/ui/Button'
+import { KunForm, KunSubmitButton } from '~/components/kun/form/KunForm'
+import { useKunZodForm } from '~/components/kun/form/useKunZodForm'
 
 type EmailFormData = z.infer<typeof resetEmailSchema>
 
 export const Email = () => {
   const [loading, setLoading] = useState(false)
-  const [checkingAuthMode, setCheckingAuthMode] = useState(false)
   // 启用了两步验证的账号, 除当前密码外还要第二因子 (验证码或一个备用验证码)
   const [needsSecondFactor, setNeedsSecondFactor] = useState(false)
   const [isUsingBackupCode, setIsUsingBackupCode] = useState(false)
   const { isOpen, onOpen, onClose } = useDisclosure()
 
-  const {
-    control,
-    formState: { errors },
-    handleSubmit,
-    watch,
-    setValue,
-    reset
-  } = useForm<EmailFormData>({
-    resolver: zodResolver(resetEmailSchema),
+  const { form, submit, errorOf } = useKunZodForm(resetEmailSchema, {
+    inline: ['email', 'code', 'currentPassword', 'totp', 'backupCode'],
     defaultValues: {
       email: '',
       code: '',
@@ -50,6 +45,7 @@ export const Email = () => {
       backupCode: ''
     }
   })
+  const { control, watch, setValue, reset } = form
 
   const clearSecondFactor = () => {
     setValue('totp', '')
@@ -64,8 +60,6 @@ export const Email = () => {
   }
 
   const openAuthModal = async () => {
-    setCheckingAuthMode(true)
-
     try {
       const response = await kunFetchGet<{
         enabled: boolean
@@ -78,8 +72,6 @@ export const Email = () => {
       })
     } catch {
       toast.error('读取 2FA 状态失败, 请稍后重试')
-    } finally {
-      setCheckingAuthMode(false)
     }
   }
 
@@ -107,7 +99,7 @@ export const Email = () => {
   return (
     <>
       <Card className="w-full overflow-hidden rounded-[22px] border border-default-200/60 bg-background text-sm shadow-[0_12px_32px_rgba(15,23,42,0.05)] dark:bg-content1 dark:shadow-[0_12px_32px_rgba(0,0,0,0.15)]">
-        <form className="contents" onSubmit={handleSubmit(openAuthModal)}>
+        <KunForm className="contents" onSubmit={submit(openAuthModal)}>
           <CardHeader className="flex-col items-start gap-1 px-5 pb-0 pt-5">
             <h2 className="text-xl font-semibold text-foreground">邮箱</h2>
             <p className="max-w-2xl leading-6 text-default-500">
@@ -135,8 +127,7 @@ export const Email = () => {
                   startContent={
                     <Mail className="text-2xl pointer-events-none shrink-0 text-default-400" />
                   }
-                  isInvalid={!!errors.email}
-                  errorMessage={errors.email?.message}
+                  {...errorOf('email')}
                 />
               )}
             />
@@ -147,6 +138,7 @@ export const Email = () => {
                 <Input
                   {...field}
                   type="text"
+                  inputMode="numeric"
                   label="新邮箱验证码"
                   placeholder="输入邮箱验证码"
                   autoComplete="one-time-code"
@@ -160,8 +152,7 @@ export const Email = () => {
                       type="email"
                     />
                   }
-                  isInvalid={!!errors.code}
-                  errorMessage={errors.code?.message}
+                  {...errorOf('code')}
                 />
               )}
             />
@@ -170,23 +161,21 @@ export const Email = () => {
             <p className="min-w-0 flex-1 leading-6 text-default-500">
               如果新邮箱未收到验证码，请检查垃圾邮件或全部邮件。
             </p>
-            <KunButton
+            <KunSubmitButton
               color="primary"
               variant="solid"
               className="w-full sm:ml-auto sm:w-auto"
-              type="submit"
-              isPending={checkingAuthMode}
               isDisabled={loading}
             >
               保存
-            </KunButton>
+            </KunSubmitButton>
           </CardFooter>
-        </form>
+        </KunForm>
       </Card>
 
       <Modal isOpen={isOpen} onClose={closeAuthModal} placement="center">
         <ModalContent>
-          <form className="contents" onSubmit={handleSubmit(handleUpdateEmail)}>
+          <KunForm className="contents" onSubmit={submit(handleUpdateEmail)}>
             <ModalHeader>确认修改邮箱</ModalHeader>
             <ModalBody>
               <p className="text-sm text-default-500">
@@ -207,8 +196,7 @@ export const Email = () => {
                     startContent={
                       <KeyRound className="text-2xl pointer-events-none shrink-0 text-default-400" />
                     }
-                    isInvalid={!!errors.currentPassword}
-                    errorMessage={errors.currentPassword?.message}
+                    {...errorOf('currentPassword')}
                   />
                 )}
               />
@@ -231,8 +219,7 @@ export const Email = () => {
                         startContent={
                           <ShieldCheck className="text-2xl pointer-events-none shrink-0 text-default-400" />
                         }
-                        isInvalid={!!errors.backupCode}
-                        errorMessage={errors.backupCode?.message}
+                        {...errorOf('backupCode')}
                       />
                     )}
                   />
@@ -255,8 +242,7 @@ export const Email = () => {
                         startContent={
                           <ShieldCheck className="text-2xl pointer-events-none shrink-0 text-default-400" />
                         }
-                        isInvalid={!!errors.totp}
-                        errorMessage={errors.totp?.message}
+                        {...errorOf('totp')}
                       />
                     )}
                   />
@@ -283,11 +269,9 @@ export const Email = () => {
               <Button variant="light" onPress={closeAuthModal}>
                 取消
               </Button>
-              <KunButton color="primary" type="submit" isPending={loading}>
-                确认修改
-              </KunButton>
+              <KunSubmitButton color="primary">确认修改</KunSubmitButton>
             </ModalFooter>
-          </form>
+          </KunForm>
         </ModalContent>
       </Modal>
     </>

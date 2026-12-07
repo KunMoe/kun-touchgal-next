@@ -39,7 +39,7 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/app/api/patch/cache', () => ({
+vi.mock('~/server/patch/cache', () => ({
   bumpPatchFavoriteCacheVersion: vi.fn(),
   invalidatePatchFavoriteCaches: vi.fn()
 }))

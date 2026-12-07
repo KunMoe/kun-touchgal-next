@@ -180,6 +180,14 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     return user
   }
 
+  // 后台服务收会话里的操作者, 审计行的 user_id 带外键: 操作者必须是库里真有的账号
+  const newAdmin = async () => {
+    const { kunTestActor } =
+      await import('~/app/api/utils/__tests__/kunTestActor')
+    const user = await newUser(4)
+    return kunTestActor({ uid: user.id, role: 4, name: user.name })
+  }
+
   const newPatch = (userId: number) =>
     prisma.patch.create({
       data: {
@@ -523,7 +531,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     it('屏蔽公开评论先钉住 patch 行: 对手拿着 patch 行去级联删评论时不互等', async () => {
       const { updateCommentShadowBan } =
         await import('~/app/api/admin/comment/shadow-ban/shadowBan')
-      const admin = await newUser(4)
+      const admin = await newAdmin()
       const author = await newUser()
       const patch = await newPatch(author.id)
       const comment = await prisma.patch_comment.create({
@@ -546,7 +554,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           }
         },
         () =>
-          updateCommentShadowBan({ commentId: comment.id, status: 2 }, admin.id)
+          updateCommentShadowBan({ commentId: comment.id, status: 2 }, admin)
       )
 
       // 游戏先删完, 屏蔽在锁下发现评论已经不在
@@ -637,7 +645,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
     it('通过隐藏评论的申诉先钉住 patch 行', async () => {
       const { handleAppeal } = await import('~/app/api/admin/appeal/handle')
-      const admin = await newUser(4)
+      const admin = await newAdmin()
       const author = await newUser()
       const patch = await newPatch(author.id)
       const comment = await prisma.patch_comment.create({
@@ -678,7 +686,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
             values: [patch.id]
           }
         },
-        () => handleAppeal({ appealId: appeal.id, approve: true }, admin.id)
+        () => handleAppeal({ appealId: appeal.id, approve: true }, admin)
       )
 
       // 游戏先删完, 申诉处理在锁下发现评论已经不在
@@ -693,7 +701,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     it('两条评论变更钉着同一个 patch 行、删游戏排在后面: 各自升级到写锁, 三方都走完', async () => {
       const { updateCommentShadowBan } =
         await import('~/app/api/admin/comment/shadow-ban/shadowBan')
-      const admin = await newUser(4)
+      const admin = await newAdmin()
       const author = await newUser()
       const patch = await newPatch(author.id)
       const [first, second] = await Promise.all(
@@ -723,11 +731,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       }
       const banA = updateCommentShadowBan(
         { commentId: first.id, status: 2 },
-        admin.id
+        admin
       )
       const banB = updateCommentShadowBan(
         { commentId: second.id, status: 2 },
-        admin.id
+        admin
       )
       const settled = Promise.allSettled([banA, banB])
       let gameDelete: Promise<unknown> | undefined
@@ -857,7 +865,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           PUT(
             new Request('http://localhost/api/patch/favorite', {
               method: 'PUT',
-              body: JSON.stringify({ patchId: patch.id, folderId: folder.id })
+              body: JSON.stringify({
+                patchId: patch.id,
+                folderId: folder.id,
+                isAdd: false
+              })
             }) as unknown as Parameters<typeof PUT>[0]
           )
       )
@@ -884,7 +896,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const response = await PUT(
         new Request('http://localhost/api/patch/favorite', {
           method: 'PUT',
-          body: JSON.stringify({ patchId: patch.id, folderId: folder.id })
+          body: JSON.stringify({
+            patchId: patch.id,
+            folderId: folder.id,
+            isAdd: false
+          })
         }) as unknown as Parameters<typeof PUT>[0]
       )
 
@@ -996,7 +1012,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           PUT(
             new Request('http://localhost/api/patch/comment/like', {
               method: 'PUT',
-              body: JSON.stringify({ commentId: comment.id })
+              body: JSON.stringify({ commentId: comment.id, isLike: false })
             }) as unknown as Parameters<typeof PUT>[0]
           )
       )
@@ -1045,7 +1061,8 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     ])(
       '锁住 patch 行之后才收集 ($kind): 排在前面提交的待审内容随游戏删掉, 它的任务一并清掉',
       async ({ insert, task }) => {
-        const { deletePatchById } = await import('~/app/api/patch/delete')
+        const { deletePatchById } = await import('~/server/patch/delete')
+        const admin = await newAdmin()
         const author = await newUser()
         const patch = await newPatch(author.id)
 
@@ -1054,7 +1071,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
             first: { text: insert, values: [author.id, patch.id] },
             second: { text: task, values: [patch.id] }
           },
-          () => deletePatchById({ patchId: patch.id })
+          () => deletePatchById({ patchId: patch.id }, admin)
         )
 
         expect(result).toEqual({})
@@ -1068,7 +1085,8 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     // 链接同理: 对手发布的新资源带一条 s3 链接。资源与链接读在 patch 行锁之前的话, 对象随级联
     // 失去最后一个引用, 却没有进删除出箱
     it('锁住 patch 行之后才读资源与链接: 排在前面提交的新资源的 s3 对象进删除出箱', async () => {
-      const { deletePatchById } = await import('~/app/api/patch/delete')
+      const { deletePatchById } = await import('~/server/patch/delete')
+      const admin = await newAdmin()
       const author = await newUser()
       const patch = await newPatch(author.id)
       const s3Key = `patch/lock-order/${randomUUID()}.zip`
@@ -1087,7 +1105,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
               values: [patch.id, s3Key]
             }
           },
-          () => deletePatchById({ patchId: patch.id })
+          () => deletePatchById({ patchId: patch.id }, admin)
         )
 
         expect(result).toEqual({})

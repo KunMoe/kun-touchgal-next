@@ -1,9 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { Textarea } from '@heroui/input'
+import { Textarea } from '@heroui/react'
 import { Send } from 'lucide-react'
 import { kunFetchPost } from '~/utils/kunFetch'
+import { isKunEnterKey, isKunImeEnter } from '~/utils/kunKeyboard'
 import toast from 'react-hot-toast'
 import { KunButton } from '~/components/ui/Button'
 
@@ -55,7 +56,7 @@ export const ChatInput = ({ conversationId, onMessageSent }: Props) => {
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
+    if (isKunEnterKey(e)) {
       if (e.ctrlKey) {
         e.preventDefault()
         const target = e.target as HTMLTextAreaElement
@@ -69,7 +70,7 @@ export const ChatInput = ({ conversationId, onMessageSent }: Props) => {
       } else {
         e.preventDefault()
         // 输入法选字的回车不算发送, Safari 只能靠 keyCode 229 识别
-        if (e.nativeEvent.isComposing || e.keyCode === 229) return
+        if (isKunImeEnter(e)) return
         handleSend()
       }
     }

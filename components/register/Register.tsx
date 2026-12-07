@@ -4,13 +4,16 @@ import { kunMoyuMoe } from '~/config/moyu-moe'
 import { useMemo, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import type { z } from 'zod'
-import { Button, Checkbox, Input, Link } from '@heroui/react'
 import {
+  Button,
+  Checkbox,
+  Input,
+  Link,
   Dropdown,
   DropdownTrigger,
   DropdownMenu,
   DropdownItem
-} from '@heroui/dropdown'
+} from '@heroui/react'
 import { ChevronDown } from 'lucide-react'
 import { kunFetchPost } from '~/utils/kunFetch'
 import type { registerSchema } from '~/validations/auth'
@@ -22,14 +25,13 @@ import { useRouter } from '@bprogress/next/app'
 import { KunTextDivider } from '~/components/kun/TextDivider'
 import { KUN_EMAIL_DOMAIN_WHITELIST } from '~/constants/email/whitelist'
 import type { UserState } from '~/types/api/session'
-import { KunButton } from '~/components/ui/Button'
+import { KunForm, KunSubmitButton } from '~/components/kun/form/KunForm'
 
 type RegisterFormData = z.infer<typeof registerSchema>
 
 export const RegisterForm = () => {
   const router = useRouter()
   const [isAgree, setIsAgree] = useState(false)
-  const [loading, setLoading] = useState(false)
 
   const [emailLocal, setEmailLocal] = useState('')
   const [emailDomain, setEmailDomain] = useState(KUN_EMAIL_DOMAIN_WHITELIST[0])
@@ -53,7 +55,6 @@ export const RegisterForm = () => {
       return
     }
 
-    setLoading(true)
     const { name, code, password } = watch()
     const res = await kunFetchPost<KunResponse<UserState>>('/auth/register', {
       name,
@@ -61,8 +62,6 @@ export const RegisterForm = () => {
       code,
       password
     })
-
-    setLoading(false)
 
     kunErrorHandler(res, (value) => {
       signInKunSession(value)
@@ -75,7 +74,7 @@ export const RegisterForm = () => {
   }
 
   return (
-    <form className="flex flex-col space-y-4 w-80">
+    <KunForm className="flex flex-col space-y-4 w-80" onSubmit={handleRegister}>
       <Controller
         name="name"
         control={control}
@@ -139,6 +138,7 @@ export const RegisterForm = () => {
             isRequired
             label="验证码"
             type="text"
+            inputMode="numeric"
             variant="bordered"
             autoComplete="one-time-code"
             endContent={
@@ -175,14 +175,9 @@ export const RegisterForm = () => {
         </Link>
       </div>
 
-      <KunButton
-        color="primary"
-        className="w-full"
-        isPending={loading}
-        onPress={handleRegister}
-      >
+      <KunSubmitButton color="primary" className="w-full">
         注册
-      </KunButton>
+      </KunSubmitButton>
 
       <KunTextDivider text="或" dividerClass="my-4" />
 
@@ -199,6 +194,6 @@ export const RegisterForm = () => {
         <span className="mr-2">忘记密码?</span>
         <Link href="/auth/forgot">重置密码</Link>
       </div>
-    </form>
+    </KunForm>
   )
 }

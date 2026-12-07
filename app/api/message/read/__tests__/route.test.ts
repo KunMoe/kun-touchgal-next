@@ -33,7 +33,7 @@ vi.mock('../../unread/service', () => ({
   getUnreadMessageStatus: getUnreadMessageStatusMock
 }))
 
-vi.mock('~/app/api/message/unread/cache', () => ({
+vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: invalidateUnreadMock
 }))
 

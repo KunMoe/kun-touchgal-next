@@ -1,9 +1,9 @@
 'use client'
 
-import { User } from '@heroui/user'
+import { User } from '@heroui/react'
 import { useKunRouter } from '~/components/kun/KunRouterProvider'
 import { KunUserCardTooltip, preloadKunUserCard } from './KunUserCardTooltip'
-import type { UserProps } from '@heroui/user'
+import type { UserProps } from '@heroui/react'
 
 interface KunUserProps {
   user: KunUser

@@ -1,0 +1,45 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "https://vndbapi.arnebiae.com/kana/vn",
+    "body": {
+      "filters": ["id", "=", "v7720"],
+      "fields": "title, titles.lang, titles.title, aliases, released, tags{name,spoiler,lie,category}, developers{name,type}",
+      "results": 1
+    }
+  },
+  "status": 200,
+  "body": {
+    "more": false,
+    "results": [
+      {
+        "aliases": [],
+        "developers": [
+          {
+            "id": "p87",
+            "name": "AQUAPLUS",
+            "type": "co"
+          }
+        ],
+        "id": "v7720",
+        "released": "TBA",
+        "tags": [
+          {
+            "category": "tech",
+            "id": "g235",
+            "lie": false,
+            "name": "No Sexual Content",
+            "spoiler": 0
+          }
+        ],
+        "title": "Jasmine",
+        "titles": [
+          {
+            "lang": "ja",
+            "title": "ジャスミン"
+          }
+        ]
+      }
+    ]
+  }
+}

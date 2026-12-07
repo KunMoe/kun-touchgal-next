@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
+import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { adminPatchUserSchema } from '~/validations/admin'
 import { newUsernameError } from '~/server/identity/username'
 import { isEmailTaken, isUsernameTaken } from '~/server/identity/lookup'
@@ -8,15 +9,16 @@ import {
   applyKunCredentialChange,
   finishKunSecurityEvent
 } from '~/server/auth/securityEvents'
-import { hashPassword } from '~/app/api/utils/algorithm'
+import { hashPassword } from '~/server/auth/algorithm'
 import { can, canAssignRole, isSuperAdminRole } from '~/constants/permission'
 import { adjustPoints } from '~/server/points/account'
 import type { AdminUserPatchResult } from '~/types/api/admin'
+import type { KunActor } from '~/constants/role'
 
 // 合并契约 (validations/admin.ts): 没带的键不写, 带了的键即这次的修改意图
 export const updateUser = async (
   input: z.infer<typeof adminPatchUserSchema>,
-  adminUid: number
+  actor: KunActor
 ): Promise<AdminUserPatchResult | string> => {
   // 凭据与权限列 (email / role / status / password) 与普通资料列一起经
   // applyKunCredentialChange 写入; 萌萌点只经 server/points 按差值写
@@ -48,26 +50,19 @@ export const updateUser = async (
     return '未找到该用户'
   }
 
-  const admin = await prisma.user.findUnique({
-    where: { id: adminUid },
-    select: { role: true, name: true }
-  })
-  if (!admin) {
-    return '未找到该管理员'
-  }
   if (
     isSuperAdminRole(user.role) &&
     [email, password, role, status].some((value) => value !== undefined)
   ) {
     return '不能在后台修改超级管理员的邮箱、密码、角色或状态'
   }
-  // 角色按 delta 判定: 操作者要有授予角色的能力, 目标角色也要可被授予 (超级管理员不在其中)
-  const operator = { uid: adminUid, role: admin.role }
+  // 角色按 delta 判定: 操作者要有授予角色的能力, 目标角色也要可被授予 (超级管理员不在其中)。
+  // 操作者的角色取自会话 (与路由闸门读的是同一个值), 不再为它重查 user
   if (
     role !== undefined &&
-    !canAssignRole(operator, { current: user.role, next: role })
+    !canAssignRole(actor, { current: user.role, next: role })
   ) {
-    return can(operator, 'role.assign')
+    return can(actor, 'role.assign')
       ? '不能将用户设置为该角色'
       : '设置用户为管理员仅限超级管理员可用'
   }
@@ -128,12 +123,9 @@ export const updateUser = async (
         await adjustPoints(prisma, uid, moemoepointDelta)
       }
 
-      await prisma.admin_log.create({
-        data: {
-          type: 'update',
-          user_id: adminUid,
-          content: `管理员 ${admin.name} 更改了一个用户的信息\n\n更改内容:\n${JSON.stringify(logInput)}\n\n原用户信息:\n${JSON.stringify(user)}`
-        }
+      await recordAdminAudit(prisma, actor, {
+        action: 'user.update',
+        summary: `管理员 ${actor.name} 更改了一个用户的信息\n\n更改内容:\n${JSON.stringify(logInput)}\n\n原用户信息:\n${JSON.stringify(user)}`
       })
 
       const saved = await prisma.user.findUniqueOrThrow({

@@ -1,6 +1,6 @@
 'use client'
 
-import { Card, CardBody, CardFooter, CardHeader } from '@heroui/card'
+import { Card, CardBody, CardFooter, CardHeader } from '@heroui/react'
 import { AvatarCrop } from './AvatarCrop'
 
 export const UserAvatar = () => {

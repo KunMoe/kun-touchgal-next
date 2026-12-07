@@ -32,7 +32,7 @@ vi.mock('~/app/api/utils/parseQuery', () => ({
   kunParsePostBody: kunParsePostBodyMock
 }))
 
-vi.mock('~/app/api/utils/algorithm', () => ({
+vi.mock('~/server/auth/algorithm', () => ({
   hashPassword: vi.fn(async () => 'password-hash')
 }))
 
@@ -77,10 +77,10 @@ beforeEach(() => {
   kunParsePostBodyMock.mockResolvedValue({
     name: 'tester',
     email: 'tester@example.com',
-    code: 'abc1234',
+    code: '123456',
     password: 'password1'
   })
-  verifyVerificationCodeMock.mockResolvedValue(true)
+  verifyVerificationCodeMock.mockResolvedValue({ ok: true })
   queryRawMock.mockResolvedValue([])
   userCreateMock.mockResolvedValue({
     id: 7,
@@ -137,6 +137,26 @@ describe('POST /api/auth/register verification code consumption', () => {
     expect(userCreateMock.mock.invocationCallOrder[0]).toBeLessThan(
       delKvMock.mock.invocationCallOrder[0]
     )
+  })
+
+  it('returns the message the code check gives and creates nothing', async () => {
+    verifyVerificationCodeMock.mockResolvedValue({
+      ok: false,
+      message: '验证码错误次数过多, 请重新发送验证码'
+    })
+
+    const response = await POST(createRequest())
+
+    await expect(response.json()).resolves.toBe(
+      '验证码错误次数过多, 请重新发送验证码'
+    )
+    expect(verifyVerificationCodeMock).toHaveBeenCalledWith(
+      'tester@example.com',
+      '123456'
+    )
+    expect(queryRawMock).not.toHaveBeenCalled()
+    expect(userCreateMock).not.toHaveBeenCalled()
+    expect(delKvMock).not.toHaveBeenCalled()
   })
 
   it('keeps the code alive when registration fails before the user is created', async () => {

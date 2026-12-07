@@ -7,13 +7,13 @@ import {
   ModalContent,
   ModalFooter,
   ModalHeader,
-  useDisclosure
-} from '@heroui/modal'
-import { Button } from '@heroui/button'
-import { Chip } from '@heroui/chip'
-import { Checkbox } from '@heroui/checkbox'
-import { ScrollShadow } from '@heroui/scroll-shadow'
-import { Link } from '@heroui/link'
+  useDisclosure,
+  Button,
+  Chip,
+  Checkbox,
+  ScrollShadow,
+  Link
+} from '@heroui/react'
 import { useDebounce } from 'use-debounce'
 import { useRouter } from '@bprogress/next/app'
 import toast from 'react-hot-toast'

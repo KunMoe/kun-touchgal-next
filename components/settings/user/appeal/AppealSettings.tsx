@@ -1,88 +1,81 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Card, CardBody, CardHeader } from '@heroui/card'
-import { Select, SelectItem } from '@heroui/select'
+import { Card, CardBody, CardHeader } from '@heroui/react'
+import toast from 'react-hot-toast'
 import { kunFetchGet } from '~/utils/kunFetch'
-import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { KunLoading } from '~/components/kun/Loading'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import { KunPagination } from '~/components/kun/Pagination'
-import { useMounted } from '~/hooks/useMounted'
+import { KunSelect } from '~/components/ui/Select'
+import { useKunPagedList } from '~/hooks/useKunPagedList'
 import { AppealCard, stateChipMap } from './AppealCard'
+import type { KunSelectOption } from '~/components/ui/Select'
 import type { UserAppealItem, UserAppealState } from '~/types/api/appeal'
 
 type StateFilter = UserAppealState | 'all'
 
-const stateFilterOptions = [
-  { key: 'all', label: '全部' },
-  ...Object.entries(stateChipMap).map(([key, { label }]) => ({ key, label }))
+interface AppealQuery {
+  page: number
+  limit: number
+  state: StateFilter
+}
+
+const APPEAL_PAGE_LIMIT = 10
+
+const stateFilterOptions: KunSelectOption<StateFilter>[] = [
+  { value: 'all', label: '全部' },
+  ...(Object.keys(stateChipMap) as UserAppealState[]).map((state) => ({
+    value: state,
+    label: stateChipMap[state].label
+  }))
 ]
 
 // 通知等入口用 ?state= 指定筛选 (见 APPEAL_APPROVED_LINK); 不带或取值无效时只显示可申诉内容
 const getUrlState = (searchParams: URLSearchParams): StateFilter => {
   const value = searchParams.get('state')
-  return stateFilterOptions.some((option) => option.key === value)
-    ? (value as StateFilter)
-    : 'appealable'
+  return (
+    stateFilterOptions.find((option) => option.value === value)?.value ??
+    'appealable'
+  )
+}
+
+const fetchAppealPage = async (query: AppealQuery) => {
+  const response = await kunFetchGet<
+    KunResponse<{ appeals: UserAppealItem[]; total: number }>
+  >('/user/appeal', {
+    page: query.page,
+    limit: query.limit,
+    state: query.state
+  })
+  return typeof response === 'string'
+    ? response
+    : { items: response.appeals, total: response.total }
 }
 
 export const AppealSettings = () => {
   const searchParams = useSearchParams()
-  const [appeals, setAppeals] = useState<UserAppealItem[]>([])
-  const [total, setTotal] = useState(0)
-  const [page, setPage] = useState(1)
-  const [state, setState] = useState(() => getUrlState(searchParams))
-  const [loading, setLoading] = useState(false)
-  const limit = 10
-  const isMounted = useMounted()
-  // 陈旧响应守卫: 分页输入框在 loading 期间仍可跳页, 慢响应不得覆盖新页数据
-  const latestFetchRequestIdRef = useRef(0)
+  const list = useKunPagedList<UserAppealItem, AppealQuery>({
+    query: {
+      page: 1,
+      limit: APPEAL_PAGE_LIMIT,
+      state: getUrlState(searchParams)
+    },
+    getId: (item) => item.taskId,
+    // 筛选下条目会离开列表 (提交申诉后不再是可申诉): 当前页因此越界时退回最后一页
+    clamp: 'toLastPage',
+    fetchPage: fetchAppealPage,
+    onFailure: (message) => toast.error(message)
+  })
+  const loading = list.status === 'loading'
+  const { state } = list.query
 
-  const fetchData = async () => {
-    const requestId = latestFetchRequestIdRef.current + 1
-    latestFetchRequestIdRef.current = requestId
-    setLoading(true)
-    let clamped = false
-    try {
-      const response = await kunFetchGet<
-        KunResponse<{ appeals: UserAppealItem[]; total: number }>
-      >('/user/appeal', { page, limit, state })
-      if (requestId !== latestFetchRequestIdRef.current) {
-        return
-      }
-      kunErrorHandler(response, (value) => {
-        // 筛选下条目会离开列表 (提交申诉后不再是可申诉): 当前页因此越界时退回最后一页
-        // 重新获取, 期间保持 loading, 不把越界页的空列表当成空态展示
-        const totalPage = Math.max(1, Math.ceil(value.total / limit))
-        if (page > totalPage) {
-          clamped = true
-          setPage(totalPage)
-          return
-        }
-        setAppeals(value.appeals)
-        setTotal(value.total)
-      })
-    } catch (error) {
-      errorReporter(error)
-    } finally {
-      if (requestId === latestFetchRequestIdRef.current && !clamped) {
-        setLoading(false)
-      }
-    }
-  }
-
+  // 已在本页时再点这类链接, 筛选也跟着链接走: 带 ?state= 的切到对应状态, 不带的回到可申诉。
+  // 筛选没变时 setQuery 是空操作, 页码由 setPage 回到第 1 页
   useEffect(() => {
-    if (!isMounted) {
-      return
-    }
-    fetchData()
-  }, [isMounted, page, state])
-
-  // 已在本页时再点这类链接, 筛选也跟着链接走: 带 ?state= 的切到对应状态, 不带的回到可申诉
-  useEffect(() => {
-    setState(getUrlState(searchParams))
-    setPage(1)
+    list.setQuery({ state: getUrlState(searchParams) })
+    list.setPage(1)
   }, [searchParams])
 
   return (
@@ -94,50 +87,54 @@ export const AppealSettings = () => {
         </p>
       </CardHeader>
       <CardBody className="space-y-4 overflow-visible px-5 py-4">
-        <Select
+        <KunSelect
           aria-label="申诉状态筛选"
           className="w-full sm:max-w-40"
-          selectedKeys={[state]}
-          onChange={(event) => {
-            if (!event.target.value) {
-              return
-            }
-            setState(event.target.value as StateFilter)
-            setPage(1)
-          }}
-        >
-          {stateFilterOptions.map((option) => (
-            <SelectItem key={option.key}>{option.label}</SelectItem>
-          ))}
-        </Select>
+          options={stateFilterOptions}
+          value={state}
+          onValueChange={(next) => list.setQuery({ state: next })}
+        />
 
-        {!isMounted || loading ? (
-          <KunLoading hint="正在获取申诉记录..." />
-        ) : appeals.length ? (
-          appeals.map((item) => (
-            <AppealCard key={item.taskId} item={item} onRefresh={fetchData} />
-          ))
-        ) : (
-          <div className="space-y-1 py-12 text-center text-default-500">
-            <p>
-              {state === 'all'
-                ? '暂无被拒的内容'
-                : `暂无${stateChipMap[state].label}的内容`}
-            </p>
-            {state === 'appealable' && (
-              <p className="text-sm text-default-400">
-                已提交的申诉可切换上方的状态筛选查看
+        {/* 只装列表区 (见 KunListRegion): 筛选器放在外面 */}
+        <KunListRegion className="space-y-4">
+          {loading ? (
+            <KunLoading hint="正在获取申诉记录..." />
+          ) : list.status === 'error' ? (
+            // 没读到不是「没有」: 不落到下面的空态
+            <KunListError
+              message={list.error ?? ''}
+              onRetry={() => list.refresh()}
+            />
+          ) : list.items.length ? (
+            list.items.map((item) => (
+              <AppealCard
+                key={item.taskId}
+                item={item}
+                onRefresh={() => list.refresh()}
+              />
+            ))
+          ) : (
+            <div className="space-y-1 py-12 text-center text-default-500">
+              <p>
+                {state === 'all'
+                  ? '暂无被拒的内容'
+                  : `暂无${stateChipMap[state].label}的内容`}
               </p>
-            )}
-          </div>
-        )}
+              {state === 'appealable' && (
+                <p className="text-sm text-default-400">
+                  已提交的申诉可切换上方的状态筛选查看
+                </p>
+              )}
+            </div>
+          )}
+        </KunListRegion>
 
-        {total > limit && (
+        {list.total > APPEAL_PAGE_LIMIT && (
           <div className="flex justify-center">
             <KunPagination
-              total={Math.max(1, Math.ceil(total / limit))}
-              page={page}
-              onPageChange={setPage}
+              total={Math.max(1, Math.ceil(list.total / APPEAL_PAGE_LIMIT))}
+              page={list.query.page}
+              onPageChange={list.setPage}
               isLoading={loading}
             />
           </div>

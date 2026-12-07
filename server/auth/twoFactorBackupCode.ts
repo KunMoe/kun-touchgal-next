@@ -1,23 +1,19 @@
 import { createHmac } from 'crypto'
+import { kunServerEnv } from '~/config/env.server'
 import { prisma } from '~/prisma/index'
 
 const BACKUP_CODE_HASH_PREFIX = 'h1:'
 
 type TwoFactorBackupCodeDB = Pick<typeof prisma, '$executeRaw'>
 
-const getBackupCodePepper = () => {
-  const pepper = process.env.KUN_TWO_FACTOR_BACKUP_PEPPER
-  if (!pepper) {
-    throw new Error('KUN_TWO_FACTOR_BACKUP_PEPPER is not configured')
-  }
-  return pepper
-}
-
 export const isHashedTwoFactorBackupCode = (code: string) =>
   code.startsWith(BACKUP_CODE_HASH_PREFIX)
 
 export const hashTwoFactorBackupCode = (code: string) =>
-  `${BACKUP_CODE_HASH_PREFIX}${createHmac('sha256', getBackupCodePepper())
+  `${BACKUP_CODE_HASH_PREFIX}${createHmac(
+    'sha256',
+    kunServerEnv.auth().twoFactorPepper
+  )
     .update(code)
     .digest('hex')}`
 

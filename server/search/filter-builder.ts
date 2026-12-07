@@ -1,7 +1,8 @@
+import { canonicalizeGalgameDateQuery } from '~/server/galgame/galgameQuery'
 import { GALGAME_STOP_WORD, GALGAME_STOP_WORDS } from './settings'
 
 // 将 zod 校验后的筛选参数翻译为 Meilisearch filter 表达式。
-// 纯函数，语义逐项对照 app/api/utils/galgameQuery.ts 的 Prisma 实现
+// 纯函数，语义逐项对照 server/galgame/galgameQuery.ts 的 Prisma 实现
 
 // 外部 ID 精确直查命中结果：vndb 走 vndbId OR vndbRelationId，dlsite 走 dlsiteCode
 export interface ExactIdMatch {
@@ -33,47 +34,39 @@ export interface GalgameSearchFilterParams {
 const quote = (value: string) =>
   `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 
-const inStringClause = (field: string, values: string[]) =>
+const inStringClause = (field: string, values: readonly string[]) =>
   `${field} IN [${values.map(quote).join(', ')}]`
 
 const inNumberClause = (field: string, values: number[]) =>
   `${field} IN [${[...values].sort((a, b) => a - b).join(', ')}]`
 
-// 复刻 buildGalgameDateFilter：future/unknown 不受月份约束，
-// 实际年份在月份非 all 时按 年 × 月 组合过滤
+// 与 buildGalgameDateFilter 同读 canonicalizeGalgameDateQuery 的规范形：
+// future/unknown 不受月份约束，实际年份在月份非 all 时按 年 × 月 组合过滤
 export const buildReleasedFilter = (
   years: string[],
   months: string[]
 ): string => {
-  if (years.includes('all')) {
+  const query = canonicalizeGalgameDateQuery(years, months)
+  if (query.kind === 'any') {
     return ''
   }
 
-  const specialYears = years.filter(
-    (year) => year === 'future' || year === 'unknown'
-  )
-  const exactYears = years.filter(
-    (year) => year !== 'future' && year !== 'unknown'
-  )
-
+  // 规范形为 filtered 时 special 与 exact 至少一个非空, clauses 不会为空
   const clauses: string[] = []
-  if (specialYears.length > 0) {
-    clauses.push(inStringClause('releasedYear', specialYears))
+  if (query.special.length > 0) {
+    clauses.push(inStringClause('releasedYear', query.special))
   }
-  if (exactYears.length > 0) {
-    const yearClause = inStringClause('releasedYear', exactYears)
-    if (months.includes('all')) {
+  if (query.exact.length > 0) {
+    const yearClause = inStringClause('releasedYear', query.exact)
+    if (query.months === 'all') {
       clauses.push(yearClause)
     } else {
       clauses.push(
-        `(${yearClause} AND ${inStringClause('releasedMonth', months)})`
+        `(${yearClause} AND ${inStringClause('releasedMonth', query.months)})`
       )
     }
   }
 
-  if (clauses.length === 0) {
-    return ''
-  }
   return clauses.length === 1 ? clauses[0] : `(${clauses.join(' OR ')})`
 }
 

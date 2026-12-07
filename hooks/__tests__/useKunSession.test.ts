@@ -39,6 +39,10 @@ describe('useKunSignOut', () => {
   // 违反 776acecd「所有 /login 跳转都带 from」
   it.each([
     ['manual', 'success 您已经成功登出!'],
+    [
+      'manual-unconfirmed',
+      'error 已在本设备退出登录。会话服务暂时不可用, 没能确认这次登录已在服务端注销; 重新登录后可在「账号安全」的登录会话里查看并撤销'
+    ],
     ['expired', 'error 用户登录失效'],
     ['revoked', 'success 当前登录会话已撤销, 请重新登录'],
     ['password-changed', 'success 更改密码成功, 请使用新密码重新登录']

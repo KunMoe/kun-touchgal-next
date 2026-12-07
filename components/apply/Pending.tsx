@@ -1,7 +1,6 @@
 'use client'
 
-import { Card } from '@heroui/card'
-import { Button } from '@heroui/button'
+import { Card, Button } from '@heroui/react'
 import Link from 'next/link'
 import { CheckCircle2 } from 'lucide-react'
 

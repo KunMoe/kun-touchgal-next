@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
-  fetchVndbVnMock,
-  fetchSteamAppDataMock,
-  fetchDlsiteDataMock,
-  fetchBangumiDeveloperNamesMock,
+  getVndbSnapshotMock,
+  getSteamSnapshotMock,
+  getDlsiteSnapshotMock,
+  getBangumiSnapshotMock,
   companyFindManyMock,
   companyCreateManyMock,
   companyUpdateManyMock,
@@ -13,10 +13,10 @@ const {
   invalidateTagCacheMock,
   invalidateCompanyCacheMock
 } = vi.hoisted(() => ({
-  fetchVndbVnMock: vi.fn(),
-  fetchSteamAppDataMock: vi.fn(),
-  fetchDlsiteDataMock: vi.fn(),
-  fetchBangumiDeveloperNamesMock: vi.fn(),
+  getVndbSnapshotMock: vi.fn(),
+  getSteamSnapshotMock: vi.fn(),
+  getDlsiteSnapshotMock: vi.fn(),
+  getBangumiSnapshotMock: vi.fn(),
   companyFindManyMock: vi.fn(),
   companyCreateManyMock: vi.fn(),
   companyUpdateManyMock: vi.fn(),
@@ -26,31 +26,31 @@ const {
   invalidateCompanyCacheMock: vi.fn()
 }))
 
-vi.mock('~/lib/arnebiae/vndb', () => ({
-  fetchVndbVn: fetchVndbVnMock
+vi.mock('~/server/integrations/vndb', () => ({
+  getVndbSnapshot: getVndbSnapshotMock
 }))
 
-vi.mock('~/lib/arnebiae/steam', () => ({
-  fetchSteamAppData: fetchSteamAppDataMock
+vi.mock('~/server/integrations/steam', () => ({
+  getSteamSnapshot: getSteamSnapshotMock
 }))
 
-vi.mock('~/lib/arnebiae/dlsite', () => ({
-  fetchDlsiteData: fetchDlsiteDataMock
+vi.mock('~/server/integrations/dlsite', () => ({
+  getDlsiteSnapshot: getDlsiteSnapshotMock
 }))
 
-vi.mock('~/app/api/edit/bangumi/_developers', () => ({
-  fetchBangumiDeveloperNames: fetchBangumiDeveloperNamesMock
+vi.mock('~/server/integrations/bangumi', () => ({
+  getBangumiSnapshot: getBangumiSnapshotMock
 }))
 
 vi.mock('~/app/api/edit/batchTag', () => ({
   saveManualTagChange: saveManualTagChangeMock
 }))
 
-vi.mock('~/app/api/tag/cache', () => ({
+vi.mock('~/server/tag/cache', () => ({
   invalidateTagListCache: invalidateTagCacheMock
 }))
 
-vi.mock('~/app/api/company/cache', () => ({
+vi.mock('~/server/company/cache', () => ({
   invalidateCompanyListCache: invalidateCompanyCacheMock
 }))
 
@@ -67,14 +67,15 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
+import { DependencyFailure } from '~/lib/resilience/failure'
 import { gatherAndEnsurePatchCompanies } from '~/app/api/patch/introduction/company/_gatherCompanies'
 
 beforeEach(() => {
   vi.clearAllMocks()
-  fetchVndbVnMock.mockResolvedValue({ results: [{ developers: [] }] })
-  fetchSteamAppDataMock.mockResolvedValue({ developers: [] })
-  fetchDlsiteDataMock.mockResolvedValue({})
-  fetchBangumiDeveloperNamesMock.mockResolvedValue([])
+  getVndbSnapshotMock.mockResolvedValue({ tags: [], developers: [] })
+  getSteamSnapshotMock.mockResolvedValue({ tags: [], developers: [] })
+  getDlsiteSnapshotMock.mockResolvedValue(null)
+  getBangumiSnapshotMock.mockResolvedValue(null)
   companyFindManyMock.mockResolvedValue([])
   companyCreateManyMock.mockResolvedValue({ count: 1 })
   companyUpdateManyMock.mockResolvedValue({ count: 1 })
@@ -85,16 +86,21 @@ beforeEach(() => {
 
 describe('gatherAndEnsurePatchCompanies', () => {
   it('merges four sources into a single dedup company creation with per-source websites', async () => {
-    fetchVndbVnMock.mockResolvedValue({
-      results: [{ developers: [{ name: 'Key', type: 'co' }] }]
+    getVndbSnapshotMock.mockResolvedValue({
+      tags: [],
+      developers: [{ name: 'Key' }]
     })
-    fetchBangumiDeveloperNamesMock.mockResolvedValue(['Key'])
-    fetchSteamAppDataMock.mockResolvedValue({
-      developers: [{ name: 'Navel', link: 'https://navel.example.com' }]
+    getBangumiSnapshotMock.mockResolvedValue({
+      tags: [],
+      developers: [{ name: 'Key' }]
     })
-    fetchDlsiteDataMock.mockResolvedValue({
-      circle_name: 'Key',
-      circle_link: 'https://key.example.com'
+    getSteamSnapshotMock.mockResolvedValue({
+      tags: [],
+      developers: [{ name: 'Navel', website: 'https://navel.example.com' }]
+    })
+    getDlsiteSnapshotMock.mockResolvedValue({
+      tags: [],
+      developers: [{ name: 'Key', website: 'https://key.example.com' }]
     })
 
     const result = await gatherAndEnsurePatchCompanies(
@@ -117,8 +123,9 @@ describe('gatherAndEnsurePatchCompanies', () => {
   })
 
   it('only queries sources that have an external id', async () => {
-    fetchVndbVnMock.mockResolvedValue({
-      results: [{ developers: [{ name: 'Key', type: 'co' }] }]
+    getVndbSnapshotMock.mockResolvedValue({
+      tags: [],
+      developers: [{ name: 'Key' }]
     })
 
     await gatherAndEnsurePatchCompanies(
@@ -127,35 +134,11 @@ describe('gatherAndEnsurePatchCompanies', () => {
       7
     )
 
-    expect(fetchVndbVnMock).toHaveBeenCalledTimes(1)
-    expect(fetchBangumiDeveloperNamesMock).not.toHaveBeenCalled()
-    expect(fetchSteamAppDataMock).not.toHaveBeenCalled()
-    expect(fetchDlsiteDataMock).not.toHaveBeenCalled()
+    expect(getVndbSnapshotMock).toHaveBeenCalledTimes(1)
+    expect(getBangumiSnapshotMock).not.toHaveBeenCalled()
+    expect(getSteamSnapshotMock).not.toHaveBeenCalled()
+    expect(getDlsiteSnapshotMock).not.toHaveBeenCalled()
     expect(companyCreateManyMock).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps only company/circle/individual vndb developer types', async () => {
-    fetchVndbVnMock.mockResolvedValue({
-      results: [
-        {
-          developers: [
-            { name: 'Key', type: 'co' },
-            { name: 'NotADeveloper', type: null }
-          ]
-        }
-      ]
-    })
-
-    await gatherAndEnsurePatchCompanies(
-      1,
-      { vndbId: 'v1', bangumiId: null, steamId: null, dlsiteCode: null },
-      7
-    )
-
-    const data = companyCreateManyMock.mock.calls[0][0].data as {
-      name: string
-    }[]
-    expect(data.map((c) => c.name)).toEqual(['Key'])
   })
 
   it('short-circuits without touching the database when no source yields a name', async () => {
@@ -165,7 +148,50 @@ describe('gatherAndEnsurePatchCompanies', () => {
       7
     )
 
-    expect(result).toEqual({ changed: false, fetched: 0 })
+    expect(result).toEqual({ changed: false, fetched: 0, failures: [] })
     expect(companyCreateManyMock).not.toHaveBeenCalled()
+  })
+
+  it('reports a failed source and still links what the others returned', async () => {
+    getVndbSnapshotMock.mockRejectedValue(
+      new DependencyFailure({
+        dependency: 'vndb',
+        scope: 'transient',
+        message: 'down'
+      })
+    )
+    getSteamSnapshotMock.mockResolvedValue({
+      tags: [],
+      developers: [{ name: 'Navel' }]
+    })
+
+    const result = await gatherAndEnsurePatchCompanies(
+      1,
+      { vndbId: 'v1', bangumiId: null, steamId: 200, dlsiteCode: null },
+      7
+    )
+
+    expect(result.fetched).toBe(1)
+    expect(result.failures.map((failure) => failure.dependency)).toEqual([
+      'vndb'
+    ])
+    const data = companyCreateManyMock.mock.calls[0][0].data as {
+      name: string
+    }[]
+    expect(data.map((c) => c.name)).toEqual(['Navel'])
+  })
+
+  // 代码缺陷不该被说成「这个来源暂不可用」
+  it('rethrows a failure that is not an upstream failure', async () => {
+    const bug = new TypeError('boom')
+    getSteamSnapshotMock.mockRejectedValue(bug)
+
+    await expect(
+      gatherAndEnsurePatchCompanies(
+        1,
+        { vndbId: null, bangumiId: null, steamId: 200, dlsiteCode: null },
+        7
+      )
+    ).rejects.toBe(bug)
   })
 })

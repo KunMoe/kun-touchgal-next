@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { createPatchFeedbackSchema } from '~/validations/patch'
-import { createMessage } from '~/app/api/utils/message'
+import { createMessage } from '~/server/message/message'
 import { prisma } from '~/prisma'
 
 const createFeedback = async (

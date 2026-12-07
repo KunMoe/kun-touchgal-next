@@ -31,7 +31,7 @@ vi.mock('~/prisma/index', () => ({
   }
 }))
 
-vi.mock('~/app/api/utils/render/renderKunMarkdown', () => ({
+vi.mock('~/server/render/renderKunMarkdown', () => ({
   renderKunMarkdownForWrite: renderMock
 }))
 
@@ -49,7 +49,7 @@ import { updateComment } from '~/app/api/admin/comment/update'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 
 const created = new Date('2026-01-01T00:00:00.000Z')
-// content 顶到列上限, content_html 远超 admin_log.content 的 VarChar(10007)
+// content 顶到列上限, content_html 远超日志的长度上限
 const longContent = '评'.repeat(10007)
 const longContentHtml = `<p>${'评'.repeat(60000)}</p>`
 const SKIP = { queue: false, intercept: false, dryRun: false }
@@ -69,7 +69,6 @@ beforeEach(() => {
     created,
     updated: created
   })
-  findAdminMock.mockResolvedValue({ id: 99, name: 'admin' })
   renderMock.mockResolvedValue({ html: '<p>new</p>', version: 3 })
   planTextModerationMock.mockResolvedValue(SKIP)
   editCommentMock.mockResolvedValue({ row: { id: 1 }, skipped: undefined })
@@ -85,9 +84,11 @@ describe('updateComment', () => {
     await expect(
       updateComment(
         { commentId: 1, content: 'new content', isSpoiler: false },
-        kunTestActor({ uid: 99, role: 4 })
+        kunTestActor({ uid: 99, role: 4, name: 'admin' })
       )
     ).resolves.toEqual({})
+    // 操作者取自会话 (kunRoute 的 actor), 服务不再为拼文案重查 user
+    expect(findAdminMock).not.toHaveBeenCalled()
 
     // 后台编辑不设守卫: 隐藏、待审的评论都能改
     expect(editCommentMock).toHaveBeenCalledWith(
@@ -109,6 +110,18 @@ describe('updateComment', () => {
     expect(logContent.length).toBeLessThanOrEqual(ADMIN_LOG_CONTENT_LIMIT)
     expect(logContent).not.toContain('content_html')
     expect(logContent).toContain(`"contentPreview":"${'评'.repeat(100)}"`)
+    expect(createLogMock.mock.calls).toEqual([
+      [
+        {
+          data: {
+            type: 'update',
+            user_id: 99,
+            actor_name: 'admin',
+            content: `管理员 admin 更新了一条评论的内容\n原评论: {"id":1,"userId":101,"patchId":10,"parentId":null,"contentPreview":"${'评'.repeat(100)}"}`
+          }
+        }
+      ]
+    ])
   })
 
   // 送审豁免只看操作者的真实角色 (超级管理员豁免), 后台入口不另开口子

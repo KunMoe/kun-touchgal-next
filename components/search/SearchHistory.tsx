@@ -1,7 +1,6 @@
 'use client'
 
-import { Button } from '@heroui/react'
-import { Chip } from '@heroui/chip'
+import { Button, Chip } from '@heroui/react'
 import { Clock, X } from 'lucide-react'
 import { useSearchStore } from '~/store/searchStore'
 import type { Dispatch, SetStateAction } from 'react'

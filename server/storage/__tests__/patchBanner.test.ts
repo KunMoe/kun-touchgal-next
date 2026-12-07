@@ -41,7 +41,7 @@ vi.mock('~/server/search/sync', () => ({
 vi.mock('~/server/cache/publish', () => ({
   recordKunChanges: mocks.recordKunChanges
 }))
-vi.mock('~/app/api/utils/purgeCloudflareCache', () => ({
+vi.mock('~/server/cdn/purgeCloudflareCache', () => ({
   purgeCloudflareCache: mocks.purgeCloudflareCache
 }))
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))

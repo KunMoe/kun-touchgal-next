@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // 令牌解析、暂存校验与转正经 bind 与 complete 的用例在适配器一层钉住
-// (app/api/patch/resource/__tests__/bind-uploaded-resource.test.ts、
+// (server/patch/resource/__tests__/bind-uploaded-resource.test.ts、
 // app/api/upload/complete/__tests__/route.test.ts); 这里放那两处看不到的: 建暂存对象的
 // 函数自己就不放行洗不出名字的上传 (路由挡在它前面), 以及它写下的令牌读得回来
 const { presignPutObjectMock, setKvMock, getKvMock } = vi.hoisted(() => ({

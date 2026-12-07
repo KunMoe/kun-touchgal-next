@@ -24,7 +24,7 @@ vi.mock('~/prisma/generated/prisma/client', () => ({
   }
 }))
 
-vi.mock('~/app/api/patch/views/buffer', () => ({
+vi.mock('~/server/patch/views/buffer', () => ({
   checkoutPatchViewBuffer: checkoutMock,
   acknowledgePatchViewBuffer: ackMock,
   acknowledgePatchViewBufferEntries: ackEntriesMock

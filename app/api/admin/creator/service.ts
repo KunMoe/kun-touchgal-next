@@ -1,20 +1,16 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminPaginationSchema } from '~/validations/admin'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import type { AdminCreator } from '~/types/api/admin'
 
 export const getAdminCreator = async (
   input: z.infer<typeof adminPaginationSchema>
 ) => {
-  const { page, limit } = input
-  const offset = (page - 1) * limit
-
   const [data, total] = await Promise.all([
     prisma.user_message.findMany({
       where: { type: 'apply', sender_id: { not: null } },
-      take: limit,
-      skip: offset,
-      orderBy: [{ created: 'desc' }, { id: 'desc' }],
+      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
       include: {
         sender: {
           include: {

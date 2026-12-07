@@ -11,14 +11,11 @@ import {
   applyFetchMerge,
   buildDuplicateCheckQuery,
   fetchedForCurrentId,
-  mergeDlsiteFetch,
-  parseDlsiteTags
+  mergeDlsiteFetch
 } from '~/components/edit/form/merge'
 import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
-import type {
-  DlsiteFetchResult,
-  KunFetchedFor
-} from '~/components/edit/form/merge'
+import type { KunFetchedFor } from '~/components/edit/form/merge'
+import type { DlsiteSnapshot } from '~/constants/externalSource'
 
 interface Props {
   errors?: string
@@ -28,8 +25,9 @@ interface Props {
 }
 
 export const DLSiteInput = ({ errors, data, update, excludeId }: Props) => {
-  const [fetched, setFetched] =
-    useState<KunFetchedFor<DlsiteFetchResult> | null>(null)
+  const [fetched, setFetched] = useState<KunFetchedFor<DlsiteSnapshot> | null>(
+    null
+  )
   const [duplicate, setDuplicate] = useState<KunFetchedFor<string> | null>(null)
   // 只认最后一次发起的抓取, 较早的应答晚到时丢弃
   const tokenRef = useRef(0)
@@ -74,7 +72,7 @@ export const DLSiteInput = ({ errors, data, update, excludeId }: Props) => {
 
     try {
       toast('正在从 DLSite 获取数据...')
-      const result = await kunFetchPost<KunResponse<DlsiteFetchResult>>(
+      const result = await kunFetchPost<KunResponse<DlsiteSnapshot>>(
         '/edit/dlsite',
         { code: requestedId }
       )
@@ -87,7 +85,7 @@ export const DLSiteInput = ({ errors, data, update, excludeId }: Props) => {
         return
       }
 
-      if (!result?.title_default) {
+      if (!result.titleDefault) {
         toast.error('未找到对应的 DLSite 数据')
         return
       }
@@ -144,12 +142,12 @@ export const DLSiteInput = ({ errors, data, update, excludeId }: Props) => {
       {preview && (
         <FetchPreview
           fields={[
-            { label: '默认标题', value: preview.title_default },
-            { label: '日文标题', value: preview.title_jp?.trim() ?? '' },
-            { label: '英文标题', value: preview.title_en?.trim() ?? '' },
-            { label: '标签', value: parseDlsiteTags(preview.tags) },
-            { label: '社团', value: preview.circle_name?.trim() ?? '' },
-            { label: '发售日期', value: preview.release_date ?? '' }
+            { label: '默认标题', value: preview.titleDefault },
+            { label: '日文标题', value: preview.titleJp },
+            { label: '英文标题', value: preview.titleEn },
+            { label: '标签', value: preview.tags },
+            { label: '社团', value: preview.developers[0]?.name ?? '' },
+            { label: '发售日期', value: preview.released }
           ]}
         />
       )}

@@ -1,0 +1,87 @@
+{
+  "request": {
+    "method": "POST",
+    "url": "https://vndbapi.arnebiae.com/kana/vn",
+    "body": {
+      "filters": ["id", "=", "v787"],
+      "fields": "title, titles.lang, titles.title, aliases, released, tags{name,spoiler,lie,category}, developers{name,type}",
+      "results": 1
+    }
+  },
+  "status": 200,
+  "body": {
+    "more": false,
+    "results": [
+      {
+        "aliases": ["まか天"],
+        "developers": [
+          {
+            "id": "p383",
+            "name": "Bottomless",
+            "type": "co"
+          }
+        ],
+        "id": "v787",
+        "released": null,
+        "tags": [
+          {
+            "category": "ero",
+            "id": "g23",
+            "lie": false,
+            "name": "Sexual Content",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g133",
+            "lie": false,
+            "name": "Male Protagonist",
+            "spoiler": 0
+          },
+          {
+            "category": "ero",
+            "id": "g3140",
+            "lie": false,
+            "name": "Single Handjob",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g3473",
+            "lie": false,
+            "name": "Orphanage",
+            "spoiler": 0
+          },
+          {
+            "category": "tech",
+            "id": "g297",
+            "lie": false,
+            "name": "Map Movement",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g116",
+            "lie": false,
+            "name": "Nun Heroine",
+            "spoiler": 0
+          },
+          {
+            "category": "cont",
+            "id": "g191",
+            "lie": false,
+            "name": "Heroine with Glasses",
+            "spoiler": 0
+          }
+        ],
+        "title": "Omakase! Trouble Angel",
+        "titles": [
+          {
+            "lang": "ja",
+            "title": "おまかせ！とらぶる天使（エンジェル）"
+          }
+        ]
+      }
+    ]
+  }
+}

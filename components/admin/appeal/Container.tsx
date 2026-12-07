@@ -1,22 +1,23 @@
 'use client'
 
-import { Select, SelectItem } from '@heroui/react'
-import { useEffect, useRef, useState, type Key } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { kunFetchGet } from '~/utils/kunFetch'
 import { errorReporter } from '~/utils/kunErrorHandler'
 import { kunShouldBackfillDeletedRow } from '~/utils/pagination'
 import { KunCardSkeleton } from '~/components/kun/CardSkeleton'
 import { KunPagination } from '~/components/kun/Pagination'
+import { KunSelect } from '~/components/ui/Select'
 import { useMounted } from '~/hooks/useMounted'
 import { AppealCard } from './Card'
 import { APPEAL_STATUS_MAP } from '~/constants/appeal'
 import type { AdminAppealItem } from '~/types/api/appeal'
+import type { KunSelectOption } from '~/components/ui/Select'
 import toast from 'react-hot-toast'
 
-const statusFilterOptions = [
-  { key: 'all', label: '全部' },
-  ...Object.entries(APPEAL_STATUS_MAP).map(([key, label]) => ({
-    key,
+const statusFilterOptions: KunSelectOption<string>[] = [
+  { value: 'all', label: '全部' },
+  ...Object.entries(APPEAL_STATUS_MAP).map(([value, label]) => ({
+    value,
     label
   }))
 ]
@@ -118,12 +119,8 @@ export const Appeal = ({ initialAppeals, initialTotal }: Props) => {
     fetchData()
   }, [page, status])
 
-  const handleStatusChange = (keys: 'all' | Set<Key>) => {
-    const key = Array.from(keys)[0] as string | undefined
-    if (!key) {
-      return
-    }
-    setStatus(key)
+  const handleStatusChange = (value: string) => {
+    setStatus(value)
     setPage(1)
   }
 
@@ -136,16 +133,13 @@ export const Appeal = ({ initialAppeals, initialTotal }: Props) => {
         审核拒绝并隐藏的内容提交的申诉。通过申诉将应用用户修改后的内容并恢复展示；拒绝申诉将直接删除该内容（不可恢复）。
       </p>
 
-      <Select
+      <KunSelect
         aria-label="申诉状态筛选"
         className="w-full sm:max-w-40"
-        selectedKeys={new Set([status])}
-        onSelectionChange={handleStatusChange}
-      >
-        {statusFilterOptions.map((option) => (
-          <SelectItem key={option.key}>{option.label}</SelectItem>
-        ))}
-      </Select>
+        options={statusFilterOptions}
+        value={status}
+        onValueChange={handleStatusChange}
+      />
 
       <div className="space-y-4">
         {loading || clampRefetchPending ? (

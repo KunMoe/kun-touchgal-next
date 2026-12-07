@@ -75,11 +75,11 @@ export const FavoriteModal = ({
     fetchFolders(newPage)
   }
 
-  const handleAddToFolder = async (folderId: number) => {
+  const handleAddToFolder = async (folderId: number, isAdd: boolean) => {
     startTransition(async () => {
       const res = await kunFetchPut<
         KunResponse<{ added: boolean; isFavorite: boolean }>
-      >(`/patch/favorite`, { patchId, folderId })
+      >(`/patch/favorite`, { patchId, folderId, isAdd })
       kunErrorHandler(res, (value) => {
         toast.success(value.added ? '收藏成功' : '取消收藏成功')
         onFavoriteChange(value.isFavorite)
@@ -118,7 +118,7 @@ export const FavoriteModal = ({
                     variant="bordered"
                     fullWidth
                     className="justify-between"
-                    onPress={() => handleAddToFolder(folder.id)}
+                    onPress={() => handleAddToFolder(folder.id, !folder.isAdd)}
                     isPending={isPending}
                   >
                     <span>{folder.name}</span>

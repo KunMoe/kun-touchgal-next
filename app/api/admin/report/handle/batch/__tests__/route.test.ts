@@ -44,7 +44,7 @@ beforeEach(() => {
     action: 'reject',
     content: ''
   })
-  verifyHeaderCookieMock.mockResolvedValue({ uid: 99, role: 4 })
+  verifyHeaderCookieMock.mockResolvedValue({ uid: 99, role: 4, name: 'root' })
   handleReportMock.mockResolvedValue({})
 })
 
@@ -75,7 +75,8 @@ describe('POST /api/admin/report/handle/batch', () => {
     expect(handleReportMock).toHaveBeenCalledTimes(3)
     expect(handleReportMock).toHaveBeenCalledWith(
       { reportId: 1, action: 'delete', content: '违规内容' },
-      99
+      // 操作者原样下传 (服务从它取 uid 与审计里的名字)
+      { uid: 99, role: 4, name: 'root' }
     )
   })
 

@@ -33,9 +33,18 @@ const MEILI_DOCUMENT_WRITE =
 const MEILI_INDEX_ADMIN =
   '/^(createIndex|updateIndex|deleteIndex|deleteIndexIfExists|swapIndexes|(update|reset)(Settings|DisplayedAttributes|DistinctAttribute|Embedders|Faceting|FacetSearch|FilterableAttributes|LocalizedAttributes|NonSeparatorTokens|Pagination|PrefixSearch|ProximityPrecision|RankingRules|SearchableAttributes|SearchCutoffMs|SeparatorTokens|SortableAttributes|StopWords|Synonyms|TypoTolerance|Dictionary|ForeignKeys))$/'
 
+// inv-layer-01: 指向仓库根下 app/ 的说明符 (~/app/、./app/、../app/ …)。esquery 的正则字面量里
+// 不能出现斜杠, 写成 \x2F
+const APP_SOURCE = '/^(~\\x2F|\\.\\x2F|(\\.\\.\\x2F)+)app\\x2F/'
+
 // inv-content-05/06 共用。三张内容表的 Prisma delegate 名, user 上的同名关系字段与 _count 计数也叫这个名字
 const CONTENT_DELEGATE = '/^patch_(comment|rating|resource)$/'
 const CONTENT_UPDATE_METHODS = 'update|updateMany|updateManyAndReturn|upsert'
+
+// inv-richtext-02: 能拿到 createRoot / hydrateRoot 的入口。react-dom/profiling 导出同样两个函数,
+// next/dist/compiled 是 Next 给 react-dom 起的别名目标。分隔符写成 . 是为了不在选择器里转义斜杠
+const REACT_ROOT_SOURCE =
+  '/^(next.dist.compiled.)?react-dom.(client|profiling)(\\.js)?$/'
 // 键名按标识符或字符串字面量认 (prettier 会去掉多余的引号, 带引号的键只在 prettier-ignore 下出现);
 // 用在不拦计算键的位置时, 连模板字符串计算键 ([`patch_comment`]) 一起认
 const keyIs = (re) => `:matches([key.name=${re}], [key.value=${re}])`
@@ -142,6 +151,11 @@ const HTTP_METHOD = '/^(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)$/'
 const KUN_ROUTE_CALL =
   "CallExpression[callee.type='MemberExpression'][callee.object.name='kunRoute']"
 const ROUTE_EXPORT = `ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name=${HTTP_METHOD}]`
+// inv-outbound-01。带 'use client' 指令的文件在浏览器里跑; 只看其余文件 (Server Component、路由、服务)
+const SERVER_PROGRAM =
+  "Program:not(:has(> ExpressionStatement[directive='use client']))"
+const GLOBAL_OBJECT = '/^(globalThis|global|self)$/'
+
 // inv-fetch-01。客户端 API 适配器 (utils/kunFetch.ts) 的五个导出
 const KUN_FETCH_CALL =
   'CallExpression[callee.name=/^kunFetch(Get|Post|Put|Delete|FormData)$/]'
@@ -155,9 +169,9 @@ const HTTP_METHODS = [
   'OPTIONS'
 ]
 
-// inv-cache-01。资源族的四个失效 helper; 这些名字在仓库里只指这四个函数
+// inv-cache-01。资源族的三个失效 helper; 这些名字在仓库里只指这三个函数
 const RESOURCE_CACHE_HELPER =
-  '/^(invalidatePatchResourceDetailCache|invalidateResourceListCache|invalidateResourceStatsListCache|invalidateUserPendingResourceCache)$/'
+  '/^(invalidatePatchResourceDetailCache|invalidateResourceListCache|invalidateUserPendingResourceCache)$/'
 
 // inv-identity-02。user 表按 where 定位行的调用: 读查询, 以及按唯一键定位一行的 update / upsert /
 // delete (where: { email } 就是一次大小写敏感的 findUnique)。updateMany / deleteMany 不收: 它们的
@@ -192,11 +206,41 @@ const POINT_KEY = `Property${keyOrTemplateIs("'moemoepoint'")}`
 const SET_POINTS = String.raw`SET\b(?:'[^']*'|(?!\b(?:WHERE|RETURNING)\b)[^'])*?\bmoemoepoint\b`
 const INSERT_POINTS = String.raw`\bINSERT\s+INTO\s+[\w".]+\s*\([^)]*\bmoemoepoint\b`
 
+// inv-audit-01。admin_log 的 delegate 一旦不是「后面跟着读方法的非计算成员」就报: 写方法的调用
+// (含换行写的 prisma.admin_log⏎.create)、取引用、解构、计算属性访问都在内。_count.admin_log 与
+// for…of 的右侧是关系计数 / 已加载的关系数组, 不是 delegate (同 detachedContentDelegate)。
+// 嵌套写: user 上有反向关系 admin_log, 经 user.update({ data: { admin_log: { create … } } })
+// 同样写得进这张表。raw SQL 只认写语句
+const AUDIT_READ_METHODS =
+  'findMany|findFirst|findFirstOrThrow|findUnique|findUniqueOrThrow|count|aggregate|groupBy'
+const AUDIT_NESTED_WRITES =
+  'create|createMany|connectOrCreate|connect|set|disconnect|delete|deleteMany|update|updateMany|upsert'
+const AUDIT_DELEGATE_USE = [
+  `MemberExpression[computed=false][property.name='admin_log']:not([object.property.name='_count'], [object.name='_count'], ForOfStatement > MemberExpression.right, MemberExpression[computed=false][property.name=/^(${AUDIT_READ_METHODS})$/] > MemberExpression.object)`,
+  "MemberExpression[computed=true]:matches([property.value='admin_log'], [property.quasis.0.value.cooked='admin_log'])",
+  `ObjectPattern > Property${keyOrTemplateIs("'admin_log'")}:not(VariableDeclarator:matches([init.property.name='_count'], [init.name='_count']) > ObjectPattern > Property, Property[key.name='_count'] > ObjectPattern > Property)`,
+  `Property${keyOrTemplateIs("'admin_log'")} > ObjectExpression > Property${keyIs(`/^(${AUDIT_NESTED_WRITES})$/`)}`
+]
+const AUDIT_RAW_WRITE = String.raw`\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?|MERGE\s+INTO)\s+(?:ONLY\s+)?(?:"?\w+"?\.)?"?admin_log\b`
+// 写入口的调用: 直接按名字调, 或经命名空间 (audit.recordAdminAudit)
+const AUDIT_ENTRY_NAME = '/^record(Admin|System)Audit$/'
+const AUDIT_ENTRY_CALL = `CallExpression:matches([callee.name=${AUDIT_ENTRY_NAME}], [callee.property.name=${AUDIT_ENTRY_NAME}])`
+// 失败只被记一行日志的位置: kunTx 的提交后 / 回滚后回调 (server/db/tx.ts 的 settle)、next 的 after()
+const AUDIT_DEFERRED = `CallExpression:matches([callee.property.name=/^(afterCommit|onRollback)$/], [callee.name='after'])`
+
+// inv-page-01。分页原语的调用: 直接按名字调, 或经命名空间 (page.kunPageSlice)
+const PAGE_SLICE_NAME = '/^kun(Page|Offset)Slice$/'
+const PAGE_SLICE_CALL = `CallExpression:matches([callee.name=${PAGE_SLICE_NAME}], [callee.property.name=${PAGE_SLICE_NAME}])`
+
 // inv-body-01。Request 上会把整段请求体收进内存的成员; 按变量名认 req / request (仓库里
 // Request 参数只有这两种写法), 外面包一层 as / 非空断言也算, 以及 kunRoute 上下文里的 ctx.req
 const BODY_READER = '/^(req|request)$/'
 const BODY_MEMBERS = '/^(body|json|formData|arrayBuffer|text|blob)$/'
 const BODY_OWNER = `:matches([object.name=${BODY_READER}], [object.type=/^TS(As|NonNull)Expression$/][object.expression.name=${BODY_READER}], [object.type='MemberExpression'][object.computed=false][object.property.name='req'])`
+
+// inv-form-02。按键名字面量: 字符串或不带插值的模板字符串
+const ENTER_LITERAL =
+  ":matches(Literal[value='Enter'], TemplateLiteral[quasis.length=1][quasis.0.value.cooked='Enter'])"
 
 /** @type {KunInvariant[]} */
 export const KUN_INVARIANTS = [
@@ -304,13 +348,14 @@ export const KUN_INVARIANTS = [
       '品牌只存在于编译期, 随手断言等于把没渲染过的字符串放行到 HTML 汇点与文本投影',
     removeWhen: 'KunSafeHtml 品牌被移除',
     // 生产者: 服务端 markdown 渲染的唯一入口、落库 HTML 读取器、编辑器预览器,
-    // 以及两处客户端净化 / 高亮 (DOMPurify、sugar-high)
+    // 以及 MDX 代码块的高亮 (sugar-high)
     ignores: [
-      'app/api/utils/render/renderKunMarkdown.ts',
-      'app/api/patch/comment/html.ts',
+      'server/render/renderKunMarkdown.ts',
+      'server/patch/comment/html.ts',
       'utils/markdownPreview.ts',
-      'components/patch/resource/kun/KunResourceDownload.tsx',
-      'lib/mdx/element/KunCode.tsx'
+      'lib/mdx/element/KunCode.tsx',
+      // 测试只造夹具, 不产出给用户看的 HTML
+      '**/__tests__/**'
     ],
     enforce: {
       kind: 'syntax',
@@ -648,8 +693,8 @@ export const KUN_INVARIANTS = [
     files: ['app/**', 'server/**', 'middleware/**', 'utils/**', 'lib/**'],
     // 测试的输入夹具常写 { ...baseInput, role: 2 }; 测试要的 actor 走 __tests__/kunTestActor.ts
     ignores: ['server/auth/session.ts', '**/__tests__/**'],
-    // 只认写在展开之后的 role 键 (写在展开之前的会被展开盖掉, 换不掉角色): 会话 DTO
-    // ({ role: user.role, ..., ...redirectConfig }) 这类 role 在前的写法不报。
+    // 只认写在展开之后的 role 键 (写在展开之前的会被展开盖掉, 换不掉角色):
+    // ({ role: user.role, ..., ...extras }) 这类 role 在前的写法不报。
     // 展开的实参不限名字: ctx.actor、条件展开、任意变量名都算
     enforce: {
       kind: 'syntax',
@@ -726,16 +771,64 @@ export const KUN_INVARIANTS = [
     }
   },
   {
+    id: 'inv-layer-01',
+    aliases: ['T78'],
+    statement:
+      'app/ 之外的模块不得值导入 app/** (静态导入、转出与 import() 都算, 纯类型导入除外): app/ 是传输层, 被 app/ 之外复用的服务端代码放 server/<域>/',
+    reason:
+      '被多个入口复用的服务端代码曾经没有合法落点, 只能留在第一个用到它的路由目录里; cron 任务、审核 worker、proxy 侧鉴权与运维脚本要复用它, 就反向伸手进 app/api。结果是 14 个目录落在同一个目录级的环里, 「server 不得依赖 app」无从执行; 会话存储、渲染管线、各域的缓存失效都在客户端边界守护 (__tests__/client-bundle-boundary.test.ts) 当时的保护面之外。39 个被反向依赖的模块按依赖闭包一次搬到 server/ 之后, 这条才第一次能零豁免上线。import() 也拦: 被静态规则挡住时, 改成懒加载是最顺手的绕法。测试不拦 (server 下的用例要拿路由与服务放在一起比)。说明符按写法认 (~/app/、./app/、../app/): 仓库里没有第二个叫 app 的目录; 绕着写的路径 (~/./app、../server/../app)、拼出来的 import() 与 createRequire 它看不到',
+    removeWhen: '依赖方向改由构建工具或模块边界机制执法',
+    ignores: ['app/**', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        `ImportDeclaration[source.value=${APP_SOURCE}][importKind!='type'] > :matches(ImportDefaultSpecifier, ImportNamespaceSpecifier, ImportSpecifier[importKind!='type'])`,
+        // 只为副作用导入, 没有成员
+        `ImportDeclaration[source.value=${APP_SOURCE}][specifiers.length=0]`,
+        `ExportNamedDeclaration[source.value=${APP_SOURCE}][exportKind!='type'] > ExportSpecifier[exportKind!='type']`,
+        `ExportAllDeclaration[source.value=${APP_SOURCE}][exportKind!='type']`,
+        `ImportExpression[source.value=${APP_SOURCE}]`,
+        `ImportExpression[source.type='TemplateLiteral'][source.expressions.length=0][source.quasis.0.value.cooked=${APP_SOURCE}]`
+      ]
+    },
+    examples: {
+      file: 'server/kunInvariantExample.ts',
+      bad: [
+        "import { getHomeData } from '~/app/api/home/service'",
+        "import { getHomeData } from '../app/api/home/service'",
+        "import { getHomeData } from '../../app/api/home/service.ts'",
+        "import { kunGetActions } from './app/actions'",
+        "import * as home from '~/app/api/home/service'",
+        "import { type HomeData, getHomeData } from '~/app/api/home/service'",
+        "import '~/app/api/home/service'",
+        "export { getHomeData } from '~/app/api/home/service'",
+        "export * from '~/app/api/home/service'",
+        "export const load = () => import('~/app/api/home/service')",
+        'export const load = () => import(`~/app/api/home/service`)'
+      ],
+      good: [
+        "import type { GalgameListResponse } from '~/app/api/utils/galgameListCache'",
+        "import { type GalgameListResponse } from '~/app/api/utils/galgameListCache'",
+        "export type { GalgameListResponse } from '~/app/api/utils/galgameListCache'",
+        "export type Loader = typeof import('~/app/api/home/service')",
+        "import { recalcPatchType } from '~/server/patch/resource/_helper'",
+        "import { apply } from './apply'",
+        "import { helper } from '~/scripts/app/helper'"
+      ]
+    }
+  },
+  {
     id: 'inv-viewer-01',
     aliases: ['T05'],
     statement:
-      'Route Handler 与 app/api 下的模块不得导入 server/viewer/fromHeaders、utils/actions 下读请求上下文的 helper 和页面读取器 (app 下的 actions.ts), 请求视角经 server/viewer/fromRequest 建一次后往下传',
+      'Route Handler、app/api 与 server 下的模块不得导入 server/viewer/fromHeaders、utils/actions 下读请求上下文的 helper 和页面读取器 (app 下的 actions.ts), 请求视角经 server/viewer/fromRequest 建一次后往下传',
     reason:
-      'fromHeaders 靠 React cache 让一次渲染共用同一个视角上下文, 而 cache 只在渲染过程中去重: Route Handler 里每调一次都会新建上下文并重新校验会话, 校验带登录会话的续期与清理 (Redis 读写)。app/api 下的 service 同时被路由与页面调用, 自己去取上下文就会落进这条路径, 所以只收调用方传进来的视角。本条只认直接的静态导入: 经别的模块转一手、或用 import() 动态加载, 它看不到',
+      'fromHeaders 靠 React cache 让一次渲染共用同一个视角上下文, 而 cache 只在渲染过程中去重: Route Handler 里每调一次都会新建上下文并重新校验会话, 校验带登录会话的续期与清理 (Redis 读写)。app/api 与 server 下的 service 同时被路由与页面调用, 自己去取上下文就会落进这条路径, 所以只收调用方传进来的视角。本条只认直接的静态导入: 经别的模块转一手、或用 import() 动态加载, 它看不到',
     removeWhen: 'utils/actions 与 fromHeaders 不再依赖 React cache 去重',
     // Route Handler 与图标 / 站点地图这类元数据路由都不在渲染过程里
     files: [
       'app/api/**',
+      'server/**',
       'app/**/route.{ts,tsx,js,jsx}',
       'app/**/{opengraph-image,twitter-image,icon,apple-icon,sitemap,robots,manifest}.{ts,tsx,js,jsx}'
     ],
@@ -832,11 +925,10 @@ export const KUN_INVARIANTS = [
     reason:
       '裸调 verifyPassword 没有尝试预算: 设置页曾有两处, 持会话的人可以无限次猜当前密码, 每次还白耗一轮 argon2。requireStepUp 先预留额度再读凭据、校验, 哪种操作要验密码由它的策略表决定',
     removeWhen: 'verifyPassword 不再从 algorithm 模块导出',
-    // app/api/utils/algorithm.ts 是迁移期整模块转出的旧路径; 测试要拿它核对落库的哈希
+    // 测试要拿 verifyPassword 核对落库的哈希
     ignores: [
       'server/auth/**',
       'app/api/auth/login/route.ts',
-      'app/api/utils/algorithm.ts',
       '**/__tests__/**'
     ],
     enforce: {
@@ -849,7 +941,7 @@ export const KUN_INVARIANTS = [
       file: 'app/api/kunInvariantExample.ts',
       bad: [
         "import { verifyPassword } from '~/server/auth/algorithm'",
-        "import { hashPassword, verifyPassword } from '~/app/api/utils/algorithm'",
+        "import { hashPassword, verifyPassword } from '~/server/auth/algorithm'",
         "import { verifyPassword as check } from '../../server/auth/algorithm.ts'",
         "import { verifyPassword } from '../auth/algorithm'",
         "import { verifyPassword } from './algorithm'",
@@ -952,21 +1044,20 @@ export const KUN_INVARIANTS = [
     reason:
       '提交之后逐个删 Redis 键是卫生清理, 吊销是否成立由安全戳决定; 每个写路径各自记得调删键函数, 新路径照样会漏, 而且看不出这个事件该删全部、删其它还是都不删。只登出这一个会话的 deleteKunTokenSession 不在此列。与本表其它 import 类规则一样只认静态导入, import() 动态加载看不到',
     removeWhen: '这两个函数不再从模块导出',
-    // app/api/utils/jwt.ts 是迁移期整模块转出的旧路径
-    ignores: ['server/auth/**', 'app/api/utils/jwt.ts', '**/__tests__/**'],
+    ignores: ['server/auth/**', '**/__tests__/**'],
     enforce: {
       kind: 'import',
-      sources: [/(^|\/)(server\/auth\/session|jwt)(\.[cm]?[jt]sx?)?$/],
+      sources: [/(^|\/)server\/auth\/session(\.[cm]?[jt]sx?)?$/],
       importNames: ['deleteKunToken', 'deleteOtherKunTokenSessions', '*']
     },
     examples: {
       file: 'app/api/kunInvariantExample.ts',
       bad: [
         "import { deleteKunToken } from '~/server/auth/session'",
-        "import { deleteOtherKunTokenSessions } from '~/app/api/utils/jwt'",
+        "import { deleteOtherKunTokenSessions } from '~/server/auth/session'",
         "import { deleteKunToken as revoke } from '../../server/auth/session.ts'",
         "import * as session from '~/server/auth/session'",
-        "export * from '~/app/api/utils/jwt'"
+        "export * from '~/server/auth/session'"
       ],
       good: [
         "import { finishKunSecurityEvent } from '~/server/auth/securityEvents'",
@@ -1106,7 +1197,7 @@ export const KUN_INVARIANTS = [
         "export const run = (client: any) => client.query('SELECT pg_advisory_unlock_all()')"
       ],
       good: [
-        "import { lockAdvisory } from '~/server/db/locks'\nexport const run = (tx: any, uid: number) => lockAdvisory(tx, 'likeToggle', uid)",
+        "import { lockAdvisory } from '~/server/db/locks'\nexport const run = (tx: any, patchId: number) => lockAdvisory(tx, 'ratingStat', patchId)",
         'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT id FROM patch WHERE id = ${id} FOR NO KEY UPDATE`',
         '// pg_advisory_xact_lock 的域号登记在 server/db/locks.ts\nexport const a = 1',
         "export const q = `SELECT pid FROM pg_locks WHERE locktype = 'advisory'`"
@@ -1333,11 +1424,11 @@ export const KUN_INVARIANTS = [
     id: 'inv-cache-01',
     aliases: ['T15'],
     statement:
-      '资源族的四个失效 helper (invalidatePatchResourceDetailCache、invalidateResourceListCache、invalidateResourceStatsListCache、invalidateUserPendingResourceCache) 只许 server/cache/** 引用; 写路径在 kunTx 里用 recordKunChanges 报告改了哪一行、前后是什么状态, 失效哪些缓存由 server/cache/plan.ts 决定',
+      '资源族的三个失效 helper (invalidatePatchResourceDetailCache、invalidateResourceListCache、invalidateUserPendingResourceCache) 只许 server/cache/** 引用; 写路径在 kunTx 里用 recordKunChanges 报告改了哪一行、前后是什么状态, 失效哪些缓存由 server/cache/plan.ts 决定',
     reason:
-      '资源的「公开 / 上架 / 待审」闸门曾在 10 多个处理器里各抄一份, 两天里被点修五次, 抄本之间留下过注释自认恒不成立的分支和过时的理由。规划器把闸门收成一份由表驱动测试覆盖的纯函数; 直接调 helper 就又多出一份闸门。按名字认 (导入、转出、成员访问、解构, 含 import() 的结果), 不按路径: 这四个名字在仓库里只指这四个函数, 而 ./cache 这类相对路径在各目录里指不同的模块。迁移脚本 (migration/、scripts/) 是一次性的批处理, 不在此列',
+      '资源的「公开 / 上架 / 待审」闸门曾在 10 多个处理器里各抄一份, 两天里被点修五次, 抄本之间留下过注释自认恒不成立的分支和过时的理由。规划器把闸门收成一份由表驱动测试覆盖的纯函数; 直接调 helper 就又多出一份闸门。按名字认 (导入、转出、成员访问、解构, 含 import() 的结果), 不按路径: 这三个名字在仓库里只指这三个函数, 而 ./cache 这类相对路径在各目录里指不同的模块。迁移脚本 (migration/、scripts/) 是一次性的批处理, 不在此列',
     removeWhen:
-      '这四个 helper 不再从各自的缓存模块导出 (只由 server/cache 持有)',
+      '这三个 helper 不再从各自的缓存模块导出 (只由 server/cache 持有)',
     ignores: [
       'server/cache/**',
       'migration/**',
@@ -1358,19 +1449,65 @@ export const KUN_INVARIANTS = [
     examples: {
       file: 'app/api/kunInvariantExample.ts',
       bad: [
-        "import { invalidateResourceListCache } from '~/app/api/resource/cache'",
+        "import { invalidateResourceListCache } from '~/server/resource/cache'",
         "import { invalidatePatchResourceDetailCache } from './cache'",
         "import { invalidateUserPendingResourceCache as drop } from '../utils/pendingResourceCache'",
-        "import * as cache from '~/app/api/resource/cache'\nvoid cache.invalidateResourceStatsListCache()",
-        "import * as cache from '~/app/api/resource/cache'\nvoid cache['invalidateResourceListCache']()",
-        "import * as cache from '~/app/api/resource/cache'\nconst { invalidateResourceListCache } = cache",
-        "const { invalidatePatchResourceDetailCache: drop } = await import('~/app/api/patch/resource/cache')",
-        "export { invalidateResourceStatsListCache } from '~/app/api/resource/cache'"
+        "import * as cache from '~/server/resource/cache'\nvoid cache.invalidateResourceListCache()",
+        "import * as cache from '~/server/resource/cache'\nvoid cache['invalidateResourceListCache']()",
+        "import * as cache from '~/server/resource/cache'\nconst { invalidateResourceListCache } = cache",
+        "const { invalidatePatchResourceDetailCache: drop } = await import('~/server/patch/resource/cache')",
+        "export { invalidateResourceListCache } from '~/server/resource/cache'"
       ],
       good: [
         "import { recordKunChanges } from '~/server/cache/publish'",
-        "import { getResourceListCacheKey } from '~/app/api/resource/cache'",
-        "import * as cache from '~/app/api/resource/cache'\nvoid cache.getResourceListCacheKey"
+        "import { getResourceListCacheKey } from '~/server/resource/cache'",
+        "import * as cache from '~/server/resource/cache'\nvoid cache.getResourceListCacheKey"
+      ]
+    }
+  },
+  {
+    id: 'inv-cache-02',
+    aliases: ['T57'],
+    statement:
+      '缓存模块 (server/**/cache.ts、app/api/**/cache.ts 与 app/api/utils/*Cache.ts; 没迁的三个列在 ignores) 不静态导入 lib/redis (纯类型导入除外): 读穿透的 JSON 缓存经 server/cache/jsonCache.ts 的 createKunJsonCache, 版本键经 server/cache/versionScope.ts 的 kunVersionScope',
+    reason:
+      "「读 → 解析 → 坏值删掉 → 读故障直连不写 → 未命中回源再写或经单飞」曾在 7 个缓存里各抄一份, 约定是「新增缓存照抄 galgameListCache.ts」; 立约之后的第一个新缓存 (moyu) 就没抄全, 每加一条横切规则 (度量、日志、永不抛的失效) 都要改 7~8 处。版本键有一对互相依赖的约束: 带 TTL 就必须在缺失时铸造随机命名空间, 不带 TTL 才能回落固定的 '0'; 原先只有资源详情一处用代码表达了它, 给别的分片键只补 TTL 会让已失效的条目复活。现在两者只在 server/cache 写一次, 读与写都从同一个策略值派生。本条按文件名认, 写在别的文件里的新缓存拦不住 (moyu 就在 service.ts 里, 归 T12); 也只认静态导入, await import() 不报 (注册表的 import 类不看 ImportExpression)。没迁的三个模块列在 ignores, 迁走一个删一条",
+    removeWhen:
+      '缓存模块里不再有手写的 Redis 读写 (ignores 清空), 或换成别的缓存机制',
+    // server 下不写 *Cache.ts 这种宽的: server/cache/jsonCache.ts 就是那个该读写 Redis 的原语。
+    // pendingResourceCache.ts 按名字单列: 它是没迁的三个之一, 留在 files 里, 迁走时删掉 ignores 那一条即生效
+    files: [
+      'server/**/cache.ts',
+      'server/resource/pendingResourceCache.ts',
+      'app/api/**/cache.ts',
+      'app/api/utils/*Cache.ts'
+    ],
+    // patch/cache.ts: 补丁详情两键等 T25 的去留结论, 收藏状态的值是「版本:0/1」不是 JSON;
+    // 未读标记与作者的待审标记都不是读穿透的 JSON 列表
+    ignores: [
+      'server/patch/cache.ts',
+      'server/message/unread/cache.ts',
+      'server/resource/pendingResourceCache.ts'
+    ],
+    enforce: {
+      kind: 'import',
+      sources: [/(^|\/)lib\/redis(\.[cm]?[jt]sx?)?$/],
+      allowTypeImports: true
+    },
+    examples: {
+      file: 'app/api/kunInvariantExample/cache.ts',
+      bad: [
+        "import { getKv, setKv } from '~/lib/redis'",
+        "import { delKv as drop } from '../../../lib/redis'",
+        "import * as redis from '~/lib/redis'",
+        "export { setKvIfAbsent } from '~/lib/redis.ts'",
+        "import { redis, runRedisCommand } from '~/lib/redis'",
+        "import { acquireKvLock } from '~/lib/redis'"
+      ],
+      good: [
+        "import { createKunJsonCache } from '~/server/cache/jsonCache'",
+        "import { readKunVersion, kunVersionScope } from '~/server/cache/versionScope'",
+        "import type { RedisOptions } from '~/lib/redis'"
       ]
     }
   },
@@ -1604,6 +1741,83 @@ export const KUN_INVARIANTS = [
     }
   },
   {
+    id: 'inv-audit-01',
+    aliases: ['T58'],
+    statement:
+      '管理审计 (admin_log 表) 只由 server/audit/adminAudit.ts 写: 别处不调它的写方法、不把 delegate 取出来另用、不经 user 的关系嵌套写它、不在原生 SQL 里写它, 留痕一律调 recordAdminAudit (没有会话的写者调 recordSystemAudit); 调用处直接 await, 不挂 .catch、不写 void、不放进 ctx.afterCommit / onRollback / after(), 导入时不改名',
+    reason:
+      '要不要截断、记在谁名下、类型标签写什么原先由每个写入点各定一次: #5 一次修了 4 处超长把业务事务回滚的溢出, 整行 user (含密码散列、TOTP 种子、备份码) 被序列化进过日志 (ef7c9f41 之前), 操作者的名字只在正文的自由文本里, 账号一删就认不出是谁。文本约定执行不了: 批量审核那处写成 prisma.admin_log 换行再 .create, 按 admin_log.create 检索的评审两次数漏。吞掉写入失败等于这次特权操作不留痕, 所以调用处必须直接 await, 也不能放进失败只记一行日志的提交后回调; 唯一的例外是「重试会把不可逆的外部效果再做一遍」的入口, 用带原因的行内 disable 登记。看不到的: 经函数参数传走之后再调的 delegate、写入体是变量或带展开的嵌套写、拼接出来的 SQL 字符串、包在 try / catch 或自己的 async 函数里再吞掉的失败',
+    removeWhen:
+      '管理审计不再由应用层写入 (例如改由数据库触发器或独立的审计服务记录)',
+    files: [
+      'app/**/*.ts',
+      'app/**/*.tsx',
+      'server/**/*.ts',
+      'lib/**/*.ts',
+      'utils/**/*.ts',
+      'scripts/**/*.ts'
+    ],
+    // 测试要直接往表里摆数据、清数据, 也常断言 admin_log.create 的入参
+    ignores: ['server/audit/adminAudit.ts', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        ...AUDIT_DELEGATE_USE,
+        `${AUDIT_ENTRY_CALL}:not(AwaitExpression > CallExpression)`,
+        `${AUDIT_DEFERRED} ${AUDIT_ENTRY_CALL}`,
+        `ImportSpecifier[imported.name=${AUDIT_ENTRY_NAME}][local.name!=${AUDIT_ENTRY_NAME}]`
+      ],
+      strings: [new RegExp(AUDIT_RAW_WRITE, 'i')]
+    },
+    examples: {
+      file: 'app/api/kunInvariantExample.ts',
+      bad: [
+        "export const run = (tx: any) => tx.admin_log.create({ data: { type: 'update', content: 'x' } })",
+        "export const run = (prisma: any) =>\n  prisma.admin_log\n    .create({ data: { type: 'update', content: 'x' } })",
+        'export const run = (tx: any) => tx.admin_log.createMany({ data: [] })',
+        "export const run = (tx: any) => tx.admin_log.updateMany({ where: { id: 1 }, data: { content: 'x' } })",
+        'export const run = (tx: any) => tx.admin_log.deleteMany({ where: { user_id: 1 } })',
+        "export const run = (tx: any) => tx?.admin_log.create({ data: { type: 'update', content: 'x' } })",
+        "export const run = (tx: any) => { const log = tx.admin_log; return log.create({ data: { type: 'update', content: 'x' } }) }",
+        "export const run = (tx: any) => tx['admin_log'].create({ data: { type: 'update', content: 'x' } })",
+        "export const run = (tx: any) => tx[`admin_log`].create({ data: { type: 'update', content: 'x' } })",
+        "export const run = (tx: any) => { const { admin_log } = tx; return admin_log.create({ data: { type: 'update', content: 'x' } }) }",
+        "export const run = (tx: any) => tx.admin_log['create']({ data: { type: 'update', content: 'x' } })",
+        "export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { admin_log: { create: { type: 'update', content: 'x' } } } })",
+        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { admin_log: { deleteMany: {} } } })',
+        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { admin_log: { set: [] } } })',
+        "export const run = (tx: any) => tx.user.create({ data: { name: 'a', admin_log: { createMany: { data: [] } } } })",
+        'export const run = (tx: any, c: string) => tx.$executeRaw`INSERT INTO "admin_log" (type, content) VALUES (\'update\', ${c})`',
+        "export const run = (tx: any) => tx.$executeRawUnsafe('delete from admin_log where user_id = $1', 1)",
+        'export const run = (tx: any) => tx.$executeRaw`TRUNCATE TABLE admin_log RESTART IDENTITY`',
+        "export const run = async (prisma: any, actor: any) => { await recordAdminAudit(prisma, actor, { action: 'user.update', summary: 'x' }).catch(() => undefined) }",
+        "export const run = (prisma: any, actor: any) => { void recordAdminAudit(prisma, actor, { action: 'user.update', summary: 'x' }) }",
+        "export const run = (tx: any, actor: any) => recordAdminAudit(tx, actor, { action: 'user.update', summary: 'x' })",
+        "export const run = async (tx: any, actor: any) => { await Promise.allSettled([recordAdminAudit(tx, actor, { action: 'user.update', summary: 'x' })]) }",
+        "export const run = (tx: any) => { void recordSystemAudit(tx, null, { action: 'mail_campaign.finish', summary: 'x' }) }",
+        "export const run = (ctx: any, prisma: any, actor: any) => ctx.afterCommit('audit', async () => { await recordAdminAudit(prisma, actor, { action: 'user.update', summary: 'x' }) })",
+        "export const run = (prisma: any, actor: any) => after(async () => { await recordAdminAudit(prisma, actor, { action: 'user.update', summary: 'x' }) })",
+        "export const run = (audit: any, prisma: any, actor: any) => { void audit.recordAdminAudit(prisma, actor, { action: 'user.update', summary: 'x' }) }",
+        "import { recordAdminAudit as rec } from '~/server/audit/adminAudit'\nexport const run = (prisma: any, actor: any) => { void rec(prisma, actor, { action: 'user.update', summary: 'x' }) }"
+      ],
+      good: [
+        "export const run = async (tx: any, actor: any) => { await recordAdminAudit(tx, actor, { action: 'user.update', summary: 'x' }) }",
+        "export const run = async (tx: any) => { await recordSystemAudit(tx, null, { action: 'mail_campaign.finish', summary: 'x' }) }",
+        "export const run = async (audit: any, tx: any, actor: any) => { await audit.recordAdminAudit(tx, actor, { action: 'user.update', summary: 'x' }) }",
+        "export const run = (ctx: any, actor: any) => kunTx('x', async ({ tx }: any) => { await recordAdminAudit(tx, actor, { action: 'user.update', summary: 'x' }); ctx.afterCommit('cache', () => invalidate()) })",
+        "export const run = (prisma: any) => prisma.admin_log.findMany({ take: 10, orderBy: { created: 'desc' } })",
+        'export const run = (prisma: any) => prisma.admin_log.count()',
+        'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT id FROM admin_log WHERE user_id = ${id}`',
+        "export type AuditDb = Pick<KunTx, 'admin_log'>",
+        'export const run = (prisma: any) => prisma.user.findMany({ include: { admin_log: true } })',
+        "export const run = (prisma: any) => prisma.user.findMany({ where: { admin_log: { some: { type: 'delete' } } }, select: { admin_log: { select: { id: true }, take: 3 }, _count: { select: { admin_log: true } } } })",
+        'export const count = (user: any) => user._count.admin_log',
+        'export const ids = (user: any) => { const out = []; for (const log of user.admin_log) { out.push(log.id) } return out }',
+        "export const message = '管理日志写入失败, 请稍后重试 (admin_log)'"
+      ]
+    }
+  },
+  {
     id: 'inv-body-01',
     aliases: ['T32'],
     statement:
@@ -1644,6 +1858,59 @@ export const KUN_INVARIANTS = [
         'export const run = (ctx: { request: { body: unknown } }) => ctx.request.body',
         'export const run = (req: Request) => { const { headers } = req; return headers }',
         'export const run = (bridge: { req: { push: (v: null) => void } }) => bridge.req.push(null)'
+      ]
+    }
+  },
+  {
+    id: 'inv-outbound-01',
+    aliases: ['T56'],
+    statement:
+      "服务端出站 HTTP 只经 lib/http/kunOutboundFetch.ts 的 kunOutboundFetch (每次都带超时, 不给就取默认 10 秒, 调用方的 signal 与超时合并); 服务端代码里不直接调全局 fetch, 也不把它取下来另用。带 'use client' 指令的文件在浏览器里跑, 不归本条管",
+    reason:
+      '超时原先由每个调用点各自声明: 按路由列清单补超时时漏了第二个 Bangumi 调用点 (没有超时、挂住的请求占着连接直到对端断开), 收口发信时漏了第四份手写副本。逐点补的做法已经漏过两次, 下一个新增的出站调用照样会漏。按名字认 fetch 这个标识符 (调用、当值传走、本地重新声明)、globalThis / global / self 上的 fetch 成员与从它们解构出来的 fetch; 只在类型里出现的 (typeof fetch、typeof globalThis.fetch) 不算, Reflect.get 这类反射写法看不到',
+    removeWhen:
+      '运行时为全局 fetch 提供进程级的默认超时, 或服务端不再发出站 HTTP',
+    // app 下的页面与布局默认是 Server Component, 带 'use client' 的由选择器前缀排除
+    files: [
+      'app/**',
+      'server/**',
+      'lib/**',
+      'middleware/**',
+      'utils/actions/**',
+      'prisma/**',
+      'instrumentation.ts',
+      'proxy.ts'
+    ],
+    ignores: ['lib/http/kunOutboundFetch.ts', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        `${SERVER_PROGRAM} Identifier[name='fetch']:not(MemberExpression[computed=false] > Identifier.property, Property[computed=false] > Identifier.key, MethodDefinition > Identifier.key, PropertyDefinition > Identifier.key, TSPropertySignature > Identifier.key, TSMethodSignature > Identifier.key, TSTypeQuery > Identifier, TSQualifiedName > Identifier.right)`,
+        `${SERVER_PROGRAM} MemberExpression[object.name=${GLOBAL_OBJECT}]:matches([computed=false][property.name='fetch'], [computed=true][property.value='fetch'], [computed=true][property.quasis.0.value.cooked='fetch'])`,
+        `${SERVER_PROGRAM} VariableDeclarator[init.name=${GLOBAL_OBJECT}] > ObjectPattern > Property${keyOrTemplateIs("'fetch'")}`
+      ]
+    },
+    examples: {
+      file: 'app/api/kunInvariantExample.ts',
+      bad: [
+        "export const run = () => fetch('https://example.test')",
+        'export const run = async (url: string) => { const res = await fetch(url, { signal: AbortSignal.timeout(1000) }); return res.ok }',
+        "export const run = () => globalThis.fetch('https://example.test')",
+        "export const run = () => globalThis['fetch']('https://example.test')",
+        'export const impl = fetch',
+        'export const deps = { request: fetch }',
+        'export const deps = { fetch }',
+        "export const run = () => globalThis[`fetch`]('https://example.test')",
+        "const { fetch: request } = globalThis\nexport const run = () => request('https://example.test')"
+      ],
+      good: [
+        "import { kunOutboundFetch } from '~/lib/http/kunOutboundFetch'\nexport const run = () => kunOutboundFetch('https://example.test', { timeoutMs: 3000 })",
+        "export const run = (client: { fetch: (u: string) => void }) => client.fetch('x')",
+        'export type Init = Parameters<typeof fetch>[1]',
+        'export type Init = Parameters<typeof globalThis.fetch>[1]',
+        "'use client'\nexport const run = () => fetch('/api/x')",
+        "export const meta = { fetch: 'lazy' }",
+        "export const run = () => getVndbSnapshot('v1')"
       ]
     }
   },
@@ -1719,7 +1986,7 @@ export const KUN_INVARIANTS = [
         "export { kunUnreadStore } from '~/store/messageStore'"
       ],
       good: [
-        "import { useUserStore, getKunUserSnapshot } from '~/store/userStore'",
+        "import { useUserStore, KUN_GUEST_USER } from '~/store/userStore'",
         "import { useMessageStore } from '~/store/messageStore'",
         "import { patchKunUser, signInKunSession } from '~/store/session'",
         "import type { KunSessionStatus } from '~/store/userStore'",
@@ -1859,6 +2126,527 @@ export const KUN_INVARIANTS = [
         'export const A = (p: { left: number }) => <Button isDisabled={p.left > 0}>重发</Button>',
         'export const A = (p: { busy: boolean }) => <button disabled={p.busy}>x</button>',
         'export const A = (p: { busy: boolean }) => <Autocomplete isLoading={p.busy} />'
+      ]
+    }
+  },
+  {
+    id: 'inv-richtext-01',
+    aliases: ['T59'],
+    statement:
+      '把 HTML 字符串写进页面只许在 components/kun/rich-text/KunRichText.tsx: 简介、评论、备注这类已净化的富文本一律渲染成 <KunRichText html={…} />, 别处不写 dangerouslySetInnerHTML 与 iframe 的 srcDoc (JSX 属性、对象键或赋值), 不给 innerHTML / outerHTML 赋值, 不调 insertAdjacentHTML / setHTMLUnsafe / createContextualFragment / document.write',
+    reason:
+      '用户内容里的链接要按访客的设置走跳转页、认排除域名, 这件事原先靠每个注入 HTML 的组件自己记得接一个可选的 hook: 四个宿主里后加的两个上线时都漏接 (资源备注三周后才补, 鲲补丁备注一直没接); 评论另用一套「把链接换成 React 组件」的做法, 只有图片的链接不受约束、图文混排丢图、行内链接被顶成单独一行, 为它的非幂等修过两轮。KunRichText 自己渲染这个元素、把监听绑在它的生命周期上, 没有「不接」的写法; 在别处注入 HTML 就绕开了它。本条按常见写法认, 不求穷尽 (Reflect.set、模板字符串计算键这类认不出)',
+    removeWhen: '页面不再以 HTML 字符串的形式渲染富文本',
+    // 编辑器预览是另一套渲染器, 内容是作者自己正在写的, 链接写死新标签打开;
+    // KunCode 高亮的是仓库里的 MDX 代码块;
+    // 群发邮件的预览把管理员自己正在写的模板放进独立的 iframe 文档, 不是页面上的用户内容
+    ignores: [
+      'components/kun/rich-text/KunRichText.tsx',
+      'components/kun/editor/MarkdownEditor.tsx',
+      'lib/mdx/element/KunCode.tsx',
+      'components/admin/email/EmailPreview.tsx'
+    ],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        'JSXAttribute[name.name=/^(dangerouslySetInnerHTML|srcDoc)$/]',
+        // 对象字面量里的同名键: 展开进 JSX、createElement 的 props、Object.assign 的来源。
+        // 解构出来丢掉 (const { dangerouslySetInnerHTML, ...rest } = props) 不是写入, 不报
+        `Property${keyIs('/^(dangerouslySetInnerHTML|srcDoc|srcdoc|innerHTML|outerHTML)$/')}:not(ObjectPattern > Property)`,
+        'AssignmentExpression > MemberExpression.left:matches([property.name=/^((inner|outer)HTML|srcdoc)$/], [property.value=/^((inner|outer)HTML|srcdoc)$/])',
+        'CallExpression[callee.property.name=/^(insertAdjacentHTML|setHTMLUnsafe|createContextualFragment)$/]',
+        "CallExpression[callee.object.name='document'][callee.property.name=/^(write|writeln)$/]"
+      ]
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        'export const A = ({ html }: { html: KunSafeHtml }) => <div dangerouslySetInnerHTML={kunInnerHtml(html)} />',
+        'export const A = ({ html }: { html: KunSafeHtml }) => <div {...{ dangerouslySetInnerHTML: kunInnerHtml(html) }} />',
+        'export const A = ({ html }: { html: string }) => <iframe srcDoc={html} />',
+        'export const fill = (el: HTMLElement, html: string) => { el.innerHTML = html }',
+        "export const fill = (el: HTMLElement, html: string) => { el['outerHTML'] = html }",
+        'export const fill = (el: HTMLElement, html: string) => Object.assign(el, { innerHTML: html })',
+        'export const fill = (el: HTMLIFrameElement, html: string) => { el.srcdoc = html }',
+        "export const fill = (el: HTMLElement, html: string) => el.insertAdjacentHTML('beforeend', html)",
+        'export const fill = (el: HTMLElement, html: string) => el.setHTMLUnsafe(html)',
+        'export const parse = (html: string) => document.createRange().createContextualFragment(html)',
+        'export const fill = (html: string) => document.write(html)'
+      ],
+      good: [
+        'export const A = ({ html }: { html: KunSafeHtml }) => <KunRichText html={html} className="max-w-none" />',
+        'export const A = ({ dangerouslySetInnerHTML, ...rest }: any) => <div {...rest} />',
+        'export const size = (el: HTMLElement) => el.innerHTML.length',
+        "export const clear = (el: HTMLElement) => { el.textContent = '' }",
+        "export const log = (stream: { write: (s: string) => void }) => stream.write('x')"
+      ]
+    }
+  },
+  {
+    id: 'inv-richtext-02',
+    aliases: ['T59'],
+    statement:
+      'react-dom/client (以及同样导出 createRoot 的 react-dom/profiling) 只许 components/patch/introduction/IntroductionTab.tsx 导入 (静态、动态 import 与 require 都算, 纯类型的导入导出除外): 组件不在 React 树之外另起 root',
+    reason:
+      '在 effect 里 createRoot 就是在改 React 不知道的 DOM: 评论曾这样把链接换成组件, effect 不幂等 (StrictMode 双调用、切换剧透标记之后链接消失), 卸载得推迟到下一轮, root 泄漏修过一次; 编辑器在 toDOM 里这样渲染播放器, root 永不卸载, 每复制一次选区多漏一个。只剩简介里「点了才挂载」的视频还这样做, 它持有并卸载自己的 root',
+    removeWhen:
+      '不撤; 简介的视频改成不另起 root 的做法 (如 createPortal) 之后只删这条豁免',
+    ignores: ['components/patch/introduction/IntroductionTab.tsx'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        // 全部成员都带 type 的行内写法与整句 import type / export type 一样会被整句擦除, 不报
+        `ImportDeclaration[source.value=${REACT_ROOT_SOURCE}][importKind!='type'][specifiers.length=0]`,
+        `ImportDeclaration[source.value=${REACT_ROOT_SOURCE}][importKind!='type'] > :matches(ImportDefaultSpecifier, ImportNamespaceSpecifier, ImportSpecifier[importKind!='type'])`,
+        `ImportExpression[source.value=${REACT_ROOT_SOURCE}]`,
+        `ImportExpression[source.type='TemplateLiteral'][source.expressions.length=0][source.quasis.0.value.cooked=${REACT_ROOT_SOURCE}]`,
+        `ExportNamedDeclaration[source.value=${REACT_ROOT_SOURCE}][exportKind!='type'] > ExportSpecifier[exportKind!='type']`,
+        `ExportAllDeclaration[source.value=${REACT_ROOT_SOURCE}][exportKind!='type']`,
+        `CallExpression[callee.name='require'][arguments.0.value=${REACT_ROOT_SOURCE}]`
+      ]
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        "import { createRoot } from 'react-dom/client'",
+        "import { createRoot, type Root } from 'react-dom/client'",
+        "import ReactDOMClient from 'react-dom/client'",
+        "import * as ReactDOMClient from 'react-dom/client'",
+        "import 'react-dom/client'",
+        "import { createRoot } from 'react-dom/profiling'",
+        "import { createRoot } from 'next/dist/compiled/react-dom/client'",
+        "export const load = () => import('react-dom/client')",
+        'export const load = () => import(`react-dom/client`)',
+        "export { hydrateRoot } from 'react-dom/client'",
+        "export * from 'react-dom/client'",
+        "const { createRoot } = require('react-dom/client')"
+      ],
+      good: [
+        "import { createPortal } from 'react-dom'",
+        "import type { Root } from 'react-dom/client'",
+        "import { type Root } from 'react-dom/client'",
+        "export type { Root } from 'react-dom/client'",
+        "export { type Root } from 'react-dom/client'",
+        "export type * from 'react-dom/client'"
+      ]
+    }
+  },
+  {
+    id: 'inv-config-01',
+    aliases: ['T61'],
+    statement:
+      '环境变量只在两个读取口读: 构建期内联的公开值 (NEXT_PUBLIC_*、NODE_ENV) 经 config/env.public.ts, 服务端运行期的配置经 config/env.server.ts 的 kunServerEnv (分组、类型转换与回落写在 validations/env-schema.ts)。别处不读 process.env',
+    reason:
+      "读取点各自承担本该属于 schema 的语义时, schema 与读取点成了两份互相独立的描述: 「本实例的部署源」被抄成 9 份 NODE_ENV 三元式、三种缺省语义 (带回落、不带回落、DEV 与 PROD 合并), 其间修过两轮的仍是逐点修, 新写的路由退回去拿 req.url 当基址; REDIS_PORT 在读取点 parseInt 加非空断言, OIDC issuer 在读取点自带 127.0.0.1 回落; 未声明的键读得到、声明了的键没人读。按 process.env 这个成员访问认 (含 process['env']、从 process 解构出 env、globalThis.process.env), 并禁止导入 process 模块 (import { env } from 'node:process' 之后的 env.X 认不出来, 全局的 process 够用); 把 process 整个当参数传走再读的写法看不到。存量在 eslint-suppressions.json: 读取点原样用值、降级语义由读取者承载的功能组 (S3、Meilisearch、审核、NextMoe 等), 读平台事实的几处 (NEXT_RUNTIME、发布 id), 以及有意没迁的三处 (markdown 缓存的 Redis 开关、两个按键名读的密钥), 只减不增",
+    removeWhen:
+      '运行时不再经 process.env 取配置 (例如改由注入的配置对象提供), 或环境变量的读取改由类型系统约束',
+    ignores: [
+      'config/env.public.ts',
+      'config/env.server.ts',
+      // 构建期的闸门与 Next / Prisma 自己的配置文件: 它们就是「读环境」这件事的入口
+      'validations/dotenv-check.ts',
+      'next.config.ts',
+      'prisma.config.ts',
+      // NEXT_RUNTIME 要按字面拼写留在原地, Next 靠它在编译期裁掉另一个 runtime 的分支;
+      // 同一个文件里决定起不起 cron 的 KUN_ENABLE_CRON 也在启动这一步读
+      'instrumentation.ts',
+      // PM2 的进程定义 (scripts/release/layout.cjs 已在 scripts/** 里)
+      'ecosystem.config.cjs',
+      'scripts/**',
+      'migration/**',
+      '**/__tests__/**'
+    ],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        "MemberExpression[object.name='process']:matches([computed=false][property.name='env'], [computed=true][property.value='env'], [computed=true][property.quasis.0.value.cooked='env'])",
+        "MemberExpression[computed=false][property.name='env'][object.type='MemberExpression'][object.computed=false][object.property.name='process']",
+        `:matches(VariableDeclarator[init.name='process'], AssignmentExpression[right.name='process']) > ObjectPattern > Property${keyOrTemplateIs("'env'")}`,
+        "ImportDeclaration[source.value=/^(node:)?process$/][importKind!='type']",
+        'ImportExpression[source.value=/^(node:)?process$/]',
+        "CallExpression[callee.name='require'][arguments.0.value=/^(node:)?process$/]"
+      ]
+    },
+    examples: {
+      file: 'app/api/kunInvariantExample.ts',
+      bad: [
+        'export const secret = () => process.env.JWT_SECRET',
+        'export const port = parseInt(process.env.REDIS_PORT!)',
+        'export const read = (name: string) => process.env[name]',
+        "export const origin = process.env.NODE_ENV === 'development' ? process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV : process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD",
+        'export const load = (env: NodeJS.ProcessEnv = process.env) => env.X',
+        "export const secret = process['env'].JWT_SECRET",
+        'export const secret = process[`env`].JWT_SECRET',
+        'const { env } = process\nexport const secret = env.JWT_SECRET',
+        'const { env: vars } = process\nexport const secret = vars.JWT_SECRET',
+        'export const secret = globalThis.process.env.JWT_SECRET',
+        'let env: NodeJS.ProcessEnv\n;({ env } = process)\nexport const secret = env.JWT_SECRET',
+        "import { env } from 'node:process'\nexport const secret = env.JWT_SECRET",
+        "import proc from 'process'\nexport const secret = proc.env.JWT_SECRET",
+        "import * as proc from 'node:process'\nexport const secret = proc.env.JWT_SECRET",
+        "export const load = async () => (await import('node:process')).env.JWT_SECRET",
+        "const { env } = require('node:process')\nexport const secret = env.JWT_SECRET"
+      ],
+      good: [
+        "import { kunServerEnv } from '~/config/env.server'\nexport const secret = () => kunServerEnv.auth().jwtSecret",
+        "import { kunSiteOrigin } from '~/config/env.public'\nexport const link = () => `${kunSiteOrigin()}/login`",
+        'export const load = (env: NodeJS.ProcessEnv) => env.X',
+        'export const pid = process.pid',
+        'export const cwd = () => process.cwd()',
+        "export const meta = { env: 'production' }",
+        'export const read = (config: { env: string }) => config.env',
+        "import type { Process } from 'node:process'\nexport type P = Process"
+      ]
+    }
+  },
+  {
+    id: 'inv-form-01',
+    aliases: ['T63'],
+    statement:
+      '页面上不直接写 <form> (HeroUI 的 <Form> 同理): 表单用 components/kun/form/KunForm.tsx 的 <KunForm onSubmit>, 提交按钮用 <KunSubmitButton>。action 写成字符串的原生提交 (OIDC 同意页的 POST) 除外, 函数形式的 action 不在其列; 只是拿来包一组字段、不提交的容器用 <div>',
+    reason:
+      '提交入口没有属主: HeroUI 的 Button 默认 type="button", 没有 onSubmit 的 <form> 在只有一个文本字段时, 回车走浏览器的隐式提交, 整页导航到 ?字段=值 (找回密码表单这样潜伏了 23 个月, D10-01), 多于一个字段时回车毫无反应; 同一个按钮既是 submit 又挂 onPress 时, 点击与回车都先跑 onPress 再提交, 一次提交有了两个入口 (登录按钮曾这样写)。手写 onSubmit 的每一份还得各自重学两条: 单飞的置位早于第一个 await (#76), 复位放在 finally (#84)。写一行 onSubmit={(e) => e.preventDefault()} 就能骗过「必须有 onSubmit」的检查, 所以按元素名禁 (<motion.form> 这类成员写法也算)。函数形式的 action 是另一套提交机制, 同样绕过单飞与 noValidate',
+    removeWhen:
+      'KunForm 被删除, 或表单提交换成别的机制 (例如全面改用 React 的 form action)',
+    files: ['components/**', 'app/**'],
+    ignores: ['components/kun/form/KunForm.tsx', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        "JSXOpeningElement:matches([name.name=/^(form|Form)$/], [name.property.name='form']):not(:has(> JSXAttribute[name.name='action']:matches([value.type='Literal'], [value.expression.type=/^(Literal|TemplateLiteral)$/])))"
+      ]
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        'export const A = () => <form className="w-72"><input /></form>',
+        'export const A = (p: { run: () => void }) => <form onSubmit={(e) => { e.preventDefault(); p.run() }}><input /></form>',
+        'export const A = (p: { run: () => void }) => <form noValidate onSubmit={p.run}><button type="submit">保存</button></form>',
+        'export const A = (p: { run: () => void }) => <Form onSubmit={p.run}><input /></Form>',
+        'export const A = (p: { save: (data: FormData) => void }) => <form action={p.save}><input /></form>',
+        'export const A = (p: { run: () => void }) => <motion.form onSubmit={p.run}><input /></motion.form>'
+      ],
+      good: [
+        'export const A = (p: { run: () => void }) => <KunForm onSubmit={p.run}><KunSubmitButton>保存</KunSubmitButton></KunForm>',
+        'export const A = (p: { path: string }) => <form method="post" action={`${p.path}/confirm`}><button type="submit">同意授权</button></form>',
+        'export const A = () => <form method="post" action="/oidc/interaction/confirm"><button type="submit">同意授权</button></form>',
+        'export const A = () => <div className="w-72"><input /></div>',
+        'export const A = (p: { form: string }) => <button form={p.form}>x</button>'
+      ]
+    }
+  },
+  {
+    id: 'inv-form-02',
+    aliases: ['T63'],
+    statement:
+      "按键是不是回车只经 utils/kunKeyboard.ts 判定: 文本输入框上「确认」用 isKunCommitEnter, 要分开处理输入法的用 isKunEnterKey + isKunImeEnter, 当按钮用的非按钮元素用 isKunActivationKey。别处不拿 'Enter' 字面量做比较",
+    reason:
+      "输入法选字时按回车确认候选, 同样触发 key 为 'Enter' 的 keydown: 多数浏览器靠 isComposing 认, Safari 先送达 compositionend、只剩 keyCode 229 可辨。手写的回车处理器漏了守卫, 就把没输完的内容发出去 / 加成别名 / 拿去搜索。守卫曾在 10 个文件里各抄一份 (9d5600fa), 靠一份按文件名列的清单测试守着: 新写的处理器不在清单里, 守卫写在动作之后也能通过。按字面量认 (=== / !==、switch 的 case、数组字面量的 includes / indexOf, 以及拿 keyCode / which 与 13 比); 把 'Enter' 先存进常量再比、拿它当对象的键查表、放进 Set 的写法看不到",
+    removeWhen:
+      '按键处理全部改由不暴露 key 的组件层承担 (例如 react-aria 的 onAction / 原生表单提交), 仓库里不再有自己解释回车的代码',
+    files: [
+      'components/**',
+      'app/**',
+      'hooks/**',
+      'utils/**',
+      'store/**',
+      'lib/**'
+    ],
+    ignores: ['utils/kunKeyboard.ts', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        `BinaryExpression[operator=/^[!=]==?$/] > ${ENTER_LITERAL}`,
+        `SwitchCase > ${ENTER_LITERAL}.test`,
+        `CallExpression > MemberExpression.callee[property.name=/^(includes|indexOf)$/] > ArrayExpression.object > ${ENTER_LITERAL}`,
+        'BinaryExpression[operator=/^[!=]==?$/]:has(> MemberExpression[property.name=/^(keyCode|which)$/]) > Literal[value=13]'
+      ]
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        "export const onKeyDown = (e: KeyboardEvent, run: () => void) => { if (e.key === 'Enter') run() }",
+        "export const onKeyDown = (e: KeyboardEvent, run: () => void) => { if (e.key !== 'Enter' && e.key !== ' ') return; run() }",
+        "export const onKeyDown = (e: KeyboardEvent, run: () => void) => { if ('Enter' == e.key) run() }",
+        "export const onKeyDown = (e: KeyboardEvent, run: () => void) => { switch (e.key) { case 'Enter': run() } }",
+        "export const onKeyDown = (e: KeyboardEvent, run: () => void) => { if (['Enter', ' '].includes(e.key)) run() }",
+        'export const onKeyDown = (e: KeyboardEvent, run: () => void) => { if (e.key === `Enter`) run() }',
+        "export const onKeyDown = (e: KeyboardEvent, run: () => void) => { if (e.code === 'Enter') run() }",
+        'export const onKeyDown = (e: KeyboardEvent, run: () => void) => { if (e.keyCode === 13) run() }',
+        'export const onKeyDown = (e: KeyboardEvent, run: () => void) => { if (13 == e.which) run() }'
+      ],
+      good: [
+        'export const onKeyDown = (e: any, run: () => void) => { if (isKunCommitEnter(e)) run() }',
+        'export const onKeyDown = (e: any, run: () => void) => { if (!isKunActivationKey(e)) return; run() }',
+        "export const onKeyDown = (e: KeyboardEvent, close: () => void) => { if (e.key === 'Escape') close() }",
+        "export const hint = '按 Enter 发送，Ctrl+Enter 换行'",
+        'export const A = () => <input enterKeyHint="search" aria-keyshortcuts="Enter" />',
+        "export const keys = ['Enter', 'Escape']",
+        'export const isSlot = (e: KeyboardEvent, n: number) => e.key === `Enter${n}`',
+        'export const onKeyDown = (e: KeyboardEvent, close: () => void) => { if (e.keyCode === 27) close() }',
+        'export const isThirteen = (count: number) => count === 13'
+      ]
+    }
+  },
+  {
+    id: 'inv-form-03',
+    aliases: ['T63'],
+    statement:
+      'react-hook-form 的 resolver 只由 components/kun/form/useKunZodForm.ts 接上: 别处的 useForm 不写 resolver, 也不导入 @hookform/resolvers。要客户端 zod 校验的表单用 useKunZodForm(表单自己的 schema 投影, { inline }), 不要的直接用 KunForm、只在服务端校验',
+    reason:
+      'resolver 只在 handleSubmit / trigger 时运行。挂着 resolver 却走 onPress + watch() 提交的表单, 校验从不执行, 而「挂空」和「在跑」从外面看一模一样 (Login、EditTagModal、CompanyFormModal 三处死 resolver 悬了四个月, #83)。反过来拿整份请求体 schema 接上 handleSubmit: 表单不管的字段 (验证码弹窗之后才注入的 captcha) 让填对了的输入也过不去, 错误又没有界面出口, 按钮像是坏了 (08-09 登录表单的 P0)。useKunZodForm 把 resolver 与 handleSubmit 一起给出, 并把没有出口的第一条错误弹出来。资源发布 / 编辑表单自带 resolver (校验 toRequest 之后的请求体、由 setValue / trigger 驱动), 是写明原因的行内豁免。把 resolver 放进变量再整个传给 useForm、经 form.control.handleSubmit 绕开兜底的写法看不到',
+    removeWhen:
+      'useKunZodForm 被删除, 或表单校验不再经 react-hook-form 的 resolver',
+    ignores: ['components/kun/form/useKunZodForm.ts', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        `CallExpression:matches([callee.name='useForm'], [callee.property.name='useForm']) > ObjectExpression > Property${keyIs('/^resolver$/')}`,
+        // 整句 import type 与全部成员都带 type 的行内写法会被编译器擦掉, 不算
+        "ImportDeclaration[source.value=/^@hookform.resolvers/][importKind!='type']:has(> :matches(ImportDefaultSpecifier, ImportNamespaceSpecifier, ImportSpecifier[importKind!='type']))",
+        'ImportExpression[source.value=/^@hookform.resolvers/]',
+        // 从别的文件转出去, 等于把这个导入重新开给全仓
+        ":matches(ExportNamedDeclaration, ExportAllDeclaration)[source.value=/^@hookform.resolvers/][exportKind!='type']"
+      ]
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        'export const useA = (schema: any) => useForm({ resolver: zodResolver(schema), defaultValues: { name: "" } })',
+        'export const useA = (resolver: any) => useForm({ resolver })',
+        'export const useA = (resolver: any) => RHF.useForm<{ name: string }>({ resolver, mode: "onChange" })',
+        "import { zodResolver } from '@hookform/resolvers/zod'\nexport const r = zodResolver",
+        "export const load = () => import('@hookform/resolvers/zod')",
+        "import resolvers, { type Resolver } from '@hookform/resolvers/zod'\nexport const r = resolvers",
+        "export { zodResolver } from '@hookform/resolvers/zod'",
+        "export * from '@hookform/resolvers/zod'"
+      ],
+      good: [
+        "export const useA = (schema: any) => useKunZodForm(schema, { inline: ['name'], defaultValues: { name: '' } })",
+        "export const useA = () => useForm({ defaultValues: { name: '' } })",
+        "import type { Resolver } from 'react-hook-form'\nexport type R = Resolver",
+        "import type { Resolver } from '@hookform/resolvers/zod'\nexport type R = Resolver",
+        "import { type Resolver } from '@hookform/resolvers/zod'\nexport type R = Resolver",
+        'export const options = { resolver: 1 }'
+      ]
+    }
+  },
+  {
+    id: 'inv-heroui-01',
+    aliases: ['T65'],
+    statement:
+      'HeroUI 的 Select / SelectItem / SelectSection 只许 components/ui/Select.tsx 导入: 下拉用 KunSelect (单选) / KunMultiSelect (多选), 选项写成 KunSelectOption 表, 回调拿到的是表里那一项的 value',
+    reason:
+      'HeroUI 的单选可以被清空 (再点一次已选项、在列表里按 Esc): onSelectionChange 收到空集, onChange 收到空串, 而 disallowEmptySelection 默认是 false。原来每个调用点各自设防, 写法有三种, 还有几处没写: 后台用户编辑的「状态」下拉把空串经 Number() 解成 0 (正常), 保存就把封禁的用户解封了 (P23-01); 评分弹窗把 undefined 存进 state; OIDC 表单的认证方式成了空串。多选的全选 (Ctrl+A) 则把禁用的项一并报上来。KunSelect 始终受控、拿报上来的键回选项表查, 查不到表里未禁用的项就不回调, 这一类在构造上不出现; 直接用 HeroUI 的 Select 就回到每处各自设防',
+    removeWhen:
+      'HeroUI 被换掉 (UI 重写), 或下拉组件自己不再把空选择与禁用项报给调用方',
+    ignores: ['components/ui/Select.tsx', '**/__tests__/**'],
+    enforce: {
+      kind: 'import',
+      sources: ['@heroui/react', '@heroui/select'],
+      // '*': import * as H 之后写 <H.Select> 同样拿得到
+      importNames: ['Select', 'SelectItem', 'SelectSection', '*']
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        "import * as Hero from '@heroui/react'",
+        "import { Select, SelectItem } from '@heroui/react'",
+        "import { Select } from '@heroui/select'",
+        "import { Button, SelectItem } from '@heroui/react'",
+        "import { SelectSection as Section } from '@heroui/react'",
+        "export { Select } from '@heroui/react'",
+        "export * from '@heroui/select'"
+      ],
+      good: [
+        "import { KunSelect, KunMultiSelect } from '~/components/ui/Select'",
+        "import type { KunSelectOption } from '~/components/ui/Select'",
+        "import { Button, Input } from '@heroui/react'",
+        "import { Listbox, ListboxItem } from '@heroui/react'",
+        "import type { SelectProps } from '@heroui/react'"
+      ]
+    }
+  },
+  {
+    id: 'inv-heroui-02',
+    aliases: ['T65'],
+    statement:
+      'HeroUI 的 Image 只许 components/ui/Image.tsx 导入: 内容图用 KunImage (不收 loading); 确实要 loading="lazy" 的用原生 <img>',
+    reason:
+      'HeroUI 的 img 槽位基类是 opacity-0, 靠 data-loaded 显现, 而 use-image 的状态在水合之前恒为 pending: 服务端渲染出来的内容图要等水合完成才看得见 (C1, LCP 被水合时刻卡住)。loading="lazy" 会原样落到 use-image 的探测图上, 那是一个游离节点, Chrome 不为游离的 lazy 图发请求: 状态永远停在 loading, onError 不触发, 封面的失败回落随之失效。这两条规则原来靠一份点名 6 个组件的清单测试守着, 清单之外的调用点 (doc/Card) 就带着 lazy。KunImage 把不透明度写成默认值, 类型上去掉 loading',
+    removeWhen:
+      'HeroUI 被换掉 (UI 重写), 或它的 Image 在水合之前可见、探测图也不再继承 loading',
+    ignores: ['components/ui/Image.tsx', '**/__tests__/**'],
+    enforce: {
+      kind: 'import',
+      sources: ['@heroui/react', '@heroui/image'],
+      importNames: ['Image', '*']
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        "import * as Hero from '@heroui/react'",
+        "import { Image } from '@heroui/image'",
+        "import { Card, Image } from '@heroui/react'",
+        "import { Image as HeroImage } from '@heroui/react'",
+        "export { Image } from '@heroui/react'",
+        "export * from '@heroui/image'"
+      ],
+      good: [
+        "import { KunImage } from '~/components/ui/Image'",
+        "import Image from 'next/image'",
+        "import { Card, CardBody } from '@heroui/react'",
+        "import type { ImageProps } from '@heroui/react'"
+      ]
+    }
+  },
+  {
+    id: 'inv-heroui-03',
+    aliases: ['T65'],
+    statement:
+      "HeroUI 只从 '@heroui/react' 导入 (要主题函数与 twMerge 配置的从 '@heroui/theme'), 不写 '@heroui/button' 这类子包名",
+    reason:
+      '项目只声明了 @heroui/react 与 @heroui/theme 两个依赖。子包 (@heroui/button、@heroui/system …) 原来靠 pnpm-workspace.yaml 里一条没有注释的 publicHoistPattern 提升到根 node_modules 才解析得到: 135 个文件、26 个没有声明的子包都压在它上面, 又与走 barrel 的另一半文件并存, 每条按导入写的守护都得把两种来源各写一遍, 只写了子包名的那几条 (列表卡片不用 Chip、标签不包 Tooltip) 换成从 barrel 导入就静默失效。提升已经去掉: 全新安装的环境里子包名解析不到, tsc 与构建直接报错; 这条规则让本地还留着旧 node_modules 时也报得出来',
+    removeWhen: 'HeroUI 被换掉 (UI 重写)',
+    enforce: { kind: 'import', sources: [/^@heroui\/(?!react$|theme$)/] },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        "import { Button } from '@heroui/button'",
+        "import type { ButtonProps } from '@heroui/button'",
+        "import { HeroUIProvider } from '@heroui/system'",
+        "import { useDisclosure } from '@heroui/use-disclosure'",
+        "export { Card } from '@heroui/card'",
+        "export * from '@heroui/modal'",
+        "import { Button } from '@heroui/react/dist/index.mjs'"
+      ],
+      good: [
+        "import { Button, useDisclosure } from '@heroui/react'",
+        "import type { ButtonProps } from '@heroui/react'",
+        "import { twMergeConfig } from '@heroui/theme'",
+        "import { Card } from '~/components/ui/Card'"
+      ]
+    }
+  },
+  {
+    id: 'inv-heroui-04',
+    aliases: ['C34'],
+    statement:
+      '列表卡片上的徽章 (PatchAttribute、ResourceCard、company/Card) 不用 HeroUI 的 Chip, 用 components/kun/StaticChip.tsx 的 KunStaticChip',
+    reason:
+      'HeroUI 的 Chip 每个实例都要跑 usePress / useFocusRing 与 3 次 tailwind-variants 类名计算。/resource 首屏 225 个、/company 300 个, 是这两页卡片水合与 SSR 的主成本 (50 张卡的水合任务 144ms → 88ms, SSR 8.0ms → 2.2ms)。纯展示的徽章不需要这些; 带关闭、头像或可点击的 Chip 不在这三个文件里, 照旧用 HeroUI',
+    removeWhen:
+      '这三处的徽章需要 HeroUI Chip 才有的交互 (届时先重新量水合成本), 或 HeroUI 被换掉',
+    files: [
+      'components/kun/PatchAttribute.tsx',
+      'components/resource/ResourceCard.tsx',
+      'components/company/Card.tsx'
+    ],
+    enforce: {
+      kind: 'import',
+      // 第三个是 components/ui/Chip 的再导出, 别名与相对路径两种写法都认
+      sources: ['@heroui/react', '@heroui/chip', /(^|\/)ui\/Chip(\.tsx?)?$/],
+      importNames: ['Chip', '*']
+    },
+    examples: {
+      file: 'components/company/Card.tsx',
+      bad: [
+        "import { Chip } from '@heroui/react'",
+        "import { Card, Chip } from '@heroui/react'",
+        "import { Chip } from '@heroui/chip'",
+        "import { Chip } from '~/components/ui/Chip'",
+        "import { Chip } from '../ui/Chip'",
+        "import * as Hero from '@heroui/react'"
+      ],
+      good: [
+        "import { KunStaticChip } from '~/components/kun/StaticChip'",
+        "import { Card, CardBody } from '@heroui/react'",
+        "import type { ChipProps } from '@heroui/react'"
+      ]
+    }
+  },
+  {
+    id: 'inv-heroui-05',
+    aliases: ['C47'],
+    statement:
+      '作品简介里的标签 (components/patch/introduction/Tag.tsx) 不包 HeroUI 的 Tooltip, 提示用原生 title',
+    reason:
+      '登录态的 /[id] 简介一次渲染 20–165 个标签。每个水合出来的 HeroUI Tooltip 都经 useOverlayPosition → useLocale → useIsSSR, 在水合之后强制一次同步重渲染, cloneElement 出来的 trigger 跟着重渲染一遍; 关着的 Tooltip 贵在这里, 不在监听与 ResizeObserver。移动端 4 倍降速下 TBT 多 8.5 / 24 / 70ms (40 / 87 / 165 个标签)',
+    removeWhen: '标签改成按需挂载提示 (首次悬停才渲染), 或 HeroUI 被换掉',
+    files: ['components/patch/introduction/Tag.tsx'],
+    enforce: {
+      kind: 'import',
+      sources: ['@heroui/react', '@heroui/tooltip'],
+      importNames: ['Tooltip', '*']
+    },
+    examples: {
+      file: 'components/patch/introduction/Tag.tsx',
+      bad: [
+        "import * as Hero from '@heroui/react'",
+        "import { Tooltip } from '@heroui/react'",
+        "import { Chip, Link, Tooltip } from '@heroui/react'",
+        "import { Tooltip } from '@heroui/tooltip'"
+      ],
+      good: [
+        "import { Chip, Link } from '@heroui/react'",
+        "import type { TooltipProps } from '@heroui/react'"
+      ]
+    }
+  },
+  {
+    id: 'inv-page-01',
+    aliases: ['T71'],
+    statement:
+      'offset 分页不直接写 skip: 用 server/db/offsetPage.ts 的 kunPageSlice(input, orderBy) (手里是偏移量时用 kunOffsetSlice), 在 findMany 的参数里展开, 展开之后不再另写 orderBy; 它的 orderBy 是末位为本模型 { id } 的元组, 方向跟着支撑索引或既有裁定走',
+    reason:
+      'Prisma 只在没写 orderBy 而带了 take / skip 时才补 ORDER BY id ASC, 写了非唯一的排序键就原样发出 ORDER BY <键> LIMIT OFFSET。PostgreSQL 对并列行在不同的 LIMIT / OFFSET 下不保证先后一致: 并列组跨页边界时, 有的行在两页各出现一次, 有的行哪一页都不出现 (会社列表 4791 行里有 886 行翻遍所有页也看不到)。「orderBy 以唯一键收尾」原来由 33 个调用点各自持有: 7 个月里 6 次点修只补了 12 处, 同一个提交里就漏掉 3 个兄弟列表, 两处测试把缺陷形状写成了期望值, 到收口时仍有 18 处只按 created 或 count 排。只检查 orderBy 的字面形状看不见变量形式的 orderBy (用户可排序的列表正是这种写法), 所以反过来禁 skip: 不经原语写不出分页, 原语的参数类型又只收主键收尾的 orderBy。展开之后再写的 orderBy 会盖掉原语给的那一个 (写在展开之前的 tsc 自己会报), 一并报。skip 按键名认 (标识符、简写、字符串键、模板字符串计算键), include / select 里嵌套的也报。看不到的: 写成赋值 (args.skip = n)、raw SQL 的 OFFSET、把原语的返回值先存进变量再展开之后改写 orderBy。管的是能放查询与查询片段的目录, 客户端目录与 scripts/ 的批处理不管; 键名撞上的非查询对象 (zod 字段、日志字段) 在该行写 eslint-disable 并带原因',
+    removeWhen:
+      'Prisma 在 orderBy 不唯一时自己补主键决胜, 或列表分页全部换成 keyset / 游标',
+    files: [
+      'app/**',
+      'server/**',
+      'lib/**',
+      'utils/**',
+      'constants/**',
+      'middleware/**',
+      'prisma/**'
+    ],
+    ignores: ['server/db/offsetPage.ts', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        `ObjectExpression > Property${keyOrTemplateIs("'skip'")}`,
+        `ObjectExpression > SpreadElement:has(${PAGE_SLICE_CALL}) ~ Property${keyOrTemplateIs("'orderBy'")}`
+      ]
+    },
+    examples: {
+      file: 'app/api/kunInvariantExample.ts',
+      bad: [
+        "export const q = (db: any, offset: number) => db.patch_rating.findMany({ orderBy: { created: 'desc' }, skip: offset, take: 10 })",
+        "export const q = (db: any, page: number, limit: number) => db.patch.findMany({ orderBy: [{ created: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit })",
+        'export const q = (db: any, skip: number, take: number) => db.user.findMany({ skip, take })',
+        "export const q = (db: any) => db.patch_tag.findMany({ 'skip': 100, take: 100 })",
+        "export const q = (db: any) => db.patch_tag.findMany({ ['skip']: 100, take: 100 })",
+        'export const q = (db: any) => db.patch_tag.findMany({ [`skip`]: 100, take: 100 })',
+        'export const paging = (page: number, limit: number) => ({ skip: (page - 1) * limit, take: limit })',
+        'export const q = (db: any) => db.patch.findMany({ include: { comment: { skip: 10, take: 10 } } })',
+        'export const q = (db: any, paginated: boolean) => db.user_patch_favorite_folder.findMany({ skip: paginated ? 10 : undefined })',
+        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.patch.findMany({ ...kunPageSlice(input, [{ id: 'desc' }]), orderBy: { created: 'desc' } })",
+        "import { kunOffsetSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, orderBy: object) => db.patch.findMany({ ...kunOffsetSlice(0, 10, [{ id: 'asc' }]), select: { id: true }, orderBy })",
+        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }, paged: boolean) => db.patch.findMany({ ...(paged ? kunPageSlice(input, [{ id: 'desc' }]) : {}), orderBy: { created: 'desc' } })",
+        "import * as page from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.patch.findMany({ ...page.kunPageSlice(input, [{ id: 'desc' }]), 'orderBy': { created: 'desc' } })"
+      ],
+      good: [
+        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.patch_rating.findMany({ where: { patch_id: 1 }, ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]) })",
+        "import { kunOffsetSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, offset: number) => db.patch.findMany({ ...kunOffsetSlice(offset, 1, [{ id: 'asc' }]), select: { id: true } })",
+        "export const q = (db: any) => db.patch.findMany({ orderBy: { created: 'desc' }, take: 10 })",
+        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const n = (input: { page: number; limit: number }) => { const { skip } = kunPageSlice(input, [{ id: 'desc' }]); return skip }",
+        'export const w = (db: any) => db.patch_alias.createMany({ data: [], skipDuplicates: true })',
+        'export interface Paging { skip: number; take: number }',
+        'export const f = (args: { skip: number }) => args.skip + 1',
+        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.patch_resource.findMany({ ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]), select: { id: true, links: { orderBy: { sort_order: 'asc' }, take: 1 } } })",
+        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.patch.findMany({ ...kunPageSlice(input, [{ id: 'desc' }]), take: input.limit + 1 })",
+        "export const q = (db: any, rest: object) => db.patch.findMany({ ...rest, orderBy: { created: 'desc' }, take: 10 })"
       ]
     }
   }

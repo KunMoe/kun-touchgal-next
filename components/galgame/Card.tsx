@@ -1,10 +1,10 @@
 'use client'
 
 import { memo, useState } from 'react'
-import { Card, CardBody } from '@heroui/card'
-import { Image } from '@heroui/image'
+import { Card, CardBody } from '@heroui/react'
 import Link from 'next/link'
 import { Eye, Star, StarOff } from 'lucide-react'
+import { KunImage } from '~/components/ui/Image'
 import { formatNumber } from '~/utils/formatNumber'
 import { cn } from '~/utils/cn'
 import { kunCjkIndentClass } from '~/utils/kunCjkIndent'
@@ -19,9 +19,7 @@ const CARD_ATTRIBUTE_STYLE_MAP: Record<string, string> = {
 const CARD_CLASS_NAME =
   'group flex h-full w-full flex-col overflow-hidden rounded-[22px] border border-default-200/60 bg-background shadow-[0_12px_32px_rgba(15,23,42,0.05)] transition-[box-shadow,transform,scale] duration-300 hover:shadow-[0_16px_42px_rgba(15,23,42,0.08)] motion-reduce:transition-none dark:bg-content1 dark:shadow-[0_12px_32px_rgba(0,0,0,0.15)]'
 
-// opacity-100 经 twMerge 顶掉 HeroUI img slot 的 opacity-0 (水合前 data-loaded 不成立),
-// 否则 SSR 封面要等水合完才可见, LCP 被水合时间卡住
-const IMAGE_CLASS_NAME = 'size-full object-cover opacity-100'
+const IMAGE_CLASS_NAME = 'size-full object-cover'
 
 const PC_PLATFORMS = ['windows', 'macos', 'linux']
 const PE_PLATFORMS = ['apk', 'ipa']
@@ -79,7 +77,7 @@ export const GalgameCard = memo(function GalgameCard({
       className={CARD_CLASS_NAME}
     >
       <div className="relative w-full overflow-hidden bg-default-100">
-        <Image
+        <KunImage
           radius="none"
           alt={patch.name}
           className={IMAGE_CLASS_NAME}

@@ -10,7 +10,7 @@ import {
 } from 'react'
 import dynamic from 'next/dynamic'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Tab, Tabs } from '@heroui/tabs'
+import { Tab, Tabs } from '@heroui/react'
 import { IntroductionTab } from '~/components/patch/introduction/IntroductionTab'
 import { KunLoading } from '~/components/kun/Loading'
 import { mergePatchTabTargets, readPatchTabTargets } from './tabTargets'

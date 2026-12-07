@@ -2,8 +2,7 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
-import { Button } from '@heroui/button'
-import { useDisclosure } from '@heroui/modal'
+import { Button, useDisclosure } from '@heroui/react'
 import { Plus } from 'lucide-react'
 import { KunHeader } from '../kun/Header'
 import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'

@@ -1,5 +1,5 @@
 import { prisma } from '~/prisma'
-import { invalidatePatchContentCache } from '~/app/api/patch/cache'
+import { invalidatePatchContentCache } from '~/server/patch/cache'
 import { queueSearchSync } from '~/server/search/sync'
 
 // 关联变更后的缓存失效: 列表缓存 + 补丁详情缓存。后者会抛 (cache.ts 内 re-throw),

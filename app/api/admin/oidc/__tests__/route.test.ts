@@ -68,9 +68,12 @@ describe('/api/admin/oidc 的 id 不超过 int4', () => {
     await PUT(put({ ...client, id: 2147483647 }))
     await DELETE(del('id=2147483647'))
 
+    // 操作者原样下传: 服务把它写进审计日志
+    const actor = { uid: 1, role: 4, name: 'root' }
     expect(updateOidcClientMock).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 2147483647 })
+      expect.objectContaining({ id: 2147483647 }),
+      actor
     )
-    expect(deleteOidcClientMock).toHaveBeenCalledWith(2147483647)
+    expect(deleteOidcClientMock).toHaveBeenCalledWith(2147483647, actor)
   })
 })

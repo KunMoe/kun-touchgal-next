@@ -1,8 +1,5 @@
 import { prisma } from '~/prisma/index'
-import {
-  getCachedUnread,
-  setCachedUnread
-} from '~/app/api/message/unread/cache'
+import { getCachedUnread, setCachedUnread } from '~/server/message/unread/cache'
 import { kunRecordCacheOutcome } from '~/server/cache/stats'
 import type { UnreadSnapshot } from '~/types/api/message'
 

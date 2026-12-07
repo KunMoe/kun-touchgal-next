@@ -8,6 +8,7 @@ import { useDisclosure } from '@heroui/react'
 import { useUserStore } from '~/store/userStore'
 import { patchKunUser } from '~/store/session'
 import { useModerationPending } from '~/hooks/useModerationPending'
+import { isKunActivationKey } from '~/utils/kunKeyboard'
 import { Camera } from 'lucide-react'
 
 const AvatarCropModal = dynamic(
@@ -37,7 +38,7 @@ export const AvatarCrop = () => {
   }
 
   const handleUploadKeyDown = (event: KeyboardEvent<HTMLLabelElement>) => {
-    if (event.key !== 'Enter' && event.key !== ' ') {
+    if (!isKunActivationKey(event)) {
       return
     }
 

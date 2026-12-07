@@ -1,0 +1,19 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://dlapi.arnebiae.com/api/dlsite?code=RJ01405813"
+  },
+  "status": 200,
+  "body": {
+    "data": {
+      "rj_code": "RJ01405813",
+      "title_default": "CYANBRAIN",
+      "title_jp": "CYANBRAIN/シアンブレイン",
+      "title_en": "CYANBRAIN",
+      "release_date": "2025-08-12",
+      "tags": "特殊癖好/变态,科幻,暴力,肛交,异种X,机械X,虫X,虐待/ryona",
+      "circle_name": "NEKOUJI",
+      "circle_link": "https://www.dlsite.com/maniax/circle/profile/=/maker_id/RG01013627.html"
+    }
+  }
+}

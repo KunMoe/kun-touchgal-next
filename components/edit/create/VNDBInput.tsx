@@ -12,10 +12,8 @@ import {
   mergeVndbFetch
 } from '~/components/edit/form/merge'
 import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
-import type {
-  KunFetchedFor,
-  VndbFetchResult
-} from '~/components/edit/form/merge'
+import type { KunFetchedFor } from '~/components/edit/form/merge'
+import type { VndbSnapshot } from '~/constants/externalSource'
 
 interface Props {
   errors: string | undefined
@@ -24,7 +22,7 @@ interface Props {
 }
 
 export const VNDBInput = ({ errors, data, update }: Props) => {
-  const [fetched, setFetched] = useState<KunFetchedFor<VndbFetchResult> | null>(
+  const [fetched, setFetched] = useState<KunFetchedFor<VndbSnapshot> | null>(
     null
   )
   // 只认最后一次发起的抓取, 较早的应答晚到时丢弃
@@ -105,7 +103,10 @@ export const VNDBInput = ({ errors, data, update }: Props) => {
           fields={[
             { label: '别名', value: preview.titles },
             { label: '标签', value: preview.tags },
-            { label: '开发商', value: preview.developers },
+            {
+              label: '开发商',
+              value: preview.developers.map((d) => d.name)
+            },
             { label: '发售日期', value: preview.released }
           ]}
         />

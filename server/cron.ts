@@ -22,8 +22,9 @@ export const KUN_JOBS = [
   mailCampaignJob
 ]
 
-// 作业的时区: 与生产服务器一致 (UTC+8, 所有者 2026-11-26 确认), 钉住之后每日重置 (0 点) 与
-// 对账 (5 点) 的时刻不随进程的 TZ 变。改它就是改这些作业在几点跑
+// 作业的时区: 与生产服务器一致 (UTC+8, 所有者 2026-11-26 确认), 钉住之后对账 (5 点) 的时刻
+// 不随进程的 TZ 变。改它就是改这些作业在几点跑。每日重置不看它: 那是每分钟一拍, 「今天」是
+// utils/time.ts 的站点日
 export const KUN_JOB_TIMEZONE = 'Asia/Singapore'
 
 // 关停的宽限期: 收到信号后等在途作业这么久, 再中止它们的在途调用 (再留 JOB_CANCEL_SETTLE_MS

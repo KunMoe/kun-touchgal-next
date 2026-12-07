@@ -26,6 +26,7 @@ import {
   rectangularSelection
 } from '@codemirror/view'
 import { kunCM } from './theme'
+import { kunCMPageViewport } from './pageViewport'
 import type { Extension } from '@codemirror/state'
 
 const basicSetup: Extension = [
@@ -63,6 +64,7 @@ export const createCodeMirrorState = ({ onChange, content }: StateOptions) => {
     doc: content,
     extensions: [
       kunCM(),
+      kunCMPageViewport(),
       basicSetup,
       markdown(),
       EditorView.updateListener.of((viewUpdate) => {

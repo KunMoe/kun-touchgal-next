@@ -1,4 +1,4 @@
-import { cleanupCommentNotifications } from '~/app/api/patch/comment/notifications'
+import { cleanupCommentNotifications } from '~/server/patch/comment/notifications'
 import { deleteOrphanReports } from '~/server/report/pending'
 import { purgeContentDerivatives } from '~/server/content/derivatives'
 import { recordContentChanges } from '~/server/content/changes'

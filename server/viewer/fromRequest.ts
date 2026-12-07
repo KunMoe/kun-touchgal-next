@@ -14,3 +14,8 @@ export const viewerContextFromRequest = (req: NextRequest) => {
   }
   return context
 }
+
+// 这个请求已经解析出的会话结论 (三态)。只读已建好的上下文, 不为此新建: 还没人读过这个请求的
+// 会话就没有结论
+export const viewerSessionOfRequest = (req: NextRequest) =>
+  contexts.get(req)?.session()

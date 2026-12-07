@@ -61,14 +61,10 @@ const userState = (overrides: Partial<UserState> = {}): UserState => ({
   moemoepoint: 0,
   role: 1,
   dailyCheckIn: 0,
-  dailyImageLimit: 0,
-  dailyUploadLimit: 0,
+  dailyUploadMb: { used: 0, limit: 5120 },
   enableEmailNotice: true,
   allowPrivateMessage: true,
   blockedTagIds: [],
-  enableRedirect: false,
-  excludedDomains: [],
-  delaySeconds: 0,
   ...overrides
 })
 
@@ -90,7 +86,7 @@ const request = (token?: string) =>
   })
 
 const cacheKey = (uid: number) =>
-  `session:user:0:${redis.get(`session:user:version:${uid}`)}:${uid}`
+  `session:user:s3:0:${redis.get(`session:user:version:${uid}`)}:${uid}`
 
 beforeEach(() => {
   redis.reset()

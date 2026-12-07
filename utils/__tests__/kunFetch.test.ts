@@ -115,6 +115,9 @@ describe('没有得到 2xx 应答时的文案', () => {
     results.push(await kunFetchGet('/patch'))
     fetchMock.mockResolvedValueOnce(jsonResponse('用户登录失效', 401))
     results.push(await kunFetchGet('/patch'))
+    // kunRoute 在会话服务不可用时的应答: 不是处理器给出的否定
+    fetchMock.mockResolvedValueOnce(jsonResponse('会话服务暂时不可用', 503))
+    results.push(await kunFetchGet('/patch'))
     fetchMock.mockResolvedValueOnce(new Response('not json', { status: 200 }))
     results.push(await kunFetchGet('/patch'))
     return results as string[]

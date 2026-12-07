@@ -6,7 +6,7 @@ import {
   buildGalgameDateFilter,
   buildGalgameOrderBy,
   buildGalgameWhere
-} from '~/app/api/utils/galgameQuery'
+} from '~/server/galgame/galgameQuery'
 import { withGalgameListCache } from '~/app/api/utils/galgameListCache'
 import { parseGalgameFilterArray } from '~/utils/galgameFilter'
 import {
@@ -16,6 +16,7 @@ import {
 import { queryGalgameIds } from '~/server/search/query'
 import { MeiliBadRequestError, withMeiliEngine } from '~/server/search/failure'
 import { fetchGalgameCardsByIds } from '~/server/galgame/cards'
+import { kunPageSlice } from '~/server/db/offsetPage'
 import {
   toPatchWhere,
   toSearchVisibility,
@@ -63,8 +64,6 @@ const legacyGetPatchByTag = async (
 ) => {
   const {
     tagId,
-    page,
-    limit,
     sortField,
     sortOrder,
     selectedType,
@@ -72,10 +71,6 @@ const legacyGetPatchByTag = async (
     selectedPlatform,
     minRatingCount
   } = input
-  const offset = (page - 1) * limit
-  const orderBy = buildGalgameOrderBy(sortField, sortOrder).map((patch) => ({
-    patch
-  }))
   const patchWhere = {
     ...buildGalgameDateFilter(years, months),
     ...buildGalgameWhere({
@@ -95,9 +90,13 @@ const legacyGetPatchByTag = async (
           select: GalgameCardSelectField
         }
       },
-      orderBy,
-      take: limit,
-      skip: offset
+      // 同一标签下 patch.id 已经唯一; 末位再跟关系行自己的主键, 行序不变, 只是让全序落在本模型上
+      ...kunPageSlice(input, [
+        ...buildGalgameOrderBy(sortField, sortOrder).map((patch) => ({
+          patch
+        })),
+        { id: 'desc' }
+      ])
     }),
     prisma.patch_tag_relation.count({
       where: { tag_id: tagId, patch: patchWhere }

@@ -2,15 +2,15 @@
 
 import { useState } from 'react'
 import { useRouter } from '@bprogress/next/app'
-import { Button } from '@heroui/button'
 import {
+  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader,
   useDisclosure
-} from '@heroui/modal'
+} from '@heroui/react'
 import { Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { kunFetchDelete } from '~/utils/kunFetch'

@@ -1,8 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Chip } from '@heroui/chip'
-import { Link } from '@heroui/link'
+import { Chip, Link } from '@heroui/react'
 import dynamic from 'next/dynamic'
 import { useShallow } from 'zustand/react/shallow'
 import { useUserStore } from '~/store/userStore'

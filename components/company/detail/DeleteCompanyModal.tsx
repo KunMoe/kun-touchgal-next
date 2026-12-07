@@ -7,9 +7,9 @@ import {
   ModalContent,
   ModalFooter,
   ModalHeader,
-  useDisclosure
-} from '@heroui/modal'
-import { Button } from '@heroui/button'
+  useDisclosure,
+  Button
+} from '@heroui/react'
 import { kunFetchDelete } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import toast from 'react-hot-toast'

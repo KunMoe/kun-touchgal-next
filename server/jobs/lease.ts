@@ -105,13 +105,6 @@ const acquireLock = async ({
   return null
 }
 
-// 每个时间槽只执行一次 (跨进程): SET NX 一个标记键且不释放, 它活着的 ttlSeconds 之内同一个槽
-// 不会再执行。已有标记 (别的进程已经执行过这个槽) 或 Redis 一直出错时返回 false
-export const claimJobSlot = async (
-  name: string,
-  slot: { key: string; ttlSeconds: number }
-) => (await acquireLock({ name, ...slot })) !== null
-
 // 持租约执行 fn。抢不到 (锁被占着且 waitMs 内等不到、Redis 一直出错、spec.signal 已中止) 返回
 // { ran: false }, fn 不执行
 export const withJobLease = async <T>(

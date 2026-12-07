@@ -145,6 +145,9 @@ export interface AdminLog {
   type: string
   // 写日志的管理员账号已删除时为 null
   user: KunUser | null
+  // 写入那一刻操作者的名字: 账号删除后靠它认人。迁移 0022 之前写入、回填时账号已删除的行,
+  // 以及此后 cron 写的行 (群发任务收尾) 没有
+  actorName: string | null
   content: string
   created: Date | string
 }

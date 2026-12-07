@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as z from 'zod'
 import { Prisma } from '~/prisma/generated/prisma/client'
 
 const {
@@ -16,7 +17,7 @@ const {
   transactionMock,
   createDedupMessageMock,
   invalidateUserSessionMock,
-  invalidateResourceStatsListCacheMock,
+  invalidateResourceListCacheMock,
   invalidatePatchResourceDetailCacheMock,
   invalidateUnreadMock
 } = vi.hoisted(() => ({
@@ -34,7 +35,7 @@ const {
   transactionMock: vi.fn(),
   createDedupMessageMock: vi.fn(),
   invalidateUserSessionMock: vi.fn(),
-  invalidateResourceStatsListCacheMock: vi.fn(),
+  invalidateResourceListCacheMock: vi.fn(),
   invalidatePatchResourceDetailCacheMock: vi.fn(),
   invalidateUnreadMock: vi.fn()
 }))
@@ -72,23 +73,23 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/app/api/utils/message', () => ({
+vi.mock('~/server/message/message', () => ({
   createDedupMessage: createDedupMessageMock
 }))
 
-vi.mock('~/app/api/user/session/cache', () => ({
+vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateUserSessionMock
 }))
 
-vi.mock('~/app/api/message/unread/cache', () => ({
+vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: invalidateUnreadMock
 }))
 
-vi.mock('~/app/api/resource/cache', () => ({
-  invalidateResourceStatsListCache: invalidateResourceStatsListCacheMock
+vi.mock('~/server/resource/cache', () => ({
+  invalidateResourceListCache: invalidateResourceListCacheMock
 }))
 
-vi.mock('~/app/api/patch/resource/cache', () => ({
+vi.mock('~/server/patch/resource/cache', () => ({
   invalidatePatchResourceDetailCache: invalidatePatchResourceDetailCacheMock
 }))
 
@@ -110,7 +111,7 @@ const RESOURCE_LINK = '/kun123?tab=resources&resourceSection=patch&resourceId=6'
 
 beforeEach(() => {
   vi.clearAllMocks()
-  parsePutBodyMock.mockResolvedValue({ resourceId: 6 })
+  parsePutBodyMock.mockResolvedValue({ resourceId: 6, isLike: true })
   verifyHeaderCookieMock.mockResolvedValue({ uid: 99 })
   resourceFindUniqueMock.mockResolvedValue({
     id: 6,
@@ -128,7 +129,7 @@ beforeEach(() => {
   createDedupMessageMock.mockResolvedValue(undefined)
   invalidateUserSessionMock.mockResolvedValue(undefined)
   invalidateUnreadMock.mockResolvedValue(undefined)
-  invalidateResourceStatsListCacheMock.mockResolvedValue(undefined)
+  invalidateResourceListCacheMock.mockResolvedValue(undefined)
   invalidatePatchResourceDetailCacheMock.mockResolvedValue(undefined)
   transactionMock.mockImplementation(
     async (callback: (tx: typeof transactionClient) => Promise<unknown>) =>
@@ -137,20 +138,16 @@ beforeEach(() => {
 })
 
 describe('PUT /api/patch/resource/like', () => {
-  it('takes a (namespace, uid) advisory lock before touching the like row', async () => {
+  // 481004 通告锁已退役 (server/db/locks.ts 的 RETIRED_ADVISORY_DOMAIN): 同一 (用户, 目标) 的
+  // 并发请求由点赞表的唯一约束排队, 真库契约在 app/api/patch/__tests__/like.db.test.ts
+  it('takes no advisory lock', async () => {
     await PUT(mockRequest)
 
-    expect(executeRawMock).toHaveBeenCalledTimes(1)
-    const [strings, ...values] = executeRawMock.mock.calls[0]
-    expect(strings.join('')).toContain('pg_advisory_xact_lock')
-    expect(strings.join('')).toContain('::int')
-    expect(values).toEqual([481004, 99])
-    expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
-      likeDeleteManyMock.mock.invocationCallOrder[0]
-    )
+    expect(executeRawMock).not.toHaveBeenCalled()
+    expect(likeCreateManyMock).toHaveBeenCalledTimes(1)
   })
 
-  it('likes atomically via deleteMany + createMany(skipDuplicates) inside the transaction', async () => {
+  it('isLike=true likes via createMany(skipDuplicates) inside the transaction, never deleting', async () => {
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe(true)
 
@@ -159,9 +156,8 @@ describe('PUT /api/patch/resource/like', () => {
     expect(likeCreateMock).not.toHaveBeenCalled()
     expect(likeDeleteMock).not.toHaveBeenCalled()
 
-    expect(likeDeleteManyMock).toHaveBeenCalledWith({
-      where: { user_id: 99, resource_id: 6 }
-    })
+    // 期望状态: 意图来自请求, 不先删一次看 count 再决定加还是减
+    expect(likeDeleteManyMock).not.toHaveBeenCalled()
     expect(likeCreateManyMock).toHaveBeenCalledWith({
       data: { user_id: 99, resource_id: 6 },
       skipDuplicates: true
@@ -182,6 +178,8 @@ describe('PUT /api/patch/resource/like', () => {
     )
     // 详情缓存内嵌 likeCount 且按 patch 分片失效, 不再靠全站 stats 版本覆盖
     expect(invalidatePatchResourceDetailCacheMock).toHaveBeenCalledWith(10)
+    // 点赞不失效资源列表: 按点赞数排序的那一类只靠 TTL
+    expect(invalidateResourceListCacheMock).not.toHaveBeenCalled()
     // 通知随事务落库后才失效作者未读缓存 (L-01): 事务内失效会被并发读回填旧值
     expect(invalidateUnreadMock).toHaveBeenCalledWith(1)
     expect(userUpdateMock.mock.invocationCallOrder[0]).toBeLessThan(
@@ -189,7 +187,8 @@ describe('PUT /api/patch/resource/like', () => {
     )
   })
 
-  it('unlikes via the deleteMany count without issuing a create', async () => {
+  it('isLike=false unlikes via deleteMany without issuing a create', async () => {
+    parsePutBodyMock.mockResolvedValue({ resourceId: 6, isLike: false })
     likeDeleteManyMock.mockResolvedValue({ count: 1 })
 
     const res = await PUT(mockRequest)
@@ -213,6 +212,48 @@ describe('PUT /api/patch/resource/like', () => {
     expect(invalidateUnreadMock).toHaveBeenCalledWith(1)
   })
 
+  // 重试、陈旧按钮、另一个标签页发来的同一意图: 已处于目标状态, count 为 0, 通知与萌萌点都不动
+  it('isLike=true when already liked is a no-op: no notice, no point, still answers true', async () => {
+    likeCreateManyMock.mockResolvedValue({ count: 0 })
+
+    const res = await PUT(mockRequest)
+    await expect(res.json()).resolves.toBe(true)
+    expect(likeDeleteManyMock).not.toHaveBeenCalled()
+    expect(createDedupMessageMock).not.toHaveBeenCalled()
+    expect(userUpdateMock).not.toHaveBeenCalled()
+    // 提交后的失效不按 count 门控, 多一次 DEL 无害
+    expect(invalidateUnreadMock).toHaveBeenCalledWith(1)
+    expect(invalidatePatchResourceDetailCacheMock).toHaveBeenCalledWith(10)
+  })
+
+  // D09-01: 陈旧按钮把「已取消」再发一次, 不会扣作者第二次萌萌点
+  it('isLike=false when not liked is a no-op: nothing created, no notice touched, no point', async () => {
+    parsePutBodyMock.mockResolvedValue({ resourceId: 6, isLike: false })
+    likeDeleteManyMock.mockResolvedValue({ count: 0 })
+
+    const res = await PUT(mockRequest)
+    await expect(res.json()).resolves.toBe(false)
+    expect(likeCreateManyMock).not.toHaveBeenCalled()
+    expect(createDedupMessageMock).not.toHaveBeenCalled()
+    expect(messageDeleteManyMock).not.toHaveBeenCalled()
+    expect(userUpdateMock).not.toHaveBeenCalled()
+  })
+
+  // 上线前打开的旧页面不带 isLike: 按路由声明的 schema 校验, 回中文提示, 不碰会话也不写库
+  it('rejects a body without isLike before authenticating or writing', async () => {
+    parsePutBodyMock.mockImplementation(
+      async (_req: unknown, schema: z.ZodType) => {
+        const result = schema.safeParse({ resourceId: 6 })
+        return result.success ? result.data : result.error.issues[0].message
+      }
+    )
+
+    const res = await PUT(mockRequest)
+    await expect(res.json()).resolves.toBe('页面已更新, 请刷新后重试')
+    expect(verifyHeaderCookieMock).not.toHaveBeenCalled()
+    expect(transactionMock).not.toHaveBeenCalled()
+  })
+
   it('returns a business message when the resource vanishes concurrently (P2003)', async () => {
     transactionMock.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError('FK violation', {
@@ -225,7 +266,7 @@ describe('PUT /api/patch/resource/like', () => {
     await expect(res.json()).resolves.toBe('未找到资源')
     expect(invalidateUserSessionMock).not.toHaveBeenCalled()
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
-    expect(invalidateResourceStatsListCacheMock).not.toHaveBeenCalled()
+    expect(invalidateResourceListCacheMock).not.toHaveBeenCalled()
     expect(invalidatePatchResourceDetailCacheMock).not.toHaveBeenCalled()
   })
 

@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
 import type { ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -14,9 +12,9 @@ import type { KunStaticChipColor, KunStaticChipSize } from '../StaticChip'
 
 // C34: 列表卡片的徽章从 HeroUI Chip 换成静态 span 后, 类名逐字取自
 // @heroui/theme 的 chip({ variant: 'flat' }) 输出。升级 HeroUI 改了色板或尺寸
-// token 时这里会红, 届时同步更新 StaticChip 的表而不是放宽断言
-const readSource = (relativePath: string) =>
-  readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), 'utf-8')
+// token 时这里会红, 届时同步更新 StaticChip 的表而不是放宽断言。
+// 「三个列表卡片文件不导入 HeroUI Chip」由 lint 的 kun/inv-heroui-04 守着 (barrel、子包与
+// ~/components/ui/Chip 三种来源都认)
 
 // createElement 的 children 必须走第三个参数 (react/no-children-prop), 断言绕过必填校验
 type ChipProps = ComponentProps<typeof KunStaticChip>
@@ -81,15 +79,5 @@ describe('KunStaticChip 渲染', () => {
         createElement(KunStaticChip, {} as ChipProps, '1.2 GB')
       )
     ).toContain('h-7 px-3 text-small bg-default/40 text-default-700"')
-  })
-})
-
-describe('列表卡片的徽章不再使用 HeroUI Chip', () => {
-  it.each([
-    '../PatchAttribute.tsx',
-    '../../resource/ResourceCard.tsx',
-    '../../company/Card.tsx'
-  ])('%s 不导入 @heroui/chip', (relativePath) => {
-    expect(readSource(relativePath)).not.toContain('@heroui/chip')
   })
 })

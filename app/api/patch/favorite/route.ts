@@ -3,18 +3,17 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { kunLog } from '~/lib/log.server'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
-import { lockAdvisory } from '~/server/db/locks'
-import { togglePatchFavoriteSchema } from '~/validations/patch'
-import { createDedupMessage } from '~/app/api/utils/message'
-import { isFavoriteFolderVisibleTo } from '~/app/api/utils/contentVisibility'
-import { invalidateUnread } from '~/app/api/message/unread/cache'
+import { setPatchFavoriteSchema } from '~/validations/patch'
+import { createDedupMessage } from '~/server/message/message'
+import { isFavoriteFolderVisibleTo } from '~/server/viewer/contentVisibility'
+import { invalidateUnread } from '~/server/message/unread/cache'
 import {
   invalidatePatchFavoriteCache,
   invalidatePatchContentCache
-} from '../cache'
+} from '~/server/patch/cache'
 
-const togglePatchFavorite = async (
-  input: z.infer<typeof togglePatchFavoriteSchema>,
+const setPatchFavorite = async (
+  input: z.infer<typeof setPatchFavoriteSchema>,
   uid: number
 ) => {
   const [patch, folder] = await Promise.all([
@@ -45,16 +44,15 @@ const togglePatchFavorite = async (
     link: `/${patch.unique_id}?folderId=${input.folderId}`
   }
 
-  // deleteMany + createMany(skipDuplicates) 使并发双击不会触发 P2002/P2025
+  // 按请求里的 isAdd 执行: 已在 / 已不在收藏夹里时 count 为 0, 是空操作, 通知不增不删。
+  // createMany(skipDuplicates) / deleteMany 使并发的同一意图不会触发 P2002/P2025。并发的请求
+  // 不另加锁: 同一 (收藏夹, Galgame) 上 count 为 1 的事务由关系表的复合唯一约束排成先后, 前一个
+  // 提交之后后一个才动通知 (真库契约在 __tests__/route.db.test.ts)。原来按收藏夹串行的 481003
+  // 通告锁是为 toggle 留的, 已退役, 不要加回来
   const response = await kunTx(
-    'favorite.toggle',
+    'favorite.set',
     async (ctx) => {
       const { tx } = ctx
-      // 串行化同一收藏夹的并发 toggle: 拿锁后 deleteMany 读到的是已提交状态, 使 toggle
-      // 恢复可线性化并顺带消除重复通知. folder 私有于用户, 同一 (folder, patch) 的并发
-      // toggle 必共享 folderId, 故按 folderId 串行即精确覆盖竞态, 且不牵连跨用户/跨夹
-      await lockAdvisory(tx, 'favoriteFolder', input.folderId)
-
       // 取消收藏删掉关系行之后, 计数触发器在同一条语句里去改 patch 行: 先对 patch 行取
       // KEY SHARE (LOCK_PROTOCOL 规则 P 的例外), 不拿着关系行去等它。游戏已被删掉的话在这里
       // 就知道, 不再往下走
@@ -64,14 +62,16 @@ const togglePatchFavorite = async (
         ctx.fail('未找到 Galgame')
       }
 
-      const removed = await tx.user_patch_favorite_folder_relation.deleteMany({
-        where: {
-          folder_id: input.folderId,
-          patch_id: input.patchId
-        }
-      })
-      if (removed.count > 0) {
-        if (patch.user_id !== uid) {
+      if (!input.isAdd) {
+        const removed = await tx.user_patch_favorite_folder_relation.deleteMany(
+          {
+            where: {
+              folder_id: input.folderId,
+              patch_id: input.patchId
+            }
+          }
+        )
+        if (removed.count > 0 && patch.user_id !== uid) {
           await tx.user_message.deleteMany({
             where: {
               type: 'favorite',
@@ -81,7 +81,7 @@ const togglePatchFavorite = async (
             }
           })
         }
-        // 按钮态是「在用户任一收藏夹内」的跨夹聚合, 单夹 toggle 结果推不出, 事务内回查
+        // 按钮态是「在用户任一收藏夹内」的跨夹聚合, 单夹的结果推不出, 事务内回查
         const remaining =
           await tx.user_patch_favorite_folder_relation.findFirst({
             where: { patch_id: input.patchId, folder: { user_id: uid } },
@@ -90,7 +90,7 @@ const togglePatchFavorite = async (
         return { added: false, isFavorite: Boolean(remaining) }
       }
 
-      await tx.user_patch_favorite_folder_relation.createMany({
+      const created = await tx.user_patch_favorite_folder_relation.createMany({
         data: {
           folder_id: input.folderId,
           patch_id: input.patchId
@@ -100,6 +100,7 @@ const togglePatchFavorite = async (
       // 通知带着收藏者的身份: 作者看不到这个收藏夹 (私密) 就不发。取消收藏时上面按链接
       // 删通知不看这一条, 收藏之后才改成私密的那条通知也照样清掉
       if (
+        created.count > 0 &&
         patch.user_id !== uid &&
         isFavoriteFolderVisibleTo(folder, patch.user_id)
       ) {
@@ -119,7 +120,7 @@ const togglePatchFavorite = async (
     invalidatePatchFavoriteCache(patch.unique_id, uid).catch((error) =>
       kunLog(
         'cache.invalidate_failed',
-        { ns: 'patch:favorite', op: 'toggle' },
+        { ns: 'patch:favorite', op: 'set' },
         error
       )
     ),
@@ -137,6 +138,6 @@ const togglePatchFavorite = async (
 
 export const PUT = kunRoute.put({
   auth: 'user',
-  input: togglePatchFavoriteSchema,
-  handler: ({ input, actor }) => togglePatchFavorite(input, actor.uid)
+  input: setPatchFavoriteSchema,
+  handler: ({ input, actor }) => setPatchFavorite(input, actor.uid)
 })
