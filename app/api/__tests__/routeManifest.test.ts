@@ -206,7 +206,7 @@ const GUEST_ACCESS: Record<string, string> = {
   'POST /api/auth/verify-2fa': '认的是 2FA 临时令牌, 登录第二步',
   'POST /api/forgot/request': '找回密码',
   'POST /api/forgot/reset': '找回密码 (凭邮件里的重置令牌)',
-  'GET /api/apply/status': '创作者申请状态, 游客回未申请',
+  'GET /api/apply/status': '能不能申请成为创作者, 游客回 guest',
   'GET /api/company': '会社详情, 会社页对游客公开',
   'GET /api/company/all': '会社列表, 会社页对游客公开',
   'GET /api/company/galgame': '会社下的作品列表, 按请求视角过滤',
