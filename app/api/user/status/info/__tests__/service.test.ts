@@ -91,3 +91,29 @@ describe('邮箱只回给本人', () => {
     expect(profile).toMatchObject({ email: 'kun@example.com' })
   })
 })
+
+// 粉丝数 = 关注此用户的关系行, 关注数 = 此用户关注别人的关系行。两个数在夹具里不相等,
+// 映射写反就红
+describe('粉丝数与关注数', () => {
+  it('follower 是粉丝数, following 是关注数', async () => {
+    const profile = await getUserProfile({ id: OWNER }, viewer(9))
+
+    expect(profile).toMatchObject({ follower: 6, following: 5 })
+  })
+
+  it('这两个计数不进响应的 _count', async () => {
+    const profile = await getUserProfile({ id: OWNER }, viewer(9))
+
+    expect(profile).toEqual(
+      expect.objectContaining({
+        _count: {
+          patch_resource: 1,
+          patch: 2,
+          patch_comment: 3,
+          patch_rating: 4,
+          patch_favorite: 9
+        }
+      })
+    )
+  })
+})

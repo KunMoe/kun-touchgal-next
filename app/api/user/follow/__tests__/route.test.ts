@@ -200,6 +200,34 @@ describe('GET /api/user/follow/follower', () => {
       ]
     })
   })
+
+  it('每一项的粉丝数取关注 TA 的关系行, 关注数取 TA 关注别人的关系行', async () => {
+    seedFollowerQuery()
+
+    const response = await getFollowerRoute(mockRequest)
+    const body = await response.json()
+
+    expect(body.followers).toEqual([
+      {
+        id: 11,
+        name: 'Alice',
+        avatar: '/alice.webp',
+        bio: 'alpha',
+        follower: 1,
+        following: 3,
+        isFollow: true
+      },
+      {
+        id: 12,
+        name: 'Bob',
+        avatar: '/bob.webp',
+        bio: 'beta',
+        follower: 0,
+        following: 4,
+        isFollow: false
+      }
+    ])
+  })
 })
 
 describe('GET /api/user/follow/following', () => {
@@ -255,6 +283,34 @@ describe('GET /api/user/follow/following', () => {
         expect.objectContaining({ id: 22, isFollow: false })
       ]
     })
+  })
+
+  it('每一项的粉丝数取关注 TA 的关系行, 关注数取 TA 关注别人的关系行', async () => {
+    seedFollowingQuery()
+
+    const response = await getFollowingRoute(mockRequest)
+    const body = await response.json()
+
+    expect(body.followings).toEqual([
+      {
+        id: 21,
+        name: 'Carol',
+        avatar: '/carol.webp',
+        bio: 'gamma',
+        follower: 2,
+        following: 8,
+        isFollow: true
+      },
+      {
+        id: 22,
+        name: 'Dave',
+        avatar: '/dave.webp',
+        bio: 'delta',
+        follower: 0,
+        following: 5,
+        isFollow: false
+      }
+    ])
   })
 })
 
