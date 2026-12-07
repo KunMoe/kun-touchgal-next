@@ -1,6 +1,6 @@
 // KunSelect / KunMultiSelect 的取值规则。下拉报上来的是 React key (字符串) 的集合, 这里拿它回选项表
 // 查: 调用方拿到的永远是表里某一项的 value 本身, 不经字符串解码。HeroUI 的单选可以被清空
-// (再点一次已选项、在列表里按 Esc), 回调收到空集; 调用点各自写 Number(e.target.value) 或
+// (再点一次已选项; 列表里的 Esc 默认也清空, Select.tsx 已关掉), 回调收到空集; 调用点各自写 Number(e.target.value) 或
 // `as X | undefined` 时, 空串就成了一个合法的业务值 (后台用户编辑的状态下拉: Number('') 是 0,
 // 即「正常」, 保存就把封禁的用户解封了, P23-01)。查不到表里的项就不回调, 这一类不必再逐处设防
 

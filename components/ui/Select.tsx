@@ -124,6 +124,15 @@ const focusTriggerOnPress = (e: PointerEvent<HTMLElement>) => {
   }
 }
 
+// 列表里按 Esc 只关列表、不动选择。react-aria 的 useSelectableCollection 默认在有选中项时把 Esc 当成
+// 「清空选择」并截住这个按键 (escapeKeyBehavior 'clearSelection'): 多选把空集报上来、列表留着, 第二下
+// Esc 才关; 单选报的空集在这里被丢掉, 列表是 HeroUI 单选「选择一变就关」顺带关上的。设成 'none' 后
+// 按键交给浮层自己的 Esc 处理, 两种模式都只是关列表。它经 listboxProps → Listbox → useListBox →
+// useSelectableList 原样传到 useSelectableCollection
+const KUN_SELECT_LISTBOX: SelectProps['listboxProps'] = {
+  escapeKeyBehavior: 'none'
+}
+
 // 没有禁用项时不传: 每次渲染给一个新的空数组会让 HeroUI 重建禁用键集合
 const disabledKeysOf = <V extends string | number>(
   options: readonly KunSelectOption<V>[]
@@ -144,6 +153,7 @@ export const KunSelect = <V extends string | number>(
       selectionMode="single"
       selectedKeys={value === null ? [] : [kunSelectKey(value)]}
       disabledKeys={disabledKeysOf(options)}
+      listboxProps={KUN_SELECT_LISTBOX}
       onPointerDown={focusTriggerOnPress}
       onSelectionChange={(keys) => {
         const next = kunResolveSingleSelection(keys, options, value)
@@ -168,6 +178,7 @@ export const KunMultiSelect = <V extends string | number>(
       disallowEmptySelection={!allowEmpty}
       selectedKeys={values.map(kunSelectKey)}
       disabledKeys={disabledKeysOf(options)}
+      listboxProps={KUN_SELECT_LISTBOX}
       onPointerDown={focusTriggerOnPress}
       onSelectionChange={(keys) => {
         const next = kunResolveMultiSelection(keys, options, values, allowEmpty)

@@ -19,6 +19,7 @@ type SelectElement = ReactElement<{
     pointerType: string
     currentTarget: { focus: (options?: FocusOptions) => void }
   }) => void
+  listboxProps?: { escapeKeyBehavior?: string }
   children: ReactElement<{
     textValue: string
     className?: string
@@ -77,7 +78,7 @@ describe('KunSelect', () => {
     expect(onValueChange).toHaveBeenCalledWith(0)
   })
 
-  it('空集 (再点已选项、Esc)、同一项、禁用项、表外的键都不回调', () => {
+  it('空集 (再点已选项)、同一项、禁用项、表外的键都不回调', () => {
     const { element, onValueChange } = single()
 
     element.props.onSelectionChange(new Set())
@@ -333,5 +334,21 @@ describe('按下触发器先聚焦它', () => {
     expect(pen).toHaveBeenCalledTimes(1)
     expect(touch).not.toHaveBeenCalled()
     expect(secondary).not.toHaveBeenCalled()
+  })
+})
+
+// react-aria 默认在有选中项时把列表里的 Esc 当「清空选择」: 多选按一下 Esc 全部清空、列表还开着。
+// 这里守的是两个组件都把 escapeKeyBehavior: 'none' 交给 HeroUI (允许清空与不许清空的多选一样);
+// 它经 Listbox 透传到 useSelectableCollection 之后 Esc 只关列表, 那一段要在浏览器里冒烟
+describe('列表里的 Esc 不清空选择', () => {
+  it.each([
+    ['KunSelect', () => single().element],
+    ['KunMultiSelect', () => multi().element],
+    [
+      'KunMultiSelect allowEmpty=false',
+      () => multi({ allowEmpty: false }).element
+    ]
+  ])('%s', (_name, element) => {
+    expect(element().props.listboxProps).toEqual({ escapeKeyBehavior: 'none' })
   })
 })
