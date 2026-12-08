@@ -102,6 +102,38 @@ describe('commentText / commentExcerpt', () => {
     )
   })
 
+  it('只有图片的评论显示占位, 图文混排的不加', async () => {
+    const texts = await Promise.all(
+      [
+        '![](https://a.example/x.webp)',
+        '[![图](https://a.example/x.webp)](https://a.example)\n\n![](https://a.example/y.webp)',
+        '看图 ![](https://a.example/x.webp)',
+        '---'
+      ].map(async (content) => {
+        const prepared = await prepareCommentContent(content)
+        if (typeof prepared === 'string') {
+          throw new Error(prepared)
+        }
+        return commentText(prepared)
+      })
+    )
+
+    expect(texts).toEqual(['[图片]', '[图片]', '看图', ''])
+  })
+
+  it('audit 投影里图片本来就有文字, 不用占位', async () => {
+    const prepared = await prepareCommentContent(
+      '![](https://a.example/x.webp)'
+    )
+    if (typeof prepared === 'string') {
+      throw new Error(prepared)
+    }
+
+    expect(commentText(prepared, 'audit')).toBe(
+      '[图片 https://a.example/x.webp]'
+    )
+  })
+
   // 列表路径不重渲染: 版本落后或空 HTML 的行显示带语法标记的全部字符, 而不是空白
   it.each([
     ['版本落后', '<p>旧版本的 HTML</p>', COMMENT_HTML_VERSION - 1],

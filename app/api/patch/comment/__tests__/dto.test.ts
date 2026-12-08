@@ -30,4 +30,15 @@ describe('toPatchComment 的 contentPreview', () => {
 
     expect(comment.contentPreview).toBe('New Arrivals 链接 正文')
   })
+
+  it('只有图片的评论预览是占位, 不是空白', () => {
+    const comment = toPatchComment(row, {
+      html: '<p><img src="https://a.example/x.webp" alt="" loading="lazy" decoding="async"></p>' as KunSafeHtml,
+      isLike: false,
+      rootId: null,
+      replyToUser: null
+    })
+
+    expect(comment.contentPreview).toBe('[图片]')
+  })
 })

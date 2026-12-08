@@ -33,6 +33,19 @@ type CommentTextRow = {
   content_html_version: number
 }
 
+// 只有图片的评论, 显示文本是空串: 引用它的站内信、删除确认框与后台 / 个人主页列表会是一片
+// 空白, 写占位。按 '<img' 判断: 已净化 HTML 里正文的 '<' 都被转义, 这个子串只能是标签。
+// 占位只给评论: 作品页描述与搜索文本不要它
+const COMMENT_IMAGE_PLACEHOLDER = '[图片]'
+
+export const commentHtmlText = (
+  html: KunSafeHtml,
+  mode: KunTextMode = 'display'
+) => {
+  const text = kunHtmlToText(html, mode)
+  return text === '' && html.includes('<img') ? COMMENT_IMAGE_PLACEHOLDER : text
+}
+
 // 评论的纯文本 (后台与个人主页的列表、举报、站内信都从这里取): 落库的 HTML 可信就从它
 // 投影, 否则退回原文。不重渲染: 版本落后或渲染失败的评论照样露出全部字符, 不会显示成空白
 export const commentText = (
@@ -40,7 +53,7 @@ export const commentText = (
   mode: KunTextMode = 'display'
 ) => {
   const html = readStoredCommentHtml(row)
-  return html === null ? kunRawText(row.content) : kunHtmlToText(html, mode)
+  return html === null ? kunRawText(row.content) : commentHtmlText(html, mode)
 }
 
 export const commentExcerpt = (
