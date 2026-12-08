@@ -1,4 +1,4 @@
-import { convert } from 'html-to-text'
+import { kunExcerpt, kunHtmlToText } from '~/server/content/text'
 import { generateNullMetadata } from '~/utils/noIndex'
 import { kunPageMetadata } from '~/utils/pageMetadata'
 import { getResourcePageTitle } from '~/utils/patch/getResourcePageTitle'
@@ -17,10 +17,7 @@ export const generateKunMetadataTemplate = (
 
   return kunPageMetadata({
     title: `${getResourcePageTitle(resource)} | ${detail.patchName}`,
-    description: convert(resource.noteHtml, {
-      wordwrap: false,
-      selectors: [{ selector: 'p', format: 'inline' }]
-    }).slice(0, 170),
+    description: kunExcerpt(kunHtmlToText(resource.noteHtml), 170),
     canonicalPath: `/${resource.uniqueId}/resource/${resource.id}`,
     social: { article: {}, card: 'summary' }
   })

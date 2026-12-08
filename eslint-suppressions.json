@@ -1,14 +1,4 @@
 {
-  "app/[id]/metadata.ts": {
-    "kun/inv-content-01": {
-      "count": 1
-    }
-  },
-  "app/[id]/resource/[resourceId]/metadata.ts": {
-    "kun/inv-content-01": {
-      "count": 1
-    }
-  },
   "app/api/admin/comment/get.ts": {
     "kun/inv-content-02": {
       "count": 1
