@@ -2656,7 +2656,7 @@ export const KUN_INVARIANTS = [
     statement:
       'Galgame 深链 (/[id] 的 ?tab= 与 commentId / ratingId / resourceId / resourceSection / folderId 参数) 只由 utils/patch/patchLink.ts 的构造器拼出, 别处的字符串与模板里不写这些参数',
     reason:
-      '写进 user_message.link 的链接落库之后不随代码升级, 又同时是 createDedupMessage 的去重键和取消点赞 / 删除内容时 deleteMany 的清理键: 构造与清理不同源、参数名或顺序差一个字节, 存量站内信就静默落空、清理键静默失配。手拼曾散在 10 个文件里, 举报后台的手拼漏掉了资源维度 (资源评论落到游戏的讨论版), 资源链接把可以编辑的分区抄进了落库的链接 (改分区之后取消点赞删不掉旧通知)。构造器的形参只收不可变的标识, 金样表断言每种形态的完整字符串。看不到的: 用 URLSearchParams / 对象字面量拼出来的参数、把参数名拆开拼接; 资源详情页的路径 (/{u}/resource/{r}) 与对象存储 key 的模板片段相同, 不拦, 靠 buildResourceDetailPath 收口',
+      '写进 user_message.link 的链接落库之后不随代码升级, 又同时是 createDedupMessage 的去重键和取消点赞 / 删除内容时 deleteMany 的清理键: 构造与清理不同源、参数名或顺序差一个字节, 存量站内信就静默落空、清理键静默失配。手拼曾散在 10 个文件里, 举报后台的手拼漏掉了资源维度 (资源评论落到游戏的讨论版), 资源链接把可以编辑的分区抄进了落库的链接 (改分区之后取消点赞删不掉旧通知)。构造器的形参只收不可变的标识, 金样表断言每种形态的完整字符串。看不到的: 用 URLSearchParams / 对象字面量拼出来的参数、插值出来的页签名 (?tab=${t})、把参数名拆开拼接。它也不看路径: 别的地址带同名参数一样报, 那时改用查询对象。资源详情页的路径 (/{u}/resource/{r}) 与对象存储 key 的模板片段相同, 不拦, 靠 buildResourceDetailPath 收口',
     removeWhen: '游戏页不再用查询参数表达深链目标',
     ignores: ['utils/patch/patchLink.ts', '**/__tests__/**', 'lint/**'],
     enforce: {
