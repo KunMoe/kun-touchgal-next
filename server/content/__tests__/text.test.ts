@@ -68,7 +68,16 @@ describe('kunHtmlToText display: 给人看的描述、预览与摘要', () => {
   it('折叠段落与换行之间的空白', async () => {
     const html = await comment('第一段\n\n第二段\n第二段续行\n\n- 列表项')
 
-    expect(kunHtmlToText(html)).toBe('第一段 第二段 第二段续行 * 列表项')
+    expect(kunHtmlToText(html)).toBe('第一段 第二段 第二段续行 列表项')
+  })
+
+  // 页面上是样式而不是文字的结构标记不进文本; 有序列表的序号读者看得到, 保留
+  it('分隔线、无序列表圆点与引用竖条不写成字符', async () => {
+    const html = await comment(
+      '> 引用\n\n前文\n\n---\n\n- 甲\n  - 乙\n\n1. 第一\n2. 第二'
+    )
+
+    expect(kunHtmlToText(html)).toBe('引用 前文 甲 乙 1. 第一 2. 第二')
   })
 
   it('snake_case 与行内代码里的尖括号原样保留', async () => {

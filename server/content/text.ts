@@ -46,6 +46,12 @@ const converters = {
     selectors: [
       ...HEADING_SELECTORS,
       TABLE_SELECTOR,
+      // 分隔线、无序列表的圆点与引用的竖条在页面上是样式, 不是文字: 默认会写成 40 个 '-'、
+      // '* ' 与 '> '。这组选项是搜索文档摘要的输入, 改动它会让对账把文本变了的文档全部重投
+      { selector: 'hr', format: 'skip' },
+      // itemPrefix 写空串会回落成默认的 ' * ', 写一个空格, 之后与别的空白一起折叠
+      { selector: 'ul', options: { itemPrefix: ' ' } },
+      { selector: 'blockquote', format: 'block' },
       { selector: 'img', format: 'skip' },
       { selector: 'a', options: { ignoreHref: true } },
       { selector: 'div[data-kun-link]', format: 'skip' },
