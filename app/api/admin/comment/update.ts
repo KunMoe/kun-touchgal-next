@@ -7,6 +7,7 @@ import { kunTx } from '~/server/db/tx'
 import { editComment } from '~/server/content/comment/edit'
 import { prepareCommentContent } from '~/server/patch/comment/html'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
+import { adminCommentExcerpt } from './get'
 import type { KunActor } from '~/constants/role'
 
 const adminUpdateCommentPreviewLimit = 100
@@ -61,5 +62,5 @@ export const updateComment = async (
       summary: `管理员 ${actor.name} 更新了一条评论的内容\n原评论: ${JSON.stringify(summary)}`
     })
   })
-  return failure ?? {}
+  return failure ?? { contentExcerpt: adminCommentExcerpt(prepared) }
 }

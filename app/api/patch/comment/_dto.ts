@@ -1,6 +1,6 @@
-import { convert } from 'html-to-text'
 import { Prisma } from '~/prisma/generated/prisma/client'
 import { visibleSql } from '~/server/content/visibility'
+import { kunHtmlToText } from '~/server/content/text'
 import type { KunTx } from '~/prisma/index'
 import type { PatchComment } from '~/types/api/patch'
 import type { KunSafeHtml } from '~/types/content'
@@ -89,7 +89,7 @@ export const toPatchComment = (
   id: row.id,
   uniqueId: row.patch.unique_id,
   content: ctx.html,
-  contentPreview: convert(ctx.html).trim(),
+  contentPreview: kunHtmlToText(ctx.html),
   isLike: ctx.isLike,
   isSpoiler: row.is_spoiler,
   status: row.status,

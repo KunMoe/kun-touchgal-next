@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { getUserInfoSchema } from '~/validations/user'
-import { markdownToText } from '~/utils/markdownToText'
+import { commentExcerpt } from '~/server/patch/comment/html'
 import { PatchRefSelectField } from '~/constants/api/select'
 import type { KunViewer } from '~/server/viewer/contentVisibility'
 import type { UserComment } from '~/types/api/user'
@@ -23,6 +23,8 @@ export const getUserComment = async (
       select: {
         id: true,
         content: true,
+        content_html: true,
+        content_html_version: true,
         user_id: true,
         patch_id: true,
         resource_id: true,
@@ -56,7 +58,7 @@ export const getUserComment = async (
     return {
       id: comment.id,
       patchUniqueId: comment.patch.unique_id,
-      content: markdownToText(comment.content).slice(0, 233),
+      content: commentExcerpt(comment, 233),
       like: comment._count.like_by,
       userId: comment.user_id,
       patchId: comment.patch_id,

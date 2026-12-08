@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
-import { kunExcerpt, kunHtmlToText, kunRawExcerpt } from '../text'
+import { kunExcerpt, kunHtmlToText, kunRawText } from '../text'
 
 // 输入一律取真实渲染管线的产物: 投影的对象是读者实际拿到的 HTML。
 // 关掉 Redis 配置让渲染不走缓存, 测试不触网
@@ -162,7 +162,7 @@ describe('kunHtmlToText audit: 给审核看, 读者点得到的地址都保留',
   })
 })
 
-describe('kunExcerpt / kunRawExcerpt', () => {
+describe('kunExcerpt / kunRawText', () => {
   it('按码点截断, 不劈开 emoji', () => {
     const excerpt = kunExcerpt('😀'.repeat(5), 3)
 
@@ -170,10 +170,9 @@ describe('kunExcerpt / kunRawExcerpt', () => {
     expect(excerpt.isWellFormed()).toBe(true)
   })
 
-  it('原文摘要只折叠空白并截断, 不重新解释 markdown 语法', () => {
-    expect(
-      kunRawExcerpt('  **粗体**\n\n<https://a.example> `code`  ', 100)
-    ).toBe('**粗体** <https://a.example> `code`')
-    expect(kunRawExcerpt('一二三四五六', 4)).toBe('一二三四')
+  it('原文回退只折叠空白, 不重新解释 markdown 语法', () => {
+    expect(kunRawText('  **粗体**\n\n<https://a.example> `code`  ')).toBe(
+      '**粗体** <https://a.example> `code`'
+    )
   })
 })

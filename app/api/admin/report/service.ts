@@ -1,8 +1,8 @@
 import * as z from 'zod'
-import { convert } from 'html-to-text'
 import { prisma } from '~/prisma/index'
 import { adminReportPaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { commentExcerpt } from '~/server/patch/comment/html'
 import type { AdminReport, AdminReportTargetType } from '~/types/api/admin'
 
 export const getReport = async (
@@ -32,7 +32,13 @@ export const getReport = async (
           select: { id: true, unique_id: true, name: true }
         },
         comment: {
-          select: { id: true, content: true, resource_id: true }
+          select: {
+            id: true,
+            content: true,
+            content_html: true,
+            content_html_version: true,
+            resource_id: true
+          }
         },
         rating: {
           select: {
@@ -68,7 +74,8 @@ export const getReport = async (
     comment: report.comment
       ? {
           id: report.comment.id,
-          contentPreview: convert(report.comment.content).trim().slice(0, 300),
+          // 审核要看到读者点得到的地址, 取 audit 投影
+          contentPreview: commentExcerpt(report.comment, 300, 'audit'),
           resourceId: report.comment.resource_id
         }
       : null,

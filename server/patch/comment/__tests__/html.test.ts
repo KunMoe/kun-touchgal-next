@@ -11,6 +11,8 @@ vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 import { getKunMarkdownProcessor } from '~/server/render/processor'
 import { KUN_MARKDOWN_PROFILES } from '~/server/render/profiles'
 import {
+  commentExcerpt,
+  commentText,
   persistCommentHtml,
   prepareCommentContent,
   readStoredCommentHtml,
@@ -67,6 +69,52 @@ describe('readStoredCommentHtml', () => {
     expect(
       readStoredCommentHtml({ content_html: '', content_html_version: 0 })
     ).toBeNull()
+  })
+})
+
+describe('commentText / commentExcerpt', () => {
+  const RAW =
+    '加群 <https://t.me/joinchat/XXXX> 领资源 **粗体** `Map<string, number>`'
+
+  it('落库的 HTML 可信时从它投影: 自动链接与代码里的尖括号不被吞掉', async () => {
+    const prepared = await prepareCommentContent(RAW)
+    if (typeof prepared === 'string') {
+      throw new Error(prepared)
+    }
+
+    expect(commentText(prepared)).toBe(
+      '加群 https://t.me/joinchat/XXXX 领资源 粗体 Map<string, number>'
+    )
+    expect(commentExcerpt(prepared, 4)).toBe('加群 h')
+  })
+
+  it('audit 投影保留读者点得到的地址', async () => {
+    const prepared = await prepareCommentContent(
+      '[下载](https://pan.example.com/s/abc)'
+    )
+    if (typeof prepared === 'string') {
+      throw new Error(prepared)
+    }
+
+    expect(commentText(prepared)).toBe('下载')
+    expect(commentText(prepared, 'audit')).toBe(
+      '下载 [https://pan.example.com/s/abc]'
+    )
+  })
+
+  // 列表路径不重渲染: 版本落后或空 HTML 的行显示带语法标记的全部字符, 而不是空白
+  it.each([
+    ['版本落后', '<p>旧版本的 HTML</p>', COMMENT_HTML_VERSION - 1],
+    ['HTML 为空', '', 0]
+  ])('%s时退回原文, 只折叠空白', (_name, html, version) => {
+    const row = {
+      content: `${RAW}\n\n第二段`,
+      content_html: html,
+      content_html_version: version
+    }
+
+    expect(commentText(row)).toBe(`${RAW} 第二段`)
+    expect(commentExcerpt(row, 2)).toBe('加群')
   })
 })
 

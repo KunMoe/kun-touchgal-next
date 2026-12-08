@@ -17,7 +17,6 @@ import {
 } from '@heroui/react'
 import { MoreVertical } from 'lucide-react'
 import { kunFetchDelete, kunFetchGet, kunFetchPut } from '~/utils/kunFetch'
-import { markdownToText } from '~/utils/markdownToText'
 import type { AdminComment } from '~/types/api/admin'
 import toast from 'react-hot-toast'
 import { COMMENT_STATUS } from '~/constants/contentStatus'
@@ -119,7 +118,7 @@ export const CommentEdit = ({
     }
     setUpdating(true)
     try {
-      const res = await kunFetchPut<KunResponse<AdminComment>>(
+      const res = await kunFetchPut<KunResponse<{ contentExcerpt: string }>>(
         '/admin/comment',
         {
           commentId: initialComment.id,
@@ -132,11 +131,8 @@ export const CommentEdit = ({
         onCloseEdit()
         setEditContent('')
         toast.success('更新评论成功!')
-        // 与服务端列表一致: 展示 markdown 转纯文本后的 233 字预览
-        onUpdated?.({
-          ...initialComment,
-          content: markdownToText(editContent.trim()).slice(0, 233)
-        })
+        // 摘要由服务端按列表同一个函数算出
+        onUpdated?.({ ...initialComment, content: res.contentExcerpt })
       }
     } finally {
       setUpdating(false)

@@ -1,5 +1,4 @@
 import type { PatchResourceCore } from '~/types/api/patch'
-import type { PatchComment } from '~/types/api/comment'
 import type {
   CreatorApplicationStatus,
   FeedbackStatus
@@ -79,7 +78,17 @@ export interface AdminResource extends PatchResourceCore {
   patchName: string
 }
 
-export type AdminComment = PatchComment & {
+// 后台评论列表 (app/api/admin/comment/get.ts)
+export interface AdminComment {
+  id: number
+  uniqueId: string
+  user: KunUser
+  // 纯文本摘要 (adminCommentExcerpt), 不是原文
+  content: string
+  patchName: string
+  patchId: number
+  like: number
+  created: Date | string
   // 0 - 正常, 1 - 待审核, 2 - 隐藏 (/admin only)
   status: number
 }

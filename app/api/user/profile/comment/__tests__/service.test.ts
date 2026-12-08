@@ -15,6 +15,7 @@ vi.mock('~/prisma/index', () => ({
 }))
 
 import { getUserComment } from '~/app/api/user/profile/comment/service'
+import { KUN_MARKDOWN_PROFILES } from '~/server/render/profiles'
 import { matchesContentWhere } from '~/app/api/utils/__tests__/contentWhere'
 
 const input = { uid: 42, page: 1, limit: 10 }
@@ -88,5 +89,48 @@ describe('主页评论 tab 不列出已关闭的资源评论区里的评论', ()
     expect(matchesContentWhere(countMock.mock.calls[0][0].where, row)).toBe(
       listed
     )
+  })
+})
+
+describe('主页评论 tab 的摘要', () => {
+  it('取落库 HTML 的列与原文一起读出', async () => {
+    await getUserComment(input, { uid: 9, role: 1 })
+
+    expect(findManyMock.mock.calls[0][0].select).toMatchObject({
+      content: true,
+      content_html: true,
+      content_html_version: true
+    })
+  })
+
+  it('取落库 HTML 的显示文本', async () => {
+    findManyMock.mockResolvedValue([
+      {
+        ...commentRow(0),
+        content: '**粗体** [链接](https://a.example)',
+        content_html:
+          '<p><strong>粗体</strong> <a href="https://a.example">链接</a></p>',
+        content_html_version: KUN_MARKDOWN_PROFILES.comment.version
+      }
+    ])
+
+    const { comments } = await getUserComment(input, { uid: 9, role: 1 })
+
+    expect(comments[0].content).toBe('粗体 链接')
+  })
+
+  it('版本落后的评论显示原文, 不是空白', async () => {
+    findManyMock.mockResolvedValue([
+      {
+        ...commentRow(0),
+        content: '**粗体** [链接](https://a.example)',
+        content_html: '',
+        content_html_version: 0
+      }
+    ])
+
+    const { comments } = await getUserComment(input, { uid: 9, role: 1 })
+
+    expect(comments[0].content).toBe('**粗体** [链接](https://a.example)')
   })
 })

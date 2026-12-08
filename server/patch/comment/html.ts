@@ -1,10 +1,12 @@
 import { prisma } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
+import { kunExcerpt, kunHtmlToText, kunRawText } from '~/server/content/text'
 import { KUN_MARKDOWN_PROFILES } from '~/server/render/profiles'
 import {
   renderKunMarkdown,
   renderKunMarkdownForWrite
 } from '~/server/render/renderKunMarkdown'
+import type { KunTextMode } from '~/server/content/text'
 import type { KunSafeHtml } from '~/types/content'
 
 const COMMENT_HTML_VERSION = KUN_MARKDOWN_PROFILES.comment.version
@@ -24,6 +26,28 @@ export const readStoredCommentHtml = (row: {
   row.content_html_version === COMMENT_HTML_VERSION && row.content_html
     ? (row.content_html as KunSafeHtml)
     : null
+
+type CommentTextRow = {
+  content: string
+  content_html: string
+  content_html_version: number
+}
+
+// 评论的纯文本 (后台与个人主页的列表、举报、站内信都从这里取): 落库的 HTML 可信就从它
+// 投影, 否则退回原文。不重渲染: 版本落后或渲染失败的评论照样露出全部字符, 不会显示成空白
+export const commentText = (
+  row: CommentTextRow,
+  mode: KunTextMode = 'display'
+) => {
+  const html = readStoredCommentHtml(row)
+  return html === null ? kunRawText(row.content) : kunHtmlToText(html, mode)
+}
+
+export const commentExcerpt = (
+  row: CommentTextRow,
+  maxCodePoints: number,
+  mode: KunTextMode = 'display'
+) => kunExcerpt(commentText(row, mode), maxCodePoints)
 
 // 写入口把它整体展开进 Prisma data: 正文与派生 HTML、版本只能一起写
 export type CommentContentFields = {

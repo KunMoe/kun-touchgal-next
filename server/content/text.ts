@@ -74,7 +74,6 @@ export const kunHtmlToText = (
 export const kunExcerpt = (text: string, maxCodePoints: number) =>
   sliceCodePoints(text, maxCodePoints)
 
-// 拿不到已净化 HTML 时的诚实回退: 只折叠空白并截断, 不重新解释 markdown 语法,
-// 读者看到的是带语法标记的全部字符, 不会被吞字
-export const kunRawExcerpt = (source: string, maxCodePoints: number) =>
-  sliceCodePoints(source.replace(/\s+/g, ' ').trim(), maxCodePoints)
+// 拿不到已净化 HTML 时的诚实回退: 只折叠空白, 不重新解释 markdown 语法, 读者看到的是
+// 带语法标记的全部字符, 不会被吞字。截断照样经 kunExcerpt
+export const kunRawText = (source: string) => source.replace(/\s+/g, ' ').trim()

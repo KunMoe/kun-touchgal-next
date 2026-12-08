@@ -1,18 +1,10 @@
 {
-  "app/api/admin/comment/get.ts": {
-    "kun/inv-content-02": {
-      "count": 1
-    }
-  },
   "app/api/admin/report/handle/service.ts": {
     "kun/inv-status-01": {
       "count": 4
     }
   },
   "app/api/admin/report/service.ts": {
-    "kun/inv-content-01": {
-      "count": 1
-    },
     "kun/inv-status-01": {
       "count": 3
     }
@@ -44,11 +36,6 @@
   },
   "app/api/message/unread/service.ts": {
     "kun/inv-status-01": {
-      "count": 1
-    }
-  },
-  "app/api/patch/comment/_dto.ts": {
-    "kun/inv-content-01": {
       "count": 1
     }
   },
@@ -102,11 +89,6 @@
   },
   "app/api/patch/resource/get.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "app/api/user/profile/comment/service.ts": {
-    "kun/inv-content-02": {
       "count": 1
     }
   },
