@@ -107,7 +107,23 @@ const mockRequest = new Request('http://localhost') as unknown as Parameters<
   typeof PUT
 >[0]
 
-const RESOURCE_LINK = '/kun123?tab=resources&resourceSection=patch&resourceId=6'
+const RESOURCE_LINK = '/kun123?tab=resources&resourceId=6'
+// T55 之前写入的通知带着点赞时资源所在的分区
+const LEGACY_RESOURCE_LINKS = [
+  '/kun123?tab=resources&resourceSection=galgame&resourceId=6',
+  '/kun123?tab=resources&resourceSection=patch&resourceId=6'
+]
+
+// 按 deleteMany 的 where 能不能删到库里这一行: 只解释这条路由用到的等值与 { in }
+const wouldDelete = (
+  where: Record<string, unknown>,
+  row: Record<string, unknown>
+) =>
+  Object.entries(where).every(([key, condition]) =>
+    typeof condition === 'object' && condition !== null && 'in' in condition
+      ? (condition as { in: unknown[] }).in.includes(row[key])
+      : condition === row[key]
+  )
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -201,7 +217,7 @@ describe('PUT /api/patch/resource/like', () => {
         type: 'like',
         sender_id: 99,
         recipient_id: 1,
-        link: RESOURCE_LINK
+        link: { in: [RESOURCE_LINK, ...LEGACY_RESOURCE_LINKS] }
       }
     })
     expect(userUpdateMock).toHaveBeenCalledWith({
@@ -210,6 +226,43 @@ describe('PUT /api/patch/resource/like', () => {
     })
     // 取消点赞删除通知同样改变作者未读状态, 亦须失效
     expect(invalidateUnreadMock).toHaveBeenCalledWith(1)
+  })
+
+  // 通知里的分区是点赞那一刻的值, 资源之后可以改分区 (X04-09): 按现在的分区拼出来的链接
+  // 认不出它, 赞取消了通知还在, 再点一次赞又多出一条
+  it('isLike=false still deletes the notice of a like given before the resource changed section', async () => {
+    parsePutBodyMock.mockResolvedValue({ resourceId: 6, isLike: false })
+    likeDeleteManyMock.mockResolvedValue({ count: 1 })
+    resourceFindUniqueMock.mockResolvedValue({
+      id: 6,
+      user_id: 1,
+      status: 0,
+      section: 'galgame',
+      patch_id: 10,
+      patch: { unique_id: 'kun123', name: 'Test Galgame' }
+    })
+
+    await PUT(mockRequest)
+
+    const [{ where }] = messageDeleteManyMock.mock.calls[0]
+    const storedNotice = {
+      type: 'like',
+      sender_id: 99,
+      recipient_id: 1,
+      link: '/kun123?tab=resources&resourceSection=patch&resourceId=6'
+    }
+    expect(wouldDelete(where, storedNotice)).toBe(true)
+    expect(wouldDelete(where, { ...storedNotice, link: RESOURCE_LINK })).toBe(
+      true
+    )
+    // 别的资源、别人点的赞不受牵连
+    expect(
+      wouldDelete(where, {
+        ...storedNotice,
+        link: '/kun123?tab=resources&resourceSection=patch&resourceId=60'
+      })
+    ).toBe(false)
+    expect(wouldDelete(where, { ...storedNotice, sender_id: 98 })).toBe(false)
   })
 
   // 重试、陈旧按钮、另一个标签页发来的同一意图: 已处于目标状态, count 为 0, 通知与萌萌点都不动

@@ -11,6 +11,7 @@ import {
 } from '~/server/content/resource/remove'
 import { invalidateUnread } from '~/server/message/unread/cache'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
+import { buildResourceSectionLink } from '~/utils/patch/patchLink'
 import type { KunActor } from '~/constants/role'
 
 const declinePatchResource = async (
@@ -48,7 +49,11 @@ const declinePatchResource = async (
         type: 'system',
         content: `您上传的资源「${resource.name || resource.patch.name}」未通过审核，原因：${reason}`,
         recipient_id: resource.user_id,
-        link: `/${resource.patch.unique_id}?tab=resources&resourceSection=${resource.section}`
+        // 资源在这个事务里被删掉, 分区是链接里唯一的线索
+        link: buildResourceSectionLink(
+          resource.patch.unique_id,
+          resource.section
+        )
       },
       ctx.tx
     )

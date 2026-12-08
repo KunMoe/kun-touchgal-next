@@ -5,6 +5,10 @@ import { defineLikeTarget, setLike } from '~/app/api/patch/_like'
 import { patchResourceLikeSchema } from '~/validations/patch'
 import { recordKunChanges } from '~/server/cache/publish'
 import { decideContentAction } from '~/utils/content/policy'
+import {
+  buildResourceLink,
+  resourceLikeLinkVariants
+} from '~/utils/patch/patchLink'
 
 const resourceLikeTarget = defineLikeTarget({
   name: 'resource.like',
@@ -32,7 +36,13 @@ const resourceLikeTarget = defineLikeTarget({
     }),
   notice: (resource) => ({
     content: `赞了您在「${resource.patch.name}」下发布的资源`,
-    link: `/${resource.patch.unique_id}?tab=resources&resourceSection=${resource.section}&resourceId=${resource.id}`
+    link: buildResourceLink(resource.patch.unique_id, resource.id)
+  }),
+  // 改分区之前点的赞, 通知里带着当时的分区 (T55 之前的链接都带): 新旧形态一起认
+  noticeMatch: (resource) => ({
+    link: {
+      in: resourceLikeLinkVariants(resource.patch.unique_id, resource.id)
+    }
   }),
   invalidate: (ctx, resource) =>
     recordKunChanges(ctx, [

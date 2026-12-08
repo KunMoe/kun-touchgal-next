@@ -220,7 +220,7 @@ describe('resource-apply approve', () => {
       type: 'system',
       content: '您上传的资源「r」已通过审核，感谢分享！',
       recipient_id: 7,
-      link: '/unique-x?tab=resources&resourceSection=patch&resourceId=3'
+      link: '/unique-x?tab=resources&resourceId=3'
     })
     expect(createMessageMock.mock.calls[0][1]).toBe(transactionClient)
     expect(createLogMock).toHaveBeenCalledTimes(1)

@@ -5,6 +5,7 @@ import { defineLikeTarget, setLike } from '~/app/api/patch/_like'
 import { patchRatingLikeSchema } from '~/validations/patch'
 import { PatchRefSelectField } from '~/constants/api/select'
 import { decideContentAction } from '~/utils/content/policy'
+import { buildRatingLink } from '~/utils/patch/patchLink'
 
 const ratingLikeTarget = defineLikeTarget({
   name: 'rating.like',
@@ -30,7 +31,7 @@ const ratingLikeTarget = defineLikeTarget({
     }),
   notice: (rating) => ({
     content: `赞了您的评价：${rating.short_summary.slice(0, 107)}`,
-    link: `/${rating.patch.unique_id}?tab=rating&ratingId=${rating.id}`
+    link: buildRatingLink(rating.patch.unique_id, rating.id)
   }),
   // 评价没有内嵌点赞数的共享缓存
   invalidate: () => undefined

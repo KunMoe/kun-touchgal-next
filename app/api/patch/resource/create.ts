@@ -26,6 +26,7 @@ import { resourceViewerInclude, toViewerResource } from './_dto'
 import { kunTx } from '~/server/db/tx'
 import { creditPoints } from '~/server/points/account'
 import { formatResourceSize } from '~/utils/resourceSize'
+import { buildResourceLink } from '~/utils/patch/patchLink'
 import { recordKunChanges } from '~/server/cache/publish'
 import type { ResourceStatus } from '~/constants/contentStatus'
 import type { KunActor } from '~/constants/role'
@@ -247,7 +248,7 @@ export const createPatchResource = async (
       type: 'system',
       content: `您的首个资源「${currentPatch.name}」已提交审核，通过后将自动公开显示。`,
       recipient_id: uid,
-      link: `/${currentPatch.unique_id}?tab=resources&resourceSection=${resource.section}&resourceId=${resource.id}`
+      link: buildResourceLink(currentPatch.unique_id, resource.id)
     })
     // 通知在事务外自动提交, 紧随其后失效上传者未读缓存即为提交后失效 (L-01)
     await invalidateUnread(uid).catch(() => undefined)

@@ -9,6 +9,7 @@ import { transitionResources } from '~/server/content/resource/transition'
 import { invalidateUnread } from '~/server/message/unread/cache'
 import { RESOURCE_TRANSITIONS } from '~/utils/content/transitions'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
+import { buildResourceLink } from '~/utils/patch/patchLink'
 import type { KunActor } from '~/constants/role'
 
 const approvePatchResource = async (
@@ -48,7 +49,7 @@ const approvePatchResource = async (
         type: 'system',
         content: `您上传的资源「${resource.name || resource.patch.name}」已通过审核，感谢分享！`,
         recipient_id: resource.user_id,
-        link: `/${resource.patch.unique_id}?tab=resources&resourceSection=${resource.section}&resourceId=${resource.id}`
+        link: buildResourceLink(resource.patch.unique_id, resource.id)
       },
       ctx.tx
     )

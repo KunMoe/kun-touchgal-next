@@ -7,6 +7,7 @@ import { setPatchFavoriteSchema } from '~/validations/patch'
 import { createDedupMessage } from '~/server/message/message'
 import { isFavoriteFolderVisibleTo } from '~/server/viewer/contentVisibility'
 import { invalidateUnread } from '~/server/message/unread/cache'
+import { buildFavoriteNotificationLink } from '~/utils/patch/patchLink'
 import {
   invalidatePatchFavoriteCache,
   invalidatePatchContentCache
@@ -41,7 +42,7 @@ const setPatchFavorite = async (
     content: patch.name,
     sender_id: uid,
     recipient_id: patch.user_id,
-    link: `/${patch.unique_id}?folderId=${input.folderId}`
+    link: buildFavoriteNotificationLink(patch.unique_id, input.folderId)
   }
 
   // 按请求里的 isAdd 执行: 已在 / 已不在收藏夹里时 count 为 0, 是空操作, 通知不增不删。
