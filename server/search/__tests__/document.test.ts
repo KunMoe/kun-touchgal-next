@@ -61,6 +61,26 @@ describe('markdownToSearchText', () => {
     expect(text).not.toContain('x.png')
   })
 
+  // 与读者在作品页上看到的简介一致: 短代码渲染成卡片 / 播放器, 不是正文
+  it('短代码的外链卡片与视频不进索引', async () => {
+    const text = await markdownToSearchText(
+      '正文\n\n::kun-link{href="https://pan.example.com/s/abc" text="点我前往购买"}\n\n::kun-video{src="https://cdn.example.com/pv.webm"}\n\n支持正版'
+    )
+    expect(text).toBe('正文 支持正版')
+  })
+
+  it('冒号开头的普通文字照常进索引 (方言只认整行短代码)', async () => {
+    expect(
+      await markdownToSearchText('发售时间 10:30 开始, Re:Zero 联动。')
+    ).toBe('发售时间 10:30 开始, Re:Zero 联动。')
+  })
+
+  it('渲染不出来的简介退回原文, 不把降级说明写进索引', async () => {
+    const text = await markdownToSearchText(`前文 ${'['.repeat(1100)}`)
+    expect(text.startsWith('前文 [[[')).toBe(true)
+    expect(text).not.toContain('纯文本显示')
+  })
+
   it('空字符串直接返回', async () => {
     expect(await markdownToSearchText('')).toBe('')
   })

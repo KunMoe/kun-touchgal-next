@@ -496,11 +496,6 @@
       "count": 1
     }
   },
-  "server/search/document.ts": {
-    "kun/inv-content-01": {
-      "count": 1
-    }
-  },
   "store/_cookie.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1

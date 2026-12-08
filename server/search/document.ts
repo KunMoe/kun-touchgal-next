@@ -1,13 +1,7 @@
 import { createHash } from 'crypto'
-import rehypeStringify from 'rehype-stringify'
-import remarkGfm from 'remark-gfm'
-import remarkParse from 'remark-parse'
-import remarkRehype from 'remark-rehype'
-import { unified } from 'unified'
-import { convert } from 'html-to-text'
-import { kunListItemHandler } from '~/server/render/listItemHandler'
+import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
+import { kunExcerpt, kunHtmlToText, kunRawText } from '~/server/content/text'
 import type { Prisma } from '~/prisma/generated/prisma/client'
-import { sliceCodePoints } from '~/utils/text/unicode'
 
 export const SEARCH_INTRODUCTION_MAX_LENGTH = 2000
 
@@ -122,31 +116,21 @@ export const computeSearchDocHash = (
   return createHash('sha1').update(JSON.stringify(entries)).digest('hex')
 }
 
-const markdownProcessor = unified()
-  .use(remarkParse)
-  .use(remarkGfm)
-  .use(remarkRehype, { handlers: { listItem: kunListItemHandler } })
-  .use(rehypeStringify)
-  .freeze()
-
+// 搜索文本是读者在作品页上看到的简介: 简介 profile 的渲染产物取显示文本, 短代码的卡片与
+// 视频、图片都不进索引 (原先的私有处理器不认短代码, 原文进了索引)。不走渲染缓存: 对账一次
+// 构建全部文档, 不该把每篇简介都写进 Redis。渲染不出来的 (超出体积或嵌套预算) 退回原文,
+// 不把降级说明写进索引
 export const markdownToSearchText = async (markdown: string) => {
   if (!markdown) {
     return ''
   }
-  const html = String(await markdownProcessor.process(markdown))
-  const text = convert(html, {
-    wordwrap: false,
-    selectors: [
-      { selector: 'img', format: 'skip' },
-      { selector: 'a', options: { ignoreHref: true } }
-    ]
+  const result = await renderKunMarkdown('introduction', markdown, {
+    cache: false
   })
+  const text = result.ok ? kunHtmlToText(result.html) : kunRawText(markdown)
   // 按码点截断：按 UTF-16 码元截断会在代理对中间切开，带孤立代理的请求体被 Meilisearch
   // 判为非法 JSON，这份文档的每一次写入都会失败
-  return sliceCodePoints(
-    text.replace(/\s+/g, ' ').trim(),
-    SEARCH_INTRODUCTION_MAX_LENGTH
-  )
+  return kunExcerpt(text, SEARCH_INTRODUCTION_MAX_LENGTH)
 }
 
 // released 为字符串：'YYYY-MM-DD' | 'future' | 'unknown'；
