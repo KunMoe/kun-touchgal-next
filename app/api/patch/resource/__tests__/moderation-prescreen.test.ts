@@ -562,7 +562,12 @@ describe('首个资源人工审批通知', () => {
     expect(getModerationConfigMock).not.toHaveBeenCalled()
     expect(taskCreateMock).not.toHaveBeenCalled()
     expect(createMessageMock).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'system', recipient_id: 7 })
+      expect.objectContaining({
+        type: 'system',
+        recipient_id: 7,
+        // 落库的链接不带分区 (T55): 分区可以编辑, 资源页按 id 找它当前所在的分区
+        link: '/patch-10?tab=resources&resourceId=1'
+      })
     )
     expect(invalidateUnreadMock).toHaveBeenCalledWith(7)
     expect(createMessageMock.mock.invocationCallOrder[0]).toBeLessThan(

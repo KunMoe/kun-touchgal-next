@@ -100,6 +100,20 @@ const PATCH_PAGE_FORMS: PatchPageForm[] = [
     targets: NO_TARGET
   },
   {
+    form: '03-02~03-20 的评论举报消息',
+    link: '/kun123?commentId=11&reportedUid=9',
+    tab: 'comments',
+    deepLink: true,
+    targets: { ...NO_TARGET, commentId: 11 }
+  },
+  {
+    form: '03-20~04-24 的评论举报消息',
+    link: '/kun123?target=comment&commentId=11&reportedUid=9',
+    tab: 'comments',
+    deepLink: true,
+    targets: { ...NO_TARGET, commentId: 11 }
+  },
+  {
     form: '03-20~04-24 的评价举报消息',
     link: '/kun123?target=rating&ratingId=5&reportedUid=9',
     tab: 'rating',

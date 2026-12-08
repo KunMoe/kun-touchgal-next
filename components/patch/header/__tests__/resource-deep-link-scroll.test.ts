@@ -55,4 +55,13 @@ describe('资源列表挂载首帧不画空列表', () => {
       'const [loading, setLoading] = useState(true)'
     )
   })
+
+  // ResourceTabs 按 id 在列表里找深链目标当前的分区, 找不到才用链接带的分区并就此锁定
+  // (resolveTargetSection)。列表到齐之前就挂载的话, 带旧分区的存量链接会锁在旧分区上 (F04-01)
+  it('列表到齐之后才挂载 ResourceTabs', () => {
+    expect(resourcesSource.match(/<ResourceTabs\b/g)).toHaveLength(1)
+    expect(resourcesSource).toMatch(
+      /\{loading \? \(\s*<KunLoading[^>]*\/>\s*\) : \(\s*<ResourceTabs\b/
+    )
+  })
 })

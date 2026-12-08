@@ -116,7 +116,8 @@ export const ResourceTabs = ({
       return
     }
 
-    // 链接里的分区只是提示: 资源改过分区之后, 存量站内信带的是旧分区
+    // 链接里的分区只是提示: 资源改过分区之后, 存量站内信带的是旧分区。本组件在列表到齐之后
+    // 才挂载 (Resource.tsx), 目标还在的话第一次运行就找得到, 不会先按提示锁住
     const section = resolveTargetSection(resources, {
       resourceId: targetResourceId,
       resourceSection: targetResourceSection
