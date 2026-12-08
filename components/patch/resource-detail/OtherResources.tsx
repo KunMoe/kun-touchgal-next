@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Card, CardBody, CardHeader } from '@heroui/react'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { getResourcePageTitle } from '~/utils/patch/getResourcePageTitle'
+import { buildResourceDetailPath } from '~/utils/patch/patchLink'
 import { cn } from '~/utils/cn'
 import { kunCjkIndentClass } from '~/utils/kunCjkIndent'
 import type { RefObject } from 'react'
@@ -78,7 +79,7 @@ export const OtherResources = ({
             return (
               <li key={item.id}>
                 <Link
-                  href={`/${patchUniqueId}/resource/${item.id}`}
+                  href={buildResourceDetailPath(patchUniqueId, item.id)}
                   className="block rounded-large border border-default-200 p-3 transition-colors hover:border-primary-300 hover:bg-default-100"
                 >
                   <p

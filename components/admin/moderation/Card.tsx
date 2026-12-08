@@ -20,7 +20,11 @@ import Link from 'next/link'
 import { ExternalLink } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { kunFetchPut } from '~/utils/kunFetch'
-import { buildCommentLink } from '~/utils/patch/patchLink'
+import {
+  buildCommentLink,
+  buildRatingLink,
+  buildResourceDetailPath
+} from '~/utils/patch/patchLink'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import {
   MODERATION_CONTENT_TYPE_MAP,
@@ -50,17 +54,28 @@ const statusColorMap: Record<
   superseded: 'default'
 }
 
-// comment / rating 与站内消息通知的深链格式一致 (createMentionMessage / rating like 等);
-// resource 刻意偏离站内信的 ?tab=resources 列表锚点, 直达资源详情页 —— 审核要看的是
-// 这一条资源的完整内容, 可见性口径与列表同为 getResourceVisibilityWhere, 不会多出 404
-const contentLinkMap: Partial<
-  Record<string, (uniqueId: string, contentId: number) => string>
-> = {
-  comment: (uniqueId, contentId) =>
-    `/${uniqueId}?tab=comments&commentId=${contentId}`,
-  rating: (uniqueId, contentId) =>
-    `/${uniqueId}?tab=rating&ratingId=${contentId}`,
-  resource: (uniqueId, contentId) => `/${uniqueId}/resource/${contentId}`
+// 评论 / 评价与站内信用同一个构造器 (资源评论指向资源详情页); 资源刻意不用站内信的
+// ?tab=resources 列表锚点, 直达资源详情页 —— 审核要看的是这一条资源的完整内容, 可见性口径
+// 与列表同为 getResourceVisibilityWhere, 不会多出 404
+const buildContentLink = (task: AdminModerationTask) => {
+  if (task.contentId === null || !task.patch) {
+    return null
+  }
+  const { uniqueId } = task.patch
+  switch (task.contentType) {
+    case 'comment':
+      return buildCommentLink(
+        uniqueId,
+        task.contentId,
+        task.commentResourceId ?? null
+      )
+    case 'rating':
+      return buildRatingLink(uniqueId, task.contentId)
+    case 'resource':
+      return buildResourceDetailPath(uniqueId, task.contentId)
+    default:
+      return null
+  }
 }
 
 // 灰度 (dry_run) 任务只记录 AI 裁决不落内容, 供 AI/人工对照遥测; 改判会覆盖
@@ -159,18 +174,7 @@ export const ModerationTaskCard = ({
   const canReview = canReviewModerationTask(task)
   const canRetry = canRetryModerationTask(task)
 
-  const buildContentLink = contentLinkMap[task.contentType]
-  const contentLink =
-    buildContentLink && task.contentId !== null && task.patch
-      ? // 评论深链与站内信同源 (资源评论指向资源详情页)
-        task.contentType === 'comment'
-        ? buildCommentLink(
-            task.patch.uniqueId,
-            task.contentId,
-            task.commentResourceId ?? null
-          )
-        : buildContentLink(task.patch.uniqueId, task.contentId)
-      : null
+  const contentLink = buildContentLink(task)
 
   // 优先用永久留档; 留档功能上线前的旧任务回退 pending 链接 (裁决后可能已失效)
   const avatarSrc =

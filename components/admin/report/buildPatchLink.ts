@@ -1,4 +1,4 @@
-import { buildCommentLink } from '~/utils/patch/patchLink'
+import { buildCommentLink, buildRatingLink } from '~/utils/patch/patchLink'
 import type { AdminReport } from '~/types/api/admin'
 
 export const buildPatchLink = (report: AdminReport) => {
@@ -15,7 +15,7 @@ export const buildPatchLink = (report: AdminReport) => {
     )
   }
   if (report.targetType === 'rating' && report.rating) {
-    return `/${uniqueId}?tab=rating&ratingId=${report.rating.id}`
+    return buildRatingLink(uniqueId, report.rating.id)
   }
   // 被举报内容已删除: 回落游戏详情页
   return `/${uniqueId}`

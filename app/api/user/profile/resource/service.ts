@@ -26,7 +26,6 @@ export const getUserPatchResource = async (
       where: { user_id: uid, patch: visibilityWhere, ...resourceStatusWhere },
       select: {
         id: true,
-        section: true,
         type: true,
         language: true,
         platform: true,
@@ -46,7 +45,6 @@ export const getUserPatchResource = async (
 
   const resources: UserResource[] = data.map((res) => ({
     id: res.id,
-    section: res.section,
     patchUniqueId: res.patch.unique_id,
     patchId: res.patch.id,
     patchName: res.patch.name,

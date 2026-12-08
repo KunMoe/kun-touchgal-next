@@ -100,7 +100,6 @@ const cases: [string, ReactElement, string, string][] = [
     createElement(UserResourceCard, {
       resource: {
         id: 1,
-        section: 'galgame',
         patchUniqueId: 'abcd1234',
         patchId: 1,
         patchName: 'kun-resource',

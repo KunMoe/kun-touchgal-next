@@ -7,6 +7,7 @@ import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import Link from 'next/link'
 import { KunPatchAttribute } from '~/components/kun/PatchAttribute'
 import { bannerVariantUrl } from '~/utils/imageVariant'
+import { buildResourceLink } from '~/utils/patch/patchLink'
 
 import type { UserResource as UserResourceType } from '~/types/api/user'
 
@@ -25,7 +26,7 @@ export const UserResourceCard = ({ resource }: Props) => {
     <Card
       isPressable
       as={Link}
-      href={`/${resource.patchUniqueId}?tab=resources&resourceSection=${resource.section}&resourceId=${resource.id}`}
+      href={buildResourceLink(resource.patchUniqueId, resource.id)}
       prefetch={false}
       className="w-full"
     >
