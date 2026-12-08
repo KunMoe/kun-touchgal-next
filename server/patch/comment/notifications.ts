@@ -1,5 +1,5 @@
 import type { KunTx } from '~/prisma/index'
-import { buildCommentLink } from '~/utils/patch/buildCommentLink'
+import { buildCommentLink } from '~/utils/patch/patchLink'
 
 // 删除评论 (及级联带走的整棵回复子树) 前, 清理指向这些评论的全部站内信。
 // 挂在评论 link 上的通知全仓只有三类: comment (回复 / 资源一级评论)、

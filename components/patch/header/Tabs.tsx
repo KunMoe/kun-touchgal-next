@@ -13,22 +13,22 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { Tab, Tabs } from '@heroui/react'
 import { IntroductionTab } from '~/components/patch/introduction/IntroductionTab'
 import { KunLoading } from '~/components/kun/Loading'
-import { mergePatchTabTargets, readPatchTabTargets } from './tabTargets'
+import { mergePatchTabTargets } from './tabTargets'
+import {
+  getSelectedTab,
+  hasTabDeepLink,
+  isPatchTabKey,
+  readPatchTabTargets
+} from '~/utils/patch/patchLink'
 import { canRestoreResourceView } from '~/components/patch/resource/resourceView'
 import type { PatchIntroduction } from '~/types/api/patch'
-
-type PatchTabKey = 'introduction' | 'resources' | 'comments' | 'rating'
+import type { PatchTabKey } from '~/utils/patch/patchLink'
 
 interface PatchHeaderProps {
   id: number
   vndbId: string
   uid?: number
   intro: PatchIntroduction
-}
-
-interface SearchParamsLike {
-  get: (key: string) => string | null
-  toString: () => string
 }
 
 // 预热与 dynamic 必须共用同一个 import(), 否则 Turbopack 会编出两份入口变体块
@@ -65,42 +65,6 @@ const RatingTab = dynamic(
     )
   }
 )
-
-const isPatchTabKey = (value: string | null): value is PatchTabKey => {
-  return (
-    value === 'introduction' ||
-    value === 'resources' ||
-    value === 'comments' ||
-    value === 'rating'
-  )
-}
-
-const getSelectedTab = (searchParams: SearchParamsLike): PatchTabKey => {
-  const targetTab = searchParams.get('tab')
-
-  if (targetTab === 'comments' || searchParams.get('commentId')) {
-    return 'comments'
-  }
-
-  if (targetTab === 'rating' || searchParams.get('ratingId')) {
-    return 'rating'
-  }
-
-  if (targetTab === 'resources' || searchParams.get('resourceId')) {
-    return 'resources'
-  }
-
-  return isPatchTabKey(targetTab) ? targetTab : 'introduction'
-}
-
-const hasTabDeepLink = (searchParams: SearchParamsLike) => {
-  return Boolean(
-    searchParams.get('tab') ||
-    searchParams.get('commentId') ||
-    searchParams.get('ratingId') ||
-    searchParams.get('resourceId')
-  )
-}
 
 export const PatchHeaderTabs = ({
   id,

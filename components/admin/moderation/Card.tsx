@@ -20,7 +20,7 @@ import Link from 'next/link'
 import { ExternalLink } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { kunFetchPut } from '~/utils/kunFetch'
-import { buildCommentLink } from '~/utils/patch/buildCommentLink'
+import { buildCommentLink } from '~/utils/patch/patchLink'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import {
   MODERATION_CONTENT_TYPE_MAP,

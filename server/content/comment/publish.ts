@@ -1,6 +1,6 @@
 import { prisma } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
-import { buildCommentLink } from '~/utils/patch/buildCommentLink'
+import { buildCommentLink } from '~/utils/patch/patchLink'
 import {
   buildMentionContent,
   extractMentionUserIds

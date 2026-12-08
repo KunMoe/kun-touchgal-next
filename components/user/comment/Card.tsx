@@ -3,7 +3,7 @@
 import { Card, CardBody, Chip, Link, Tooltip } from '@heroui/react'
 import { Heart } from 'lucide-react'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
-import { buildCommentLink } from '~/utils/patch/buildCommentLink'
+import { buildCommentLink } from '~/utils/patch/patchLink'
 import type { UserComment } from '~/types/api/user'
 
 interface Props {

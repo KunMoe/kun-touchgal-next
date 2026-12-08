@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  mergePatchTabTargets,
-  readPatchTabTargets
-} from '~/components/patch/header/tabTargets'
+import { mergePatchTabTargets } from '~/components/patch/header/tabTargets'
+import { readPatchTabTargets } from '~/utils/patch/patchLink'
 
 const params = (query: string) => new URLSearchParams(query)
 

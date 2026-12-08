@@ -30,7 +30,7 @@ import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback
 import { GalgameSummaryCard } from './GalgameSummaryCard'
 import { OtherResources } from './OtherResources'
 import { getResourcePageTitle } from '~/utils/patch/getResourcePageTitle'
-import { parseDeepLinkId } from '~/utils/patch/parseDeepLinkId'
+import { parseDeepLinkId } from '~/utils/patch/patchLink'
 import { formatNumber } from '~/utils/formatNumber'
 import { cn } from '~/utils/cn'
 import { kunCjkIndentClass } from '~/utils/kunCjkIndent'

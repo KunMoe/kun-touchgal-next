@@ -3,7 +3,7 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
 import { defineLikeTarget, setLike } from '~/app/api/patch/_like'
 import { patchCommentLikeSchema } from '~/validations/patch'
-import { buildCommentLink } from '~/utils/patch/buildCommentLink'
+import { buildCommentLink } from '~/utils/patch/patchLink'
 import { invalidatePatchCommentCache } from '~/server/patch/comment/cache'
 import { commentExcerpt } from '~/server/patch/comment/html'
 import {

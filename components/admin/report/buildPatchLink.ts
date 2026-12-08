@@ -1,4 +1,4 @@
-import { buildCommentLink } from '~/utils/patch/buildCommentLink'
+import { buildCommentLink } from '~/utils/patch/patchLink'
 import type { AdminReport } from '~/types/api/admin'
 
 export const buildPatchLink = (report: AdminReport) => {

@@ -1,29 +1,8 @@
-import { SUPPORTED_RESOURCE_SECTION } from '~/constants/resource'
-import { parseDeepLinkId } from '~/utils/patch/parseDeepLinkId'
-
-export interface PatchTabTargets {
-  commentId: number | null
-  ratingId: number | null
-  resourceId: number | null
-  resourceSection: string | null
-}
+import { readPatchTabTargets } from '~/utils/patch/patchLink'
+import type { PatchTabTargets } from '~/utils/patch/patchLink'
 
 interface SearchParamsGetter {
   get: (key: string) => string | null
-}
-
-export const readPatchTabTargets = (
-  searchParams: SearchParamsGetter
-): PatchTabTargets => {
-  const section = searchParams.get('resourceSection')
-
-  return {
-    commentId: parseDeepLinkId(searchParams.get('commentId')),
-    ratingId: parseDeepLinkId(searchParams.get('ratingId')),
-    resourceId: parseDeepLinkId(searchParams.get('resourceId')),
-    resourceSection:
-      section && SUPPORTED_RESOURCE_SECTION.includes(section) ? section : null
-  }
 }
 
 // 切 tab 会把其它 tab 的深链参数从 URL 剥掉. 保活的隐藏面板若随之拿到 null, 评论会
