@@ -12,14 +12,14 @@ vi.mock('~/prisma/index', () => ({
 }))
 
 import { KUN_MARKDOWN_PROFILES } from '~/server/render/profiles'
-import { getComment } from '~/app/api/admin/comment/get'
+import { adminCommentExcerpt, getComment } from '~/app/api/admin/comment/get'
 
 const COMMENT_HTML_VERSION = KUN_MARKDOWN_PROFILES.comment.version
 const input = { page: 1, limit: 30 } as Parameters<typeof getComment>[0]
 
 const commentRow = (html: string, version: number) => ({
   id: 1,
-  content: '## NEW\n\n**粗体** <https://a.example>',
+  content: '## New Arrivals\n\n**粗体** <https://a.example>',
   content_html: html,
   content_html_version: version,
   status: 0,
@@ -39,14 +39,26 @@ describe('后台评论列表的摘要', () => {
   it('取落库 HTML 的显示文本: 标题不转大写, 自动链接不被吞掉', async () => {
     findManyMock.mockResolvedValue([
       commentRow(
-        '<h2>NEW</h2>\n<p><strong>粗体</strong> <a href="https://a.example">https://a.example</a></p>',
+        '<h2>New Arrivals</h2>\n<p><strong>粗体</strong> <a href="https://a.example">https://a.example</a></p>',
         COMMENT_HTML_VERSION
       )
     ])
 
     const { comments } = await getComment(input)
 
-    expect(comments[0].content).toBe('NEW 粗体 https://a.example')
+    expect(comments[0].content).toBe('New Arrivals 粗体 https://a.example')
+  })
+
+  it('摘要按码点截到 233, 编辑响应用的是同一个函数', () => {
+    const text = `${'字'.repeat(232)}😀尾`
+
+    expect(
+      adminCommentExcerpt({
+        content: text,
+        content_html: `<p>${text}</p>`,
+        content_html_version: COMMENT_HTML_VERSION
+      })
+    ).toBe(`${'字'.repeat(232)}😀`)
   })
 
   it('版本落后的评论显示原文, 不是空白', async () => {
@@ -54,6 +66,8 @@ describe('后台评论列表的摘要', () => {
 
     const { comments } = await getComment(input)
 
-    expect(comments[0].content).toBe('## NEW **粗体** <https://a.example>')
+    expect(comments[0].content).toBe(
+      '## New Arrivals **粗体** <https://a.example>'
+    )
   })
 })

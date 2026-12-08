@@ -128,7 +128,7 @@ describe('updateComment', () => {
   // 前端拿它原样换进后台列表: 与列表 (get.ts) 同一个函数, 取这次渲染的 HTML
   it('返回新正文在列表里的摘要', async () => {
     renderMock.mockResolvedValue({
-      html: '<h2>NEW</h2>\n<p><a href="https://a.example">链接</a></p>',
+      html: '<h2>New Arrivals</h2>\n<p><a href="https://a.example">链接</a></p>',
       version: KUN_MARKDOWN_PROFILES.comment.version
     })
 
@@ -136,12 +136,12 @@ describe('updateComment', () => {
       updateComment(
         {
           commentId: 1,
-          content: '## NEW\n\n[链接](https://a.example)',
+          content: '## New Arrivals\n\n[链接](https://a.example)',
           isSpoiler: false
         },
         kunTestActor({ uid: 99, role: 4, name: 'admin' })
       )
-    ).resolves.toEqual({ contentExcerpt: 'NEW 链接' })
+    ).resolves.toEqual({ contentExcerpt: 'New Arrivals 链接' })
   })
 
   // 送审豁免只看操作者的真实角色 (超级管理员豁免), 后台入口不另开口子

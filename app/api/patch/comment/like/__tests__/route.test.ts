@@ -289,6 +289,29 @@ describe('PUT /api/patch/comment/like', () => {
     })
   })
 
+  it('notice excerpt is cut at 107 code points without splitting an emoji', async () => {
+    const text = `${'字'.repeat(106)}😀尾`
+    commentFindUniqueMock.mockResolvedValue({
+      id: 8,
+      user_id: 1,
+      status: 0,
+      content: text,
+      content_html: `<p>${text}</p>`,
+      content_html_version: KUN_MARKDOWN_PROFILES.comment.version,
+      resource_id: null,
+      patch_id: 7,
+      patch: { unique_id: 'kun123' }
+    })
+
+    await PUT(mockRequest)
+    expect(createDedupMessageMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: `赞了您的评论：${'字'.repeat(106)}😀`
+      }),
+      transactionClient
+    )
+  })
+
   // 重试、陈旧按钮、另一个标签页发来的同一意图: 已处于目标状态, count 为 0, 通知与萌萌点都不动
   it('isLike=true when already liked is a no-op: no notice, no point, still answers true', async () => {
     likeCreateManyMock.mockResolvedValue({ count: 0 })

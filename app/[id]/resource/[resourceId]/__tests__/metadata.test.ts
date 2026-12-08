@@ -30,10 +30,10 @@ const metadataOf = async (markdown: string) => {
 describe('资源页的描述', () => {
   it('取备注的显示文本: 标题不转大写, 链接与图片地址不进描述', async () => {
     const metadata = await metadataOf(
-      '# README FIRST\n\n解压密码见 [说明](https://example.com/readme) ![图](https://cdn.example.com/a.webp)\n\n第二段'
+      '# Read Me First\n\n解压密码见 [说明](https://example.com/readme) ![图](https://cdn.example.com/a.webp)\n\n第二段'
     )
 
-    expect(metadata.description).toBe('README FIRST 解压密码见 说明 第二段')
+    expect(metadata.description).toBe('Read Me First 解压密码见 说明 第二段')
   })
 
   it('按码点截到 170', async () => {

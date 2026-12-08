@@ -83,7 +83,7 @@ export interface AdminComment {
   id: number
   uniqueId: string
   user: KunUser
-  // 纯文本摘要 (adminCommentExcerpt), 不是原文
+  // 摘要 (adminCommentExcerpt): 落库 HTML 可信时是显示文本, 否则是折叠空白后的原文
   content: string
   patchName: string
   patchId: number

@@ -22,12 +22,12 @@ const row = {
 describe('toPatchComment 的 contentPreview', () => {
   it('取显示文本: 标题不转大写, 链接不追加地址', () => {
     const comment = toPatchComment(row, {
-      html: '<h2>NEW</h2>\n<p><a href="https://a.example">链接</a> 正文</p>' as KunSafeHtml,
+      html: '<h2>New Arrivals</h2>\n<p><a href="https://a.example">链接</a> 正文</p>' as KunSafeHtml,
       isLike: false,
       rootId: null,
       replyToUser: null
     })
 
-    expect(comment.contentPreview).toBe('NEW 链接 正文')
+    expect(comment.contentPreview).toBe('New Arrivals 链接 正文')
   })
 })

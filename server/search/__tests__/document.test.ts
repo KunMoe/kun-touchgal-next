@@ -1,4 +1,24 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+// 对账一次构建全部文档: 搜索文本不读写渲染缓存, 否则每篇简介都会写进 Redis
+const { readCacheSpy, writeCacheSpy } = vi.hoisted(() => ({
+  readCacheSpy: vi.fn(),
+  writeCacheSpy: vi.fn()
+}))
+vi.mock('~/server/render/markdownHtmlCache', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('~/server/render/markdownHtmlCache')>()
+  return {
+    ...actual,
+    readMarkdownHtmlCache: readCacheSpy.mockImplementation(
+      actual.readMarkdownHtmlCache
+    ),
+    writeMarkdownHtmlCache: writeCacheSpy.mockImplementation(
+      actual.writeMarkdownHtmlCache
+    )
+  }
+})
+
 import {
   SEARCH_COUNT_FIELDS,
   SEARCH_INTRODUCTION_MAX_LENGTH,
@@ -67,6 +87,15 @@ describe('markdownToSearchText', () => {
       '正文\n\n::kun-link{href="https://pan.example.com/s/abc" text="点我前往购买"}\n\n::kun-video{src="https://cdn.example.com/pv.webm"}\n\n支持正版'
     )
     expect(text).toBe('正文 支持正版')
+  })
+
+  it('不读写渲染缓存', async () => {
+    readCacheSpy.mockClear()
+    writeCacheSpy.mockClear()
+
+    expect(await markdownToSearchText('**正文**')).toBe('正文')
+    expect(readCacheSpy).not.toHaveBeenCalled()
+    expect(writeCacheSpy).not.toHaveBeenCalled()
   })
 
   it('冒号开头的普通文字照常进索引 (方言只认整行短代码)', async () => {

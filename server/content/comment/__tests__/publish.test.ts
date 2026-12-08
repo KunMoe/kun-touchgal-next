@@ -161,8 +161,17 @@ describe('planCommentNotifications', () => {
     const [reply] = planCommentNotifications(
       subject({ parent: { authorId: 9, text: `${'p'.repeat(106)}😀尾` } })
     )
+    const [mention] = planCommentNotifications(
+      subject({
+        content: '[@a](/user/5/comment)',
+        text: `${'m'.repeat(49)}😀尾`
+      })
+    )
 
     expect(reply.content).toBe(`回复了您的评论：${'p'.repeat(106)}😀`)
+    expect(mention.content).toBe(
+      `kun 在「游戏名」的评论区提到了您\n${'m'.repeat(49)}😀`
+    )
   })
 })
 

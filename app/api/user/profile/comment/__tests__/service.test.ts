@@ -107,16 +107,32 @@ describe('主页评论 tab 的摘要', () => {
     findManyMock.mockResolvedValue([
       {
         ...commentRow(0),
-        content: '**粗体** [链接](https://a.example)',
+        content: '**粗体** <https://a.example>',
         content_html:
-          '<p><strong>粗体</strong> <a href="https://a.example">链接</a></p>',
+          '<p><strong>粗体</strong> <a href="https://a.example">https://a.example</a></p>',
         content_html_version: KUN_MARKDOWN_PROFILES.comment.version
       }
     ])
 
     const { comments } = await getUserComment(input, { uid: 9, role: 1 })
 
-    expect(comments[0].content).toBe('粗体 链接')
+    expect(comments[0].content).toBe('粗体 https://a.example')
+  })
+
+  it('摘要按码点截到 233', async () => {
+    const text = `${'字'.repeat(232)}😀尾`
+    findManyMock.mockResolvedValue([
+      {
+        ...commentRow(0),
+        content: text,
+        content_html: `<p>${text}</p>`,
+        content_html_version: KUN_MARKDOWN_PROFILES.comment.version
+      }
+    ])
+
+    const { comments } = await getUserComment(input, { uid: 9, role: 1 })
+
+    expect(comments[0].content).toBe(`${'字'.repeat(232)}😀`)
   })
 
   it('版本落后的评论显示原文, 不是空白', async () => {
