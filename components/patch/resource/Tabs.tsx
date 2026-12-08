@@ -40,6 +40,10 @@ import { cn } from '~/utils/cn'
 import { kunCjkIndentClass } from '~/utils/kunCjkIndent'
 import { getResourceView } from './resourceView'
 import { isPendingStatus } from '~/constants/contentStatus'
+import {
+  buildResourceDetailPath,
+  resolveTargetSection
+} from '~/utils/patch/patchLink'
 
 type ResourceSection = (typeof SUPPORTED_RESOURCE_SECTION)[number]
 
@@ -112,22 +116,14 @@ export const ResourceTabs = ({
       return
     }
 
-    if (targetResourceSection) {
+    // 链接里的分区只是提示: 资源改过分区之后, 存量站内信带的是旧分区
+    const section = resolveTargetSection(resources, {
+      resourceId: targetResourceId,
+      resourceSection: targetResourceSection
+    })
+    if (section) {
       locatedSectionTargetRef.current = targetKey
-      setSelectedSection(targetResourceSection)
-      return
-    }
-
-    if (!targetResourceId) {
-      return
-    }
-
-    const targetResource = resources.find(
-      (resource) => resource.id === targetResourceId
-    )
-    if (targetResource) {
-      locatedSectionTargetRef.current = targetKey
-      setSelectedSection(targetResource.section as ResourceSection)
+      setSelectedSection(section as ResourceSection)
     }
   }, [resources, targetResourceId, targetResourceSection])
 
@@ -221,7 +217,7 @@ export const ResourceTabs = ({
     if (window.getSelection()?.toString()) {
       return
     }
-    router.push(`/${resource.uniqueId}/resource/${resource.id}`)
+    router.push(buildResourceDetailPath(resource.uniqueId, resource.id))
   }
 
   // 按压态直接写在卡片 DOM 上而不放 state: 放在本组件顶层时, 按下和抬起
@@ -258,7 +254,7 @@ export const ResourceTabs = ({
                 className={cn('font-medium', kunCjkIndentClass(resource.name))}
               >
                 <Link
-                  href={`/${resource.uniqueId}/resource/${resource.id}`}
+                  href={buildResourceDetailPath(resource.uniqueId, resource.id)}
                   className="transition-colors group-hover/resource-card:text-primary"
                 >
                   {resource.name}
