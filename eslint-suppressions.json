@@ -476,11 +476,6 @@
       "count": 1
     }
   },
-  "server/message/createMentionMessage.ts": {
-    "kun/inv-content-02": {
-      "count": 1
-    }
-  },
   "server/moderation/policy.ts": {
     "kun/inv-config-01": {
       "count": 1

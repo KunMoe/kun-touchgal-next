@@ -20,6 +20,7 @@ vi.mock('~/server/abuse/budget', () => ({
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { kunLog } from '~/lib/log.server'
+import { KUN_MARKDOWN_PROFILES } from '~/server/render/profiles'
 import {
   onCommentPublished,
   planCommentNotifications
@@ -31,6 +32,7 @@ const subject = (
 ): CommentNotificationSubject => ({
   id: 11,
   content: 'comment',
+  text: 'comment',
   authorId: 7,
   authorName: 'kun',
   patchName: '游戏名',
@@ -44,10 +46,10 @@ const subject = (
 // 三类通知的文案在这里逐字钉住: 它们曾在 create.ts 与 apply.ts 各有一份,
 // 靠注释要求「逐字一致」
 describe('planCommentNotifications', () => {
-  it('回复通知父评论作者, 引用父评论正文的前 107 字', () => {
+  it('回复通知父评论作者, 引用父评论显示文本的前 107 字', () => {
     expect(
       planCommentNotifications(
-        subject({ parent: { authorId: 9, content: 'p'.repeat(200) } })
+        subject({ parent: { authorId: 9, text: 'p'.repeat(200) } })
       )
     ).toEqual([
       {
@@ -60,11 +62,11 @@ describe('planCommentNotifications', () => {
     ])
   })
 
-  it('资源的一级评论通知上传者, 引用评论正文的前 107 字, 深链到资源页', () => {
+  it('资源的一级评论通知上传者, 引用评论显示文本的前 107 字, 深链到资源页', () => {
     expect(
       planCommentNotifications(
         subject({
-          content: 'c'.repeat(200),
+          text: 'c'.repeat(200),
           resourceId: 5,
           resourceOwnerId: 3
         })
@@ -86,7 +88,7 @@ describe('planCommentNotifications', () => {
         subject({
           resourceId: 42,
           resourceOwnerId: 3,
-          parent: { authorId: 9, content: 'parent' }
+          parent: { authorId: 9, text: 'parent' }
         })
       )
     ).toEqual([
@@ -100,14 +102,17 @@ describe('planCommentNotifications', () => {
     ])
   })
 
-  it('提及通知带评论者与游戏名, 正文取纯文本的前 50 字', () => {
-    const content = `[@a](/user/5/comment) ${'字'.repeat(80)}`
-
-    const [mention] = planCommentNotifications(subject({ content }))
+  it('提及通知带评论者与游戏名, 正文取显示文本的前 50 字; 收件人从原文认', () => {
+    const [mention] = planCommentNotifications(
+      subject({
+        content: `[@a](/user/5/comment) ${'字'.repeat(80)}`,
+        text: `@a ${'字'.repeat(80)}`
+      })
+    )
 
     expect(mention).toEqual({
       type: 'mention',
-      content: `kun 在「游戏名」的评论区提到了您\n${`@a ${'字'.repeat(80)}`.slice(0, 50)}`,
+      content: `kun 在「游戏名」的评论区提到了您\n@a ${'字'.repeat(47)}`,
       sender_id: 7,
       recipient_id: 5,
       link: '/patch-10?tab=comments&commentId=11'
@@ -130,7 +135,7 @@ describe('planCommentNotifications', () => {
   it('回复自己的评论、评论自己上传的资源都不通知', () => {
     expect(
       planCommentNotifications(
-        subject({ parent: { authorId: 7, content: 'parent' } })
+        subject({ parent: { authorId: 7, text: 'parent' } })
       )
     ).toEqual([])
     expect(
@@ -142,7 +147,7 @@ describe('planCommentNotifications', () => {
     const planned = planCommentNotifications(
       subject({
         content: '[@p](/user/9/comment) 你好',
-        parent: { authorId: 9, content: 'parent' }
+        parent: { authorId: 9, text: 'parent' }
       })
     )
 
@@ -150,6 +155,14 @@ describe('planCommentNotifications', () => {
       ['comment', 9],
       ['mention', 9]
     ])
+  })
+
+  it('摘要按码点截断, 不劈开 emoji', () => {
+    const [reply] = planCommentNotifications(
+      subject({ parent: { authorId: 9, text: `${'p'.repeat(106)}😀尾` } })
+    )
+
+    expect(reply.content).toBe(`回复了您的评论：${'p'.repeat(106)}😀`)
   })
 })
 
@@ -225,6 +238,77 @@ describe('onCommentPublished', () => {
       ]
     ])
     expect(order).toEqual(['createMany', 'invalidate:9'])
+  })
+
+  // 通知里引用读者在页面上看到的文字: 落库 HTML 可信就从它投影, 版本落后的退回原文
+  it('通知正文取评论与父评论落库 HTML 的显示文本', async () => {
+    const version = KUN_MARKDOWN_PROFILES.comment.version
+    rec.on(
+      'patch_comment.findUnique',
+      row({
+        content: '[@a](/user/5/comment) 看 <https://a.example>',
+        content_html:
+          '<p><a href="/user/5/comment">@a</a> 看 <a href="https://a.example">https://a.example</a></p>',
+        content_html_version: version,
+        parent: {
+          user_id: 9,
+          content: '**父评论**',
+          content_html: '<p><strong>父评论</strong></p>',
+          content_html_version: version
+        }
+      })
+    )
+
+    await onCommentPublished(11)
+
+    const select = (
+      rec.outside.find((item) => item.label === 'patch_comment.findUnique')
+        ?.args as { select: Record<string, unknown> }
+    ).select
+    expect(select).toMatchObject({
+      content_html: true,
+      content_html_version: true,
+      parent: { select: { content_html: true, content_html_version: true } }
+    })
+    expect(created()).toEqual([
+      [
+        expect.objectContaining({
+          type: 'comment',
+          recipient_id: 9,
+          content: '回复了您的评论：父评论'
+        }),
+        expect.objectContaining({
+          type: 'mention',
+          recipient_id: 5,
+          content: 'kun 在「游戏名」的评论区提到了您\n@a 看 https://a.example'
+        })
+      ]
+    ])
+  })
+
+  it('父评论的落库 HTML 版本落后时引用它的原文, 不重渲染', async () => {
+    rec.on(
+      'patch_comment.findUnique',
+      row({
+        parent: {
+          user_id: 9,
+          content: '**父评论**',
+          content_html: '<p><strong>父评论</strong></p>',
+          content_html_version: 0
+        }
+      })
+    )
+
+    await onCommentPublished(11)
+
+    expect(created()).toEqual([
+      [
+        expect.objectContaining({
+          type: 'comment',
+          content: '回复了您的评论：**父评论**'
+        })
+      ]
+    ])
   })
 
   // 同一条评论会多次变为公开: 编辑后重审通过、隐藏后恢复。回复通知的正文引用父评论,

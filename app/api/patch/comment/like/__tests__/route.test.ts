@@ -99,6 +99,7 @@ vi.mock('~/prisma/index', () => ({
 }))
 
 import { PUT } from '~/app/api/patch/comment/like/route'
+import { KUN_MARKDOWN_PROFILES } from '~/server/render/profiles'
 
 const mockRequest = new Request('http://localhost') as unknown as Parameters<
   typeof PUT
@@ -248,6 +249,44 @@ describe('PUT /api/patch/comment/like', () => {
     expect(invalidateUnreadMock).toHaveBeenCalledWith(1)
     // 取消点赞同样改变 likeCount
     expect(invalidateCommentCacheMock).toHaveBeenCalledWith(7)
+  })
+
+  // 通知里引用读者看到的文字; 早期只链到补丁页的通知当时存的是原文的前 107 个码元,
+  // 取消点赞时照那时的写法认出来, 不能拿现在的显示文本去比
+  it('notice quotes the display text while the legacy match keeps the raw slice', async () => {
+    commentFindUniqueMock.mockResolvedValue({
+      id: 8,
+      user_id: 1,
+      status: 0,
+      content: '**说得好** [链接](https://a.example)',
+      content_html:
+        '<p><strong>说得好</strong> <a href="https://a.example">链接</a></p>',
+      content_html_version: KUN_MARKDOWN_PROFILES.comment.version,
+      resource_id: null,
+      patch_id: 7,
+      patch: { unique_id: 'kun123' }
+    })
+
+    await PUT(mockRequest)
+    expect(createDedupMessageMock).toHaveBeenCalledWith(
+      expect.objectContaining({ content: '赞了您的评论：说得好 链接' }),
+      transactionClient
+    )
+
+    parsePutBodyMock.mockResolvedValue({ commentId: 8, isLike: false })
+    likeDeleteManyMock.mockResolvedValue({ count: 1 })
+    await PUT(mockRequest)
+    expect(messageDeleteManyMock).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        OR: [
+          { link: COMMENT_LINK },
+          {
+            link: '/kun123',
+            content: '赞了您的评论：**说得好** [链接](https://a.example)'
+          }
+        ]
+      })
+    })
   })
 
   // 重试、陈旧按钮、另一个标签页发来的同一意图: 已处于目标状态, count 为 0, 通知与萌萌点都不动

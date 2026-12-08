@@ -5,6 +5,7 @@ import { defineLikeTarget, setLike } from '~/app/api/patch/_like'
 import { patchCommentLikeSchema } from '~/validations/patch'
 import { buildCommentLink } from '~/utils/patch/buildCommentLink'
 import { invalidatePatchCommentCache } from '~/server/patch/comment/cache'
+import { commentExcerpt } from '~/server/patch/comment/html'
 import {
   decideContentAction,
   isCommentContainerVisible
@@ -46,18 +47,22 @@ const commentLikeTarget = defineLikeTarget({
       where: { user_id: uid, comment_id: comment.id }
     }),
   notice: (comment) => ({
-    content: `赞了您的评论：${comment.content.slice(0, 107)}`,
+    content: `赞了您的评论：${commentExcerpt(comment, 107)}`,
     link: buildCommentLink(
       comment.patch.unique_id,
       comment.id,
       comment.resource_id
     )
   }),
-  // 早期的通知只链到补丁页, 按「补丁页链接 + 同一段内容」认出来一并删掉
+  // 早期的通知只链到补丁页, 按「补丁页链接 + 同一段内容」认出来一并删掉。那时的正文是
+  // 原文按 UTF-16 截的前 107 个码元, 不是现在的显示文本, 这里照旧拼, 勿改成 notice.content
   noticeMatch: (comment, notice) => ({
     OR: [
       { link: notice.link },
-      { link: `/${comment.patch.unique_id}`, content: notice.content }
+      {
+        link: `/${comment.patch.unique_id}`,
+        content: `赞了您的评论：${comment.content.slice(0, 107)}`
+      }
     ]
   }),
   // 评论分页共享缓存内嵌 likeCount 且有 UI 消费方 (CommentLike 直接渲染计数),

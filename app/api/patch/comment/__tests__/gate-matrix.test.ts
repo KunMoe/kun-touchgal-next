@@ -94,7 +94,9 @@ vi.mock('~/server/moderation/submit', () => ({
   enqueueTextModeration: vi.fn()
 }))
 
-vi.mock('~/server/patch/comment/html', () => ({
+// 点赞通知的摘要 (commentExcerpt) 用真实实现
+vi.mock('~/server/patch/comment/html', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/server/patch/comment/html')>()),
   prepareCommentContent: prepareMock
 }))
 

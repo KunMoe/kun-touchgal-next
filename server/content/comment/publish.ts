@@ -7,6 +7,8 @@ import {
 } from '~/server/message/createMentionMessage'
 import { invalidateUnread } from '~/server/message/unread/cache'
 import { reserveAbuseBudget } from '~/server/abuse/budget'
+import { kunExcerpt } from '~/server/content/text'
+import { commentText } from '~/server/patch/comment/html'
 
 // 评论「变为公开」时要发的站内信, 全仓只有这一份: 回复通知、资源一级评论通知、提及通知。
 // 直接发布、审核通过、申诉通过、管理员恢复都走 onCommentPublished; 评论被审核拦截时
@@ -15,14 +17,16 @@ import { reserveAbuseBudget } from '~/server/abuse/budget'
 
 export interface CommentNotificationSubject {
   id: number
+  // 原文只用来认提及; 通知里引用的是显示文本 (commentText), 与读者在页面上看到的一致
   content: string
+  text: string
   authorId: number
   authorName: string
   patchName: string
   patchUniqueId: string
   resourceId: number | null
   // 回复的父评论; 顶层评论为 null
-  parent: { authorId: number; content: string } | null
+  parent: { authorId: number; text: string } | null
   // 所属资源的上传者; 不是资源评论时为 null
   resourceOwnerId: number | null
 }
@@ -51,7 +55,7 @@ export const planCommentNotifications = (
     planned.push({
       ...base,
       type: 'comment',
-      content: `回复了您的评论：${subject.parent.content.slice(0, 107)}`,
+      content: `回复了您的评论：${kunExcerpt(subject.parent.text, 107)}`,
       recipient_id: subject.parent.authorId
     })
   }
@@ -65,7 +69,7 @@ export const planCommentNotifications = (
     planned.push({
       ...base,
       type: 'comment',
-      content: `评论了您发布的资源：${subject.content.slice(0, 107)}`,
+      content: `评论了您发布的资源：${kunExcerpt(subject.text, 107)}`,
       recipient_id: subject.resourceOwnerId
     })
   }
@@ -81,7 +85,7 @@ export const planCommentNotifications = (
       content: buildMentionContent(
         subject.authorName,
         subject.patchName,
-        subject.content
+        subject.text
       ),
       recipient_id: mentionedId
     })
@@ -103,11 +107,20 @@ export const onCommentPublished = async (commentId: number) => {
       select: {
         id: true,
         content: true,
+        content_html: true,
+        content_html_version: true,
         user_id: true,
         resource_id: true,
         patch: { select: { name: true, unique_id: true } },
         user: { select: { name: true, role: true } },
-        parent: { select: { user_id: true, content: true } },
+        parent: {
+          select: {
+            user_id: true,
+            content: true,
+            content_html: true,
+            content_html_version: true
+          }
+        },
         resource: { select: { user_id: true } }
       }
     })
@@ -118,13 +131,17 @@ export const onCommentPublished = async (commentId: number) => {
     const planned = planCommentNotifications({
       id: comment.id,
       content: comment.content,
+      text: commentText(comment),
       authorId: comment.user_id,
       authorName: comment.user.name,
       patchName: comment.patch.name,
       patchUniqueId: comment.patch.unique_id,
       resourceId: comment.resource_id,
       parent: comment.parent
-        ? { authorId: comment.parent.user_id, content: comment.parent.content }
+        ? {
+            authorId: comment.parent.user_id,
+            text: commentText(comment.parent)
+          }
         : null,
       resourceOwnerId: comment.resource?.user_id ?? null
     })
