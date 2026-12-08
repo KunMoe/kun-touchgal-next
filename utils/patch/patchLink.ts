@@ -17,8 +17,10 @@ import { SUPPORTED_RESOURCE_SECTION } from '~/constants/resource'
 
 // ---- 构造器 ----
 
-export const buildResourceDetailPath = (uniqueId: string, resourceId: number) =>
-  `/${uniqueId}/resource/${resourceId}`
+export const buildResourceDetailPath = (
+  uniqueId: string,
+  resourceId: number
+): `/${string}` => `/${uniqueId}/resource/${resourceId}`
 
 // 资源评论指向资源详情页, 游戏评论指向讨论版。输出同时是删除评论 / 取消点赞时
 // user_message.deleteMany 精确匹配的清理键

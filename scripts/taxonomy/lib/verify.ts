@@ -13,6 +13,7 @@ import {
   findTaxonomyViolations,
   isMembershipViolation
 } from '~/validations/resourceTaxonomy'
+import { buildResourceDetailPath } from '~/utils/patch/patchLink'
 import type { TaxonomyViolation } from '~/validations/resourceTaxonomy'
 
 const BATCH_SIZE = 2000
@@ -191,7 +192,7 @@ export const verifyResourceTaxonomy = async (
       }
       const ref = {
         id: row.id,
-        path: `/${row.unique_id}/resource/${row.id}`
+        path: buildResourceDetailPath(row.unique_id, row.id)
       }
       // 判据把词表外的类型同时算作「不属于所在类别」。它们已经记在「类型含词表外的值」里,
       // 这一类只留词表里却放错类别的

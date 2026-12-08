@@ -5,6 +5,7 @@ import {
   createBreadcrumbItem,
   getBreadcrumbTitleKey
 } from '~/constants/routes/routes'
+import { buildResourceDetailPath } from '~/utils/patch/patchLink'
 import { KunNavigationBreadcrumb } from '../NavigationBreadcrumb'
 
 // C56: 页面标题靠 KunBreadcrumbTitle 的 layout effect 注入, SSR 与 NSFW 屏蔽态 (标题为空) 下
@@ -79,5 +80,15 @@ describe('注册标题后末项的 key 与 titleKey 一致', () => {
     const items = createBreadcrumbItem(pathname, params, '标题', '游戏名')
 
     expect(items.at(-1)?.key).toBe(getBreadcrumbTitleKey(pathname, params))
+  })
+
+  // 资源页按解析后的数值 id 登记标题 (page.tsx 的 routeKey), 地址里带前导零也要落到同一个键
+  it('资源页的标题键与页面登记的 routeKey 同源', () => {
+    expect(
+      getBreadcrumbTitleKey('/0712bedd/resource/007', {
+        id: '0712bedd',
+        resourceId: '007'
+      })
+    ).toBe(buildResourceDetailPath('0712bedd', 7))
   })
 })

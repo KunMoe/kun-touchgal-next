@@ -3,6 +3,7 @@ import { KunBreadcrumbTitle } from '~/components/kun/BreadcrumbTitle'
 import { KunNull } from '~/components/kun/Null'
 import { generateKunMetadataTemplate } from './metadata'
 import { getResourcePageTitle } from '~/utils/patch/getResourcePageTitle'
+import { buildResourceDetailPath } from '~/utils/patch/patchLink'
 import { kunGetResourceDetailActions } from './actions'
 import { verifyHeaderCookie } from '~/utils/actions/verifyHeaderCookie'
 import { getViewerContext } from '~/server/viewer/fromHeaders'
@@ -63,7 +64,7 @@ export default async function Kun({ params }: Props) {
         title={isNsfwBlocked ? '' : detail.patchName}
       />
       <KunBreadcrumbTitle
-        routeKey={`/${id}/resource/${detail.resource.id}`}
+        routeKey={buildResourceDetailPath(id, detail.resource.id)}
         title={isNsfwBlocked ? '' : getResourcePageTitle(detail.resource)}
       />
       {isNsfwBlocked ? (

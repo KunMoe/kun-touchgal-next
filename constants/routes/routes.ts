@@ -10,6 +10,7 @@ import {
 } from './matcher'
 import { keyLabelMap } from './constants'
 import { kunMoyuMoe } from '~/config/moyu-moe'
+import { buildResourceDetailPath } from '~/utils/patch/patchLink'
 import type { KunBreadcrumbItem } from './constants'
 
 type NextParams = Readonly<Record<string, string | Array<string> | undefined>>
@@ -38,7 +39,10 @@ export const getBreadcrumbTitleKey = (
   if (isPatchResourcePath(pathname)) {
     const id = getParamValue(params, 'id')
     const resourceId = getParamValue(params, 'resourceId')
-    return id && resourceId ? `/${id}/resource/${resourceId}` : pathname
+    // 与资源页登记标题时的 routeKey 同一个构造器 (那边是解析后的数值 id)
+    return id && resourceId
+      ? buildResourceDetailPath(id, Number(resourceId))
+      : pathname
   }
 
   if (isTagPath(pathname)) {
