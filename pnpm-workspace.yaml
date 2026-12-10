@@ -108,6 +108,12 @@ overrides:
   '@react-types/slider': '3.7.12'
   '@react-types/switch': '3.5.12'
   '@react-types/tabs': '3.3.16'
+  # 过渡期: components/ui 换实现用的单包三件 (react-aria / react-aria-components / react-stately) 要
+  # 更新的 @react-types/shared, 上面那条全局钉版本会把它们一起压回 3.30.0。这个包只有类型, 两份并存
+  # 无妨; 带父包限定的三条随上面整段钉版本一起删
+  'react-aria-components>@react-types/shared': '3.37.1'
+  'react-aria>@react-types/shared': '3.37.1'
+  'react-stately>@react-types/shared': '3.37.1'
 
 allowBuilds:
   '@heroui/shared-utils': true

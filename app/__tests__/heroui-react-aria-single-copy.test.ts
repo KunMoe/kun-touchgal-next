@@ -7,6 +7,11 @@ import { describe, expect, it } from 'vitest'
 // 2026 年再导出 react-aria / react-stately 单包的壳, 同一模块于是有两份实例、两份全局状态:
 // FocusScope 树分裂时 @heroui/use-aria-overlay 认不出 portal 出去的子弹层, 头像菜单里的
 // 「网站内容显示」子菜单一打开父菜单就按失焦关闭. pnpm-workspace.yaml 用 overrides 把家族钉成单版本
+//
+// 过渡期 (components/ui 按族换实现的途中): 换过的族直接用 react-aria-components 单包, 没换的族仍是
+// HeroUI 2.8.1 的拆包。两家各有一份实例是这一段的已知状态 (v2 的浮层与单包的浮层互不相认, 所以途中的
+// 提交不单独上线)。这里守的是「各自只有一份」: 拆包不许被解析成再导出单包的壳 (v2 的组件会悄悄换到
+// 单包的实例上), 单包三件各一个快照、版本与声明一致。HeroUI 2.8.1 删掉之后这份测试整体改写
 const root = process.cwd()
 const lockfile = readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8')
 const snapshots = lockfile.slice(lockfile.indexOf('\nsnapshots:'))
@@ -34,13 +39,40 @@ describe('react-aria 家族只有一份实例', () => {
     const duplicated = [...keys].filter(([, set]) => set.size > 1)
     // 包名带数字的 (@react-aria/i18n) 也要数到
     expect(keys.has('@react-aria/i18n')).toBe(true)
-    expect(duplicated.map(([name]) => name)).toEqual([])
+    // @react-types/shared 只有类型: 拆包钉在 3.30.0, 单包三件要更新的版本
+    // (pnpm-workspace.yaml 里带父包限定的三条 override)
+    expect(duplicated.map(([name]) => name)).toEqual(['@react-types/shared'])
   })
 
-  it('不存在单包壳的实现包', () => {
-    expect(snapshots).not.toMatch(
-      /^ {2}'?(react-aria|react-stately|react-aria-components|@adobe\/react-spectrum)@/m
+  it('单包三件各一个快照, 版本与 package.json 的声明一致', () => {
+    const { dependencies } = JSON.parse(
+      readFileSync(join(root, 'package.json'), 'utf8')
     )
+    for (const name of [
+      'react-aria',
+      'react-aria-components',
+      'react-stately'
+    ]) {
+      const versions = [
+        ...snapshots.matchAll(new RegExp(`^ {2}'?${name}@([^(:\\s']+)`, 'gm'))
+      ].map((match) => match[1])
+      expect(versions, name).toEqual([dependencies[name]])
+    }
+    expect(snapshots).not.toMatch(/^ {2}'?@adobe\/react-spectrum@/m)
+  })
+
+  it('拆包没有被解析成再导出单包的壳', () => {
+    const splitPackages = snapshots
+      .split(/\n(?= {2}\S)/)
+      .filter((block) => /^ {2}'?@react-(?:aria|stately)\//.test(block))
+    const shells = splitPackages
+      .filter((block) =>
+        /^ {6}(?:react-aria|react-stately|react-aria-components):/m.test(block)
+      )
+      .map((block) => block.slice(0, block.indexOf('\n')).trim())
+    // 一个拆包都没切出来的话下面的断言是空转
+    expect(splitPackages.length).toBeGreaterThan(50)
+    expect(shells).toEqual([])
   })
 
   it('use-aria-overlay 与 <Overlay> 共用同一份 FocusScope', () => {
