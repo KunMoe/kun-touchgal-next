@@ -275,3 +275,24 @@ describe('adminUpdateRedirectSchema delaySeconds bounds', () => {
     ).toBe(true)
   })
 })
+
+describe('adminUpdateRedirectSchema enableRedirect', () => {
+  const base = { excludedDomains: [], delaySeconds: 0 }
+
+  // z.coerce.boolean 会把字符串 'false' 解析成 true, 开关只收布尔值
+  it('rejects non-boolean values instead of coercing them', () => {
+    for (const enableRedirect of ['false', 'true', 0, 1, null]) {
+      expect(
+        adminUpdateRedirectSchema.safeParse({ ...base, enableRedirect }).success
+      ).toBe(false)
+    }
+  })
+
+  it('keeps booleans as sent', () => {
+    for (const enableRedirect of [true, false]) {
+      expect(
+        adminUpdateRedirectSchema.safeParse({ ...base, enableRedirect })
+      ).toMatchObject({ success: true, data: { enableRedirect } })
+    }
+  })
+})

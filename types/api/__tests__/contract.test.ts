@@ -7,6 +7,7 @@ import {
 } from '~/utils/kunFetch'
 import type {
   KunApiBody,
+  KunApiInput,
   KunApiMethod,
   KunApiOut,
   KunApiPath,
@@ -58,6 +59,18 @@ type AnyInsideOf<M extends KunApiMethod> = {
   [P in KunApiPath<M>]: true extends HasAny<KunApiOut<M, P>>
     ? `${M} ${P}`
     : never
+}[KunApiPath<M>]
+
+// 入参里推成 unknown 的键: 客户端交什么都编译得过。z.coerce.* 要带类型参数 (kunId 的写法),
+// z.preprocess 的回调参数要标注类型; 布尔开关不用 z.coerce.boolean (它把 'false' 当成 true)
+type UnknownKeys<T> = T extends object
+  ? { [K in keyof T]-?: unknown extends T[K] ? K : never }[keyof T]
+  : never
+
+type UnknownInputOf<M extends KunApiMethod> = {
+  [P in KunApiPath<M>]: unknown extends KunApiInput<M, P>
+    ? never
+    : `${M} ${P} ${UnknownKeys<KunApiInput<M, P>> & string}`
 }[KunApiPath<M>]
 
 interface KunJsonNode {
@@ -174,6 +187,15 @@ describe('KunJson', () => {
 })
 
 describe('入参从 schema 推导', () => {
+  it('写了 input 的路由, 每个键都推得出类型 (由 tsc 检查)', () => {
+    expectTypeOf<
+      | UnknownInputOf<'GET'>
+      | UnknownInputOf<'POST'>
+      | UnknownInputOf<'PUT'>
+      | UnknownInputOf<'DELETE'>
+    >().toEqualTypeOf<never>()
+  })
+
   it('请求体是 z.input, 查询参数的值还得是 string | number (由 tsc 检查)', () => {
     expectTypeOf<
       KunApiBody<'PUT', '/admin/comment/shadow-ban'>

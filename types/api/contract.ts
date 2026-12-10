@@ -68,7 +68,7 @@ export type KunApiOut<
   P extends KunApiRoutePath
 > = KunJson<Exclude<KunRouteBody<KunApiHandler<M, P>>, string>>
 
-type KunApiInput<M extends KunApiMethod, P extends KunApiRoutePath> =
+export type KunApiInput<M extends KunApiMethod, P extends KunApiRoutePath> =
   KunApiHandler<M, P> extends { readonly __kunInput?: infer I } ? I : unknown
 
 // GET / DELETE 的查询参数。路由没写 input 时与原来一样宽松。写了的, 键与必填项按 schema 查,

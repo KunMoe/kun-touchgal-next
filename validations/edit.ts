@@ -10,8 +10,9 @@ const isIntroductionWithinByteLimit = (value: string) =>
   introductionTextEncoder.encode(value).length <=
   MARKDOWN_HTML_CACHE_MAX_MARKDOWN_BYTES
 
+// 参数的标注只定客户端该交的类型 (z.input), 不是运行期的保证: 收到别的类型照旧走下面的判断
 const duplicateQueryField = (maxLength: number) =>
-  z.preprocess((value) => {
+  z.preprocess((value: string | undefined) => {
     if (typeof value !== 'string') {
       return undefined
     }

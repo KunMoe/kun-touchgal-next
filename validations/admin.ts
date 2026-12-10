@@ -227,8 +227,9 @@ export const adminPatchUserSchema = z
       resetDailyImageCount: z
         .literal(true, { message: '清零图片计数的参数无效' })
         .optional(),
+      // 参数的标注只定客户端该交的类型 (z.input), 不是运行期的保证: 收到别的类型照旧走下面的判断
       password: z.preprocess(
-        (value) => {
+        (value: string | undefined) => {
           if (typeof value !== 'string') {
             return value
           }
@@ -420,7 +421,8 @@ export const declinePatchResourceSchema = z.object({
 })
 
 export const adminUpdateRedirectSchema = z.object({
-  enableRedirect: z.coerce.boolean(),
+  // 不用 z.coerce.boolean: 它把 'false' 解析成 true
+  enableRedirect: z.boolean(),
   excludedDomains: z.array(
     z.string().max(500, { message: '单个域名不能超过 500 个字符' })
   ),
