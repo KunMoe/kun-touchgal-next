@@ -7,7 +7,9 @@ const {
   conversationUpdateMock,
   privateMessageCreateMock,
   privateMessageFindManyMock,
-  privateMessageCountMock
+  privateMessageCountMock,
+  privateMessageFindUniqueMock,
+  privateMessageUpdateMock
 } = vi.hoisted(() => ({
   txState: { committed: false },
   invalidateUnreadMock: vi.fn(),
@@ -15,7 +17,9 @@ const {
   conversationUpdateMock: vi.fn(),
   privateMessageCreateMock: vi.fn(),
   privateMessageFindManyMock: vi.fn(),
-  privateMessageCountMock: vi.fn()
+  privateMessageCountMock: vi.fn(),
+  privateMessageFindUniqueMock: vi.fn(),
+  privateMessageUpdateMock: vi.fn()
 }))
 
 // 写入 mock 只挂在 tx 客户端上: create 或递增退回顶层 prisma 直调 (非事务) 时
@@ -27,7 +31,9 @@ vi.mock('~/prisma/index', () => ({
     },
     user_private_message: {
       findMany: privateMessageFindManyMock,
-      count: privateMessageCountMock
+      count: privateMessageCountMock,
+      findUnique: privateMessageFindUniqueMock,
+      update: privateMessageUpdateMock
     },
     $transaction: async (callback: (tx: unknown) => unknown) => {
       const result = await callback({
@@ -46,7 +52,8 @@ vi.mock('~/server/message/unread/cache', () => ({
 
 import {
   getConversationMessages,
-  sendMessage
+  sendMessage,
+  updateMessage
 } from '~/app/api/message/conversation/[id]/service'
 
 describe('sendMessage', () => {
@@ -271,5 +278,43 @@ describe('getConversationMessages', () => {
         { id: 1, content: 'hello', isDeleted: false }
       ]
     })
+  })
+})
+
+describe('updateMessage', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    conversationFindUniqueMock.mockResolvedValue({
+      id: 1,
+      user_a_id: 100,
+      user_b_id: 200
+    })
+  })
+
+  it('应答的 editedAt 就是写进 edited_at 的时刻 (编辑框拿它当编辑时间, 不能为空)', async () => {
+    privateMessageFindUniqueMock.mockResolvedValue({
+      id: 7,
+      conversation_id: 1,
+      sender_id: 100,
+      is_deleted: false
+    })
+    privateMessageUpdateMock.mockImplementation(
+      ({ data }: { data: { content: string; edited_at: Date } }) =>
+        Promise.resolve({
+          id: 7,
+          content: data.content,
+          edited_at: data.edited_at
+        })
+    )
+
+    const result = await updateMessage(
+      1,
+      { messageId: 7, content: 'edited' },
+      100
+    )
+
+    const written = privateMessageUpdateMock.mock.calls[0][0].data.edited_at
+    expect(written).toBeInstanceOf(Date)
+    expect(result).toEqual({ id: 7, content: 'edited', editedAt: written })
   })
 })

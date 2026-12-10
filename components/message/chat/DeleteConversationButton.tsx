@@ -14,6 +14,7 @@ import {
 import { Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { kunFetchDelete } from '~/utils/kunFetch'
+import type { KunApiOut } from '~/types/api/contract'
 import { KunButton } from '~/components/ui/Button'
 
 interface Props {
@@ -32,10 +33,9 @@ export const DeleteConversationButton = ({
   const handleDeleteConversation = async () => {
     setIsDeleting(true)
 
-    const response = await kunFetchDelete<KunResponse<{}>>(
-      `/message/conversation/${conversationId}`,
-      { action: 'conversation' }
-    )
+    const response = await kunFetchDelete<
+      KunApiOut<'DELETE', '/message/conversation/[id]'>
+    >(`/message/conversation/${conversationId}`, { action: 'conversation' })
 
     if (typeof response === 'string') {
       toast.error(response)

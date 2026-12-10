@@ -20,6 +20,7 @@ import {
 } from '@heroui/react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { kunFetchPut, kunFetchDelete } from '~/utils/kunFetch'
+import type { KunApiOut } from '~/types/api/contract'
 import toast from 'react-hot-toast'
 import type {
   MessageUpdateData,
@@ -53,7 +54,7 @@ export const ChatMessage = memo(function ChatMessage({
 
     setIsSubmitting(true)
     const response = await kunFetchPut<
-      KunResponse<{ id: number; content: string; editedAt: string }>
+      KunApiOut<'PUT', '/message/conversation/[id]'>
     >(`/message/conversation/${conversationId}`, {
       messageId: message.id,
       content: editContent.trim()
@@ -75,10 +76,9 @@ export const ChatMessage = memo(function ChatMessage({
 
   const handleDelete = async () => {
     setIsSubmitting(true)
-    const response = await kunFetchDelete<KunResponse<{}>>(
-      `/message/conversation/${conversationId}`,
-      { messageId: message.id }
-    )
+    const response = await kunFetchDelete<
+      KunApiOut<'DELETE', '/message/conversation/[id]'>
+    >(`/message/conversation/${conversationId}`, { messageId: message.id })
 
     if (typeof response === 'string') {
       toast.error(response)

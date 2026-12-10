@@ -73,10 +73,12 @@ export const EditResourceDialog = ({
 
   const handleUpdateResource = async () => {
     setEditing(true)
-    const res = await kunFetchPut<KunResponse<PatchResource>>(
-      `/${type}/resource`,
-      { resourceId: resource.id, ...toRequest(getValues()) }
-    )
+    const body = { resourceId: resource.id, ...toRequest(getValues()) }
+    // 两个入口分开写: 地址是字面量, 请求体与应答都按各自的路由检查
+    const res =
+      type === 'admin'
+        ? await kunFetchPut('/admin/resource', body)
+        : await kunFetchPut('/patch/resource', body)
     kunErrorHandler(res, (value) => {
       reset()
       onSuccess(value)

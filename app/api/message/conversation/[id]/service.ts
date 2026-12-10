@@ -159,18 +159,20 @@ export const updateMessage = async (
     return '无法编辑已删除的消息'
   }
 
+  // 回写入的这个时刻 (与读回的列值相同): 列可空, 读回的值在类型上也可空, 编辑框却要拿它当编辑时间
+  const editedAt = new Date()
   const updated = await prisma.user_private_message.update({
     where: { id: messageId },
     data: {
       content,
-      edited_at: new Date()
+      edited_at: editedAt
     }
   })
 
   return {
     id: updated.id,
     content: updated.content,
-    editedAt: updated.edited_at
+    editedAt
   }
 }
 

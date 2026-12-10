@@ -10,6 +10,7 @@ import { ChatInput } from './ChatInput'
 import { DeleteConversationButton } from './DeleteConversationButton'
 import { KunAvatar } from '~/components/kun/floating-card/KunAvatar'
 import { kunFetchGet, kunFetchPut } from '~/utils/kunFetch'
+import type { KunApiOut } from '~/types/api/contract'
 import { kunDocumentTitle } from '~/utils/pageMetadata'
 import { useUserStore } from '~/store/userStore'
 import { applyUnreadSnapshot } from '~/store/session'
@@ -19,7 +20,6 @@ import type {
   MessageUpdateData,
   PrivateMessage
 } from '~/types/api/conversation'
-import type { UnreadSnapshot } from '~/types/api/message'
 
 interface Props {
   conversationId: number
@@ -42,11 +42,7 @@ const sortMessagesByTime = (msgs: PrivateMessage[]) => {
 
 const fetchHistoryPage = async (query: HistoryQuery) => {
   const response = await kunFetchGet<
-    KunResponse<{
-      messages: PrivateMessage[]
-      total: number
-      otherUser: KunUser
-    }>
+    KunApiOut<'GET', '/message/conversation/[id]'>
   >(`/message/conversation/${query.conversationId}`, {
     page: query.page,
     limit: query.limit
@@ -144,9 +140,9 @@ export const ChatContainer = ({
 
   useEffect(() => {
     const markAsRead = async () => {
-      const response = await kunFetchPut<KunResponse<UnreadSnapshot>>(
-        `/message/conversation/${conversationId}/read`
-      )
+      const response = await kunFetchPut<
+        KunApiOut<'PUT', '/message/conversation/[id]/read'>
+      >(`/message/conversation/${conversationId}/read`)
       if (typeof response !== 'string') {
         applyUnreadSnapshot(response)
       }

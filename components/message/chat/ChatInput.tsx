@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Textarea } from '@heroui/react'
 import { Send } from 'lucide-react'
 import { kunFetchPost } from '~/utils/kunFetch'
+import type { KunApiOut } from '~/types/api/contract'
 import { isKunEnterKey, isKunImeEnter } from '~/utils/kunKeyboard'
 import toast from 'react-hot-toast'
 import { KunButton } from '~/components/ui/Button'
@@ -39,7 +40,7 @@ export const ChatInput = ({ conversationId, onMessageSent }: Props) => {
     // kunFetch 非 2xx 会抛错, 没有 finally 复位 sending 的话上面的守卫会把 Enter 一起锁死
     try {
       const response = await kunFetchPost<
-        KunResponse<{ id: number; content: string; created: string }>
+        KunApiOut<'POST', '/message/conversation/[id]'>
       >(`/message/conversation/${conversationId}`, { content: trimmedContent })
 
       if (typeof response === 'string') {
