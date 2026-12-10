@@ -33,7 +33,10 @@ const STYLESHEET_IMPORT =
   /(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]+\.(?:css|scss|sass|less))['"]/g
 
 describe('本地全局样式表只从根布局进入', () => {
-  it('除 app/layout.tsx 引入 ~/styles/index.css 外, 不 import 本地非模块样式表', () => {
+  // 另一个根布局是组件对照页的: tools/ui-gallery 是独立的 Next 项目, 它的 app/layout.tsx 与站点的
+  // app/layout.tsx 是同一个角色, 它导入的 gallery.css 再导入站点的 styles/index.css。只放行这一行,
+  // tools/ 下别的文件照样受这条约束
+  it('除两个根布局 (站点的与组件对照页的) 外, 不 import 本地非模块样式表', () => {
     const imports = sourceFiles.flatMap(({ path, source }) =>
       [...source.matchAll(STYLESHEET_IMPORT)]
         .map((match) => match[1])
@@ -42,7 +45,11 @@ describe('本地全局样式表只从根布局进入', () => {
         .map((spec) => `${path} -> ${spec}`)
     )
 
-    expect(imports).toEqual(['app/layout.tsx -> ~/styles/index.css'])
+    // readdir 的顺序随文件系统而定, 排序后再比
+    expect([...imports].sort()).toEqual([
+      'app/layout.tsx -> ~/styles/index.css',
+      'tools/ui-gallery/app/layout.tsx -> ./gallery.css'
+    ])
   })
 
   // 文档页按 DESIGN.md 用默认 h2 (700 + 顶部分隔线); 其余 kun-prose 渲染的都是

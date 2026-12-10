@@ -1,0 +1,711 @@
+// 对照页截图: 逐格截 PNG 与计算样式 JSON, 供 compare.mjs 比对两次截图 (v2 与 v3, 或 v2 与 v2 复拍)。
+//
+//   node tools/ui-gallery/scripts/shoot.mjs --base http://127.0.0.1:3331 --label v2 \
+//     [--theme light|dark|both] [--viewport 1280x900,390x844] [--only /chip,/modal] [--jobs 2] [--out <dir>]
+//
+// 输出: <out>/<label>/<theme>-<WxH>/<family>/<group>/<id>.<state>.png|json 与 <out>/<label>/manifest.json。
+// <out> 缺省是工作树旁边的 gallery-out (docs/tmp/heroui-v3/gallery-out)。
+// 截图对象是 `next build` + `next start` 起的对照页 (没有 HMR); 浏览器是本机 Chrome 的无头模式 (cdp.mjs)。
+//
+// 可复现性靠这几件事 (两次截图要逐像素相同):
+// - 无限循环的动画 (Spinner、Skeleton 的闪光) 暂停在第 0 帧, 有限的动画与 CSS 过渡直接跳到终点,
+//   再逐帧采样格子与弹层的几何与不透明度, 连续 3 帧不变才截 (framer-motion 的 JS 动画靠这一步等完)
+// - 隐藏光标插入符; 设备像素比 1; 固定颜色空间; 隐藏滚动条 (见 cdp.mjs 的启动参数)
+// - 每格每个状态之前复位: 鼠标移到左上角 (页边距, 不在任何格子上)、失焦、清掉文本选区
+// - 按下态在目标上按下、截图、再拖到格子外松开: 不触发 onPress / 点击 (链接不跳转, 按钮没有涟漪);
+//   链接设为不可拖拽, 拖出去时不会开始拖放
+// - 焦点态先把焦点放在格子的说明文字上 (tabIndex=-1), 再按 Tab: 焦点以键盘方式进入格子 (focus-visible)
+import fs from 'node:fs'
+import path from 'node:path'
+import { launch, sleep } from './cdp.mjs'
+import { DEFAULT_OUT } from './out.mjs'
+
+const log = (line) => process.stdout.write(`${line}\n`)
+
+const parseArgs = (argv) => {
+  const args = {
+    base: null,
+    label: null,
+    theme: 'both',
+    viewport: '1280x900,390x844',
+    only: null,
+    jobs: 2,
+    out: DEFAULT_OUT
+  }
+  for (let i = 0; i < argv.length; i++) {
+    const key = argv[i].replace(/^--/, '')
+    if (!(key in args)) {
+      throw new Error(`未知参数: ${argv[i]}`)
+    }
+    args[key] = argv[++i]
+  }
+  if (!args.base || !args.label) {
+    throw new Error('必须给出 --base 与 --label')
+  }
+  if (!/^[\w.-]+$/.test(args.label)) {
+    throw new Error(`--label 只能含字母、数字、点、横线与下划线: ${args.label}`)
+  }
+  const themes = args.theme === 'both' ? ['light', 'dark'] : [args.theme]
+  for (const theme of themes) {
+    if (theme !== 'light' && theme !== 'dark') {
+      throw new Error(`--theme 只能是 light / dark / both: ${args.theme}`)
+    }
+  }
+  const viewports = args.viewport.split(',').map((text) => {
+    const match = /^(\d+)x(\d+)$/.exec(text.trim())
+    if (!match) {
+      throw new Error(`--viewport 的格式是 宽x高: ${text}`)
+    }
+    return { width: Number(match[1]), height: Number(match[2]) }
+  })
+  return {
+    base: args.base.replace(/\/$/, ''),
+    label: args.label,
+    themes,
+    viewports,
+    only: args.only ? args.only.split(',') : null,
+    jobs: Math.max(1, Number(args.jobs) || 1),
+    out: path.resolve(args.out)
+  }
+}
+
+// 记录的计算样式。盒子位置与尺寸另记在 box 里 (相对格子左上角)
+const PROPS = [
+  'display',
+  'position',
+  'flex-direction',
+  'align-items',
+  'justify-content',
+  'gap',
+  'margin',
+  'padding',
+  'border-width',
+  'border-style',
+  'border-color',
+  'border-radius',
+  'background-color',
+  'background-image',
+  'color',
+  'opacity',
+  'visibility',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'line-height',
+  'letter-spacing',
+  'text-align',
+  'text-decoration-line',
+  'white-space',
+  'box-shadow',
+  'outline-color',
+  'outline-style',
+  'outline-width',
+  'outline-offset',
+  'transform',
+  'scale',
+  'translate',
+  'filter',
+  'backdrop-filter',
+  'overflow',
+  'z-index',
+  'cursor'
+]
+
+// ---- 以下几个函数在页面里执行 (经 Runtime.evaluate 以源码传入), 不能引用外层变量 ----
+
+function pageReady(theme) {
+  return (
+    document.documentElement.dataset.galleryReady === '1' &&
+    document.readyState === 'complete' &&
+    document.fonts.status === 'loaded' &&
+    document.documentElement.classList.contains(theme) &&
+    [...document.images].every((image) => image.complete)
+  )
+}
+
+// 每次进页面装一次: 隐藏插入符、链接不可拖拽、拦掉一切点击 (不跳转), 记下此刻 body 下已有的子节点
+function preparePage() {
+  const style = document.createElement('style')
+  style.textContent =
+    '*,*::before,*::after{caret-color:transparent!important}a,img{-webkit-user-drag:none!important}html{scroll-behavior:auto!important}'
+  document.head.append(style)
+  const block = (event) => {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  window.addEventListener('click', block, true)
+  window.addEventListener('auxclick', block, true)
+  window.__gallerySeen = new WeakSet(document.body.children)
+  return true
+}
+
+function markSeen() {
+  window.__gallerySeen = new WeakSet(document.body.children)
+  return true
+}
+
+// 复位: 失焦、清选区; 返回 body 下新出现的、看得见的弹层个数 (上一个状态没收起来的)
+function resetPage() {
+  const active = document.activeElement
+  if (active && active !== document.body && typeof active.blur === 'function') {
+    active.blur()
+  }
+  getSelection()?.removeAllRanges()
+  let leftover = 0
+  for (const child of document.body.children) {
+    if (window.__gallerySeen.has(child)) continue
+    const rects = [child, ...child.querySelectorAll('*')].map((el) =>
+      el.getBoundingClientRect()
+    )
+    if (rects.some((rect) => rect.width > 2 && rect.height > 2)) leftover++
+  }
+  return leftover
+}
+
+// 动画冻结 + 逐帧采样, 连续 3 帧几何与不透明度不变才返回
+async function settle({ selector, maxFrames }) {
+  const raf = () => new Promise((resolve) => requestAnimationFrame(resolve))
+  const freeze = () => {
+    let touched = 0
+    for (const animation of document.getAnimations()) {
+      const timing = animation.effect?.getComputedTiming?.()
+      if (timing && timing.endTime === Infinity) {
+        if (animation.playState !== 'paused' || animation.currentTime !== 0) {
+          animation.pause()
+          animation.currentTime = 0
+          touched++
+        }
+      } else if (animation.playState !== 'finished') {
+        try {
+          animation.finish()
+          touched++
+        } catch {
+          // 已经结束或无法结束的动画, 交给下面的逐帧采样
+        }
+      }
+    }
+    return touched
+  }
+  const scope = () => {
+    const cell = selector ? document.querySelector(selector) : null
+    const roots = cell ? [cell] : []
+    for (const child of document.body.children) {
+      if (cell && child.contains(cell)) continue
+      roots.push(child)
+    }
+    return roots
+  }
+  const signature = () => {
+    const parts = []
+    for (const root of scope()) {
+      for (const el of [root, ...root.querySelectorAll('*')]) {
+        const rect = el.getBoundingClientRect()
+        const style = getComputedStyle(el)
+        parts.push(
+          `${rect.x},${rect.y},${rect.width},${rect.height},${style.opacity},${style.transform},${style.scale},${style.backgroundColor}`
+        )
+      }
+    }
+    return parts.join('|')
+  }
+  let last = ''
+  let stableFor = 0
+  for (let frame = 0; frame < maxFrames; frame++) {
+    const touched = freeze()
+    await raf()
+    const current = signature()
+    if (touched === 0 && current === last) {
+      stableFor++
+      if (stableFor >= 3) return { stable: true, frames: frame + 1 }
+    } else {
+      stableFor = 0
+    }
+    last = current
+  }
+  return { stable: false, frames: maxFrames }
+}
+
+// 格子 (或弹窗) 的几何、计算样式、弹层与焦点位置; clip 是截图范围 (文档坐标, 已取整)
+function inspect({ selector, mode, props }) {
+  const round = (value) => Math.round(value * 100) / 100
+  const cell = mode === 'cell' ? document.querySelector(selector) : null
+  if (mode === 'cell' && !cell) return { missing: true }
+
+  const overlayRoots = []
+  const addOverlay = (el) => {
+    let top = el
+    while (top.parentElement && top.parentElement !== document.body) {
+      top = top.parentElement
+    }
+    if (top.parentElement !== document.body) return
+    if (cell && top.contains(cell)) return
+    if (!overlayRoots.includes(top)) overlayRoots.push(top)
+  }
+  const visible = (root) =>
+    [root, ...root.querySelectorAll('*')].some((el) => {
+      const rect = el.getBoundingClientRect()
+      return rect.width > 2 && rect.height > 2
+    })
+  if (cell) {
+    // 弹层经 ARIA 关系找到: 提示 (aria-describedby)、下拉的列表框 (aria-controls / aria-owns)
+    for (const el of [cell, ...cell.querySelectorAll('*')]) {
+      for (const attr of ['aria-describedby', 'aria-controls', 'aria-owns']) {
+        for (const id of (el.getAttribute(attr) ?? '').split(/\s+/)) {
+          const target = id ? document.getElementById(id) : null
+          if (target && !cell.contains(target)) addOverlay(target)
+        }
+      }
+    }
+    // 交互之后 body 下新出现的弹层也算 (ARIA 关系缺失时的兜底)
+    for (const child of document.body.children) {
+      if (!window.__gallerySeen.has(child) && visible(child)) addOverlay(child)
+    }
+  } else {
+    for (const dialog of document.querySelectorAll('[role="dialog"]')) {
+      addOverlay(dialog)
+    }
+  }
+  const overlays = overlayRoots.filter(visible)
+
+  const origin = cell ? cell.getBoundingClientRect() : { x: 0, y: 0 }
+  const describe = (el, nodePath, out) => {
+    const style = getComputedStyle(el)
+    const rect = el.getBoundingClientRect()
+    const text = [...el.childNodes]
+      .filter((node) => node.nodeType === 3)
+      .map((node) => node.textContent)
+      .join('')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 60)
+    const styles = {}
+    for (const prop of props) styles[prop] = style.getPropertyValue(prop)
+    const node = {
+      path: nodePath,
+      tag: el.tagName.toLowerCase(),
+      box: [
+        round(rect.x - origin.x),
+        round(rect.y - origin.y),
+        round(rect.width),
+        round(rect.height)
+      ],
+      styles
+    }
+    const slot = el.getAttribute('data-slot')
+    if (slot) node.slot = slot
+    const role = el.getAttribute('role')
+    if (role) node.role = role
+    if (text) node.text = text
+    out.push(node)
+    for (const pseudo of ['::before', '::after']) {
+      const pseudoStyle = getComputedStyle(el, pseudo)
+      const content = pseudoStyle.getPropertyValue('content')
+      if (content && content !== 'none' && content !== 'normal') {
+        const pseudoStyles = {}
+        for (const prop of props) {
+          pseudoStyles[prop] = pseudoStyle.getPropertyValue(prop)
+        }
+        out.push({
+          path: `${nodePath}${pseudo}`,
+          tag: pseudo,
+          content,
+          styles: pseudoStyles
+        })
+      }
+    }
+    // SVG 图标只记根节点: 内部的 path 与描边由像素比对兜住
+    if (el.namespaceURI === 'http://www.w3.org/2000/svg') return
+    const counters = new Map()
+    for (const child of el.children) {
+      const tag = child.tagName.toLowerCase()
+      if (tag === 'script' || tag === 'style' || tag === 'template') continue
+      const childSlot = child.getAttribute('data-slot')
+      const key = childSlot ? `${tag}@${childSlot}` : tag
+      const index = counters.get(key) ?? 0
+      counters.set(key, index + 1)
+      describe(child, `${nodePath} › ${key}[${index}]`, out)
+    }
+  }
+
+  const nodes = []
+  if (cell) describe(cell, '(cell)', nodes)
+  const overlayNodes = overlays.map((root, index) => {
+    const out = []
+    describe(root, `(overlay ${index})`, out)
+    return out
+  })
+
+  // 截图范围: 格子与弹层 (含后代) 的外接矩形, 限制在视口内
+  let left = Infinity
+  let top = Infinity
+  let right = -Infinity
+  let bottom = -Infinity
+  const grow = (rect) => {
+    if (rect.width <= 0 || rect.height <= 0) return
+    left = Math.min(left, rect.left)
+    top = Math.min(top, rect.top)
+    right = Math.max(right, rect.right)
+    bottom = Math.max(bottom, rect.bottom)
+  }
+  if (cell) {
+    grow(cell.getBoundingClientRect())
+    for (const root of overlays) {
+      for (const el of [root, ...root.querySelectorAll('*')]) {
+        grow(el.getBoundingClientRect())
+      }
+    }
+  } else {
+    grow({
+      left: 0,
+      top: 0,
+      right: innerWidth,
+      bottom: innerHeight,
+      width: innerWidth,
+      height: innerHeight
+    })
+  }
+  const clipped =
+    left < 0 || top < 0 || right > innerWidth || bottom > innerHeight
+  left = Math.max(0, Math.floor(left))
+  top = Math.max(0, Math.floor(top))
+  right = Math.min(innerWidth, Math.ceil(right))
+  bottom = Math.min(innerHeight, Math.ceil(bottom))
+
+  // 别的格子的弹层 (同一页常开的提示) 落进了截图范围: 截图混进了与这一格无关的东西, 记成警告
+  let foreignOverlay = false
+  if (cell) {
+    for (const child of document.body.children) {
+      if (foreignOverlay) break
+      if (child.contains(cell) || overlays.includes(child)) continue
+      foreignOverlay = [child, ...child.querySelectorAll('*')].some((el) => {
+        const rect = el.getBoundingClientRect()
+        return (
+          rect.width > 2 &&
+          rect.height > 2 &&
+          rect.left < right &&
+          rect.right > left &&
+          rect.top < bottom &&
+          rect.bottom > top
+        )
+      })
+    }
+  }
+
+  const active = document.activeElement
+  let focus = null
+  if (active && active !== document.body) {
+    const owner = cell && cell.contains(active) ? cell : null
+    focus = owner
+      ? 'in-cell'
+      : overlays.some((root) => root.contains(active))
+        ? 'in-overlay'
+        : `outside:${active.tagName.toLowerCase()}`
+  }
+  return {
+    clip: {
+      x: left + scrollX,
+      y: top + scrollY,
+      width: right - left,
+      height: bottom - top
+    },
+    clipped,
+    foreignOverlay,
+    focus,
+    nodes,
+    overlays: overlayNodes
+  }
+}
+
+// ---- 以上在页面里执行 ----
+
+const mouse = (page, type, x, y, buttons = 0) =>
+  page.cdp('Input.dispatchMouseEvent', {
+    type,
+    x,
+    y,
+    button: type === 'mouseMoved' && buttons === 0 ? 'none' : 'left',
+    buttons,
+    clickCount: type === 'mouseMoved' ? 0 : 1,
+    pointerType: 'mouse'
+  })
+
+const KEYS = {
+  Tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
+  ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
+  Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }
+}
+
+const press = async (page, name) => {
+  await page.cdp('Input.dispatchKeyEvent', {
+    type: 'rawKeyDown',
+    ...KEYS[name]
+  })
+  await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...KEYS[name] })
+}
+
+// 格子里交互的目标: 第一个可交互元素 (悬停 / 按下都对着它的中心)
+const targetCenter = (page, selector) =>
+  page.evaluate((cellSelector) => {
+    const cell = document.querySelector(cellSelector)
+    const target =
+      cell.querySelector(
+        'button, a[href], input, textarea, select, [role="button"], [tabindex]:not([tabindex="-1"])'
+      ) ?? cell.firstElementChild
+    const rect = target.getBoundingClientRect()
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+  }, selector)
+
+const cellSelector = (id) => `[data-cell="${id}"]`
+
+const shootJob = async (browser, options, theme, viewport, manifest) => {
+  const comboName = `${theme}-${viewport.width}x${viewport.height}`
+  const comboDir = path.join(options.out, options.label, comboName)
+  const page = await browser.newPage()
+  await page.cdp('Emulation.setFocusEmulationEnabled', { enabled: true })
+  await page.setViewport(viewport.width, viewport.height)
+
+  const ready = `() => (${pageReady})(${JSON.stringify(theme)})`
+  const open = async (pagePath) => {
+    const sep = pagePath.includes('?') ? '&' : '?'
+    await page.goto(`${options.base}${pagePath}${sep}theme=${theme}`, ready)
+    await page.evaluate(() => document.fonts.ready.then(() => true))
+    await page.evaluate(preparePage)
+  }
+
+  await open('/')
+  const entries = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-page]')].map((el) => ({
+      path: el.dataset.page,
+      kind: el.dataset.kind
+    }))
+  )
+  const selected = options.only
+    ? entries.filter((entry) =>
+        options.only.some((prefix) => entry.path.startsWith(prefix))
+      )
+    : entries
+
+  const write = (relative, info, pngWriter) => {
+    const file = path.join(comboDir, relative)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(`${file}.json`, `${JSON.stringify(info, null, 1)}\n`)
+    return pngWriter(`${file}.png`)
+  }
+
+  const capture = async (relative, meta, selector, mode) => {
+    const settled = await page.evaluate(settle, { selector, maxFrames: 180 })
+    const info = await page.evaluate(inspect, { selector, mode, props: PROPS })
+    const warnings = []
+    if (!settled.stable) warnings.push('unstable')
+    if (info.clipped) warnings.push('clipped')
+    if (info.foreignOverlay) warnings.push('foreign-overlay')
+    if (meta.state === 'focus' && info.focus !== 'in-cell' && mode === 'cell') {
+      warnings.push(`focus:${info.focus}`)
+    }
+    await write(
+      relative,
+      { ...meta, theme, viewport: comboName, warnings, ...info },
+      (file) => page.screenshot(file, info.clip)
+    )
+    manifest.captures.push({
+      combo: comboName,
+      file: path.join(comboName, relative),
+      ...meta,
+      warnings
+    })
+  }
+
+  for (const entry of selected) {
+    const startedAt = Date.now()
+    const errorsBefore = page.errors.length
+    await open(entry.path)
+    let count = 0
+
+    if (entry.kind === 'viewport') {
+      const viewportCase = await page.evaluate(() => {
+        const root = document.querySelector('[data-viewport-case]')
+        return root
+          ? {
+              id: root.dataset.viewportCase,
+              states: root.dataset.states ? root.dataset.states.split(',') : []
+            }
+          : null
+      })
+      if (!viewportCase) {
+        throw new Error(`${entry.path} 没有 [data-viewport-case]`)
+      }
+      await page.waitFor(
+        () => document.querySelector('[role="dialog"]') !== null
+      )
+      await mouse(page, 'mouseMoved', 0, 0)
+      for (const state of ['static', ...viewportCase.states]) {
+        if (state === 'focus') await press(page, 'Tab')
+        await capture(
+          `${viewportCase.id}.${state}`,
+          { id: viewportCase.id, kind: 'viewport', state },
+          null,
+          'viewport'
+        )
+        count++
+      }
+    } else {
+      const cells = await page.evaluate(() =>
+        [...document.querySelectorAll('[data-cell]')].map((el) => ({
+          id: el.dataset.cell,
+          states: el.dataset.states ? el.dataset.states.split(',') : []
+        }))
+      )
+      for (const cell of cells) {
+        const selector = cellSelector(cell.id)
+        for (const state of ['static', ...cell.states]) {
+          await mouse(page, 'mouseMoved', 0, 0)
+          if ((await page.evaluate(resetPage)) > 0) {
+            // 上一个状态的弹层没收起来: 重新打开这一页, 保证每个状态从同一个起点开始
+            await open(entry.path)
+            await page.evaluate(resetPage)
+          }
+          await page.evaluate((sel) => {
+            document.querySelector(sel).scrollIntoView({
+              block: 'center',
+              inline: 'nearest',
+              behavior: 'instant'
+            })
+            return true
+          }, selector)
+          await page.evaluate(markSeen)
+          await page.evaluate(settle, { selector, maxFrames: 60 })
+
+          let release = null
+          if (state === 'hover' || state === 'press') {
+            const center = await targetCenter(page, selector)
+            await mouse(page, 'mouseMoved', center.x, center.y)
+            if (state === 'press') {
+              await mouse(page, 'mousePressed', center.x, center.y, 1)
+              release = async () => {
+                // 按住拖到左上角再松开: 不在目标上松开, 不触发 onPress / 点击
+                await mouse(page, 'mouseMoved', 0, 0, 1)
+                await mouse(page, 'mouseReleased', 0, 0)
+              }
+            }
+          } else if (state === 'focus' || state === 'open') {
+            await page.evaluate((sel) => {
+              const caption = document
+                .querySelector(sel)
+                .closest('figure')
+                .querySelector('figcaption')
+              caption.focus()
+              return true
+            }, selector)
+            await press(page, 'Tab')
+            if (state === 'open') await press(page, 'ArrowDown')
+          }
+
+          await capture(
+            `${cell.id}.${state}`,
+            { id: cell.id, kind: 'cell', state },
+            selector,
+            'cell'
+          )
+          count++
+          if (release) await release()
+          if (state === 'open') {
+            await press(page, 'Escape')
+            for (let i = 0; i < 20; i++) {
+              await page.evaluate(settle, { selector, maxFrames: 30 })
+              if ((await page.evaluate(resetPage)) === 0) break
+              await sleep(50)
+            }
+          }
+        }
+      }
+    }
+
+    const errors = page.errors.slice(errorsBefore)
+    if (errors.length > 0) {
+      manifest.pageErrors.push({ combo: comboName, page: entry.path, errors })
+    }
+    log(
+      `[${comboName}] ${entry.path}  ${count} 张  ${((Date.now() - startedAt) / 1000).toFixed(1)}s${errors.length ? `  页面报错 ${errors.length}` : ''}`
+    )
+  }
+  await page.close()
+}
+
+const main = async () => {
+  const options = parseArgs(process.argv.slice(2))
+  const labelDir = path.join(options.out, options.label)
+  if (fs.existsSync(labelDir)) {
+    // 只覆盖本脚本写出的目录 (有 manifest.json), 别的东西不碰
+    if (!fs.existsSync(path.join(labelDir, 'manifest.json'))) {
+      throw new Error(`${labelDir} 已存在且不是本脚本的输出, 换一个 --label`)
+    }
+    fs.rmSync(labelDir, { recursive: true, force: true })
+  }
+  fs.mkdirSync(labelDir, { recursive: true })
+  // 先写一个占位清单: 中途失败的输出也认得出是本脚本写的, 下次同名重拍可以覆盖
+  fs.writeFileSync(
+    path.join(labelDir, 'manifest.json'),
+    `${JSON.stringify({ label: options.label, incomplete: true })}\n`
+  )
+
+  const profileDir = path.join(
+    options.out,
+    '.chrome-profiles',
+    `${options.label}-${process.pid}`
+  )
+  const browser = await launch({ profileDir, timeout: 60000 })
+  const manifest = {
+    label: options.label,
+    base: options.base,
+    startedAt: new Date().toISOString(),
+    themes: options.themes,
+    viewports: options.viewports.map((v) => `${v.width}x${v.height}`),
+    only: options.only,
+    captures: [],
+    pageErrors: []
+  }
+  const startedAt = Date.now()
+  try {
+    const combos = options.themes.flatMap((theme) =>
+      options.viewports.map((viewport) => ({ theme, viewport }))
+    )
+    const queue = [...combos]
+    const worker = async () => {
+      for (let combo = queue.shift(); combo; combo = queue.shift()) {
+        await shootJob(browser, options, combo.theme, combo.viewport, manifest)
+      }
+    }
+    await Promise.all(
+      Array.from({ length: Math.min(options.jobs, combos.length) }, worker)
+    )
+  } finally {
+    await browser.close()
+  }
+  manifest.captures.sort((a, b) => a.file.localeCompare(b.file))
+  manifest.finishedAt = new Date().toISOString()
+  fs.writeFileSync(
+    path.join(labelDir, 'manifest.json'),
+    `${JSON.stringify(manifest, null, 1)}\n`
+  )
+  const warned = manifest.captures.filter((c) => c.warnings.length > 0)
+  log(
+    `完成: ${manifest.captures.length} 张, 用时 ${((Date.now() - startedAt) / 1000).toFixed(0)}s → ${labelDir}`
+  )
+  if (warned.length > 0) {
+    log(`带警告的截图 ${warned.length} 张:`)
+    for (const capture of warned.slice(0, 40)) {
+      log(`  ${capture.file}  ${capture.warnings.join(', ')}`)
+    }
+  }
+  if (manifest.pageErrors.length > 0) {
+    log(`页面报错:`)
+    for (const entry of manifest.pageErrors) {
+      log(`  [${entry.combo}] ${entry.page}: ${entry.errors.join(' / ')}`)
+    }
+  }
+}
+
+main().catch((error) => {
+  process.stderr.write(`${error.stack ?? error}\n`)
+  process.exit(1)
+})

@@ -31,5 +31,10 @@
     ".next-deploy/types/**/*.ts",
     ".next-deploy/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "docs", "migration/backup"]
+  "exclude": [
+    "node_modules",
+    "docs",
+    "migration/backup",
+    "tools/ui-gallery/next-env.d.ts"
+  ]
 }

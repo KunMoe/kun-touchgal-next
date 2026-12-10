@@ -23,7 +23,11 @@ const kunConfigs = defineConfig([
     // tsconfig 与 vitest 同样排除, CI 的 checkout 里只有 .gitignore
     'migration/backup/',
     'node_modules/',
-    'prisma/generated/'
+    'prisma/generated/',
+    // 组件对照页是一个独立的小 Next 项目, 它自己的构建产物与 Next 生成的类型声明不归这里管
+    // (上面的 '.next/' 只认仓库根下的那一个)
+    'tools/ui-gallery/.next/',
+    'tools/ui-gallery/next-env.d.ts'
   ]),
   // eslint-plugin-react / import / jsx-a11y 仍用 ESLint 10 已移除的旧 context API, 须经 fixup 桥接
   ...fixupConfigRules(nextCoreWebVitals),

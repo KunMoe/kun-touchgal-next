@@ -1,0 +1,70 @@
+/* 站点真正的样式入口 (Tailwind、HeroUI 的主题与全局规则), 不另抄一份。
+   source() 把自动源检测的起点钉在仓库根, 与站点自己构建时一样: 缺省的起点是进程的工作目录, 而 next build
+   跑 PostCSS 时它落在 tools/ui-gallery, 那里又整个被入口里的 @source not '../tools' 排除, 结果什么类名都扫不到
+   (实测样式表少了约 60KB, 暗色主题的变量与 text-sm 之类一并没了)。有了它, 对照页的样式表就是站点的样式表
+   加上本文件的规则。tools/ 不在扫描范围内, 在这里写 @source 也收不回来, 所以单元格只能用站点已经生成了的
+   类名 (照抄真实调用点的写法本来如此), 站点里没有的值 (占位的渐变、固定的宽高) 写成行内 style 或写在本文件里 */
+@import '../../../styles/index.css' source('../../..');
+
+/* 以下只管对照页自己的版面, 不进单元格。单元格的底色写死成站点 v2 主题里 background 的取值
+   (亮色 #FFFFFF, 暗色 #0A0A0A): 换实现时主题色若有变化, 不会让每一格都因为底色而「不同」,
+   组件自身的差别才看得出来 */
+.gallery-page {
+  box-sizing: border-box;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 24px 12px 64px;
+}
+
+.gallery-page h1 {
+  font-size: 20px;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+
+.gallery-page h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 28px 0 8px;
+}
+
+.gallery-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.gallery-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+
+.gallery-caption {
+  font-family: ui-monospace, monospace !important;
+  font-size: 11px;
+  line-height: 14px;
+  color: #71717a;
+  outline: none;
+}
+
+[data-cell] {
+  box-sizing: border-box;
+  display: flow-root;
+  position: relative;
+  background-color: #ffffff;
+  outline: 1px dashed #d4d4d8;
+}
+
+.dark [data-cell] {
+  background-color: #0a0a0a;
+  outline-color: #3f3f46;
+}
+
+.gallery-index a {
+  display: inline-block;
+  margin: 0 12px 8px 0;
+  text-decoration: underline;
+}

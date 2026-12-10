@@ -10,6 +10,10 @@
 @source '../node_modules/@heroui/theme/dist/components/*.js';
 @source not '../node_modules/@heroui/theme/dist/components/index.js';
 @source not '../node_modules/@heroui/theme/dist/components/{accordion,badge,breadcrumbs,calendar,code,date-input,date-picker,drip,input-otp,kbd,number-input,toast}.js';
+/* tools/ 下是独立的工具项目 (如组件对照页 tools/ui-gallery, 另一个 Next 项目), 它们只为自己写的类名
+   不该进站点的样式表。对照页导入的也是这个入口, 这条排除在它那边同样生效, 所以对照页只能用站点
+   已经生成了的类名 (守护: styles/__tests__/site-css-excludes-tools.test.ts) */
+@source not '../tools';
 @custom-variant dark (&:is(.dark *));
 
 @theme {

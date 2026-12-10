@@ -1,0 +1,3 @@
+# next dev / build 在这个项目目录里生成的产物
+/.next/
+/next-env.d.ts
