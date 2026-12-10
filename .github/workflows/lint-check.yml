@@ -182,6 +182,7 @@ jobs:
           app/api/patch/__tests__/like.db.test.ts
           app/api/patch/__tests__/writeResponse.db.test.ts
           app/api/message/conversation/__tests__/service.db.test.ts
+          'app/api/message/conversation/[id]/read/__tests__/route.db.test.ts'
           server/mail/__tests__/campaign.db.test.ts
           server/tasks/__tests__/resetDailyTask.db.test.ts
           server/audit/__tests__/adminAudit.db.test.ts
