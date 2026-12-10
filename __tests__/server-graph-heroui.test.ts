@@ -15,8 +15,9 @@ import { describe, expect, it } from 'vitest'
 //    需要这类浮层时, 连同 trigger 整段放进一个 'use client' 模块。
 //
 // 「文件头没有 'use client'」不等于在服务端渲染: 被客户端组件导入的模块落在客户端边界以内,
-// 上面两种写法在那里都合法 (as={Link} 现在收在 components/ui/ 的 KunLinkButton / KunCardLink 里,
-// 它们是 'use client' 模块)。所以这里从 app/**/*.tsx 出发沿 import 边走, 遇到 'use client' 就停,
+// 上面两种写法在那里都合法 (as={Link} 现在只出现在 'use client' 模块里: 首页导航的 HeroUI Button、
+// 个人主页的链接标签; components/ui/ 的 KunLinkButton / KunCardLink 直接渲染 next/link, 不写 as,
+// 也不带 'use client')。所以这里从 app/**/*.tsx 出发沿 import 边走, 遇到 'use client' 就停,
 // 只对真正留在服务端的那张图执法。
 const repoRoot = fileURLToPath(new URL('../', import.meta.url))
 
@@ -153,9 +154,9 @@ const findOverlayUsages = (source: string) => {
 // 服务端图里的模块不直接导入 @heroui/*。@heroui/react 的 barrel 自己没有 'use client', 顶层还直接
 // 导入了 @react-aria/visually-hidden 与 framer-utils 的实现; 在服务端层导入它时实际求值到什么, 取决于
 // optimizePackageImports 的改写, 而它在服务端层 (Turbopack) 的行为没有文档、这里也没有验证过。
-// 所以服务端组件要用的几样经 components/ui 下的 'use client' 再导出模块 (Card、Chip、Avatar、Divider、
-// Progress) 与 KunImage 拿: 服务端看到的确定只是客户端引用, 不依赖那条改写, 客户端边界也写在明处。
-// 这样的再导出只适合不检查子元素的叶子组件。靠子元素类型上的静态方法或 Children / cloneElement
+// 所以服务端组件要用的几样经 components/ui 下的同名模块拿, 不依赖那条改写: Card、Chip、Divider 是不带
+// 'use client' 的自有实现, 不导入 @heroui/*; Avatar、Progress 与 KunImage 是 'use client' 模块, 服务端
+// 看到的只是客户端引用。服务端图里只适合用不检查子元素的叶子组件。靠子元素类型上的静态方法或 Children / cloneElement
 // 认子项的 (Tabs、Accordion、Breadcrumbs、Table、Listbox、AvatarGroup), 从服务端把子项传进去时子项
 // 在 SSR 那一刻还是 lazy 引用, 与上面的第 2 条是同一回事: 连同子项整段放进一个 'use client' 模块。
 // 唯一的例外是 utils/cn.ts 读 @heroui/theme 的 twMerge 配置: 纯数据与纯函数, 不带 React 上下文
@@ -168,11 +169,12 @@ const findHeroUIImports = (source: string) =>
     specifier.startsWith('@heroui/')
   )
 
-// components/ui 下按子元素的类型认子项的那几个再导出模块 (上面注释里说的那一类, 加上拿
-// Children 拆 trigger / content / menu 的 Dropdown、Popover、Navbar): 它们不带 @heroui/ 的来源,
-// 上一条认不出, 所以按模块路径另拦一道。别名与相对路径两种写法都认
+// components/ui 下按子元素的类型认子项的那几个模块 (上面注释里说的那一类: Tabs、Table 是自有实现,
+// 仍用 react-stately 的集合构造器; Listbox、Autocomplete 是再导出; 加上拿 Children 拆 trigger /
+// content / menu 的 Dropdown、Popover): 它们不带 @heroui/ 的来源, 上一条认不出, 所以按模块路径另拦
+// 一道。Navbar 不在其中: 它不再按元素类型挑子项 (见 components/ui/Navbar.tsx)。别名与相对路径两种写法都认
 const CHILD_TYPED_UI_MODULE =
-  /(?:^|\/)ui\/(?:Autocomplete|Dropdown|Listbox|Navbar|Popover|Table|Tabs)$/
+  /(?:^|\/)ui\/(?:Autocomplete|Dropdown|Listbox|Popover|Table|Tabs)$/
 
 const findChildTypedUiImports = (source: string) =>
   collectSpecifiers(source).filter((specifier) =>
@@ -362,7 +364,6 @@ describe('按子元素类型认子项的 components/ui 模块检测', () => {
     "import { Table } from '../ui/Table'",
     "import { Listbox, ListboxItem } from '~/components/ui/Listbox'",
     "import { Autocomplete } from '~/components/ui/Autocomplete'",
-    "import { Navbar } from '~/components/ui/Navbar'",
     "import { DropdownMenu } from '~/components/ui/Dropdown'",
     "export { PopoverContent } from '~/components/ui/Popover'",
     "const load = () => import('~/components/ui/Tabs')"
@@ -374,6 +375,7 @@ describe('按子元素类型认子项的 components/ui 模块检测', () => {
     "import { Card } from '~/components/ui/Card'",
     "import { Switch } from '~/components/ui/Switch'",
     "import { Pagination } from '~/components/ui/Pagination'",
+    "import { Navbar, NavbarItem } from '~/components/ui/Navbar'",
     "import type { Tabs } from '~/components/ui/Tabs'",
     "import { PatchHeaderTabs } from '~/components/patch/header/Tabs'",
     "import { Tabs } from './Tabs'"

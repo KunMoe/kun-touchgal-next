@@ -2170,10 +2170,10 @@ export const KUN_INVARIANTS = [
     statement:
       'HeroUI 的 <Button> 上不写 isLoading 与 disabled: 按钮自己发起的请求在途用 components/ui/Button 的 <KunButton isPending>, 状态禁用 (倒计时、边界、没选东西) 用 isDisabled',
     reason:
-      'HeroUI 2.8.1 把 isLoading 并进 isDisabled 落成原生 disabled, 持有焦点的按钮一进在途焦点就掉到 body, 弹窗关闭时也还不回触发它的按钮 (找回密码、登录、验证码发码都是这样丢的焦点)。KunButton 在途时改用 aria-disabled + aria-busy, 仍挡住按压与隐式提交。disabled 是 DOM 属性, 与 isDisabled 同时写时会盖掉后者落下的原生 disabled',
+      'HeroUI 2.8.1 把 isLoading 并进 isDisabled 落成原生 disabled, 持有焦点的按钮一进在途焦点就掉到 body, 弹窗关闭时也还不回触发它的按钮 (找回密码、登录、验证码发码都是这样丢的焦点)。KunButton 是 React Aria Components 的 Button, 在途交给它的 isPending: 不落原生 disabled, 改写 aria-disabled (aria-busy 由 KunButton 补上), 挡住按压; 在途期间 submit 换成 button, 但只有一个文本框的表单按回车仍会隐式提交, 防重复提交靠 KunForm 的单飞。disabled 是 DOM 属性, 与 isDisabled 同时写时会盖掉后者落下的原生 disabled',
     removeWhen:
-      'HeroUI 升级到 isPending 本身就不落原生 disabled 的版本 (HeroUI 3 / React Aria Components), 届时只改 components/ui/Button.tsx',
-    ignores: ['components/ui/Button.tsx', '**/__tests__/**'],
+      '全仓不再有 HeroUI 的 Button (触发器的直接子元素换成 KunButton, inv-heroui-07 的 ignores 清空): KunButton 已不经 HeroUI',
+    ignores: ['**/__tests__/**'],
     enforce: {
       kind: 'syntax',
       selectors: [
@@ -2536,12 +2536,12 @@ export const KUN_INVARIANTS = [
     id: 'inv-heroui-02',
     aliases: ['T65'],
     statement:
-      'HeroUI 的 Image 只许 components/ui/Image.tsx 导入: 内容图用 KunImage (不收 loading); 确实要 loading="lazy" 的用原生 <img>',
+      'HeroUI 的 Image 不导入: 内容图用 components/ui/Image.tsx 的 KunImage (不收 loading); 确实要 loading="lazy" 的用原生 <img>',
     reason:
-      'HeroUI 的 img 槽位基类是 opacity-0, 靠 data-loaded 显现, 而 use-image 的状态在水合之前恒为 pending: 服务端渲染出来的内容图要等水合完成才看得见 (C1, LCP 被水合时刻卡住)。loading="lazy" 会原样落到 use-image 的探测图上, 那是一个游离节点, Chrome 不为游离的 lazy 图发请求: 状态永远停在 loading, onError 不触发, 封面的失败回落随之失效。这两条规则原来靠一份点名 6 个组件的清单测试守着, 清单之外的调用点 (doc/Card) 就带着 lazy。KunImage 把不透明度写成默认值, 类型上去掉 loading',
+      'HeroUI 的 img 槽位基类是 opacity-0, 靠 data-loaded 显现, 而 use-image 的状态在水合之前恒为 pending: 服务端渲染出来的内容图要等水合完成才看得见 (C1, LCP 被水合时刻卡住)。loading="lazy" 会原样落到 use-image 的探测图上, 那是一个游离节点, Chrome 不为游离的 lazy 图发请求: 状态永远停在 loading, onError 不触发, 封面的失败回落随之失效。这两条规则原来靠一份点名 6 个组件的清单测试守着, 清单之外的调用点 (doc/Card) 就带着 lazy。KunImage 把不透明度写成默认值, 类型上去掉 loading; 它已不经 HeroUI 的 Image (普通元素加冻结的 v2 类名表, 加载状态自己探测), 这两条照旧',
     removeWhen:
       'HeroUI 被换掉 (UI 重写), 或它的 Image 在水合之前可见、探测图也不再继承 loading',
-    ignores: ['components/ui/Image.tsx', '**/__tests__/**'],
+    ignores: ['**/__tests__/**'],
     enforce: {
       kind: 'import',
       sources: ['@heroui/react', '@heroui/image'],
@@ -2599,7 +2599,7 @@ export const KUN_INVARIANTS = [
     statement:
       '列表卡片上的徽章 (PatchAttribute、ResourceCard、company/Card) 不用 HeroUI 的 Chip, 用 components/kun/StaticChip.tsx 的 KunStaticChip',
     reason:
-      'HeroUI 的 Chip 每个实例都要跑 usePress / useFocusRing 与 3 次 tailwind-variants 类名计算。/resource 首屏 225 个、/company 300 个, 是这两页卡片水合与 SSR 的主成本 (50 张卡的水合任务 144ms → 88ms, SSR 8.0ms → 2.2ms)。纯展示的徽章不需要这些; 带关闭、头像或可点击的 Chip 不在这三个文件里, 照旧用 HeroUI',
+      '/resource 首屏 225 个、/company 300 个徽章, 每个的成本都乘上这个数。components/ui/Chip 是自己的实现, 没有每个实例的 hook (只有关闭钮带), 但每个 chip 仍比 KunStaticChip 多渲染一层包裹的 span 与更多类名: Node 下的 SSR 微基准 (每次渲染 300 个 sm flat chip) 约 2 倍耗时、HTML 约多 40% (2026-12-11); C34 的浏览器水合口径没有重跑。本条起于 C34: 当时的 HeroUI Chip 每个实例都要跑 usePress / useFocusRing 与 3 次 tailwind-variants 类名计算 (50 张卡的水合任务 144ms → 88ms, SSR 8.0ms → 2.2ms), 这条水合理由对 components/ui/Chip 已不适用。纯展示的徽章不需要多出来的这些; 带关闭、头像或可点击的 Chip 不在这三个文件里, 照旧用 components/ui/Chip',
     removeWhen:
       '这三处的徽章需要 HeroUI Chip 才有的交互 (届时先重新量水合成本), 或 HeroUI 被换掉',
     files: [
@@ -2609,7 +2609,7 @@ export const KUN_INVARIANTS = [
     ],
     enforce: {
       kind: 'import',
-      // 第三个是 components/ui/Chip 的再导出, 别名与相对路径两种写法都认
+      // 第三个是 components/ui/Chip (自己的实现, 不再是再导出), 别名与相对路径两种写法都认
       sources: ['@heroui/react', '@heroui/chip', /(^|\/)ui\/Chip(\.tsx?)?$/],
       importNames: ['Chip', '*']
     },
@@ -2771,13 +2771,12 @@ export const KUN_INVARIANTS = [
     id: 'inv-heroui-07',
     aliases: ['HeroUI v3'],
     statement:
-      'HeroUI 的 Button 只许 components/ui/ 导入: 按钮用 components/ui/Button 的 KunButton, 链接式按钮用 components/ui/LinkButton 的 KunLinkButton。例外只有 DropdownTrigger / PopoverTrigger 的直接子元素, 所在文件登记在本条的 ignores',
+      'HeroUI 的 Button 不导入: 按钮用 components/ui/Button 的 KunButton, 链接式按钮用 components/ui/LinkButton 的 KunLinkButton。例外只有 DropdownTrigger / PopoverTrigger 的直接子元素与首页导航 (components/home/NavigationItems.tsx 的 HeroUI Button 加 as={Link}), 所在文件登记在本条的 ignores',
     reason:
-      '理由同 inv-heroui-06 (换 HeroUI 的实现时只动 components/ui)。按钮单列一条是因为它有登记在案的例外: HeroUI 2.8.1 的 PopoverTrigger 按组件身份认 HeroUI 自己的 Button, 认出来才只传 onPress; 包了一层的 KunButton 认不出, 会改走通用元素分支, 一次按压被处理两次。所以触发器的直接子元素仍是 HeroUI 的 Button。components/home/NavigationItems.tsx 的 as={HeroUI 的 Link} 会并进 Link 自己的类名, 换成 KunLinkButton 不是逐像素等价的, 留到换实现时对着对照页一起改',
+      '理由同 inv-heroui-06 (换 HeroUI 的实现时只动 components/ui)。按钮单列一条是因为它有登记在案的例外: HeroUI 2.8.1 的 PopoverTrigger 按组件身份认 HeroUI 自己的 Button, 认出来才只传 onPress; 包了一层的 KunButton 认不出, 会改走通用元素分支, 一次按压被处理两次。所以触发器的直接子元素仍是 HeroUI 的 Button。components/home/NavigationItems.tsx 的 HeroUI Button 加 as={Link} (components/ui/Link) 会并进 Link 自己的类名、站内跳转不预取, 换成 KunLinkButton 不是逐像素等价的, 留到换实现时对着对照页一起改',
     removeWhen:
-      '换到 HeroUI v3 (触发器靠 PressResponder 上下文, KunButton 可以直接当触发器): 届时 ignores 里的调用点清空',
+      'Dropdown / Popover 换成经 PressResponder 上下文传按压的触发器 (KunButton 已是 React Aria Components 的 Button, 可以直接当这种触发器), NavigationItems 也换成 KunLinkButton: 届时 ignores 里的调用点清空',
     ignores: [
-      'components/ui/**',
       '**/__tests__/**',
       // DropdownTrigger / PopoverTrigger 的直接子元素
       'components/admin/comment/CommentEdit.tsx',
@@ -2794,7 +2793,7 @@ export const KUN_INVARIANTS = [
       'components/register/Register.tsx',
       'components/resource/FilterBar.tsx',
       'components/search/Option.tsx',
-      // as={HeroUI 的 Link}
+      // HeroUI 的 Button 加 as={Link}
       'components/home/NavigationItems.tsx'
     ],
     enforce: {

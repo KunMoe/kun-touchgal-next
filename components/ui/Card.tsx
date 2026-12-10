@@ -76,7 +76,7 @@ export const CardFooter = ({ className, ...rest }: CardSectionProps) => (
 // 整张卡片是一个 next/link 的 <a> 时用这个, 调用点不再写 isPressable 加 as 指向 Link。外观与 v2
 // 那种写法的卡片相同: pseudo 口味的表把按下与键盘焦点的状态写成 :active /
 // :focus-visible, 链接不需要 JS。与 v2 不同的是它就是一个链接: 不再带 role="button" 与 tabIndex 0
-// (同 KunLinkButton, 理由在任务文件 5.1 第 2 条), 也没有水波纹 (所有者裁定去掉)。
+// (同 KunLinkButton: 带着它们读屏会把链接读成按钮), 也没有水波纹 (所有者裁定去掉)。
 // props 是可序列化值的白名单: 服务端模块里也能用, 函数 prop 过不了 RSC 边界。
 // 这个文件在服务端图里, __tests__/server-graph-heroui.test.ts 逐字扫源码, 注释里也不写 as 的花括号形式
 interface KunCardLinkProps {

@@ -1,7 +1,7 @@
 'use client'
 
-// 这里直接用 HeroUI 的 Button: as={HeroUI 的 Link} 会并进 Link 自己的类名, 跳转走 HeroUIProvider 的
-// navigate、不像 next/link 那样预取, 换成 KunLinkButton 不是逐像素等价的, 留到换实现时对着对照页一起改
+// 这里直接用 HeroUI 的 Button: as={Link} (components/ui/Link) 会并进 Link 自己的类名, 站内地址经 Link 里的
+// next/link 跳转、不预取 (Link 的 prefetch 默认 false), 换成 KunLinkButton 不是逐像素等价的, 留到换实现时对着对照页一起改
 import { Button } from '@heroui/react'
 import { Link } from '~/components/ui/Link'
 import { homeNavigationItems } from '~/constants/home'

@@ -207,7 +207,7 @@ export const KunCaptchaModal = ({
 
   useEffect(() => {
     // 弹窗里只有这一个可操作的控件, 打开时把焦点放上去 (否则焦点停在弹窗容器上, 要再按一次 Tab)。
-    // HeroUI Button 的 autoFocus 属性不起作用 (只拿去当焦点环的初始状态), 所以自己聚焦
+    // KunButton 不收 autoFocus (只收调用点用到的属性), 所以自己聚焦
     if (isOpen) {
       buttonRef.current?.focus()
     }
@@ -220,8 +220,8 @@ export const KunCaptchaModal = ({
       <ModalContent aria-label="人机验证" className="w-fit">
         <ModalBody className="items-center justify-center p-4">
           {/* 不可点时只标 aria-disabled (按下去由 solve 自己忽略), 焦点要留在按钮上:
-              isDisabled / isLoading 会落成原生 disabled, pointer-events-none 会让鼠标点击落到弹窗上,
-              两者都会把焦点从按钮挪走 */}
+              isDisabled 会落成原生 disabled; isPending 按禁用取类名、带着 pointer-events-none, 会让鼠标
+              点击落到弹窗上; 两者都会把焦点从按钮挪走 */}
           <KunButton
             ref={buttonRef}
             variant="bordered"

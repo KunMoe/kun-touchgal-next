@@ -66,7 +66,7 @@ export const KunForm = ({
   }
 
   // 输入法确认候选的那一下回车不该走到隐式提交。浏览器一般不会, 这里是兜底。要挂在捕获
-  // 阶段: react-aria 的键盘处理器默认 stopPropagation, 冒泡阶段收不到 HeroUI Input 的按键。
+  // 阶段: react-aria 的键盘处理器默认 stopPropagation, 冒泡阶段收不到 Input (components/ui/Input) 的按键。
   // 渲染在 portal 里的输入框 (弹窗) 的按键也沿 React 树传上来, 它们不是本表单的字段, 不管
   const handleKeyDownCapture = (event: KeyboardEvent<HTMLFormElement>) => {
     if (

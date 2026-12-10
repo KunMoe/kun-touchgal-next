@@ -62,7 +62,7 @@ describe('GalgameSummaryCard 类型 chip SSR 首帧与水合后等高', () => {
     expect(tokens).not.toContain('overflow-hidden')
   })
 
-  // 封顶值与 chip 尺寸耦合: 改 Chip size 或升级 HeroUI 改了 sm 高度时同步调整 max-h
+  // 封顶值与 chip 尺寸耦合: 改 Chip size 或改了 Chip 的 sm 高度 (components/ui/Chip 读的冻结表) 时同步调整 max-h
   it('max-h 恰为两行 chip 加一道行距', () => {
     const tokens = classTokens(visibleLayer!)
     const chip = divs[divs.indexOf(visibleLayer!) + 1]

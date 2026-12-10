@@ -13,8 +13,8 @@ vi.mock('~/components/kun/KunRouterProvider', () => ({
   useKunRouter: () => ({ push: vi.fn() })
 }))
 
-// HeroUI img slot 基础类为 opacity-0, 靠 data-loaded 显现, 而 use-image 在水合前
-// status 恒为 pending: 内容图的 SSR HTML 必须直接可见, 否则 LCP 被水合完成时刻卡住。
+// v2 的 img slot 基础类为 opacity-0, 靠 data-loaded 显现, 而加载状态 (v2 的 use-image, KunImage 照它)
+// 在水合前恒为 pending: 内容图的 SSR HTML 必须直接可见, 否则 LCP 被水合完成时刻卡住。
 // 这条规则现在由 components/ui/Image.tsx 的 KunImage 一处给出 (默认 opacity-100, 调用方写的
 // 不透明度照旧生效), 对原语的断言在 components/ui/__tests__/Image.test.ts; 这里是逐个调用点的
 // 集成用例: 组件各自渲染出来的那张图确实不带 opacity-0 (KunAboutCard 是原生 img, 它要 lazy)

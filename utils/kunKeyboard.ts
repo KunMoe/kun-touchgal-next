@@ -5,7 +5,7 @@
 // 内容发出去 / 加成别名 / 拿去搜索。两个条件缺一不可: 多数浏览器的确认回车 isComposing 为 true;
 // Safari 先送达 compositionend, 轮到 keydown 时 isComposing 已复位, 只剩 keyCode 229 可辨。
 // 229 只在认出是哪个键 (回车、Esc) 之后判: 安卓虚拟键盘的普通按键 keyCode 也是 229 (key 为
-// Unidentified)。HeroUI Input / react-aria 不会代为过滤
+// Unidentified)。Input (components/ui/Input) / react-aria 不会代为过滤
 
 interface KunKeyEvent {
   key: string
