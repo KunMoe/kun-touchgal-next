@@ -1,25 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { buildGalgameOrderBy } from '~/server/galgame/galgameQuery'
-import type { GalgameSortField } from '~/utils/galgameFilter'
-
-const SORT_FIELDS: GalgameSortField[] = [
-  'resource_update_time',
-  'created',
-  'view',
-  'download',
-  'favorite',
-  'rating',
-  'released'
-]
+import { GALGAME_SORT_FIELDS } from '~/utils/galgameFilter'
 
 describe('buildGalgameOrderBy', () => {
-  it.each(SORT_FIELDS)('%s 排序末位恒为 id 降序 tiebreaker', (sortField) => {
-    for (const sortOrder of ['asc', 'desc'] as const) {
-      const orderBy = buildGalgameOrderBy(sortField, sortOrder)
-      expect(orderBy).toHaveLength(2)
-      expect(orderBy[1]).toEqual({ id: 'desc' })
+  it.each(GALGAME_SORT_FIELDS)(
+    '%s 排序末位恒为 id 降序 tiebreaker',
+    (sortField) => {
+      for (const sortOrder of ['asc', 'desc'] as const) {
+        const orderBy = buildGalgameOrderBy(sortField, sortOrder)
+        expect(orderBy).toHaveLength(2)
+        expect(orderBy[1]).toEqual({ id: 'desc' })
+      }
     }
-  })
+  )
 
   it('主排序键保持各字段的映射', () => {
     expect(buildGalgameOrderBy('favorite', 'asc')[0]).toEqual({

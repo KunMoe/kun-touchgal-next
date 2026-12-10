@@ -18,6 +18,7 @@ import { GalgameCardSkeleton } from '~/components/galgame/CardSkeleton'
 import { useSettingStore } from '~/store/settingStore'
 import { cn } from '~/utils/cn'
 import {
+  DEFAULT_GALGAME_MIN_RATING_COUNT,
   effectiveMinRatingCount,
   kunShouldResetEnginePage,
   kunShouldResetOverflowPage,
@@ -64,7 +65,9 @@ export const SearchPage = ({ filterEndYear }: Props) => {
   const [sortOrder, setSortOrder] = useState<GalgameSortOrder>('desc')
   const [selectedYears, setSelectedYears] = useState<string[]>(['all'])
   const [selectedMonths, setSelectedMonths] = useState<string[]>(['all'])
-  const [minRatingCount, setMinRatingCount] = useState(10)
+  const [minRatingCount, setMinRatingCount] = useState(
+    DEFAULT_GALGAME_MIN_RATING_COUNT
+  )
   const [debouncedMinRatingCount] = useDebounce(minRatingCount, 400)
   const withPageReset = <T,>(setter: (value: T) => void) => {
     return (value: T) => {

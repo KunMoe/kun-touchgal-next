@@ -132,10 +132,12 @@ const buildGalgamePrimaryOrderBy = (
     return { released_sort: { sort: sortOrder, nulls: 'last' } }
   }
 
-  // 其余字段与列同名。新增排序字段要么在上面写分支, 要么 (与列同名时) 加进这张列名表,
-  // 否则这里类型检查不过
-  const column: 'resource_update_time' | 'created' | 'view' | 'download' =
-    sortField
+  // 其余字段与列同名。新增排序字段要么在上面写分支, 要么 (与 patch 的列同名时) 加进这张
+  // 列名表, 否则这里类型检查不过; 表里写了 patch 上没有的名字会被 Extract 剔掉, 同样不过
+  const column: Extract<
+    keyof Prisma.patchOrderByWithRelationInput,
+    'resource_update_time' | 'created' | 'view' | 'download'
+  > = sortField
   return { [column]: sortOrder }
 }
 

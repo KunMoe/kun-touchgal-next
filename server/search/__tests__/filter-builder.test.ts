@@ -7,7 +7,11 @@ import {
   buildSearchQuery,
   matchExactIdQuery
 } from '~/server/search/filter-builder'
-import type { GalgameSortField } from '~/utils/galgameFilter'
+import { GALGAME_INDEX_SETTINGS } from '~/server/search/settings'
+import {
+  GALGAME_SORT_FIELDS,
+  type GalgameSortField
+} from '~/utils/galgameFilter'
 
 describe('buildReleasedFilter', () => {
   it('years 含 all 时不过滤', () => {
@@ -189,6 +193,14 @@ describe('buildGalgameSearchSort', () => {
       'releasedSort:desc',
       'id:desc'
     ])
+  })
+
+  // 映射到不可排序的属性时 Meilisearch 回 400 invalid_search_sort, 类型检查看不出来
+  it.each(GALGAME_SORT_FIELDS)('%s 映射到索引的可排序属性', (field) => {
+    const [primary] = buildGalgameSearchSort(field, 'asc')
+    expect(GALGAME_INDEX_SETTINGS.sortableAttributes).toContain(
+      primary.split(':')[0]
+    )
   })
 
   // 类型挡住了字段集之外的值, 这里只钉运行期的兜底

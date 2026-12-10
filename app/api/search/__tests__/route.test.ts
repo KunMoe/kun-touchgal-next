@@ -43,6 +43,7 @@ vi.mock('~/lib/meilisearch', () => ({
 }))
 
 import { POST } from '~/app/api/search/route'
+import { GALGAME_SORT_FIELDS } from '~/utils/galgameFilter'
 
 const BASE_BODY = {
   queryString: '[{"type":"keyword","name":"kun"}]',
@@ -726,6 +727,12 @@ describe('/api/search POST Prisma 降级路径: 分页与排序', () => {
       primary: (o: string) => ({ released_sort: { sort: o, nulls: 'last' } })
     }
   ]
+
+  it('主排序键表覆盖全部排序字段', () => {
+    expect(PRIMARY_ORDER_BY.map((row) => row.sortField).sort()).toEqual(
+      [...GALGAME_SORT_FIELDS].sort()
+    )
+  })
 
   it.each(
     PRIMARY_ORDER_BY.flatMap((row) => [

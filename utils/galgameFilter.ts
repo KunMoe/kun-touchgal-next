@@ -2,7 +2,8 @@ import { isWellFormedText } from '~/utils/text/unicode'
 import type { GalgameSearchEngine } from '~/types/api/search'
 
 // 作品列表排序字段的唯一来源: 数组顺序即排序下拉的顺序; 校验 schema、下拉文案、
-// Meilisearch 的排序映射都从它派生, 新增字段时漏改哪一处都过不了类型检查
+// Meilisearch 与 Prisma 的排序映射都从它派生, 新增字段时漏改哪一处都过不了类型检查或测试。
+// 每个字段怎么排 (Prisma 分支、索引的可排序属性与文档字段) 仍要逐个手写
 export const GALGAME_SORT_FIELDS = [
   'resource_update_time',
   'created',
