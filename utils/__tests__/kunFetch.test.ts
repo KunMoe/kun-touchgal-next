@@ -10,6 +10,10 @@ import {
   kunFetchPut
 } from '../kunFetch'
 
+// 这里测的是传输层, 地址取什么都行。登记过的路径会按路由的出入参检查 (types/api/contract.ts),
+// 而这几条要拿同一个地址发各种方法与参数, 所以写成 string, 走不查路由的签名
+const ANY_PATH: string = '/patch'
+
 const fetchMock = vi.fn()
 let consoleErrorSpy: ReturnType<typeof vi.spyOn>
 
@@ -46,7 +50,7 @@ describe('kunFetch 的应答解析表', () => {
   it('5xx 且没有可用的原因时返回带状态码的文案', async () => {
     fetchMock.mockResolvedValue(new Response('', { status: 502 }))
 
-    await expect(kunFetchPost('/patch')).resolves.toBe(
+    await expect(kunFetchPost(ANY_PATH)).resolves.toBe(
       '服务暂时不可用, 请稍后重试 (HTTP 502)'
     )
   })
@@ -54,7 +58,7 @@ describe('kunFetch 的应答解析表', () => {
   it('非 2xx 的响应体是 JSON 字符串时带上服务端给的原因, 仍以状态码结尾', async () => {
     fetchMock.mockResolvedValue(jsonResponse('非法请求来源', 403))
 
-    await expect(kunFetchPut('/patch')).resolves.toBe('非法请求来源 (HTTP 403)')
+    await expect(kunFetchPut(ANY_PATH)).resolves.toBe('非法请求来源 (HTTP 403)')
   })
 
   it('200 + JSON 字符串是业务失败, 原样返回', async () => {
@@ -95,7 +99,7 @@ describe('非 2xx 的原因提取', () => {
   it('4xx 没有原因时不说「稍后重试」', async () => {
     fetchMock.mockResolvedValue(new Response('', { status: 413 }))
 
-    await expect(kunFetchPost('/patch')).resolves.toBe(
+    await expect(kunFetchPost(ANY_PATH)).resolves.toBe(
       '请求未能完成 (HTTP 413)'
     )
   })
@@ -198,7 +202,7 @@ describe('请求的形状', () => {
     fetchMock.mockResolvedValue(jsonResponse({}))
 
     await expect(
-      kunFetchGet('/patch', { page: 2, keyword: 'a b' })
+      kunFetchGet(ANY_PATH, { page: 2, keyword: 'a b' })
     ).resolves.toEqual({})
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -215,9 +219,9 @@ describe('请求的形状', () => {
   it('POST / PUT 把 body 序列化成 JSON, DELETE 走 query', async () => {
     fetchMock.mockImplementation(async () => jsonResponse({}))
 
-    await expect(kunFetchPost('/patch', { id: 1 })).resolves.toEqual({})
-    await expect(kunFetchPut('/patch', { id: 2 })).resolves.toEqual({})
-    await expect(kunFetchDelete('/patch', { id: 3 })).resolves.toEqual({})
+    await expect(kunFetchPost(ANY_PATH, { id: 1 })).resolves.toEqual({})
+    await expect(kunFetchPut(ANY_PATH, { id: 2 })).resolves.toEqual({})
+    await expect(kunFetchDelete(ANY_PATH, { id: 3 })).resolves.toEqual({})
 
     expect(fetchMock.mock.calls.map(([url, init]) => [url, init])).toEqual([
       [

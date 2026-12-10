@@ -55,7 +55,11 @@ const upgradePasswordHash = async (
 const login = async (
   input: z.infer<typeof loginSchema>,
   context: { ip: string; userAgent: string }
-): Promise<UserState | ({ require2FA: boolean } & KunUser) | string> => {
+): Promise<
+  | (UserState & { require2FA: false })
+  | (KunUser & { require2FA: true })
+  | string
+> => {
   const { name, password, captcha } = input
   const res = await checkKunCaptchaExist(captcha)
   if (!res) {

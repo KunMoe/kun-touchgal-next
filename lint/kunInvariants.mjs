@@ -1261,6 +1261,39 @@ export const KUN_INVARIANTS = [
     }
   },
   {
+    id: 'inv-api-02',
+    aliases: ['T73'],
+    statement:
+      'app/api、server、lib、middleware、prisma、utils/actions 不得导入 types/api/contract 与 types/api/routes.gen (纯类型导入也算)',
+    reason:
+      '这两个模块从 route.ts 里 handler 的类型推出 kunFetch 的出入参, 只给客户端用。服务端代码导入它们, handler 的返回类型就可能经它们依赖自己的推导, tsc 报 TS7022 (循环引用推成隐式 any), 而且报在离这条导入很远的 handler 上',
+    removeWhen: 'kunFetch 的出入参不再从 handler 的类型推导',
+    files: [
+      'app/api/**',
+      'server/**',
+      'lib/**',
+      'middleware/**',
+      'prisma/**',
+      'utils/actions/**'
+    ],
+    enforce: {
+      kind: 'import',
+      sources: [/(^|\/)types\/api\/(contract|routes\.gen)(\.[cm]?[jt]sx?)?$/]
+    },
+    examples: {
+      file: 'server/kunInvariantExample.ts',
+      bad: [
+        "import type { KunApiOut } from '~/types/api/contract'",
+        "import type { KunApiRouteModules } from '../../types/api/routes.gen'",
+        "export type { KunJson } from '~/types/api/contract'"
+      ],
+      good: [
+        "import type { AdminOidcClient } from '~/types/api/oidc'",
+        "import { kunRoute } from '~/app/api/utils/kunRoute'"
+      ]
+    }
+  },
+  {
     id: 'inv-search-01',
     aliases: ['T42'],
     statement:

@@ -30,6 +30,7 @@
     "search:setup": "esno scripts/search/setup.ts",
     "cache:stats": "esno scripts/cache/stats.ts",
     "taxonomy:verify": "esno scripts/taxonomy/verify.ts",
+    "gen:api-routes": "esno scripts/api/genRoutes.ts",
     "test": "vitest run",
     "start": "pm2 startOrRestart ecosystem.config.cjs",
     "stop": "pm2 delete ecosystem.config.cjs",

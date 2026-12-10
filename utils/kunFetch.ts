@@ -1,4 +1,10 @@
 import { kunSiteOrigin } from '~/config/env.public'
+import type {
+  KunApiBody,
+  KunApiOut,
+  KunApiPath,
+  KunApiQuery
+} from '~/types/api/contract'
 
 type FetchOptions = {
   headers?: Record<string, string>
@@ -100,35 +106,79 @@ const kunFetchRequest = async <T>(
   }
 }
 
-export const kunFetchGet = async <T>(
+// 首参是 types/api/routes.gen.ts 里登记的路径时取第一个签名: 出入参从那个 route.ts 推出
+// (types/api/contract.ts), 调用点不写类型实参。第二个签名只收不是字面量的地址
+// (动态段拼出来的模板字符串、string 变量), 照旧自己写 <T>。字面量一律要走第一个签名: 入参对不上、
+// 地址拼错、方法不对 (只有 POST 的路由用 kunFetchGet) 都报错, 不会静默落到第二个签名上、
+// 出参变成 unknown。不只是对不上的时候: 有多个签名时 tsc 先按子类型关系挑一遍, 宽松的第二个
+// 签名要是收字面量, 会抢在第一个前面被选中 (查重的 Record<string, string> 查询就是这样)。
+// 写了 <T> 时 U 取默认的 string, 字面量也能过, 由 lint 拦。
+// 判别式: 字面量 (及其联合) 的 Record 有具名的键, {} 不满足它; string 与 `/a/${number}` 这类
+// 模板类型的 Record 是索引签名, {} 满足
+type KunDynamicPath<U extends string> = {} extends Record<U, 1> ? U : never
+
+interface KunFetchQuery<M extends 'GET' | 'DELETE'> {
+  <P extends KunApiPath<M>>(
+    url: P,
+    query?: KunApiQuery<M, P>
+  ): Promise<KunApiOut<M, P> | string>
+  <T, U extends string = string>(
+    url: KunDynamicPath<U>,
+    query?: Record<string, string | number>
+  ): Promise<T | string>
+}
+
+interface KunFetchBody<M extends 'POST' | 'PUT'> {
+  <P extends KunApiPath<M>>(
+    url: P,
+    body?: KunApiBody<M, P>
+  ): Promise<KunApiOut<M, P> | string>
+  <T, U extends string = string>(
+    url: KunDynamicPath<U>,
+    body?: Record<string, unknown>
+  ): Promise<T | string>
+}
+
+interface KunFetchFormData {
+  <P extends KunApiPath<'POST'>>(
+    url: P,
+    formData?: FormData
+  ): Promise<KunApiOut<'POST', P> | string>
+  <T, U extends string = string>(
+    url: KunDynamicPath<U>,
+    formData?: FormData
+  ): Promise<T | string>
+}
+
+export const kunFetchGet = (async <T>(
   url: string,
   query?: Record<string, string | number>
 ): Promise<T | string> => {
   return kunFetchRequest<T>(url, 'GET', { query })
-}
+}) as KunFetchQuery<'GET'>
 
-export const kunFetchPost = async <T>(
+export const kunFetchPost = (async <T>(
   url: string,
   body?: Record<string, unknown>
 ): Promise<T | string> => {
   return kunFetchRequest<T>(url, 'POST', { body })
-}
+}) as KunFetchBody<'POST'>
 
-export const kunFetchPut = async <T>(
+export const kunFetchPut = (async <T>(
   url: string,
   body?: Record<string, unknown>
 ): Promise<T | string> => {
   return kunFetchRequest<T>(url, 'PUT', { body })
-}
+}) as KunFetchBody<'PUT'>
 
-export const kunFetchDelete = async <T>(
+export const kunFetchDelete = (async <T>(
   url: string,
   query?: Record<string, string | number>
 ): Promise<T | string> => {
   return kunFetchRequest<T>(url, 'DELETE', { query })
-}
+}) as KunFetchQuery<'DELETE'>
 
-export const kunFetchFormData = async <T>(
+export const kunFetchFormData = (async <T>(
   url: string,
   formData?: FormData
 ): Promise<T | string> => {
@@ -137,4 +187,4 @@ export const kunFetchFormData = async <T>(
     throw new Error('formData is required for kunFetchFormData')
   }
   return kunFetchRequest<T>(url, 'POST', { formData })
-}
+}) as KunFetchFormData
