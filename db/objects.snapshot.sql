@@ -283,3 +283,6 @@ CREATE UNIQUE INDEX user_email_lower_key ON public."user" USING btree (lower((em
 
 -- index: user_name_lower_key
 CREATE UNIQUE INDEX user_name_lower_key ON public."user" USING btree (lower((name)::text));
+
+-- check: user_conversation.user_conversation_ends_ordered
+ALTER TABLE public.user_conversation ADD CONSTRAINT user_conversation_ends_ordered CHECK ((user_a_id < user_b_id));

@@ -56,7 +56,8 @@ vi.mock('~/server/auth/sessionCache', () => ({
 import {
   checkConversation,
   getConversations,
-  getOrCreateConversation
+  getOrCreateConversation,
+  toConversationEnds
 } from '~/app/api/message/conversation/service'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 
@@ -70,6 +71,17 @@ const duplicateError = () =>
     code: 'P2002',
     clientVersion: 'test'
   })
+
+// 与库里的 user_conversation_ends_ordered (CHECK (user_a_id < user_b_id)) 同义
+describe('toConversationEnds', () => {
+  it.each([
+    { uid: 3, target: 7, expected: { user_a_id: 3, user_b_id: 7 } },
+    { uid: 7, target: 3, expected: { user_a_id: 3, user_b_id: 7 } },
+    { uid: 5, target: 5, expected: null }
+  ])('($uid, $target)', ({ uid, target, expected }) => {
+    expect(toConversationEnds(uid, target)).toEqual(expected)
+  })
+})
 
 describe('getOrCreateConversation', () => {
   beforeEach(() => {
@@ -104,6 +116,26 @@ describe('getOrCreateConversation', () => {
       data: { moemoepoint: { decrement: 10 } }
     })
     expect(invalidateUserSessionMock).toHaveBeenCalledWith(UID)
+  })
+
+  it('发起人 id 较大时查找与新建都按升序的两端', async () => {
+    userFindUniqueMock.mockImplementation(
+      ({ where }: { where: { id: number } }) =>
+        where.id === TARGET_UID
+          ? Promise.resolve({ moemoepoint: 20 })
+          : Promise.resolve({ id: UID, allow_private_message: true })
+    )
+
+    await getOrCreateConversation(
+      { targetUserId: UID },
+      kunTestActor({ uid: TARGET_UID, role: NORMAL_ROLE })
+    )
+
+    const ends = { user_a_id: UID, user_b_id: TARGET_UID }
+    expect(conversationFindUniqueMock).toHaveBeenCalledWith({
+      where: { user_a_id_user_b_id: ends }
+    })
+    expect(conversationCreateMock).toHaveBeenCalledWith({ data: ends })
   })
 
   it('守卫落空时返回错误字符串, 事务回滚', async () => {

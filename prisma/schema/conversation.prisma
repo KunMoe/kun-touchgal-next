@@ -17,6 +17,7 @@ model user_conversation {
   created DateTime @default(now())
   updated DateTime @updatedAt
 
+  // 两端升序且不等, 由迁移 0028 的 CHECK user_conversation_ends_ordered 约束 (PSL 写不了 CHECK)
   @@unique([user_a_id, user_b_id])
   @@index([user_a_id, last_message_time(sort: Desc), id(sort: Desc)])
   @@index([user_b_id, last_message_time(sort: Desc), id(sort: Desc)])

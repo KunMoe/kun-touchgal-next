@@ -18,6 +18,21 @@ import {
 import type { Conversation } from '~/types/api/conversation'
 import type { KunActor } from '~/constants/role'
 
+// 会话的两端按 id 升序存成 (user_a_id, user_b_id), @@unique 靠这个顺序让一对用户只有一行;
+// 库里由迁移 0028 的 user_conversation_ends_ordered 兜底 (违例是 500, 所以这里先拒)。
+// 两端相同返回 null
+export const toConversationEnds = (
+  uid: number,
+  targetUserId: number
+): { user_a_id: number; user_b_id: number } | null => {
+  if (uid === targetUserId) {
+    return null
+  }
+  return uid < targetUserId
+    ? { user_a_id: uid, user_b_id: targetUserId }
+    : { user_a_id: targetUserId, user_b_id: uid }
+}
+
 export const getConversations = async (
   input: z.infer<typeof getConversationsSchema>,
   uid: number
@@ -71,7 +86,8 @@ export const checkConversation = async (
   const { uid } = actor
   const { targetUserId } = input
 
-  if (targetUserId === uid) {
+  const ends = toConversationEnds(uid, targetUserId)
+  if (!ends) {
     return { error: '不能和自己创建会话' }
   }
 
@@ -93,13 +109,8 @@ export const checkConversation = async (
     return { error: '目标用户不存在' }
   }
 
-  const [userAId, userBId] =
-    uid < targetUserId ? [uid, targetUserId] : [targetUserId, uid]
-
   const conversation = await prisma.user_conversation.findUnique({
-    where: {
-      user_a_id_user_b_id: { user_a_id: userAId, user_b_id: userBId }
-    }
+    where: { user_a_id_user_b_id: ends }
   })
 
   if (conversation) {
@@ -136,7 +147,8 @@ export const getOrCreateConversation = async (
   const { uid } = actor
   const { targetUserId } = input
 
-  if (targetUserId === uid) {
+  const ends = toConversationEnds(uid, targetUserId)
+  if (!ends) {
     return '不能和自己创建会话'
   }
 
@@ -158,14 +170,9 @@ export const getOrCreateConversation = async (
     return '目标用户不存在'
   }
 
-  const [userAId, userBId] =
-    uid < targetUserId ? [uid, targetUserId] : [targetUserId, uid]
-
   const findConversation = () =>
     prisma.user_conversation.findUnique({
-      where: {
-        user_a_id_user_b_id: { user_a_id: userAId, user_b_id: userBId }
-      }
+      where: { user_a_id_user_b_id: ends }
     })
 
   // 对同一目标的两个并发请求都会通过下面那次 findUnique, 落败者撞唯一索引.
@@ -199,7 +206,7 @@ export const getOrCreateConversation = async (
   if (isPrivileged) {
     try {
       const created = await prisma.user_conversation.create({
-        data: { user_a_id: userAId, user_b_id: userBId }
+        data: ends
       })
       return { conversationId: created.id, isNew: true }
     } catch (error) {
@@ -223,7 +230,7 @@ export const getOrCreateConversation = async (
       }
 
       return tx.user_conversation.create({
-        data: { user_a_id: userAId, user_b_id: userBId }
+        data: ends
       })
     })
   } catch (error) {
