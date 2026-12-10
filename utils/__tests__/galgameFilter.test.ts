@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_GALGAME_FILTER_SELECTION,
+  GALGAME_SORT_FIELDS,
   MAX_GALGAME_FILTER_VALUES,
+  MAX_GALGAME_MIN_RATING_COUNT,
+  effectiveMinRatingCount,
   kunShouldResetEnginePage,
   kunShouldResetOverflowPage,
+  normalizeMinRatingCountInput,
   parseGalgameFilterArray,
   toNumberParam
 } from '~/utils/galgameFilter'
@@ -122,5 +126,33 @@ describe('kunShouldResetEnginePage', () => {
 
   it('还没有第 1 页的记录时不重置', () => {
     expect(kunShouldResetEnginePage(null, 'basic', 3)).toBe(false)
+  })
+})
+
+describe('effectiveMinRatingCount', () => {
+  it('评分人数门槛只在按评分排序时生效, 其余排序一律为 0', () => {
+    expect(effectiveMinRatingCount('rating', 5)).toBe(5)
+    for (const field of GALGAME_SORT_FIELDS) {
+      if (field !== 'rating') {
+        expect(effectiveMinRatingCount(field, 5)).toBe(0)
+      }
+    }
+  })
+})
+
+// 输入框给的是原始字符串: 取整并夹到 schema 收得下的范围, 不是数字就忽略这次输入
+describe('normalizeMinRatingCountInput', () => {
+  it.each([
+    ['', 0],
+    ['42', 42],
+    ['2.5', 2],
+    ['-3', 0],
+    ['-0.5', 0],
+    ['1e3', 1000],
+    ['1000000', MAX_GALGAME_MIN_RATING_COUNT],
+    ['Infinity', MAX_GALGAME_MIN_RATING_COUNT],
+    ['abc', null]
+  ])('%j → %s', (raw, expected) => {
+    expect(normalizeMinRatingCountInput(raw)).toBe(expected)
   })
 })

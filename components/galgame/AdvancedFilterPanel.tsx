@@ -13,6 +13,7 @@ import {
 } from '~/constants/resource'
 import {
   MAX_GALGAME_MIN_RATING_COUNT,
+  normalizeMinRatingCountInput,
   type GalgameSortField
 } from '~/utils/galgameFilter'
 import { KunMultiSelect, KunSelect } from '~/components/ui/Select'
@@ -218,17 +219,10 @@ export const AdvancedFilterPanel = ({
                 min={0}
                 max={MAX_GALGAME_MIN_RATING_COUNT}
                 onValueChange={(value) => {
-                  const parsed = Number(value)
-                  if (Number.isNaN(parsed)) {
-                    return
+                  const count = normalizeMinRatingCountInput(value)
+                  if (count !== null) {
+                    setMinRatingCount(count)
                   }
-                  // 服务端只收 0～上限的整数, 小数或越界会让整个列表报错
-                  setMinRatingCount(
-                    Math.min(
-                      MAX_GALGAME_MIN_RATING_COUNT,
-                      Math.max(0, Math.trunc(parsed))
-                    )
-                  )
                 }}
                 isDisabled={sortField !== 'rating'}
               />

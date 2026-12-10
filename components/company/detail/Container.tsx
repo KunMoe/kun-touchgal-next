@@ -30,6 +30,7 @@ import {
   DEFAULT_GALGAME_SORT_FIELD,
   DEFAULT_GALGAME_SORT_ORDER,
   DEFAULT_TAG_COMPANY_MIN_RATING_COUNT,
+  effectiveMinRatingCount,
   kunShouldResetOverflowPage,
   parseGalgameFilterArray,
   toNumberParam,
@@ -137,7 +138,10 @@ export const CompanyDetailContainer: FC<Props> = ({
         sortOrder,
         yearString: JSON.stringify(selectedYears),
         monthString: JSON.stringify(selectedMonths),
-        minRatingCount: sortField === 'rating' ? debouncedMinRatingCount : 0
+        minRatingCount: effectiveMinRatingCount(
+          sortField,
+          debouncedMinRatingCount
+        )
       })
 
       if (requestId !== latestFetchRequestIdRef.current) {

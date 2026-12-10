@@ -9,7 +9,8 @@ import {
   DEFAULT_TAG_COMPANY_MIN_RATING_COUNT,
   GALGAME_SORT_FIELDS,
   GALGAME_SORT_ORDERS,
-  MAX_GALGAME_FILTER_VALUES
+  MAX_GALGAME_FILTER_VALUES,
+  normalizeMinRatingCountInput
 } from '~/utils/galgameFilter'
 
 const makeYearString = (length: number) =>
@@ -273,4 +274,13 @@ describe('sortField / sortOrder 的取值只来自 GALGAME_SORT_FIELDS / GALGAME
       '请选择我们支持的排序方向'
     )
   })
+})
+
+// 输入框归一化之后的值四处入口都收得下: 控件与 schema 共用一个上限 (P29-02)
+it.each(listEntries)('%s 收得下输入框归一化后的每个值', (_, parse) => {
+  for (const raw of ['', '2.5', '-3', '1e3', '1000000', 'Infinity']) {
+    const minRatingCount = normalizeMinRatingCountInput(raw)
+    expect(minRatingCount).not.toBeNull()
+    expect(parse({ sortField: 'rating', minRatingCount }).success).toBe(true)
+  }
 })

@@ -18,6 +18,7 @@ import { GalgameCardSkeleton } from '~/components/galgame/CardSkeleton'
 import { useSettingStore } from '~/store/settingStore'
 import { cn } from '~/utils/cn'
 import {
+  effectiveMinRatingCount,
   kunShouldResetEnginePage,
   kunShouldResetOverflowPage,
   type GalgameSortField,
@@ -164,7 +165,10 @@ export const SearchPage = ({ filterEndYear }: Props) => {
         sortOrder,
         selectedYears,
         selectedMonths,
-        minRatingCount: sortField === 'rating' ? debouncedMinRatingCount : 0
+        minRatingCount: effectiveMinRatingCount(
+          sortField,
+          debouncedMinRatingCount
+        )
       })
 
       if (requestId !== latestSearchRequestIdRef.current) {

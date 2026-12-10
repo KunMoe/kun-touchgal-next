@@ -8,7 +8,10 @@ import {
   buildGalgameWhere
 } from '~/server/galgame/galgameQuery'
 import { withGalgameListCache } from '~/app/api/utils/galgameListCache'
-import { parseGalgameFilterArray } from '~/utils/galgameFilter'
+import {
+  effectiveMinRatingCount,
+  parseGalgameFilterArray
+} from '~/utils/galgameFilter'
 import {
   buildGalgameSearchFilter,
   buildGalgameSearchSort
@@ -38,7 +41,10 @@ const getPatchIdsByCompanyFromSearch = async (
     selectedPlatform: input.selectedPlatform,
     years,
     months,
-    minRatingCount: input.sortField === 'rating' ? input.minRatingCount : 0,
+    minRatingCount: effectiveMinRatingCount(
+      input.sortField,
+      input.minRatingCount
+    ),
     ...toSearchVisibility(visibility),
     companyId: input.companyId
   })
@@ -83,7 +89,7 @@ const legacyGetPatchByCompany = async (
       selectedType,
       selectedLanguage,
       selectedPlatform,
-      minRatingCount: sortField === 'rating' ? minRatingCount : 0,
+      minRatingCount: effectiveMinRatingCount(sortField, minRatingCount),
       visibilityWhere
     })
   }
@@ -138,7 +144,10 @@ export const getPatchByCompany = async (
       input: {
         ...input,
         // minRatingCount 仅在 rating 排序时生效, 归一化避免同一结果分裂多个 key
-        minRatingCount: input.sortField === 'rating' ? input.minRatingCount : 0
+        minRatingCount: effectiveMinRatingCount(
+          input.sortField,
+          input.minRatingCount
+        )
       },
       years,
       months,

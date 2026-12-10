@@ -21,7 +21,11 @@ import {
 } from '~/server/viewer/patchVisibility'
 import type { GalgameIndexQuery } from '~/server/search/query'
 import type { GalgameListResponse } from '~/app/api/utils/galgameListCache'
-import type { GalgameSortField, GalgameSortOrder } from '~/utils/galgameFilter'
+import {
+  effectiveMinRatingCount,
+  type GalgameSortField,
+  type GalgameSortOrder
+} from '~/utils/galgameFilter'
 import type {
   GalgameSearchEngine,
   SearchSuggestionType
@@ -91,8 +95,10 @@ export const toKeywordSearchSpec = (
       platform: input.selectedPlatform,
       years: input.selectedYears,
       months: input.selectedMonths,
-      // 评分人数门槛只在按评分排序时生效
-      minRatingCount: input.sortField === 'rating' ? input.minRatingCount : 0
+      minRatingCount: effectiveMinRatingCount(
+        input.sortField,
+        input.minRatingCount
+      )
     },
     sort: { field: input.sortField, order: input.sortOrder },
     page: input.page,

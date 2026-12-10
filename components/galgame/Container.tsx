@@ -9,6 +9,7 @@ import { KunHeader } from '../kun/Header'
 import { KunPagination } from '../kun/Pagination'
 import {
   DEFAULT_GALGAME_MIN_RATING_COUNT,
+  effectiveMinRatingCount,
   type GalgameSortField,
   type GalgameSortOrder
 } from '~/utils/galgameFilter'
@@ -72,7 +73,7 @@ export const CardContainer = ({
         limit: 24,
         yearString: JSON.stringify(selectedYears),
         monthString: JSON.stringify(selectedMonths),
-        minRatingCount: sortField === 'rating' ? minRatingCount : 0
+        minRatingCount: effectiveMinRatingCount(sortField, minRatingCount)
       })
 
       if (requestId !== latestFetchRequestIdRef.current) {

@@ -13,6 +13,7 @@ import {
   DEFAULT_GALGAME_SORT_ORDER,
   DEFAULT_TAG_COMPANY_MIN_RATING_COUNT,
   DEFAULT_GALGAME_YEAR_STRING,
+  effectiveMinRatingCount,
   getSearchParamValue,
   toNumberParam,
   type GalgameSortField,
@@ -69,13 +70,13 @@ export default async function Kun({ params, searchParams }: Props) {
     getSearchParamValue(res?.yearString) || DEFAULT_GALGAME_YEAR_STRING
   const monthString =
     getSearchParamValue(res?.monthString) || DEFAULT_GALGAME_MONTH_STRING
-  const minRatingCount =
-    sortField === 'rating'
-      ? toNumberParam(
-          getSearchParamValue(res?.minRatingCount),
-          DEFAULT_TAG_COMPANY_MIN_RATING_COUNT
-        )
-      : 0
+  const minRatingCount = effectiveMinRatingCount(
+    sortField,
+    toNumberParam(
+      getSearchParamValue(res?.minRatingCount),
+      DEFAULT_TAG_COMPANY_MIN_RATING_COUNT
+    )
+  )
 
   const result = await kunGetTagPageDataActions({
     tagId,

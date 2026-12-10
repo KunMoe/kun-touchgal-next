@@ -42,6 +42,22 @@ export const DEFAULT_GALGAME_MIN_RATING_COUNT = 10
 export const DEFAULT_TAG_COMPANY_MIN_RATING_COUNT = 0
 export const MAX_GALGAME_MIN_RATING_COUNT = 999999
 
+// 评分人数门槛只在按评分排序时生效, 其余排序一律不筛 (/api/galgame 恒生效, 不经这里)
+export const effectiveMinRatingCount = (
+  sortField: GalgameSortField,
+  minRatingCount: number
+) => (sortField === 'rating' ? minRatingCount : 0)
+
+// 「最低评分人数」输入框的原始值: 取整并夹到 0～上限 (服务端只收这个范围的整数, 小数或越界会让
+// 整个列表报错); 清空得 0, 不是数字返回 null, 调用方忽略这次输入
+export const normalizeMinRatingCountInput = (raw: string): number | null => {
+  const parsed = Number(raw)
+  if (Number.isNaN(parsed)) {
+    return null
+  }
+  return Math.min(MAX_GALGAME_MIN_RATING_COUNT, Math.max(0, Math.trunc(parsed)))
+}
+
 export const getSearchParamValue = (
   value: string | string[] | null | undefined
 ) => {
