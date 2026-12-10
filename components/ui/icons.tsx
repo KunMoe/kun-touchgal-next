@@ -1,9 +1,10 @@
 import { v2LinkAnchorClasses } from './v2/link.gen'
 
 // v2 组件里自带的图标, 逐字抄自 @heroui/shared-icons 2.1.10 (CloseFilledIcon、LinkIcon、
-// CopyLinearIcon、CheckLinearIcon、InfoCircleIcon、WarningIcon) 与 @heroui/avatar 的 avatar-icon:
-// 换掉 HeroUI 之后 Chip 的关闭钮与 Input 的清除钮、Link 的外链图标、Avatar 的缺省头像、Snippet 的
-// 复制钮、Alert 的图标还要画出同样的 SVG。纯元素, 服务端组件可以直接渲染, 不需要 'use client'
+// CopyLinearIcon、CheckLinearIcon、InfoCircleIcon、WarningIcon、ChevronIcon、EllipsisIcon、ForwardIcon)
+// 与 @heroui/avatar 的 avatar-icon: 换掉 HeroUI 之后 Chip 的关闭钮与 Input 的清除钮、Link 的外链图标、
+// Avatar 的缺省头像、Snippet 的复制钮、Alert 的图标、Pagination 的翻页与省略号还要画出同样的 SVG。
+// 纯元素, 服务端组件可以直接渲染, 不需要 'use client'
 
 export const CloseFilledIcon = () => (
   <svg
@@ -137,5 +138,72 @@ export const WarningIcon = ({ className = 'fill-current' }: IconProps) => (
       fill="currentColor"
       fillRule="evenodd"
     />
+  </svg>
+)
+
+// Pagination 用的三个: v2 原样把调用方的属性展开在最后 (类名、ForwardIcon 的 data-before)
+interface PaginationIconProps {
+  className?: string
+  'data-before'?: 'true'
+}
+
+export const ChevronIcon = (props: PaginationIconProps) => (
+  <svg
+    aria-hidden="true"
+    fill="none"
+    focusable="false"
+    height="1em"
+    role="presentation"
+    viewBox="0 0 24 24"
+    width="1em"
+    {...props}
+  >
+    <path
+      d="M15.5 19l-7-7 7-7"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="1.5"
+    />
+  </svg>
+)
+
+export const EllipsisIcon = (props: PaginationIconProps) => (
+  <svg
+    aria-hidden="true"
+    fill="none"
+    height="1em"
+    shapeRendering="geometricPrecision"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    strokeWidth="1.5"
+    viewBox="0 0 24 24"
+    width="1em"
+    {...props}
+  >
+    <circle cx="12" cy="12" fill="currentColor" r="1" />
+    <circle cx="19" cy="12" fill="currentColor" r="1" />
+    <circle cx="5" cy="12" fill="currentColor" r="1" />
+  </svg>
+)
+
+export const ForwardIcon = (props: PaginationIconProps) => (
+  <svg
+    aria-hidden="true"
+    fill="none"
+    focusable="false"
+    height="1em"
+    role="presentation"
+    shapeRendering="geometricPrecision"
+    stroke="currentColor"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    strokeWidth="1.5"
+    viewBox="0 0 24 24"
+    width="1em"
+    {...props}
+  >
+    <path d="M13 17l5-5-5-5" />
+    <path d="M6 17l5-5-5-5" />
   </svg>
 )
