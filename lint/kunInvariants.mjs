@@ -1261,6 +1261,38 @@ export const KUN_INVARIANTS = [
     }
   },
   {
+    id: 'inv-api-01',
+    aliases: ['T73'],
+    statement:
+      'kunFetch* 的地址是字面量时不写类型实参, 出入参由 types/api/contract 从那个 route.ts 的 handler 推出; 只有动态地址 (带插值的模板字符串、变量) 才自己写 <T>',
+    reason:
+      '写了 <T> 的调用解析到不查路由的签名: 地址拼错、方法不对、请求体与 schema 不符、出参与 handler 的实际返回不符都不再报错。T73 之前出参全由调用点手写, 屏蔽评论、查重、登录、2FA 状态、会社抓取等处写的形状与服务端实际回的不一样, 类型检查一处也没报。本条只按语法认字面量: 先存进变量再传的字面量认不出来, tsc 那边写了 <T> 也照样放行',
+    removeWhen:
+      'kunFetch 的出入参不再从 handler 推导, 或去掉不查路由的那个签名',
+    ignores: ['**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        `${KUN_FETCH_CALL}[typeArguments][arguments.0.type='Literal']`,
+        `${KUN_FETCH_CALL}[typeArguments][arguments.0.type='TemplateLiteral'][arguments.0.expressions.length=0]`,
+        `${KUN_FETCH_CALL}[typeArguments][arguments.0.type='ConditionalExpression'][arguments.0.consequent.type='Literal'][arguments.0.alternate.type='Literal']`
+      ]
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        "export const run = () => kunFetchGet<{ total: number }>('/admin/resource', { page: 1, limit: 30 })",
+        'export const run = () => kunFetchPost<KunResponse<{}>>(`/user/status/logout`)',
+        "export const run = (create: boolean) => kunFetchPost<{}>(create ? '/user/profile/favorite/folder' : '/user/appeal')"
+      ],
+      good: [
+        "export const run = () => kunFetchGet('/admin/resource', { page: 1, limit: 30 })",
+        'export const run = (id: number) => kunFetchGet<{ x: number }>(`/message/conversation/${id}`)',
+        'export const run = (path: string) => kunFetchPost<{ items: number[] }>(path)'
+      ]
+    }
+  },
+  {
     id: 'inv-api-02',
     aliases: ['T73'],
     statement:

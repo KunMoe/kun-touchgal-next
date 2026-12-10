@@ -112,7 +112,7 @@ const kunFetchRequest = async <T>(
 // 地址拼错、方法不对 (只有 POST 的路由用 kunFetchGet) 都报错, 不会静默落到第二个签名上、
 // 出参变成 unknown。不只是对不上的时候: 有多个签名时 tsc 先按子类型关系挑一遍, 宽松的第二个
 // 签名要是收字面量, 会抢在第一个前面被选中 (查重的 Record<string, string> 查询就是这样)。
-// 写了 <T> 时 U 取默认的 string, 字面量也能过, 由 lint 拦。
+// 写了 <T> 时 U 取默认的 string, 字面量也能过, 由 lint 的 kun/inv-api-01 拦。
 // 判别式: 字面量 (及其联合) 的 Record 有具名的键, {} 不满足它; string 与 `/a/${number}` 这类
 // 模板类型的 Record 是索引签名, {} 满足
 type KunDynamicPath<U extends string> = {} extends Record<U, 1> ? U : never

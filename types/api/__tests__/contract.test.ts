@@ -178,7 +178,7 @@ export const kunFetchContractProbe = async (id: number) => {
   const untyped = await kunFetchPost(`/message/conversation/${id}/read`)
   expectTypeOf(untyped).toEqualTypeOf<unknown>()
 
-  // 字面量写了 <T> 也解析到不查路由的签名 (这种写法由 lint 拦)
+  // 字面量写了 <T> 也解析到不查路由的签名 (这种写法由 lint 的 kun/inv-api-01 拦)
   const legacy = await kunFetchGet<{ y: 1 }>('/admin/appeal')
   expectTypeOf(legacy).toEqualTypeOf<{ y: 1 } | string>()
 }
