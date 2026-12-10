@@ -62,7 +62,6 @@ export const getConversationMessages = async (
   const messages: PrivateMessage[] = data.map((msg) => ({
     id: msg.id,
     content: msg.is_deleted ? '' : msg.content,
-    status: msg.status,
     isDeleted: msg.is_deleted,
     editedAt: msg.edited_at,
     created: msg.created,
@@ -90,8 +89,9 @@ export const sendMessage = async (
   const isUserA = conversation.user_a_id === uid
   const recipientId = isUserA ? conversation.user_b_id : conversation.user_a_id
 
-  // create 与递增必须同事务: 消息在提交前对读方不可见, 末尾的 update 持会话行锁
-  // 到提交, 配合已读路由的锁前置封死「消息被标已读后递增才落地」的幻影角标交错
+  // create 与递增必须同事务: 消息提交之前读方看不见, 提交时计数已经加上, 读方看得见的消息
+  // 都已计数。拆成两条自动提交的语句的话, 读方可能在两条之间看见消息并清零, 递增随后才落地,
+  // 留下一个没有新消息的角标
   const message = await kunTx('message.send', async ({ tx }) => {
     const created = await tx.user_private_message.create({
       data: {

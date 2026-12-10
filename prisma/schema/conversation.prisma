@@ -32,7 +32,9 @@ model user_private_message {
   sender    user @relation("pm_sender", fields: [sender_id], references: [id], onDelete: Cascade)
 
   content    String    @db.VarChar(2000)
-  status     Int       @default(0)
+  // 已退役 (T70): 私信未读只看会话行上的两列计数, 这一列从没被界面或任何判断用过。@ignore 让
+  // client 读写不到它; 列留在库里, 回滚到旧构建时旧代码照常读写, 确认不再回滚之后用迁移删列
+  status     Int       @default(0) @ignore
   is_deleted Boolean   @default(false)
   edited_at  DateTime?
 

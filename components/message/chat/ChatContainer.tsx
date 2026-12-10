@@ -107,7 +107,6 @@ export const ChatContainer = ({
       const message: PrivateMessage = {
         id: newMessage.id,
         content: newMessage.content,
-        status: 0,
         isDeleted: false,
         editedAt: null,
         created: newMessage.created,

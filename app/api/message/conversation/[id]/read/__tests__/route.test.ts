@@ -3,17 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const {
   verifyHeaderCookieMock,
   conversationFindUniqueMock,
-  conversationUpdateMock,
-  privateMessageUpdateManyMock,
-  lockQueryMock,
+  conversationUpdateManyMock,
+  transactionMock,
+  queryRawMock,
   getUnreadMessageStatusMock,
   invalidateUnreadMock
 } = vi.hoisted(() => ({
   verifyHeaderCookieMock: vi.fn(),
   conversationFindUniqueMock: vi.fn(),
-  conversationUpdateMock: vi.fn(),
-  privateMessageUpdateManyMock: vi.fn(),
-  lockQueryMock: vi.fn(),
+  conversationUpdateManyMock: vi.fn(),
+  transactionMock: vi.fn(),
+  queryRawMock: vi.fn(),
   getUnreadMessageStatusMock: vi.fn(),
   invalidateUnreadMock: vi.fn()
 }))
@@ -31,17 +31,14 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-// 写入 mock 只挂在 tx 客户端上: 实现若退回「顶层 prisma 直调」的非事务形状,
-// 用例会因 undefined 直接崩, 这是对事务边界的结构性断言
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    user_conversation: { findUnique: conversationFindUniqueMock },
-    $transaction: async (callback: (tx: unknown) => unknown) =>
-      callback({
-        $queryRaw: lockQueryMock,
-        user_conversation: { update: conversationUpdateMock },
-        user_private_message: { updateMany: privateMessageUpdateManyMock }
-      })
+    user_conversation: {
+      findUnique: conversationFindUniqueMock,
+      updateMany: conversationUpdateManyMock
+    },
+    $transaction: transactionMock,
+    $queryRaw: queryRawMock
   }
 }))
 
@@ -67,9 +64,7 @@ describe('conversation/[id]/read PUT', () => {
       user_a_id: UID,
       user_b_id: 99
     })
-    lockQueryMock.mockResolvedValue([{ id: 1 }])
-    conversationUpdateMock.mockResolvedValue({})
-    privateMessageUpdateManyMock.mockResolvedValue({ count: 0 })
+    conversationUpdateManyMock.mockResolvedValue({ count: 1 })
     invalidateUnreadMock.mockResolvedValue(undefined)
     getUnreadMessageStatusMock.mockResolvedValue({
       hasUnreadNotification: false,
@@ -77,20 +72,18 @@ describe('conversation/[id]/read PUT', () => {
     })
   })
 
-  it('事务首条对会话行 FOR UPDATE, 先于标已读与清零', async () => {
+  // 未读只有会话行上的计数一个事实源 (逐条消息的 status 已退役): 清零是一条自带守卫的
+  // UPDATE, 与发送事务的递增在行锁上串行, 不再需要事务首条的 FOR UPDATE
+  it('已读是对会话行的一条条件更新, 不开事务、不显式加锁', async () => {
     await PUT({} as never, { params })
 
-    // 锁不前置则发送方的插入+递增仍能落在 updateMany 与清零之间, 角标照丢
-    const [sql, ...values] = lockQueryMock.mock.calls[0]
-    expect(sql.join('?')).toContain('FOR UPDATE')
-    expect(sql.join('?')).toContain('user_conversation')
-    expect(values).toEqual([1])
-    expect(lockQueryMock.mock.invocationCallOrder[0]).toBeLessThan(
-      privateMessageUpdateManyMock.mock.invocationCallOrder[0]
-    )
-    expect(
-      privateMessageUpdateManyMock.mock.invocationCallOrder[0]
-    ).toBeLessThan(conversationUpdateMock.mock.invocationCallOrder[0])
+    expect(conversationUpdateManyMock).toHaveBeenCalledTimes(1)
+    expect(conversationUpdateManyMock).toHaveBeenCalledWith({
+      where: { id: 1, user_a_id: UID },
+      data: { user_a_unread_count: 0 }
+    })
+    expect(transactionMock).not.toHaveBeenCalled()
+    expect(queryRawMock).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -103,22 +96,22 @@ describe('conversation/[id]/read PUT', () => {
 
       await PUT({} as never, { params })
 
-      expect(conversationUpdateMock).toHaveBeenCalledWith({
-        where: { id: 1 },
+      expect(conversationUpdateManyMock).toHaveBeenCalledWith({
+        where: { id: 1, [`user_${side}_id`]: UID },
         data: { [`user_${side}_unread_count`]: 0 }
       })
     }
   )
 
-  it('锁行落空时返回错误字符串, 不发生任何写入', async () => {
-    lockQueryMock.mockResolvedValue([])
+  // 会话在读取与清零之间被删掉: 回业务错误而不是 P2025 的 500, 也不失效缓存 (bc731085)
+  it('条件更新命中 0 行时返回「会话不存在」, 不失效缓存', async () => {
+    conversationUpdateManyMock.mockResolvedValue({ count: 0 })
 
     const res = await PUT({} as never, { params })
 
     expect(await res.json()).toBe('会话不存在')
-    expect(privateMessageUpdateManyMock).not.toHaveBeenCalled()
-    expect(conversationUpdateMock).not.toHaveBeenCalled()
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
+    expect(getUnreadMessageStatusMock).not.toHaveBeenCalled()
   })
 
   it('invalidates the unread cache before recomputing status', async () => {
@@ -126,6 +119,9 @@ describe('conversation/[id]/read PUT', () => {
 
     expect(invalidateUnreadMock).toHaveBeenCalledWith(UID)
     expect(getUnreadMessageStatusMock).toHaveBeenCalledWith(UID)
+    expect(conversationUpdateManyMock.mock.invocationCallOrder[0]).toBeLessThan(
+      invalidateUnreadMock.mock.invocationCallOrder[0]
+    )
     expect(invalidateUnreadMock.mock.invocationCallOrder[0]).toBeLessThan(
       getUnreadMessageStatusMock.mock.invocationCallOrder[0]
     )
@@ -135,15 +131,17 @@ describe('conversation/[id]/read PUT', () => {
     })
   })
 
-  it('does not invalidate when the conversation is inaccessible', async () => {
+  it('does not write or invalidate when the conversation is inaccessible', async () => {
     conversationFindUniqueMock.mockResolvedValue({
       id: 1,
       user_a_id: 100,
       user_b_id: 200
     })
 
-    await PUT({} as never, { params })
+    const res = await PUT({} as never, { params })
 
+    expect(await res.json()).toBe('无权访问此会话')
+    expect(conversationUpdateManyMock).not.toHaveBeenCalled()
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
     expect(getUnreadMessageStatusMock).not.toHaveBeenCalled()
   })
@@ -156,6 +154,6 @@ describe('conversation/[id]/read PUT', () => {
 
     expect(await res.json()).toBe('无效的会话 ID')
     expect(conversationFindUniqueMock).not.toHaveBeenCalled()
-    expect(lockQueryMock).not.toHaveBeenCalled()
+    expect(conversationUpdateManyMock).not.toHaveBeenCalled()
   })
 })

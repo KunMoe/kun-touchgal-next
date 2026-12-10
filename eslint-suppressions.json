@@ -24,11 +24,6 @@
       "count": 1
     }
   },
-  "app/api/message/conversation/[id]/read/route.ts": {
-    "kun/inv-status-01": {
-      "count": 2
-    }
-  },
   "app/api/message/read/route.ts": {
     "kun/inv-status-01": {
       "count": 3
@@ -251,9 +246,6 @@
   },
   "components/message/chat/ChatContainer.tsx": {
     "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
-    "kun/inv-status-01": {
       "count": 1
     }
   },

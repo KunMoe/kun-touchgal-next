@@ -3,7 +3,6 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { parseConversationId } from '~/validations/conversation'
 import { getUnreadMessageStatus } from '~/app/api/message/unread/service'
 import { invalidateUnread } from '~/server/message/unread/cache'
-import { kunTx } from '~/server/db/tx'
 
 const markConversationAsRead = async (conversationId: number, uid: number) => {
   const conversation = await prisma.user_conversation.findUnique({
@@ -18,37 +17,19 @@ const markConversationAsRead = async (conversationId: number, uid: number) => {
     return '无权访问此会话'
   }
 
+  // 未读只有会话行上的计数一个事实源, 已读只把自己那一列清零。这一条 UPDATE 与发送事务末尾
+  // 的递增争同一把行锁, 后到的一方拿到锁后库重新求值 WHERE, 两者就此串行, 不需要事务或显式锁
+  // (原来事务首条的 FOR UPDATE 守的是逐条消息的 status 与计数的一致, status 退役后没有对象)。
+  // 命中 0 行是会话在上面的读取之后被删了: 回业务错误, 不失效缓存
   const isUserA = conversation.user_a_id === uid
-
-  // 锁必须是首条: 发送方的插入+递增会排到本事务提交之后, 封死「updateMany 扑空,
-  // 发送方在间隙里插入并递增, 清零把在途消息的角标抹掉」的交错. 只包事务不前置锁
-  // 无效 —— READ COMMITTED 逐语句取快照, 清零照样盲写
-  const failure = await kunTx('conversation.read', async ({ tx, fail }) => {
-    const rows = await tx.$queryRaw<{ id: number }[]>`
-      SELECT id FROM user_conversation
-      WHERE id = ${conversationId}
-      FOR UPDATE
-    `
-    if (!rows.length) {
-      fail('会话不存在')
-    }
-
-    await tx.user_private_message.updateMany({
-      where: {
-        conversation_id: conversationId,
-        sender_id: isUserA ? conversation.user_b_id : conversation.user_a_id,
-        status: 0
-      },
-      data: { status: 1 }
-    })
-
-    await tx.user_conversation.update({
-      where: { id: conversationId },
-      data: isUserA ? { user_a_unread_count: 0 } : { user_b_unread_count: 0 }
-    })
+  const { count } = await prisma.user_conversation.updateMany({
+    where: isUserA
+      ? { id: conversationId, user_a_id: uid }
+      : { id: conversationId, user_b_id: uid },
+    data: isUserA ? { user_a_unread_count: 0 } : { user_b_unread_count: 0 }
   })
 
-  return failure ?? {}
+  return count === 0 ? '会话不存在' : {}
 }
 
 export const PUT = kunRoute.put({

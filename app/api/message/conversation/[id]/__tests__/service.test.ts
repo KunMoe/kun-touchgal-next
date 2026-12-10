@@ -244,7 +244,6 @@ describe('getConversationMessages', () => {
       {
         id: 2,
         content: 'secret',
-        status: 0,
         is_deleted: true,
         edited_at: null,
         created,
@@ -253,7 +252,6 @@ describe('getConversationMessages', () => {
       {
         id: 1,
         content: 'hello',
-        status: 0,
         is_deleted: false,
         edited_at: null,
         created,
