@@ -195,6 +195,7 @@ pnpm prisma:generate
 - `server/tasks/moderationTask.ts`、`server/moderation/breaker.ts`、`server/moderation/accounting.ts`：审核 worker 的连续工作池、车道熔断与失败记账。
 - `server/mail/campaign.ts`、`server/tasks/mailCampaignTask.ts`、`constants/email/campaign.ts`：群发邮件的任务实体、每分钟一拍的推进与模板渲染。
 - `next.config.ts`：MDX、图片域、standalone 输出和构建检查开关。
+- `styles/tailwind.css`、`styles/heroui-v2-theme.css`：Tailwind 入口与 HeroUI v2 的主题层（语义色、`--heroui-*` 主题变量、`text-tiny` / `rounded-large` 这类 v2 工具类、`light` / `dark` 变体）。主题层是从 `@heroui/theme` 的 Tailwind 插件生成一次后冻结的 CSS，不再经 `@plugin` 加载：不手改其中的值（prettier 忽略它，内容摘要由 `styles/__tests__/heroui-v2-theme.test.ts` 钉住），在入口里必须排在 `@custom-variant dark` 之前。
 - `validations/env-schema.ts`、`validations/dotenv-check.ts`、`config/env.server.ts`、`config/env.public.ts`、`.env.example`：环境契约（按生效时机分组的 schema、构建期与进程启动时的两道校验、两个读取口）。
 - `vitest.config.ts`：测试别名（含把 `server-only` 指到空模块）与发现规则。
 - `instrumentation.ts`、`server/cron.ts`、`ecosystem.config.cjs`：cron 启动链路、作业清单、关停信号、PM2 拓扑与日志选项（ecosystem 有 `current` 时跑发布根里的发布，没有时跑检出里的旧构建）；`instrumentation.ts` 另有 `onRequestError` 与进程级错误监听。

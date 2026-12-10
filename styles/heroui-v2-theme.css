@@ -1,0 +1,773 @@
+/* HeroUI v2 的 Tailwind 主题层, 冻结版。
+
+   由 @heroui/theme 2.4.19 的 Tailwind 插件 heroui() 生成一次后冻结: 插件按项目原来的
+   styles/hero.ts 调用 (只改了暗色的 background = #0A0A0A), 它交给 Tailwind 的全部内容
+   (主题键、关键帧、base 规则、工具类、变体) 按 Tailwind 4.3.5 兼容层登记它们的方式原样写成 CSS,
+   编译产物与插件逐条规则一致。迁出 HeroUI v2 组件之后 v2 的外观 (站内约 1150 处语义色类、
+   落库评论 HTML 里的 v2 类名) 仍要成立, 所以这一层归仓库所有, 不再依赖插件。
+
+   不要手改其中的值: 要改色板或尺寸就重新生成 (或在别处覆盖), 改动由
+   styles/__tests__/heroui-v2-theme.test.ts 的内容摘要拦下, 需要同时更新摘要并说明理由。
+
+   上游版权与许可 (MIT):
+
+   MIT License
+
+   Copyright (c) 2020 Next UI Inc.
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+*/
+
+/* 主题键: 插件的 theme.extend。兼容层以 inline + reference + default 三个选项登记 (值直接写进
+   工具类、不在 :root 输出变量、可被项目自己的 @theme 覆盖), 这里用同样的选项声明。颜色值里的
+   <alpha-value> 由兼容层替换成 1, 透明度修饰符 (bg-primary/50) 再按 Tailwind 4 的规则套 color-mix。
+   --default-transition-duration 来自 transitionDuration.DEFAULT: 它以 reference 登记, 顶替默认主题
+   里会输出的 150ms, 所以 styles/tailwind.css 要显式声明一次 (见那里的注释)。 */
+@theme default inline reference {
+  --color-background: hsl(var(--heroui-background) / 1);
+  --color-foreground-50: hsl(var(--heroui-foreground-50) / 1);
+  --color-foreground-100: hsl(var(--heroui-foreground-100) / 1);
+  --color-foreground-200: hsl(var(--heroui-foreground-200) / 1);
+  --color-foreground-300: hsl(var(--heroui-foreground-300) / 1);
+  --color-foreground-400: hsl(var(--heroui-foreground-400) / 1);
+  --color-foreground-500: hsl(var(--heroui-foreground-500) / 1);
+  --color-foreground-600: hsl(var(--heroui-foreground-600) / 1);
+  --color-foreground-700: hsl(var(--heroui-foreground-700) / 1);
+  --color-foreground-800: hsl(var(--heroui-foreground-800) / 1);
+  --color-foreground-900: hsl(var(--heroui-foreground-900) / 1);
+  --color-foreground: hsl(var(--heroui-foreground) / 1);
+  --color-divider: hsl(var(--heroui-divider) / 0.15);
+  --color-focus: hsl(var(--heroui-focus) / 1);
+  --color-overlay: hsl(var(--heroui-overlay) / 1);
+  --color-content1: hsl(var(--heroui-content1) / 1);
+  --color-content1-foreground: hsl(var(--heroui-content1-foreground) / 1);
+  --color-content2: hsl(var(--heroui-content2) / 1);
+  --color-content2-foreground: hsl(var(--heroui-content2-foreground) / 1);
+  --color-content3: hsl(var(--heroui-content3) / 1);
+  --color-content3-foreground: hsl(var(--heroui-content3-foreground) / 1);
+  --color-content4: hsl(var(--heroui-content4) / 1);
+  --color-content4-foreground: hsl(var(--heroui-content4-foreground) / 1);
+  --color-default-50: hsl(var(--heroui-default-50) / 1);
+  --color-default-100: hsl(var(--heroui-default-100) / 1);
+  --color-default-200: hsl(var(--heroui-default-200) / 1);
+  --color-default-300: hsl(var(--heroui-default-300) / 1);
+  --color-default-400: hsl(var(--heroui-default-400) / 1);
+  --color-default-500: hsl(var(--heroui-default-500) / 1);
+  --color-default-600: hsl(var(--heroui-default-600) / 1);
+  --color-default-700: hsl(var(--heroui-default-700) / 1);
+  --color-default-800: hsl(var(--heroui-default-800) / 1);
+  --color-default-900: hsl(var(--heroui-default-900) / 1);
+  --color-default-foreground: hsl(var(--heroui-default-foreground) / 1);
+  --color-default: hsl(var(--heroui-default) / 1);
+  --color-primary-50: hsl(var(--heroui-primary-50) / 1);
+  --color-primary-100: hsl(var(--heroui-primary-100) / 1);
+  --color-primary-200: hsl(var(--heroui-primary-200) / 1);
+  --color-primary-300: hsl(var(--heroui-primary-300) / 1);
+  --color-primary-400: hsl(var(--heroui-primary-400) / 1);
+  --color-primary-500: hsl(var(--heroui-primary-500) / 1);
+  --color-primary-600: hsl(var(--heroui-primary-600) / 1);
+  --color-primary-700: hsl(var(--heroui-primary-700) / 1);
+  --color-primary-800: hsl(var(--heroui-primary-800) / 1);
+  --color-primary-900: hsl(var(--heroui-primary-900) / 1);
+  --color-primary-foreground: hsl(var(--heroui-primary-foreground) / 1);
+  --color-primary: hsl(var(--heroui-primary) / 1);
+  --color-secondary-50: hsl(var(--heroui-secondary-50) / 1);
+  --color-secondary-100: hsl(var(--heroui-secondary-100) / 1);
+  --color-secondary-200: hsl(var(--heroui-secondary-200) / 1);
+  --color-secondary-300: hsl(var(--heroui-secondary-300) / 1);
+  --color-secondary-400: hsl(var(--heroui-secondary-400) / 1);
+  --color-secondary-500: hsl(var(--heroui-secondary-500) / 1);
+  --color-secondary-600: hsl(var(--heroui-secondary-600) / 1);
+  --color-secondary-700: hsl(var(--heroui-secondary-700) / 1);
+  --color-secondary-800: hsl(var(--heroui-secondary-800) / 1);
+  --color-secondary-900: hsl(var(--heroui-secondary-900) / 1);
+  --color-secondary-foreground: hsl(var(--heroui-secondary-foreground) / 1);
+  --color-secondary: hsl(var(--heroui-secondary) / 1);
+  --color-success-50: hsl(var(--heroui-success-50) / 1);
+  --color-success-100: hsl(var(--heroui-success-100) / 1);
+  --color-success-200: hsl(var(--heroui-success-200) / 1);
+  --color-success-300: hsl(var(--heroui-success-300) / 1);
+  --color-success-400: hsl(var(--heroui-success-400) / 1);
+  --color-success-500: hsl(var(--heroui-success-500) / 1);
+  --color-success-600: hsl(var(--heroui-success-600) / 1);
+  --color-success-700: hsl(var(--heroui-success-700) / 1);
+  --color-success-800: hsl(var(--heroui-success-800) / 1);
+  --color-success-900: hsl(var(--heroui-success-900) / 1);
+  --color-success-foreground: hsl(var(--heroui-success-foreground) / 1);
+  --color-success: hsl(var(--heroui-success) / 1);
+  --color-warning-50: hsl(var(--heroui-warning-50) / 1);
+  --color-warning-100: hsl(var(--heroui-warning-100) / 1);
+  --color-warning-200: hsl(var(--heroui-warning-200) / 1);
+  --color-warning-300: hsl(var(--heroui-warning-300) / 1);
+  --color-warning-400: hsl(var(--heroui-warning-400) / 1);
+  --color-warning-500: hsl(var(--heroui-warning-500) / 1);
+  --color-warning-600: hsl(var(--heroui-warning-600) / 1);
+  --color-warning-700: hsl(var(--heroui-warning-700) / 1);
+  --color-warning-800: hsl(var(--heroui-warning-800) / 1);
+  --color-warning-900: hsl(var(--heroui-warning-900) / 1);
+  --color-warning-foreground: hsl(var(--heroui-warning-foreground) / 1);
+  --color-warning: hsl(var(--heroui-warning) / 1);
+  --color-danger-50: hsl(var(--heroui-danger-50) / 1);
+  --color-danger-100: hsl(var(--heroui-danger-100) / 1);
+  --color-danger-200: hsl(var(--heroui-danger-200) / 1);
+  --color-danger-300: hsl(var(--heroui-danger-300) / 1);
+  --color-danger-400: hsl(var(--heroui-danger-400) / 1);
+  --color-danger-500: hsl(var(--heroui-danger-500) / 1);
+  --color-danger-600: hsl(var(--heroui-danger-600) / 1);
+  --color-danger-700: hsl(var(--heroui-danger-700) / 1);
+  --color-danger-800: hsl(var(--heroui-danger-800) / 1);
+  --color-danger-900: hsl(var(--heroui-danger-900) / 1);
+  --color-danger-foreground: hsl(var(--heroui-danger-foreground) / 1);
+  --color-danger: hsl(var(--heroui-danger) / 1);
+
+  --scale-80: 0.8;
+  --scale-85: 0.85;
+
+  --height-divider: var(--heroui-divider-weight);
+
+  --width-divider: var(--heroui-divider-weight);
+
+  --radius-small: var(--heroui-radius-small);
+  --radius-medium: var(--heroui-radius-medium);
+  --radius-large: var(--heroui-radius-large);
+
+  --opacity-hover: var(--heroui-hover-opacity);
+  --opacity-disabled: var(--heroui-disabled-opacity);
+
+  --border-width-1: 1px;
+  --border-width-3: 3px;
+  --border-width-5: 5px;
+  --border-width-small: var(--heroui-border-width-small);
+  --border-width-medium: var(--heroui-border-width-medium);
+  --border-width-large: var(--heroui-border-width-large);
+  --border-width-1_5: 1.5px;
+
+  --shadow-small: var(--heroui-box-shadow-small);
+  --shadow-medium: var(--heroui-box-shadow-medium);
+  --shadow-large: var(--heroui-box-shadow-large);
+
+  --background-size-stripe-size: 1.25rem 1.25rem;
+
+  --background-image-stripe-gradient-default: linear-gradient(45deg,  hsl(var(--heroui-default-200)) 25%,  hsl(var(--heroui-default-400)) 25%,  hsl(var(--heroui-default-400)) 50%,  hsl(var(--heroui-default-200)) 50%,  hsl(var(--heroui-default-200)) 75%,  hsl(var(--heroui-default-400)) 75%,  hsl(var(--heroui-default-400)));
+  --background-image-stripe-gradient-primary: linear-gradient(45deg,  hsl(var(--heroui-primary-200)) 25%,  hsl(var(--heroui-primary)) 25%,  hsl(var(--heroui-primary)) 50%,  hsl(var(--heroui-primary-200)) 50%,  hsl(var(--heroui-primary-200)) 75%,  hsl(var(--heroui-primary)) 75%,  hsl(var(--heroui-primary)));
+  --background-image-stripe-gradient-secondary: linear-gradient(45deg,  hsl(var(--heroui-secondary-200)) 25%,  hsl(var(--heroui-secondary)) 25%,  hsl(var(--heroui-secondary)) 50%,  hsl(var(--heroui-secondary-200)) 50%,  hsl(var(--heroui-secondary-200)) 75%,  hsl(var(--heroui-secondary)) 75%,  hsl(var(--heroui-secondary)));
+  --background-image-stripe-gradient-success: linear-gradient(45deg,  hsl(var(--heroui-success-200)) 25%,  hsl(var(--heroui-success)) 25%,  hsl(var(--heroui-success)) 50%,  hsl(var(--heroui-success-200)) 50%,  hsl(var(--heroui-success-200)) 75%,  hsl(var(--heroui-success)) 75%,  hsl(var(--heroui-success)));
+  --background-image-stripe-gradient-warning: linear-gradient(45deg,  hsl(var(--heroui-warning-200)) 25%,  hsl(var(--heroui-warning)) 25%,  hsl(var(--heroui-warning)) 50%,  hsl(var(--heroui-warning-200)) 50%,  hsl(var(--heroui-warning-200)) 75%,  hsl(var(--heroui-warning)) 75%,  hsl(var(--heroui-warning)));
+  --background-image-stripe-gradient-danger: linear-gradient(45deg,  hsl(var(--heroui-danger-200)) 25%,  hsl(var(--heroui-danger)) 25%,  hsl(var(--heroui-danger)) 50%,  hsl(var(--heroui-danger-200)) 50%,  hsl(var(--heroui-danger-200)) 75%,  hsl(var(--heroui-danger)) 75%,  hsl(var(--heroui-danger)));
+
+  --transition-duration-0: 0ms;
+  --transition-duration-250: 250ms;
+  --transition-duration-400: 400ms;
+  --default-transition-duration: 250ms;
+
+  --ease-soft-spring: cubic-bezier(0.155, 1.105, 0.295, 1.12);
+
+  --animate-shimmer: shimmer 2s infinite;
+  --animate-drip-expand: drip-expand 420ms linear;
+  --animate-spinner-ease-spin: spinner-spin 0.8s ease infinite;
+  --animate-spinner-linear-spin: spinner-spin 0.8s linear infinite;
+  --animate-sway: sway 750ms ease infinite;
+  --animate-blink: blink 1.4s infinite both;
+  --animate-fade-out: fade-out 1.2s linear 0s infinite normal none running;
+  --animate-appearance-in: appearance-in 250ms ease-out normal both;
+  --animate-appearance-out: appearance-out 60ms ease-in normal both;
+  --animate-indeterminate-bar: indeterminate-bar 1.5s cubic-bezier(0.65, 0.815, 0.735, 0.395) infinite normal none running;
+
+  @keyframes shimmer {
+    100% {
+      transform: translateX(200%);
+    }
+  }
+  @keyframes spinner-spin {
+    0% {
+      transform: rotate(0deg);
+    }
+    100% {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes drip-expand {
+    0% {
+      opacity: 0.2;
+      transform: scale(0);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(2);
+    }
+  }
+  @keyframes appearance-in {
+    0% {
+      opacity: 0;
+      transform: translateZ(0)  scale(0.95);
+    }
+    60% {
+      opacity: 0.75;
+      backface-visibility: hidden;
+      webkit-font-smoothing: antialiased;
+      transform: translateZ(0) scale(1.05);
+    }
+    100% {
+      opacity: 1;
+      transform: translateZ(0) scale(1);
+    }
+  }
+  @keyframes appearance-out {
+    0% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(0.85);
+    }
+  }
+  @keyframes indeterminate-bar {
+    0% {
+      transform: translateX(-50%) scaleX(0.2);
+    }
+    100% {
+      transform: translateX(100%) scaleX(1);
+    }
+  }
+  @keyframes sway {
+    0% {
+      transform: translate(0px, 0px);
+    }
+    50% {
+      transform: translate(0px, -150%);
+    }
+    100% {
+      transform: translate(0px, 0px);
+    }
+  }
+  @keyframes blink {
+    0% {
+      opacity: 0.2;
+    }
+    20% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0.2;
+    }
+  }
+  @keyframes fade-out {
+    0% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0.15;
+    }
+  }
+}
+
+/* 变体: 插件用 addVariant 登记 light / dark, 每个选择器各包一层规则。dark 随后被
+   styles/tailwind.css 的 @custom-variant dark 覆盖 (插件在时也是如此), 实际生效的是那一条。 */
+@custom-variant light {
+  &.light {
+    @slot;
+  }
+  &[data-theme='light'] {
+    @slot;
+  }
+}
+@custom-variant dark {
+  &.dark {
+    @slot;
+  }
+  &[data-theme='dark'] {
+    @slot;
+  }
+}
+
+/* 工具类: 插件的 addUtilities。.light / .dark 是主题类 (next-themes 把 dark 写在 <html> 上),
+   其余是 HeroUI 组件主题与项目代码用到的自定义工具类。 */
+@utility light {
+  color-scheme: light;
+  --heroui-background: 0 0% 100%;
+  --heroui-foreground-50: 0 0% 98.04%;
+  --heroui-foreground-100: 240 4.76% 95.88%;
+  --heroui-foreground-200: 240 5.88% 90%;
+  --heroui-foreground-300: 240 4.88% 83.92%;
+  --heroui-foreground-400: 240 5.03% 64.9%;
+  --heroui-foreground-500: 240 3.83% 46.08%;
+  --heroui-foreground-600: 240 5.2% 33.92%;
+  --heroui-foreground-700: 240 5.26% 26.08%;
+  --heroui-foreground-800: 240 3.7% 15.88%;
+  --heroui-foreground-900: 240 5.88% 10%;
+  --heroui-foreground: 201.81999999999994 24.44% 8.82%;
+  --heroui-divider: 0 0% 6.67%;
+  --heroui-focus: 212.01999999999998 100% 46.67%;
+  --heroui-overlay: 0 0% 0%;
+  --heroui-content1: 0 0% 100%;
+  --heroui-content1-foreground: 201.81999999999994 24.44% 8.82%;
+  --heroui-content2: 240 4.76% 95.88%;
+  --heroui-content2-foreground: 240 3.7% 15.88%;
+  --heroui-content3: 240 5.88% 90%;
+  --heroui-content3-foreground: 240 5.26% 26.08%;
+  --heroui-content4: 240 4.88% 83.92%;
+  --heroui-content4-foreground: 240 5.2% 33.92%;
+  --heroui-default-50: 0 0% 98.04%;
+  --heroui-default-100: 240 4.76% 95.88%;
+  --heroui-default-200: 240 5.88% 90%;
+  --heroui-default-300: 240 4.88% 83.92%;
+  --heroui-default-400: 240 5.03% 64.9%;
+  --heroui-default-500: 240 3.83% 46.08%;
+  --heroui-default-600: 240 5.2% 33.92%;
+  --heroui-default-700: 240 5.26% 26.08%;
+  --heroui-default-800: 240 3.7% 15.88%;
+  --heroui-default-900: 240 5.88% 10%;
+  --heroui-default-foreground: 0 0% 0%;
+  --heroui-default: 240 4.88% 83.92%;
+  --heroui-primary-50: 212.5 92.31% 94.9%;
+  --heroui-primary-100: 211.84000000000003 92.45% 89.61%;
+  --heroui-primary-200: 211.84000000000003 92.45% 79.22%;
+  --heroui-primary-300: 212.24 92.45% 68.82%;
+  --heroui-primary-400: 212.14 92.45% 58.43%;
+  --heroui-primary-500: 212.01999999999998 100% 46.67%;
+  --heroui-primary-600: 212.14 100% 38.43%;
+  --heroui-primary-700: 212.24 100% 28.82%;
+  --heroui-primary-800: 211.84000000000003 100% 19.22%;
+  --heroui-primary-900: 211.84000000000003 100% 9.61%;
+  --heroui-primary-foreground: 0 0% 100%;
+  --heroui-primary: 212.01999999999998 100% 46.67%;
+  --heroui-secondary-50: 270 61.54% 94.9%;
+  --heroui-secondary-100: 270 59.26% 89.41%;
+  --heroui-secondary-200: 270 59.26% 78.82%;
+  --heroui-secondary-300: 270 59.26% 68.24%;
+  --heroui-secondary-400: 270 59.26% 57.65%;
+  --heroui-secondary-500: 270 66.67% 47.06%;
+  --heroui-secondary-600: 270 66.67% 37.65%;
+  --heroui-secondary-700: 270 66.67% 28.24%;
+  --heroui-secondary-800: 270 66.67% 18.82%;
+  --heroui-secondary-900: 270 66.67% 9.41%;
+  --heroui-secondary-foreground: 0 0% 100%;
+  --heroui-secondary: 270 66.67% 47.06%;
+  --heroui-success-50: 146.66999999999996 64.29% 94.51%;
+  --heroui-success-100: 145.71000000000004 61.4% 88.82%;
+  --heroui-success-200: 146.2 61.74% 77.45%;
+  --heroui-success-300: 145.78999999999996 62.57% 66.47%;
+  --heroui-success-400: 146.01 62.45% 55.1%;
+  --heroui-success-500: 145.96000000000004 79.46% 43.92%;
+  --heroui-success-600: 146.01 79.89% 35.1%;
+  --heroui-success-700: 145.78999999999996 79.26% 26.47%;
+  --heroui-success-800: 146.2 79.78% 17.45%;
+  --heroui-success-900: 145.71000000000004 77.78% 8.82%;
+  --heroui-success-foreground: 0 0% 0%;
+  --heroui-success: 145.96000000000004 79.46% 43.92%;
+  --heroui-warning-50: 54.55000000000001 91.67% 95.29%;
+  --heroui-warning-100: 37.139999999999986 91.3% 90.98%;
+  --heroui-warning-200: 37.139999999999986 91.3% 81.96%;
+  --heroui-warning-300: 36.95999999999998 91.24% 73.14%;
+  --heroui-warning-400: 37.00999999999999 91.26% 64.12%;
+  --heroui-warning-500: 37.02999999999997 91.27% 55.1%;
+  --heroui-warning-600: 37.00999999999999 74.22% 44.12%;
+  --heroui-warning-700: 36.95999999999998 73.96% 33.14%;
+  --heroui-warning-800: 37.139999999999986 75% 21.96%;
+  --heroui-warning-900: 37.139999999999986 75% 10.98%;
+  --heroui-warning-foreground: 0 0% 0%;
+  --heroui-warning: 37.02999999999997 91.27% 55.1%;
+  --heroui-danger-50: 339.13 92% 95.1%;
+  --heroui-danger-100: 340 91.84% 90.39%;
+  --heroui-danger-200: 339.3299999999999 90% 80.39%;
+  --heroui-danger-300: 339.11 90.6% 70.78%;
+  --heroui-danger-400: 339 90% 60.78%;
+  --heroui-danger-500: 339.20000000000005 90.36% 51.18%;
+  --heroui-danger-600: 339 86.54% 40.78%;
+  --heroui-danger-700: 339.11 85.99% 30.78%;
+  --heroui-danger-800: 339.3299999999999 86.54% 20.39%;
+  --heroui-danger-900: 340 84.91% 10.39%;
+  --heroui-danger-foreground: 0 0% 100%;
+  --heroui-danger: 339.20000000000005 90.36% 51.18%;
+  --heroui-divider-weight: 1px;
+  --heroui-disabled-opacity: .5;
+  --heroui-font-size-tiny: 0.75rem;
+  --heroui-font-size-small: 0.875rem;
+  --heroui-font-size-medium: 1rem;
+  --heroui-font-size-large: 1.125rem;
+  --heroui-line-height-tiny: 1rem;
+  --heroui-line-height-small: 1.25rem;
+  --heroui-line-height-medium: 1.5rem;
+  --heroui-line-height-large: 1.75rem;
+  --heroui-radius-small: 8px;
+  --heroui-radius-medium: 12px;
+  --heroui-radius-large: 14px;
+  --heroui-border-width-small: 1px;
+  --heroui-border-width-medium: 2px;
+  --heroui-border-width-large: 3px;
+  --heroui-box-shadow-small: 0px 0px 5px 0px rgb(0 0 0 / 0.02), 0px 2px 10px 0px rgb(0 0 0 / 0.06), 0px 0px 1px 0px rgb(0 0 0 / 0.3);
+  --heroui-box-shadow-medium: 0px 0px 15px 0px rgb(0 0 0 / 0.03), 0px 2px 30px 0px rgb(0 0 0 / 0.08), 0px 0px 1px 0px rgb(0 0 0 / 0.3);
+  --heroui-box-shadow-large: 0px 0px 30px 0px rgb(0 0 0 / 0.04), 0px 30px 60px 0px rgb(0 0 0 / 0.12), 0px 0px 1px 0px rgb(0 0 0 / 0.3);
+  --heroui-hover-opacity: .8;
+}
+@utility dark {
+  color-scheme: dark;
+  --heroui-background: 0 0% 3.92%;
+  --heroui-foreground-50: 240 5.88% 10%;
+  --heroui-foreground-100: 240 3.7% 15.88%;
+  --heroui-foreground-200: 240 5.26% 26.08%;
+  --heroui-foreground-300: 240 5.2% 33.92%;
+  --heroui-foreground-400: 240 3.83% 46.08%;
+  --heroui-foreground-500: 240 5.03% 64.9%;
+  --heroui-foreground-600: 240 4.88% 83.92%;
+  --heroui-foreground-700: 240 5.88% 90%;
+  --heroui-foreground-800: 240 4.76% 95.88%;
+  --heroui-foreground-900: 0 0% 98.04%;
+  --heroui-foreground: 210 5.56% 92.94%;
+  --heroui-focus: 212.01999999999998 100% 46.67%;
+  --heroui-overlay: 0 0% 0%;
+  --heroui-divider: 0 0% 100%;
+  --heroui-content1: 240 5.88% 10%;
+  --heroui-content1-foreground: 0 0% 98.04%;
+  --heroui-content2: 240 3.7% 15.88%;
+  --heroui-content2-foreground: 240 4.76% 95.88%;
+  --heroui-content3: 240 5.26% 26.08%;
+  --heroui-content3-foreground: 240 5.88% 90%;
+  --heroui-content4: 240 5.2% 33.92%;
+  --heroui-content4-foreground: 240 4.88% 83.92%;
+  --heroui-default-50: 240 5.88% 10%;
+  --heroui-default-100: 240 3.7% 15.88%;
+  --heroui-default-200: 240 5.26% 26.08%;
+  --heroui-default-300: 240 5.2% 33.92%;
+  --heroui-default-400: 240 3.83% 46.08%;
+  --heroui-default-500: 240 5.03% 64.9%;
+  --heroui-default-600: 240 4.88% 83.92%;
+  --heroui-default-700: 240 5.88% 90%;
+  --heroui-default-800: 240 4.76% 95.88%;
+  --heroui-default-900: 0 0% 98.04%;
+  --heroui-default-foreground: 0 0% 100%;
+  --heroui-default: 240 5.26% 26.08%;
+  --heroui-primary-50: 211.84000000000003 100% 9.61%;
+  --heroui-primary-100: 211.84000000000003 100% 19.22%;
+  --heroui-primary-200: 212.24 100% 28.82%;
+  --heroui-primary-300: 212.14 100% 38.43%;
+  --heroui-primary-400: 212.01999999999998 100% 46.67%;
+  --heroui-primary-500: 212.14 92.45% 58.43%;
+  --heroui-primary-600: 212.24 92.45% 68.82%;
+  --heroui-primary-700: 211.84000000000003 92.45% 79.22%;
+  --heroui-primary-800: 211.84000000000003 92.45% 89.61%;
+  --heroui-primary-900: 212.5 92.31% 94.9%;
+  --heroui-primary-foreground: 0 0% 100%;
+  --heroui-primary: 212.01999999999998 100% 46.67%;
+  --heroui-secondary-50: 270 66.67% 9.41%;
+  --heroui-secondary-100: 270 66.67% 18.82%;
+  --heroui-secondary-200: 270 66.67% 28.24%;
+  --heroui-secondary-300: 270 66.67% 37.65%;
+  --heroui-secondary-400: 270 66.67% 47.06%;
+  --heroui-secondary-500: 270 59.26% 57.65%;
+  --heroui-secondary-600: 270 59.26% 68.24%;
+  --heroui-secondary-700: 270 59.26% 78.82%;
+  --heroui-secondary-800: 270 59.26% 89.41%;
+  --heroui-secondary-900: 270 61.54% 94.9%;
+  --heroui-secondary-foreground: 0 0% 100%;
+  --heroui-secondary: 270 59.26% 57.65%;
+  --heroui-success-50: 145.71000000000004 77.78% 8.82%;
+  --heroui-success-100: 146.2 79.78% 17.45%;
+  --heroui-success-200: 145.78999999999996 79.26% 26.47%;
+  --heroui-success-300: 146.01 79.89% 35.1%;
+  --heroui-success-400: 145.96000000000004 79.46% 43.92%;
+  --heroui-success-500: 146.01 62.45% 55.1%;
+  --heroui-success-600: 145.78999999999996 62.57% 66.47%;
+  --heroui-success-700: 146.2 61.74% 77.45%;
+  --heroui-success-800: 145.71000000000004 61.4% 88.82%;
+  --heroui-success-900: 146.66999999999996 64.29% 94.51%;
+  --heroui-success-foreground: 0 0% 0%;
+  --heroui-success: 145.96000000000004 79.46% 43.92%;
+  --heroui-warning-50: 37.139999999999986 75% 10.98%;
+  --heroui-warning-100: 37.139999999999986 75% 21.96%;
+  --heroui-warning-200: 36.95999999999998 73.96% 33.14%;
+  --heroui-warning-300: 37.00999999999999 74.22% 44.12%;
+  --heroui-warning-400: 37.02999999999997 91.27% 55.1%;
+  --heroui-warning-500: 37.00999999999999 91.26% 64.12%;
+  --heroui-warning-600: 36.95999999999998 91.24% 73.14%;
+  --heroui-warning-700: 37.139999999999986 91.3% 81.96%;
+  --heroui-warning-800: 37.139999999999986 91.3% 90.98%;
+  --heroui-warning-900: 54.55000000000001 91.67% 95.29%;
+  --heroui-warning-foreground: 0 0% 0%;
+  --heroui-warning: 37.02999999999997 91.27% 55.1%;
+  --heroui-danger-50: 340 84.91% 10.39%;
+  --heroui-danger-100: 339.3299999999999 86.54% 20.39%;
+  --heroui-danger-200: 339.11 85.99% 30.78%;
+  --heroui-danger-300: 339 86.54% 40.78%;
+  --heroui-danger-400: 339.20000000000005 90.36% 51.18%;
+  --heroui-danger-500: 339 90% 60.78%;
+  --heroui-danger-600: 339.11 90.6% 70.78%;
+  --heroui-danger-700: 339.3299999999999 90% 80.39%;
+  --heroui-danger-800: 340 91.84% 90.39%;
+  --heroui-danger-900: 339.13 92% 95.1%;
+  --heroui-danger-foreground: 0 0% 100%;
+  --heroui-danger: 339.20000000000005 90.36% 51.18%;
+  --heroui-divider-weight: 1px;
+  --heroui-disabled-opacity: .5;
+  --heroui-font-size-tiny: 0.75rem;
+  --heroui-font-size-small: 0.875rem;
+  --heroui-font-size-medium: 1rem;
+  --heroui-font-size-large: 1.125rem;
+  --heroui-line-height-tiny: 1rem;
+  --heroui-line-height-small: 1.25rem;
+  --heroui-line-height-medium: 1.5rem;
+  --heroui-line-height-large: 1.75rem;
+  --heroui-radius-small: 8px;
+  --heroui-radius-medium: 12px;
+  --heroui-radius-large: 14px;
+  --heroui-border-width-small: 1px;
+  --heroui-border-width-medium: 2px;
+  --heroui-border-width-large: 3px;
+  --heroui-box-shadow-small: 0px 0px 5px 0px rgb(0 0 0 / 0.05), 0px 2px 10px 0px rgb(0 0 0 / 0.2), inset 0px 0px 1px 0px rgb(255 255 255 / 0.15);
+  --heroui-box-shadow-medium: 0px 0px 15px 0px rgb(0 0 0 / 0.06), 0px 2px 30px 0px rgb(0 0 0 / 0.22), inset 0px 0px 1px 0px rgb(255 255 255 / 0.15);
+  --heroui-box-shadow-large: 0px 0px 30px 0px rgb(0 0 0 / 0.07), 0px 30px 60px 0px rgb(0 0 0 / 0.26), inset 0px 0px 1px 0px rgb(255 255 255 / 0.15);
+  --heroui-hover-opacity: .9;
+}
+@utility leading-inherit {
+  line-height: inherit;
+}
+@utility bg-img-inherit {
+  background-image: inherit;
+}
+@utility bg-clip-inherit {
+  background-clip: inherit;
+}
+@utility text-fill-inherit {
+  -webkit-text-fill-color: inherit;
+}
+@utility tap-highlight-transparent {
+  -webkit-tap-highlight-color: transparent;
+}
+@utility input-search-cancel-button-none {
+  &::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+  }
+}
+@utility transition-background {
+  transition-property: background;
+  transition-timing-function: ease;
+  transition-duration: 250ms;
+}
+@utility transition-colors-opacity {
+  transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity;
+  transition-timing-function: ease;
+  transition-duration: 250ms;
+}
+@utility transition-width {
+  transition-property: width;
+  transition-timing-function: ease;
+  transition-duration: 250ms;
+}
+@utility transition-height {
+  transition-property: height;
+  transition-timing-function: ease;
+  transition-duration: 250ms;
+}
+@utility transition-size {
+  transition-property: width, height;
+  transition-timing-function: ease;
+  transition-duration: 250ms;
+}
+@utility transition-left {
+  transition-property: left;
+  transition-timing-function: ease;
+  transition-duration: 250ms;
+}
+@utility transition-transform-opacity {
+  transition-property: transform, scale, opacity rotate;
+  transition-timing-function: ease;
+  transition-duration: 250ms;
+}
+@utility transition-transform-background {
+  transition-property: transform, scale, background;
+  transition-timing-function: ease;
+  transition-duration: 250ms;
+}
+@utility transition-transform-colors {
+  transition-property: transform, scale, color, background, background-color, border-color, text-decoration-color, fill, stroke;
+  transition-timing-function: ease;
+  transition-duration: 250ms;
+}
+@utility transition-transform-colors-opacity {
+  transition-property: transform, scale, color, background, background-color, border-color, text-decoration-color, fill, stroke, opacity;
+  transition-timing-function: ease;
+  transition-duration: 250ms;
+}
+@utility scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+@utility scrollbar-default {
+  -ms-overflow-style: auto;
+  scrollbar-width: auto;
+  &::-webkit-scrollbar {
+    display: block;
+  }
+}
+@utility text-tiny {
+  font-size: var(--heroui-font-size-tiny);
+  line-height: var(--heroui-line-height-tiny);
+}
+@utility text-small {
+  font-size: var(--heroui-font-size-small);
+  line-height: var(--heroui-line-height-small);
+}
+@utility text-medium {
+  font-size: var(--heroui-font-size-medium);
+  line-height: var(--heroui-line-height-medium);
+}
+@utility text-large {
+  font-size: var(--heroui-font-size-large);
+  line-height: var(--heroui-line-height-large);
+}
+@utility spinner-bar-animation {
+  animation-delay: calc(-1.2s + (0.1s * var(--bar-index)));
+  transform: rotate(calc(30deg * var(--bar-index)))translate(140%);
+}
+@utility spinner-dot-animation {
+  animation-delay: calc(250ms * var(--dot-index));
+}
+@utility spinner-dot-blink-animation {
+  animation-delay: calc(200ms * var(--dot-index));
+}
+
+/* base 规则: 插件的 addBase。根元素的前景 / 背景色, 以及亮色主题 (默认主题) 的全部变量。 */
+@layer base {
+  :root, [data-theme] {
+    color: hsl(var(--heroui-foreground));
+    background-color: hsl(var(--heroui-background));
+  }
+  :root, [data-theme=light] {
+    color-scheme: light;
+    --heroui-background: 0 0% 100%;
+    --heroui-foreground-50: 0 0% 98.04%;
+    --heroui-foreground-100: 240 4.76% 95.88%;
+    --heroui-foreground-200: 240 5.88% 90%;
+    --heroui-foreground-300: 240 4.88% 83.92%;
+    --heroui-foreground-400: 240 5.03% 64.9%;
+    --heroui-foreground-500: 240 3.83% 46.08%;
+    --heroui-foreground-600: 240 5.2% 33.92%;
+    --heroui-foreground-700: 240 5.26% 26.08%;
+    --heroui-foreground-800: 240 3.7% 15.88%;
+    --heroui-foreground-900: 240 5.88% 10%;
+    --heroui-foreground: 201.81999999999994 24.44% 8.82%;
+    --heroui-divider: 0 0% 6.67%;
+    --heroui-focus: 212.01999999999998 100% 46.67%;
+    --heroui-overlay: 0 0% 0%;
+    --heroui-content1: 0 0% 100%;
+    --heroui-content1-foreground: 201.81999999999994 24.44% 8.82%;
+    --heroui-content2: 240 4.76% 95.88%;
+    --heroui-content2-foreground: 240 3.7% 15.88%;
+    --heroui-content3: 240 5.88% 90%;
+    --heroui-content3-foreground: 240 5.26% 26.08%;
+    --heroui-content4: 240 4.88% 83.92%;
+    --heroui-content4-foreground: 240 5.2% 33.92%;
+    --heroui-default-50: 0 0% 98.04%;
+    --heroui-default-100: 240 4.76% 95.88%;
+    --heroui-default-200: 240 5.88% 90%;
+    --heroui-default-300: 240 4.88% 83.92%;
+    --heroui-default-400: 240 5.03% 64.9%;
+    --heroui-default-500: 240 3.83% 46.08%;
+    --heroui-default-600: 240 5.2% 33.92%;
+    --heroui-default-700: 240 5.26% 26.08%;
+    --heroui-default-800: 240 3.7% 15.88%;
+    --heroui-default-900: 240 5.88% 10%;
+    --heroui-default-foreground: 0 0% 0%;
+    --heroui-default: 240 4.88% 83.92%;
+    --heroui-primary-50: 212.5 92.31% 94.9%;
+    --heroui-primary-100: 211.84000000000003 92.45% 89.61%;
+    --heroui-primary-200: 211.84000000000003 92.45% 79.22%;
+    --heroui-primary-300: 212.24 92.45% 68.82%;
+    --heroui-primary-400: 212.14 92.45% 58.43%;
+    --heroui-primary-500: 212.01999999999998 100% 46.67%;
+    --heroui-primary-600: 212.14 100% 38.43%;
+    --heroui-primary-700: 212.24 100% 28.82%;
+    --heroui-primary-800: 211.84000000000003 100% 19.22%;
+    --heroui-primary-900: 211.84000000000003 100% 9.61%;
+    --heroui-primary-foreground: 0 0% 100%;
+    --heroui-primary: 212.01999999999998 100% 46.67%;
+    --heroui-secondary-50: 270 61.54% 94.9%;
+    --heroui-secondary-100: 270 59.26% 89.41%;
+    --heroui-secondary-200: 270 59.26% 78.82%;
+    --heroui-secondary-300: 270 59.26% 68.24%;
+    --heroui-secondary-400: 270 59.26% 57.65%;
+    --heroui-secondary-500: 270 66.67% 47.06%;
+    --heroui-secondary-600: 270 66.67% 37.65%;
+    --heroui-secondary-700: 270 66.67% 28.24%;
+    --heroui-secondary-800: 270 66.67% 18.82%;
+    --heroui-secondary-900: 270 66.67% 9.41%;
+    --heroui-secondary-foreground: 0 0% 100%;
+    --heroui-secondary: 270 66.67% 47.06%;
+    --heroui-success-50: 146.66999999999996 64.29% 94.51%;
+    --heroui-success-100: 145.71000000000004 61.4% 88.82%;
+    --heroui-success-200: 146.2 61.74% 77.45%;
+    --heroui-success-300: 145.78999999999996 62.57% 66.47%;
+    --heroui-success-400: 146.01 62.45% 55.1%;
+    --heroui-success-500: 145.96000000000004 79.46% 43.92%;
+    --heroui-success-600: 146.01 79.89% 35.1%;
+    --heroui-success-700: 145.78999999999996 79.26% 26.47%;
+    --heroui-success-800: 146.2 79.78% 17.45%;
+    --heroui-success-900: 145.71000000000004 77.78% 8.82%;
+    --heroui-success-foreground: 0 0% 0%;
+    --heroui-success: 145.96000000000004 79.46% 43.92%;
+    --heroui-warning-50: 54.55000000000001 91.67% 95.29%;
+    --heroui-warning-100: 37.139999999999986 91.3% 90.98%;
+    --heroui-warning-200: 37.139999999999986 91.3% 81.96%;
+    --heroui-warning-300: 36.95999999999998 91.24% 73.14%;
+    --heroui-warning-400: 37.00999999999999 91.26% 64.12%;
+    --heroui-warning-500: 37.02999999999997 91.27% 55.1%;
+    --heroui-warning-600: 37.00999999999999 74.22% 44.12%;
+    --heroui-warning-700: 36.95999999999998 73.96% 33.14%;
+    --heroui-warning-800: 37.139999999999986 75% 21.96%;
+    --heroui-warning-900: 37.139999999999986 75% 10.98%;
+    --heroui-warning-foreground: 0 0% 0%;
+    --heroui-warning: 37.02999999999997 91.27% 55.1%;
+    --heroui-danger-50: 339.13 92% 95.1%;
+    --heroui-danger-100: 340 91.84% 90.39%;
+    --heroui-danger-200: 339.3299999999999 90% 80.39%;
+    --heroui-danger-300: 339.11 90.6% 70.78%;
+    --heroui-danger-400: 339 90% 60.78%;
+    --heroui-danger-500: 339.20000000000005 90.36% 51.18%;
+    --heroui-danger-600: 339 86.54% 40.78%;
+    --heroui-danger-700: 339.11 85.99% 30.78%;
+    --heroui-danger-800: 339.3299999999999 86.54% 20.39%;
+    --heroui-danger-900: 340 84.91% 10.39%;
+    --heroui-danger-foreground: 0 0% 100%;
+    --heroui-danger: 339.20000000000005 90.36% 51.18%;
+    --heroui-divider-weight: 1px;
+    --heroui-disabled-opacity: .5;
+    --heroui-font-size-tiny: 0.75rem;
+    --heroui-font-size-small: 0.875rem;
+    --heroui-font-size-medium: 1rem;
+    --heroui-font-size-large: 1.125rem;
+    --heroui-line-height-tiny: 1rem;
+    --heroui-line-height-small: 1.25rem;
+    --heroui-line-height-medium: 1.5rem;
+    --heroui-line-height-large: 1.75rem;
+    --heroui-radius-small: 8px;
+    --heroui-radius-medium: 12px;
+    --heroui-radius-large: 14px;
+    --heroui-border-width-small: 1px;
+    --heroui-border-width-medium: 2px;
+    --heroui-border-width-large: 3px;
+    --heroui-box-shadow-small: 0px 0px 5px 0px rgb(0 0 0 / 0.02), 0px 2px 10px 0px rgb(0 0 0 / 0.06), 0px 0px 1px 0px rgb(0 0 0 / 0.3);
+    --heroui-box-shadow-medium: 0px 0px 15px 0px rgb(0 0 0 / 0.03), 0px 2px 30px 0px rgb(0 0 0 / 0.08), 0px 0px 1px 0px rgb(0 0 0 / 0.3);
+    --heroui-box-shadow-large: 0px 0px 30px 0px rgb(0 0 0 / 0.04), 0px 30px 60px 0px rgb(0 0 0 / 0.12), 0px 0px 1px 0px rgb(0 0 0 / 0.3);
+    --heroui-hover-opacity: .8;
+  }
+}

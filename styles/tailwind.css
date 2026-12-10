@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 
-@plugin './hero.ts';
+/* HeroUI v2 的主题层: 原来由 @plugin 加载 @heroui/theme 的插件注册, 现在是从插件生成后冻结的
+   CSS (来历与规则见文件头)。它也定义了 dark 变体, 所以要排在下面的 @custom-variant dark 之前,
+   让项目自己的定义后声明、生效 (styles/__tests__/heroui-v2-theme.test.ts 守着这个顺序) */
+@import './heroui-v2-theme.css';
 
 /* 只扫描 HeroUI 各组件的主题文件, 并排除全量打包的 index.js 与未使用的组件,
    减掉阻塞渲染 CSS 里约 52KB 的无用规则。注意: 显式 @source 让扫描器进入
@@ -17,10 +20,11 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-  /* tailwind 4.3.x 回归: heroui 插件 (JS compat 层) 会吞掉默认主题里
-     --default-transition-duration 的输出, 致 transition-colors 等未显式
-     写 duration-* 的过渡全部降为 0s; 显式声明恢复 4.1.x 的实际取值,
-     上游修复后此行也只是等值冗余, 勿因"与默认重复"删除 */
+  /* heroui-v2-theme.css 照 v2 插件经 tailwind 4.3 兼容层的登记方式, 把
+     --default-transition-duration 声明成 reference (插件的 transitionDuration.DEFAULT):
+     它顶替了默认主题里会输出的 150ms, 自己却不输出, 致 transition-colors 等未显式
+     写 duration-* 的过渡全部降为 0s。这里显式声明恢复 4.1.x 的实际取值,
+     勿因"与默认重复"删除 */
   --default-transition-duration: 150ms;
 
   --animate-bell-shake: bell-shake 2.5s ease-in-out infinite;
