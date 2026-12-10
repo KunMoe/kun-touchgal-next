@@ -1,8 +1,15 @@
 import * as z from 'zod'
 import { kunLimit, kunPage } from './primitives'
-import { MAX_GALGAME_FILTER_VALUES } from '~/utils/galgameFilter'
+import {
+  DEFAULT_GALGAME_MIN_RATING_COUNT,
+  MAX_GALGAME_FILTER_VALUES
+} from '~/utils/galgameFilter'
 import { isWellFormedText } from '~/utils/text/unicode'
-import { minRatingCountSchema } from './galgame'
+import {
+  galgameSortFieldSchema,
+  galgameSortOrderSchema,
+  minRatingCountSchema
+} from './galgame'
 import { INT4_MAX } from '~/constants/db-limits'
 import type { SearchSuggestionType } from '~/types/api/search'
 
@@ -27,16 +34,8 @@ export const searchSchema = z.object({
   selectedType: filterText(z.string().min(1).max(107)),
   selectedLanguage: filterText(z.string().min(1).max(107)),
   selectedPlatform: filterText(z.string().min(1).max(107)),
-  sortField: z.union([
-    z.literal('resource_update_time'),
-    z.literal('created'),
-    z.literal('rating'),
-    z.literal('view'),
-    z.literal('download'),
-    z.literal('favorite'),
-    z.literal('released')
-  ]),
-  sortOrder: z.union([z.literal('asc'), z.literal('desc')]),
+  sortField: galgameSortFieldSchema,
+  sortOrder: galgameSortOrderSchema,
   selectedYears: z
     .array(filterText(z.string().trim().min(1).max(50)))
     .max(MAX_GALGAME_FILTER_VALUES, {
@@ -48,7 +47,7 @@ export const searchSchema = z.object({
     .array(filterText(z.string().trim().min(1).max(50)))
     .min(1, { message: '请至少选择一组月份' })
     .max(13, { message: '您最多选择 13 组月份' }),
-  minRatingCount: minRatingCountSchema.default(10)
+  minRatingCount: minRatingCountSchema.default(DEFAULT_GALGAME_MIN_RATING_COUNT)
 })
 
 // mode 带 default：历史 payload 可不带 mode，缺省归一化为 include

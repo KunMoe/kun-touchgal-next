@@ -10,6 +10,8 @@ import {
   DEFAULT_GALGAME_MIN_RATING_COUNT,
   DEFAULT_GALGAME_MONTH_STRING,
   DEFAULT_GALGAME_YEAR_STRING,
+  GALGAME_SORT_FIELDS,
+  GALGAME_SORT_ORDERS,
   MAX_GALGAME_FILTER_VALUES,
   MAX_GALGAME_MIN_RATING_COUNT,
   exceedsGalgameFilterLimit
@@ -21,6 +23,14 @@ export const minRatingCountSchema = kunInt(
   MAX_GALGAME_MIN_RATING_COUNT,
   `最低评分人数须为 0～${MAX_GALGAME_MIN_RATING_COUNT} 的整数`
 )
+
+// 排序字段与方向同样四处入口共用, 取值只来自 utils/galgameFilter.ts 的两个数组
+export const galgameSortFieldSchema = z.enum(GALGAME_SORT_FIELDS, {
+  message: '请选择我们支持的排序方式'
+})
+export const galgameSortOrderSchema = z.enum(GALGAME_SORT_ORDERS, {
+  message: '请选择我们支持的排序方向'
+})
 
 const getSupportedValueSchema = (values: string[], message: string) =>
   z
@@ -48,16 +58,8 @@ export const galgameSchema = z.object({
     ALL_SUPPORTED_PLATFORM,
     '请选择我们支持的 Galgame 平台'
   ).default(DEFAULT_GALGAME_FILTER_VALUE),
-  sortField: z.union([
-    z.literal('resource_update_time'),
-    z.literal('created'),
-    z.literal('view'),
-    z.literal('download'),
-    z.literal('favorite'),
-    z.literal('rating'),
-    z.literal('released')
-  ]),
-  sortOrder: z.union([z.literal('asc'), z.literal('desc')]),
+  sortField: galgameSortFieldSchema,
+  sortOrder: galgameSortOrderSchema,
   page: kunPage(),
   limit: kunLimit(24),
   yearString: getBoundedFilterStringSchema(

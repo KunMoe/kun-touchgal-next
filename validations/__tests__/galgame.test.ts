@@ -4,7 +4,13 @@ import { galgameSchema } from '~/validations/galgame'
 import { getPatchByTagSchema } from '~/validations/tag'
 import { getPatchByCompanySchema } from '~/validations/company'
 import { searchSchema } from '~/validations/search'
-import { MAX_GALGAME_FILTER_VALUES } from '~/utils/galgameFilter'
+import {
+  DEFAULT_GALGAME_MIN_RATING_COUNT,
+  DEFAULT_TAG_COMPANY_MIN_RATING_COUNT,
+  GALGAME_SORT_FIELDS,
+  GALGAME_SORT_ORDERS,
+  MAX_GALGAME_FILTER_VALUES
+} from '~/utils/galgameFilter'
 
 const makeYearString = (length: number) =>
   JSON.stringify(Array.from({ length }, (_, i) => String(1900 + i)))
@@ -21,6 +27,47 @@ const baseInput = {
 
 const firstMessage = (result: z.ZodSafeParseResult<unknown>) =>
   result.success ? '' : result.error.issues[0].message
+
+const searchInput = {
+  queryString: JSON.stringify(['测试']),
+  limit: 12,
+  searchOption: {
+    searchInIntroduction: false,
+    searchInAlias: false,
+    searchInTag: false
+  },
+  page: 1,
+  selectedType: 'all',
+  selectedLanguage: 'all',
+  selectedPlatform: 'all',
+  sortField: 'resource_update_time',
+  sortOrder: 'desc',
+  selectedYears: ['all'],
+  selectedMonths: ['all']
+}
+
+// 作品列表的四处入口: extra 覆盖到各自的最小合法输入上
+const listEntries: [
+  string,
+  (extra: Record<string, unknown>) => z.ZodSafeParseResult<unknown>
+][] = [
+  ['/galgame', (extra) => galgameSchema.safeParse({ ...baseInput, ...extra })],
+  [
+    '/tag',
+    (extra) =>
+      getPatchByTagSchema.safeParse({ ...baseInput, tagId: 1, ...extra })
+  ],
+  [
+    '/company',
+    (extra) =>
+      getPatchByCompanySchema.safeParse({
+        ...baseInput,
+        companyId: 1,
+        ...extra
+      })
+  ],
+  ['/search', (extra) => searchSchema.safeParse({ ...searchInput, ...extra })]
+]
 
 describe('galgameSchema 年份 / 月份元素数上限', () => {
   it('满额上限通过校验', () => {
@@ -144,24 +191,6 @@ describe('sortField 发售时间排序', () => {
 // 「最低评分人数」落进 Int 比较: 四处入口一致拒小数与越界, 文案是中文 (P29-02 的服务端一侧;
 // 原先 /search 放行小数, 另外三处回出 zod 的英文默认消息)
 describe('minRatingCount 必须是 0～999999 的整数', () => {
-  const searchInput = {
-    queryString: JSON.stringify(['测试']),
-    limit: 12,
-    searchOption: {
-      searchInIntroduction: false,
-      searchInAlias: false,
-      searchInTag: false
-    },
-    page: 1,
-    selectedType: 'all',
-    selectedLanguage: 'all',
-    selectedPlatform: 'all',
-    sortField: 'resource_update_time',
-    sortOrder: 'desc',
-    selectedYears: ['all'],
-    selectedMonths: ['all']
-  }
-
   it.each([
     [
       '/search',
@@ -201,5 +230,47 @@ describe('minRatingCount 必须是 0～999999 的整数', () => {
     expect(
       ok.success && (ok.data as { minRatingCount: number }).minRatingCount
     ).toBe(10)
+  })
+})
+
+// 不传时的默认值: /galgame 与 /search 取 10, /tag 与 /company 取 0 (刻意的产品差异)
+it.each([
+  ['/galgame', DEFAULT_GALGAME_MIN_RATING_COUNT],
+  ['/tag', DEFAULT_TAG_COMPANY_MIN_RATING_COUNT],
+  ['/company', DEFAULT_TAG_COMPANY_MIN_RATING_COUNT],
+  ['/search', DEFAULT_GALGAME_MIN_RATING_COUNT]
+])('%s 的 minRatingCount 默认值', (name, expected) => {
+  const parse = listEntries.find(([entry]) => entry === name)![1]
+  const result = parse({})
+  expect(
+    result.success && (result.data as { minRatingCount: number }).minRatingCount
+  ).toBe(expected)
+})
+
+// 排序字段与方向只从 utils/galgameFilter.ts 的两个数组派生: 四处入口收的集合与排序下拉
+// 一致 (原先 /search 的那份漏过 rating, 下拉里的「评分」被拒收 73 天), 坏值回中文文案
+describe('sortField / sortOrder 的取值只来自 GALGAME_SORT_FIELDS / GALGAME_SORT_ORDERS', () => {
+  it('galgame 与 search 两个 schema 的选项就是这两个数组', () => {
+    expect(galgameSchema.shape.sortField.options).toEqual(GALGAME_SORT_FIELDS)
+    expect(searchSchema.shape.sortField.options).toEqual(GALGAME_SORT_FIELDS)
+    expect(galgameSchema.shape.sortOrder.options).toEqual(GALGAME_SORT_ORDERS)
+    expect(searchSchema.shape.sortOrder.options).toEqual(GALGAME_SORT_ORDERS)
+  })
+
+  it.each(listEntries)('%s 接受每个排序字段与方向', (_, parse) => {
+    for (const sortField of GALGAME_SORT_FIELDS) {
+      for (const sortOrder of GALGAME_SORT_ORDERS) {
+        expect(parse({ sortField, sortOrder }).success).toBe(true)
+      }
+    }
+  })
+
+  it.each(listEntries)('%s 拒收数组之外的值, 文案是中文', (_, parse) => {
+    expect(firstMessage(parse({ sortField: 'unknown' }))).toBe(
+      '请选择我们支持的排序方式'
+    )
+    expect(firstMessage(parse({ sortOrder: 'up' }))).toBe(
+      '请选择我们支持的排序方向'
+    )
   })
 })
