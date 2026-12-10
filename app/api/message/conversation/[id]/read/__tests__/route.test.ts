@@ -93,6 +93,23 @@ describe('conversation/[id]/read PUT', () => {
     ).toBeLessThan(conversationUpdateMock.mock.invocationCallOrder[0])
   })
 
+  it.each([
+    { side: 'a', ends: { user_a_id: UID, user_b_id: 99 } },
+    { side: 'b', ends: { user_a_id: 3, user_b_id: UID } }
+  ] as const)(
+    '读者是 user_$side 时只清零自己那一列',
+    async ({ side, ends }) => {
+      conversationFindUniqueMock.mockResolvedValue({ id: 1, ...ends })
+
+      await PUT({} as never, { params })
+
+      expect(conversationUpdateMock).toHaveBeenCalledWith({
+        where: { id: 1 },
+        data: { [`user_${side}_unread_count`]: 0 }
+      })
+    }
+  )
+
   it('锁行落空时返回错误字符串, 不发生任何写入', async () => {
     lockQueryMock.mockResolvedValue([])
 

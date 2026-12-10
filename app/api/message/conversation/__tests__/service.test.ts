@@ -275,6 +275,35 @@ describe('getConversations', () => {
     vi.resetAllMocks()
   })
 
+  it.each([
+    { side: 'a', ends: { user_a_id: UID, user_b_id: TARGET_UID }, other: 'b' },
+    { side: 'b', ends: { user_a_id: TARGET_UID, user_b_id: UID }, other: 'a' }
+  ] as const)(
+    '访客是 user_$side 时未读数取自己那一列, 对方取另一端',
+    async ({ ends, side, other }) => {
+      conversationFindManyMock.mockResolvedValue([
+        {
+          id: 1,
+          ...ends,
+          user_a: { id: ends.user_a_id, name: 'a', avatar: '' },
+          user_b: { id: ends.user_b_id, name: 'b', avatar: '' },
+          messages: [],
+          last_message_time: new Date(),
+          user_a_unread_count: 4,
+          user_b_unread_count: 9
+        }
+      ])
+      conversationCountMock.mockResolvedValue(1)
+
+      const result = await getConversations({ page: 1, limit: 10 }, UID)
+
+      expect(result.conversations[0]).toMatchObject({
+        unreadCount: side === 'a' ? 4 : 9,
+        otherUser: { name: other }
+      })
+    }
+  )
+
   it('lastMessage 预览在查询谓词里过滤已删除消息', async () => {
     conversationFindManyMock.mockResolvedValue([
       {

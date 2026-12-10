@@ -146,6 +146,23 @@ describe('getUnreadMessageStatus', () => {
     expect(messageFindFirstMock).toHaveBeenCalledTimes(1)
     expect(recordedOutcomes()).toEqual([['message:unread', 'miss']])
   })
+
+  // 私信的未读只看会话行上自己那一端的计数: 端点与计数列必须成对 (a 配 a, b 配 b)
+  it('私信未读按端点各看自己那一列的计数', async () => {
+    getKvMock.mockResolvedValue(null)
+
+    await getUnreadMessageStatus(UID)
+
+    expect(conversationFindFirstMock).toHaveBeenCalledWith({
+      where: {
+        OR: [
+          { user_a_id: UID, user_a_unread_count: { gt: 0 } },
+          { user_b_id: UID, user_b_unread_count: { gt: 0 } }
+        ]
+      },
+      select: { id: true }
+    })
+  })
 })
 
 describe('invalidateUnread', () => {

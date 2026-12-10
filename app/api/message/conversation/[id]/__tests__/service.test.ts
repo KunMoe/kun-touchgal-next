@@ -169,6 +169,41 @@ describe('sendMessage', () => {
     expect(invalidateUnreadMock).toHaveBeenCalledWith(recipientId)
   })
 
+  // 成对列选错边不会报错: 递增落到发送方自己那一列, 对方收不到角标, 发送方自己的清不掉
+  it.each([
+    { sender: 'a', senderId: 100, bump: 'user_b_unread_count' },
+    { sender: 'b', senderId: 200, bump: 'user_a_unread_count' }
+  ] as const)(
+    '发送方是 user_$sender 时只递增对方那一列',
+    async ({ senderId, bump }) => {
+      const created = new Date()
+      conversationFindUniqueMock.mockResolvedValue({
+        id: 5,
+        user_a_id: 100,
+        user_b_id: 200,
+        user_a: { id: 100, name: 'a', avatar: '' },
+        user_b: { id: 200, name: 'b', avatar: '' }
+      })
+      privateMessageCreateMock.mockResolvedValue({
+        id: 1002,
+        content: 'x',
+        created
+      })
+      conversationUpdateMock.mockResolvedValue({})
+
+      await sendMessage(5, { content: 'x' }, senderId)
+
+      expect(conversationUpdateMock).toHaveBeenCalledWith({
+        where: { id: 5 },
+        data: {
+          last_message_id: 1002,
+          last_message_time: created,
+          [bump]: { increment: 1 }
+        }
+      })
+    }
+  )
+
   it('create 失败时整个事务回滚, 计数不递增也不失效缓存', async () => {
     conversationFindUniqueMock.mockResolvedValue({
       id: 4,
