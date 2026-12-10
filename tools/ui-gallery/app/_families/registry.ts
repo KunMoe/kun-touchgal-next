@@ -8,10 +8,14 @@ import {
 } from './basic'
 import { ButtonFamily } from './button'
 import { CardFamily } from './card'
+import { CheckboxFamily } from './checkbox'
 import { ChipFamily } from './chip'
 import { InputFamily, TextareaFamily } from './field'
 import { ModalFamily } from './modal'
+import { RadioFamily } from './radio'
 import { SelectFamily } from './select'
+import { SliderFamily } from './slider'
+import { SwitchFamily } from './switch'
 import { TooltipFamily } from './tooltip'
 import type { ComponentType } from 'react'
 
@@ -33,6 +37,10 @@ export const GALLERY_FAMILIES: Record<
   divider: DividerFamily,
   avatar: AvatarFamily,
   link: LinkFamily,
+  switch: SwitchFamily,
+  checkbox: CheckboxFamily,
+  radio: RadioFamily,
+  slider: SliderFamily,
   modal: ModalFamily
 }
 
