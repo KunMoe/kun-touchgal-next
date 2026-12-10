@@ -80,19 +80,26 @@ describe('出参从 handler 推导', () => {
     expectTypeOf<
       KunApiOut<'GET', '/admin/oidc'>[number]['created']
     >().toEqualTypeOf<string>()
+    // 签到加的分曾经推成 number | undefined (randomNormalInt 循环之后隐式返回)
     expectTypeOf<KunApiOut<'POST', '/user/status/check-in'>>().toEqualTypeOf<{
-      randomMoemoepoints: number | undefined
+      randomMoemoepoints: number
     }>()
-    expectTypeOf<KunApiOut<'GET', '/user/setting/2fa/status'>>().toEqualTypeOf<
-      | { enabled: boolean; hasSecret: boolean; backupCodeLength?: undefined }
-      | { enabled: boolean; hasSecret: boolean; backupCodeLength: number }
-    >()
+    // 游客分支曾经没有 backupCodeLength, 安全设置页的备用码数量显示成空
+    expectTypeOf<KunApiOut<'GET', '/user/setting/2fa/status'>>().toEqualTypeOf<{
+      enabled: boolean
+      hasSecret: boolean
+      backupCodeLength: number
+    }>()
+    // handler 判过 vndbId 非空才回出, 出参的类型要带上这条判断
     expectTypeOf<
       KunApiOut<'POST', '/edit/vndb/relation'>['vndbId']
-    >().toEqualTypeOf<string | null>()
+    >().toEqualTypeOf<string>()
+    // 与详情页的会社列表同形 (调用点把它整条换进 PatchTermEditor 的 items)
     expectTypeOf<
       KunApiOut<'POST', '/patch/introduction/company/fetch'>['companies']
-    >().toEqualTypeOf<{ id: number; name: string; count: number }[]>()
+    >().toEqualTypeOf<
+      { id: number; name: string; count: number; alias: string[] }[]
+    >()
     // 递归的 DTO (评论的回复) 展开之后仍有类型, 不是 any
     expectTypeOf<
       KunApiOut<

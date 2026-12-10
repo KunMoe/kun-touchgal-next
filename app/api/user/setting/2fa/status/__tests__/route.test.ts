@@ -59,7 +59,11 @@ describe('GET /api/user/setting/2fa/status', () => {
     const response = await GET(request())
 
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ enabled: false, hasSecret: false })
+    expect(await response.json()).toEqual({
+      enabled: false,
+      hasSecret: false,
+      backupCodeLength: 0
+    })
     expect(findUniqueMock).not.toHaveBeenCalled()
     expect(kunLog).not.toHaveBeenCalled()
   })

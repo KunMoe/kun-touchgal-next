@@ -21,7 +21,8 @@ export const POST = kunRoute.post({
       if (!release.vndbId) {
         return NextResponse.json('未能找到关联的 VN ID')
       }
-      return NextResponse.json(release)
+      // 再写一遍 vndbId: 让出参的类型带上上面这条判断 (客户端拿它去查重、抓详情)
+      return NextResponse.json({ ...release, vndbId: release.vndbId })
     } catch (error) {
       return NextResponse.json(integrationFailureMessage(error))
     }

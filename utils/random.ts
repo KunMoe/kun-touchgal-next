@@ -2,7 +2,7 @@ export const randomNum = (lowerValue: number, upperValue: number) => {
   return Math.floor(Math.random() * (upperValue - lowerValue + 1) + lowerValue)
 }
 
-export const randomNormalInt = (min: number, max: number) => {
+export const randomNormalInt = (min: number, max: number): number => {
   const mean = (min + max) / 2
   const stdDev = (max - min) / 6
 
@@ -20,4 +20,6 @@ export const randomNormalInt = (min: number, max: number) => {
     accum += weights[i]
     if (r <= accum) return min + i
   }
+  // r 不超过权重之和, 上面的循环总会返回; 这一行只让返回类型是 number (签到的出参)
+  return max
 }

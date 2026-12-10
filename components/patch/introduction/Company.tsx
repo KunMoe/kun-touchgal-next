@@ -25,11 +25,6 @@ interface Props {
   dlsiteCode?: string | null
 }
 
-interface FetchCompanyResponse {
-  message: string
-  companies: Company[]
-}
-
 export const PatchCompany: FC<Props> = ({
   patchId,
   initialCompanies,
@@ -46,10 +41,9 @@ export const PatchCompany: FC<Props> = ({
 
   const handleFetchCompanies = () => {
     startTransition(async () => {
-      const response = await kunFetchPost<FetchCompanyResponse | string>(
-        '/patch/introduction/company/fetch',
-        { patchId }
-      )
+      const response = await kunFetchPost('/patch/introduction/company/fetch', {
+        patchId
+      })
 
       if (typeof response === 'string') {
         toast.error(response)

@@ -20,12 +20,6 @@ import type {
   VndbRelationFetchResult
 } from '~/components/edit/form/merge'
 
-interface RelationResponse {
-  vndbId: string
-  titles: string[]
-  released: string
-}
-
 interface Props {
   errors?: string
   data: PatchFormDataShape
@@ -68,12 +62,9 @@ export const VNDBRelationInput = ({
 
     try {
       toast('正在获取 Release 数据...')
-      const relationResult = await kunFetchPost<KunResponse<RelationResponse>>(
-        '/edit/vndb/relation',
-        {
-          relationId: requestedId
-        }
-      )
+      const relationResult = await kunFetchPost('/edit/vndb/relation', {
+        relationId: requestedId
+      })
       if (isStale()) {
         return
       }
@@ -84,9 +75,7 @@ export const VNDBRelationInput = ({
       }
 
       if (enableDuplicateCheck) {
-        const duplicateResult = await kunFetchGet<
-          KunResponse<{ uniqueId: string }>
-        >(
+        const duplicateResult = await kunFetchGet(
           '/edit/duplicate',
           buildDuplicateCheckQuery('vndbRelation', requestedId, {
             vndbId: relationResult.vndbId,

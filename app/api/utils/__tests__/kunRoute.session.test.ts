@@ -231,7 +231,11 @@ describe("kunRoute auth: 'optional' 的会话门 (真实接线)", () => {
 
     const guest = await GET_2FA_STATUS(request(undefined, 'GET'))
     expect(guest.status).toBe(200)
-    expect(await guest.json()).toEqual({ enabled: false, hasSecret: false })
+    expect(await guest.json()).toEqual({
+      enabled: false,
+      hasSecret: false,
+      backupCodeLength: 0
+    })
 
     const signedIn = await GET_2FA_STATUS(request(token, 'GET'))
     expect(await signedIn.json()).toEqual({

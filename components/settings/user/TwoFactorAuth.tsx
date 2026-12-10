@@ -83,11 +83,7 @@ export const TwoFactorAuth = () => {
   useEffect(() => {
     const check2FAStatus = async () => {
       try {
-        const response = await kunFetchGet<{
-          enabled: boolean
-          hasSecret: boolean
-          backupCodeLength: number
-        }>('/user/setting/2fa/status')
+        const response = await kunFetchGet('/user/setting/2fa/status')
         setStatusLoad(typeof response === 'string' ? 'failed' : 'ready')
         kunErrorHandler(response, (value) => {
           setAuthStatus((current) => ({
@@ -132,13 +128,9 @@ export const TwoFactorAuth = () => {
   const generateSecret = async () => {
     startTransition(async () => {
       try {
-        const res = await kunFetchPost<
-          KunResponse<{
-            secret: string
-            authUrl: string
-            qrCodeUrl: string
-          }>
-        >('/user/setting/2fa/save-secret', { currentPassword })
+        const res = await kunFetchPost('/user/setting/2fa/save-secret', {
+          currentPassword
+        })
 
         kunErrorHandler(res, (value) => {
           closePasswordModal()
@@ -167,10 +159,9 @@ export const TwoFactorAuth = () => {
 
     startTransition(async () => {
       try {
-        const res = await kunFetchPost<KunResponse<{ backupCode: string[] }>>(
-          '/user/setting/2fa/enable',
-          { token: authStatus.token }
-        )
+        const res = await kunFetchPost('/user/setting/2fa/enable', {
+          token: authStatus.token
+        })
 
         kunErrorHandler(res, (value) => {
           setAuthStatus((current) => ({
@@ -204,13 +195,10 @@ export const TwoFactorAuth = () => {
 
     startTransition(async () => {
       try {
-        const res = await kunFetchPost<KunResponse<{}>>(
-          '/user/setting/2fa/disable',
-          {
-            token,
-            isBackupCode: isUsingBackupCode
-          }
-        )
+        const res = await kunFetchPost('/user/setting/2fa/disable', {
+          token,
+          isBackupCode: isUsingBackupCode
+        })
 
         kunErrorHandler(res, () => {
           setAuthStatus(initialStatus)

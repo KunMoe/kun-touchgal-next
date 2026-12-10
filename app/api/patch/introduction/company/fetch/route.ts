@@ -86,7 +86,8 @@ export const POST = kunRoute.post({
       select: {
         id: true,
         name: true,
-        count: true
+        count: true,
+        alias: true
       }
     })
 

@@ -6,7 +6,7 @@ import {
 
 const get2FAStatus = async (uid?: number) => {
   if (!uid) {
-    return { enabled: false, hasSecret: false }
+    return { enabled: false, hasSecret: false, backupCodeLength: 0 }
   }
 
   const user = await prisma.user.findUnique({

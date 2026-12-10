@@ -19,7 +19,7 @@ export const KunEmailNoticeCard = () => {
   // 而不是落到旧分支去显示一个不存在的邮箱
   const signedLink =
     uid !== null || token !== null
-      ? { uid: uid ?? '', token: token ?? '' }
+      ? { uid: Number(uid ?? ''), token: token ?? '' }
       : null
   const email = searchParams.get('email') || kunMoyuMoe.domain.main
   const code = searchParams.get('code') || kunMoyuMoe.domain.main
@@ -28,7 +28,7 @@ export const KunEmailNoticeCard = () => {
   const [success, setSuccess] = useState(false)
   const handleDisableEmailNotice = async () => {
     setLoading(true)
-    const res = await kunFetchPost<KunResponse<{}>>(
+    const res = await kunFetchPost(
       `/auth/email-notice/disable`,
       signedLink ?? { email, validateEmailCode: code }
     )

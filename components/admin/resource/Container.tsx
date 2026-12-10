@@ -23,6 +23,7 @@ import {
 import { ChevronDown, Eye, EyeOff, Search, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { kunFetchDelete, kunFetchGet, kunFetchPut } from '~/utils/kunFetch'
+import type { KunApiQuery } from '~/types/api/contract'
 import { errorReporter } from '~/utils/kunErrorHandler'
 import { kunDescribeBatchShortfall } from '~/utils/list/kunChunkedBatch'
 import { ADMIN_RESOURCE_DELETE_LIMIT } from '~/constants/admin'
@@ -86,24 +87,26 @@ interface ResourceQuery {
 }
 
 const fetchResourcePage = async (query: ResourceQuery) => {
-  const params: Record<string, string | number> = {
+  const params: KunApiQuery<'GET', '/admin/resource'> = {
     page: query.page,
     limit: query.limit
   }
   if (query.searchType === 'id' && query.search) {
-    // 资源 ID 是数值入参, 值域由服务端的 kunId 校验, 不当作文本搜索词
-    params.resourceId = query.search
-  } else if (query.searchType !== 'user' && query.search) {
+    // 资源 ID 是数值入参, 值域由服务端的 kunId 校验, 不当作文本搜索词。服务端的 coerce 同样是
+    // Number(), 非数字、小数、越界在那边照旧回「资源 ID 无效」
+    params.resourceId = Number(query.search)
+  } else if (
+    query.searchType !== 'user' &&
+    query.searchType !== 'id' &&
+    query.search
+  ) {
     params.search = query.search
     params.searchType = query.searchType
   }
   if (query.searchType === 'user' && query.userId) {
     params.userId = query.userId
   }
-  const res = await kunFetchGet<{
-    resources: AdminResource[]
-    total: number
-  }>('/admin/resource', params)
+  const res = await kunFetchGet('/admin/resource', params)
   return typeof res === 'string'
     ? res
     : { items: res.resources, total: res.total }
@@ -146,10 +149,9 @@ export const Resource = ({ initialResources, initialTotal }: Props) => {
   const batch = useKunChunkedBatch({
     chunkSize: ADMIN_RESOURCE_DELETE_LIMIT,
     send: async (chunk) => {
-      const res = await kunFetchDelete<KunResponse<{ count: number }>>(
-        '/admin/resource',
-        { resourceIds: chunk.join(',') }
-      )
+      const res = await kunFetchDelete('/admin/resource', {
+        resourceIds: chunk.join(',')
+      })
       if (typeof res === 'string') {
         // 透出服务端原因 (未登录 / 权限 / 校验), 否则汇总 toast 只剩「N 条失败」
         toast.error(res)
@@ -184,10 +186,10 @@ export const Resource = ({ initialResources, initialTotal }: Props) => {
     const ids = [...selection.ids]
 
     try {
-      const res = await kunFetchPut<KunResponse<{ count: number }>>(
-        '/admin/resource/hidden',
-        { resourceIds: ids.join(','), status }
-      )
+      const res = await kunFetchPut('/admin/resource/hidden', {
+        resourceIds: ids.join(','),
+        status
+      })
 
       const actionLabel = status === RESOURCE_STATUS.public ? '恢复' : '隐藏'
       if (typeof res === 'string') {
