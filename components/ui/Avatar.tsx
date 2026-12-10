@@ -21,7 +21,8 @@ export interface AvatarProps {
   alt?: string
   size?: 'sm' | 'md' | 'lg'
   color?: 'primary' | 'secondary'
-  radius?: 'full'
+  // none 只有 User 的头像用 (资源页的站点 logo)
+  radius?: 'full' | 'none'
   isBordered?: boolean
   showFallback?: boolean
   className?: string
