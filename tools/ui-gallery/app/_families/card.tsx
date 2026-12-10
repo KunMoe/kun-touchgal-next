@@ -234,10 +234,7 @@ const styled: GalleryCase[] = [
   {
     id: 'carousel-transparent',
     node: (
-      <Card
-        className="bg-transparent border-none shadow-none"
-        style={{ height: 120 }}
-      >
+      <Card className="gallery-card-h-120 bg-transparent border-none shadow-none">
         <CardBody>透明卡片</CardBody>
       </Card>
     )

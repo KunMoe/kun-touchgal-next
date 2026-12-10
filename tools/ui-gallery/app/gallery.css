@@ -63,6 +63,13 @@
   outline-color: #3f3f46;
 }
 
+/* 唯一进单元格的一条: 给组件定高。站点里没有 120px 的高度类, tools/ 又不在扫描范围内 (写 h-[120px] 不会生成),
+   组件也不一定收 style (新的 Card 只收 className), 所以写在这里, 经 className 交给组件。
+   不分层的规则压得过组件自带的 h-auto (在 @layer utilities 里) */
+.gallery-card-h-120 {
+  height: 120px;
+}
+
 .gallery-index a {
   display: inline-block;
   margin: 0 12px 8px 0;
