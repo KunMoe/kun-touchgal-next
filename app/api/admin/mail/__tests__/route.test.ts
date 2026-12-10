@@ -36,7 +36,7 @@ vi.mock('~/server/mail/campaign', () => ({
 import { GET, POST, PUT } from '~/app/api/admin/mail/route'
 import { MAIL_CAMPAIGN_LIST_SIZE } from '~/constants/admin'
 
-type Handler = typeof POST
+type Handler = typeof GET | typeof POST | typeof PUT
 
 const call = async (handler: Handler, method: string, body?: unknown) => {
   const response = await handler(

@@ -76,7 +76,12 @@ export interface KunRouteContext<A extends KunRouteAuth, I, P> {
   actor: KunRouteActor<A>
 }
 
-interface KunRouteDefBase<A extends KunRouteAuth, I, P> {
+interface KunRouteDefBase<
+  A extends KunRouteAuth,
+  I,
+  P,
+  R extends KunRouteResult = KunRouteResult
+> {
   auth: A
   // 只给 user: 登录之后再要求的能力 (constants/permission.ts)
   capability?: A extends 'user' ? KunCapability : never
@@ -93,16 +98,15 @@ interface KunRouteDefBase<A extends KunRouteAuth, I, P> {
   audit?: A extends 'user'
     ? readonly AdminAuditAction[] | { readonly exempt: string }
     : never
-  handler: (
-    ctx: KunRouteContext<A, I, P>
-  ) => Promise<KunRouteResult> | KunRouteResult
+  handler: (ctx: KunRouteContext<A, I, P>) => Promise<R> | R
 }
 
 interface KunRouteInputDef<
   A extends KunRouteAuth,
   S,
-  P
-> extends KunRouteDefBase<A, KunRouteInput<S>, P> {
+  P,
+  R extends KunRouteResult = KunRouteResult
+> extends KunRouteDefBase<A, KunRouteInput<S>, P, R> {
   // get / delete 读 query, post / put 读 JSON 请求体; 不写 input 的入口在 handler 里自己解析
   input?: S
   order?: 'auth-first'
@@ -115,16 +119,31 @@ interface KunRouteInputDef<
 type KunRouteBodyBudget =
   { form?: undefined; maxBytes?: number } | { form: true; maxBytes: number }
 
-type KunRouteBodyDef<A extends KunRouteAuth, S, P> = KunRouteInputDef<A, S, P> &
+type KunRouteBodyDef<
+  A extends KunRouteAuth,
+  S,
+  P,
+  R extends KunRouteResult
+> = KunRouteInputDef<A, S, P, R> &
   ([S] extends [undefined]
     ? { form?: never; maxBytes?: never }
     : KunRouteBodyBudget)
 
-// 第二个参数按 Next 的路由类型校验放宽为 unknown (通配段的 params 是 string[])
-export type KunRouteHandler = (
+// 出参契约 (T73): handler 回调返回 NextResponse<B> 时是 B, 返回裸 Response 时不可知, 其余照
+// NextResponse.json 序列化的就是它自己。kunRoute 的拒绝与校验失败另以字符串回出
+type KunRouteBodyOf<R> =
+  R extends NextResponse<infer B> ? B : R extends Response ? unknown : R
+
+// 第二个参数按 Next 的路由类型校验放宽为 unknown (通配段的 params 是 string[])。
+// 返回类型带着出参, __kunInput 带着客户端该交的入参 (z.input, 没写 input 时是 unknown), 都只在
+// 类型上: types/api/contract.ts 从这两处推出 kunFetch 的出入参。不要写成 Promise<Response>,
+// 那会把出参抹成不可知 (types/api/__tests__/contract.test.ts 拦)
+export type KunRouteHandler<In = unknown, Out = unknown> = ((
   req: NextRequest,
   context?: { params?: Promise<unknown> }
-) => Promise<Response>
+) => Promise<NextResponse<Out | string>>) & { readonly __kunInput?: In }
+
+type KunRouteClientInput<S> = S extends z.ZodType ? z.input<S> : unknown
 
 type KunRouteMethod =
   'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH' | 'HEAD' | 'OPTIONS'
@@ -178,7 +197,7 @@ type KunRouteAuthResult =
 // 时先问这一句。public 的入口不解析会话, 没有结论可读, 在那里调恒为 null
 export const kunSessionUnavailableResponse = async (
   req: NextRequest
-): Promise<Response | null> => {
+): Promise<NextResponse<string> | null> => {
   const session = await viewerSessionOfRequest(req)
   if (session?.kind !== 'unavailable') {
     return null
@@ -269,8 +288,11 @@ const toResponse = (result: KunRouteResult) =>
 
 const defineRoute =
   (method: KunRouteMethod) =>
-  (def: KunRouteAnyDef): KunRouteHandler =>
-  async (req, context) => {
+  (def: KunRouteAnyDef) =>
+  async (
+    req: NextRequest,
+    context?: { params?: Promise<unknown> }
+  ): Promise<Response> => {
     let params: unknown
     if (def.params) {
       const raw = (await context?.params) as KunRouteParams | undefined
@@ -322,27 +344,33 @@ const queryRoute = defineRoute as (
 ) => <
   A extends KunRouteAuth,
   S extends KunRouteSchema | undefined = undefined,
-  P = undefined
+  P = undefined,
+  R extends KunRouteResult = KunRouteResult
 >(
-  def: KunRouteInputDef<A, S, P>
-) => KunRouteHandler
+  def: KunRouteInputDef<A, S, P, R>
+) => KunRouteHandler<KunRouteClientInput<S>, KunRouteBodyOf<R>>
 
 const bodyRoute = defineRoute as (
   method: KunRouteMethod
 ) => <
   A extends KunRouteAuth,
   S extends KunRouteSchema | undefined = undefined,
-  P = undefined
+  P = undefined,
+  R extends KunRouteResult = KunRouteResult
 >(
-  def: KunRouteBodyDef<A, S, P>
-) => KunRouteHandler
+  def: KunRouteBodyDef<A, S, P, R>
+) => KunRouteHandler<KunRouteClientInput<S>, KunRouteBodyOf<R>>
 
 // PATCH / HEAD / OPTIONS 只有 OIDC 透传在用, 不解析输入
 const bareRoute = defineRoute as (
   method: KunRouteMethod
-) => <A extends KunRouteAuth, P = undefined>(
-  def: KunRouteDefBase<A, undefined, P>
-) => KunRouteHandler
+) => <
+  A extends KunRouteAuth,
+  P = undefined,
+  R extends KunRouteResult = KunRouteResult
+>(
+  def: KunRouteDefBase<A, undefined, P, R>
+) => KunRouteHandler<unknown, KunRouteBodyOf<R>>
 
 export const kunRoute = {
   get: queryRoute('GET'),

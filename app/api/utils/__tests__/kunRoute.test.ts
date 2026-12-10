@@ -1,5 +1,6 @@
 import * as z from 'zod'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
+import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
 const {
@@ -525,6 +526,36 @@ describe('返回值', () => {
     })(req)
 
     expect(response).toBe(original)
+  })
+
+  // 出参与入参留在返回类型上 (T73): types/api/contract.ts 从这里推出 kunFetch 的出入参。
+  // 返回类型写成 Promise<Response> 会把出参抹成不可知
+  it('返回类型带着回调的成功体与 schema 的输入类型 (由 tsc 检查)', () => {
+    const plain = kunRoute.post({
+      auth: 'public',
+      input: schema,
+      handler: async ({ input }) =>
+        input.id > 1 ? { added: true, at: new Date() } : '没有这一项'
+    })
+    expectTypeOf(plain).returns.resolves.toEqualTypeOf<
+      NextResponse<{ added: boolean; at: Date } | string>
+    >()
+    expectTypeOf(plain.__kunInput).toEqualTypeOf<{ id: unknown } | undefined>()
+
+    const json = kunRoute.get({
+      auth: 'public',
+      handler: () => NextResponse.json({ ok: true }, { status: 201 })
+    })
+    expectTypeOf(json).returns.resolves.toEqualTypeOf<
+      NextResponse<{ ok: boolean } | string>
+    >()
+    expectTypeOf(json.__kunInput).toEqualTypeOf<unknown>()
+
+    const raw = kunRoute.get({
+      auth: 'public',
+      handler: () => new Response('gone', { status: 410 })
+    })
+    expectTypeOf(raw).returns.resolves.toEqualTypeOf<NextResponse<unknown>>()
   })
 })
 
