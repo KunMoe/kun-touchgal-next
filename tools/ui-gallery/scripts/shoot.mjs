@@ -12,9 +12,11 @@
 //   再逐帧采样格子与弹层的几何与不透明度, 连续 3 帧不变才截 (framer-motion 的 JS 动画靠这一步等完)
 // - 隐藏光标插入符; 设备像素比 1; 固定颜色空间; 隐藏滚动条 (见 cdp.mjs 的启动参数)
 // - 每格每个状态之前复位: 鼠标移到左上角 (页边距, 不在任何格子上)、失焦、清掉文本选区
-// - 按下态在目标上按下、截图、再拖到格子外松开: 不触发 onPress / 点击 (链接不跳转, 按钮没有涟漪);
-//   链接设为不可拖拽, 拖出去时不会开始拖放
+// - 按下态在目标上按下 (带压力, 见 mouse)、截图、再拖到格子外松开: 不触发 onPress / 点击 (链接不跳转,
+//   按钮没有涟漪); 链接设为不可拖拽, 拖出去时不会开始拖放。按下是每格最后拍的状态 (见 cellStateOrder)
 // - 焦点态先把焦点放在格子的说明文字上 (tabIndex=-1), 再按 Tab: 焦点以键盘方式进入格子 (focus-visible)
+// - 每格单独成一个合成层 (见 preparePage): 两次截图里格子上方的格子高度不同时 (v2 与 v3), 同一格的像素
+//   不随它在页面上的位置变
 import fs from 'node:fs'
 import path from 'node:path'
 import { launch, sleep } from './cdp.mjs'
@@ -126,8 +128,18 @@ function pageReady(theme) {
 // 每次进页面装一次: 隐藏插入符、链接不可拖拽、拦掉一切点击 (不跳转), 记下此刻 body 下已有的子节点
 function preparePage() {
   const style = document.createElement('style')
-  style.textContent =
-    '*,*::before,*::after{caret-color:transparent!important}a,img{-webkit-user-drag:none!important}html{scroll-behavior:auto!important}'
+  style.textContent = [
+    '*,*::before,*::after{caret-color:transparent!important}',
+    'a,img{-webkit-user-drag:none!important}',
+    'html{scroll-behavior:auto!important}',
+    // 每格单独成层, 只为一件事: 让一格的像素与它在页面上的位置无关。整页一层时, 圆角与阴影的抗锯齿取决于
+    // 光栅化分块的接缝落在哪、渐变的抖动取决于文档坐标; 上方有一格变高 (v2 与 v3 常见), 下面所有没改过的
+    // 格子都整体下移, 像素跟着变。成层之后格子按自己的坐标光栅化, 整像素地挪动, 截图逐像素相同。
+    // 成层用 will-change: opacity, 格子里的文字与图形照常光栅化 (与页面上相同)。不用 will-change: transform:
+    // 它把层的光栅比例钉住, 按下缩到 0.97 的按钮是合成器拿原比例的位图缩出来的, 文字与页面上不同;
+    // 也不用 transform: 它让格子成为 fixed 定位后代的包含块
+    '[data-cell]{will-change:opacity}'
+  ].join('')
   document.head.append(style)
   const block = (event) => {
     event.preventDefault()
@@ -418,6 +430,9 @@ function inspect({ selector, mode, props }) {
 
 // ---- 以上在页面里执行 ----
 
+// 按住键期间带上压力: CDP 缺省 force 为 0, 合成出来的 pointerdown 就是 {width 1, height 1, pressure 0,
+// detail 0, pointerType mouse}, v2 的 react-aria (@react-aria/utils 3.29) 在所有平台上都把它当成读屏软件的
+// 虚拟点击, 不进入按下态 (没有 data-pressed, 也没有 scale)。真实鼠标按住时报 0.5 (Pointer Events 规范)
 const mouse = (page, type, x, y, buttons = 0) =>
   page.cdp('Input.dispatchMouseEvent', {
     type,
@@ -426,6 +441,7 @@ const mouse = (page, type, x, y, buttons = 0) =>
     button: type === 'mouseMoved' && buttons === 0 ? 'none' : 'left',
     buttons,
     clickCount: type === 'mouseMoved' ? 0 : 1,
+    force: buttons !== 0 && type !== 'mouseReleased' ? 0.5 : 0,
     pointerType: 'mouse'
   })
 
@@ -443,19 +459,50 @@ const press = async (page, name) => {
   await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...KEYS[name] })
 }
 
-// 格子里交互的目标: 第一个可交互元素 (悬停 / 按下都对着它的中心)
+// 格子里交互的目标 (悬停 / 按下都对着它的中心): 按文档顺序第一个没禁用的可交互元素, 都禁用了就取第一个;
+// 不算 aria-hidden 容器里的 (下拉的 HiddenSelect 是给表单与读屏用的影子, 曾因对着它而没有悬停态)。
+// 原生 input 可能是视觉隐藏的: 自己是 1px, 或包在 1px、overflow 裁掉的容器里而自己的盒子照常大小
+// (v2 滑块的 input 就横跨小半条轨道, 对着它的中心按下会改掉取值)。它或它的祖先里有不到 4px 的,
+// 就改对着最外层那个小元素的父元素 (v2 滑块的 thumb)
 const targetCenter = (page, selector) =>
   page.evaluate((cellSelector) => {
     const cell = document.querySelector(cellSelector)
-    const target =
-      cell.querySelector(
+    const tiny = (el) => {
+      const rect = el.getBoundingClientRect()
+      return rect.width < 4 || rect.height < 4
+    }
+    const disabled = (el) =>
+      el.matches(':disabled') ||
+      el.closest('[aria-disabled="true"], [data-disabled="true"]') !== null
+    const candidates = [
+      ...cell.querySelectorAll(
         'button, a[href], input, textarea, select, [role="button"], [tabindex]:not([tabindex="-1"])'
-      ) ?? cell.firstElementChild
+      )
+    ].filter((el) => !el.closest('[aria-hidden="true"]'))
+    let target =
+      candidates.find((el) => !disabled(el)) ??
+      candidates[0] ??
+      cell.firstElementChild
+    for (
+      let el = target;
+      el !== cell && el.parentElement;
+      el = el.parentElement
+    ) {
+      if (tiny(el)) target = el.parentElement
+    }
     const rect = target.getBoundingClientRect()
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
   }, selector)
 
 const cellSelector = (id) => `[data-cell="${id}"]`
+
+// 每格的拍摄顺序: 静态在前, 按下排在最后。按下会改动元素 (缩放过渡、滑块拖动后的取值、文字抗锯齿),
+// 排在最后, 同一格按过之后就不再被拍, 其余状态的截图与按下怎么实现无关
+const cellStateOrder = (states) => [
+  'static',
+  ...states.filter((state) => state !== 'press'),
+  ...states.filter((state) => state === 'press')
+]
 
 const shootJob = async (browser, options, theme, viewport, manifest) => {
   const comboName = `${theme}-${viewport.width}x${viewport.height}`
@@ -557,7 +604,7 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
       )
       for (const cell of cells) {
         const selector = cellSelector(cell.id)
-        for (const state of ['static', ...cell.states]) {
+        for (const state of cellStateOrder(cell.states)) {
           await mouse(page, 'mouseMoved', 0, 0)
           if ((await page.evaluate(resetPage)) > 0) {
             // 上一个状态的弹层没收起来: 重新打开这一页, 保证每个状态从同一个起点开始
@@ -607,7 +654,11 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
             'cell'
           )
           count++
-          if (release) await release()
+          if (release) {
+            await release()
+            // 松开之后 scale 等过渡还在往回走: 走完、几何稳定了才进下一步
+            await page.evaluate(settle, { selector, maxFrames: 60 })
+          }
           if (state === 'open') {
             await press(page, 'Escape')
             for (let i = 0; i < 20; i++) {

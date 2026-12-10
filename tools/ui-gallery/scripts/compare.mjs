@@ -1,7 +1,9 @@
 // 比对两次 shoot.mjs 的输出 (同一套格子与状态):
 //
-//   node tools/ui-gallery/scripts/compare.mjs <labelA> <labelB> [--out <dir>] [--channel-tolerance 0] [--max-lines 30]
+//   node tools/ui-gallery/scripts/compare.mjs <labelA> <labelB> [--out <dir>] [--channel-tolerance 0] [--max-lines 30] [--only /button,/card]
 //
+// --only 与 shoot.mjs 的同名参数一样按页面路径的前缀挑族 (格子 id 以族名开头), 只比挑中的截图;
+// 报告目录带上挑选的后缀, 不覆盖全量比对的报告。
 // 每张截图: 像素差 (不同像素的个数, 非零时写一张差异图)、DOM 形状差 (只在一边出现的节点路径)、
 // 计算样式差 (同一路径的节点逐属性比, 例如 `button/matrix/primary-flat.hover › button[0] › span[0]: font-weight 400 → 500`)。
 // v2 与 v3 的 DOM 结构可以不同: 先比格子根节点, 再比两边路径都在的后代; 对不上的部分只报形状差, 以像素比对为准。
@@ -15,14 +17,21 @@ const log = (line) => process.stdout.write(`${line}\n`)
 
 const parseArgs = (argv) => {
   const positional = []
-  const options = { out: DEFAULT_OUT, channelTolerance: 0, maxLines: 30 }
+  const options = {
+    out: DEFAULT_OUT,
+    channelTolerance: 0,
+    maxLines: 30,
+    only: null
+  }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (arg === '--out') options.out = path.resolve(argv[++i])
     else if (arg === '--channel-tolerance') {
       options.channelTolerance = Number(argv[++i])
     } else if (arg === '--max-lines') options.maxLines = Number(argv[++i])
-    else if (arg.startsWith('--')) throw new Error(`未知参数: ${arg}`)
+    else if (arg === '--only') {
+      options.only = argv[++i].split(',').filter(Boolean)
+    } else if (arg.startsWith('--')) throw new Error(`未知参数: ${arg}`)
     else positional.push(arg)
   }
   if (positional.length !== 2) {
@@ -154,18 +163,28 @@ const main = async () => {
   const dirB = path.join(options.out, options.labelB)
   const manifestA = readManifest(dirA)
   const manifestB = readManifest(dirB)
+  const onlySuffix = options.only
+    ? `--${options.only.map((prefix) => prefix.replace(/^\//, '').replaceAll('/', '_')).join('+')}`
+    : ''
   const reportDir = path.join(
     options.out,
     'compare',
-    `${options.labelA}__${options.labelB}`
+    `${options.labelA}__${options.labelB}${onlySuffix}`
   )
   if (fs.existsSync(reportDir)) {
     fs.rmSync(reportDir, { recursive: true, force: true })
   }
   fs.mkdirSync(reportDir, { recursive: true })
 
-  const filesA = new Map(manifestA.captures.map((c) => [c.file, c]))
-  const filesB = new Map(manifestB.captures.map((c) => [c.file, c]))
+  const picked = (capture) =>
+    !options.only ||
+    options.only.some((prefix) => `/${capture.id}`.startsWith(prefix))
+  const filesA = new Map(
+    manifestA.captures.filter(picked).map((c) => [c.file, c])
+  )
+  const filesB = new Map(
+    manifestB.captures.filter(picked).map((c) => [c.file, c])
+  )
   const results = []
   const missing = []
   for (const file of filesA.keys()) {
@@ -232,38 +251,52 @@ const main = async () => {
     r.pixels > 0 || r.size || r.shape.length > 0 || r.styles.length > 0
   const changed = results.filter(differs)
 
-  // 汇总表: 按族
-  const families = new Map()
-  for (const r of results) {
-    const row = families.get(r.family) ?? {
-      captures: 0,
-      pixel: 0,
-      style: 0,
-      shape: 0,
-      warned: 0
+  // 汇总表: 按族、按状态各一张 (状态表看按下、聚焦这类交互态是否稳定)
+  const summarize = (title, keyOf, order = () => 0) => {
+    const rows = new Map()
+    for (const r of results) {
+      const key = keyOf(r)
+      const row = rows.get(key) ?? {
+        captures: 0,
+        pixel: 0,
+        style: 0,
+        shape: 0,
+        warned: 0
+      }
+      row.captures++
+      if (r.pixels > 0 || r.size) row.pixel++
+      if (r.styles.length > 0) row.style++
+      if (r.shape.length > 0) row.shape++
+      if (r.warnings.length > 0) row.warned++
+      rows.set(key, row)
     }
-    row.captures++
-    if (r.pixels > 0 || r.size) row.pixel++
-    if (r.styles.length > 0) row.style++
-    if (r.shape.length > 0) row.shape++
-    if (r.warnings.length > 0) row.warned++
-    families.set(r.family, row)
+    return [
+      `| ${title} | 截图 | 像素不同 | 样式不同 | 结构不同 | 带警告 |`,
+      '| --- | ---: | ---: | ---: | ---: | ---: |',
+      ...[...rows]
+        .sort(([a], [b]) => order(a) - order(b))
+        .map(
+          ([key, row]) =>
+            `| ${key} | ${row.captures} | ${row.pixel} | ${row.style} | ${row.shape} | ${row.warned} |`
+        )
+    ]
   }
-  const table = [
-    '| 族 | 截图 | 像素不同 | 样式不同 | 结构不同 | 带警告 |',
-    '| --- | ---: | ---: | ---: | ---: | ---: |',
-    ...[...families].map(
-      ([family, row]) =>
-        `| ${family} | ${row.captures} | ${row.pixel} | ${row.style} | ${row.shape} | ${row.warned} |`
-    )
-  ]
+  const STATE_ORDER = ['static', 'hover', 'focus', 'press', 'open']
+  const table = summarize('族', (r) => r.family)
+  const stateTable = summarize(
+    '状态',
+    (r) => r.state,
+    (state) => STATE_ORDER.indexOf(state) + 1 || STATE_ORDER.length + 1
+  )
 
   const lines = [
     `# ${options.labelA} → ${options.labelB}`,
     '',
-    `比对 ${results.length} 张, 有差异 ${changed.length} 张, 只在一边的 ${missing.length} 张。像素容差 (每通道) ${options.channelTolerance}。`,
+    `比对 ${results.length} 张, 有差异 ${changed.length} 张, 只在一边的 ${missing.length} 张。像素容差 (每通道) ${options.channelTolerance}。${options.only ? ` 只比 ${options.only.join(', ')}。` : ''}`,
     '',
     ...table,
+    '',
+    ...stateTable,
     ''
   ]
   if (missing.length > 0) {
@@ -296,10 +329,12 @@ const main = async () => {
   fs.writeFileSync(path.join(reportDir, 'report.md'), `${lines.join('\n')}\n`)
   fs.writeFileSync(
     path.join(reportDir, 'report.json'),
-    `${JSON.stringify({ labelA: options.labelA, labelB: options.labelB, missing, results: changed }, null, 1)}\n`
+    `${JSON.stringify({ labelA: options.labelA, labelB: options.labelB, only: options.only, missing, results: changed }, null, 1)}\n`
   )
 
   for (const line of table) log(line)
+  log('')
+  for (const line of stateTable) log(line)
   log('')
   log(
     `比对 ${results.length} 张: 有差异 ${changed.length} 张, 只在一边 ${missing.length} 张 → ${path.join(reportDir, 'report.md')}`
