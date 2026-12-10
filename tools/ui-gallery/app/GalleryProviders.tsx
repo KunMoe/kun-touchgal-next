@@ -9,6 +9,7 @@
 import { HeroUIProvider } from '@heroui/react'
 import { ThemeProvider } from 'next-themes'
 import { useRouter } from 'next/navigation'
+import { I18nProvider } from 'react-aria-components'
 import { KunNowProvider } from '~/components/kun/KunNowProvider'
 import type { ReactNode } from 'react'
 
@@ -22,9 +23,11 @@ export const GalleryProviders = ({
   const router = useRouter()
   return (
     <HeroUIProvider locale="zh-CN" navigate={router.push}>
-      <ThemeProvider attribute="class">
-        <KunNowProvider now={now}>{children}</KunNowProvider>
-      </ThemeProvider>
+      <I18nProvider locale="zh-CN">
+        <ThemeProvider attribute="class">
+          <KunNowProvider now={now}>{children}</KunNowProvider>
+        </ThemeProvider>
+      </I18nProvider>
     </HeroUIProvider>
   )
 }
