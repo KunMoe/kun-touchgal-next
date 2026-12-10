@@ -3,7 +3,8 @@ import {
   isKunActivationKey,
   isKunCommitEnter,
   isKunEnterKey,
-  isKunImeEnter
+  isKunImeEnter,
+  isKunImeKey
 } from '../kunKeyboard'
 
 const key = (key: string, keyCode: number, isComposing: boolean) => ({
@@ -75,6 +76,41 @@ describe('回车判定', () => {
   it('确认与选字互斥: 是回车时两者恰有一个为真', () => {
     for (const { event } of CASES.filter((item) => item.enter)) {
       expect(isKunCommitEnter(event)).toBe(!isKunImeEnter(event))
+    }
+  })
+})
+
+// Esc 清空输入框 (components/ui/textField.tsx) 只在不是输入法按键时生效
+describe('输入法按键', () => {
+  it.each([
+    {
+      name: '普通 Esc',
+      event: key('Escape', 27, false),
+      ime: false
+    },
+    {
+      name: 'Chrome / Firefox 选字中的 Esc: isComposing 为真',
+      event: key('Escape', 229, true),
+      ime: true
+    },
+    {
+      name: 'Safari 撤销候选的 Esc: compositionend 先到, isComposing 已复位, 只剩 keyCode 229',
+      event: key('Escape', 229, false),
+      ime: true
+    }
+  ])('$name', ({ event, ime }) => {
+    expect(isKunImeKey(event)).toBe(ime)
+  })
+
+  it('只看输入法的痕迹, 不认键: 安卓虚拟键盘的普通按键同样为真, 调用方先认出是哪个键', () => {
+    expect(isKunImeKey(key('Unidentified', 229, false))).toBe(true)
+  })
+
+  it('回车的输入法判定就是「是回车」加上它', () => {
+    for (const { event } of CASES) {
+      expect(isKunImeEnter(event)).toBe(
+        isKunEnterKey(event) && isKunImeKey(event)
+      )
     }
   })
 })

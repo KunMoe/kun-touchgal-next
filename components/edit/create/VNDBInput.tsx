@@ -80,7 +80,6 @@ export const VNDBInput = ({ errors, data, update }: Props) => {
       <h2 className="text-xl">VNDB ID (可选)</h2>
       <Input
         variant="underlined"
-        labelPlacement="outside"
         placeholder="请输入 VNDB ID, 例如 v19658"
         value={data.vndbId}
         onChange={(e) => update({ vndbId: e.target.value })}

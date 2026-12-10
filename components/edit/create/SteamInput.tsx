@@ -110,7 +110,6 @@ export const SteamInput = ({ errors, data, update, excludeId }: Props) => {
       <h2 className="text-xl">Steam ID (可选)</h2>
       <Input
         variant="underlined"
-        labelPlacement="outside"
         placeholder="请输入 Steam App ID, 例如 3655150"
         value={data.steamId}
         onChange={(e) => update({ steamId: e.target.value })}

@@ -319,11 +319,7 @@ const underlined: GalleryCase[] = [
   {
     id: 'outside-placeholder',
     node: (
-      <Input
-        labelPlacement="outside"
-        placeholder="请输入 VNDB ID, 例如 v19658"
-        variant="underlined"
-      />
+      <Input placeholder="请输入 VNDB ID, 例如 v19658" variant="underlined" />
     )
   },
   {
@@ -331,7 +327,6 @@ const underlined: GalleryCase[] = [
     node: (
       <Input
         defaultValue="v19658"
-        labelPlacement="outside"
         placeholder="请输入 VNDB ID, 例如 v19658"
         variant="underlined"
       />
@@ -343,7 +338,6 @@ const underlined: GalleryCase[] = [
       <Input
         errorMessage="VNDB ID 需要以 v 开头"
         isInvalid
-        labelPlacement="outside"
         placeholder="请输入 VNDB ID, 例如 v19658"
         variant="underlined"
       />
@@ -357,7 +351,6 @@ const underlined: GalleryCase[] = [
         errorMessage="游戏名称不能为空"
         isInvalid
         isRequired
-        labelPlacement="outside"
         placeholder="输入游戏名称, 这会作为游戏的标题"
         variant="underlined"
       />
@@ -367,12 +360,7 @@ const underlined: GalleryCase[] = [
     id: 'outside-label-flex-1',
     node: (
       <div className="flex items-end gap-2">
-        <Input
-          className="flex-1"
-          label="别名"
-          labelPlacement="outside"
-          placeholder="输入后按回车添加"
-        />
+        <Input className="flex-1" label="别名" placeholder="输入后按回车添加" />
       </div>
     )
   },
@@ -384,7 +372,6 @@ const underlined: GalleryCase[] = [
         errorMessage="已经存在这个别名"
         isInvalid
         label="别名"
-        labelPlacement="outside"
         placeholder="输入后按回车添加"
       />
     )

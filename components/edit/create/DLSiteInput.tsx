@@ -109,7 +109,6 @@ export const DLSiteInput = ({ errors, data, update, excludeId }: Props) => {
       <h2 className="text-xl">DLSite Code (可选)</h2>
       <Input
         variant="underlined"
-        labelPlacement="outside"
         placeholder="请输入 DLSite Code, 例如 RJ01405813 或 VJ012345"
         value={data.dlsiteCode}
         onChange={(e) => update({ dlsiteCode: e.target.value })}

@@ -135,7 +135,6 @@ export const VNDBRelationInput = ({
       <h2 className="text-xl">VNDB Relation ID (可选)</h2>
       <Input
         variant="underlined"
-        labelPlacement="outside"
         placeholder="请输入 Release ID, 例如 r5879"
         value={data.vndbRelationId}
         onChange={(e) => update({ vndbRelationId: e.target.value })}

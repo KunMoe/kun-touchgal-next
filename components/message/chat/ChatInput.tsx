@@ -56,7 +56,7 @@ export const ChatInput = ({ conversationId, onMessageSent }: Props) => {
     }
   }
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (isKunEnterKey(e)) {
       if (e.ctrlKey) {
         e.preventDefault()

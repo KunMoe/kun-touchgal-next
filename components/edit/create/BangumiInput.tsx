@@ -112,7 +112,6 @@ export const BangumiInput = ({ errors, data, update, excludeId }: Props) => {
       <h2 className="text-xl">Bangumi ID (可选)</h2>
       <Input
         variant="underlined"
-        labelPlacement="outside"
         placeholder="请输入 Bangumi 条目 ID, 例如 172612"
         value={data.bangumiId}
         onChange={(e) => update({ bangumiId: e.target.value })}

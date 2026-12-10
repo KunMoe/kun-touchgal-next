@@ -1,8 +1,8 @@
 import { v2LinkAnchorClasses } from './v2/link.gen'
 
 // v2 组件里自带的三个图标, 逐字抄自 @heroui/shared-icons (CloseFilledIcon、LinkIcon) 与
-// @heroui/avatar 的 avatar-icon: 换掉 HeroUI 之后 Chip 的关闭钮、Link 的外链图标与 Avatar 的
-// 缺省头像还要画出同样的 SVG。纯元素, 服务端组件可以直接渲染, 不需要 'use client'
+// @heroui/avatar 的 avatar-icon: 换掉 HeroUI 之后 Chip 的关闭钮与 Input 的清除钮、Link 的外链图标、
+// Avatar 的缺省头像还要画出同样的 SVG。纯元素, 服务端组件可以直接渲染, 不需要 'use client'
 
 export const CloseFilledIcon = () => (
   <svg

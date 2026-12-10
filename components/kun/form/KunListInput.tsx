@@ -87,7 +87,6 @@ export const KunListInput = ({
       {/* label 画在输入框上方时按钮贴底与输入框对齐; 没有 label 时贴顶, 下方出现错误文案也不跟着下移 */}
       <div className={cn('flex gap-2', label ? 'items-end' : 'items-start')}>
         <Input
-          labelPlacement="outside"
           label={label}
           aria-label={ariaLabel}
           placeholder={placeholder}

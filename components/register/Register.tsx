@@ -83,7 +83,7 @@ export const RegisterForm = () => {
             {...field}
             isRequired
             label="用户名"
-            type="name"
+            type="text"
             variant="bordered"
             autoComplete="username"
           />

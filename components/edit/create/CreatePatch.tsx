@@ -95,7 +95,6 @@ export const CreatePatch = () => {
             <Input
               isRequired
               variant="underlined"
-              labelPlacement="outside"
               placeholder="输入游戏名称, 这会作为游戏的标题"
               value={data.name}
               onChange={(e) => update({ name: e.target.value })}

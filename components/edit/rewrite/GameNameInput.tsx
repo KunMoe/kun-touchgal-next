@@ -13,7 +13,6 @@ export const GameNameInput = ({ name, onChange, error }: Props) => (
       isRequired
       className="mb-4"
       variant="underlined"
-      labelPlacement="outside"
       placeholder="输入游戏名称, 这会作为游戏的标题"
       value={name}
       onChange={(e) => onChange(e.target.value)}
