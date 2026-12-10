@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react'
 import { useStore } from 'zustand'
-import { Card, CardBody, CardHeader } from '@heroui/react'
+import { Card, CardBody, CardHeader } from '~/components/ui/Card'
 import { createRewriteFormStore } from '~/store/rewriteStore'
 import { KunDualEditorProvider } from '~/components/kun/milkdown/DualEditorProvider'
 import toast from 'react-hot-toast'

@@ -1,7 +1,8 @@
 'use client'
 
 import { Suspense } from 'react'
-import { Alert, Link } from '@heroui/react'
+import { Alert } from '@heroui/react'
+import { Link } from '~/components/ui/Link'
 import { KunImage } from '~/components/ui/Image'
 import { KunRedirectCard } from './KunRedirectCard'
 import { kunMoyuMoe } from '~/config/moyu-moe'

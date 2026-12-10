@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Button, Input } from '@heroui/react'
+import { Input } from '~/components/ui/Input'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
 import { KunButton } from '~/components/ui/Button'
@@ -98,9 +98,9 @@ export const KunPagination = ({
             / {total}
           </>
         ) : (
-          <Button onPress={() => setIsEditing(true)} variant="bordered">
+          <KunButton onPress={() => setIsEditing(true)} variant="bordered">
             {page} / {total}
-          </Button>
+          </KunButton>
         )}
       </div>
 

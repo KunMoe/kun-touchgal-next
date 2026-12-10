@@ -1,6 +1,6 @@
 'use client'
 
-import { Chip } from '@heroui/react'
+import { Chip } from '~/components/ui/Chip'
 import { USER_STATUS_COLOR_MAP, USER_STATUS_MAP } from '~/constants/user'
 import { KUN_ROLE_LABEL, toKunRole } from '~/constants/role'
 import { UserEdit } from './UserEdit'

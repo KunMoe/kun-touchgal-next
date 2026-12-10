@@ -1,6 +1,7 @@
 'use client'
 
-import { Button, Tooltip } from '@heroui/react'
+import { KunLinkButton } from '~/components/ui/LinkButton'
+import { Tooltip } from '~/components/ui/Tooltip'
 import { Discord } from '~/components/kun/icons/Discord'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 
@@ -11,9 +12,8 @@ import { kunMoyuMoe } from '~/config/moyu-moe'
 export const DiscordButton = () => {
   return (
     <Tooltip showArrow content="Discord 服务器">
-      <Button
+      <KunLinkButton
         isIconOnly
-        as="a"
         href={kunMoyuMoe.domain.discord_group}
         target="_blank"
         rel="noopener noreferrer"
@@ -22,7 +22,7 @@ export const DiscordButton = () => {
         color="secondary"
       >
         <Discord />
-      </Button>
+      </KunLinkButton>
     </Tooltip>
   )
 }

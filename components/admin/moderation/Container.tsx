@@ -1,18 +1,16 @@
 'use client'
 
+import { Card, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
+import { Input } from '~/components/ui/Input'
 import {
-  Button,
-  Card,
-  CardBody,
-  Chip,
-  Input,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import {
@@ -348,9 +346,9 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
             onValueChange={handleFailureKindChange}
           />
         </div>
-        <Button variant="flat" onPress={() => handleOpenBlacklist()}>
+        <KunButton variant="flat" onPress={() => handleOpenBlacklist()}>
           黑名单管理
-        </Button>
+        </KunButton>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -359,45 +357,45 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
             {`已选择 ${selection.ids.size} 个`}
           </Chip>
         ) : null}
-        <Button
+        <KunButton
           variant="flat"
           onPress={selection.togglePage}
           isDisabled={!hasSelectableTask || loading || batching}
         >
           {selection.isPageSelected ? '取消全选' : '全选当前页'}
-        </Button>
-        <Button
+        </KunButton>
+        <KunButton
           variant="light"
           onPress={selection.clear}
           isDisabled={!selection.ids.size || loading || batching}
         >
           清空选择
-        </Button>
+        </KunButton>
         <div className="flex flex-wrap gap-2 sm:ml-auto">
-          <Button
+          <KunButton
             color="warning"
             variant="flat"
             onPress={() => handleOpenBatch('retry')}
             isDisabled={!selection.ids.size || loading || batching}
           >
             批量重试
-          </Button>
-          <Button
+          </KunButton>
+          <KunButton
             color="success"
             variant="flat"
             onPress={() => handleOpenBatch('approve')}
             isDisabled={!selection.ids.size || loading || batching}
           >
             批量改判通过
-          </Button>
-          <Button
+          </KunButton>
+          <KunButton
             color="danger"
             variant="flat"
             onPress={() => handleOpenBatch('reject')}
             isDisabled={!selection.ids.size || loading || batching}
           >
             批量改判拒绝
-          </Button>
+          </KunButton>
         </div>
       </div>
 
@@ -453,13 +451,13 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
                 }吗? 改判会立即对用户内容生效`}
           </ModalBody>
           <ModalFooter>
-            <Button
+            <KunButton
               variant="light"
               onPress={onCloseBatch}
               isDisabled={batching}
             >
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color={batchActionConfig[batchAction].color}
               isPending={batching}
@@ -521,14 +519,14 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
                     <Chip size="sm" variant="flat">
                       {item.user?.name ?? DELETED_USER_NAME}
                     </Chip>
-                    <Button
+                    <KunButton
                       size="sm"
                       color="danger"
                       variant="light"
                       onPress={() => handleDeleteBlacklist(item.id)}
                     >
                       删除
-                    </Button>
+                    </KunButton>
                   </div>
                 </div>
               ))}
@@ -541,9 +539,9 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
             </div>
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseBlacklist}>
+            <KunButton variant="light" onPress={onCloseBlacklist}>
               关闭
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

@@ -3,14 +3,13 @@
 import { useState } from 'react'
 import { useRouter } from '@bprogress/next/app'
 import {
-  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { kunFetchDelete } from '~/utils/kunFetch'
@@ -51,7 +50,7 @@ export const DeleteConversationButton = ({
 
   return (
     <>
-      <Button
+      <KunButton
         variant="light"
         color="danger"
         size="sm"
@@ -60,7 +59,7 @@ export const DeleteConversationButton = ({
         onPress={onOpen}
       >
         <Trash2 className="size-4" />
-      </Button>
+      </KunButton>
 
       <Modal isOpen={isOpen} onOpenChange={onOpenChange} placement="center">
         <ModalContent>
@@ -72,9 +71,13 @@ export const DeleteConversationButton = ({
             </p>
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onClose} isDisabled={isDeleting}>
+            <KunButton
+              variant="light"
+              onPress={onClose}
+              isDisabled={isDeleting}
+            >
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={handleDeleteConversation}

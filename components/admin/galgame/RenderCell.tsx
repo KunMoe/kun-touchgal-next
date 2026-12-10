@@ -1,6 +1,6 @@
 'use client'
 
-import { Chip } from '@heroui/react'
+import { Chip } from '~/components/ui/Chip'
 import Link from 'next/link'
 import { KunImage } from '~/components/ui/Image'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'

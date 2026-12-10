@@ -1,16 +1,15 @@
 'use client'
 
+import { Chip } from '~/components/ui/Chip'
+import { Input } from '~/components/ui/Input'
 import {
-  Button,
-  Chip,
-  Input,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { kunFetchDelete, kunFetchGet } from '~/utils/kunFetch'
@@ -184,27 +183,27 @@ export const Comment = ({ initialComments, initialTotal }: Props) => {
               {`已选择 ${selection.ids.size} 条`}
             </Chip>
           ) : null}
-          <Button
+          <KunButton
             variant="flat"
             onPress={selection.togglePage}
             isDisabled={!list.items.length || loading}
           >
             {selection.isPageSelected ? '取消全选' : '全选当前页'}
-          </Button>
-          <Button
+          </KunButton>
+          <KunButton
             variant="light"
             onPress={selection.clear}
             isDisabled={!selection.ids.size || loading}
           >
             清空选择
-          </Button>
-          <Button
+          </KunButton>
+          <KunButton
             color="danger"
             onPress={onOpenDelete}
             isDisabled={!selection.ids.size || loading}
           >
             批量删除
-          </Button>
+          </KunButton>
         </div>
       </div>
 
@@ -287,17 +286,17 @@ export const Comment = ({ initialComments, initialTotal }: Props) => {
           </ModalBody>
           <ModalFooter>
             {batch.isRunning ? (
-              <Button
+              <KunButton
                 variant="light"
                 onPress={batch.stop}
                 isDisabled={batch.isStopping}
               >
                 停止剩余
-              </Button>
+              </KunButton>
             ) : (
-              <Button variant="light" onPress={onCloseDelete}>
+              <KunButton variant="light" onPress={onCloseDelete}>
                 取消
-              </Button>
+              </KunButton>
             )}
             <KunButton
               color="danger"

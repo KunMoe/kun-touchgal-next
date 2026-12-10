@@ -4,19 +4,17 @@ import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent, PointerEvent } from 'react'
 import {
   Button,
-  Card,
-  CardHeader,
-  CardBody,
-  Chip,
   Dropdown,
   DropdownItem,
   DropdownMenu,
   DropdownTrigger,
-  Tooltip,
   User,
   Tab,
   Tabs
 } from '@heroui/react'
+import { Card, CardHeader, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
+import { Tooltip } from '~/components/ui/Tooltip'
 import { Edit, MoreHorizontal, Trash2 } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
 import { can } from '~/constants/permission'

@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { Controller } from 'react-hook-form'
-import { Input, useDisclosure } from '@heroui/react'
+import { Input } from '~/components/ui/Input'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Mail } from 'lucide-react'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'

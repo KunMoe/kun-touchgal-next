@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
 import { Download } from 'lucide-react'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
@@ -63,7 +63,7 @@ export const ResourceDownload = ({ resource, patchResource }: Props) => {
             isDisabled={isPending}
             onChange={(next) => patchResource(resource.id, next)}
           />
-          <Button
+          <KunButton
             color="primary"
             isIconOnly
             aria-label={`下载 Galgame 资源`}
@@ -71,7 +71,7 @@ export const ResourceDownload = ({ resource, patchResource }: Props) => {
             onPress={toggleLinks}
           >
             <Download className="size-4" />
-          </Button>
+          </KunButton>
         </div>
       </div>
 

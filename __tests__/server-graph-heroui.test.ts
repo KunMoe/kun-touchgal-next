@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 //
 // 1. Server Component 里不能写 as={Link}。函数 prop 无法跨 RSC 边界序列化: Next 16 的服务端图里
 //    next/link 是裸函数而不是 client reference, 预渲染或 flight 序列化时直接抛错。要链接式按钮用
-//    components/kun/LinkButton.tsx 的 KunLinkButton。
+//    components/ui/LinkButton.tsx 的 KunLinkButton。
 // 2. Server Component 里不能用 Tooltip / Popover / Dropdown 这类靠 cloneElement 往 trigger 上注入
 //    属性的浮层。它们是客户端组件, 而从服务端传过去的 children 在 SSR 那一刻还是 lazy reference:
 //    isValidElement 为 false, Tooltip 降级成 <p> 包装, 客户端解析完再走 cloneElement, 两边标签
@@ -15,8 +15,9 @@ import { describe, expect, it } from 'vitest'
 //    需要这类浮层时, 连同 trigger 整段放进一个 'use client' 模块。
 //
 // 「文件头没有 'use client'」不等于在服务端渲染: 被客户端组件导入的模块落在客户端边界以内,
-// 上面两种写法在那里都合法 (全仓 30 来处 as={Link} 都在边界内)。所以这里从 app/**/*.tsx 出发沿
-// import 边走, 遇到 'use client' 就停, 只对真正留在服务端的那张图执法。
+// 上面两种写法在那里都合法 (as={Link} 现在收在 components/ui/ 的 KunLinkButton / KunCardLink 里,
+// 它们是 'use client' 模块)。所以这里从 app/**/*.tsx 出发沿 import 边走, 遇到 'use client' 就停,
+// 只对真正留在服务端的那张图执法。
 const repoRoot = fileURLToPath(new URL('../', import.meta.url))
 
 const listSourceFiles = (dir: string) =>

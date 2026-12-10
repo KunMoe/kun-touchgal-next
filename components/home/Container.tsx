@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { GalgameCard } from '~/components/galgame/Card'
 import { ResourceCard } from '~/components/resource/ResourceCard'
-import { KunLinkButton } from '~/components/kun/LinkButton'
+import { KunLinkButton } from '~/components/ui/LinkButton'
 import { HomeHero } from './hero/HomeHero'
 import type { HomeResource } from '~/types/api/home'
 

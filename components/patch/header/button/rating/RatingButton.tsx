@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
-import { Button } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 import { Star } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useUserStore } from '~/store/userStore'
@@ -35,7 +35,7 @@ export const RatingButton = ({ patchId }: Props) => {
 
   return (
     <>
-      <Button
+      <KunButton
         variant="flat"
         color="primary"
         startContent={<Star className="size-4" />}
@@ -46,7 +46,7 @@ export const RatingButton = ({ patchId }: Props) => {
         title="提交评分"
       >
         评分
-      </Button>
+      </KunButton>
 
       {isOpen && (
         <RatingButtonDialog

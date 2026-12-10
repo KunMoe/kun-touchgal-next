@@ -1,6 +1,7 @@
 'use client'
 
-import { Button, Tooltip } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Tooltip } from '~/components/ui/Tooltip'
 import { Bell, BellRing } from 'lucide-react'
 import { useRouter } from '@bprogress/next/app'
 
@@ -29,7 +30,7 @@ export const UserMessageBell = ({
       closeDelay={0}
       content={hasUnreadMessages ? '您有新消息!' : '我的消息'}
     >
-      <Button
+      <KunButton
         isIconOnly
         variant="light"
         onPress={handleClickButton}
@@ -47,7 +48,7 @@ export const UserMessageBell = ({
         {hasUnreadMessages && (
           <div className="absolute rounded-full bottom-1 right-1 size-2 animate-dot-in bg-danger" />
         )}
-      </Button>
+      </KunButton>
     </Tooltip>
   )
 }

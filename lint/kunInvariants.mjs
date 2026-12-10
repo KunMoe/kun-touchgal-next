@@ -2526,7 +2526,7 @@ export const KUN_INVARIANTS = [
       good: [
         "import { KunSelect, KunMultiSelect } from '~/components/ui/Select'",
         "import type { KunSelectOption } from '~/components/ui/Select'",
-        "import { Button, Input } from '@heroui/react'",
+        "import { Tabs, Tab } from '@heroui/react'",
         "import { Listbox, ListboxItem } from '@heroui/react'",
         "import type { SelectProps } from '@heroui/react'"
       ]
@@ -2560,7 +2560,7 @@ export const KUN_INVARIANTS = [
       good: [
         "import { KunImage } from '~/components/ui/Image'",
         "import Image from 'next/image'",
-        "import { Card, CardBody } from '@heroui/react'",
+        "import { Card, CardBody } from '~/components/ui/Card'",
         "import type { ImageProps } from '@heroui/react'"
       ]
     }
@@ -2586,7 +2586,7 @@ export const KUN_INVARIANTS = [
         "import { Button } from '@heroui/react/dist/index.mjs'"
       ],
       good: [
-        "import { Button, useDisclosure } from '@heroui/react'",
+        "import { Dropdown, DropdownItem } from '@heroui/react'",
         "import type { ButtonProps } from '@heroui/react'",
         "import { twMergeConfig } from '@heroui/theme'",
         "import { Card } from '~/components/ui/Card'"
@@ -2625,7 +2625,7 @@ export const KUN_INVARIANTS = [
       ],
       good: [
         "import { KunStaticChip } from '~/components/kun/StaticChip'",
-        "import { Card, CardBody } from '@heroui/react'",
+        "import { Card, CardBody } from '~/components/ui/Card'",
         "import type { ChipProps } from '@heroui/react'"
       ]
     }
@@ -2641,7 +2641,12 @@ export const KUN_INVARIANTS = [
     files: ['components/patch/introduction/Tag.tsx'],
     enforce: {
       kind: 'import',
-      sources: ['@heroui/react', '@heroui/tooltip'],
+      // 第三个是 components/ui/Tooltip 的再导出, 别名与相对路径两种写法都认
+      sources: [
+        '@heroui/react',
+        '@heroui/tooltip',
+        /(^|\/)ui\/Tooltip(\.tsx?)?$/
+      ],
       importNames: ['Tooltip', '*']
     },
     examples: {
@@ -2650,11 +2655,122 @@ export const KUN_INVARIANTS = [
         "import * as Hero from '@heroui/react'",
         "import { Tooltip } from '@heroui/react'",
         "import { Chip, Link, Tooltip } from '@heroui/react'",
-        "import { Tooltip } from '@heroui/tooltip'"
+        "import { Tooltip } from '@heroui/tooltip'",
+        "import { Tooltip } from '~/components/ui/Tooltip'",
+        "import { Tooltip } from '../../ui/Tooltip'"
       ],
       good: [
-        "import { Chip, Link } from '@heroui/react'",
+        "import { Chip } from '~/components/ui/Chip'",
+        "import { Link } from '~/components/ui/Link'",
         "import type { TooltipProps } from '@heroui/react'"
+      ]
+    }
+  },
+  {
+    id: 'inv-heroui-06',
+    aliases: ['HeroUI v3'],
+    statement:
+      "高频族的 HeroUI 组件 (Card 族、Chip、Avatar、Divider、Progress、Modal 族、useDisclosure、Tooltip、Input、Textarea、Skeleton、Link、Spinner) 只许 components/ui/ 导入: 调用点从 '~/components/ui/<名字>' 的同名模块拿",
+    reason:
+      'HeroUI v3 是换了设计语言与组件 API 的重写 (复合组件, 没有 color × variant, 没有 classNames 槽位)。调用点直接依赖 @heroui/react 时, 换实现要逐个改约 1500 个 JSX 元素, 界面是否保持原样也只能逐页去看; 经 components/ui 的同名模块, 换实现只动这一层, 调用点留着原来的属性词汇, 「界面不变」由这一层对着对照页负责。低频组件 (Dropdown、Tabs、Table、Popover、Drawer、Switch、Checkbox 等) 不在此列, 换实现时直接改写调用点',
+    removeWhen: 'HeroUI 被换掉, 或调用点不再需要与 HeroUI 的 API 隔开',
+    ignores: ['components/ui/**', '**/__tests__/**'],
+    enforce: {
+      kind: 'import',
+      sources: ['@heroui/react'],
+      // '*': import * as H 之后写 <H.Card> 同样拿得到
+      importNames: [
+        'Card',
+        'CardBody',
+        'CardHeader',
+        'CardFooter',
+        'Chip',
+        'Avatar',
+        'Divider',
+        'Progress',
+        'Modal',
+        'ModalContent',
+        'ModalHeader',
+        'ModalBody',
+        'ModalFooter',
+        'useDisclosure',
+        'Tooltip',
+        'Input',
+        'Textarea',
+        'Skeleton',
+        'Link',
+        'Spinner',
+        '*'
+      ]
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        "import * as Hero from '@heroui/react'",
+        "import { Card, CardBody } from '@heroui/react'",
+        "import { Dropdown, Chip } from '@heroui/react'",
+        "import { Modal, useDisclosure } from '@heroui/react'",
+        "import { Link as HeroLink } from '@heroui/react'",
+        "export { Tooltip } from '@heroui/react'"
+      ],
+      good: [
+        "import { Card, CardBody } from '~/components/ui/Card'",
+        "import { useDisclosure } from '~/components/ui/useDisclosure'",
+        "import { Dropdown, DropdownItem } from '@heroui/react'",
+        "import { Tabs, Tab, Switch, Checkbox } from '@heroui/react'",
+        "import type { CardProps } from '@heroui/react'"
+      ]
+    }
+  },
+  {
+    id: 'inv-heroui-07',
+    aliases: ['HeroUI v3'],
+    statement:
+      'HeroUI 的 Button 只许 components/ui/ 导入: 按钮用 components/ui/Button 的 KunButton, 链接式按钮用 components/ui/LinkButton 的 KunLinkButton。例外只有 DropdownTrigger / PopoverTrigger 的直接子元素, 所在文件登记在本条的 ignores',
+    reason:
+      '理由同 inv-heroui-06 (换 HeroUI 的实现时只动 components/ui)。按钮单列一条是因为它有登记在案的例外: HeroUI 2.8.1 的 PopoverTrigger 按组件身份认 HeroUI 自己的 Button, 认出来才只传 onPress; 包了一层的 KunButton 认不出, 会改走通用元素分支, 一次按压被处理两次。所以触发器的直接子元素仍是 HeroUI 的 Button。components/home/NavigationItems.tsx 的 as={HeroUI 的 Link} 会并进 Link 自己的类名, 换成 KunLinkButton 不是逐像素等价的, 留到换实现时对着对照页一起改',
+    removeWhen:
+      '换到 HeroUI v3 (触发器靠 PressResponder 上下文, KunButton 可以直接当触发器): 届时 ignores 里的调用点清空',
+    ignores: [
+      'components/ui/**',
+      '**/__tests__/**',
+      // DropdownTrigger / PopoverTrigger 的直接子元素
+      'components/admin/comment/CommentEdit.tsx',
+      'components/admin/feedback/FeedbackHandler.tsx',
+      'components/admin/rating/RatingEdit.tsx',
+      'components/admin/report/ReportHandler.tsx',
+      'components/admin/resource/Container.tsx',
+      'components/galgame/FilterBar.tsx',
+      'components/kun/milkdown/plugins/components/emoji/EmojiPicker.tsx',
+      'components/kun/milkdown/plugins/components/link/LinkInsertButton.tsx',
+      'components/kun/milkdown/plugins/components/video/VideoInsertButton.tsx',
+      'components/patch/comment/CommentDropdown.tsx',
+      'components/patch/resource/Tabs.tsx',
+      'components/register/Register.tsx',
+      'components/resource/FilterBar.tsx',
+      'components/search/Option.tsx',
+      // as={HeroUI 的 Link}
+      'components/home/NavigationItems.tsx'
+    ],
+    enforce: {
+      kind: 'import',
+      sources: ['@heroui/react'],
+      importNames: ['Button', '*']
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        "import * as Hero from '@heroui/react'",
+        "import { Button } from '@heroui/react'",
+        "import { Dropdown, Button } from '@heroui/react'",
+        "import { Button as HeroButton } from '@heroui/react'",
+        "export { Button } from '@heroui/react'"
+      ],
+      good: [
+        "import { KunButton } from '~/components/ui/Button'",
+        "import { KunLinkButton } from '~/components/ui/LinkButton'",
+        "import { Dropdown, DropdownTrigger } from '@heroui/react'",
+        "import type { ButtonProps } from '@heroui/react'"
       ]
     }
   },

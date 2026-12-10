@@ -1,7 +1,10 @@
 'use client'
 
 import { useEffect, useState, useRef, useCallback } from 'react'
-import { Modal, Button, Switch, useDisclosure } from '@heroui/react'
+import { Switch } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Modal } from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Plus } from 'lucide-react'
 import { kunFetchGet } from '~/utils/kunFetch'
 import type { KunApiQuery } from '~/types/api/contract'
@@ -185,14 +188,14 @@ export const Ratings = ({ id, targetRatingId }: Props) => {
         >
           隐藏无短评评价
         </Switch>
-        <Button
+        <KunButton
           color="primary"
           variant="flat"
           startContent={<Plus className="size-4" />}
           onPress={onOpen}
         >
           发布评价
-        </Button>
+        </KunButton>
       </div>
 
       <KunMasonry breakpointCols={MASONRY_BREAKPOINTS} gap={16}>

@@ -2,13 +2,9 @@
 
 import { editorViewCtx } from '@milkdown/core'
 import { useState } from 'react'
-import {
-  Button,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  Tooltip
-} from '@heroui/react'
+import { Button, Popover, PopoverContent, PopoverTrigger } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Tooltip } from '~/components/ui/Tooltip'
 import { ChevronLeft, ChevronRight, SmilePlus } from 'lucide-react'
 import { emojiArray } from './_isoEmoji'
 import type { UseEditorReturn } from '@milkdown/react'
@@ -77,7 +73,7 @@ export const EmojiPicker = ({ editorInfo }: Props) => {
         </div>
 
         <div className="flex justify-center gap-2">
-          <Button
+          <KunButton
             isIconOnly
             size="sm"
             variant="light"
@@ -85,8 +81,8 @@ export const EmojiPicker = ({ editorInfo }: Props) => {
             isDisabled={currentPage === 1}
           >
             <ChevronLeft className="w-4 h-4" />
-          </Button>
-          <Button
+          </KunButton>
+          <KunButton
             isIconOnly
             size="sm"
             variant="light"
@@ -94,7 +90,7 @@ export const EmojiPicker = ({ editorInfo }: Props) => {
             isDisabled={currentPage === totalPages}
           >
             <ChevronRight className="w-4 h-4" />
-          </Button>
+          </KunButton>
         </div>
       </PopoverContent>
     </Popover>

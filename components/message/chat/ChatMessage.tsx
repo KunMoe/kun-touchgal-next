@@ -8,16 +8,17 @@ import {
   Dropdown,
   DropdownTrigger,
   DropdownMenu,
-  DropdownItem,
-  Button,
+  DropdownItem
+} from '@heroui/react'
+import {
   Modal,
   ModalContent,
   ModalHeader,
   ModalBody,
-  ModalFooter,
-  useDisclosure,
-  Textarea
-} from '@heroui/react'
+  ModalFooter
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
+import { Textarea } from '~/components/ui/Textarea'
 import { Pencil, Trash2 } from 'lucide-react'
 import { kunFetchPut, kunFetchDelete } from '~/utils/kunFetch'
 import type { KunApiOut } from '~/types/api/contract'
@@ -212,9 +213,9 @@ export const ChatMessage = memo(function ChatMessage({
             />
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onClose}>
+            <KunButton variant="light" onPress={onClose}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="primary"
               isPending={isSubmitting}

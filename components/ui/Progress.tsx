@@ -1,8 +1,9 @@
 'use client'
 
-// 服务端组件里用的 HeroUI Progress。服务端图里的模块不直接导入 @heroui/* (理由与执法在
-// __tests__/server-graph-heroui.test.ts): 经这个 'use client' 模块拿到的确定是客户端引用。
-// 客户端模块照旧直接从 '@heroui/react' 导入, 不必绕这里。
+// HeroUI 的 Progress。调用点 (服务端与客户端模块都一样) 从这里拿, 不直接从 '@heroui/react' 导入
+// (lint 的 kun/inv-heroui-06): 换 HeroUI 的实现时只改 components/ui/ 这一层。
+// 服务端图里的模块经这个 'use client' 模块拿到的确定是客户端引用
+// (理由与执法在 __tests__/server-graph-heroui.test.ts)。
 // 写成先 import 再 export: 'use client' 模块的导出要逐个列出来
 import { Progress } from '@heroui/react'
 

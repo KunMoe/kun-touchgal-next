@@ -2,18 +2,16 @@
 
 import { useId, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { Card, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
+import { Input } from '~/components/ui/Input'
+import { Textarea } from '~/components/ui/Textarea'
 import {
-  Button,
-  Card,
-  CardBody,
-  Chip,
-  Input,
-  Textarea,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader
-} from '@heroui/react'
+} from '~/components/ui/Modal'
 import toast from 'react-hot-toast'
 import { kunFetchPost } from '~/utils/kunFetch'
 import type { KunApiBody } from '~/types/api/contract'
@@ -168,9 +166,9 @@ export const AppealDialog = ({ item, onClose, onSuccess }: Props) => {
           </ModalBody>
         )}
         <ModalFooter>
-          <Button variant="light" onPress={onClose}>
+          <KunButton variant="light" onPress={onClose}>
             取消
-          </Button>
+          </KunButton>
           {submitButton}
         </ModalFooter>
       </ModalContent>
@@ -309,9 +307,9 @@ export const AppealDialog = ({ item, onClose, onSuccess }: Props) => {
       </ModalBody>
 
       <ModalFooter>
-        <Button color="danger" variant="light" onPress={onClose}>
+        <KunButton color="danger" variant="light" onPress={onClose}>
           取消
-        </Button>
+        </KunButton>
         {submitButton}
       </ModalFooter>
     </ModalContent>

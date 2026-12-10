@@ -1,6 +1,6 @@
 'use client'
 
-import { Chip } from '@heroui/react'
+import { Chip } from '~/components/ui/Chip'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { CREATOR_APPLICATION_STATUS_MAP } from '~/constants/ticket'
 import { ActionButton } from './ActionButton'

@@ -3,16 +3,16 @@
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import type * as z from 'zod'
+import { KunButton } from '~/components/ui/Button'
 import {
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  Button,
-  Input,
-  Textarea
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { Input } from '~/components/ui/Input'
+import { Textarea } from '~/components/ui/Textarea'
 import type { updateTagSchema } from '~/validations/tag'
 import { kunFetchPut } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
@@ -125,9 +125,9 @@ export const EditTagModal = ({ tag, isOpen, onClose, onSuccess }: Props) => {
             </div>
           </ModalBody>
           <ModalFooter>
-            <Button variant="flat" onPress={handleClose}>
+            <KunButton variant="flat" onPress={handleClose}>
               取消
-            </Button>
+            </KunButton>
             <KunSubmitButton color="primary">保存</KunSubmitButton>
           </ModalFooter>
         </KunForm>

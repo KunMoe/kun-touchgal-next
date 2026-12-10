@@ -1,6 +1,6 @@
 import { Calendar, Clock, Link, RefreshCw } from 'lucide-react'
 import { formatDate } from '~/utils/time'
-import { Link as LinkComp } from '@heroui/react'
+import { Link as LinkComp } from '~/components/ui/Link'
 import type { PatchIntroduction } from '~/types/api/patch'
 
 interface Props {

@@ -3,20 +3,17 @@
 import { useState } from 'react'
 import type * as z from 'zod'
 import { Controller } from 'react-hook-form'
+import { KunButton } from '~/components/ui/Button'
+import { Card, CardBody, CardFooter, CardHeader } from '~/components/ui/Card'
+import { Input } from '~/components/ui/Input'
 import {
-  Card,
-  CardBody,
-  CardFooter,
-  CardHeader,
-  Input,
-  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { KeyRound, Mail, ShieldCheck } from 'lucide-react'
 import { EmailVerification } from '~/components/kun/verification-code/Code'
 import { resetEmailSchema } from '~/validations/user'
@@ -242,7 +239,7 @@ export const Email = () => {
                   />
                 ))}
               {needsSecondFactor && (
-                <Button
+                <KunButton
                   size="sm"
                   variant="light"
                   color="primary"
@@ -256,13 +253,13 @@ export const Email = () => {
                   {isUsingBackupCode
                     ? '使用身份验证器验证码'
                     : '使用备用验证码'}
-                </Button>
+                </KunButton>
               )}
             </ModalBody>
             <ModalFooter>
-              <Button variant="light" onPress={closeAuthModal}>
+              <KunButton variant="light" onPress={closeAuthModal}>
                 取消
-              </Button>
+              </KunButton>
               <KunSubmitButton color="primary">确认修改</KunSubmitButton>
             </ModalFooter>
           </KunForm>

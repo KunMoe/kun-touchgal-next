@@ -1,4 +1,5 @@
-import { Button, Tooltip } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Tooltip } from '~/components/ui/Tooltip'
 import { FC } from 'react'
 import { LucideIcon } from 'lucide-react'
 
@@ -16,8 +17,13 @@ export const MenuButton: FC<MenuButtonProps> = ({
   ariaLabel
 }) => (
   <Tooltip content={tooltip}>
-    <Button isIconOnly variant="light" onPress={onPress} aria-label={ariaLabel}>
+    <KunButton
+      isIconOnly
+      variant="light"
+      onPress={onPress}
+      aria-label={ariaLabel}
+    >
       <Icon className="size-6" />
-    </Button>
+    </KunButton>
   </Tooltip>
 )

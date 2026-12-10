@@ -3,14 +3,13 @@
 import { useState } from 'react'
 import toast from 'react-hot-toast'
 import {
-  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Edit2, Trash2 } from 'lucide-react'
 import { kunFetchDelete } from '~/utils/kunFetch'
 import { errorReporter } from '~/utils/kunErrorHandler'
@@ -71,7 +70,7 @@ export const ResourceEdit = ({
   return (
     <>
       <div className="flex gap-2">
-        <Button
+        <KunButton
           isIconOnly
           aria-label="编辑资源"
           size="sm"
@@ -79,8 +78,8 @@ export const ResourceEdit = ({
           onPress={onOpenEdit}
         >
           <Edit2 size={16} />
-        </Button>
-        <Button
+        </KunButton>
+        <KunButton
           isIconOnly
           aria-label="删除资源"
           size="sm"
@@ -89,7 +88,7 @@ export const ResourceEdit = ({
           onPress={onOpenDelete}
         >
           <Trash2 size={16} />
-        </Button>
+        </KunButton>
       </div>
 
       <Modal
@@ -121,9 +120,9 @@ export const ResourceEdit = ({
             <p>您确定要删除这条资源链接吗, 该操作不可撤销</p>
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseDelete}>
+            <KunButton variant="light" onPress={onCloseDelete}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={handleDeleteResource}

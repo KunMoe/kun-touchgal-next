@@ -1,21 +1,18 @@
 'use client'
 
+import { Radio, RadioGroup } from '@heroui/react'
+import { Card, CardBody } from '~/components/ui/Card'
+import { Input } from '~/components/ui/Input'
+import { Link } from '~/components/ui/Link'
 import {
-  Button,
-  Card,
-  CardBody,
-  Input,
-  Link,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  Radio,
-  RadioGroup,
-  Textarea,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { Textarea } from '~/components/ui/Textarea'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { useState } from 'react'
 import { Mail } from 'lucide-react'
 import {
@@ -153,7 +150,7 @@ export const EmailTemplate = ({ onSubmitted }: Props) => {
           </>
 
           <div className="flex justify-end">
-            <Button
+            <KunButton
               color="secondary"
               endContent={<Mail className="w-4 h-4" />}
               onPress={onOpen}
@@ -164,7 +161,7 @@ export const EmailTemplate = ({ onSubmitted }: Props) => {
               }
             >
               向全体用户发送
-            </Button>
+            </KunButton>
           </div>
         </CardBody>
       </Card>
@@ -178,9 +175,9 @@ export const EmailTemplate = ({ onSubmitted }: Props) => {
             <EmailPreview content={previewContent} previewOnly={true} />
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onClose}>
+            <KunButton variant="light" onPress={onClose}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="primary"
               onPress={handleSendEmails}

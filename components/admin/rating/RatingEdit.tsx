@@ -6,15 +6,17 @@ import {
   Dropdown,
   DropdownItem,
   DropdownMenu,
-  DropdownTrigger,
+  DropdownTrigger
+} from '@heroui/react'
+import {
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure,
-  Textarea
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
+import { Textarea } from '~/components/ui/Textarea'
 import { MoreVertical } from 'lucide-react'
 import { kunFetchDelete, kunFetchGet, kunFetchPut } from '~/utils/kunFetch'
 import type { AdminRating } from '~/types/api/admin'
@@ -186,7 +188,7 @@ export const RatingEdit = ({ initialRating, onUpdated, onDeleted }: Props) => {
             />
           </ModalBody>
           <ModalFooter>
-            <Button
+            <KunButton
               variant="light"
               onPress={() => {
                 setEditContent('')
@@ -194,7 +196,7 @@ export const RatingEdit = ({ initialRating, onUpdated, onDeleted }: Props) => {
               }}
             >
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={handleUpdateRating}
@@ -213,9 +215,9 @@ export const RatingEdit = ({ initialRating, onUpdated, onDeleted }: Props) => {
             <p>您确定要删除这条评价吗, 该操作不可撤销</p>
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseDelete}>
+            <KunButton variant="light" onPress={onCloseDelete}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={handleDeleteRating}

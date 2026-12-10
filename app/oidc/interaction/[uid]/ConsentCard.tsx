@@ -1,6 +1,8 @@
 'use client'
 
-import { Button, Card, CardBody, CardHeader, Chip } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Card, CardBody, CardHeader } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
 
 const SCOPE_LABEL: Record<string, string> = {
   openid: '确认你的身份（唯一标识）',
@@ -55,18 +57,18 @@ export const ConsentCard = ({
               action={`${interactionPath}/confirm`}
               className="flex-1"
             >
-              <Button type="submit" color="primary" fullWidth>
+              <KunButton type="submit" color="primary" fullWidth>
                 同意授权
-              </Button>
+              </KunButton>
             </form>
             <form
               method="post"
               action={`${interactionPath}/confirm?error=access_denied`}
               className="flex-1"
             >
-              <Button type="submit" variant="bordered" fullWidth>
+              <KunButton type="submit" variant="bordered" fullWidth>
                 取消
-              </Button>
+              </KunButton>
             </form>
           </div>
         </CardBody>

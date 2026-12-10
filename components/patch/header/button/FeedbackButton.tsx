@@ -1,14 +1,14 @@
 'use client'
 
 import { lazy, Suspense, useState } from 'react'
+import { KunButton } from '~/components/ui/Button'
 import {
-  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader
-} from '@heroui/react'
+} from '~/components/ui/Modal'
 import { MessageCircleQuestion } from 'lucide-react'
 import type { Patch } from '~/types/api/patch'
 
@@ -45,10 +45,10 @@ const FeedbackDialogContentFallback = ({
         />
       </ModalBody>
       <ModalFooter>
-        <Button variant="light" onPress={onClose}>
+        <KunButton variant="light" onPress={onClose}>
           取消
-        </Button>
-        <Button color="primary">提交</Button>
+        </KunButton>
+        <KunButton color="primary">提交</KunButton>
       </ModalFooter>
     </>
   )
@@ -68,7 +68,7 @@ export const FeedbackButton = ({ patch }: Props) => {
 
   return (
     <>
-      <Button
+      <KunButton
         variant="bordered"
         isIconOnly
         aria-label="游戏反馈"
@@ -79,7 +79,7 @@ export const FeedbackButton = ({ patch }: Props) => {
         size="sm"
       >
         <MessageCircleQuestion className="size-4" />
-      </Button>
+      </KunButton>
 
       {isOpen && (
         <Modal isOpen={isOpen} onClose={() => setIsOpen(false)}>

@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Button, Modal, ModalBody, ModalContent } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Modal, ModalBody, ModalContent } from '~/components/ui/Modal'
 import { cn } from '~/utils/cn'
 import {
   changeKunCapLines,
@@ -221,7 +222,7 @@ export const KunCaptchaModal = ({
           {/* 不可点时只标 aria-disabled (按下去由 solve 自己忽略), 焦点要留在按钮上:
               isDisabled / isLoading 会落成原生 disabled, pointer-events-none 会让鼠标点击落到弹窗上,
               两者都会把焦点从按钮挪走 */}
-          <Button
+          <KunButton
             ref={buttonRef}
             variant="bordered"
             radius="lg"
@@ -252,7 +253,7 @@ export const KunCaptchaModal = ({
             onPress={solve}
           >
             <KunCapLabel text={label} instant={state.status === 'loading'} />
-          </Button>
+          </KunButton>
           <span role="status" className="sr-only">
             {announcement}
           </span>

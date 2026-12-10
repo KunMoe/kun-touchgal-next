@@ -1,19 +1,17 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Card, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
 import {
-  Button,
-  Card,
-  CardBody,
-  Chip,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  Progress,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { Progress } from '~/components/ui/Progress'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import toast from 'react-hot-toast'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import {
@@ -152,9 +150,9 @@ export const CampaignProgress = ({ refreshKey }: Props) => {
             <p role="alert" className="text-sm text-danger">
               读取任务失败: {loadError}
             </p>
-            <Button size="sm" variant="flat" onPress={() => void load()}>
+            <KunButton size="sm" variant="flat" onPress={() => void load()}>
               重试
-            </Button>
+            </KunButton>
           </div>
         )}
 
@@ -261,7 +259,7 @@ export const CampaignProgress = ({ refreshKey }: Props) => {
                           继续发送
                         </KunButton>
                       )}
-                      <Button
+                      <KunButton
                         size="sm"
                         color="danger"
                         variant="flat"
@@ -272,7 +270,7 @@ export const CampaignProgress = ({ refreshKey }: Props) => {
                         }}
                       >
                         取消任务
-                      </Button>
+                      </KunButton>
                     </div>
                   )}
                 </li>
@@ -291,9 +289,9 @@ export const CampaignProgress = ({ refreshKey }: Props) => {
             </p>
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onClose}>
+            <KunButton variant="light" onPress={onClose}>
               先不取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               isDisabled={pending !== null}

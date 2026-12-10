@@ -7,15 +7,17 @@ import {
   DropdownMenu,
   DropdownTrigger,
   DropdownItem,
+  Switch
+} from '@heroui/react'
+import {
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure,
-  Textarea,
-  Switch
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
+import { Textarea } from '~/components/ui/Textarea'
 import {
   EyeOff,
   MoreHorizontal,
@@ -209,9 +211,9 @@ export const CommentDropdown = ({ comment, setComments, onDeleted }: Props) => {
             </Switch>
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseEdit}>
+            <KunButton variant="light" onPress={onCloseEdit}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="primary"
               onPress={() => handleUpdateComment(comment.id)}
@@ -236,9 +238,9 @@ export const CommentDropdown = ({ comment, setComments, onDeleted }: Props) => {
             </p>
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseDelete}>
+            <KunButton variant="light" onPress={onCloseDelete}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={handleDeleteComment}
@@ -263,9 +265,9 @@ export const CommentDropdown = ({ comment, setComments, onDeleted }: Props) => {
             />
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseReport}>
+            <KunButton variant="light" onPress={onCloseReport}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="primary"
               onPress={handleSubmitReport}

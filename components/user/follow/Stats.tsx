@@ -1,14 +1,14 @@
 'use client'
 
 import { useState } from 'react'
+import { KunButton } from '~/components/ui/Button'
 import {
   Modal,
   ModalBody,
   ModalContent,
-  ModalHeader,
-  useDisclosure,
-  Button
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Telescope, Users } from 'lucide-react'
 import { UserList } from './UserList'
 import type { UserInfo } from '~/types/api/user'
@@ -32,22 +32,22 @@ export const Stats = ({ user }: { user: UserInfo }) => {
   return (
     <>
       <div className="flex gap-4 mt-2">
-        <Button
+        <KunButton
           variant="light"
           onPress={showFollowers}
           startContent={<Users className="size-4 text-default-400" />}
         >
           {user.follower}
           <span className="text-default-500">人关注 TA</span>
-        </Button>
-        <Button
+        </KunButton>
+        <KunButton
           variant="light"
           onPress={showFollowing}
           startContent={<Telescope className="size-4 text-default-400" />}
         >
           {user.following}
           <span className="text-default-500">正在关注</span>
-        </Button>
+        </KunButton>
       </div>
 
       <Modal

@@ -1,18 +1,15 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { Card, CardBody, CardHeader } from '~/components/ui/Card'
 import {
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Folder } from 'lucide-react'
 import { kunFetchDelete, kunFetchGet } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
@@ -249,9 +246,13 @@ export const UserFavorite = ({
 
             {currentUserUid === pageUid && (
               <ModalFooter>
-                <Button color="danger" variant="light" onPress={onOpenDelete}>
+                <KunButton
+                  color="danger"
+                  variant="light"
+                  onPress={onOpenDelete}
+                >
                   删除
-                </Button>
+                </KunButton>
                 <EditFolderModal
                   action="update"
                   folderId={selectedFolder.id}
@@ -272,9 +273,9 @@ export const UserFavorite = ({
             并移除所有收藏夹中收藏的游戏, 该操作不可撤销
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseDelete}>
+            <KunButton variant="light" onPress={onCloseDelete}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={handleDeleteFolder}

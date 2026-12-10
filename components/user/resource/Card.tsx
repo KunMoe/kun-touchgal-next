@@ -1,10 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { Chip, Card, CardBody } from '@heroui/react'
+import { Chip } from '~/components/ui/Chip'
+import { KunCardLink, CardBody } from '~/components/ui/Card'
 import { KunImage } from '~/components/ui/Image'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
-import Link from 'next/link'
 import { KunPatchAttribute } from '~/components/kun/PatchAttribute'
 import { bannerVariantUrl } from '~/utils/imageVariant'
 import { buildResourceLink } from '~/utils/patch/patchLink'
@@ -23,9 +23,7 @@ export const UserResourceCard = ({ resource }: Props) => {
       : '/touchgal.avif'
 
   return (
-    <Card
-      isPressable
-      as={Link}
+    <KunCardLink
       href={buildResourceLink(resource.patchUniqueId, resource.id)}
       prefetch={false}
       className="w-full"
@@ -62,6 +60,6 @@ export const UserResourceCard = ({ resource }: Props) => {
           </div>
         </div>
       </CardBody>
-    </Card>
+    </KunCardLink>
   )
 }

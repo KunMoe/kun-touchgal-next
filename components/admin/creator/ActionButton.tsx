@@ -2,15 +2,14 @@
 
 import { useState } from 'react'
 import {
-  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  Textarea,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { Textarea } from '~/components/ui/Textarea'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { kunFetchPut } from '~/utils/kunFetch'
 import type { AdminCreator } from '~/types/api/admin'
 import type { CreatorApplicationStatus } from '~/constants/ticket'
@@ -76,12 +75,12 @@ export const ActionButton = ({ creator, onUpdate }: Props) => {
 
   return (
     <div className="flex gap-2">
-      <Button size="sm" color="success" onPress={onOpenApprove}>
+      <KunButton size="sm" color="success" onPress={onOpenApprove}>
         同意该申请
-      </Button>
-      <Button size="sm" color="danger" onPress={onOpenDecline}>
+      </KunButton>
+      <KunButton size="sm" color="danger" onPress={onOpenDecline}>
         拒绝该申请
-      </Button>
+      </KunButton>
 
       <Modal isOpen={isOpenApprove} onClose={onCloseApprove}>
         <ModalContent>
@@ -91,9 +90,9 @@ export const ActionButton = ({ creator, onUpdate }: Props) => {
             并且开放该用户的上传资源权限
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseApprove}>
+            <KunButton variant="light" onPress={onCloseApprove}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="primary"
               onPress={handleApprove}
@@ -118,9 +117,9 @@ export const ActionButton = ({ creator, onUpdate }: Props) => {
             />
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseDecline}>
+            <KunButton variant="light" onPress={onCloseDecline}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={handleDecline}

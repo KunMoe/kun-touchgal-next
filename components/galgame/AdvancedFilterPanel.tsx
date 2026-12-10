@@ -1,7 +1,10 @@
 'use client'
 
 import { useMemo } from 'react'
-import { Button, CardBody, Input, Divider } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { CardBody } from '~/components/ui/Card'
+import { Input } from '~/components/ui/Input'
+import { Divider } from '~/components/ui/Divider'
 import { Calendar, Filter } from 'lucide-react'
 import {
   ALL_SUPPORTED_LANGUAGE,
@@ -228,7 +231,7 @@ export const AdvancedFilterPanel = ({
               />
             )}
 
-            <Button
+            <KunButton
               radius="lg"
               size="lg"
               variant="flat"
@@ -243,7 +246,7 @@ export const AdvancedFilterPanel = ({
               }}
             >
               重置筛选
-            </Button>
+            </KunButton>
           </div>
         </div>
       </CardBody>

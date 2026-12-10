@@ -4,13 +4,12 @@ import { useState } from 'react'
 import toast from 'react-hot-toast'
 import ReactCrop, { type PercentCrop } from 'react-image-crop'
 import {
-  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader
-} from '@heroui/react'
+} from '~/components/ui/Modal'
 import { KunButton } from '~/components/ui/Button'
 import { KunCropControls } from './KunCropControls'
 import { BANNER_EDIT_LIMITS, centerAspectCrop } from './geometry'
@@ -116,14 +115,14 @@ export const KunImageCropperModal = ({
           </div>
         </ModalBody>
         <ModalFooter>
-          <Button
+          <KunButton
             color="danger"
             variant="light"
             onPress={handleClose}
             isDisabled={pending}
           >
             取消
-          </Button>
+          </KunButton>
           <KunButton
             color="primary"
             onPress={handleCropComplete}

@@ -6,15 +6,17 @@ import {
   Dropdown,
   DropdownItem,
   DropdownMenu,
-  DropdownTrigger,
+  DropdownTrigger
+} from '@heroui/react'
+import {
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure,
-  Textarea
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
+import { Textarea } from '~/components/ui/Textarea'
 import { MoreVertical } from 'lucide-react'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { errorReporter } from '~/utils/kunErrorHandler'
@@ -94,7 +96,7 @@ export const FeedbackHandler = ({ initialFeedback, onHandled }: Props) => {
             />
           </ModalBody>
           <ModalFooter>
-            <Button
+            <KunButton
               variant="light"
               onPress={() => {
                 setHandleContent('')
@@ -102,7 +104,7 @@ export const FeedbackHandler = ({ initialFeedback, onHandled }: Props) => {
               }}
             >
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="primary"
               onPress={handleUpdateFeedback}

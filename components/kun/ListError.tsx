@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type RefObject
 } from 'react'
-import { Button } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 
 const KunListRegionContext =
   createContext<RefObject<HTMLDivElement | null> | null>(null)
@@ -91,14 +91,14 @@ export const KunListError = ({ message, onRetry }: Props) => {
       <p id={messageId} className="text-danger">
         {message}
       </p>
-      <Button
+      <KunButton
         ref={retryRef}
         variant="flat"
         onPress={onRetry}
         aria-describedby={messageId}
       >
         重试
-      </Button>
+      </KunButton>
     </div>
   )
 }

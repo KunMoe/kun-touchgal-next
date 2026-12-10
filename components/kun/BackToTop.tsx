@@ -1,6 +1,6 @@
 'use client'
 
-import { Button } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 import { ArrowUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -28,7 +28,7 @@ export const KunBackToTop = () => {
   }
 
   return (
-    <Button
+    <KunButton
       isIconOnly
       color="primary"
       className="fixed z-50 bottom-12 right-6"
@@ -36,6 +36,6 @@ export const KunBackToTop = () => {
       aria-label="Back to top"
     >
       <ArrowUp className="w-6 h-6" />
-    </Button>
+    </KunButton>
   )
 }

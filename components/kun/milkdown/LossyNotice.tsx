@@ -1,6 +1,7 @@
 'use client'
 
-import { Alert, Button } from '@heroui/react'
+import { Alert } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   // 原文里经可视化编辑器保存后会变样的片段, 定位不到时是空的
@@ -36,12 +37,12 @@ export const KunLossyNotice = ({ excerpts, onLeave, onAccept }: Props) => {
       )}
 
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button size="sm" color="primary" variant="flat" onPress={onLeave}>
+        <KunButton size="sm" color="primary" variant="flat" onPress={onLeave}>
           去代码编辑修改
-        </Button>
-        <Button size="sm" color="warning" variant="flat" onPress={onAccept}>
+        </KunButton>
+        <KunButton size="sm" color="warning" variant="flat" onPress={onAccept}>
           接受改写并编辑
-        </Button>
+        </KunButton>
       </div>
     </Alert>
   )

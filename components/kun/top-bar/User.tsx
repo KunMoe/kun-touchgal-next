@@ -1,13 +1,10 @@
 'use client'
 
 import { useEffect, useSyncExternalStore } from 'react'
-import {
-  NavbarContent,
-  NavbarItem,
-  Button,
-  Skeleton,
-  Tooltip
-} from '@heroui/react'
+import { NavbarContent, NavbarItem } from '@heroui/react'
+import { KunLinkButton } from '~/components/ui/LinkButton'
+import { Skeleton } from '~/components/ui/Skeleton'
+import { Tooltip } from '~/components/ui/Tooltip'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useUserStore } from '~/store/userStore'
@@ -122,20 +119,19 @@ const KunTopBarGuestEntry = () => {
         <Link href={loginHref}>登录</Link>
       </NavbarItem>
       <NavbarItem>
-        <Button
-          as={Link}
+        <KunLinkButton
           color="primary"
           href="/register"
           variant="flat"
           className="hidden lg:flex"
         >
           注册
-        </Button>
+        </KunLinkButton>
       </NavbarItem>
       <NavbarItem className="flex lg:hidden">
-        <Button as={Link} color="primary" href={loginHref} variant="flat">
+        <KunLinkButton color="primary" href={loginHref} variant="flat">
           登录
-        </Button>
+        </KunLinkButton>
       </NavbarItem>
     </NavbarContent>
   )

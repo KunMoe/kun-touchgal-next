@@ -2,7 +2,8 @@
 
 import { useShallow } from 'zustand/react/shallow'
 import { useEffect, useState } from 'react'
-import { Card, CardBody, CardHeader, Input } from '@heroui/react'
+import { Card, CardBody, CardHeader } from '~/components/ui/Card'
+import { Input } from '~/components/ui/Input'
 import { useCreatePatchStore } from '~/store/editStore'
 import { VNDBInput } from './VNDBInput'
 import { VNDBRelationInput } from './VNDBRelationInput'

@@ -1,7 +1,8 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Button, Input } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Input } from '~/components/ui/Input'
 import toast from 'react-hot-toast'
 import { fetchVNDBDetails } from '~/utils/vndb'
 import { normalizeExternalId } from '~/utils/normalizeExternalId'
@@ -88,14 +89,14 @@ export const VNDBInput = ({ errors, data, update }: Props) => {
       />
       <div className="flex items-center text-sm">
         {data.vndbId && (
-          <Button
+          <KunButton
             className="mr-4"
             color="primary"
             size="sm"
             onPress={handleFetchData}
           >
             获取 VNDB 数据
-          </Button>
+          </KunButton>
         )}
       </div>
       {preview && (

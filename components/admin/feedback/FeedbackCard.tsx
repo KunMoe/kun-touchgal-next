@@ -1,7 +1,8 @@
-import { Button, Card, CardBody, Chip } from '@heroui/react'
+import { KunLinkButton } from '~/components/ui/LinkButton'
+import { Card, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
 import { KunAvatar } from '~/components/kun/floating-card/KunAvatar'
 import { formatDate } from '~/utils/time'
-import Link from 'next/link'
 import { FeedbackHandler } from './FeedbackHandler'
 import type { AdminFeedback } from '~/types/api/admin'
 
@@ -51,25 +52,23 @@ export const FeedbackCard = ({ feedback, onHandled }: Props) => {
                   {handled ? '已处理' : '未处理'}
                 </Chip>
                 {feedback.patch && (
-                  <Button
-                    as={Link}
+                  <KunLinkButton
                     size="sm"
                     color="primary"
                     variant="flat"
                     href={`/${feedback.patch.uniqueId}`}
                   >
                     前往游戏
-                  </Button>
+                  </KunLinkButton>
                 )}
-                <Button
-                  as={Link}
+                <KunLinkButton
                   size="sm"
                   color="primary"
                   variant="flat"
                   href={`/user/${feedback.user.id}/comment`}
                 >
                   前往用户
-                </Button>
+                </KunLinkButton>
               </div>
             </div>
           </div>

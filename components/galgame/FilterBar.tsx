@@ -7,13 +7,12 @@ import {
   DropdownItem,
   DropdownMenu,
   DropdownTrigger,
-  Button,
-  Card,
-  CardHeader,
-  CardBody,
-  Divider,
-  Skeleton
+  Button
 } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Card, CardHeader, CardBody } from '~/components/ui/Card'
+import { Divider } from '~/components/ui/Divider'
+import { Skeleton } from '~/components/ui/Skeleton'
 import { ArrowDownAZ, ArrowUpAZ, ChevronDown, ChevronUp } from 'lucide-react'
 import {
   DEFAULT_GALGAME_MIN_RATING_COUNT,
@@ -139,7 +138,7 @@ export const FilterBar = memo(function FilterBar({
               </DropdownMenu>
             </Dropdown>
 
-            <Button
+            <KunButton
               variant="flat"
               className="text-sm shrink-0"
               onPress={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
@@ -157,10 +156,10 @@ export const FilterBar = memo(function FilterBar({
               <span className="hidden sm:inline">
                 {sortOrder === 'asc' ? '升序' : '降序'}
               </span>
-            </Button>
+            </KunButton>
           </div>
 
-          <Button
+          <KunButton
             variant={showAdvancedFilters ? 'solid' : 'flat'}
             className="sm:w-auto text-sm"
             onPress={toggleAdvancedFilters}
@@ -176,7 +175,7 @@ export const FilterBar = memo(function FilterBar({
             color={hasActiveFilters ? 'primary' : 'default'}
           >
             高级筛选
-          </Button>
+          </KunButton>
         </div>
       </CardHeader>
 

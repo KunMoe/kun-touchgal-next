@@ -2,16 +2,15 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
+import { Alert } from '@heroui/react'
 import {
-  Alert,
-  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Plus } from 'lucide-react'
 import { kunFetchDelete, kunFetchGet } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
@@ -181,7 +180,7 @@ export const Resources = ({
     <div className="mt-4 space-y-4">
       {uid > 0 && (
         <div className="flex justify-end">
-          <Button
+          <KunButton
             color="primary"
             variant="flat"
             startContent={<Plus className="size-4" />}
@@ -190,7 +189,7 @@ export const Resources = ({
             onFocus={preloadPublishResource}
           >
             添加资源
-          </Button>
+          </KunButton>
         </div>
       )}
 
@@ -272,9 +271,9 @@ export const Resources = ({
             </p>
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseDelete}>
+            <KunButton variant="light" onPress={onCloseDelete}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={handleDeleteResource}

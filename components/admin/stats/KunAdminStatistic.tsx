@@ -1,7 +1,8 @@
 'use client'
 
 import { FC, useState } from 'react'
-import { Divider, Slider } from '@heroui/react'
+import { Slider } from '@heroui/react'
+import { Divider } from '~/components/ui/Divider'
 import { useDebounce } from 'use-debounce'
 import { KunAdminSum } from './KunAdminSum'
 import { kunFetchGet } from '~/utils/kunFetch'

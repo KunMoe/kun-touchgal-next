@@ -1,6 +1,7 @@
 'use client'
 
-import { Chip, Link } from '@heroui/react'
+import { Chip } from '~/components/ui/Chip'
+import { Link } from '~/components/ui/Link'
 import { Cloud, Database, Link as LinkIcon } from 'lucide-react'
 import { SUPPORTED_RESOURCE_LINK_MAP } from '~/constants/resource'
 import type { JSX } from 'react'

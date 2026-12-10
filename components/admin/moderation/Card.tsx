@@ -1,19 +1,17 @@
 'use client'
 
+import { Checkbox } from '@heroui/react'
+import { Avatar } from '~/components/ui/Avatar'
+import { Card, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
 import {
-  Avatar,
-  Button,
-  Card,
-  CardBody,
-  Checkbox,
-  Chip,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
@@ -34,6 +32,7 @@ import {
 } from '~/constants/moderation'
 import type { AdminModerationTask } from '~/types/api/admin'
 import { KunButton } from '~/components/ui/Button'
+import { KunLinkButton } from '~/components/ui/LinkButton'
 
 const KunImageLightbox = dynamic(
   () =>
@@ -221,8 +220,7 @@ export const ModerationTaskCard = ({
               #{task.id} · <KunTimeAgo date={task.created} />
             </span>
             {contentLink && (
-              <Button
-                as={Link}
+              <KunLinkButton
                 href={contentLink}
                 target="_blank"
                 size="sm"
@@ -232,7 +230,7 @@ export const ModerationTaskCard = ({
                 startContent={<ExternalLink className="size-4" />}
               >
                 查看内容
-              </Button>
+              </KunLinkButton>
             )}
           </div>
 
@@ -295,13 +293,13 @@ export const ModerationTaskCard = ({
             </span>
             <div className="flex gap-2">
               {task.contentType !== 'avatar' && task.payload.text && (
-                <Button
+                <KunButton
                   size="sm"
                   variant="flat"
                   onPress={() => onAddBlacklist(task.payload.text ?? '')}
                 >
                   加入黑名单
-                </Button>
+                </KunButton>
               )}
               {canRetry && (
                 <KunButton
@@ -316,22 +314,22 @@ export const ModerationTaskCard = ({
               )}
               {canReview && (
                 <>
-                  <Button
+                  <KunButton
                     size="sm"
                     color="success"
                     variant="flat"
                     onPress={() => openReviewModal(true)}
                   >
                     改判通过
-                  </Button>
-                  <Button
+                  </KunButton>
+                  <KunButton
                     size="sm"
                     color="danger"
                     variant="flat"
                     onPress={() => openReviewModal(false)}
                   >
                     改判拒绝
-                  </Button>
+                  </KunButton>
                 </>
               )}
             </div>
@@ -357,9 +355,9 @@ export const ModerationTaskCard = ({
             {pendingApprove ? '通过' : '拒绝'}吗? 改判会立即对用户内容生效
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onClose}>
+            <KunButton variant="light" onPress={onClose}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color={pendingApprove ? 'success' : 'danger'}
               isPending={reviewing}

@@ -2,7 +2,11 @@
 
 import { useEffect } from 'react'
 import { Controller, useFieldArray } from 'react-hook-form'
-import { Input, Button, Card, CardBody, Chip, Divider } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Input } from '~/components/ui/Input'
+import { Card, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
+import { Divider } from '~/components/ui/Divider'
 import { Plus, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useShallow } from 'zustand/react/shallow'
@@ -138,13 +142,13 @@ export const ResourceLinksInput = ({
           </p>
         </div>
 
-        <Button
+        <KunButton
           variant="flat"
           startContent={<Plus className="size-4" />}
           onPress={() => append(emptyLink(defaultStorage))}
         >
           添加链接
-        </Button>
+        </KunButton>
       </div>
 
       {fields.map((field, index) => {
@@ -163,7 +167,7 @@ export const ResourceLinksInput = ({
                   链接 #{index + 1}
                 </Chip>
 
-                <Button
+                <KunButton
                   isIconOnly
                   variant="light"
                   color="danger"
@@ -171,7 +175,7 @@ export const ResourceLinksInput = ({
                   onPress={() => remove(index)}
                 >
                   <Trash2 className="size-4" />
-                </Button>
+                </KunButton>
               </div>
 
               <KunSelect

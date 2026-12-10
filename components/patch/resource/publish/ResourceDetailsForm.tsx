@@ -1,5 +1,6 @@
 import { Controller, useWatch } from 'react-hook-form'
-import { Input, Textarea } from '@heroui/react'
+import { Input } from '~/components/ui/Input'
+import { Textarea } from '~/components/ui/Textarea'
 import {
   resourceTypes,
   RESOURCE_SECTION_TYPE_MAP,

@@ -1,6 +1,7 @@
 'use client'
 
-import { Button, Chip } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Chip } from '~/components/ui/Chip'
 import { Clock, X } from 'lucide-react'
 import { useSearchStore } from '~/store/searchStore'
 import type { Dispatch, SetStateAction } from 'react'
@@ -42,7 +43,7 @@ export const SearchHistory = ({
             <span className="flex items-center gap-1 text-sm text-default-500">
               <Clock size={16} /> 搜索历史
             </span>
-            <Button
+            <KunButton
               size="sm"
               variant="light"
               color="danger"
@@ -52,7 +53,7 @@ export const SearchHistory = ({
               }
             >
               清除全部历史
-            </Button>
+            </KunButton>
           </div>
 
           <div className="overflow-y-auto max-h-60">
@@ -88,7 +89,7 @@ export const SearchHistory = ({
                     </Chip>
                   ))}
                 </div>
-                <Button
+                <KunButton
                   isIconOnly
                   size="sm"
                   variant="light"
@@ -101,7 +102,7 @@ export const SearchHistory = ({
                   onPress={() => handleHistoryDelete(index)}
                 >
                   <X size={16} />
-                </Button>
+                </KunButton>
               </div>
             ))}
           </div>

@@ -2,7 +2,8 @@
 
 import toast from 'react-hot-toast'
 import { useEffect, useState } from 'react'
-import { Button, Checkbox, ModalBody, ModalFooter } from '@heroui/react'
+import { Checkbox } from '@heroui/react'
+import { ModalBody, ModalFooter } from '~/components/ui/Modal'
 import { kunFetchFormData } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { KunImageCropper } from '~/components/kun/cropper/KunImageCropper'
@@ -88,9 +89,9 @@ export const RewritePatchBanner = ({ patchId, onClose }: Props) => {
       </ModalBody>
 
       <ModalFooter>
-        <Button variant="light" onPress={onClose}>
+        <KunButton variant="light" onPress={onClose}>
           取消
-        </Button>
+        </KunButton>
         <KunButton
           color="danger"
           onPress={handleUpdateBanner}

@@ -1,14 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@heroui/react'
 import toast from 'react-hot-toast'
-import Link from 'next/link'
 import localforage from 'localforage'
 import { createPatchEditStoreKey, useCreatePatchStore } from '~/store/editStore'
 import { kunFetchGet } from '~/utils/kunFetch'
 import { normalizeExternalId } from '~/utils/normalizeExternalId'
 import { KunButton } from '~/components/ui/Button'
+import { KunLinkButton } from '~/components/ui/LinkButton'
 
 export const DuplicateCheckButton = () => {
   const data = useCreatePatchStore((state) => state.data)
@@ -83,18 +82,17 @@ export const DuplicateCheckButton = () => {
         检查重复
       </KunButton>
 
-      <Button
+      <KunButton
         color="danger"
         variant="flat"
         size="sm"
         onPress={handleClearDraft}
       >
         清除本地草稿
-      </Button>
+      </KunButton>
 
       {duplicateUniqueId && (
-        <Button
-          as={Link}
+        <KunLinkButton
           color="primary"
           target="_blank"
           href={`/${duplicateUniqueId}`}
@@ -102,7 +100,7 @@ export const DuplicateCheckButton = () => {
           size="sm"
         >
           跳转到重复游戏
-        </Button>
+        </KunLinkButton>
       )}
     </div>
   )

@@ -2,7 +2,10 @@
 
 import { useTransition } from 'react'
 import { Controller, useForm } from 'react-hook-form'
-import { Button, Input, Link, useDisclosure } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Input } from '~/components/ui/Input'
+import { Link } from '~/components/ui/Link'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { signInKunSession } from '~/store/session'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
@@ -96,14 +99,14 @@ export const LoginForm = () => {
 
       <KunTextDivider text="或" />
 
-      <Button
+      <KunButton
         color="primary"
         variant="bordered"
         className="w-full mb-4"
         onPress={() => router.push('/register')}
       >
         注册
-      </Button>
+      </KunButton>
 
       <div className="flex items-center">
         <span className="mr-2">忘记密码?</span>

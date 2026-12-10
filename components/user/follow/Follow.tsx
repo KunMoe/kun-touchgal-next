@@ -2,14 +2,13 @@
 
 import { useState } from 'react'
 import {
-  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { Check, Plus } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
@@ -99,9 +98,9 @@ export const UserFollow = ({
             <p>您确定要取消关注 {name} 吗?</p>
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onClose}>
+            <KunButton variant="light" onPress={onClose}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={handleUnfollow}

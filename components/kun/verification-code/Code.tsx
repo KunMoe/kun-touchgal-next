@@ -5,7 +5,7 @@ import { KunCaptchaModal } from '~/components/kun/auth/CaptchaModal'
 import toast from 'react-hot-toast'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
-import { useDisclosure } from '@heroui/react'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { KunButton } from '~/components/ui/Button'
 
 interface Props {

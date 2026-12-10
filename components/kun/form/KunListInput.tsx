@@ -1,7 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { Button, Chip, Input } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Chip } from '~/components/ui/Chip'
+import { Input } from '~/components/ui/Input'
 import { Plus } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { SortableAliasChips } from '~/components/edit/components/SortableAliasChips'
@@ -105,7 +107,7 @@ export const KunListInput = ({
             add()
           }}
         />
-        <Button
+        <KunButton
           color="primary"
           variant={buttonVariant}
           onPress={add}
@@ -113,7 +115,7 @@ export const KunListInput = ({
           aria-label={`添加${label ?? ariaLabel}`}
         >
           <Plus size={20} />
-        </Button>
+        </KunButton>
       </div>
 
       {children}

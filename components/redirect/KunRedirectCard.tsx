@@ -2,7 +2,9 @@
 
 import { useState } from 'react'
 import { kunMoyuMoe } from '~/config/moyu-moe'
-import { Button, Card, CardBody, CardFooter, Snippet } from '@heroui/react'
+import { Snippet } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Card, CardBody, CardFooter } from '~/components/ui/Card'
 import { ExternalLink, ShieldAlert } from 'lucide-react'
 import { CountdownTimer } from './CountdownTimer'
 import { useSearchParams } from 'next/navigation'
@@ -81,7 +83,7 @@ export const KunRedirectCard = ({ delaySeconds }: Props) => {
       </CardBody>
 
       <CardFooter className="justify-center">
-        <Button
+        <KunButton
           size="lg"
           color="primary"
           variant="shadow"
@@ -89,7 +91,7 @@ export const KunRedirectCard = ({ delaySeconds }: Props) => {
           isDisabled={!canProceed || isInvalid}
         >
           点击跳转
-        </Button>
+        </KunButton>
       </CardFooter>
     </Card>
   )

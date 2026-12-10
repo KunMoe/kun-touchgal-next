@@ -1,5 +1,6 @@
-import Link from 'next/link'
-import { Card, CardBody, Avatar, Chip } from '@heroui/react'
+import { KunCardLink, CardBody } from '~/components/ui/Card'
+import { Avatar } from '~/components/ui/Avatar'
+import { Chip } from '~/components/ui/Chip'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import {
   AtSign,
@@ -58,9 +59,7 @@ export const MessageCard = ({ msg }: Props) => {
   const href = getCardRoute(msg)
 
   return (
-    <Card
-      isPressable
-      as={Link}
+    <KunCardLink
       href={href}
       className="w-full border border-default-100 dark:border-default-200"
     >
@@ -102,6 +101,6 @@ export const MessageCard = ({ msg }: Props) => {
           </Chip>
         )}
       </CardBody>
-    </Card>
+    </KunCardLink>
   )
 }

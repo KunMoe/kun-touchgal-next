@@ -1,14 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import {
-  Button,
-  Input,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  Tooltip
-} from '@heroui/react'
+import { Button, Popover, PopoverContent, PopoverTrigger } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Input } from '~/components/ui/Input'
+import { Tooltip } from '~/components/ui/Tooltip'
 import { Video } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { insertKunVideoCommand } from './videoPlugin'
@@ -60,14 +56,14 @@ export const VideoInsertButton = ({ call }: VideoInsertButtonProps) => {
                 variant="bordered"
               />
             </div>
-            <Button
+            <KunButton
               variant="flat"
               color="primary"
               onPress={handleVideoInsert}
               className="w-full mt-2"
             >
               确定插入
-            </Button>
+            </KunButton>
           </div>
         )}
       </PopoverContent>

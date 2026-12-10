@@ -2,7 +2,8 @@
 
 import toast from 'react-hot-toast'
 import { Upload } from 'lucide-react'
-import { Button, Input } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Input } from '~/components/ui/Input'
 import { cn } from '~/utils/cn'
 import { useState } from 'react'
 import {
@@ -104,9 +105,9 @@ export const FileDropZone = ({ onFileUpload }: Props) => {
           {isDragging ? '拖动文件到此处' : '拖动或点击以上传文件'}
         </p>
         <label>
-          <Button color="primary" variant="flat" as="span">
+          <KunButton color="primary" variant="flat" as="span">
             选择文件
-          </Button>
+          </KunButton>
           <Input
             type="file"
             className="hidden"

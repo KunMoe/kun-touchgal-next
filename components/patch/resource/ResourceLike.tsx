@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { kunFetchPut } from '~/utils/kunFetch'
-import { Tooltip } from '@heroui/react'
+import { Tooltip } from '~/components/ui/Tooltip'
 import { ThumbsUp } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
 import toast from 'react-hot-toast'

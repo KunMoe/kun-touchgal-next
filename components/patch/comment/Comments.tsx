@@ -1,15 +1,12 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import {
-  Card,
-  CardBody,
-  Button,
-  Pagination,
-  Divider,
-  Chip,
-  Tooltip
-} from '@heroui/react'
+import { Pagination } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Card, CardBody } from '~/components/ui/Card'
+import { Divider } from '~/components/ui/Divider'
+import { Chip } from '~/components/ui/Chip'
+import { Tooltip } from '~/components/ui/Tooltip'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
 import { MessageCircle, PenLine } from 'lucide-react'
 import { kunFetchGet } from '~/utils/kunFetch'
@@ -233,14 +230,14 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
         />
       ) : (
         <div className="flex justify-end">
-          <Button
+          <KunButton
             color="primary"
             variant="flat"
             startContent={<PenLine className="size-4" />}
             onPress={() => setShowEditor(true)}
           >
             发布评论
-          </Button>
+          </KunButton>
         </div>
       )}
 
@@ -296,7 +293,7 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
                     setComments={setComments}
                     isDisabled={isPendingStatus('comment', comment.status)}
                   />
-                  <Button
+                  <KunButton
                     variant="ghost"
                     size="sm"
                     className="gap-2"
@@ -314,7 +311,7 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
                   >
                     <MessageCircle className="size-4" />
                     回复
-                  </Button>
+                  </KunButton>
                 </div>
               </div>
 
@@ -387,7 +384,7 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
                               reply.status
                             )}
                           />
-                          <Button
+                          <KunButton
                             variant="ghost"
                             size="sm"
                             className="gap-2"
@@ -408,7 +405,7 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
                           >
                             <MessageCircle className="size-4" />
                             回复
-                          </Button>
+                          </KunButton>
                         </div>
 
                         {replyTo?.commentId === reply.id && (

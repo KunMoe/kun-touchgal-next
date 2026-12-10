@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Textarea } from '@heroui/react'
+import { Textarea } from '~/components/ui/Textarea'
 import { Send } from 'lucide-react'
 import { kunFetchPost } from '~/utils/kunFetch'
 import type { KunApiOut } from '~/types/api/contract'

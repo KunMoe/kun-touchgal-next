@@ -1,6 +1,7 @@
 'use client'
 
-import { Button, Card, CardBody, CardFooter, CardHeader } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Card, CardBody, CardFooter, CardHeader } from '~/components/ui/Card'
 import { AlertTriangle, ArrowLeft, Home, RefreshCw } from 'lucide-react'
 import { useRouter } from '@bprogress/next/app'
 
@@ -45,31 +46,31 @@ export const ErrorComponent = ({
           )}
         </CardBody>
         <CardFooter className="flex flex-wrap gap-2 px-8 pb-8">
-          <Button
+          <KunButton
             startContent={<ArrowLeft className="size-4" />}
             variant="flat"
             color="primary"
             onPress={() => router.back()}
           >
             返回上一页
-          </Button>
+          </KunButton>
           {showReset && (
-            <Button
+            <KunButton
               startContent={<RefreshCw className="size-4" />}
               variant="flat"
               color="primary"
               onPress={() => reset?.()}
             >
               重试
-            </Button>
+            </KunButton>
           )}
-          <Button
+          <KunButton
             startContent={<Home className="size-4" />}
             color="primary"
             onPress={() => router.push('/')}
           >
             返回首页
-          </Button>
+          </KunButton>
         </CardFooter>
       </Card>
     </div>

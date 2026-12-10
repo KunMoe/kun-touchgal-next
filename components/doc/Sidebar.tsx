@@ -1,14 +1,9 @@
 'use client'
 
-import {
-  Button,
-  Drawer,
-  DrawerBody,
-  DrawerContent,
-  DrawerHeader,
-  Link,
-  useDisclosure
-} from '@heroui/react'
+import { Drawer, DrawerBody, DrawerContent, DrawerHeader } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Link } from '~/components/ui/Link'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { KunTreeNode } from '~/lib/mdx/types'
 import { BookOpen, X } from 'lucide-react'
 import { SidebarContent } from './SidebarContent'
@@ -61,7 +56,7 @@ export const KunSidebar = ({ tree }: Props) => {
       </aside>
 
       <div className="contents md:hidden">
-        <Button
+        <KunButton
           aria-label="打开文档目录"
           className={cn(
             'fixed bottom-12 right-6 z-20 h-11 gap-1.5 rounded-full px-4 shadow-lg transition-[bottom] duration-300 motion-reduce:transition-none md:hidden',
@@ -73,7 +68,7 @@ export const KunSidebar = ({ tree }: Props) => {
           onPress={onOpen}
         >
           目录
-        </Button>
+        </KunButton>
 
         <Drawer
           hideCloseButton
@@ -93,7 +88,7 @@ export const KunSidebar = ({ tree }: Props) => {
                   <BookOpen className="size-5 shrink-0 text-primary-500" />
                   <span>帮助文档</span>
                 </Link>
-                <Button
+                <KunButton
                   isIconOnly
                   aria-label="关闭文档目录"
                   className="size-8 min-w-8 shrink-0"
@@ -102,7 +97,7 @@ export const KunSidebar = ({ tree }: Props) => {
                   onPress={onClose}
                 >
                   <X className="size-4" />
-                </Button>
+                </KunButton>
               </div>
             </DrawerHeader>
             <DrawerBody className="min-h-0 px-3 pb-4 pt-3 scrollbar-hide">

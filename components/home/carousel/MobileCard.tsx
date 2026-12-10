@@ -1,6 +1,7 @@
 'use client'
 
-import { Card, Link } from '@heroui/react'
+import { Card } from '~/components/ui/Card'
+import { Link } from '~/components/ui/Link'
 import Image from 'next/image'
 import type { HomeCarouselMetadata } from './mdx'
 

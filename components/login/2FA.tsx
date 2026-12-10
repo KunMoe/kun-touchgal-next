@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from '@bprogress/next/app'
-import { Button, Input } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Input } from '~/components/ui/Input'
 import toast from 'react-hot-toast'
 import { signInKunSession } from '~/store/session'
 import {
@@ -84,7 +85,7 @@ export const TwoFactor = () => {
 
       <KunTextDivider dividerClass="my-4" text="或" />
 
-      <Button
+      <KunButton
         type="button"
         color="primary"
         variant="bordered"
@@ -92,7 +93,7 @@ export const TwoFactor = () => {
         onPress={() => setIsUsingBackupCode(!isUsingBackupCode)}
       >
         {isUsingBackupCode ? '使用身份验证器应用' : '使用备用验证码'}
-      </Button>
+      </KunButton>
     </KunForm>
   )
 }

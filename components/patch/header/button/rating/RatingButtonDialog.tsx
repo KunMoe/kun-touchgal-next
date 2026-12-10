@@ -1,6 +1,6 @@
 'use client'
 
-import { Modal } from '@heroui/react'
+import { Modal } from '~/components/ui/Modal'
 import { RatingModal } from '~/components/patch/rating/RatingModal'
 
 interface Props {

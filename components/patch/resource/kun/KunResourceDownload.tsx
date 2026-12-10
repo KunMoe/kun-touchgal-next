@@ -1,7 +1,8 @@
 'use client'
 
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Button, User } from '@heroui/react'
+import { User } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 import { ChevronDown, ChevronUp, Download } from 'lucide-react'
 import { KunRichText } from '~/components/kun/rich-text/KunRichText'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
@@ -65,7 +66,7 @@ export const KunResourceDownload = ({ resource }: Props) => {
           </div>
 
           {isNoteOverflowing && (
-            <Button
+            <KunButton
               variant="light"
               color="primary"
               className="px-2 py-1 mt-1 text-sm"
@@ -82,7 +83,7 @@ export const KunResourceDownload = ({ resource }: Props) => {
                   展开全部备注
                 </>
               )}
-            </Button>
+            </KunButton>
           )}
         </div>
       ) : (
@@ -103,7 +104,7 @@ export const KunResourceDownload = ({ resource }: Props) => {
         </Link>
 
         <div className="flex gap-2">
-          <Button
+          <KunButton
             color="primary"
             variant="flat"
             isIconOnly
@@ -111,7 +112,7 @@ export const KunResourceDownload = ({ resource }: Props) => {
             onPress={() => setShowLinks((v) => !v)}
           >
             <Download className="size-4" />
-          </Button>
+          </KunButton>
         </div>
       </div>
 

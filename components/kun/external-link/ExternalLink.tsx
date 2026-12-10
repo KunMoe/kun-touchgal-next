@@ -1,10 +1,10 @@
 'use client'
 
-import { Link } from '@heroui/react'
+import { Link } from '~/components/ui/Link'
+import type { LinkProps } from '~/components/ui/Link'
 import { useKunExternalLinkPolicy } from '~/store/siteConfigStore'
 import { resolveKunLinkNavigation } from '~/utils/kunLinkNavigation'
 import type { ReactNode } from 'react'
-import type { LinkProps } from '@heroui/react'
 
 interface Props extends LinkProps {
   link: string

@@ -3,7 +3,8 @@
 import { useMemo } from 'react'
 import { useTheme } from 'next-themes'
 import { useMounted } from '~/hooks/useMounted'
-import { Tooltip, Button } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Tooltip } from '~/components/ui/Tooltip'
 import { Moon, Sun, SunMoon } from 'lucide-react'
 
 enum Theme {
@@ -45,7 +46,7 @@ export const ThemeSwitcher = () => {
   return (
     <Tooltip disableAnimation showArrow closeDelay={0} content={tooltipContent}>
       <div className="flex">
-        <Button
+        <KunButton
           isIconOnly
           variant="light"
           aria-label={tooltipContent}
@@ -54,7 +55,7 @@ export const ThemeSwitcher = () => {
           onPress={() => setTheme(nextTheme)}
         >
           {themeIcon}
-        </Button>
+        </KunButton>
       </div>
     </Tooltip>
   )

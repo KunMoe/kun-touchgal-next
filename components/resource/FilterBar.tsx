@@ -5,10 +5,10 @@ import {
   DropdownItem,
   DropdownMenu,
   DropdownTrigger,
-  Button,
-  Card,
-  CardHeader
+  Button
 } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Card, CardHeader } from '~/components/ui/Card'
 import { ArrowDownAZ, ArrowUpAZ, ChevronDown } from 'lucide-react'
 import type { SortDirection, SortOption } from './_sort'
 
@@ -63,7 +63,7 @@ export const FilterBar = ({
             </DropdownMenu>
           </Dropdown>
 
-          <Button
+          <KunButton
             variant="flat"
             className="transition-colors bg-content2/50 hover:bg-content2"
             onPress={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
@@ -77,7 +77,7 @@ export const FilterBar = ({
             radius="lg"
           >
             {sortOrder === 'asc' ? '升序' : '降序'}
-          </Button>
+          </KunButton>
         </div>
       </CardHeader>
     </Card>

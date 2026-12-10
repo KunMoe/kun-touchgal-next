@@ -1,9 +1,8 @@
 'use client'
 
 import { KunPostMetadata } from '~/lib/mdx/types'
-import { Button } from '@heroui/react'
+import { KunLinkButton } from '~/components/ui/LinkButton'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import Link from 'next/link'
 
 interface NavigationProps {
   prev: KunPostMetadata | null
@@ -17,9 +16,8 @@ export const KunBottomNavigation = ({ prev, next }: NavigationProps) => {
       className="grid gap-3 border-t border-default-200/60 pt-6 sm:grid-cols-2"
     >
       {prev ? (
-        <Button
+        <KunLinkButton
           variant="flat"
-          as={Link}
           href={`/doc/${prev.slug}`}
           startContent={<ChevronLeft className="size-4 shrink-0" />}
           className="h-auto min-h-16 justify-start rounded-2xl px-4 py-3"
@@ -30,14 +28,13 @@ export const KunBottomNavigation = ({ prev, next }: NavigationProps) => {
               {prev.title}
             </span>
           </span>
-        </Button>
+        </KunLinkButton>
       ) : (
         <div className="hidden sm:block" />
       )}
 
       {next ? (
-        <Button
-          as={Link}
+        <KunLinkButton
           href={`/doc/${next.slug}`}
           variant="flat"
           color="primary"
@@ -50,7 +47,7 @@ export const KunBottomNavigation = ({ prev, next }: NavigationProps) => {
               {next.title}
             </span>
           </span>
-        </Button>
+        </KunLinkButton>
       ) : (
         <div className="hidden sm:block" />
       )}

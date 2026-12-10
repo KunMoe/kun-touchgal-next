@@ -7,13 +7,14 @@ import type { z } from 'zod'
 import {
   Button,
   Checkbox,
-  Input,
-  Link,
   Dropdown,
   DropdownTrigger,
   DropdownMenu,
   DropdownItem
 } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Input } from '~/components/ui/Input'
+import { Link } from '~/components/ui/Link'
 import { ChevronDown } from 'lucide-react'
 import { kunFetchPost } from '~/utils/kunFetch'
 import type { registerSchema } from '~/validations/auth'
@@ -180,14 +181,14 @@ export const RegisterForm = () => {
 
       <KunTextDivider text="或" dividerClass="my-4" />
 
-      <Button
+      <KunButton
         color="primary"
         variant="bordered"
         className="w-full mb-4"
         onPress={() => router.push('/login')}
       >
         登录
-      </Button>
+      </KunButton>
 
       <div className="flex items-center">
         <span className="mr-2">忘记密码?</span>

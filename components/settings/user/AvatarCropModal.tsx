@@ -6,13 +6,12 @@ import ReactCrop from 'react-image-crop'
 import type { PercentCrop } from 'react-image-crop'
 import 'react-image-crop/dist/ReactCrop.css'
 import {
-  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader
-} from '@heroui/react'
+} from '~/components/ui/Modal'
 import { dataURItoBlob } from '~/utils/dataURItoBlob'
 import { kunFetchFormData } from '~/utils/kunFetch'
 import toast from 'react-hot-toast'
@@ -119,9 +118,9 @@ export const AvatarCropModal = ({
           </ReactCrop>
         </ModalBody>
         <ModalFooter>
-          <Button color="danger" variant="light" onPress={onClose}>
+          <KunButton color="danger" variant="light" onPress={onClose}>
             取消
-          </Button>
+          </KunButton>
           <KunButton
             color="primary"
             onPress={getCroppedImg}

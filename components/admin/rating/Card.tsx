@@ -1,4 +1,6 @@
-import { Checkbox, Chip, Card, CardBody } from '@heroui/react'
+import { Checkbox } from '@heroui/react'
+import { Chip } from '~/components/ui/Chip'
+import { Card, CardBody } from '~/components/ui/Card'
 import { KunAvatar } from '~/components/kun/floating-card/KunAvatar'
 import { ThumbsUp } from 'lucide-react'
 import { formatDate } from '~/utils/time'

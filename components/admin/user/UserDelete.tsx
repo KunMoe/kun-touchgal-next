@@ -3,14 +3,13 @@
 import { useState } from 'react'
 import toast from 'react-hot-toast'
 import {
-  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Trash2 } from 'lucide-react'
 import { kunFetchDelete } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
@@ -70,7 +69,7 @@ export const UserDelete = ({ user, onUpdated, onDeleted }: Props) => {
 
   return (
     <>
-      <Button
+      <KunButton
         isIconOnly
         aria-label="永久删除用户"
         size="sm"
@@ -79,7 +78,7 @@ export const UserDelete = ({ user, onUpdated, onDeleted }: Props) => {
         onPress={onOpen}
       >
         <Trash2 size={16} />
-      </Button>
+      </KunButton>
 
       <Modal size="2xl" isOpen={isOpen} onClose={onClose}>
         <ModalContent>
@@ -108,9 +107,9 @@ export const UserDelete = ({ user, onUpdated, onDeleted }: Props) => {
             </div>
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onClose}>
+            <KunButton variant="light" onPress={onClose}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               isPending={deleting}

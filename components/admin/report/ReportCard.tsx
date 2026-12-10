@@ -1,21 +1,19 @@
 'use client'
 
 import { useState } from 'react'
+import { Checkbox } from '@heroui/react'
+import { Card, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
+import { Divider } from '~/components/ui/Divider'
 import {
-  Button,
-  Card,
-  CardBody,
-  Checkbox,
-  Chip,
-  Divider,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  Textarea,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { Textarea } from '~/components/ui/Textarea'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { KunAvatar } from '~/components/kun/floating-card/KunAvatar'
 import { formatDate } from '~/utils/time'
 import { ReportHandler } from './ReportHandler'
@@ -199,7 +197,7 @@ export const ReportCard = ({
           ) : null}
 
           <div className="flex items-center gap-3">
-            <Button
+            <KunButton
               size="sm"
               color="danger"
               variant="flat"
@@ -207,8 +205,8 @@ export const ReportCard = ({
               isDisabled={reportStatus !== 0}
             >
               删除内容
-            </Button>
-            <Button
+            </KunButton>
+            <KunButton
               size="sm"
               color="warning"
               variant="flat"
@@ -216,7 +214,7 @@ export const ReportCard = ({
               isDisabled={reportStatus !== 0}
             >
               驳回举报
-            </Button>
+            </KunButton>
             <span className="text-xs text-default-600">
               操作会自动处理同一{targetLabel}的其他待处理举报
             </span>
@@ -247,7 +245,7 @@ export const ReportCard = ({
             </p>
           </ModalBody>
           <ModalFooter>
-            <Button
+            <KunButton
               variant="light"
               onPress={() => {
                 setHandleContent('')
@@ -255,7 +253,7 @@ export const ReportCard = ({
               }}
             >
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color={actionType === 'reject' ? 'warning' : 'danger'}
               onPress={handleUpdateReport}

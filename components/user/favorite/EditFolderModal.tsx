@@ -1,18 +1,17 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { Checkbox } from '@heroui/react'
+import { Input } from '~/components/ui/Input'
 import {
-  Button,
-  Checkbox,
-  Input,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  Textarea,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { Textarea } from '~/components/ui/Textarea'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Pencil, Plus } from 'lucide-react'
 import { kunFetchPost, kunFetchPut } from '~/utils/kunFetch'
 import toast from 'react-hot-toast'
@@ -80,7 +79,7 @@ export const EditFolderModal = ({
 
   return (
     <>
-      <Button
+      <KunButton
         startContent={
           action === 'create' ? (
             <Plus className="w-4 h-4" />
@@ -93,7 +92,7 @@ export const EditFolderModal = ({
         onPress={handleOpen}
       >
         {action === 'create' ? '创建新收藏夹' : '编辑'}
-      </Button>
+      </KunButton>
 
       <Modal isOpen={isOpen} onClose={onClose}>
         <ModalContent>
@@ -125,9 +124,9 @@ export const EditFolderModal = ({
             </Checkbox>
           </ModalBody>
           <ModalFooter>
-            <Button color="danger" variant="light" onPress={onClose}>
+            <KunButton color="danger" variant="light" onPress={onClose}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="primary"
               onPress={handleCreateFolder}

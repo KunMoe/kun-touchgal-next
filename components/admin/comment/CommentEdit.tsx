@@ -6,15 +6,17 @@ import {
   Dropdown,
   DropdownItem,
   DropdownMenu,
-  DropdownTrigger,
+  DropdownTrigger
+} from '@heroui/react'
+import {
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure,
-  Textarea
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
+import { Textarea } from '~/components/ui/Textarea'
 import { MoreVertical } from 'lucide-react'
 import { kunFetchDelete, kunFetchGet, kunFetchPut } from '~/utils/kunFetch'
 import type { AdminComment } from '~/types/api/admin'
@@ -188,7 +190,7 @@ export const CommentEdit = ({
             />
           </ModalBody>
           <ModalFooter>
-            <Button
+            <KunButton
               variant="light"
               onPress={() => {
                 setEditContent('')
@@ -196,7 +198,7 @@ export const CommentEdit = ({
               }}
             >
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={handleUpdateComment}
@@ -218,9 +220,9 @@ export const CommentEdit = ({
             </p>
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseDelete}>
+            <KunButton variant="light" onPress={onCloseDelete}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={handleDeleteComment}

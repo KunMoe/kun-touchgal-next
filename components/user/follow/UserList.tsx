@@ -1,6 +1,7 @@
 'use client'
 
-import { Avatar, Card, CardBody } from '@heroui/react'
+import { Avatar } from '~/components/ui/Avatar'
+import { Card, CardBody } from '~/components/ui/Card'
 import { Users } from 'lucide-react'
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { kunFetchGet } from '~/utils/kunFetch'

@@ -1,8 +1,8 @@
 'use client'
 
 import { useLayoutEffect, useRef, useState } from 'react'
-import Link from 'next/link'
-import { Card, CardBody, Chip } from '@heroui/react'
+import { KunCardLink, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
 import { KunImage } from '~/components/ui/Image'
 import { SUPPORTED_TYPE_MAP } from '~/constants/resource'
 import { cn } from '~/utils/cn'
@@ -93,9 +93,7 @@ export const GalgameSummaryCard = ({ galgame }: Props) => {
   const [bannerFailed, setBannerFailed] = useState(false)
 
   return (
-    <Card
-      isPressable
-      as={Link}
+    <KunCardLink
       href={`/${galgame.uniqueId}`}
       className="group w-full after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-large after:ring-1 after:ring-inset after:ring-divider after:transition hover:after:ring-primary-400"
     >
@@ -127,6 +125,6 @@ export const GalgameSummaryCard = ({ galgame }: Props) => {
           <TypeChips types={galgame.type} />
         </div>
       </CardBody>
-    </Card>
+    </KunCardLink>
   )
 }

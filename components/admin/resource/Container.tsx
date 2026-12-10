@@ -6,20 +6,22 @@ import {
   DropdownItem,
   DropdownMenu,
   DropdownTrigger,
-  Input,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
   Table,
   TableBody,
   TableCell,
   TableColumn,
   TableHeader,
-  TableRow,
-  useDisclosure
+  TableRow
 } from '@heroui/react'
+import { Input } from '~/components/ui/Input'
+import {
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { ChevronDown, Eye, EyeOff, Search, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { kunFetchDelete, kunFetchGet, kunFetchPut } from '~/utils/kunFetch'
@@ -264,7 +266,7 @@ export const Resource = ({ initialResources, initialTotal }: Props) => {
                   </DropdownItem>
                 </DropdownMenu>
               </Dropdown>
-              <Button
+              <KunButton
                 color="danger"
                 variant="flat"
                 size="sm"
@@ -272,7 +274,7 @@ export const Resource = ({ initialResources, initialTotal }: Props) => {
                 onPress={onBatchOpen}
               >
                 批量删除 ({selectedCount})
-              </Button>
+              </KunButton>
             </>
           )}
         </div>
@@ -402,17 +404,17 @@ export const Resource = ({ initialResources, initialTotal }: Props) => {
           </ModalBody>
           <ModalFooter>
             {batch.isRunning ? (
-              <Button
+              <KunButton
                 variant="light"
                 onPress={batch.stop}
                 isDisabled={batch.isStopping}
               >
                 停止剩余
-              </Button>
+              </KunButton>
             ) : (
-              <Button variant="light" onPress={onBatchClose}>
+              <KunButton variant="light" onPress={onBatchClose}>
                 取消
-              </Button>
+              </KunButton>
             )}
             <KunButton
               color="danger"

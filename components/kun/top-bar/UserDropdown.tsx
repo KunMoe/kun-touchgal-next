@@ -4,16 +4,17 @@ import {
   Dropdown,
   DropdownItem,
   DropdownMenu,
-  DropdownTrigger,
-  Avatar,
-  Button,
+  DropdownTrigger
+} from '@heroui/react'
+import { Avatar } from '~/components/ui/Avatar'
+import {
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import {
   ArrowLeftRight,
   CalendarCheck,
@@ -395,9 +396,9 @@ export const UserDropdown = () => {
                 </p>
               </ModalBody>
               <ModalFooter>
-                <Button color="danger" variant="light" onPress={onClose}>
+                <KunButton color="danger" variant="light" onPress={onClose}>
                   关闭
-                </Button>
+                </KunButton>
                 <KunButton
                   color="primary"
                   onPress={() => {

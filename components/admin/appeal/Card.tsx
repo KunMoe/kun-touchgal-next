@@ -1,20 +1,17 @@
 'use client'
 
+import { Avatar } from '~/components/ui/Avatar'
+import { Card, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
 import {
-  Avatar,
-  Button,
-  Card,
-  CardBody,
-  Chip,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { useState } from 'react'
-import Link from 'next/link'
 import { ExternalLink } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { kunFetchPut } from '~/utils/kunFetch'
@@ -25,6 +22,7 @@ import { APPEAL_STATUS_MAP } from '~/constants/appeal'
 import { MODERATION_CONTENT_TYPE_MAP } from '~/constants/moderation'
 import type { AdminAppealItem } from '~/types/api/appeal'
 import { KunButton } from '~/components/ui/Button'
+import { KunLinkButton } from '~/components/ui/LinkButton'
 
 const statusColorMap: Record<string, 'warning' | 'success' | 'danger'> = {
   pending: 'warning',
@@ -89,8 +87,7 @@ export const AppealCard = ({ appeal, onHandled }: Props) => {
             #{appeal.id} · <KunTimeAgo date={appeal.updated} />
           </span>
           {contentLink && (
-            <Button
-              as={Link}
+            <KunLinkButton
               href={contentLink}
               target="_blank"
               size="sm"
@@ -100,7 +97,7 @@ export const AppealCard = ({ appeal, onHandled }: Props) => {
               startContent={<ExternalLink className="size-4" />}
             >
               查看内容
-            </Button>
+            </KunLinkButton>
           )}
         </div>
 
@@ -183,9 +180,9 @@ export const AppealCard = ({ appeal, onHandled }: Props) => {
               </p>
             </ModalBody>
             <ModalFooter>
-              <Button variant="light" onPress={onClose}>
+              <KunButton variant="light" onPress={onClose}>
                 取消
-              </Button>
+              </KunButton>
               <KunButton
                 color="danger"
                 isPending={handling}

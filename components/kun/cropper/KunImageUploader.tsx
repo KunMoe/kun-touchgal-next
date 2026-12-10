@@ -2,7 +2,7 @@
 
 import toast from 'react-hot-toast'
 import { useState } from 'react'
-import { Button } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 import { Upload } from 'lucide-react'
 import { cn } from '~/utils/cn'
 
@@ -72,14 +72,14 @@ export const KunImageUploader = ({ onImageSelect }: ImageUploaderProps) => {
         <Upload className="w-12 h-12 mb-4 text-default-400" />
         <p className="mb-2">拖放图片到此处或</p>
         <label htmlFor="image-upload">
-          <Button
+          <KunButton
             as="span"
             color="primary"
             variant="flat"
             className="cursor-pointer"
           >
             选择文件
-          </Button>
+          </KunButton>
           <input
             type="file"
             id="image-upload"

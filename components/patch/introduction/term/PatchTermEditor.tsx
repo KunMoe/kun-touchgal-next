@@ -1,19 +1,17 @@
 'use client'
 
 import { useReducer, useState } from 'react'
+import { Checkbox, ScrollShadow } from '@heroui/react'
 import {
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure,
-  Button,
-  Chip,
-  Checkbox,
-  ScrollShadow,
-  Link
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
+import { Chip } from '~/components/ui/Chip'
+import { Link } from '~/components/ui/Link'
 import { useDebounce } from 'use-debounce'
 import { useRouter } from '@bprogress/next/app'
 import toast from 'react-hot-toast'
@@ -174,14 +172,14 @@ export const PatchTermEditor = ({
 
   return (
     <div>
-      <Button
+      <KunButton
         onPress={handleOpen}
         color="primary"
         variant="bordered"
         startContent={<Icon size={20} />}
       >
         {config.text.button}
-      </Button>
+      </KunButton>
 
       <Modal
         isOpen={isOpen}
@@ -237,9 +235,9 @@ export const PatchTermEditor = ({
           </ModalBody>
           <ModalFooter className="flex-col">
             <div className="ml-auto space-x-2">
-              <Button variant="flat" onPress={onClose}>
+              <KunButton variant="flat" onPress={onClose}>
                 取消
-              </Button>
+              </KunButton>
               <KunButton
                 color="primary"
                 onPress={handleSubmit}

@@ -1,15 +1,15 @@
 'use client'
 
 import { lazy, Suspense, useState } from 'react'
+import { Checkbox } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 import {
-  Button,
-  Checkbox,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader
-} from '@heroui/react'
+} from '~/components/ui/Modal'
 import { Upload } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
 import { can } from '~/constants/permission'
@@ -25,14 +25,14 @@ const EditBannerContentFallback = ({ onClose }: { onClose: () => void }) => {
               <Upload className="mb-4 h-12 w-12 text-default-400" />
               <p className="mb-2">拖放图片到此处或</p>
               <label>
-                <Button
+                <KunButton
                   as="span"
                   color="primary"
                   variant="flat"
                   className="cursor-pointer"
                 >
                   选择文件
-                </Button>
+                </KunButton>
               </label>
             </div>
           </div>
@@ -44,10 +44,10 @@ const EditBannerContentFallback = ({ onClose }: { onClose: () => void }) => {
         </Checkbox>
       </ModalBody>
       <ModalFooter>
-        <Button variant="light" onPress={onClose}>
+        <KunButton variant="light" onPress={onClose}>
           取消
-        </Button>
-        <Button color="danger">更改</Button>
+        </KunButton>
+        <KunButton color="danger">更改</KunButton>
       </ModalFooter>
     </>
   )
@@ -72,7 +72,7 @@ export const EditBanner = ({ patch }: PatchHeaderBannerProps) => {
   return (
     <>
       {can(user, 'banner.edit') && (
-        <Button
+        <KunButton
           color="default"
           variant="shadow"
           size="sm"
@@ -83,7 +83,7 @@ export const EditBanner = ({ patch }: PatchHeaderBannerProps) => {
           title="更改预览图片"
         >
           更改图片
-        </Button>
+        </KunButton>
       )}
 
       {isOpen && (

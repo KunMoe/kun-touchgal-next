@@ -3,17 +3,16 @@
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useShallow } from 'zustand/react/shallow'
+import { Input } from '~/components/ui/Input'
 import {
-  Button,
-  Input,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  Textarea,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { Textarea } from '~/components/ui/Textarea'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Edit2 } from 'lucide-react'
 import { USER_STATUS_MAP } from '~/constants/user'
 import { KUN_ROLE_LABEL } from '~/constants/role'
@@ -133,7 +132,7 @@ export const UserEdit = ({ initialUser, onUpdated }: Props) => {
 
   return (
     <>
-      <Button
+      <KunButton
         isIconOnly
         aria-label="编辑用户"
         size="sm"
@@ -141,7 +140,7 @@ export const UserEdit = ({ initialUser, onUpdated }: Props) => {
         onPress={handleOpen}
       >
         <Edit2 size={16} />
-      </Button>
+      </KunButton>
 
       <Modal size="2xl" isOpen={isOpen} onClose={handleClose}>
         <ModalContent>
@@ -193,13 +192,13 @@ export const UserEdit = ({ initialUser, onUpdated }: Props) => {
                 }
                 isReadOnly
                 endContent={
-                  <Button
+                  <KunButton
                     size="sm"
                     variant="flat"
                     onPress={() => setResetImageCount((prev) => !prev)}
                   >
                     {resetImageCount ? '撤销' : '清零'}
-                  </Button>
+                  </KunButton>
                 }
               />
               <Input
@@ -246,9 +245,9 @@ export const UserEdit = ({ initialUser, onUpdated }: Props) => {
             >
               关闭两步验证
             </KunButton>
-            <Button color="danger" variant="light" onPress={handleClose}>
+            <KunButton color="danger" variant="light" onPress={handleClose}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="primary"
               isDisabled={disabling2FA || !hasChanges}

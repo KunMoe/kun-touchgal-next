@@ -1,10 +1,9 @@
 'use client'
 
-import { Card, CardBody, CardFooter } from '@heroui/react'
+import { KunCardLink, CardBody, CardFooter } from '~/components/ui/Card'
 import { ArrowRight, Calendar, Type } from 'lucide-react'
 import { KunPostMetadata } from '~/lib/mdx/types'
 import { formatDate } from '~/utils/time'
-import Link from 'next/link'
 
 interface Props {
   post: KunPostMetadata
@@ -14,9 +13,7 @@ export const KunAboutCard = ({ post }: Props) => {
   const textCount = Math.max(post.textCount, 0)
 
   return (
-    <Card
-      isPressable
-      as={Link}
+    <KunCardLink
       href={`/doc/${post.slug}`}
       className="group w-full overflow-hidden rounded-[22px] border border-default-200/60 bg-background shadow-[0_12px_32px_rgba(15,23,42,0.05)] transition-[box-shadow,transform,scale] duration-300 hover:shadow-[0_16px_42px_rgba(15,23,42,0.08)] motion-reduce:transition-none dark:bg-content1 dark:shadow-[0_12px_32px_rgba(0,0,0,0.15)]"
     >
@@ -56,6 +53,6 @@ export const KunAboutCard = ({ post }: Props) => {
         <span className="text-sm font-medium text-default-600">阅读文档</span>
         <ArrowRight className="size-4 text-primary-500 transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none" />
       </CardFooter>
-    </Card>
+    </KunCardLink>
   )
 }

@@ -1,6 +1,7 @@
 'use client'
 
-import { Chip, Input } from '@heroui/react'
+import { Chip } from '~/components/ui/Chip'
+import { Input } from '~/components/ui/Input'
 import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useDebounce } from 'use-debounce'

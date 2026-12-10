@@ -1,22 +1,18 @@
 'use client'
 
 import { useEffect, useRef, useState, useTransition } from 'react'
+import { Switch } from '@heroui/react'
+import { Card, CardBody, CardFooter, CardHeader } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
+import { Input } from '~/components/ui/Input'
 import {
-  Button,
-  Card,
-  CardBody,
-  CardFooter,
-  CardHeader,
-  Chip,
-  Input,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  Switch,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { useUserStore } from '~/store/userStore'
 import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import toast from 'react-hot-toast'
@@ -307,13 +303,13 @@ export const TwoFactorAuth = () => {
               />
             </ModalBody>
             <ModalFooter>
-              <Button
+              <KunButton
                 variant="light"
                 onPress={closePasswordModal}
                 isDisabled={isPending}
               >
                 取消
-              </Button>
+              </KunButton>
               <KunSubmitButton color="primary">继续</KunSubmitButton>
             </ModalFooter>
           </KunForm>
@@ -372,7 +368,7 @@ export const TwoFactorAuth = () => {
                     readOnly
                     className="font-mono"
                   />
-                  <Button
+                  <KunButton
                     color="primary"
                     variant="flat"
                     onPress={() => {
@@ -381,15 +377,15 @@ export const TwoFactorAuth = () => {
                     }}
                   >
                     复制
-                  </Button>
+                  </KunButton>
                 </div>
               </div>
             </div>
           </ModalBody>
           <ModalFooter>
-            <Button color="danger" variant="light" onPress={onClose}>
+            <KunButton color="danger" variant="light" onPress={onClose}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="primary"
               onPress={verifyAndEnable}
@@ -451,14 +447,14 @@ export const TwoFactorAuth = () => {
             </div>
           </ModalBody>
           <ModalFooter>
-            <Button
+            <KunButton
               color="danger"
               variant="light"
               onPress={closeDisableModal}
               isDisabled={isPending}
             >
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={disable2FA}
@@ -498,7 +494,7 @@ export const TwoFactorAuth = () => {
             </div>
           </ModalBody>
           <ModalFooter>
-            <Button
+            <KunButton
               color="primary"
               onPress={() => {
                 navigator.clipboard.writeText(authStatus.backupCode.join('\n'))
@@ -506,10 +502,10 @@ export const TwoFactorAuth = () => {
               }}
             >
               复制所有代码
-            </Button>
-            <Button color="primary" onPress={onBackupClose}>
+            </KunButton>
+            <KunButton color="primary" onPress={onBackupClose}>
               完成
-            </Button>
+            </KunButton>
           </ModalFooter>
         </ModalContent>
       </Modal>

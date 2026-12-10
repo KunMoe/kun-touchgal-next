@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Chip, Textarea } from '@heroui/react'
+import { Chip } from '~/components/ui/Chip'
+import { Textarea } from '~/components/ui/Textarea'
 import { Undo2, X } from 'lucide-react'
 import { cn } from '~/utils/cn'
 import {

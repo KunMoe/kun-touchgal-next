@@ -1,4 +1,4 @@
-import { Input } from '@heroui/react'
+import { Input } from '~/components/ui/Input'
 
 interface Props {
   date: string

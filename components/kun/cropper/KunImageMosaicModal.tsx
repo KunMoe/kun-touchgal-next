@@ -1,13 +1,12 @@
 'use client'
 
 import {
-  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader
-} from '@heroui/react'
+} from '~/components/ui/Modal'
 import toast from 'react-hot-toast'
 import { FC, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
@@ -295,14 +294,14 @@ const KunMosaicWorkspace = ({
         </div>
       </ModalBody>
       <ModalFooter>
-        <Button
+        <KunButton
           color="danger"
           variant="light"
           onPress={onClose}
           isDisabled={pending}
         >
           取消
-        </Button>
+        </KunButton>
         <KunButton
           color="primary"
           onPress={handleMosaicComplete}

@@ -1,6 +1,7 @@
 'use client'
 
-import { Card, CardBody, CardFooter, CardHeader, Switch } from '@heroui/react'
+import { Switch } from '@heroui/react'
+import { Card, CardBody, CardFooter, CardHeader } from '~/components/ui/Card'
 import { useUserStore } from '~/store/userStore'
 import { patchKunUser } from '~/store/session'
 import { kunFetchPost } from '~/utils/kunFetch'

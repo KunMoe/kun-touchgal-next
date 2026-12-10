@@ -1,6 +1,6 @@
 'use client'
 
-import { Progress } from '@heroui/react'
+import { Progress } from '~/components/ui/Progress'
 import { useEffect, useState } from 'react'
 import { getKunCountdownProgress, getKunCountdownSeconds } from './countdown'
 

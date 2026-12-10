@@ -1,6 +1,9 @@
 'use client'
 
-import { Button, Card, CardBody, Chip, Input, Switch } from '@heroui/react'
+import { Switch } from '@heroui/react'
+import { Card, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
+import { Input } from '~/components/ui/Input'
 import { useState } from 'react'
 import { ExternalLink, Plus } from 'lucide-react'
 import { kunFetchPut } from '~/utils/kunFetch'
@@ -112,7 +115,7 @@ export const RedirectSetting = ({ setting }: Props) => {
               placeholder="请输入域名, 建议不带 http / https"
             />
 
-            <Button
+            <KunButton
               isIconOnly
               aria-label="添加排除域名"
               variant="flat"
@@ -120,7 +123,7 @@ export const RedirectSetting = ({ setting }: Props) => {
               onPress={addExcludedDomain}
             >
               <Plus className="w-4 h-4" />
-            </Button>
+            </KunButton>
           </div>
 
           <div className="flex flex-wrap gap-2">

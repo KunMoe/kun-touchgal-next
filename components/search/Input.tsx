@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Button, Chip, Tooltip } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Chip } from '~/components/ui/Chip'
+import { Tooltip } from '~/components/ui/Tooltip'
 import { cn } from '~/utils/cn'
 import { isKunEnterKey, isKunImeEnter } from '~/utils/kunKeyboard'
 import {
@@ -317,20 +319,20 @@ export const SearchInput = ({
 
         {isShowClearButton && (
           <Tooltip content="清除搜索内容">
-            <Button
+            <KunButton
               isIconOnly
               key="delete_button"
               variant="light"
               onPress={handleClearInput}
             >
               <X />
-            </Button>
+            </KunButton>
           </Tooltip>
         )}
 
-        <Button color="primary" onPress={() => handleExecuteSearch()}>
+        <KunButton color="primary" onPress={() => handleExecuteSearch()}>
           搜索
-        </Button>
+        </KunButton>
       </div>
     </div>
   )

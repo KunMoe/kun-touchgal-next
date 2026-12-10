@@ -1,5 +1,5 @@
-import { Card, CardBody } from '@heroui/react'
-import { Chip } from '@heroui/react'
+import { Card, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
 import Link from 'next/link'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunPatchAttribute } from '~/components/kun/PatchAttribute'

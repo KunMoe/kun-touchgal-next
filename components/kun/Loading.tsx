@@ -1,4 +1,4 @@
-import { Spinner } from '@heroui/react'
+import { Spinner } from '~/components/ui/Spinner'
 import { cn } from '~/utils/cn'
 
 interface Props {

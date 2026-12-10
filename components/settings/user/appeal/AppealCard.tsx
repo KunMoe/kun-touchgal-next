@@ -1,6 +1,9 @@
 'use client'
 
-import { Button, Chip, Modal, useDisclosure } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Chip } from '~/components/ui/Chip'
+import { Modal } from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { withUnchangedFields } from '~/utils/appealPayload'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunAppealPayload } from '~/components/kun/AppealPayload'
@@ -91,9 +94,9 @@ export const AppealCard = ({ item, onRefresh }: Props) => {
       {editable && (
         <>
           <div className="flex justify-end">
-            <Button color="primary" size="sm" onPress={onOpen}>
+            <KunButton color="primary" size="sm" onPress={onOpen}>
               申诉
-            </Button>
+            </KunButton>
           </div>
 
           <Modal

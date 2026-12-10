@@ -1,5 +1,5 @@
-import Link from 'next/link'
-import { Card, CardBody, Chip } from '@heroui/react'
+import { KunCardLink, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunAvatar } from '~/components/kun/floating-card/KunAvatar'
 import type { Conversation } from '~/types/api/conversation'
@@ -10,9 +10,7 @@ interface Props {
 
 export const ConversationCard = ({ conversation }: Props) => {
   return (
-    <Card
-      isPressable
-      as={Link}
+    <KunCardLink
       href={`/message/chat/${conversation.id}`}
       className="w-full border border-default-100 dark:border-default-200"
     >
@@ -45,6 +43,6 @@ export const ConversationCard = ({ conversation }: Props) => {
           </Chip>
         )}
       </CardBody>
-    </Card>
+    </KunCardLink>
   )
 }

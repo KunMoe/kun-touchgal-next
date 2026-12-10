@@ -1,7 +1,8 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Button, Input } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Input } from '~/components/ui/Input'
 import toast from 'react-hot-toast'
 import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { fetchVNDBDetails } from '~/utils/vndb'
@@ -147,14 +148,14 @@ export const VNDBRelationInput = ({
       </p>
       <div className="flex items-center text-sm">
         {data.vndbRelationId && (
-          <Button
+          <KunButton
             className="mr-4"
             color="primary"
             size="sm"
             onPress={handleFetchRelation}
           >
             获取 Release 数据
-          </Button>
+          </KunButton>
         )}
       </div>
       {preview && (

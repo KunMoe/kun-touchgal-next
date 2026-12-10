@@ -1,8 +1,9 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Button, Input } from '@heroui/react'
-import Link from 'next/link'
+import { KunButton } from '~/components/ui/Button'
+import { KunLinkButton } from '~/components/ui/LinkButton'
+import { Input } from '~/components/ui/Input'
 import toast from 'react-hot-toast'
 import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { normalizeExternalId } from '~/utils/normalizeExternalId'
@@ -120,13 +121,12 @@ export const BangumiInput = ({ errors, data, update, excludeId }: Props) => {
       />
       <div className="flex items-center gap-2 text-sm">
         {data.bangumiId && (
-          <Button color="primary" size="sm" onPress={handleFetch}>
+          <KunButton color="primary" size="sm" onPress={handleFetch}>
             获取 Bangumi 数据
-          </Button>
+          </KunButton>
         )}
         {duplicateUniqueId && (
-          <Button
-            as={Link}
+          <KunLinkButton
             color="primary"
             target="_blank"
             href={`/${duplicateUniqueId}`}
@@ -134,7 +134,7 @@ export const BangumiInput = ({ errors, data, update, excludeId }: Props) => {
             size="sm"
           >
             跳转到重复游戏
-          </Button>
+          </KunLinkButton>
         )}
       </div>
       {preview && (

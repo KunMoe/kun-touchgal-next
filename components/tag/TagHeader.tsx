@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
-import { Button, useDisclosure } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Plus } from 'lucide-react'
 import { KunHeader } from '../kun/Header'
 import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'
@@ -38,7 +39,7 @@ export const TagHeader = ({ setNewTag }: Props) => {
         headerEndContent={
           <>
             {can(user, 'tag.manage') && (
-              <Button
+              <KunButton
                 color="primary"
                 onPress={() => {
                   setHasOpened(true)
@@ -49,7 +50,7 @@ export const TagHeader = ({ setNewTag }: Props) => {
                 startContent={<Plus />}
               >
                 创建标签
-              </Button>
+              </KunButton>
             )}
           </>
         }

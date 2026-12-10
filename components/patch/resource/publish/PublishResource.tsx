@@ -2,15 +2,14 @@
 
 import { useRef, useState, type ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
+import { Link } from '~/components/ui/Link'
 import {
-  Button,
-  Link,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  Progress
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { Progress } from '~/components/ui/Progress'
 import toast from 'react-hot-toast'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { ResourceLinksInput } from './ResourceLinksInput'
@@ -170,7 +169,7 @@ export const PublishResource = ({
             <h3 className="text-xl font-semibold">请先选择资源的类别</h3>
             <div className="flex gap-4">
               {SUPPORTED_RESOURCE_SECTION.map((s) => (
-                <Button
+                <KunButton
                   key={s}
                   size="lg"
                   variant="bordered"
@@ -190,7 +189,7 @@ export const PublishResource = ({
                 >
                   {sectionIcons[s]}
                   {RESOURCE_SECTION_MAP[s]}
-                </Button>
+                </KunButton>
               ))}
             </div>
           </div>
@@ -236,9 +235,9 @@ export const PublishResource = ({
 
       <ModalFooter className="flex-col items-end">
         <div className="space-x-2">
-          <Button color="danger" variant="light" onPress={onClose}>
+          <KunButton color="danger" variant="light" onPress={onClose}>
             取消
-          </Button>
+          </KunButton>
           {(sectionConfirmed || !needsSectionPreselection) && (
             <KunButton
               color="primary"

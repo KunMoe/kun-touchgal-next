@@ -3,7 +3,8 @@
 import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import { toast } from 'react-hot-toast'
-import { Button, Chip } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Chip } from '~/components/ui/Chip'
 import { iconVariants, textVariants, toastVariants } from '~/motion/sooner'
 import { loliAttribute } from './utils/loli'
 import Image from 'next/image'
@@ -62,7 +63,7 @@ export const KunSoonerToast = ({ message, t }: ToastProps) => {
           </div>
         </div>
         <div className="flex">
-          <Button
+          <KunButton
             isIconOnly
             variant="light"
             aria-label="关闭"
@@ -75,7 +76,7 @@ export const KunSoonerToast = ({ message, t }: ToastProps) => {
             >
               <X className="size-5" />
             </motion.div>
-          </Button>
+          </KunButton>
         </div>
       </div>
     </motion.div>

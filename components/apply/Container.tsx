@@ -3,15 +3,11 @@
 import { useState } from 'react'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import { KunHeader } from '~/components/kun/Header'
-import {
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  Chip,
-  Divider,
-  Progress
-} from '@heroui/react'
+import { Card, CardBody, CardHeader } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
+import { Divider } from '~/components/ui/Divider'
+import { Progress } from '~/components/ui/Progress'
+import { Link } from '~/components/ui/Link'
 import {
   BadgeCheck,
   CheckCircle2,
@@ -19,13 +15,12 @@ import {
   LogIn,
   Trophy
 } from 'lucide-react'
-import NextLink from 'next/link'
 import { useRouter } from '@bprogress/next/app'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
-import { Link } from '@heroui/react'
 import toast from 'react-hot-toast'
 import { KunButton } from '~/components/ui/Button'
+import { KunLinkButton } from '~/components/ui/LinkButton'
 import { buildKunLoginHref } from '~/utils/loginRedirect'
 import { CREATOR_APPLY_MIN_RESOURCES } from '~/constants/ticket'
 import type { CreatorEligibility } from '~/types/api/apply'
@@ -141,8 +136,7 @@ export const ApplyContainer = ({ eligibility }: Props) => {
           </div>
 
           {isGuest ? (
-            <Button
-              as={NextLink}
+            <KunLinkButton
               href={LOGIN_HREF}
               color="primary"
               size="lg"
@@ -150,7 +144,7 @@ export const ApplyContainer = ({ eligibility }: Props) => {
               className="w-full"
             >
               登录后申请
-            </Button>
+            </KunLinkButton>
           ) : (
             <KunButton
               color="primary"

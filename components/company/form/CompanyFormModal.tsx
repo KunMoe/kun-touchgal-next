@@ -3,16 +3,16 @@
 import { useMemo, useEffect, useTransition } from 'react'
 import { useForm } from 'react-hook-form'
 import toast from 'react-hot-toast'
+import { KunButton } from '~/components/ui/Button'
+import { Input } from '~/components/ui/Input'
 import {
-  Button,
-  Input,
   Modal,
   ModalBody,
   ModalContent,
   ModalHeader,
-  Textarea,
   ModalFooter
-} from '@heroui/react'
+} from '~/components/ui/Modal'
+import { Textarea } from '~/components/ui/Textarea'
 import { SUPPORTED_LANGUAGE_MAP } from '~/constants/resource'
 import { kunFetchPost, kunFetchPut } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
@@ -204,9 +204,9 @@ export const CompanyFormModal: FC<Props> = ({
             </div>
           </ModalBody>
           <ModalFooter>
-            <Button variant="flat" onPress={handleClose}>
+            <KunButton variant="flat" onPress={handleClose}>
               取消
-            </Button>
+            </KunButton>
             <KunSubmitButton color="primary">
               {isEdit ? '保存' : '创建'}
             </KunSubmitButton>

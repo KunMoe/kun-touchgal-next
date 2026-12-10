@@ -1,6 +1,7 @@
 'use client'
 
-import { Card, CardBody, Tab, Tabs } from '@heroui/react'
+import { Tab, Tabs } from '@heroui/react'
+import { Card, CardBody } from '~/components/ui/Card'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 

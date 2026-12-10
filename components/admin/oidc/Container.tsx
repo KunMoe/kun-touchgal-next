@@ -2,16 +2,8 @@
 
 import { useState } from 'react'
 import {
-  Button,
   Checkbox,
   CheckboxGroup,
-  Chip,
-  Input,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
   Snippet,
   Switch,
   Table,
@@ -19,10 +11,19 @@ import {
   TableCell,
   TableColumn,
   TableHeader,
-  TableRow,
-  Textarea,
-  useDisclosure
+  TableRow
 } from '@heroui/react'
+import { Chip } from '~/components/ui/Chip'
+import { Input } from '~/components/ui/Input'
+import {
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader
+} from '~/components/ui/Modal'
+import { Textarea } from '~/components/ui/Textarea'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import toast from 'react-hot-toast'
 import { kunFetchDelete, kunFetchPost, kunFetchPut } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
@@ -189,9 +190,9 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">OIDC 应用管理</h1>
-        <Button color="primary" onPress={openCreate}>
+        <KunButton color="primary" onPress={openCreate}>
           新建应用
-        </Button>
+        </KunButton>
       </div>
 
       <Table aria-label="OIDC 应用列表">
@@ -238,7 +239,7 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
               </TableCell>
               <TableCell>
                 <div className="flex gap-2">
-                  <Button
+                  <KunButton
                     size="sm"
                     variant="flat"
                     onPress={() =>
@@ -246,22 +247,22 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
                     }
                   >
                     凭据
-                  </Button>
-                  <Button
+                  </KunButton>
+                  <KunButton
                     size="sm"
                     variant="flat"
                     onPress={() => openEdit(client)}
                   >
                     编辑
-                  </Button>
-                  <Button
+                  </KunButton>
+                  <KunButton
                     size="sm"
                     variant="flat"
                     color="danger"
                     onPress={() => openDelete(client)}
                   >
                     删除
-                  </Button>
+                  </KunButton>
                 </div>
               </TableCell>
             </TableRow>
@@ -358,9 +359,9 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
             </p>
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={formModal.onClose}>
+            <KunButton variant="light" onPress={formModal.onClose}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="primary"
               onPress={handleSubmit}
@@ -384,9 +385,9 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
             删除后使用该应用的登录集成将立即失效, 该操作不可撤销
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={deleteModal.onClose}>
+            <KunButton variant="light" onPress={deleteModal.onClose}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               isPending={deleting}

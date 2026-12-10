@@ -1,5 +1,5 @@
-import Link from 'next/link'
-import { Card, CardBody, Chip } from '@heroui/react'
+import { KunCardLink, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
 import type { Tag as TagType } from '~/types/api/tag'
 
 interface Props {
@@ -10,9 +10,7 @@ export const TagCard = ({ tag }: Props) => {
   const aliases = tag.alias ?? []
 
   return (
-    <Card
-      isPressable
-      as={Link}
+    <KunCardLink
       href={`/tag/${tag.id}`}
       prefetch={false}
       className="w-full border border-default-100 dark:border-default-200"
@@ -36,6 +34,6 @@ export const TagCard = ({ tag }: Props) => {
           </div>
         )}
       </CardBody>
-    </Card>
+    </KunCardLink>
   )
 }

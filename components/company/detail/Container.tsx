@@ -4,7 +4,11 @@ import { useEffect, useRef, useState } from 'react'
 import { useDebounce } from 'use-debounce'
 import dynamic from 'next/dynamic'
 import { useRouter } from '@bprogress/next/app'
-import { Button, Chip, User, useDisclosure, Link } from '@heroui/react'
+import { User } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Chip } from '~/components/ui/Chip'
+import { useDisclosure } from '~/components/ui/useDisclosure'
+import { Link } from '~/components/ui/Link'
 import { Pencil } from 'lucide-react'
 import { useMounted } from '~/hooks/useMounted'
 import { KunHeader } from '~/components/kun/Header'
@@ -223,7 +227,7 @@ export const CompanyDetailContainer: FC<Props> = ({
 
             {can(user, 'company.manage') && (
               <div className="flex gap-2">
-                <Button
+                <KunButton
                   variant="flat"
                   color="primary"
                   onPress={() => {
@@ -235,7 +239,7 @@ export const CompanyDetailContainer: FC<Props> = ({
                   startContent={<Pencil />}
                 >
                   编辑会社信息
-                </Button>
+                </KunButton>
                 <DeleteCompanyModal company={company} />
               </div>
             )}

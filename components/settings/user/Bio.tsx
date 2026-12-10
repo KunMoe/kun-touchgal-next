@@ -1,6 +1,7 @@
 'use client'
 
-import { Card, CardBody, CardFooter, CardHeader, Textarea } from '@heroui/react'
+import { Card, CardBody, CardFooter, CardHeader } from '~/components/ui/Card'
+import { Textarea } from '~/components/ui/Textarea'
 import { useUserStore } from '~/store/userStore'
 import { patchKunUser } from '~/store/session'
 import { useModerationPending } from '~/hooks/useModerationPending'

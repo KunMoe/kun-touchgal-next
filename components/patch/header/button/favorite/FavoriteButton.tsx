@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
-import { Button } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 import { Heart } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
 import toast from 'react-hot-toast'
@@ -42,7 +42,7 @@ export const FavoriteButton = ({
 
   return (
     <>
-      <Button
+      <KunButton
         isIconOnly
         size="sm"
         color={isFavorite ? 'danger' : 'default'}
@@ -58,7 +58,7 @@ export const FavoriteButton = ({
           fill={isFavorite ? '#f31260' : 'none'}
           className={cn('size-4', isFavorite ? 'text-danger-500' : '')}
         />
-      </Button>
+      </KunButton>
 
       {isOpen && (
         <FavoriteModal

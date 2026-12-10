@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Button } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 import { ChevronDown, ChevronUp, Eye, EyeOff } from 'lucide-react'
 import { KunRichText } from '~/components/kun/rich-text/KunRichText'
 import type { PatchComment } from '~/types/api/patch'
@@ -138,11 +138,11 @@ export const CommentContent = ({ comment }: Props) => {
       </div>
 
       {isOverflowing && (
-        <Button
+        <KunButton
           variant="light"
           color="primary"
           className="mt-1 px-2 py-1 text-sm"
-          onClick={() => setIsExpanded((prev) => !prev)}
+          onPress={() => setIsExpanded((prev) => !prev)}
         >
           {isExpanded ? (
             <>
@@ -155,7 +155,7 @@ export const CommentContent = ({ comment }: Props) => {
               展开评论
             </>
           )}
-        </Button>
+        </KunButton>
       )}
     </div>
   )

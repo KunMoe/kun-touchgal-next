@@ -1,12 +1,11 @@
 'use client'
 
 import {
-  Button,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader
-} from '@heroui/react'
+} from '~/components/ui/Modal'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import toast from 'react-hot-toast'
@@ -132,9 +131,9 @@ export const EditResourceDialog = ({
       </ModalBody>
 
       <ModalFooter>
-        <Button color="danger" variant="light" onPress={onClose}>
+        <KunButton color="danger" variant="light" onPress={onClose}>
           取消
-        </Button>
+        </KunButton>
         <KunButton
           color="primary"
           isPending={editing || uploadingResource}

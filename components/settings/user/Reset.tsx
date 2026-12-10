@@ -1,18 +1,14 @@
 'use client'
 
+import { Card, CardBody, CardFooter, CardHeader } from '~/components/ui/Card'
 import {
-  Card,
-  CardBody,
-  CardFooter,
-  CardHeader,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure,
-  Button
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { useRouter } from '@bprogress/next/app'
 import toast from 'react-hot-toast'
 import { useState } from 'react'
@@ -101,9 +97,9 @@ export const Reset = () => {
             </p>
           </ModalBody>
           <ModalFooter>
-            <Button color="danger" variant="light" onPress={onClose}>
+            <KunButton color="danger" variant="light" onPress={onClose}>
               关闭
-            </Button>
+            </KunButton>
             <KunButton
               isPending={loading}
               color="primary"

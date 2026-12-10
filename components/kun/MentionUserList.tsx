@@ -1,6 +1,8 @@
 'use client'
 
-import { Avatar, Listbox, ListboxItem, Skeleton } from '@heroui/react'
+import { Listbox, ListboxItem } from '@heroui/react'
+import { Avatar } from '~/components/ui/Avatar'
+import { Skeleton } from '~/components/ui/Skeleton'
 
 interface Props {
   isPending: boolean

@@ -2,7 +2,9 @@
 
 import type { z } from 'zod'
 import { Controller, useForm } from 'react-hook-form'
-import { Input, Card, CardBody, CardHeader, Divider } from '@heroui/react'
+import { Input } from '~/components/ui/Input'
+import { Card, CardBody, CardHeader } from '~/components/ui/Card'
+import { Divider } from '~/components/ui/Divider'
 import { LockKeyhole } from 'lucide-react'
 import type { forgotPasswordResetSchema } from '~/validations/forgot'
 import { kunFetchPost } from '~/utils/kunFetch'

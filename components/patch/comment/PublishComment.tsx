@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Card, CardBody, CardHeader, Button, Switch } from '@heroui/react'
+import { Switch } from '@heroui/react'
+import { Card, CardBody, CardHeader } from '~/components/ui/Card'
 import { EyeOff, Send } from 'lucide-react'
 import { kunFetchPost } from '~/utils/kunFetch'
 import toast from 'react-hot-toast'
@@ -96,9 +97,9 @@ export const PublishComment = ({
 
           <div className="flex gap-2">
             {onCancel && (
-              <Button variant="flat" onPress={onCancel}>
+              <KunButton variant="flat" onPress={onCancel}>
                 取消
-              </Button>
+              </KunButton>
             )}
             <KunButton
               color="primary"

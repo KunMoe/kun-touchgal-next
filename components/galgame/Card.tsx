@@ -1,8 +1,7 @@
 'use client'
 
 import { memo, useState } from 'react'
-import { Card, CardBody } from '@heroui/react'
-import Link from 'next/link'
+import { KunCardLink, CardBody } from '~/components/ui/Card'
 import { Eye, Star, StarOff } from 'lucide-react'
 import { KunImage } from '~/components/ui/Image'
 import { formatNumber } from '~/utils/formatNumber'
@@ -67,9 +66,7 @@ export const GalgameCard = memo(function GalgameCard({
     : null
 
   return (
-    <Card
-      isPressable
-      as={Link}
+    <KunCardLink
       href={`/${patch.uniqueId}`}
       prefetch={false}
       target={openOnNewTab ? '_blank' : '_self'}
@@ -150,6 +147,6 @@ export const GalgameCard = memo(function GalgameCard({
           </div>
         </div>
       </CardBody>
-    </Card>
+    </KunCardLink>
   )
 })

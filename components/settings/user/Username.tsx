@@ -1,19 +1,15 @@
 'use client'
 
+import { Card, CardBody, CardFooter, CardHeader } from '~/components/ui/Card'
+import { Input } from '~/components/ui/Input'
 import {
-  Card,
-  CardBody,
-  CardFooter,
-  CardHeader,
-  Input,
-  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { useUserStore } from '~/store/userStore'
 import { patchKunUser } from '~/store/session'
 import { useState } from 'react'
@@ -99,7 +95,7 @@ export const Username = () => {
           {POINT_RULES.rename.cost} 萌萌点。
         </p>
 
-        <Button
+        <KunButton
           color="primary"
           variant="solid"
           className="w-full sm:ml-auto sm:w-auto"
@@ -107,7 +103,7 @@ export const Username = () => {
           onPress={onOpen}
         >
           保存
-        </Button>
+        </KunButton>
 
         <Modal isOpen={isOpen} onOpenChange={onOpenChange}>
           <ModalContent>
@@ -123,9 +119,9 @@ export const Username = () => {
                   </p>
                 </ModalBody>
                 <ModalFooter>
-                  <Button color="danger" variant="light" onPress={onClose}>
+                  <KunButton color="danger" variant="light" onPress={onClose}>
                     关闭
-                  </Button>
+                  </KunButton>
                   <KunButton
                     color="primary"
                     onPress={() => {

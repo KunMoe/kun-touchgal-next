@@ -1,21 +1,18 @@
 'use client'
 
 import { memo, useState } from 'react'
+import { Card, CardBody, CardHeader } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
+import { Tooltip } from '~/components/ui/Tooltip'
+import { Textarea } from '~/components/ui/Textarea'
 import {
-  Card,
-  CardBody,
-  CardHeader,
-  Button,
-  Chip,
-  Tooltip,
-  Textarea,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Eye, EyeOff, Pencil, Star, Trash2, TriangleAlert } from 'lucide-react'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
@@ -248,7 +245,7 @@ export const RatingCard = memo(function RatingCard({
           <div className="flex gap-0.5">
             {user.uid > 0 && user.uid !== rating.user.id && (
               <Tooltip content="举报" placement="bottom">
-                <Button
+                <KunButton
                   variant="light"
                   isIconOnly
                   size="sm"
@@ -257,13 +254,13 @@ export const RatingCard = memo(function RatingCard({
                   className="text-default-500"
                 >
                   <TriangleAlert className="size-4" />
-                </Button>
+                </KunButton>
               </Tooltip>
             )}
             {canEdit && (
               <>
                 <Tooltip content="编辑" placement="bottom">
-                  <Button
+                  <KunButton
                     variant="light"
                     isIconOnly
                     size="sm"
@@ -272,10 +269,10 @@ export const RatingCard = memo(function RatingCard({
                     className="text-default-500"
                   >
                     <Pencil className="size-4" />
-                  </Button>
+                  </KunButton>
                 </Tooltip>
                 <Tooltip content="删除" placement="bottom">
-                  <Button
+                  <KunButton
                     variant="light"
                     isIconOnly
                     size="sm"
@@ -284,7 +281,7 @@ export const RatingCard = memo(function RatingCard({
                     className="text-danger"
                   >
                     <Trash2 className="size-4" />
-                  </Button>
+                  </KunButton>
                 </Tooltip>
               </>
             )}
@@ -314,9 +311,9 @@ export const RatingCard = memo(function RatingCard({
             <p>您确定要删除这条评价吗？该操作不可撤销。</p>
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseDelete}>
+            <KunButton variant="light" onPress={onCloseDelete}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={handleDeleteRating}
@@ -341,9 +338,9 @@ export const RatingCard = memo(function RatingCard({
             />
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseReport}>
+            <KunButton variant="light" onPress={onCloseReport}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="primary"
               onPress={handleSubmitReport}

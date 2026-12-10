@@ -2,15 +2,10 @@
 
 import type * as z from 'zod'
 import { Controller } from 'react-hook-form'
-import {
-  Card,
-  CardBody,
-  CardFooter,
-  CardHeader,
-  Input,
-  Divider,
-  Link
-} from '@heroui/react'
+import { Card, CardBody, CardFooter, CardHeader } from '~/components/ui/Card'
+import { Input } from '~/components/ui/Input'
+import { Divider } from '~/components/ui/Divider'
+import { Link } from '~/components/ui/Link'
 import toast from 'react-hot-toast'
 import { passwordSchema } from '~/validations/user'
 import { kunFetchPost } from '~/utils/kunFetch'

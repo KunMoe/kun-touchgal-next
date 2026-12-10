@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import dynamic from 'next/dynamic'
-import { Button } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 import { Download, Pencil, Share2, Trash2 } from 'lucide-react'
 import { useRouter } from '@bprogress/next/app'
 import { usePathname, useSearchParams } from 'next/navigation'
@@ -57,7 +57,7 @@ export const PatchHeaderActions = ({ patch }: PatchHeaderActionsProps) => {
   return (
     <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
       <div className="flex flex-wrap gap-2">
-        <Button
+        <KunButton
           color="primary"
           variant="shadow"
           startContent={<Download className="size-4" />}
@@ -66,13 +66,13 @@ export const PatchHeaderActions = ({ patch }: PatchHeaderActionsProps) => {
           title="下载游戏"
         >
           下载
-        </Button>
+        </KunButton>
 
         <RatingButton patchId={patch.id} />
 
         <FavoriteButton patchId={patch.id} isFavorite={patch.isFavorite} />
 
-        <Button
+        <KunButton
           variant="bordered"
           isIconOnly
           size="sm"
@@ -81,11 +81,11 @@ export const PatchHeaderActions = ({ patch }: PatchHeaderActionsProps) => {
           title="复制分享链接"
         >
           <Share2 className="size-4" />
-        </Button>
+        </KunButton>
 
         {can(user, 'galgame.rewrite') ? (
           <>
-            <Button
+            <KunButton
               variant="bordered"
               isIconOnly
               size="sm"
@@ -94,10 +94,10 @@ export const PatchHeaderActions = ({ patch }: PatchHeaderActionsProps) => {
               title="编辑游戏信息"
             >
               <Pencil className="size-4" />
-            </Button>
+            </KunButton>
 
             {can(user, 'galgame.delete') && (
-              <Button
+              <KunButton
                 variant="bordered"
                 isIconOnly
                 size="sm"
@@ -106,7 +106,7 @@ export const PatchHeaderActions = ({ patch }: PatchHeaderActionsProps) => {
                 title="删除游戏"
               >
                 <Trash2 className="size-4" />
-              </Button>
+              </KunButton>
             )}
 
             <FeedbackButton patch={patch} />

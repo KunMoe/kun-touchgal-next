@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react'
-import { Card, CardBody, CardHeader, Button } from '@heroui/react'
+import { KunLinkButton } from '~/components/ui/LinkButton'
+import { Card, CardBody, CardHeader } from '~/components/ui/Card'
 import { ArrowLeft, Loader2 } from 'lucide-react'
-import Link from 'next/link'
 import { KunNull } from '~/components/kun/Null'
 import { ChatMessage } from './ChatMessage'
 import { ChatInput } from './ChatInput'
@@ -161,15 +161,14 @@ export const ChatContainer = ({
     <Card className="h-[calc(100vh-200px)] min-h-[500px]">
       <CardHeader className="border-b border-default-200 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Button
-            as={Link}
+          <KunLinkButton
             href="/message/chat"
             variant="light"
             isIconOnly
             size="sm"
           >
             <ArrowLeft className="size-4" />
-          </Button>
+          </KunLinkButton>
           <KunAvatar
             uid={otherUser.id}
             avatarProps={{

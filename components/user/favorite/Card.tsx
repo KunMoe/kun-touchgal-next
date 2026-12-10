@@ -1,18 +1,15 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { Card, CardBody, CardHeader } from '~/components/ui/Card'
 import {
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { KunImage } from '~/components/ui/Image'
@@ -118,9 +115,9 @@ export const UserGalgameCard = ({
           <ModalHeader className="flex flex-col gap-1">移除游戏</ModalHeader>
           <ModalBody>您确定要从收藏夹移除这个游戏吗</ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseDelete}>
+            <KunButton variant="light" onPress={onCloseDelete}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={handleRemoveFavorite}

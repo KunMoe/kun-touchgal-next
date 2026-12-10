@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from 'react'
 import { useDebounce } from 'use-debounce'
 import dynamic from 'next/dynamic'
 import { kunFetchDelete, kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
-import { Chip, Button, useDisclosure, User } from '@heroui/react'
+import { User } from '@heroui/react'
+import { Chip } from '~/components/ui/Chip'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { CircleOff, Pencil } from 'lucide-react'
 import { TagDetail } from '~/types/api/tag'
 import { KunLoading } from '~/components/kun/Loading'
@@ -266,7 +268,7 @@ export const TagDetailContainer = ({
               <DeleteTagModal tag={tag} />
 
               {can(user, 'tag.manage') && (
-                <Button
+                <KunButton
                   variant="flat"
                   color="primary"
                   onPress={() => {
@@ -278,7 +280,7 @@ export const TagDetailContainer = ({
                   startContent={<Pencil />}
                 >
                   编辑该标签
-                </Button>
+                </KunButton>
               )}
               {hasOpenedEdit && (
                 <EditTagModal

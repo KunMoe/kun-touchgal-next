@@ -1,7 +1,7 @@
 'use client'
 
 import { memo } from 'react'
-import { Card, CardBody, CardHeader } from '@heroui/react'
+import { Card, CardBody, CardHeader } from '~/components/ui/Card'
 import { Resources } from '~/components/patch/resource/Resource'
 
 interface Props {

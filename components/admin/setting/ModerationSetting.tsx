@@ -1,6 +1,8 @@
 'use client'
 
-import { Card, CardBody, CardFooter, Divider, Switch } from '@heroui/react'
+import { Switch } from '@heroui/react'
+import { Card, CardBody, CardFooter } from '~/components/ui/Card'
+import { Divider } from '~/components/ui/Divider'
 import { useState } from 'react'
 import { FlaskConical, ShieldCheck } from 'lucide-react'
 import { kunFetchPut } from '~/utils/kunFetch'

@@ -1,18 +1,16 @@
 'use client'
 
+import { Tab, Tabs } from '@heroui/react'
+import { Chip } from '~/components/ui/Chip'
 import {
-  Button,
-  Chip,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  Tab,
-  Tabs,
-  Textarea,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { Textarea } from '~/components/ui/Textarea'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { useState } from 'react'
 import toast from 'react-hot-toast'
 import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
@@ -171,37 +169,37 @@ export const Report = ({ initialReports, total, title, targetType }: Props) => {
               {`已选择 ${selection.ids.size} 条`}
             </Chip>
           ) : null}
-          <Button
+          <KunButton
             variant="flat"
             onPress={selection.togglePage}
             isDisabled={!hasSelectableReport || loading || batching}
           >
             {selection.isPageSelected ? '取消全选' : '全选当前页'}
-          </Button>
-          <Button
+          </KunButton>
+          <KunButton
             variant="light"
             onPress={selection.clear}
             isDisabled={!selection.ids.size || loading || batching}
           >
             清空选择
-          </Button>
+          </KunButton>
           <div className="flex flex-wrap gap-2 sm:ml-auto">
-            <Button
+            <KunButton
               color="danger"
               variant="flat"
               onPress={() => handleOpenBatch('delete')}
               isDisabled={!selection.ids.size || loading || batching}
             >
               批量删除内容
-            </Button>
-            <Button
+            </KunButton>
+            <KunButton
               color="warning"
               variant="flat"
               onPress={() => handleOpenBatch('reject')}
               isDisabled={!selection.ids.size || loading || batching}
             >
               批量驳回举报
-            </Button>
+            </KunButton>
           </div>
         </div>
       ) : null}
@@ -292,7 +290,7 @@ export const Report = ({ initialReports, total, title, targetType }: Props) => {
             </p>
           </ModalBody>
           <ModalFooter>
-            <Button
+            <KunButton
               variant="light"
               onPress={() => {
                 setBatchContent('')
@@ -301,7 +299,7 @@ export const Report = ({ initialReports, total, title, targetType }: Props) => {
               isDisabled={batching}
             >
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color={batchAction === 'reject' ? 'warning' : 'danger'}
               onPress={handleBatch}

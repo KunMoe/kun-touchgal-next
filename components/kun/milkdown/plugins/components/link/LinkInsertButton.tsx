@@ -1,14 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import {
-  Button,
-  Input,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-  Tooltip
-} from '@heroui/react'
+import { Button, Popover, PopoverContent, PopoverTrigger } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Input } from '~/components/ui/Input'
+import { Tooltip } from '~/components/ui/Tooltip'
 import { Link2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { insertKunLinkCommand } from './linkPlugin'
@@ -71,7 +67,7 @@ export const LinkInsertButton = ({ call }: LinkInsertButtonProps) => {
                 variant="bordered"
               />
             </div>
-            <Button
+            <KunButton
               variant="flat"
               color="primary"
               onPress={handleLinkInsert}
@@ -79,7 +75,7 @@ export const LinkInsertButton = ({ call }: LinkInsertButtonProps) => {
               isDisabled={!link || !text}
             >
               确定插入
-            </Button>
+            </KunButton>
           </div>
         )}
       </PopoverContent>

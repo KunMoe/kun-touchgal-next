@@ -1,7 +1,7 @@
 'use client'
 
-import { Card, Button } from '@heroui/react'
-import Link from 'next/link'
+import { KunLinkButton } from '~/components/ui/LinkButton'
+import { Card } from '~/components/ui/Card'
 import { CheckCircle2 } from 'lucide-react'
 
 export const ApplyPending = () => {
@@ -15,9 +15,9 @@ export const ApplyPending = () => {
         <p>感谢您申请成为创作者!</p>
         <p>我们会在数小时内审核您的请求!</p>
       </div>
-      <Button as={Link} href="/" color="primary">
+      <KunLinkButton href="/" color="primary">
         返回主页
-      </Button>
+      </KunLinkButton>
     </Card>
   )
 }

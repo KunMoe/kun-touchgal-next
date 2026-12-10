@@ -3,13 +3,12 @@
 import { useState } from 'react'
 import { useRouter } from '@bprogress/next/app'
 import {
-  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
   ModalHeader
-} from '@heroui/react'
+} from '~/components/ui/Modal'
 import toast from 'react-hot-toast'
 import { kunFetchDelete } from '~/utils/kunFetch'
 import { KunButton } from '~/components/ui/Button'
@@ -51,9 +50,9 @@ export const DeletePatchDialog = ({ patchId, isOpen, onClose }: Props) => {
           所有的资源链接, 所有的贡献历史记录, 您确定要删除吗
         </ModalBody>
         <ModalFooter>
-          <Button variant="light" onPress={onClose}>
+          <KunButton variant="light" onPress={onClose}>
             取消
-          </Button>
+          </KunButton>
           <KunButton color="danger" onPress={handleDelete} isPending={deleting}>
             删除
           </KunButton>

@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Card, CardBody, CardHeader, Button, Divider } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Card, CardBody, CardHeader } from '~/components/ui/Card'
+import { Divider } from '~/components/ui/Divider'
 import { LockKeyhole, MailCheck } from 'lucide-react'
 import { useRouter } from '@bprogress/next/app'
 import { RequestForm } from './RequestForm'
@@ -54,13 +56,13 @@ export const ForgotPassword = () => {
               <br />
               如果没有收到请检查垃圾邮件。
             </p>
-            <Button
+            <KunButton
               color="primary"
               className="w-full"
               onPress={() => router.push('/login')}
             >
               返回登录
-            </Button>
+            </KunButton>
           </>
         ) : (
           <RequestForm setSent={setSent} />

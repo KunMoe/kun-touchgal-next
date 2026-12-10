@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { kunFetchPut } from '~/utils/kunFetch'
-import { Button, Tooltip } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Tooltip } from '~/components/ui/Tooltip'
 import { ThumbsUp } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
 import toast from 'react-hot-toast'
@@ -46,7 +47,7 @@ export const RatingLikeButton = ({ rating, isDisabled }: Props) => {
 
   return (
     <Tooltip key="like" color="default" content="点赞" placement="bottom">
-      <Button
+      <KunButton
         variant="light"
         isDisabled={isDisabled || loading}
         onPress={toggleLike}
@@ -54,7 +55,7 @@ export const RatingLikeButton = ({ rating, isDisabled }: Props) => {
       >
         <ThumbsUp className={cn('w-4 h-4', liked ? 'text-danger-500' : '')} />
         {likeCount}
-      </Button>
+      </KunButton>
     </Tooltip>
   )
 }

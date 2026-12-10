@@ -1,6 +1,7 @@
 'use client'
 
-import { Card, CardBody, Chip } from '@heroui/react'
+import { Card, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
 import { isValidURL } from '~/utils/validate'
 import { KunExternalLink } from '~/components/kun/external-link/ExternalLink'
 import { sanitizeUserHref } from '~/utils/safeUrl'

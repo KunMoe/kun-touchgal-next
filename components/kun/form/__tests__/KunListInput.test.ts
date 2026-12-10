@@ -1,7 +1,9 @@
 import { createElement, isValidElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Button, Chip, Input } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Chip } from '~/components/ui/Chip'
+import { Input } from '~/components/ui/Input'
 import toast from 'react-hot-toast'
 import { SortableAliasChips } from '~/components/edit/components/SortableAliasChips'
 import { aliasKey } from '~/utils/term/normalize'
@@ -47,7 +49,7 @@ const mount = (overrides: Partial<KunListInputProps> = {}) => {
   }
   renderToStaticMarkup(createElement(Probe))
   const [input] = collect(tree, Input)
-  const [plus] = collect(tree, Button)
+  const [plus] = collect(tree, KunButton)
   return {
     onChange,
     onDraftChange,

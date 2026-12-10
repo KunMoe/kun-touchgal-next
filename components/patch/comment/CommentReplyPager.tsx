@@ -1,6 +1,7 @@
 'use client'
 
-import { Button, Pagination } from '@heroui/react'
+import { Pagination } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { resolveReplyView, type ReplyViewState } from './replyPagination'
 
@@ -61,7 +62,7 @@ export const CommentReplyPager = ({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 pl-4">
       {/* 展开与收起共用同一个按钮: 切换后焦点留在原处, 不随按钮卸载丢到 body */}
-      <Button
+      <KunButton
         size="sm"
         variant="light"
         color="primary"
@@ -77,7 +78,7 @@ export const CommentReplyPager = ({
         onPress={handleToggle}
       >
         {expanded ? '收起回复' : `共 ${replyCount} 条回复，点击展开`}
-      </Button>
+      </KunButton>
 
       {expanded && pageCount > 1 && (
         <Pagination

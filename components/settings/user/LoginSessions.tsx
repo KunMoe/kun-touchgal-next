@@ -1,23 +1,19 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Card, CardBody, CardFooter, CardHeader } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
+import { Divider } from '~/components/ui/Divider'
 import {
-  Button,
-  Card,
-  CardBody,
-  CardFooter,
-  CardHeader,
-  Chip,
-  Divider,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  Skeleton,
-  Tooltip,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { Skeleton } from '~/components/ui/Skeleton'
+import { Tooltip } from '~/components/ui/Tooltip'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import {
   AlertTriangle,
   CalendarClock,
@@ -494,7 +490,7 @@ export const LoginSessions = () => {
             </div>
             <p className="mt-3 font-medium text-foreground">没能读取登录会话</p>
             <p className="mt-1 break-words text-default-500">{loadError}</p>
-            <Button
+            <KunButton
               className="mt-4"
               variant="flat"
               startContent={<RefreshCw className="size-4" />}
@@ -502,7 +498,7 @@ export const LoginSessions = () => {
               aria-label="重试读取登录会话"
             >
               重试
-            </Button>
+            </KunButton>
           </div>
         ) : sessions.length ? (
           <>
@@ -544,14 +540,14 @@ export const LoginSessions = () => {
             <p className="mt-1 text-default-500">
               刷新后仍为空时，请重新登录以创建当前设备会话。
             </p>
-            <Button
+            <KunButton
               className="mt-4"
               variant="flat"
               startContent={<RefreshCw className="size-4" />}
               onPress={refreshFromPanel}
             >
               刷新
-            </Button>
+            </KunButton>
           </div>
         )}
       </CardBody>
@@ -603,13 +599,13 @@ export const LoginSessions = () => {
             )}
           </ModalBody>
           <ModalFooter>
-            <Button
+            <KunButton
               variant="light"
               onPress={closeRevokeModal}
               isDisabled={isRevoking}
             >
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               isPending={isRevoking}

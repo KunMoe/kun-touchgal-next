@@ -1,6 +1,7 @@
 'use client'
 
-import { Button, Slider } from '@heroui/react'
+import { Slider } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 
 interface CropControlsProps {
   scale: number
@@ -53,14 +54,14 @@ export const KunCropControls = ({
 
       <div className="flex flex-col gap-2">
         <label className="text-sm text-default-700">马赛克</label>
-        <Button
+        <KunButton
           color="secondary"
           variant="flat"
           onPress={onOpenMosaic}
           isDisabled={isDisabled}
         >
           点击使用马赛克工具
-        </Button>
+        </KunButton>
       </div>
     </div>
   )

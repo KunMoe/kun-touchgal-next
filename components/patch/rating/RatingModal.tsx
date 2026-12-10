@@ -6,11 +6,10 @@ import {
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  Button,
-  Input,
-  Textarea
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { Input } from '~/components/ui/Input'
+import { Textarea } from '~/components/ui/Textarea'
 import toast from 'react-hot-toast'
 import { kunFetchPost, kunFetchPut } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
@@ -191,9 +190,9 @@ export const RatingModal = ({
         />
       </ModalBody>
       <ModalFooter>
-        <Button variant="light" onPress={onClose}>
+        <KunButton variant="light" onPress={onClose}>
           取消
-        </Button>
+        </KunButton>
         <KunButton color="primary" onPress={handleSubmit} isPending={loading}>
           {initial ? '保存修改' : '提交评分'}
         </KunButton>

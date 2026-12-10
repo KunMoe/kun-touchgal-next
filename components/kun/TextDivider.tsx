@@ -1,4 +1,4 @@
-import { Divider } from '@heroui/react'
+import { Divider } from '~/components/ui/Divider'
 import { cn } from '~/utils/cn'
 
 interface Props {

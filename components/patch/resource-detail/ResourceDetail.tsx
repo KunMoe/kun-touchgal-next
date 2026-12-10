@@ -4,16 +4,12 @@ import { useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useRouter } from '@bprogress/next/app'
 import { useSearchParams } from 'next/navigation'
-import {
-  Button,
-  Card,
-  CardBody,
-  CardHeader,
-  Chip,
-  Modal,
-  useDisclosure,
-  Tooltip
-} from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Card, CardBody, CardHeader } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
+import { Modal } from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
+import { Tooltip } from '~/components/ui/Tooltip'
 import { Clock, Download, Edit2 } from 'lucide-react'
 import { KunPatchAttribute } from '~/components/kun/PatchAttribute'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
@@ -129,7 +125,7 @@ export const ResourceDetail = ({ detail, isLoggedIn }: Props) => {
                   <div className="flex shrink-0 items-center gap-1">
                     {canEdit && (
                       <Tooltip content="编辑资源" placement="bottom">
-                        <Button
+                        <KunButton
                           isIconOnly
                           aria-label="编辑资源"
                           variant="light"
@@ -139,7 +135,7 @@ export const ResourceDetail = ({ detail, isLoggedIn }: Props) => {
                           onFocus={preloadEditResourceDialog}
                         >
                           <Edit2 className="size-4" />
-                        </Button>
+                        </KunButton>
                       </Tooltip>
                     )}
                     <ResourceLikeButton

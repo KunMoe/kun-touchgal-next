@@ -3,15 +3,14 @@
 import { useState } from 'react'
 import { Edit2 } from 'lucide-react'
 import {
-  Button,
   Modal,
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  Textarea,
-  useDisclosure
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { Textarea } from '~/components/ui/Textarea'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import toast from 'react-hot-toast'
 import { EditResourceDialog } from '~/components/patch/resource/edit/EditResourceDialog'
 import { kunFetchPut } from '~/utils/kunFetch'
@@ -90,20 +89,20 @@ export const ResourceApprovalButton = ({
 
   return (
     <div className="flex gap-2">
-      <Button
+      <KunButton
         size="sm"
         variant="flat"
         startContent={<Edit2 size={14} />}
         onPress={onOpenEdit}
       >
         编辑
-      </Button>
-      <Button size="sm" color="success" onPress={onOpenApprove}>
+      </KunButton>
+      <KunButton size="sm" color="success" onPress={onOpenApprove}>
         同意发布
-      </Button>
-      <Button size="sm" color="danger" onPress={onOpenDecline}>
+      </KunButton>
+      <KunButton size="sm" color="danger" onPress={onOpenDecline}>
         拒绝发布
-      </Button>
+      </KunButton>
 
       <Modal
         size="3xl"
@@ -131,9 +130,9 @@ export const ResourceApprovalButton = ({
             确认要通过该资源的首次发布申请吗？通过后资源将对所有用户可见。
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseApprove}>
+            <KunButton variant="light" onPress={onCloseApprove}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="primary"
               onPress={handleApprove}
@@ -158,9 +157,9 @@ export const ResourceApprovalButton = ({
             />
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onCloseDecline}>
+            <KunButton variant="light" onPress={onCloseDecline}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={handleDecline}

@@ -6,10 +6,9 @@ import {
   ModalBody,
   ModalContent,
   ModalFooter,
-  ModalHeader,
-  useDisclosure,
-  Button
-} from '@heroui/react'
+  ModalHeader
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { kunFetchDelete } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import toast from 'react-hot-toast'
@@ -50,14 +49,14 @@ export const DeleteCompanyModal: FC<Props> = ({ company }) => {
   return (
     <>
       {can(user, 'company.manage') && (
-        <Button
+        <KunButton
           variant="flat"
           color="danger"
           onPress={onOpen}
           startContent={<Trash2 />}
         >
           删除该会社
-        </Button>
+        </KunButton>
       )}
 
       <Modal isOpen={isOpen} onClose={onClose} placement="center">
@@ -68,9 +67,9 @@ export const DeleteCompanyModal: FC<Props> = ({ company }) => {
             <p className="pl-4 border-l-4 border-primary-500">{company.name}</p>
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onClose}>
+            <KunButton variant="light" onPress={onClose}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="danger"
               onPress={handleDeleteCompany}

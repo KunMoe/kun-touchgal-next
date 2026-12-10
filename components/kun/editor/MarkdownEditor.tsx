@@ -8,7 +8,8 @@ import {
   useState,
   useTransition
 } from 'react'
-import { Button, Tooltip } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Tooltip } from '~/components/ui/Tooltip'
 import { useDebounce } from 'use-debounce'
 import { isKunTransportFailure, kunFetchGet } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
@@ -436,7 +437,7 @@ export const KunMarkdownEditor = ({
             closeDelay={0}
             size="sm"
           >
-            <Button
+            <KunButton
               variant="light"
               size="sm"
               isIconOnly
@@ -444,7 +445,7 @@ export const KunMarkdownEditor = ({
               onPress={() => insertFormatting(action)}
             >
               <action.icon className="size-4" />
-            </Button>
+            </KunButton>
           </Tooltip>
         ))}
       </div>

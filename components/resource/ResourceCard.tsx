@@ -1,7 +1,6 @@
 'use client'
 
-import Link from 'next/link'
-import { Card, CardBody } from '@heroui/react'
+import { KunCardLink, CardBody } from '~/components/ui/Card'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunPatchAttribute } from '~/components/kun/PatchAttribute'
 import { KunStaticChip } from '~/components/kun/StaticChip'
@@ -22,9 +21,7 @@ export const ResourceCard = ({ resource }: Props) => {
   const title = resource.name || resource.patchName
 
   return (
-    <Card
-      isPressable
-      as={Link}
+    <KunCardLink
       href={`/${resource.uniqueId}`}
       prefetch={false}
       className={CARD_CLASS_NAME}
@@ -89,6 +86,6 @@ export const ResourceCard = ({ resource }: Props) => {
           )}
         </div>
       </CardBody>
-    </Card>
+    </KunCardLink>
   )
 }

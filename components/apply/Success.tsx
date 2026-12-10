@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect } from 'react'
-import { Button, Card, CardBody } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Card, CardBody } from '~/components/ui/Card'
 import { motion } from 'framer-motion'
 import { BadgeCheck, Home, Sparkles } from 'lucide-react'
 import { useRouter } from '@bprogress/next/app'
@@ -60,7 +61,7 @@ export const ApplySuccess = () => {
             animate={{ y: 0, opacity: 1 }}
             transition={{ delay: 0.5 }}
           >
-            <Button
+            <KunButton
               startContent={<Sparkles className="size-4" />}
               color="primary"
               variant="shadow"
@@ -69,8 +70,8 @@ export const ApplySuccess = () => {
               onPress={() => router.push('/')}
             >
               开始浏览
-            </Button>
-            <Button
+            </KunButton>
+            <KunButton
               startContent={<Home className="size-4" />}
               variant="bordered"
               className="flex-1"
@@ -78,7 +79,7 @@ export const ApplySuccess = () => {
               onPress={() => router.push('/')}
             >
               返回首页
-            </Button>
+            </KunButton>
           </motion.div>
         </CardBody>
       </Card>

@@ -1,5 +1,7 @@
 import { KunAvatar } from '~/components/kun/floating-card/KunAvatar'
-import { Avatar, Card, CardBody, Chip } from '@heroui/react'
+import { Avatar } from '~/components/ui/Avatar'
+import { Card, CardBody } from '~/components/ui/Card'
+import { Chip } from '~/components/ui/Chip'
 import { formatDate } from '~/utils/time'
 import { ADMIN_LOG_TYPE_MAP } from '~/constants/admin'
 import { DELETED_USER_NAME } from '~/constants/user'

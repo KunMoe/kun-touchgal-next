@@ -1,4 +1,6 @@
-import { Button, Card, Progress } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Card } from '~/components/ui/Card'
+import { Progress } from '~/components/ui/Progress'
 import { File as FileIcon } from 'lucide-react'
 import { toSafeObjectName } from '~/utils/safeObjectName'
 import type { FileStatus } from '../share'
@@ -26,16 +28,16 @@ export const FileUploadCard = ({ fileData, onRemove }: Props) => {
         {fileData.done ? (
           <div className="flex items-center gap-2 ml-auto">
             <span className="text-sm text-default-500">文件上传成功</span>
-            <Button color="danger" variant="flat" onPress={onRemove}>
+            <KunButton color="danger" variant="flat" onPress={onRemove}>
               移除
-            </Button>
+            </KunButton>
           </div>
         ) : fileData.error ? (
           <div className="flex items-center gap-2">
             <p className="text-sm text-danger-500">{fileData.error}</p>
-            <Button color="danger" variant="light" onPress={onRemove}>
+            <KunButton color="danger" variant="light" onPress={onRemove}>
               移除
-            </Button>
+            </KunButton>
           </div>
         ) : (
           <div className="space-y-2">

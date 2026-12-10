@@ -1,5 +1,4 @@
-import Link from 'next/link'
-import { Card, CardBody } from '@heroui/react'
+import { KunCardLink, CardBody } from '~/components/ui/Card'
 import { KunStaticChip } from '~/components/kun/StaticChip'
 import type { Company as CompanyType } from '~/types/api/company'
 
@@ -9,9 +8,7 @@ interface Props {
 
 export const CompanyCard = ({ company }: Props) => {
   return (
-    <Card
-      isPressable
-      as={Link}
+    <KunCardLink
       href={`/company/${company.id}`}
       prefetch={false}
       className="w-full"
@@ -33,6 +30,6 @@ export const CompanyCard = ({ company }: Props) => {
           </div>
         )}
       </CardBody>
-    </Card>
+    </KunCardLink>
   )
 }

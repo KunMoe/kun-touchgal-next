@@ -2,10 +2,10 @@
 
 import { useEffect } from 'react'
 import { kunFetchPut } from '~/utils/kunFetch'
-import { Button, Card, CardBody } from '@heroui/react'
+import { KunLinkButton } from '~/components/ui/LinkButton'
+import { Card, CardBody } from '~/components/ui/Card'
 import { AtSign, Bell, Globe, MessageSquare, UserPlus } from 'lucide-react'
 import { usePathname } from 'next/navigation'
-import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { useMessageStore } from '~/store/messageStore'
 import { applyUnreadSnapshot } from '~/store/session'
@@ -64,9 +64,8 @@ export const MessageNav = () => {
     <Card className="w-full lg:w-1/4">
       <CardBody className="flex flex-col gap-2">
         <div className="flex flex-row gap-2 lg:flex-col">
-          <Button
+          <KunLinkButton
             color={isNotificationSection ? 'primary' : 'default'}
-            as={Link}
             className="justify-start w-full"
             variant={isNotificationSection ? 'solid' : 'light'}
             startContent={<Bell className="size-4 shrink-0" />}
@@ -76,10 +75,9 @@ export const MessageNav = () => {
             {hasUnreadNotification && (
               <span className="size-2 rounded-full bg-danger shrink-0" />
             )}
-          </Button>
-          <Button
+          </KunLinkButton>
+          <KunLinkButton
             color={isChatSection ? 'primary' : 'default'}
-            as={Link}
             className="justify-start w-full"
             variant={isChatSection ? 'solid' : 'light'}
             startContent={<MessageSquare className="size-4 shrink-0" />}
@@ -89,7 +87,7 @@ export const MessageNav = () => {
             {hasUnreadConversation && (
               <span className="size-2 rounded-full bg-danger shrink-0" />
             )}
-          </Button>
+          </KunLinkButton>
         </div>
 
         {isNotificationSection && (
@@ -97,10 +95,9 @@ export const MessageNav = () => {
             <div className="border-t border-default-200 my-2" />
             <div className="flex flex-row gap-2 lg:flex-col">
               {notificationSubTypes.map(({ type, label, icon: Icon, href }) => (
-                <Button
+                <KunLinkButton
                   key={type}
                   color={lastSegment === type ? 'secondary' : 'default'}
-                  as={Link}
                   className="justify-start w-full"
                   variant={lastSegment === type ? 'flat' : 'light'}
                   size="sm"
@@ -108,7 +105,7 @@ export const MessageNav = () => {
                   href={href}
                 >
                   <span>{label}</span>
-                </Button>
+                </KunLinkButton>
               ))}
             </div>
           </>

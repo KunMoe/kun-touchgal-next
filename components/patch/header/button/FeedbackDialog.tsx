@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Button, Textarea, ModalBody, ModalFooter } from '@heroui/react'
+import { Textarea } from '~/components/ui/Textarea'
+import { ModalBody, ModalFooter } from '~/components/ui/Modal'
 import toast from 'react-hot-toast'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { KunButton } from '~/components/ui/Button'
@@ -54,9 +55,9 @@ export const FeedbackDialog = ({
         />
       </ModalBody>
       <ModalFooter>
-        <Button variant="light" onPress={onClose}>
+        <KunButton variant="light" onPress={onClose}>
           取消
-        </Button>
+        </KunButton>
         <KunButton
           color="primary"
           onPress={handleSubmitFeedback}

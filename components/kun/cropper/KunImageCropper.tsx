@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Button, Card, CardBody, useDisclosure } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
+import { Card, CardBody } from '~/components/ui/Card'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { KunImage } from '~/components/ui/Image'
 import { KunImageUploader } from './KunImageUploader'
 import { KunImageCropperModal } from './KunImageCropperModal'
@@ -100,7 +102,7 @@ export const KunImageCropper = ({
               className="object-contain w-full h-auto"
             />
 
-            <Button
+            <KunButton
               color="danger"
               variant="bordered"
               size="sm"
@@ -108,7 +110,7 @@ export const KunImageCropper = ({
               onPress={onRemove}
             >
               移除
-            </Button>
+            </KunButton>
           </CardBody>
         </Card>
       )}

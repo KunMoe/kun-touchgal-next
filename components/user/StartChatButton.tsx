@@ -2,14 +2,13 @@
 
 import { useState } from 'react'
 import {
-  Button,
   Modal,
   ModalContent,
   ModalHeader,
   ModalBody,
-  ModalFooter,
-  useDisclosure
-} from '@heroui/react'
+  ModalFooter
+} from '~/components/ui/Modal'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { MessageSquare } from 'lucide-react'
 import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { errorReporter } from '~/utils/kunErrorHandler'
@@ -149,9 +148,9 @@ export const StartChatButton = ({ targetUserId }: Props) => {
             )}
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" onPress={onClose}>
+            <KunButton variant="light" onPress={onClose}>
               取消
-            </Button>
+            </KunButton>
             <KunButton
               color="primary"
               onPress={handleConfirmCreate}

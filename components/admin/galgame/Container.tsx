@@ -1,7 +1,6 @@
 'use client'
 
 import {
-  Input,
   Table,
   TableBody,
   TableCell,
@@ -9,6 +8,7 @@ import {
   TableHeader,
   TableRow
 } from '@heroui/react'
+import { Input } from '~/components/ui/Input'
 import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { RenderCell } from './RenderCell'
