@@ -40,8 +40,7 @@ const notFoundError = () =>
 
 const COMPANY = { id: 8, name: 'Key' }
 const props = (id = '8') => ({
-  params: Promise.resolve({ id }),
-  searchParams: Promise.resolve({})
+  params: Promise.resolve({ id })
 })
 
 beforeEach(() => {
@@ -74,7 +73,7 @@ describe('app/company/[id]/page: 会社不存在', () => {
     expect(metadataMock).toHaveBeenCalledWith(COMPANY)
   })
 
-  // 「不存在」之外的失败 (查询串校验、作品列表查询) 仍是字符串, 照旧渲染错误卡
+  // 「不存在」之外的失败 (列表入参校验、作品列表查询) 仍是字符串, 照旧渲染错误卡
   it('读取器返回字符串时渲染错误卡', async () => {
     kunGetCompanyPageDataActionsMock.mockResolvedValue('作品查询失败')
 
@@ -85,5 +84,41 @@ describe('app/company/[id]/page: 会社不存在', () => {
 
     expect(element.type).toBe(ErrorComponent)
     expect(element.props).toEqual({ error: '作品查询失败' })
+  })
+})
+
+describe('app/company/[id]/page: 首屏查询', () => {
+  // 地址栏不是列表状态 (站内没有生产者): Next 照样传来的 searchParams 不读,
+  // 首屏总是默认查询的第 1 页, 与容器的初始 state 一致
+  it('不读地址栏的筛选参数, 总是取默认查询的第 1 页', async () => {
+    await CompanyPage({
+      ...props(),
+      // 9 个参数都带上非默认值: 只回读其中一部分的回退也要变红
+      searchParams: Promise.resolve({
+        page: '2',
+        sortField: 'rating',
+        sortOrder: 'asc',
+        selectedType: 'ADV',
+        selectedLanguage: 'ja',
+        selectedPlatform: 'windows',
+        yearString: '["2020"]',
+        monthString: '["01"]',
+        minRatingCount: '5'
+      })
+    } as Parameters<typeof CompanyPage>[0])
+
+    expect(kunGetCompanyPageDataActionsMock).toHaveBeenCalledWith({
+      companyId: 8,
+      page: 1,
+      limit: 24,
+      selectedType: 'all',
+      selectedLanguage: 'all',
+      selectedPlatform: 'all',
+      sortField: 'resource_update_time',
+      sortOrder: 'desc',
+      yearString: '["all"]',
+      monthString: '["all"]',
+      minRatingCount: 0
+    })
   })
 })

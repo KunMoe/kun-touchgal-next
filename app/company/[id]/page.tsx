@@ -14,27 +14,12 @@ import {
   DEFAULT_GALGAME_SORT_ORDER,
   DEFAULT_TAG_COMPANY_MIN_RATING_COUNT,
   DEFAULT_GALGAME_YEAR_STRING,
-  effectiveMinRatingCount,
-  getSearchParamValue,
-  toNumberParam,
-  type GalgameSortField,
-  type GalgameSortOrder
+  effectiveMinRatingCount
 } from '~/utils/galgameFilter'
 import { getCurrentSiteYear } from '~/utils/time'
 
 interface Props {
   params: Promise<{ id: string }>
-  searchParams?: Promise<{
-    page?: string | string[]
-    sortField?: GalgameSortField | string[]
-    sortOrder?: GalgameSortOrder | string[]
-    selectedType?: string | string[]
-    selectedLanguage?: string | string[]
-    selectedPlatform?: string | string[]
-    yearString?: string | string[]
-    monthString?: string | string[]
-    minRatingCount?: string | string[]
-  }>
 }
 
 export const generateMetadata = async ({
@@ -45,47 +30,27 @@ export const generateMetadata = async ({
   return generateKunMetadataTemplate(company)
 }
 
-export default async function Kun({ params, searchParams }: Props) {
+export default async function Kun({ params }: Props) {
   const { id } = await params
-  const res = await searchParams
   const companyId = Number(id)
-  const sortField =
-    (getSearchParamValue(res?.sortField) as GalgameSortField | undefined) ||
-    DEFAULT_GALGAME_SORT_FIELD
-  const sortOrder =
-    (getSearchParamValue(res?.sortOrder) as GalgameSortOrder | undefined) ||
-    DEFAULT_GALGAME_SORT_ORDER
-  const currentPage = toNumberParam(getSearchParamValue(res?.page), 1)
-  const selectedType =
-    getSearchParamValue(res?.selectedType) || DEFAULT_GALGAME_FILTER_VALUE
-  const selectedLanguage =
-    getSearchParamValue(res?.selectedLanguage) || DEFAULT_GALGAME_FILTER_VALUE
-  const selectedPlatform =
-    getSearchParamValue(res?.selectedPlatform) || DEFAULT_GALGAME_FILTER_VALUE
-  const yearString =
-    getSearchParamValue(res?.yearString) || DEFAULT_GALGAME_YEAR_STRING
-  const monthString =
-    getSearchParamValue(res?.monthString) || DEFAULT_GALGAME_MONTH_STRING
-  const minRatingCount = effectiveMinRatingCount(
-    sortField,
-    toNumberParam(
-      getSearchParamValue(res?.minRatingCount),
-      DEFAULT_TAG_COMPANY_MIN_RATING_COUNT
-    )
-  )
 
+  // 查询串不读 (站内没有生产者, 筛选只活在客户端容器里): 首屏总是默认查询的第 1 页,
+  // 与容器的初始 state 一致; 存量书签里的筛选参数被忽略
   const result = await kunGetCompanyPageDataActions({
     companyId,
-    page: currentPage,
+    page: 1,
     limit: 24,
-    selectedType,
-    selectedLanguage,
-    selectedPlatform,
-    sortField,
-    sortOrder,
-    yearString,
-    monthString,
-    minRatingCount
+    selectedType: DEFAULT_GALGAME_FILTER_VALUE,
+    selectedLanguage: DEFAULT_GALGAME_FILTER_VALUE,
+    selectedPlatform: DEFAULT_GALGAME_FILTER_VALUE,
+    sortField: DEFAULT_GALGAME_SORT_FIELD,
+    sortOrder: DEFAULT_GALGAME_SORT_ORDER,
+    yearString: DEFAULT_GALGAME_YEAR_STRING,
+    monthString: DEFAULT_GALGAME_MONTH_STRING,
+    minRatingCount: effectiveMinRatingCount(
+      DEFAULT_GALGAME_SORT_FIELD,
+      DEFAULT_TAG_COMPANY_MIN_RATING_COUNT
+    )
   })
   if (typeof result === 'string') {
     return <ErrorComponent error={result} />

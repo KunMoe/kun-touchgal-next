@@ -197,8 +197,8 @@ describe('kunGetCompanyPageDataActions', () => {
     }
   )
 
-  // 路由段参数之外的校验失败 (查询串) 仍是普通的字符串失败, 不是 404
-  it('returns the validation message for a bad query param on an existing company', async () => {
+  // 路由段参数之外的校验失败 (列表入参) 仍是普通的字符串失败, 不是 404
+  it('returns the validation message for a bad list param on an existing company', async () => {
     getCompanyByIdMock.mockResolvedValue({ id: 16, name: '测试会社' })
 
     const result = await kunGetCompanyPageDataActions({
@@ -211,8 +211,8 @@ describe('kunGetCompanyPageDataActions', () => {
     expect(getPatchByCompanyMock).not.toHaveBeenCalled()
   })
 
-  // 页面与 generateMetadata 必须对「不存在」给出同一个结论, 与查询串无关
-  it('answers a missing company with notFound even when the query param is bad', async () => {
+  // 页面与 generateMetadata 必须对「不存在」给出同一个结论, 与列表入参无关
+  it('answers a missing company with notFound even when a list param is bad', async () => {
     getCompanyByIdMock.mockResolvedValue(null)
 
     await expect(

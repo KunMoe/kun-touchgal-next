@@ -33,7 +33,7 @@ export const kunGetCompanyByIdActions = async (
   return getCachedCompanyOrNotFound(input.companyId)
 }
 
-// 只有路由段里的会社 id 不合法才算不存在; 查询串校验失败与作品列表的失败仍以字符串返回
+// 只有路由段里的会社 id 不合法才算不存在; 其余入参的校验失败与作品列表的失败仍以字符串返回
 export const kunGetCompanyPageDataActions = async (
   params: z.infer<typeof getPatchByCompanySchema>
 ) => {
@@ -45,7 +45,7 @@ export const kunGetCompanyPageDataActions = async (
   }
   const input = safeParseSchema(getPatchByCompanySchema, params)
   if (typeof input === 'string') {
-    // 会社不存在优先于查询串不合法: 否则页面是 200 的错误卡, generateMetadata 却抛 notFound
+    // 会社不存在优先于其余入参不合法: 否则页面是 200 的错误卡, generateMetadata 却抛 notFound
     await getCachedCompanyOrNotFound(companyInput.companyId)
     return input
   }

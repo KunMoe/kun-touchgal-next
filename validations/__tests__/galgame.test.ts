@@ -129,7 +129,7 @@ describe('getPatchByTagSchema / getPatchByCompanySchema 继承越界硬拒', () 
   })
 })
 
-// SSR 入口不再回落坏参数 (toNumberParam 原样透传), schema 是唯一裁决点:
+// 列表接口原样收外部参数、不回落坏值, schema 是唯一裁决点:
 // 小数页码若放行会以非整数 skip 打到 Prisma 抛 500, 必须在此硬拒
 describe('galgameSchema 数字参数硬拒', () => {
   it('小数 / NaN / 越界页码硬拒', () => {

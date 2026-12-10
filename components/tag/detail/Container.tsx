@@ -20,18 +20,16 @@ import { useUserStore } from '~/store/userStore'
 import { patchKunUser } from '~/store/session'
 import { can } from '~/constants/permission'
 import { DELETED_USER_NAME } from '~/constants/user'
-import { useSearchParams } from 'next/navigation'
 import { KunPagination } from '~/components/kun/Pagination'
 import { FilterBar } from '~/components/galgame/FilterBar'
 import {
+  DEFAULT_GALGAME_FILTER_SELECTION,
   DEFAULT_GALGAME_FILTER_VALUE,
   DEFAULT_GALGAME_SORT_FIELD,
   DEFAULT_GALGAME_SORT_ORDER,
   DEFAULT_TAG_COMPANY_MIN_RATING_COUNT,
   effectiveMinRatingCount,
   kunShouldResetOverflowPage,
-  parseGalgameFilterArray,
-  toNumberParam,
   type GalgameSortField,
   type GalgameSortOrder
 } from '~/utils/galgameFilter'
@@ -69,36 +67,31 @@ export const TagDetailContainer = ({
 }: Props) => {
   const isMounted = useMounted()
   const user = useUserStore((state) => state.user)
-  const searchParams = useSearchParams()
-  const [page, setPage] = useState(toNumberParam(searchParams.get('page'), 1))
-  const [selectedType, setSelectedType] = useState(
-    searchParams.get('selectedType') || DEFAULT_GALGAME_FILTER_VALUE
+  // 筛选只活在组件里, 地址栏的查询串不读 (站内没有生产者); 初值与 SSR 取第 1 页的默认查询一致
+  const [page, setPage] = useState(1)
+  const [selectedType, setSelectedType] = useState<string>(
+    DEFAULT_GALGAME_FILTER_VALUE
   )
-  const [selectedLanguage, setSelectedLanguage] = useState(
-    searchParams.get('selectedLanguage') || DEFAULT_GALGAME_FILTER_VALUE
+  const [selectedLanguage, setSelectedLanguage] = useState<string>(
+    DEFAULT_GALGAME_FILTER_VALUE
   )
-  const [selectedPlatform, setSelectedPlatform] = useState(
-    searchParams.get('selectedPlatform') || DEFAULT_GALGAME_FILTER_VALUE
+  const [selectedPlatform, setSelectedPlatform] = useState<string>(
+    DEFAULT_GALGAME_FILTER_VALUE
   )
   const [sortField, setSortField] = useState<GalgameSortField>(
-    (searchParams.get('sortField') as GalgameSortField) ||
-      DEFAULT_GALGAME_SORT_FIELD
+    DEFAULT_GALGAME_SORT_FIELD
   )
   const [sortOrder, setSortOrder] = useState<GalgameSortOrder>(
-    (searchParams.get('sortOrder') as GalgameSortOrder) ||
-      DEFAULT_GALGAME_SORT_ORDER
+    DEFAULT_GALGAME_SORT_ORDER
   )
-  const [selectedYears, setSelectedYears] = useState<string[]>(
-    parseGalgameFilterArray(searchParams.get('yearString'))
-  )
-  const [selectedMonths, setSelectedMonths] = useState<string[]>(
-    parseGalgameFilterArray(searchParams.get('monthString'))
-  )
+  const [selectedYears, setSelectedYears] = useState<string[]>([
+    ...DEFAULT_GALGAME_FILTER_SELECTION
+  ])
+  const [selectedMonths, setSelectedMonths] = useState<string[]>([
+    ...DEFAULT_GALGAME_FILTER_SELECTION
+  ])
   const [minRatingCount, setMinRatingCount] = useState(
-    toNumberParam(
-      searchParams.get('minRatingCount'),
-      DEFAULT_TAG_COMPANY_MIN_RATING_COUNT
-    )
+    DEFAULT_TAG_COMPANY_MIN_RATING_COUNT
   )
   const [debouncedMinRatingCount] = useDebounce(minRatingCount, 400)
 
@@ -189,10 +182,7 @@ export const TagDetailContainer = ({
 
   useEffect(() => {
     if (!isMounted) {
-      // 首屏用 SSR 数据不 fetch, 直达 overflow URL 时借 setPage 触发本 effect 重跑
-      if (kunShouldResetOverflowPage(totalCount, patches.length, page)) {
-        setPage(1)
-      }
+      // 首屏用 SSR 数据, 不 fetch
       return
     }
     fetchPatches()
