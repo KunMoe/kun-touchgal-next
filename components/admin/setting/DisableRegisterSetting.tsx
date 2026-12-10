@@ -37,6 +37,7 @@ export const DisableRegisterSetting = ({ disableRegister }: Props) => {
               <p className="text-sm text-default-500">是否禁止网站新用户注册</p>
             </div>
             <Switch
+              aria-label="禁止注册"
               isSelected={isDisable}
               onValueChange={handleSwitch}
               size="lg"

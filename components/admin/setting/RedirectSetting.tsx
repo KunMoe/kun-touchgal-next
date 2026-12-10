@@ -69,6 +69,7 @@ export const RedirectSetting = ({ setting }: Props) => {
               </p>
             </div>
             <Switch
+              aria-label="外链重定向"
               isSelected={isEnabled}
               onValueChange={setIsEnabled}
               size="lg"

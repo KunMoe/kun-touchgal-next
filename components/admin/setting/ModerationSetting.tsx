@@ -50,6 +50,7 @@ export const ModerationSetting = ({ enabled, dryRun }: Props) => {
               </p>
             </div>
             <Switch
+              aria-label="AI 内容审核"
               isSelected={isEnabled}
               onValueChange={(value) =>
                 handleSwitch({ enabled: value, dryRun: isDryRun })
@@ -68,6 +69,7 @@ export const ModerationSetting = ({ enabled, dryRun }: Props) => {
               </p>
             </div>
             <Switch
+              aria-label="灰度模式 (Dry Run)"
               isSelected={isDryRun}
               onValueChange={(value) =>
                 handleSwitch({ enabled: isEnabled, dryRun: value })

@@ -22,6 +22,7 @@ export const ResourceSectionSelect = ({
     <div className="space-y-2">
       <h3 className="text-lg font-medium">请选择资源的类别</h3>
       <RadioGroup
+        aria-label="请选择资源的类别"
         value={section}
         onValueChange={setSection}
         isInvalid={!!errors.section}
