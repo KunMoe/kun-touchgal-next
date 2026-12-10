@@ -1,10 +1,12 @@
-'use client'
+import { cn } from '~/utils/cn'
+import { v2Class } from './v2/engine'
+import { v2Divider } from './v2/divider.gen'
 
-// HeroUI 的 Divider。调用点 (服务端与客户端模块都一样) 从这里拿, 不直接从 '@heroui/react' 导入
-// (lint 的 kun/inv-heroui-06): 换 HeroUI 的实现时只改 components/ui/ 这一层。
-// 服务端图里的模块经这个 'use client' 模块拿到的确定是客户端引用
-// (理由与执法在 __tests__/server-graph-heroui.test.ts)。
-// 写成先 import 再 export: 'use client' 模块的导出要逐个列出来
-import { Divider } from '@heroui/react'
+// v2 Divider (use-divider.ts + use-separator.ts) 换成普通元素 + 冻结的 v2 类名表。不带 'use client':
+// 服务端组件可以直接渲染。调用点只有横向的 <hr> (role="separator", 不写 orientation 时 v2 也不出
+// data-orientation), 竖向没有调用点, 不收
+const BASE = v2Class(v2Divider, {})
 
-export { Divider }
+export const Divider = ({ className, ...rest }: { className?: string }) => (
+  <hr role="separator" {...rest} className={cn(BASE, className)} />
+)

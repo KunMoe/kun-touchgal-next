@@ -282,7 +282,7 @@ export const SearchInput = ({
               if (
                 suggestion.type !== 'keyword' ||
                 (target instanceof Element &&
-                  target.closest('[aria-label="close chip"]'))
+                  target.closest('[aria-label="移除"]'))
               ) {
                 return
               }

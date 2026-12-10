@@ -1,7 +1,9 @@
 import { createElement } from 'react'
 import type { ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { chip } from '@heroui/theme'
+import { v2Slots } from '~/components/ui/v2/engine'
+import { v2Chip } from '~/components/ui/v2/chip.gen'
+import { toStockScale } from '~/components/ui/v2/scale'
 import { describe, expect, it } from 'vitest'
 import {
   KUN_STATIC_CHIP_COLOR_CLASS,
@@ -11,8 +13,10 @@ import {
 import type { KunStaticChipColor, KunStaticChipSize } from '../StaticChip'
 
 // C34: 列表卡片的徽章从 HeroUI Chip 换成静态 span 后, 类名逐字取自
-// @heroui/theme 的 chip({ variant: 'flat' }) 输出。升级 HeroUI 改了色板或尺寸
-// token 时这里会红, 届时同步更新 StaticChip 的表而不是放宽断言。
+// @heroui/theme 的 chip({ variant: 'flat' }) 输出。站点的 Chip 改由 components/ui 自己实现之后,
+// 比对的基准换成它读的同一张冻结表 (v2Chip, 由 v2/__tests__/tables.test.ts 核对与上游逐字一致):
+// 两边任一处的色板或尺寸变了这里都会红, 届时同步更新 StaticChip 的表而不是放宽断言。
+// 冻结表里的字号已换成 Tailwind 自带名 (scale.ts), StaticChip 仍写 v2 名, 比对前经同一张换名表对齐
 // 「三个列表卡片文件不导入 HeroUI Chip」由 lint 的 kun/inv-heroui-04 守着 (barrel、子包与
 // ~/components/ui/Chip 三种来源都认)
 
@@ -31,10 +35,10 @@ const paddingX = (classNames: string) =>
       ?.slice(3)
   )
 
-describe('KunStaticChip 与 HeroUI flat Chip 的色板一致', () => {
-  it.each(colors)('%s 的颜色 token 与 chip() 输出逐一相同', (color) => {
-    const slots = chip({ variant: 'flat', color, size: 'sm' })
-    const heroColorTokens = tokens(slots.base()).filter((token) =>
+describe('KunStaticChip 与 flat Chip 的色板一致', () => {
+  it.each(colors)('%s 的颜色 token 与冻结表的输出逐一相同', (color) => {
+    const slots = v2Slots(v2Chip, { variant: 'flat', color, size: 'sm' })
+    const heroColorTokens = tokens(slots.base).filter((token) =>
       /^(bg-|text-[a-z]+-\d|dark:)/.test(token)
     )
 
@@ -44,20 +48,21 @@ describe('KunStaticChip 与 HeroUI flat Chip 的色板一致', () => {
   })
 })
 
-describe('KunStaticChip 与 HeroUI flat Chip 的尺寸一致', () => {
+describe('KunStaticChip 与 flat Chip 的尺寸一致', () => {
   it.each(sizes)('%s 的高度、字号与合并后的水平内边距相同', (size) => {
-    const slots = chip({ variant: 'flat', color: 'primary', size })
-    const base = slots.base()
+    const slots = v2Slots(v2Chip, { variant: 'flat', color: 'primary', size })
+    const base = slots.base
     const height = tokens(base).find((token) => /^h-\d+$/.test(token))
     const fontSize = tokens(base).find((token) =>
-      /^text-(tiny|small|medium|large)$/.test(token)
+      /^text-(xs|sm|base|lg)$/.test(token)
     )
-    // HeroUI 是 base 与 content 两层 padding, 静态版单层, 数值相加
-    const mergedPaddingX = paddingX(base) + paddingX(slots.content())
+    // Chip 是 base 与 content 两层 padding, 静态版单层, 数值相加
+    const mergedPaddingX = paddingX(base) + paddingX(slots.content)
 
-    expect(KUN_STATIC_CHIP_SIZE_CLASS[size]).toBe(
-      `${height} px-${mergedPaddingX} ${fontSize}`
-    )
+    expect(fontSize).toBeDefined()
+    expect(
+      tokens(KUN_STATIC_CHIP_SIZE_CLASS[size]).map(toStockScale).join(' ')
+    ).toBe(`${height} px-${mergedPaddingX} ${fontSize}`)
   })
 })
 
