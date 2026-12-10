@@ -19,6 +19,25 @@ export type KunApiPath<M extends KunApiMethod> = {
 type KunApiHandler<M extends KunApiMethod, P extends KunApiRoutePath> =
   KunApiRouteModules[P] extends Record<M, infer H> ? H : never
 
+// kunFetch 按地址取路由签名时可用的路径: 带动态段的 ('/message/conversation/[id]') 不是能请求的
+// 地址, 不收; 入参是 multipart (kunRoute 的 form: true) 的只给 kunFetchFormData, 其余只给发 JSON
+// 与查询串的四个函数。动态段的路由仍可写进 KunApiOut, 给拼地址的调用点当 <T>
+// 没有这个标记的 handler 按 JSON 算 (kunRoute 之外写出来的, 与原来一样)
+type KunApiIsForm<M extends KunApiMethod, P extends KunApiRoutePath> =
+  KunApiHandler<M, P> extends { readonly __kunForm?: false } ? false : true
+
+type KunApiFetchPath<M extends KunApiMethod, Form extends boolean> = {
+  [P in KunApiPath<M>]: P extends `${string}[${string}`
+    ? never
+    : KunApiIsForm<M, P> extends Form
+      ? P
+      : never
+}[KunApiPath<M>]
+
+export type KunApiJsonPath<M extends KunApiMethod> = KunApiFetchPath<M, false>
+
+export type KunApiFormPath = KunApiFetchPath<'POST', true>
+
 type KunResponseBody<R> = R extends NextResponse<infer B> ? B : unknown
 
 // handler 的应答体, 含 kunRoute 的拒绝与校验失败 (字符串)
@@ -26,14 +45,14 @@ export type KunRouteBody<H> = H extends (...args: never[]) => Promise<infer R>
   ? KunResponseBody<R>
   : never
 
-// 经过 JSON.stringify / JSON.parse 之后的形状: Date 到客户端是 ISO 字符串, 函数、symbol 没有了。
-// undefined 要留着: 值可能缺席的字段 (check-in 的 number | undefined) 不能被收窄成必有
+// 经过 JSON.stringify / JSON.parse 之后的形状: 带 toJSON 的 (Date、Prisma 的 Decimal) 换成它的返回值,
+// 函数、symbol 没有了。undefined 要留着: 值可能缺席的字段不能被收窄成必有
 export type KunJson<T> = 0 extends 1 & T
   ? any
   : unknown extends T
     ? unknown
-    : T extends Date
-      ? string
+    : T extends { toJSON(): infer J }
+      ? KunJson<J>
       : T extends string | number | boolean | null | undefined
         ? T
         : T extends bigint | symbol | ((...args: never[]) => unknown)

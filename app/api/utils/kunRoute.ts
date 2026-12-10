@@ -135,13 +135,21 @@ type KunRouteBodyOf<R> =
   R extends NextResponse<infer B> ? B : R extends Response ? unknown : R
 
 // 第二个参数按 Next 的路由类型校验放宽为 unknown (通配段的 params 是 string[])。
-// 返回类型带着出参, __kunInput 带着客户端该交的入参 (z.input, 没写 input 时是 unknown), 都只在
-// 类型上: types/api/contract.ts 从这两处推出 kunFetch 的出入参。不要写成 Promise<Response>,
-// 那会把出参抹成不可知 (types/api/__tests__/contract.test.ts 拦)
-export type KunRouteHandler<In = unknown, Out = unknown> = ((
+// 返回类型带着出参, __kunInput 带着客户端该交的入参 (z.input, 没写 input 时是 unknown),
+// __kunForm 说入参是 multipart 还是 JSON, 都只在类型上: types/api/contract.ts 从这三处推出
+// kunFetch 的出入参与该用哪个函数发。不要写成 Promise<Response>, 那会把出参抹成不可知
+// (types/api/__tests__/contract.test.ts 拦)
+export type KunRouteHandler<
+  In = unknown,
+  Out = unknown,
+  Form extends boolean = false
+> = ((
   req: NextRequest,
   context?: { params?: Promise<unknown> }
-) => Promise<NextResponse<Out | string>>) & { readonly __kunInput?: In }
+) => Promise<NextResponse<Out | string>>) & {
+  readonly __kunInput?: In
+  readonly __kunForm?: Form
+}
 
 type KunRouteClientInput<S> = S extends z.ZodType ? z.input<S> : unknown
 
@@ -356,10 +364,11 @@ const bodyRoute = defineRoute as (
   A extends KunRouteAuth,
   S extends KunRouteSchema | undefined = undefined,
   P = undefined,
-  R extends KunRouteResult = KunRouteResult
+  R extends KunRouteResult = KunRouteResult,
+  F extends boolean = false
 >(
-  def: KunRouteBodyDef<A, S, P, R>
-) => KunRouteHandler<KunRouteClientInput<S>, KunRouteBodyOf<R>>
+  def: KunRouteBodyDef<A, S, P, R> & { form?: F }
+) => KunRouteHandler<KunRouteClientInput<S>, KunRouteBodyOf<R>, F>
 
 // PATCH / HEAD / OPTIONS 只有 OIDC 透传在用, 不解析输入
 const bareRoute = defineRoute as (

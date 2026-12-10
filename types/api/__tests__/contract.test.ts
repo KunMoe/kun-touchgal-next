@@ -1,5 +1,10 @@
 import { describe, expectTypeOf, it } from 'vitest'
-import { kunFetchGet, kunFetchPost, kunFetchPut } from '~/utils/kunFetch'
+import {
+  kunFetchFormData,
+  kunFetchGet,
+  kunFetchPost,
+  kunFetchPut
+} from '~/utils/kunFetch'
 import type {
   KunApiBody,
   KunApiMethod,
@@ -34,6 +39,27 @@ type OpaqueOf<M extends KunApiMethod> = {
     : never
 }[KunApiPath<M>]
 
+// 出参里任何一层是 any: handler 里一个 as any 就让调用点对那个字段什么都不查。
+// 递归的 DTO (评论的回复) 展开不完, 只看前 6 层
+type Depth = [never, 0, 1, 2, 3, 4, 5]
+type HasAny<T, D extends number = 6> = [D] extends [never]
+  ? false
+  : 0 extends 1 & T
+    ? true
+    : T extends readonly (infer U)[]
+      ? HasAny<U, Depth[D]>
+      : T extends object
+        ? true extends { [K in keyof T]-?: HasAny<T[K], Depth[D]> }[keyof T]
+          ? true
+          : false
+        : false
+
+type AnyInsideOf<M extends KunApiMethod> = {
+  [P in KunApiPath<M>]: true extends HasAny<KunApiOut<M, P>>
+    ? `${M} ${P}`
+    : never
+}[KunApiPath<M>]
+
 interface KunJsonNode {
   id: number
   at: Date
@@ -52,6 +78,15 @@ describe('出参从 handler 推导', () => {
       | 'POST /message'
       | 'POST /upload/resource'
     >()
+  })
+
+  it('出参的任何一层都没有 any (由 tsc 检查)', () => {
+    expectTypeOf<
+      | AnyInsideOf<'GET'>
+      | AnyInsideOf<'POST'>
+      | AnyInsideOf<'PUT'>
+      | AnyInsideOf<'DELETE'>
+    >().toEqualTypeOf<never>()
   })
 
   it('曾经写错过的端点按实际应答推出 (由 tsc 检查)', () => {
@@ -125,6 +160,10 @@ describe('KunJson', () => {
       KunJson<{ nested: { at: Date; n?: number } }>
     >().toEqualTypeOf<{ nested: { at: string; n?: number } }>()
     expectTypeOf<KunJson<{ f: () => void }>>().toEqualTypeOf<{ f: never }>()
+    // 带 toJSON 的 (Prisma 的 Decimal) 按它的返回值
+    expectTypeOf<
+      KunJson<{ price: { toJSON(): string; scale: number } }>
+    >().toEqualTypeOf<{ price: string }>()
     expectTypeOf<
       KunJson<KunJsonNode>['children'][number]['children'][number]['at']
     >().toEqualTypeOf<string>()
@@ -151,7 +190,11 @@ describe('入参从 schema 推导', () => {
 })
 
 // kunFetch 的两个签名怎么选 (由 tsc 检查; 不调用)。只看能不能编译过的调用写成 void
-export const kunFetchContractProbe = async (id: number) => {
+export const kunFetchContractProbe = async (
+  id: number,
+  create: boolean,
+  folder: KunApiBody<'POST', '/user/profile/favorite/folder'>
+) => {
   const typed = await kunFetchPut('/admin/comment/shadow-ban', {
     commentId: 1,
     status: 2
@@ -169,6 +212,23 @@ export const kunFetchContractProbe = async (id: number) => {
   const status = undefined
   // @ts-expect-error 查询值 undefined 会被拼成字面的 'undefined'
   void kunFetchGet('/admin/appeal', { page: 1, limit: 30, status })
+  // @ts-expect-error 有必填项的请求体不能整个不传
+  void kunFetchPut('/admin/comment/shadow-ban')
+  // @ts-expect-error 有必填项的查询参数不能整个不传
+  void kunFetchGet('/admin/appeal')
+  // 没写 input 的路由照旧可以不传
+  void kunFetchGet('/user/setting/2fa/status')
+  const either = create ? '/user/profile/favorite/folder' : '/user/appeal'
+  // @ts-expect-error 两个地址的联合: 请求体只对得上其中一条也会放行, 所以两个签名都不收
+  void kunFetchPost(either, folder)
+  // @ts-expect-error multipart 的路由不能发 JSON (Blob 经 JSON.stringify 成了 {})
+  void kunFetchPost('/user/image', { image: new Blob() })
+  // @ts-expect-error JSON 的路由不能发 multipart
+  void kunFetchFormData('/auth/login', new FormData())
+  const uploaded = await kunFetchFormData('/user/image', new FormData())
+  expectTypeOf(uploaded).toEqualTypeOf<{ imageLink: string } | string>()
+  // @ts-expect-error 带动态段的路由键不是能请求的地址
+  void kunFetchPut('/message/conversation/[id]/read')
 
   // 动态段的地址走不查路由的签名, 照旧自己写 <T>
   const dynamic = await kunFetchGet<{ x: number }>(

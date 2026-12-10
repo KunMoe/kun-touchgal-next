@@ -1,8 +1,9 @@
 import { kunSiteOrigin } from '~/config/env.public'
 import type {
   KunApiBody,
+  KunApiFormPath,
+  KunApiJsonPath,
   KunApiOut,
-  KunApiPath,
   KunApiQuery
 } from '~/types/api/contract'
 
@@ -109,18 +110,32 @@ const kunFetchRequest = async <T>(
 // 首参是 types/api/routes.gen.ts 里登记的路径时取第一个签名: 出入参从那个 route.ts 推出
 // (types/api/contract.ts), 调用点不写类型实参。第二个签名只收不是字面量的地址
 // (动态段拼出来的模板字符串、string 变量), 照旧自己写 <T>。字面量一律要走第一个签名: 入参对不上、
-// 地址拼错、方法不对 (只有 POST 的路由用 kunFetchGet) 都报错, 不会静默落到第二个签名上、
-// 出参变成 unknown。不只是对不上的时候: 有多个签名时 tsc 先按子类型关系挑一遍, 宽松的第二个
-// 签名要是收字面量, 会抢在第一个前面被选中 (查重的 Record<string, string> 查询就是这样)。
+// 有必填项却没传、地址拼错、方法不对 (只有 POST 的路由用 kunFetchGet)、编码不对 (multipart 的
+// 路由只收 kunFetchFormData, 反之亦然) 都报错, 不会静默落到第二个签名上、出参变成 unknown。
+// 不只是对不上的时候: 有多个签名时 tsc 先按子类型关系挑一遍, 宽松的第二个签名要是收字面量,
+// 会抢在第一个前面被选中 (查重的 Record<string, string> 查询就是这样)。
 // 写了 <T> 时 U 取默认的 string, 字面量也能过, 由 lint 的 kun/inv-api-01 拦。
 // 判别式: 字面量 (及其联合) 的 Record 有具名的键, {} 不满足它; string 与 `/a/${number}` 这类
 // 模板类型的 Record 是索引签名, {} 满足
 type KunDynamicPath<U extends string> = {} extends Record<U, 1> ? U : never
 
+// 地址是几个字面量的联合 (cond ? '/a' : '/b') 时两个签名都不收: 按路由取的入参会是两条路由入参的
+// 并集, 只对得上其中一条也能过。分成两次调用
+type KunIsUnion<T, U = T> = T extends unknown
+  ? [U] extends [T]
+    ? false
+    : true
+  : never
+type KunSinglePath<P> = true extends KunIsUnion<P> ? never : P
+
+// 入参的键全是可选的 (或路由没写 input) 时可以不传, 有必填键时必须传
+type KunQueryArgs<Q> = {} extends Q ? [query?: Q] : [query: Q]
+type KunBodyArgs<B> = {} extends B ? [body?: B] : [body: B]
+
 interface KunFetchQuery<M extends 'GET' | 'DELETE'> {
-  <P extends KunApiPath<M>>(
-    url: P,
-    query?: KunApiQuery<M, P>
+  <P extends KunApiJsonPath<M>>(
+    url: KunSinglePath<P>,
+    ...query: KunQueryArgs<KunApiQuery<M, P>>
   ): Promise<KunApiOut<M, P> | string>
   <T, U extends string = string>(
     url: KunDynamicPath<U>,
@@ -129,9 +144,9 @@ interface KunFetchQuery<M extends 'GET' | 'DELETE'> {
 }
 
 interface KunFetchBody<M extends 'POST' | 'PUT'> {
-  <P extends KunApiPath<M>>(
-    url: P,
-    body?: KunApiBody<M, P>
+  <P extends KunApiJsonPath<M>>(
+    url: KunSinglePath<P>,
+    ...body: KunBodyArgs<KunApiBody<M, P>>
   ): Promise<KunApiOut<M, P> | string>
   <T, U extends string = string>(
     url: KunDynamicPath<U>,
@@ -140,9 +155,9 @@ interface KunFetchBody<M extends 'POST' | 'PUT'> {
 }
 
 interface KunFetchFormData {
-  <P extends KunApiPath<'POST'>>(
-    url: P,
-    formData?: FormData
+  <P extends KunApiFormPath>(
+    url: KunSinglePath<P>,
+    formData: FormData
   ): Promise<KunApiOut<'POST', P> | string>
   <T, U extends string = string>(
     url: KunDynamicPath<U>,

@@ -44,7 +44,7 @@ describe('kunFetch 的应答解析表', () => {
   it('fetch 抛错 (断网、DNS、CORS) 返回固定的网络失败文案', async () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
 
-    await expect(kunFetchGet('/patch')).resolves.toBe(KUN_FETCH_NETWORK_MESSAGE)
+    await expect(kunFetchGet(ANY_PATH)).resolves.toBe(KUN_FETCH_NETWORK_MESSAGE)
   })
 
   it('5xx 且没有可用的原因时返回带状态码的文案', async () => {
@@ -64,13 +64,13 @@ describe('kunFetch 的应答解析表', () => {
   it('200 + JSON 字符串是业务失败, 原样返回', async () => {
     fetchMock.mockResolvedValue(jsonResponse('用户未登录'))
 
-    await expect(kunFetchDelete('/patch')).resolves.toBe('用户未登录')
+    await expect(kunFetchDelete(ANY_PATH)).resolves.toBe('用户未登录')
   })
 
   it('200 + JSON 对象是成功值', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ total: 3 }))
 
-    await expect(kunFetchGet('/patch')).resolves.toEqual({ total: 3 })
+    await expect(kunFetchGet(ANY_PATH)).resolves.toEqual({ total: 3 })
   })
 
   it('200 但响应体不是 JSON (网关回了 HTML) 返回固定的解析失败文案', async () => {
@@ -78,7 +78,7 @@ describe('kunFetch 的应答解析表', () => {
       new Response('<html><body>Bad Gateway</body></html>', { status: 200 })
     )
 
-    await expect(kunFetchGet('/patch')).resolves.toBe(KUN_FETCH_PARSE_MESSAGE)
+    await expect(kunFetchGet(ANY_PATH)).resolves.toBe(KUN_FETCH_PARSE_MESSAGE)
   })
 })
 
@@ -91,7 +91,7 @@ describe('非 2xx 的原因提取', () => {
   ])('%s 不算原因, 退回带状态码的文案', async (_, response) => {
     fetchMock.mockResolvedValue(response)
 
-    await expect(kunFetchGet('/patch')).resolves.toBe(
+    await expect(kunFetchGet(ANY_PATH)).resolves.toBe(
       `服务暂时不可用, 请稍后重试 (HTTP ${response.status})`
     )
   })
@@ -110,20 +110,20 @@ describe('没有得到 2xx 应答时的文案', () => {
   const synthesized = async () => {
     const results: unknown[] = []
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    results.push(await kunFetchGet('/patch'))
+    results.push(await kunFetchGet(ANY_PATH))
     for (const status of [404, 413, 429, 500, 502, 504]) {
       fetchMock.mockResolvedValueOnce(new Response('', { status }))
-      results.push(await kunFetchGet('/patch'))
+      results.push(await kunFetchGet(ANY_PATH))
     }
     fetchMock.mockResolvedValueOnce(jsonResponse('非法请求来源', 403))
-    results.push(await kunFetchGet('/patch'))
+    results.push(await kunFetchGet(ANY_PATH))
     fetchMock.mockResolvedValueOnce(jsonResponse('用户登录失效', 401))
-    results.push(await kunFetchGet('/patch'))
+    results.push(await kunFetchGet(ANY_PATH))
     // kunRoute 在会话服务不可用时的应答: 不是处理器给出的否定
     fetchMock.mockResolvedValueOnce(jsonResponse('会话服务暂时不可用', 503))
-    results.push(await kunFetchGet('/patch'))
+    results.push(await kunFetchGet(ANY_PATH))
     fetchMock.mockResolvedValueOnce(new Response('not json', { status: 200 }))
-    results.push(await kunFetchGet('/patch'))
+    results.push(await kunFetchGet(ANY_PATH))
     return results as string[]
   }
 
@@ -154,7 +154,7 @@ describe('没有得到 2xx 应答时的文案', () => {
   ])('处理器以 200 答复的「%s」不算', async (message) => {
     fetchMock.mockResolvedValueOnce(jsonResponse(message))
 
-    const res = await kunFetchGet('/patch')
+    const res = await kunFetchGet(ANY_PATH)
 
     expect(res).toBe(message)
     expect(isKunTransportFailure(res)).toBe(false)
@@ -162,7 +162,7 @@ describe('没有得到 2xx 应答时的文案', () => {
 
   it('成功值与非字符串不算', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ total: 3 }))
-    expect(isKunTransportFailure(await kunFetchGet('/patch'))).toBe(false)
+    expect(isKunTransportFailure(await kunFetchGet(ANY_PATH))).toBe(false)
 
     expect(isKunTransportFailure(null)).toBe(false)
     expect(isKunTransportFailure(undefined)).toBe(false)
@@ -181,7 +181,7 @@ describe('没有得到 2xx 应答时的文案', () => {
   ])('%s 记到控制台一次', async (_, arrange) => {
     arrange()
 
-    await expect(kunFetchGet('/patch')).resolves.toBeTypeOf('string')
+    await expect(kunFetchGet(ANY_PATH)).resolves.toBeTypeOf('string')
 
     expect(consoleErrorSpy).toHaveBeenCalledTimes(1)
   })
@@ -190,8 +190,8 @@ describe('没有得到 2xx 应答时的文案', () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ total: 3 }))
     fetchMock.mockResolvedValueOnce(jsonResponse('用户未登录'))
 
-    await expect(kunFetchGet('/patch')).resolves.toEqual({ total: 3 })
-    await expect(kunFetchGet('/patch')).resolves.toBe('用户未登录')
+    await expect(kunFetchGet(ANY_PATH)).resolves.toEqual({ total: 3 })
+    await expect(kunFetchGet(ANY_PATH)).resolves.toBe('用户未登录')
 
     expect(consoleErrorSpy).not.toHaveBeenCalled()
   })
@@ -254,6 +254,7 @@ describe('请求的形状', () => {
 
   // 漏传 formData 是调用方写错了, 不是运行时会遇到的失败, 仍然抛出
   it('漏传 FormData 属于编程错误, 仍然 reject', async () => {
+    // @ts-expect-error 登记过的地址漏传 formData 在类型上就报错; 这里看运行时的兜底
     await expect(kunFetchFormData('/user/image')).rejects.toThrow(
       'formData is required'
     )
