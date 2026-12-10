@@ -1,18 +1,20 @@
 'use client'
 
+import { Button } from '@heroui/react'
 import {
-  Button,
   Dropdown,
   DropdownItem,
   DropdownMenu,
-  DropdownTrigger,
+  DropdownTrigger
+} from '~/components/ui/Dropdown'
+import {
   Table,
   TableBody,
   TableCell,
   TableColumn,
   TableHeader,
   TableRow
-} from '@heroui/react'
+} from '~/components/ui/Table'
 import { Input } from '~/components/ui/Input'
 import {
   Modal,

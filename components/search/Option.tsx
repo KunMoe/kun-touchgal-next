@@ -1,12 +1,12 @@
 'use client'
 
+import { Button } from '@heroui/react'
+import { Checkbox } from '~/components/ui/Checkbox'
 import {
-  Button,
-  Checkbox,
   Popover,
   PopoverContent,
   PopoverTrigger
-} from '@heroui/react'
+} from '~/components/ui/Popover'
 import { Settings } from 'lucide-react'
 import { useSearchStore } from '~/store/searchStore'
 

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { User } from '@heroui/react'
+import { User } from '~/components/ui/User'
 import { kunFetchGet } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { KunUserStatCard } from './KunUserStatCard'

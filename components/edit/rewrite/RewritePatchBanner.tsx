@@ -2,7 +2,7 @@
 
 import toast from 'react-hot-toast'
 import { useEffect, useState } from 'react'
-import { Checkbox } from '@heroui/react'
+import { Checkbox } from '~/components/ui/Checkbox'
 import { ModalBody, ModalFooter } from '~/components/ui/Modal'
 import { kunFetchFormData } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'

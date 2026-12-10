@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { kunMoyuMoe } from '~/config/moyu-moe'
-import { Alert, Snippet } from '@heroui/react'
+import { Alert } from '~/components/ui/Alert'
+import { Snippet } from '~/components/ui/Snippet'
 import { Card, CardBody, CardFooter } from '~/components/ui/Card'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { Mail } from 'lucide-react'

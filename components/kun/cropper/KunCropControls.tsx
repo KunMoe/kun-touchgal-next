@@ -1,6 +1,6 @@
 'use client'
 
-import { Slider } from '@heroui/react'
+import { Slider } from '~/components/ui/Slider'
 import { KunButton } from '~/components/ui/Button'
 
 interface CropControlsProps {

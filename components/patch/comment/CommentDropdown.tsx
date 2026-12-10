@@ -1,14 +1,14 @@
 'use client'
 
 import { SetStateAction, useState } from 'react'
+import { Button } from '@heroui/react'
 import {
-  Button,
   Dropdown,
   DropdownMenu,
   DropdownTrigger,
-  DropdownItem,
-  Switch
-} from '@heroui/react'
+  DropdownItem
+} from '~/components/ui/Dropdown'
+import { Switch } from '~/components/ui/Switch'
 import {
   Modal,
   ModalBody,

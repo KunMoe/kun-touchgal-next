@@ -168,6 +168,17 @@ const findHeroUIImports = (source: string) =>
     specifier.startsWith('@heroui/')
   )
 
+// components/ui 下按子元素的类型认子项的那几个再导出模块 (上面注释里说的那一类, 加上拿
+// Children 拆 trigger / content / menu 的 Dropdown、Popover、Navbar): 它们不带 @heroui/ 的来源,
+// 上一条认不出, 所以按模块路径另拦一道。别名与相对路径两种写法都认
+const CHILD_TYPED_UI_MODULE =
+  /(?:^|\/)ui\/(?:Autocomplete|Dropdown|Listbox|Navbar|Popover|Table|Tabs)$/
+
+const findChildTypedUiImports = (source: string) =>
+  collectSpecifiers(source).filter((specifier) =>
+    CHILD_TYPED_UI_MODULE.test(specifier)
+  )
+
 const entries = listSourceFiles('app')
 const visited = new Set(entries)
 const parent = new Map<string, string>()
@@ -345,6 +356,32 @@ describe('@heroui 导入检测', () => {
   })
 })
 
+describe('按子元素类型认子项的 components/ui 模块检测', () => {
+  it.each([
+    "import { Tabs, Tab } from '~/components/ui/Tabs'",
+    "import { Table } from '../ui/Table'",
+    "import { Listbox, ListboxItem } from '~/components/ui/Listbox'",
+    "import { Autocomplete } from '~/components/ui/Autocomplete'",
+    "import { Navbar } from '~/components/ui/Navbar'",
+    "import { DropdownMenu } from '~/components/ui/Dropdown'",
+    "export { PopoverContent } from '~/components/ui/Popover'",
+    "const load = () => import('~/components/ui/Tabs')"
+  ])('报: %s', (source) => {
+    expect(findChildTypedUiImports(source)).toHaveLength(1)
+  })
+
+  it.each([
+    "import { Card } from '~/components/ui/Card'",
+    "import { Switch } from '~/components/ui/Switch'",
+    "import { Pagination } from '~/components/ui/Pagination'",
+    "import type { Tabs } from '~/components/ui/Tabs'",
+    "import { PatchHeaderTabs } from '~/components/patch/header/Tabs'",
+    "import { Tabs } from './Tabs'"
+  ])('不报: %s', (source) => {
+    expect(findChildTypedUiImports(source)).toEqual([])
+  })
+})
+
 describe('服务端图里的 HeroUI 用法', () => {
   const rel = serverModules.map((file) => relative(repoRoot, file))
 
@@ -370,6 +407,10 @@ describe('服务端图里的 HeroUI 用法', () => {
 
   it('不导入靠 cloneElement 注入 trigger 的浮层', () => {
     expect(violationsOf(findOverlayUsages)).toEqual([])
+  })
+
+  it('不导入按子元素类型认子项的 components/ui 模块', () => {
+    expect(violationsOf(findChildTypedUiImports)).toEqual([])
   })
 
   it('不直接导入 @heroui/*', () => {

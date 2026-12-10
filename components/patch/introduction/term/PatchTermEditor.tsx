@@ -1,7 +1,8 @@
 'use client'
 
 import { useReducer, useState } from 'react'
-import { Checkbox, ScrollShadow } from '@heroui/react'
+import { Checkbox } from '~/components/ui/Checkbox'
+import { ScrollShadow } from '~/components/ui/ScrollShadow'
 import {
   Modal,
   ModalBody,

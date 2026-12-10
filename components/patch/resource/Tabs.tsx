@@ -2,16 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent, PointerEvent } from 'react'
+import { Button } from '@heroui/react'
 import {
-  Button,
   Dropdown,
   DropdownItem,
   DropdownMenu,
-  DropdownTrigger,
-  User,
-  Tab,
-  Tabs
-} from '@heroui/react'
+  DropdownTrigger
+} from '~/components/ui/Dropdown'
+import { User } from '~/components/ui/User'
+import { Tab, Tabs } from '~/components/ui/Tabs'
 import { Card, CardHeader, CardBody } from '~/components/ui/Card'
 import { Chip } from '~/components/ui/Chip'
 import { Tooltip } from '~/components/ui/Tooltip'

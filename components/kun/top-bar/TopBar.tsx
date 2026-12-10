@@ -6,7 +6,7 @@ import {
   NavbarContent,
   NavbarItem,
   NavbarMenuToggle
-} from '@heroui/react'
+} from '~/components/ui/Navbar'
 import Link from 'next/link'
 import { KunTopBarBrand } from './Brand'
 import { KunTopBarUser } from './User'

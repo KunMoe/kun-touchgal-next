@@ -1,7 +1,7 @@
 'use client'
 
 import { useLayoutEffect, useRef, useState } from 'react'
-import { User } from '@heroui/react'
+import { User } from '~/components/ui/User'
 import { KunButton } from '~/components/ui/Button'
 import { ChevronDown, ChevronUp, Download } from 'lucide-react'
 import { KunRichText } from '~/components/kun/rich-text/KunRichText'

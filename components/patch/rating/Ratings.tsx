@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useRef, useCallback } from 'react'
-import { Switch } from '@heroui/react'
+import { Switch } from '~/components/ui/Switch'
 import { KunButton } from '~/components/ui/Button'
 import { Modal } from '~/components/ui/Modal'
 import { useDisclosure } from '~/components/ui/useDisclosure'

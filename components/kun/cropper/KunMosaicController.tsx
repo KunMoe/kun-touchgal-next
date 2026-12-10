@@ -1,4 +1,4 @@
-import { Slider } from '@heroui/react'
+import { Slider } from '~/components/ui/Slider'
 import { FC } from 'react'
 
 interface KunMosaicControllerProps {

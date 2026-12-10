@@ -1,6 +1,6 @@
 'use client'
 
-import { Tab, Tabs } from '@heroui/react'
+import { Tab, Tabs } from '~/components/ui/Tabs'
 import { Chip } from '~/components/ui/Chip'
 import {
   Modal,

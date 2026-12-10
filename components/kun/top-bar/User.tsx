@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useSyncExternalStore } from 'react'
-import { NavbarContent, NavbarItem } from '@heroui/react'
+import { NavbarContent, NavbarItem } from '~/components/ui/Navbar'
 import { KunLinkButton } from '~/components/ui/LinkButton'
 import { Skeleton } from '~/components/ui/Skeleton'
 import { Tooltip } from '~/components/ui/Tooltip'

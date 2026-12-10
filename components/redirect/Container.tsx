@@ -1,7 +1,7 @@
 'use client'
 
 import { Suspense } from 'react'
-import { Alert } from '@heroui/react'
+import { Alert } from '~/components/ui/Alert'
 import { Link } from '~/components/ui/Link'
 import { KunImage } from '~/components/ui/Image'
 import { KunRedirectCard } from './KunRedirectCard'

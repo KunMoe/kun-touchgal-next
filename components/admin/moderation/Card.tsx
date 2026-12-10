@@ -1,6 +1,6 @@
 'use client'
 
-import { Checkbox } from '@heroui/react'
+import { Checkbox } from '~/components/ui/Checkbox'
 import { Avatar } from '~/components/ui/Avatar'
 import { Card, CardBody } from '~/components/ui/Card'
 import { Chip } from '~/components/ui/Chip'

@@ -7,7 +7,7 @@ import {
   TableColumn,
   TableHeader,
   TableRow
-} from '@heroui/react'
+} from '~/components/ui/Table'
 import { Input } from '~/components/ui/Input'
 import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'

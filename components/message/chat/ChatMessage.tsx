@@ -9,7 +9,7 @@ import {
   DropdownTrigger,
   DropdownMenu,
   DropdownItem
-} from '@heroui/react'
+} from '~/components/ui/Dropdown'
 import {
   Modal,
   ModalContent,

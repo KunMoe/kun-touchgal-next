@@ -2,7 +2,12 @@
 
 import { editorViewCtx } from '@milkdown/core'
 import { useState } from 'react'
-import { Button, Popover, PopoverContent, PopoverTrigger } from '@heroui/react'
+import { Button } from '@heroui/react'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger
+} from '~/components/ui/Popover'
 import { KunButton } from '~/components/ui/Button'
 import { Tooltip } from '~/components/ui/Tooltip'
 import { ChevronLeft, ChevronRight, SmilePlus } from 'lucide-react'

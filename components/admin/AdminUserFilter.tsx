@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type Key } from 'react'
-import { Autocomplete, AutocompleteItem } from '@heroui/react'
+import { Autocomplete, AutocompleteItem } from '~/components/ui/Autocomplete'
 import { Avatar } from '~/components/ui/Avatar'
 import { Search } from 'lucide-react'
 import toast from 'react-hot-toast'

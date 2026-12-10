@@ -1,6 +1,6 @@
 'use client'
 
-import { Radio, RadioGroup } from '@heroui/react'
+import { Radio, RadioGroup } from '~/components/ui/Radio'
 import { Card, CardBody } from '~/components/ui/Card'
 import { Input } from '~/components/ui/Input'
 import { Link } from '~/components/ui/Link'

@@ -1,6 +1,6 @@
 'use client'
 
-import { Switch } from '@heroui/react'
+import { Switch } from '~/components/ui/Switch'
 import { Card, CardBody, CardFooter, CardHeader } from '~/components/ui/Card'
 import { useUserStore } from '~/store/userStore'
 import { patchKunUser } from '~/store/session'

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { Checkbox } from '@heroui/react'
+import { Checkbox } from '~/components/ui/Checkbox'
 import { Input } from '~/components/ui/Input'
 import {
   Modal,

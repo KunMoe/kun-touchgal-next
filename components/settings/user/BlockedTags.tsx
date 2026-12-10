@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useDebounce } from 'use-debounce'
-import { Listbox, ListboxItem } from '@heroui/react'
+import { Listbox, ListboxItem } from '~/components/ui/Listbox'
 import { Card, CardBody, CardHeader } from '~/components/ui/Card'
 import { Chip } from '~/components/ui/Chip'
 import { Input } from '~/components/ui/Input'

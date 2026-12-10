@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { kunMoyuMoe } from '~/config/moyu-moe'
-import { Snippet } from '@heroui/react'
+import { Snippet } from '~/components/ui/Snippet'
 import { KunButton } from '~/components/ui/Button'
 import { Card, CardBody, CardFooter } from '~/components/ui/Card'
 import { ExternalLink, ShieldAlert } from 'lucide-react'

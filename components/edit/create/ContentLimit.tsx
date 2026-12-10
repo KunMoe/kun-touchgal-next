@@ -1,7 +1,7 @@
 'use client'
 
 import { useShallow } from 'zustand/react/shallow'
-import { Switch } from '@heroui/react'
+import { Switch } from '~/components/ui/Switch'
 import { useCreatePatchStore } from '~/store/editStore'
 import { GALGAME_AGE_LIMIT_MAP } from '~/constants/galgame'
 

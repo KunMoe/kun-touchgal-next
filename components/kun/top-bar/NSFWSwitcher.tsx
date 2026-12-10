@@ -5,7 +5,7 @@ import {
   DropdownItem,
   DropdownMenu,
   DropdownTrigger
-} from '@heroui/react'
+} from '~/components/ui/Dropdown'
 import { useSettingStore } from '~/store/settingStore'
 import { Ban, CircleSlash, ShieldCheck } from 'lucide-react'
 import type { JSX } from 'react'

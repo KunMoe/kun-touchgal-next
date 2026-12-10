@@ -1,4 +1,4 @@
-import { NavbarBrand } from '@heroui/react'
+import { NavbarBrand } from '~/components/ui/Navbar'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import Image from 'next/image'
 import Link from 'next/link'

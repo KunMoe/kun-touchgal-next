@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Switch } from '@heroui/react'
+import { Switch } from '~/components/ui/Switch'
 import { Card, CardBody, CardHeader } from '~/components/ui/Card'
 import { EyeOff, Send } from 'lucide-react'
 import { kunFetchPost } from '~/utils/kunFetch'

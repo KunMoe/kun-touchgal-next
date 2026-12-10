@@ -2670,9 +2670,9 @@ export const KUN_INVARIANTS = [
     id: 'inv-heroui-06',
     aliases: ['HeroUI v3'],
     statement:
-      "高频族的 HeroUI 组件 (Card 族、Chip、Avatar、Divider、Progress、Modal 族、useDisclosure、Tooltip、Input、Textarea、Skeleton、Link、Spinner) 只许 components/ui/ 导入: 调用点从 '~/components/ui/<名字>' 的同名模块拿",
+      "HeroUI 的组件只许 components/ui/ 导入: 调用点从 '~/components/ui/<名字>' 的同名模块拿 (Card 族、Chip、Avatar、Divider、Progress、Modal 族、useDisclosure、Tooltip、Input、Textarea、Skeleton、Link、Spinner, 以及 Dropdown / Popover / Drawer / Tabs / Table / Listbox / Autocomplete / Navbar 各族、Switch、Checkbox、Radio、Slider、Pagination、Alert、Snippet、User、ScrollShadow)。Button 另见 inv-heroui-07; HeroUIProvider 只在 app/providers.tsx",
     reason:
-      'HeroUI v3 是换了设计语言与组件 API 的重写 (复合组件, 没有 color × variant, 没有 classNames 槽位)。调用点直接依赖 @heroui/react 时, 换实现要逐个改约 1500 个 JSX 元素, 界面是否保持原样也只能逐页去看; 经 components/ui 的同名模块, 换实现只动这一层, 调用点留着原来的属性词汇, 「界面不变」由这一层对着对照页负责。低频组件 (Dropdown、Tabs、Table、Popover、Drawer、Switch、Checkbox 等) 不在此列, 换实现时直接改写调用点',
+      'HeroUI v3 是换了设计语言与组件 API 的重写 (复合组件, 没有 color × variant, 没有 classNames 槽位)。调用点直接依赖 @heroui/react 时, 换实现要逐个改约 1500 个 JSX 元素, 界面是否保持原样也只能逐页去看; 经 components/ui 的同名模块, 换实现只动这一层, 调用点留着原来的属性词汇, 「界面不变」由这一层对着对照页负责。对照页 (tools/ui-gallery) 只从 components/ui 取组件: 换实现前后比的是同一批导入, 所以用得少的组件 (Dropdown、Tabs、Table、Switch 等) 也一样经这一层',
     removeWhen: 'HeroUI 被换掉, 或调用点不再需要与 HeroUI 的 API 隔开',
     ignores: ['components/ui/**', '**/__tests__/**'],
     enforce: {
@@ -2700,6 +2700,47 @@ export const KUN_INVARIANTS = [
         'Skeleton',
         'Link',
         'Spinner',
+        'Alert',
+        'Autocomplete',
+        'AutocompleteItem',
+        'Checkbox',
+        'CheckboxGroup',
+        'Drawer',
+        'DrawerBody',
+        'DrawerContent',
+        'DrawerHeader',
+        'Dropdown',
+        'DropdownItem',
+        'DropdownMenu',
+        'DropdownTrigger',
+        'Listbox',
+        'ListboxItem',
+        'Navbar',
+        'NavbarBrand',
+        'NavbarContent',
+        'NavbarItem',
+        'NavbarMenu',
+        'NavbarMenuItem',
+        'NavbarMenuToggle',
+        'Pagination',
+        'Popover',
+        'PopoverContent',
+        'PopoverTrigger',
+        'Radio',
+        'RadioGroup',
+        'ScrollShadow',
+        'Slider',
+        'Snippet',
+        'Switch',
+        'Table',
+        'TableBody',
+        'TableCell',
+        'TableColumn',
+        'TableHeader',
+        'TableRow',
+        'Tab',
+        'Tabs',
+        'User',
         '*'
       ]
     },
@@ -2711,13 +2752,17 @@ export const KUN_INVARIANTS = [
         "import { Dropdown, Chip } from '@heroui/react'",
         "import { Modal, useDisclosure } from '@heroui/react'",
         "import { Link as HeroLink } from '@heroui/react'",
-        "export { Tooltip } from '@heroui/react'"
+        "export { Tooltip } from '@heroui/react'",
+        "import { Dropdown, DropdownItem } from '@heroui/react'",
+        "import { Tabs, Tab, Switch, Checkbox } from '@heroui/react'",
+        "import { TableRow as Row } from '@heroui/react'"
       ],
       good: [
         "import { Card, CardBody } from '~/components/ui/Card'",
         "import { useDisclosure } from '~/components/ui/useDisclosure'",
-        "import { Dropdown, DropdownItem } from '@heroui/react'",
-        "import { Tabs, Tab, Switch, Checkbox } from '@heroui/react'",
+        "import { Dropdown, DropdownItem } from '~/components/ui/Dropdown'",
+        "import { Tabs, Tab } from '~/components/ui/Tabs'",
+        "import { HeroUIProvider } from '@heroui/react'",
         "import type { CardProps } from '@heroui/react'"
       ]
     }
@@ -2769,7 +2814,7 @@ export const KUN_INVARIANTS = [
       good: [
         "import { KunButton } from '~/components/ui/Button'",
         "import { KunLinkButton } from '~/components/ui/LinkButton'",
-        "import { Dropdown, DropdownTrigger } from '@heroui/react'",
+        "import { Dropdown, DropdownTrigger } from '~/components/ui/Dropdown'",
         "import type { ButtonProps } from '@heroui/react'"
       ]
     }

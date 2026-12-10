@@ -1,12 +1,12 @@
 'use client'
 
+import { Button } from '@heroui/react'
 import {
-  Button,
   Dropdown,
   DropdownItem,
   DropdownMenu,
   DropdownTrigger
-} from '@heroui/react'
+} from '~/components/ui/Dropdown'
 import { MoreVertical } from 'lucide-react'
 import { buildPatchLink } from './buildPatchLink'
 import type { AdminReport } from '~/types/api/admin'

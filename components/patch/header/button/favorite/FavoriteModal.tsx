@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, useTransition } from 'react'
-import { Pagination } from '@heroui/react'
+import { Pagination } from '~/components/ui/Pagination'
 import { Chip } from '~/components/ui/Chip'
 import { Modal, ModalBody, ModalContent } from '~/components/ui/Modal'
 import { Skeleton } from '~/components/ui/Skeleton'

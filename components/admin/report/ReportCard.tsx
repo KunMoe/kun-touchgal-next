@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Checkbox } from '@heroui/react'
+import { Checkbox } from '~/components/ui/Checkbox'
 import { Card, CardBody } from '~/components/ui/Card'
 import { Chip } from '~/components/ui/Chip'
 import { Divider } from '~/components/ui/Divider'

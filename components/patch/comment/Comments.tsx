@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Pagination } from '@heroui/react'
+import { Pagination } from '~/components/ui/Pagination'
 import { KunButton } from '~/components/ui/Button'
 import { Card, CardBody } from '~/components/ui/Card'
 import { Divider } from '~/components/ui/Divider'

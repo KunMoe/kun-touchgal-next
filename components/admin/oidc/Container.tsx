@@ -1,18 +1,17 @@
 'use client'
 
 import { useState } from 'react'
+import { Checkbox, CheckboxGroup } from '~/components/ui/Checkbox'
+import { Snippet } from '~/components/ui/Snippet'
+import { Switch } from '~/components/ui/Switch'
 import {
-  Checkbox,
-  CheckboxGroup,
-  Snippet,
-  Switch,
   Table,
   TableBody,
   TableCell,
   TableColumn,
   TableHeader,
   TableRow
-} from '@heroui/react'
+} from '~/components/ui/Table'
 import { Chip } from '~/components/ui/Chip'
 import { Input } from '~/components/ui/Input'
 import {

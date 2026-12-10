@@ -1,6 +1,6 @@
 'use client'
 
-import { Alert } from '@heroui/react'
+import { Alert } from '~/components/ui/Alert'
 import { KunButton } from '~/components/ui/Button'
 
 interface Props {

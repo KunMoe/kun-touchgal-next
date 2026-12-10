@@ -7,7 +7,7 @@ import {
   TableColumn,
   TableHeader,
   TableRow
-} from '@heroui/react'
+} from '~/components/ui/Table'
 import { useEffect, useRef, useState } from 'react'
 import { RenderCell } from './RenderCell'
 import { kunFetchGet } from '~/utils/kunFetch'

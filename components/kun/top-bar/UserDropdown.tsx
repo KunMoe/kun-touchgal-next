@@ -5,7 +5,7 @@ import {
   DropdownItem,
   DropdownMenu,
   DropdownTrigger
-} from '@heroui/react'
+} from '~/components/ui/Dropdown'
 import { Avatar } from '~/components/ui/Avatar'
 import {
   Modal,

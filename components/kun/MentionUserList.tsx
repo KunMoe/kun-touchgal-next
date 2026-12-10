@@ -1,6 +1,6 @@
 'use client'
 
-import { Listbox, ListboxItem } from '@heroui/react'
+import { Listbox, ListboxItem } from '~/components/ui/Listbox'
 import { Avatar } from '~/components/ui/Avatar'
 import { Skeleton } from '~/components/ui/Skeleton'
 

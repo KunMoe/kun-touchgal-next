@@ -1,6 +1,6 @@
 'use client'
 
-import { Pagination } from '@heroui/react'
+import { Pagination } from '~/components/ui/Pagination'
 import { KunButton } from '~/components/ui/Button'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { resolveReplyView, type ReplyViewState } from './replyPagination'

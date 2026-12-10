@@ -1,6 +1,6 @@
 'use client'
 
-import { Radio, RadioGroup } from '@heroui/react'
+import { Radio, RadioGroup } from '~/components/ui/Radio'
 import { ErrorType } from '../share'
 import {
   RESOURCE_SECTION_MAP,

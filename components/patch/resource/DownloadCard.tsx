@@ -1,6 +1,6 @@
 'use client'
 
-import { Snippet } from '@heroui/react'
+import { Snippet } from '~/components/ui/Snippet'
 import { Chip } from '~/components/ui/Chip'
 import { Tooltip } from '~/components/ui/Tooltip'
 import { Cloud, Copy, Database, Link as LinkIcon } from 'lucide-react'

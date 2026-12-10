@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { Alert } from '@heroui/react'
+import { Alert } from '~/components/ui/Alert'
 import {
   Modal,
   ModalBody,
