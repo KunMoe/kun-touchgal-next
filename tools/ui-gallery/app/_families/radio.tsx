@@ -34,13 +34,17 @@ const labelled: GalleryCase[] = [
   }
 ].map((item) => ({ width: 240, states: BUTTON_STATES, ...item }))
 
-// 发布资源的分区选择 (components/patch/resource/publish/ResourceSectionSelect.tsx): 没有组标签,
-// 表单里总有一个分区 (按角色预选 galgame 或 patch), 校验失败时带错误
+// 发布资源的分区选择 (components/patch/resource/publish/ResourceSectionSelect.tsx): 没有可见的组标签
+// (名字由 aria-label 给), 表单里总有一个分区 (按角色预选 galgame 或 patch), 校验失败时带错误
 const section: GalleryCase[] = [
   {
     id: 'section-galgame-selected',
     node: (
-      <RadioGroup onValueChange={noop} value="galgame">
+      <RadioGroup
+        aria-label="请选择资源的类别"
+        onValueChange={noop}
+        value="galgame"
+      >
         <Radio value="galgame">Galgame 资源</Radio>
         <Radio value="patch">Galgame 补丁</Radio>
       </RadioGroup>
@@ -49,7 +53,11 @@ const section: GalleryCase[] = [
   {
     id: 'section-patch-selected',
     node: (
-      <RadioGroup onValueChange={noop} value="patch">
+      <RadioGroup
+        aria-label="请选择资源的类别"
+        onValueChange={noop}
+        value="patch"
+      >
         <Radio value="galgame">Galgame 资源</Radio>
         <Radio value="patch">Galgame 补丁</Radio>
       </RadioGroup>
@@ -59,6 +67,7 @@ const section: GalleryCase[] = [
     id: 'section-invalid',
     node: (
       <RadioGroup
+        aria-label="请选择资源的类别"
         errorMessage="资源链接类型仅能为 Galgame 或补丁"
         isInvalid
         onValueChange={noop}
