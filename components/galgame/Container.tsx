@@ -7,8 +7,11 @@ import { GalgameCard } from './Card'
 import { FilterBar } from './FilterBar'
 import { KunHeader } from '../kun/Header'
 import { KunPagination } from '../kun/Pagination'
-import type { SortField, SortOrder } from './_sort'
-import { DEFAULT_GALGAME_MIN_RATING_COUNT } from '~/utils/galgameFilter'
+import {
+  DEFAULT_GALGAME_MIN_RATING_COUNT,
+  type GalgameSortField,
+  type GalgameSortOrder
+} from '~/utils/galgameFilter'
 
 interface Props {
   initialGalgames: GalgameCard[]
@@ -30,8 +33,10 @@ export const CardContainer = ({
   const [selectedType, setSelectedType] = useState<string>('all')
   const [selectedLanguage, setSelectedLanguage] = useState<string>('all')
   const [selectedPlatform, setSelectedPlatform] = useState<string>('all')
-  const [sortField, setSortField] = useState<SortField>('resource_update_time')
-  const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
+  const [sortField, setSortField] = useState<GalgameSortField>(
+    'resource_update_time'
+  )
+  const [sortOrder, setSortOrder] = useState<GalgameSortOrder>('desc')
   const [selectedYears, setSelectedYears] = useState<string[]>(['all'])
   const [selectedMonths, setSelectedMonths] = useState<string[]>(['all'])
   const [page, setPage] = useState(1)

@@ -15,9 +15,14 @@ import {
   Skeleton
 } from '@heroui/react'
 import { ArrowDownAZ, ArrowUpAZ, ChevronDown, ChevronUp } from 'lucide-react'
-import { DEFAULT_GALGAME_MIN_RATING_COUNT } from '~/utils/galgameFilter'
+import {
+  DEFAULT_GALGAME_MIN_RATING_COUNT,
+  GALGAME_SORT_FIELDS,
+  GALGAME_SORT_FIELD_LABEL,
+  type GalgameSortField,
+  type GalgameSortOrder
+} from '~/utils/galgameFilter'
 import type { AdvancedFilterPanelProps } from './AdvancedFilterPanel'
-import type { SortField, SortOrder } from './_sort'
 
 // 高级筛选面板默认收起, 却连带 Select / Listbox / 虚拟列表约 22KB gz 进入
 // /galgame、/search、/tag/[id]、/company/[id] 首屏. 改为按需加载, 悬停与聚焦时预热
@@ -58,20 +63,10 @@ interface Props extends Omit<
   AdvancedFilterPanelProps,
   'defaultMinRatingCount'
 > {
-  setSortField: (option: SortField) => void
-  sortOrder: SortOrder
-  setSortOrder: (direction: SortOrder) => void
+  setSortField: (option: GalgameSortField) => void
+  sortOrder: GalgameSortOrder
+  setSortOrder: (direction: GalgameSortOrder) => void
   defaultMinRatingCount?: number
-}
-
-const sortFieldLabelMap: Record<string, string> = {
-  resource_update_time: '资源更新时间',
-  created: '游戏创建时间',
-  released: '发售时间',
-  rating: '评分',
-  view: '浏览量',
-  download: '下载量',
-  favorite: '收藏量'
 }
 
 export const FilterBar = memo(function FilterBar({
@@ -95,9 +90,6 @@ export const FilterBar = memo(function FilterBar({
   endYear
 }: Props) {
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
-  const currentSortLabel =
-    sortFieldLabelMap[sortField] ?? (sortField === 'rating' ? '评分' : '排序')
-
   const ratingFilterActive =
     sortField === 'rating' && minRatingCount !== defaultMinRatingCount
 
@@ -129,40 +121,21 @@ export const FilterBar = memo(function FilterBar({
                   className="w-full justify-between text-sm"
                   endContent={<ChevronDown className="size-4" />}
                 >
-                  {currentSortLabel}
+                  {GALGAME_SORT_FIELD_LABEL[sortField]}
                 </Button>
               </DropdownTrigger>
               <DropdownMenu
                 aria-label="排序选项"
                 selectedKeys={new Set([sortField])}
-                onAction={(key) => setSortField(key as SortField)}
+                onAction={(key) => setSortField(key as GalgameSortField)}
                 selectionMode="single"
                 className="min-w-[200px]"
               >
-                <DropdownItem
-                  key="resource_update_time"
-                  className="text-default-700"
-                >
-                  资源更新时间
-                </DropdownItem>
-                <DropdownItem key="created" className="text-default-700">
-                  游戏创建时间
-                </DropdownItem>
-                <DropdownItem key="released" className="text-default-700">
-                  发售时间
-                </DropdownItem>
-                <DropdownItem key="rating" className="text-default-700">
-                  评分
-                </DropdownItem>
-                <DropdownItem key="view" className="text-default-700">
-                  浏览量
-                </DropdownItem>
-                <DropdownItem key="download" className="text-default-700">
-                  下载量
-                </DropdownItem>
-                <DropdownItem key="favorite" className="text-default-700">
-                  收藏量
-                </DropdownItem>
+                {GALGAME_SORT_FIELDS.map((field) => (
+                  <DropdownItem key={field} className="text-default-700">
+                    {GALGAME_SORT_FIELD_LABEL[field]}
+                  </DropdownItem>
+                ))}
               </DropdownMenu>
             </Dropdown>
 

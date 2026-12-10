@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { buildGalgameOrderBy } from '~/server/galgame/galgameQuery'
-import type { SortField } from '~/components/galgame/_sort'
+import type { GalgameSortField } from '~/utils/galgameFilter'
 
-const SORT_FIELDS: SortField[] = [
+const SORT_FIELDS: GalgameSortField[] = [
   'resource_update_time',
   'created',
   'view',

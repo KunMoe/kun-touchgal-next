@@ -6,7 +6,6 @@ import {
 } from './actions'
 import { ErrorComponent } from '~/components/error/ErrorComponent'
 import { KunBreadcrumbTitle } from '~/components/kun/BreadcrumbTitle'
-import type { SortField, SortOrder } from '~/components/galgame/_sort'
 import type { Metadata } from 'next'
 import {
   DEFAULT_GALGAME_FILTER_VALUE,
@@ -16,7 +15,9 @@ import {
   DEFAULT_TAG_COMPANY_MIN_RATING_COUNT,
   DEFAULT_GALGAME_YEAR_STRING,
   getSearchParamValue,
-  toNumberParam
+  toNumberParam,
+  type GalgameSortField,
+  type GalgameSortOrder
 } from '~/utils/galgameFilter'
 import { getCurrentSiteYear } from '~/utils/time'
 
@@ -24,8 +25,8 @@ interface Props {
   params: Promise<{ id: string }>
   searchParams?: Promise<{
     page?: string | string[]
-    sortField?: SortField | string[]
-    sortOrder?: SortOrder | string[]
+    sortField?: GalgameSortField | string[]
+    sortOrder?: GalgameSortOrder | string[]
     selectedType?: string | string[]
     selectedLanguage?: string | string[]
     selectedPlatform?: string | string[]
@@ -48,10 +49,10 @@ export default async function Kun({ params, searchParams }: Props) {
   const res = await searchParams
   const companyId = Number(id)
   const sortField =
-    (getSearchParamValue(res?.sortField) as SortField | undefined) ||
+    (getSearchParamValue(res?.sortField) as GalgameSortField | undefined) ||
     DEFAULT_GALGAME_SORT_FIELD
   const sortOrder =
-    (getSearchParamValue(res?.sortOrder) as SortOrder | undefined) ||
+    (getSearchParamValue(res?.sortOrder) as GalgameSortOrder | undefined) ||
     DEFAULT_GALGAME_SORT_ORDER
   const currentPage = toNumberParam(getSearchParamValue(res?.page), 1)
   const selectedType =

@@ -11,15 +11,17 @@ import {
   SUPPORTED_PLATFORM_MAP,
   SUPPORTED_TYPE_MAP
 } from '~/constants/resource'
-import { MAX_GALGAME_MIN_RATING_COUNT } from '~/utils/galgameFilter'
+import {
+  MAX_GALGAME_MIN_RATING_COUNT,
+  type GalgameSortField
+} from '~/utils/galgameFilter'
 import { KunMultiSelect, KunSelect } from '~/components/ui/Select'
 import type { KunSelectOption } from '~/components/ui/Select'
-import type { SortField } from './_sort'
 
 export interface AdvancedFilterPanelProps {
   selectedType: string
   setSelectedType: (types: string) => void
-  sortField: SortField
+  sortField: GalgameSortField
   selectedLanguage: string
   setSelectedLanguage: (language: string) => void
   selectedPlatform: string

@@ -1,4 +1,4 @@
-import type { SortField, SortOrder } from '~/components/galgame/_sort'
+import type { GalgameSortField, GalgameSortOrder } from '~/utils/galgameFilter'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { KunIdTail } from '~/server/db/offsetPage'
 
@@ -115,8 +115,8 @@ export const buildGalgameWhere = ({
 }
 
 const buildGalgamePrimaryOrderBy = (
-  sortField: SortField,
-  sortOrder: SortOrder
+  sortField: GalgameSortField,
+  sortOrder: GalgameSortOrder
 ): Prisma.patchOrderByWithRelationInput => {
   if (sortField === 'favorite') {
     return { favorite_count: sortOrder }
@@ -132,14 +132,18 @@ const buildGalgamePrimaryOrderBy = (
     return { released_sort: { sort: sortOrder, nulls: 'last' } }
   }
 
-  return { [sortField]: sortOrder }
+  // 其余字段与列同名。新增排序字段要么在上面写分支, 要么 (与列同名时) 加进这张列名表,
+  // 否则这里类型检查不过
+  const column: 'resource_update_time' | 'created' | 'view' | 'download' =
+    sortField
+  return { [column]: sortOrder }
 }
 
 // id 恒作末位稳定 tiebreaker, 对齐 buildGalgameSearchSort:
 // ORDER BY 不唯一时 PG 对并列行的 LIMIT/OFFSET 结果不稳定, 翻页会重复/漏条
 export const buildGalgameOrderBy = (
-  sortField: SortField,
-  sortOrder: SortOrder
+  sortField: GalgameSortField,
+  sortOrder: GalgameSortOrder
 ): [Prisma.patchOrderByWithRelationInput, KunIdTail] => [
   buildGalgamePrimaryOrderBy(sortField, sortOrder),
   { id: 'desc' }

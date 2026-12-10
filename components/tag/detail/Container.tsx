@@ -23,7 +23,6 @@ import { DELETED_USER_NAME } from '~/constants/user'
 import { useSearchParams } from 'next/navigation'
 import { KunPagination } from '~/components/kun/Pagination'
 import { FilterBar } from '~/components/galgame/FilterBar'
-import type { SortField, SortOrder } from '~/components/galgame/_sort'
 import {
   DEFAULT_GALGAME_FILTER_VALUE,
   DEFAULT_GALGAME_SORT_FIELD,
@@ -31,7 +30,9 @@ import {
   DEFAULT_TAG_COMPANY_MIN_RATING_COUNT,
   kunShouldResetOverflowPage,
   parseGalgameFilterArray,
-  toNumberParam
+  toNumberParam,
+  type GalgameSortField,
+  type GalgameSortOrder
 } from '~/utils/galgameFilter'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import toast from 'react-hot-toast'
@@ -78,11 +79,13 @@ export const TagDetailContainer = ({
   const [selectedPlatform, setSelectedPlatform] = useState(
     searchParams.get('selectedPlatform') || DEFAULT_GALGAME_FILTER_VALUE
   )
-  const [sortField, setSortField] = useState<SortField>(
-    (searchParams.get('sortField') as SortField) || DEFAULT_GALGAME_SORT_FIELD
+  const [sortField, setSortField] = useState<GalgameSortField>(
+    (searchParams.get('sortField') as GalgameSortField) ||
+      DEFAULT_GALGAME_SORT_FIELD
   )
-  const [sortOrder, setSortOrder] = useState<SortOrder>(
-    (searchParams.get('sortOrder') as SortOrder) || DEFAULT_GALGAME_SORT_ORDER
+  const [sortOrder, setSortOrder] = useState<GalgameSortOrder>(
+    (searchParams.get('sortOrder') as GalgameSortOrder) ||
+      DEFAULT_GALGAME_SORT_ORDER
   )
   const [selectedYears, setSelectedYears] = useState<string[]>(
     parseGalgameFilterArray(searchParams.get('yearString'))

@@ -19,7 +19,9 @@ import { useSettingStore } from '~/store/settingStore'
 import { cn } from '~/utils/cn'
 import {
   kunShouldResetEnginePage,
-  kunShouldResetOverflowPage
+  kunShouldResetOverflowPage,
+  type GalgameSortField,
+  type GalgameSortOrder
 } from '~/utils/galgameFilter'
 import type { FocusEvent } from 'react'
 import type { SearchSuggestionNav } from './Suggestion'
@@ -27,7 +29,6 @@ import type {
   GalgameSearchEngine,
   SearchSuggestionType
 } from '~/types/api/search'
-import type { SortField, SortOrder } from '~/components/galgame/_sort'
 
 const MAX_HISTORY_ITEMS = 10
 
@@ -56,8 +57,10 @@ export const SearchPage = ({ filterEndYear }: Props) => {
   const [selectedType, setSelectedType] = useState<string>('all')
   const [selectedLanguage, setSelectedLanguage] = useState<string>('all')
   const [selectedPlatform, setSelectedPlatform] = useState<string>('all')
-  const [sortField, setSortField] = useState<SortField>('resource_update_time')
-  const [sortOrder, setSortOrder] = useState<SortOrder>('desc')
+  const [sortField, setSortField] = useState<GalgameSortField>(
+    'resource_update_time'
+  )
+  const [sortOrder, setSortOrder] = useState<GalgameSortOrder>('desc')
   const [selectedYears, setSelectedYears] = useState<string[]>(['all'])
   const [selectedMonths, setSelectedMonths] = useState<string[]>(['all'])
   const [minRatingCount, setMinRatingCount] = useState(10)

@@ -1,5 +1,6 @@
 import { canonicalizeGalgameDateQuery } from '~/server/galgame/galgameQuery'
 import { GALGAME_STOP_WORD, GALGAME_STOP_WORDS } from './settings'
+import type { GalgameSortField, GalgameSortOrder } from '~/utils/galgameFilter'
 
 // 将 zod 校验后的筛选参数翻译为 Meilisearch filter 表达式。
 // 纯函数，语义逐项对照 server/galgame/galgameQuery.ts 的 Prisma 实现
@@ -156,7 +157,7 @@ export const buildGalgameSearchFilter = (
 }
 
 // 排序字段映射，语义对照 buildGalgameOrderBy
-const SORT_FIELD_MAP: Record<string, string> = {
+const SORT_FIELD_MAP: Record<GalgameSortField, string> = {
   created: 'created',
   resource_update_time: 'resourceUpdateTime',
   view: 'view',
@@ -169,8 +170,8 @@ const SORT_FIELD_MAP: Record<string, string> = {
 // id 恒作末位稳定 tiebreaker：并列值的相对顺序否则取决于索引内部序，
 // 全量重建前后可能翻动，导致翻页重复/漏条
 export const buildGalgameSearchSort = (
-  sortField: string,
-  sortOrder: 'asc' | 'desc'
+  sortField: GalgameSortField,
+  sortOrder: GalgameSortOrder
 ): string[] => {
   const field = SORT_FIELD_MAP[sortField]
   return field ? [`${field}:${sortOrder}`, 'id:desc'] : []

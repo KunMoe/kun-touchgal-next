@@ -21,7 +21,7 @@ import {
 } from '~/server/viewer/patchVisibility'
 import type { GalgameIndexQuery } from '~/server/search/query'
 import type { GalgameListResponse } from '~/app/api/utils/galgameListCache'
-import type { SortField, SortOrder } from '~/components/galgame/_sort'
+import type { GalgameSortField, GalgameSortOrder } from '~/utils/galgameFilter'
 import type {
   GalgameSearchEngine,
   SearchSuggestionType
@@ -52,7 +52,7 @@ export interface GalgameKeywordSearchSpec {
     months: string[]
     minRatingCount: number
   }
-  sort: { field: SortField; order: SortOrder }
+  sort: { field: GalgameSortField; order: GalgameSortOrder }
   page: number
   limit: number
 }

@@ -7,6 +7,7 @@ import {
   buildSearchQuery,
   matchExactIdQuery
 } from '~/server/search/filter-builder'
+import type { GalgameSortField } from '~/utils/galgameFilter'
 
 describe('buildReleasedFilter', () => {
   it('years 含 all 时不过滤', () => {
@@ -190,8 +191,11 @@ describe('buildGalgameSearchSort', () => {
     ])
   })
 
+  // 类型挡住了字段集之外的值, 这里只钉运行期的兜底
   it('未知字段返回空数组', () => {
-    expect(buildGalgameSearchSort('unknown', 'desc')).toEqual([])
+    expect(
+      buildGalgameSearchSort('unknown' as GalgameSortField, 'desc')
+    ).toEqual([])
   })
 })
 

@@ -1,9 +1,35 @@
-import type { SortField, SortOrder } from '~/components/galgame/_sort'
 import { isWellFormedText } from '~/utils/text/unicode'
 import type { GalgameSearchEngine } from '~/types/api/search'
 
-export const DEFAULT_GALGAME_SORT_FIELD: SortField = 'resource_update_time'
-export const DEFAULT_GALGAME_SORT_ORDER: SortOrder = 'desc'
+// 作品列表排序字段的唯一来源: 数组顺序即排序下拉的顺序; 校验 schema、下拉文案、
+// Meilisearch 的排序映射都从它派生, 新增字段时漏改哪一处都过不了类型检查
+export const GALGAME_SORT_FIELDS = [
+  'resource_update_time',
+  'created',
+  'released',
+  'rating',
+  'view',
+  'download',
+  'favorite'
+] as const
+export type GalgameSortField = (typeof GALGAME_SORT_FIELDS)[number]
+
+export const GALGAME_SORT_ORDERS = ['asc', 'desc'] as const
+export type GalgameSortOrder = (typeof GALGAME_SORT_ORDERS)[number]
+
+export const GALGAME_SORT_FIELD_LABEL: Record<GalgameSortField, string> = {
+  resource_update_time: '资源更新时间',
+  created: '游戏创建时间',
+  released: '发售时间',
+  rating: '评分',
+  view: '浏览量',
+  download: '下载量',
+  favorite: '收藏量'
+}
+
+export const DEFAULT_GALGAME_SORT_FIELD: GalgameSortField =
+  'resource_update_time'
+export const DEFAULT_GALGAME_SORT_ORDER: GalgameSortOrder = 'desc'
 export const DEFAULT_GALGAME_FILTER_VALUE = 'all'
 export const DEFAULT_GALGAME_FILTER_SELECTION = ['all']
 export const DEFAULT_GALGAME_YEAR_STRING = JSON.stringify(
