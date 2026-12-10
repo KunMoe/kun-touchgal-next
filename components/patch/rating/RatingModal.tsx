@@ -114,17 +114,14 @@ export const RatingModal = ({
     setLoading(true)
 
     if (!initial) {
-      const res = await kunFetchPost<KunResponse<KunPatchRating>>(
-        '/patch/rating',
-        {
-          patchId,
-          recommend: recommend as 'no',
-          overall,
-          playStatus: playStatus as 'not_started',
-          shortSummary,
-          spoilerLevel: spoilerLevel as 'none'
-        } satisfies KunPatchRatingInput
-      )
+      const res = await kunFetchPost('/patch/rating', {
+        patchId,
+        recommend: recommend as 'no',
+        overall,
+        playStatus: playStatus as 'not_started',
+        shortSummary,
+        spoilerLevel: spoilerLevel as 'none'
+      } satisfies KunPatchRatingInput)
       setLoading(false)
       kunErrorHandler(res, (rating) => {
         toast.success('发布评价成功')
@@ -132,17 +129,14 @@ export const RatingModal = ({
         onClose()
       })
     } else {
-      const res = await kunFetchPut<KunResponse<KunPatchRating>>(
-        '/patch/rating',
-        {
-          ratingId: initial.id,
-          recommend: recommend as 'no',
-          overall,
-          playStatus: playStatus as 'not_started',
-          shortSummary,
-          spoilerLevel: spoilerLevel as 'none'
-        } satisfies KunPatchRatingUpdateInput
-      )
+      const res = await kunFetchPut('/patch/rating', {
+        ratingId: initial.id,
+        recommend: recommend as 'no',
+        overall,
+        playStatus: playStatus as 'not_started',
+        shortSummary,
+        spoilerLevel: spoilerLevel as 'none'
+      } satisfies KunPatchRatingUpdateInput)
       setLoading(false)
       kunErrorHandler(res, (value) => {
         toast.success('更新评价成功')

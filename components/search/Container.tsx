@@ -144,14 +144,7 @@ export const SearchPage = ({ filterEndYear }: Props) => {
     setShowSuggestions(false)
 
     try {
-      const response = await kunFetchPost<
-        | {
-            galgames: GalgameCard[]
-            total: number
-            engine: GalgameSearchEngine
-          }
-        | string
-      >('/search', {
+      const response = await kunFetchPost('/search', {
         queryString: JSON.stringify(selectedSuggestions),
         limit: 12,
         searchOption: {

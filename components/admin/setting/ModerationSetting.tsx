@@ -20,10 +20,7 @@ export const ModerationSetting = ({ enabled, dryRun }: Props) => {
   const handleSwitch = async (value: { enabled: boolean; dryRun: boolean }) => {
     setIsSaving(true)
     try {
-      const res = await kunFetchPut<KunResponse<{}>>(
-        '/admin/setting/moderation',
-        value
-      )
+      const res = await kunFetchPut('/admin/setting/moderation', value)
       if (typeof res === 'string') {
         toast.error(res)
       } else {

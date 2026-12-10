@@ -35,11 +35,7 @@ import { formatDate } from '~/utils/time'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { useKunSignOut } from '~/hooks/useKunSession'
 import { cn } from '~/utils/cn'
-import type {
-  LoginSession,
-  RevokeLoginSessionResponse,
-  RevokeOtherLoginSessionsResponse
-} from '~/types/api/session'
+import type { LoginSession } from '~/types/api/session'
 import { KunButton } from '~/components/ui/Button'
 
 const USER_AGENT_PREVIEW_LENGTH = 140
@@ -294,9 +290,7 @@ export const LoginSessions = () => {
   const refreshSessions = async () => {
     setLoad('loading')
     try {
-      const response = await kunFetchGet<KunResponse<LoginSession[]>>(
-        '/user/setting/session'
-      )
+      const response = await kunFetchGet('/user/setting/session')
       if (typeof response === 'string') {
         toast.error(response)
         setLoadError(response)
@@ -358,9 +352,9 @@ export const LoginSessions = () => {
 
     setRevokingSessionId(selectedSession.id)
     try {
-      const response = await kunFetchDelete<
-        KunResponse<RevokeLoginSessionResponse>
-      >('/user/setting/session', { sessionId: selectedSession.id })
+      const response = await kunFetchDelete('/user/setting/session', {
+        sessionId: selectedSession.id
+      })
       if (typeof response === 'string') {
         toast.error(response)
         return
@@ -386,9 +380,7 @@ export const LoginSessions = () => {
   const handleRevokeOtherSessions = async () => {
     setRevokingOthers(true)
     try {
-      const response = await kunFetchPost<
-        KunResponse<RevokeOtherLoginSessionsResponse>
-      >('/user/setting/session')
+      const response = await kunFetchPost('/user/setting/session')
       if (typeof response === 'string') {
         toast.error(response)
         return

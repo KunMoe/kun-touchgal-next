@@ -24,7 +24,6 @@ import { EmailVerification } from '~/components/kun/verification-code/Code'
 import { useRouter } from '@bprogress/next/app'
 import { KunTextDivider } from '~/components/kun/TextDivider'
 import { KUN_EMAIL_DOMAIN_WHITELIST } from '~/constants/email/whitelist'
-import type { UserState } from '~/types/api/session'
 import { KunForm, KunSubmitButton } from '~/components/kun/form/KunForm'
 
 type RegisterFormData = z.infer<typeof registerSchema>
@@ -56,7 +55,7 @@ export const RegisterForm = () => {
     }
 
     const { name, code, password } = watch()
-    const res = await kunFetchPost<KunResponse<UserState>>('/auth/register', {
+    const res = await kunFetchPost('/auth/register', {
       name,
       email: fullEmail,
       code,

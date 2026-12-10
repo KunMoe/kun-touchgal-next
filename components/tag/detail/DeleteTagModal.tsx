@@ -32,7 +32,7 @@ export const DeleteTagModal = ({ tag }: Props) => {
   const [deleting, setDeleting] = useState(false)
   const handleDeleteTag = async () => {
     setDeleting(true)
-    const res = await kunFetchDelete<KunResponse<{}>>('/tag', {
+    const res = await kunFetchDelete('/tag', {
       tagId: tag.id
     })
     kunErrorHandler(res, () => {

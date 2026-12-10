@@ -38,16 +38,13 @@ export const PublishComment = ({
 
   const handlePublishComment = async () => {
     setLoading(true)
-    const res = await kunFetchPost<KunResponse<PatchComment>>(
-      '/patch/comment',
-      {
-        patchId,
-        parentId,
-        ...(resourceId ? { resourceId } : {}),
-        content: content.trim(),
-        isSpoiler
-      }
-    )
+    const res = await kunFetchPost('/patch/comment', {
+      patchId,
+      parentId,
+      ...(resourceId ? { resourceId } : {}),
+      content: content.trim(),
+      isSpoiler
+    })
     kunErrorHandler(res, (value) => {
       setNewComment(value)
       toast.success('评论发布成功')

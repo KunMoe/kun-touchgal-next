@@ -139,9 +139,3 @@ export interface PatchComment {
   replyToId?: number | null
   replyToUser?: KunUser | null
 }
-
-export interface PatchCommentResponse {
-  comments: PatchComment[]
-  total: number
-  currentPage: number
-}

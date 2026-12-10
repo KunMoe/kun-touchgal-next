@@ -54,9 +54,7 @@ export const SteamInput = ({ errors, data, update, excludeId }: Props) => {
     const token = ++tokenRef.current
     const isStale = () => token !== tokenRef.current
 
-    const duplicateResult = await kunFetchGet<
-      KunResponse<{ uniqueId: string }>
-    >(
+    const duplicateResult = await kunFetchGet(
       '/edit/duplicate',
       buildDuplicateCheckQuery('steam', requestedId, { excludeId })
     )
@@ -73,10 +71,7 @@ export const SteamInput = ({ errors, data, update, excludeId }: Props) => {
 
     try {
       toast('正在从 Steam 获取数据...')
-      const result = await kunFetchPost<KunResponse<SteamSnapshot>>(
-        '/edit/steam',
-        { steamId: requestedId }
-      )
+      const result = await kunFetchPost('/edit/steam', { steamId: requestedId })
       if (isStale()) {
         return
       }

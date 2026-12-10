@@ -15,11 +15,7 @@ import { Trash2 } from 'lucide-react'
 import { kunFetchDelete } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { DELETED_USER_NAME } from '~/constants/user'
-import type {
-  AdminUser,
-  AdminUserDeletionRemaining,
-  AdminUserDeletionResult
-} from '~/types/api/admin'
+import type { AdminUser, AdminUserDeletionRemaining } from '~/types/api/admin'
 import { KunButton } from '~/components/ui/Button'
 
 interface Props {
@@ -53,10 +49,7 @@ export const UserDelete = ({ user, onUpdated, onDeleted }: Props) => {
   const handleUpdateUserInfo = async () => {
     setDeleting(true)
     try {
-      const res = await kunFetchDelete<KunResponse<AdminUserDeletionResult>>(
-        '/admin/user',
-        { uid: user.id }
-      )
+      const res = await kunFetchDelete('/admin/user', { uid: user.id })
       if (typeof res !== 'string' && !res.done) {
         setRemaining(res.remaining)
         onUpdated?.({ ...user, status: 2 })

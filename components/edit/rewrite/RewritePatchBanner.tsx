@@ -51,10 +51,7 @@ export const RewritePatchBanner = ({ patchId, onClose }: Props) => {
     setUpdating(true)
 
     try {
-      const res = await kunFetchFormData<KunResponse<{ banner: string }>>(
-        '/patch/banner',
-        formData
-      )
+      const res = await kunFetchFormData('/patch/banner', formData)
       kunErrorHandler(res, () => {
         setEdited(null)
         setPreviewUrl('')

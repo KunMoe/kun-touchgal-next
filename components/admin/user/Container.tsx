@@ -78,12 +78,7 @@ export const User = ({ initialUsers, initialTotal }: Props) => {
       setClampRefetchPending(false)
     }
     try {
-      const response = await kunFetchGet<
-        KunResponse<{
-          users: AdminUser[]
-          total: number
-        }>
-      >('/admin/user', {
+      const response = await kunFetchGet('/admin/user', {
         page,
         limit,
         search: debouncedQuery,

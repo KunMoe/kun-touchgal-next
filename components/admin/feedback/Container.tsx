@@ -35,12 +35,7 @@ export const Feedback = ({ initialFeedbacks, total: initialTotal }: Props) => {
     latestFetchRequestIdRef.current = requestId
     setLoading(true)
     try {
-      const res = await kunFetchGet<
-        KunResponse<{
-          feedbacks: AdminFeedback[]
-          total: number
-        }>
-      >('/admin/feedback', {
+      const res = await kunFetchGet('/admin/feedback', {
         page,
         limit
       })

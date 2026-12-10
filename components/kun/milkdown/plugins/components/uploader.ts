@@ -37,11 +37,7 @@ export const kunUploader: Uploader = async (files, schema) => {
         const formData = new FormData()
         formData.append('image', miniImage)
 
-        const res = await kunFetchFormData<
-          KunResponse<{
-            imageLink: string
-          }>
-        >('/user/image', formData)
+        const res = await kunFetchFormData('/user/image', formData)
         // 一次可以传多张: 失败的提示带上文件名, 才知道是哪一张
         if (typeof res === 'string') {
           toast.error(`图片 ${image.name} 上传失败: ${res}`)

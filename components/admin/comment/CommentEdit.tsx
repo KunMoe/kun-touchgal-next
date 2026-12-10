@@ -43,12 +43,9 @@ export const CommentEdit = ({
   const handleDeleteComment = async () => {
     setDeleting(true)
     try {
-      const res = await kunFetchDelete<KunResponse<{ deletedIds: number[] }>>(
-        '/admin/comment',
-        {
-          commentIds: String(initialComment.id)
-        }
-      )
+      const res = await kunFetchDelete('/admin/comment', {
+        commentIds: String(initialComment.id)
+      })
       if (typeof res === 'string') {
         toast.error(res)
       } else {
@@ -63,16 +60,15 @@ export const CommentEdit = ({
 
   const isHidden = initialComment.status === COMMENT_STATUS.hidden
   const [hiding, setHiding] = useState(false)
-  const handleUpdateStatus = async (status: number) => {
+  const handleUpdateStatus = async (
+    status: typeof COMMENT_STATUS.public | typeof COMMENT_STATUS.hidden
+  ) => {
     setHiding(true)
     try {
-      const res = await kunFetchPut<KunResponse<{}>>(
-        '/admin/comment/shadow-ban',
-        {
-          commentId: initialComment.id,
-          status
-        }
-      )
+      const res = await kunFetchPut('/admin/comment/shadow-ban', {
+        commentId: initialComment.id,
+        status
+      })
       if (typeof res === 'string') {
         toast.error(res)
       } else {
@@ -97,10 +93,9 @@ export const CommentEdit = ({
   const handleOpenEdit = async () => {
     setFetchingFull(true)
     try {
-      const res = await kunFetchGet<{ content: string }>(
-        '/admin/comment/full',
-        { commentId: initialComment.id }
-      )
+      const res = await kunFetchGet('/admin/comment/full', {
+        commentId: initialComment.id
+      })
       if (typeof res === 'string') {
         toast.error(res)
       } else {
@@ -118,13 +113,10 @@ export const CommentEdit = ({
     }
     setUpdating(true)
     try {
-      const res = await kunFetchPut<KunResponse<{ contentExcerpt: string }>>(
-        '/admin/comment',
-        {
-          commentId: initialComment.id,
-          content: editContent.trim()
-        }
-      )
+      const res = await kunFetchPut('/admin/comment', {
+        commentId: initialComment.id,
+        content: editContent.trim()
+      })
       if (typeof res === 'string') {
         toast.error(res)
       } else {

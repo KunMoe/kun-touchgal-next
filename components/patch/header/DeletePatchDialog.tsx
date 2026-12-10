@@ -26,7 +26,7 @@ export const DeletePatchDialog = ({ patchId, isOpen, onClose }: Props) => {
 
   const handleDelete = async () => {
     setDeleting(true)
-    const res = await kunFetchDelete<KunResponse<{}>>('/patch', { patchId })
+    const res = await kunFetchDelete('/patch', { patchId })
 
     // 失败时弹窗不关, 可以直接重试
     if (typeof res === 'string') {

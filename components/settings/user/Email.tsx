@@ -61,10 +61,7 @@ export const Email = () => {
 
   const openAuthModal = async () => {
     try {
-      const response = await kunFetchGet<{
-        enabled: boolean
-        hasSecret: boolean
-      }>('/user/setting/2fa/status')
+      const response = await kunFetchGet('/user/setting/2fa/status')
 
       kunErrorHandler(response, (value) => {
         setNeedsSecondFactor(value.enabled)
@@ -79,10 +76,7 @@ export const Email = () => {
     setLoading(true)
 
     try {
-      const res = await kunFetchPost<KunResponse<{}>>(
-        '/user/setting/email',
-        data
-      )
+      const res = await kunFetchPost('/user/setting/email', data)
       kunErrorHandler(res, () => {
         reset()
         setIsUsingBackupCode(false)

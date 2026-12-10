@@ -28,12 +28,7 @@ export const Log = ({ initialLogs, total: initialTotal }: Props) => {
     latestFetchRequestIdRef.current = requestId
     setLoading(true)
     try {
-      const response = await kunFetchGet<
-        KunResponse<{
-          logs: AdminLog[]
-          total: number
-        }>
-      >('/admin/log', {
+      const response = await kunFetchGet('/admin/log', {
         page,
         limit: 30
       })

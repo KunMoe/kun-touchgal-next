@@ -265,10 +265,9 @@ export const KunMarkdownEditor = ({
     let cancelled = false
     startMentionTransition(async () => {
       try {
-        const response = await kunFetchGet<KunResponse<KunUser[]>>(
-          '/user/mention/search',
-          { query: debouncedMentionQuery }
-        )
+        const response = await kunFetchGet('/user/mention/search', {
+          query: debouncedMentionQuery
+        })
         // 输入过程中的自动搜索: 请求没得到 2xx 应答 (断网、网关错误) 静默即可, 处理器的拒绝照常提示
         if (!cancelled && !isKunTransportFailure(response)) {
           kunErrorHandler(response, setMentionUsers)

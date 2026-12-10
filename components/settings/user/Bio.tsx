@@ -32,10 +32,7 @@ export const Bio = () => {
       const nextBio = result.data.bio
 
       try {
-        const res = await kunFetchPost<KunResponse<{ pending?: boolean }>>(
-          '/user/setting/bio',
-          { bio: nextBio }
-        )
+        const res = await kunFetchPost('/user/setting/bio', { bio: nextBio })
         kunErrorHandler(res, (value) => {
           toast.success('更新签名成功')
           // 保存按钮以 bio === user.bio 判未修改: 请求前乐观写 store 会让失败后二者相等, 按钮锁死无法重试

@@ -74,7 +74,7 @@ export const EditTagModal = ({ tag, isOpen, onClose, onSuccess }: Props) => {
 
     setIsSubmitting(true)
     try {
-      const res = await kunFetchPut<KunResponse<TagDetail>>('/tag', watch())
+      const res = await kunFetchPut('/tag', watch())
 
       kunErrorHandler(res, (value) => {
         reset()

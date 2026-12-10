@@ -53,12 +53,7 @@ export const ResourceApply = ({ initialResources, initialTotal }: Props) => {
       setClampRefetchPending(false)
     }
     try {
-      const response = await kunFetchGet<
-        KunResponse<{
-          resources: AdminResource[]
-          total: number
-        }>
-      >('/admin/resource-apply', {
+      const response = await kunFetchGet('/admin/resource-apply', {
         page,
         limit,
         search: debouncedQuery

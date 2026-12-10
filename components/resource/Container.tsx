@@ -45,13 +45,7 @@ export const CardContainer = ({ initialResources, initialTotal }: Props) => {
     setLoading(true)
 
     try {
-      const response = await kunFetchGet<
-        | {
-            resources: PatchResource[]
-            total: number
-          }
-        | string
-      >('/resource', {
+      const response = await kunFetchGet('/resource', {
         sortField,
         sortOrder,
         page,

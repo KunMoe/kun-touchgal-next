@@ -32,7 +32,7 @@ export const RatingLikeButton = ({ rating, isDisabled }: Props) => {
     }
 
     setLoading(true)
-    const res = await kunFetchPut<KunResponse<boolean>>('/patch/rating/like', {
+    const res = await kunFetchPut('/patch/rating/like', {
       ratingId: rating.id,
       isLike: !liked
     })

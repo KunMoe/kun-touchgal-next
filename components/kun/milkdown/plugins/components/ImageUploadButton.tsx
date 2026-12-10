@@ -43,11 +43,7 @@ export const ImageUploadButton = ({
     toast('正在上传图片...')
 
     try {
-      const res = await kunFetchFormData<
-        KunResponse<{
-          imageLink: string
-        }>
-      >('/user/image', formData)
+      const res = await kunFetchFormData('/user/image', formData)
 
       kunErrorHandler(res, (value) => {
         toast.success('上传图片成功')

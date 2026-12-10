@@ -49,7 +49,7 @@ export const ResourceEdit = ({
   const handleDeleteResource = async () => {
     setDeleting(true)
     try {
-      const res = await kunFetchDelete<KunResponse<{}>>('/admin/resource', {
+      const res = await kunFetchDelete('/admin/resource', {
         resourceId: initialResource.id
       })
       if (typeof res === 'string') {

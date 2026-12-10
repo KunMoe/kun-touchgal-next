@@ -38,7 +38,7 @@ export const RatingEdit = ({ initialRating, onUpdated, onDeleted }: Props) => {
   const handleDeleteRating = async () => {
     setDeleting(true)
     try {
-      const res = await kunFetchDelete<KunResponse<{}>>('/admin/rating', {
+      const res = await kunFetchDelete('/admin/rating', {
         ratingIds: String(initialRating.id)
       })
       if (typeof res === 'string') {
@@ -55,16 +55,15 @@ export const RatingEdit = ({ initialRating, onUpdated, onDeleted }: Props) => {
 
   const isHidden = initialRating.status === RATING_STATUS.hidden
   const [hiding, setHiding] = useState(false)
-  const handleUpdateStatus = async (status: number) => {
+  const handleUpdateStatus = async (
+    status: typeof RATING_STATUS.public | typeof RATING_STATUS.hidden
+  ) => {
     setHiding(true)
     try {
-      const res = await kunFetchPut<KunResponse<{}>>(
-        '/admin/rating/shadow-ban',
-        {
-          ratingId: initialRating.id,
-          status
-        }
-      )
+      const res = await kunFetchPut('/admin/rating/shadow-ban', {
+        ratingId: initialRating.id,
+        status
+      })
       if (typeof res === 'string') {
         toast.error(res)
       } else {
@@ -89,10 +88,9 @@ export const RatingEdit = ({ initialRating, onUpdated, onDeleted }: Props) => {
   const handleOpenEdit = async () => {
     setFetchingFull(true)
     try {
-      const res = await kunFetchGet<{ shortSummary: string }>(
-        '/admin/rating/full',
-        { ratingId: initialRating.id }
-      )
+      const res = await kunFetchGet('/admin/rating/full', {
+        ratingId: initialRating.id
+      })
       if (typeof res === 'string') {
         toast.error(res)
       } else {
@@ -110,7 +108,7 @@ export const RatingEdit = ({ initialRating, onUpdated, onDeleted }: Props) => {
     }
     setUpdating(true)
     try {
-      const res = await kunFetchPut<KunResponse<AdminRating>>('/admin/rating', {
+      const res = await kunFetchPut('/admin/rating', {
         ratingId: initialRating.id,
         shortSummary: editContent.trim()
       })

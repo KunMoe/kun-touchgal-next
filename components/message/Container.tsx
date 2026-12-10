@@ -28,12 +28,7 @@ interface MessageQuery {
 }
 
 const fetchMessagePage = async (query: MessageQuery) => {
-  const response = await kunFetchGet<
-    KunResponse<{
-      messages: Message[]
-      total: number
-    }>
-  >('/message/all', {
+  const response = await kunFetchGet('/message/all', {
     ...(query.type ? { type: query.type } : {}),
     page: query.page,
     limit: query.limit
@@ -58,7 +53,7 @@ export const MessageContainer = ({ initialMessages, total, type }: Props) => {
     try {
       setClearing(true)
 
-      const response = await kunFetchDelete<KunResponse<{}>>('/message/read', {
+      const response = await kunFetchDelete('/message/read', {
         type: currentType
       })
       if (typeof response === 'string') {

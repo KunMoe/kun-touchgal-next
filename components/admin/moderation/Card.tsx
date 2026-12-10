@@ -118,13 +118,10 @@ export const ModerationTaskCard = ({
   const handleReview = async () => {
     setReviewing(true)
     try {
-      const res = await kunFetchPut<KunResponse<{}>>(
-        '/admin/moderation/review',
-        {
-          taskId: task.id,
-          approve: pendingApprove
-        }
-      )
+      const res = await kunFetchPut('/admin/moderation/review', {
+        taskId: task.id,
+        approve: pendingApprove
+      })
       if (typeof res === 'string') {
         toast.error(res)
         return
@@ -149,10 +146,9 @@ export const ModerationTaskCard = ({
   const handleRetry = async () => {
     setRetrying(true)
     try {
-      const res = await kunFetchPut<KunResponse<{}>>(
-        '/admin/moderation/retry',
-        { taskId: task.id }
-      )
+      const res = await kunFetchPut('/admin/moderation/retry', {
+        taskId: task.id
+      })
       if (typeof res === 'string') {
         toast.error(res)
         return

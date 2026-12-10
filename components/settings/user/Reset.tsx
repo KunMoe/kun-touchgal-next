@@ -35,7 +35,7 @@ export const Reset = () => {
 
     setLoading(true)
     try {
-      const res = await kunFetchPost<KunResponse<{}>>('/user/status/logout')
+      const res = await kunFetchPost('/user/status/logout')
       // 处理器答复「未登录」同样算已退出; 只有请求没得到 2xx 应答时会话才可能还在
       if (isKunTransportFailure(res)) {
         toast.error('本地数据已清除, 但退出登录失败, 页面即将刷新')

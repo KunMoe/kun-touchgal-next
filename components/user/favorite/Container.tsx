@@ -40,9 +40,7 @@ interface FavoriteQuery {
 }
 
 const fetchFolderPatchPage = async (query: FavoriteQuery) => {
-  const res = await kunFetchGet<
-    KunResponse<{ patches: GalgameCard[]; total: number }>
-  >(`/user/profile/favorite/folder/patch`, {
+  const res = await kunFetchGet(`/user/profile/favorite/folder/patch`, {
     folderId: query.folderId,
     page: query.page,
     limit: query.limit
@@ -91,10 +89,9 @@ export const UserFavorite = ({
   const handleDeleteFolder = async () => {
     startTransition(async () => {
       try {
-        const res = await kunFetchDelete<KunResponse<{}>>(
-          `/user/profile/favorite/folder`,
-          { folderId: selectedFolder?.id ?? 0 }
-        )
+        const res = await kunFetchDelete(`/user/profile/favorite/folder`, {
+          folderId: selectedFolder?.id ?? 0
+        })
         kunErrorHandler(res, () => {
           setFolders((prev) => prev.filter((p) => p.id !== selectedFolder?.id))
           onCloseDelete()

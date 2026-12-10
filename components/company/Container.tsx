@@ -28,10 +28,7 @@ export const Container: FC<Props> = ({ initialCompanies, initialTotal }) => {
 
   const fetchCompanies = () => {
     startTransition(async () => {
-      const response = await kunFetchGet<{
-        companies: CompanyType[]
-        total: number
-      }>('/company/all', {
+      const response = await kunFetchGet('/company/all', {
         page,
         limit: 100
       })
@@ -69,12 +66,9 @@ export const Container: FC<Props> = ({ initialCompanies, initialTotal }) => {
 
     setSearching(true)
     try {
-      const res = await kunFetchPost<CompanyType[] | string>(
-        '/company/search',
-        {
-          query: searchTerms
-        }
-      )
+      const res = await kunFetchPost('/company/search', {
+        query: searchTerms
+      })
 
       if (typeof res === 'string') {
         kunErrorHandler(res, () => {})

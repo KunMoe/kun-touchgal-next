@@ -10,10 +10,6 @@ import { kunFetchGet } from '~/utils/kunFetch'
 import { normalizeExternalId } from '~/utils/normalizeExternalId'
 import { KunButton } from '~/components/ui/Button'
 
-interface DuplicateResponse {
-  uniqueId: string
-}
-
 export const DuplicateCheckButton = () => {
   const data = useCreatePatchStore((state) => state.data)
   const [checking, setChecking] = useState(false)
@@ -44,15 +40,12 @@ export const DuplicateCheckButton = () => {
     setChecking(true)
     setDuplicateUniqueId(null)
     try {
-      const response = await kunFetchGet<KunResponse<DuplicateResponse>>(
-        '/edit/duplicate',
-        {
-          vndbId: payload.vndbId,
-          vndbRelationId: payload.vndbRelationId,
-          dlsiteCode: payload.dlsiteCode,
-          title: payload.title
-        }
-      )
+      const response = await kunFetchGet('/edit/duplicate', {
+        vndbId: payload.vndbId,
+        vndbRelationId: payload.vndbRelationId,
+        dlsiteCode: payload.dlsiteCode,
+        title: payload.title
+      })
 
       if (typeof response === 'string') {
         toast.error(response)

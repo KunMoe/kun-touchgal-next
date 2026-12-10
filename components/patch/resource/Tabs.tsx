@@ -135,10 +135,7 @@ export const ResourceTabs = ({
 
     try {
       setKunLoading(true)
-      const response = await kunFetchGet<KunMoyuRenderedResource[] | string>(
-        '/patch/moyu',
-        { vndbId }
-      )
+      const response = await kunFetchGet('/patch/moyu', { vndbId })
       // 失败 (上游出错、整站配额用完、断网) 显示原因且不算加载过, 下次切回补丁栏时重试
       if (typeof response === 'string') {
         setKunError(response)

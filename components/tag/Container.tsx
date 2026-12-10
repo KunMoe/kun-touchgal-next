@@ -34,12 +34,7 @@ export const Container = ({ initialTags, initialTotal, uid }: Props) => {
 
     setLoading(true)
     try {
-      const response = await kunFetchGet<
-        KunResponse<{
-          tags: TagType[]
-          total: number
-        }>
-      >('/tag/all', {
+      const response = await kunFetchGet('/tag/all', {
         page,
         limit: 100
       })
@@ -92,10 +87,7 @@ export const Container = ({ initialTags, initialTotal, uid }: Props) => {
 
     setSearching(true)
     try {
-      const response = await kunFetchPost<KunResponse<TagType[]>>(
-        '/tag/search',
-        { query: terms }
-      )
+      const response = await kunFetchPost('/tag/search', { query: terms })
       kunErrorHandler(response, setTags)
     } catch (error) {
       errorReporter(error)

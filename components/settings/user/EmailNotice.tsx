@@ -17,10 +17,9 @@ export const EmailNotice = () => {
     }
 
     try {
-      const res = await kunFetchPost<KunResponse<{}>>(
-        `/user/setting/email-notice`,
-        { enableEmailNotice: value }
-      )
+      const res = await kunFetchPost(`/user/setting/email-notice`, {
+        enableEmailNotice: value
+      })
       kunErrorHandler(res, () => {
         patchKunUser({ enableEmailNotice: value })
         toast.success(value ? '开启邮件通知成功' : '关闭邮件通知成功')

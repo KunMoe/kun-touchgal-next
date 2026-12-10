@@ -12,14 +12,19 @@ import { AppealCard } from './Card'
 import { APPEAL_STATUS_MAP } from '~/constants/appeal'
 import type { AdminAppealItem } from '~/types/api/appeal'
 import type { KunSelectOption } from '~/components/ui/Select'
+import type { KunApiQuery } from '~/types/api/contract'
 import toast from 'react-hot-toast'
 
-const statusFilterOptions: KunSelectOption<string>[] = [
+type StatusFilter = NonNullable<KunApiQuery<'GET', '/admin/appeal'>['status']>
+
+const statusFilterOptions: KunSelectOption<StatusFilter>[] = [
   { value: 'all', label: '全部' },
-  ...Object.entries(APPEAL_STATUS_MAP).map(([value, label]) => ({
-    value,
-    label
-  }))
+  ...(Object.entries(APPEAL_STATUS_MAP) as [StatusFilter, string][]).map(
+    ([value, label]) => ({
+      value,
+      label
+    })
+  )
 ]
 
 interface Props {
@@ -31,7 +36,7 @@ export const Appeal = ({ initialAppeals, initialTotal }: Props) => {
   const [appeals, setAppeals] = useState<AdminAppealItem[]>(initialAppeals)
   const [total, setTotal] = useState(initialTotal)
   const [page, setPage] = useState(1)
-  const [status, setStatus] = useState('pending')
+  const [status, setStatus] = useState<StatusFilter>('pending')
   const [loading, setLoading] = useState(false)
   // 页码钳制帧列表已清空而 refetch 尚未发起, 渲染层以骨架屏遮住误导空态
   const [clampRefetchPending, setClampRefetchPending] = useState(false)
@@ -51,12 +56,11 @@ export const Appeal = ({ initialAppeals, initialTotal }: Props) => {
       setClampRefetchPending(false)
     }
     try {
-      const response = await kunFetchGet<
-        KunResponse<{
-          appeals: AdminAppealItem[]
-          total: number
-        }>
-      >('/admin/appeal', { page, limit, status })
+      const response = await kunFetchGet('/admin/appeal', {
+        page,
+        limit,
+        status
+      })
       if (requestId !== latestFetchRequestIdRef.current) {
         return
       }
@@ -119,7 +123,7 @@ export const Appeal = ({ initialAppeals, initialTotal }: Props) => {
     fetchData()
   }, [page, status])
 
-  const handleStatusChange = (value: string) => {
+  const handleStatusChange = (value: StatusFilter) => {
     setStatus(value)
     setPage(1)
   }

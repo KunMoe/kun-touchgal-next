@@ -85,7 +85,7 @@ export const SearchSuggestion = ({
     key: suggestionKey,
     enabled: suggestionKey !== '',
     fetch: (key) =>
-      kunFetchPost<KunResponse<SearchSuggestionType[]>>('/search/tag', {
+      kunFetchPost('/search/tag', {
         query: key.split(' ')
       }),
     onFailure: (message) => kunErrorHandler(message, () => {})

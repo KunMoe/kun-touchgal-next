@@ -48,10 +48,11 @@ export const UserGalgameCard = ({
   const handleRemoveFavorite = () => {
     startTransition(async () => {
       try {
-        const res = await kunFetchPut<KunResponse<{ added: boolean }>>(
-          `/patch/favorite`,
-          { patchId: galgame.id, folderId, isAdd: false }
-        )
+        const res = await kunFetchPut(`/patch/favorite`, {
+          patchId: galgame.id,
+          folderId,
+          isAdd: false
+        })
         kunErrorHandler(res, () => {
           onCloseDelete()
           toast.success('取消收藏成功')

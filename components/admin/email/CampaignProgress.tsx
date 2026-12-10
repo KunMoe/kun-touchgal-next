@@ -69,7 +69,7 @@ export const CampaignProgress = ({ refreshKey }: Props) => {
 
   const load = useCallback(async () => {
     const seq = ++requestSeqRef.current
-    const res = await kunFetchGet<AdminMailCampaign[]>('/admin/mail')
+    const res = await kunFetchGet('/admin/mail')
     // 轮询与操作之后的重读可能交错返回: 比已经采用的那一次更早发出的丢掉。不能只认
     // 「最后发出的那一次」: 应答比轮询间隔还慢时, 每一次都会在返回之前被下一次顶掉,
     // 列表就再也不更新了
@@ -115,7 +115,7 @@ export const CampaignProgress = ({ refreshKey }: Props) => {
 
   const transition = async (campaignId: number, action: CampaignAction) => {
     setPending({ id: campaignId, action })
-    const res = await kunFetchPut<KunResponse<{}>>('/admin/mail', {
+    const res = await kunFetchPut('/admin/mail', {
       campaignId,
       action
     })

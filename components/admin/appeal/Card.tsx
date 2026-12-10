@@ -44,7 +44,7 @@ export const AppealCard = ({ appeal, onHandled }: Props) => {
   const handle = async (approve: boolean) => {
     setHandling(true)
     try {
-      const res = await kunFetchPut<KunResponse<{}>>('/admin/appeal', {
+      const res = await kunFetchPut('/admin/appeal', {
         appealId: appeal.id,
         approve
       })

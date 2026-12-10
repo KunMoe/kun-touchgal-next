@@ -27,12 +27,7 @@ export const UserComment = ({ initComments, total, uid }: Props) => {
     latestFetchRequestIdRef.current = requestId
     setLoading(true)
     try {
-      const response = await kunFetchGet<
-        KunResponse<{
-          comments: UserCommentType[]
-          total: number
-        }>
-      >('/user/profile/comment', {
+      const response = await kunFetchGet('/user/profile/comment', {
         uid,
         page,
         limit: 20

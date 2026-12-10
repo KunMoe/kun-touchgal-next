@@ -42,7 +42,7 @@ export const UserFollow = ({
   const handleUnfollow = async () => {
     setFollowing(true)
     try {
-      const res = await kunFetchPost<KunResponse<{}>>('/user/follow/unfollow', {
+      const res = await kunFetchPost('/user/follow/unfollow', {
         uid
       })
       kunErrorHandler(res, () => {
@@ -63,7 +63,7 @@ export const UserFollow = ({
       if (isFollow) {
         onOpen()
       } else {
-        const res = await kunFetchPost<KunResponse<{}>>('/user/follow/follow', {
+        const res = await kunFetchPost('/user/follow/follow', {
           uid
         })
         kunErrorHandler(res, () => onChange(true))

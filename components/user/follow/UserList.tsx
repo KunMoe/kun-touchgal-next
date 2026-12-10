@@ -35,12 +35,7 @@ export const UserList = ({ userId, type }: UserListProps) => {
     startTransition(async () => {
       try {
         if (type === 'followers') {
-          const res = await kunFetchGet<
-            KunResponse<{
-              followers: UserFollowType[]
-              total: number
-            }>
-          >('/user/follow/follower', {
+          const res = await kunFetchGet('/user/follow/follower', {
             uid: userId,
             page,
             limit: 100
@@ -54,12 +49,7 @@ export const UserList = ({ userId, type }: UserListProps) => {
             setHasFetched(true)
           })
         } else {
-          const res = await kunFetchGet<
-            KunResponse<{
-              followings: UserFollowType[]
-              total: number
-            }>
-          >('/user/follow/following', {
+          const res = await kunFetchGet('/user/follow/following', {
             uid: userId,
             page,
             limit: 100

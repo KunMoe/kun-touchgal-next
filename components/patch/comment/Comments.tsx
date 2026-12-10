@@ -30,7 +30,7 @@ import {
 import { useUserStore } from '~/store/userStore'
 import { KunNull } from '~/components/kun/Null'
 import toast from 'react-hot-toast'
-import type { PatchComment, PatchCommentResponse } from '~/types/api/patch'
+import type { PatchComment } from '~/types/api/patch'
 import { isPendingStatus } from '~/constants/contentStatus'
 
 interface Props {
@@ -76,7 +76,7 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
     const requestId = ++requestIdRef.current
     setLoading(true)
     try {
-      const res = await kunFetchGet<PatchCommentResponse>('/patch/comment', {
+      const res = await kunFetchGet('/patch/comment', {
         patchId: Number(id),
         ...(resourceId ? { resourceId } : {}),
         page: pageNum,

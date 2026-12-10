@@ -26,16 +26,18 @@ import {
 import toast from 'react-hot-toast'
 import { kunFetchDelete, kunFetchPost, kunFetchPut } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
-import type {
-  AdminOidcClient,
-  AdminOidcClientWithSecret
-} from '~/types/api/oidc'
+import type { AdminOidcClient } from '~/types/api/oidc'
 import { KunButton } from '~/components/ui/Button'
 import { KunSelect } from '~/components/ui/Select'
 import type { KunSelectOption } from '~/components/ui/Select'
+import type { KunApiBody } from '~/types/api/contract'
 
 const ALL_SCOPES = ['openid', 'profile', 'email', 'offline_access']
-const AUTH_METHODS: KunSelectOption<string>[] = [
+type AuthMethod = NonNullable<
+  KunApiBody<'POST', '/admin/oidc'>['token_endpoint_auth_method']
+>
+
+const AUTH_METHODS: KunSelectOption<AuthMethod>[] = [
   { value: 'client_secret_basic', label: 'client_secret_basic（机密应用）' },
   { value: 'client_secret_post', label: 'client_secret_post（机密应用）' },
   { value: 'none', label: 'none（公开应用 / SPA，需 PKCE）' }
@@ -46,7 +48,7 @@ const emptyForm = {
   redirectUris: '',
   postLogoutUris: '',
   scopes: ['openid', 'profile', 'email'] as string[],
-  authMethod: 'client_secret_basic',
+  authMethod: 'client_secret_basic' as AuthMethod,
   isFirstParty: false,
   disabled: false
 }
@@ -85,7 +87,8 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
       redirectUris: client.redirect_uris.join('\n'),
       postLogoutUris: client.post_logout_redirect_uris.join('\n'),
       scopes: client.scopes,
-      authMethod: client.token_endpoint_auth_method,
+      // 库里的列是 string, 写入时由 schema 限定在这三种取值里
+      authMethod: client.token_endpoint_auth_method as AuthMethod,
       isFirstParty: client.is_first_party,
       disabled: client.disabled
     })
@@ -121,10 +124,7 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
     }
     try {
       if (editingId === null) {
-        const res = await kunFetchPost<KunResponse<AdminOidcClientWithSecret>>(
-          '/admin/oidc',
-          body
-        )
+        const res = await kunFetchPost('/admin/oidc', body)
         kunErrorHandler(res, (value) => {
           toast.success('创建成功')
           formModal.onClose()
@@ -138,10 +138,11 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
           })
         })
       } else {
-        const res = await kunFetchPut<KunResponse<AdminOidcClient>>(
-          '/admin/oidc',
-          { ...body, id: editingId, disabled: form.disabled }
-        )
+        const res = await kunFetchPut('/admin/oidc', {
+          ...body,
+          id: editingId,
+          disabled: form.disabled
+        })
         kunErrorHandler(res, (value) => {
           toast.success('保存成功')
           formModal.onClose()
@@ -169,7 +170,7 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
     }
     setDeleting(true)
     try {
-      const res = await kunFetchDelete<KunResponse<{}>>('/admin/oidc', {
+      const res = await kunFetchDelete('/admin/oidc', {
         id: deleteTarget.id
       })
       kunErrorHandler(res, () => {

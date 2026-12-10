@@ -20,13 +20,7 @@ interface Props {
 }
 
 const fetchConversationPage = async (query: KunListQuery) => {
-  const response = await kunFetchGet<
-    KunResponse<{
-      conversations: Conversation[]
-      total: number
-      unread: UnreadSnapshot
-    }>
-  >('/message/conversation', {
+  const response = await kunFetchGet('/message/conversation', {
     page: query.page,
     limit: query.limit
   })

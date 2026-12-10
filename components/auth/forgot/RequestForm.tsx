@@ -33,7 +33,7 @@ export const RequestForm = ({ setSent }: Props) => {
     onClose()
     setLoading(true)
 
-    const res = await kunFetchPost<KunResponse<undefined>>('/forgot/request', {
+    const res = await kunFetchPost('/forgot/request', {
       email: form.getValues().email,
       captcha: code
     })

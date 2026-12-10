@@ -34,7 +34,7 @@ export const DeleteCompanyModal: FC<Props> = ({ company }) => {
 
   const handleDeleteCompany = async () => {
     setDeleting(true)
-    const res = await kunFetchDelete<KunResponse<{}>>('/company', {
+    const res = await kunFetchDelete('/company', {
       companyId: company.id
     })
     if (typeof res === 'string') {

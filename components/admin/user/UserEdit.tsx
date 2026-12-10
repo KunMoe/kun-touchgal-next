@@ -22,7 +22,7 @@ import { kunFetchPost, kunFetchPut } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { useUserStore } from '~/store/userStore'
 import { kunAdminUserChanges } from '~/components/admin/user/changes'
-import type { AdminUser, AdminUserPatchResult } from '~/types/api/admin'
+import type { AdminUser } from '~/types/api/admin'
 import { KunButton } from '~/components/ui/Button'
 import { KunSelect } from '~/components/ui/Select'
 
@@ -94,10 +94,7 @@ export const UserEdit = ({ initialUser, onUpdated }: Props) => {
   const handleUpdateUserInfo = async () => {
     setUpdating(true)
     try {
-      const res = await kunFetchPut<KunResponse<AdminUserPatchResult>>(
-        '/admin/user',
-        { uid: user.id, ...changes }
-      )
+      const res = await kunFetchPut('/admin/user', { uid: user.id, ...changes })
       kunErrorHandler(res, (result) => {
         // 以服务端写后的值为准
         const saved = { ...user, ...result }
@@ -119,12 +116,9 @@ export const UserEdit = ({ initialUser, onUpdated }: Props) => {
   const handleDisable2FA = async () => {
     setDisabling2FA(true)
     try {
-      const res = await kunFetchPost<KunResponse<{}>>(
-        '/admin/user/2fa/disable',
-        {
-          uid: formUser.id
-        }
-      )
+      const res = await kunFetchPost('/admin/user/2fa/disable', {
+        uid: formUser.id
+      })
       kunErrorHandler(res, () => {
         setUser((prev) => ({ ...prev, enable2FA: false }))
         setFormUser((prev) => ({ ...prev, enable2FA: false }))

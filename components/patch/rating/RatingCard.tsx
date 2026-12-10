@@ -103,7 +103,7 @@ export const RatingCard = memo(function RatingCard({
     }
 
     setReporting(true)
-    const res = await kunFetchPost<KunResponse<{}>>('/patch/rating/report', {
+    const res = await kunFetchPost('/patch/rating/report', {
       ratingId: rating.id,
       patchId,
       content: reportValue.trim()
@@ -126,7 +126,7 @@ export const RatingCard = memo(function RatingCard({
 
     setDeleting(true)
     try {
-      const res = await kunFetchDelete<KunResponse<{}>>('/patch/rating', {
+      const res = await kunFetchDelete('/patch/rating', {
         ratingId: rating.id
       })
       kunErrorHandler(res, () => {

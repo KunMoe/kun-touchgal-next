@@ -27,12 +27,7 @@ export const UserResource = ({ resources, total, uid }: Props) => {
     latestFetchRequestIdRef.current = requestId
     setLoading(true)
     try {
-      const response = await kunFetchGet<
-        KunResponse<{
-          resources: UserResourceType[]
-          total: number
-        }>
-      >('/user/profile/resource', {
+      const response = await kunFetchGet('/user/profile/resource', {
         uid,
         page,
         limit: 20

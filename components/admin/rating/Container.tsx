@@ -14,6 +14,7 @@ import {
 import { Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { kunFetchDelete, kunFetchGet } from '~/utils/kunFetch'
+import type { KunApiQuery } from '~/types/api/contract'
 import { kunDescribeBatchShortfall } from '~/utils/list/kunChunkedBatch'
 import { ADMIN_RATING_DELETE_LIMIT } from '~/constants/admin'
 import { KunCardSkeleton } from '~/components/kun/CardSkeleton'
@@ -52,7 +53,7 @@ interface RatingQuery {
 }
 
 const fetchRatingPage = async (query: RatingQuery) => {
-  const params: Record<string, string | number> = {
+  const params: KunApiQuery<'GET', '/admin/rating'> = {
     page: query.page,
     limit: query.limit,
     searchType: query.searchType
@@ -63,10 +64,7 @@ const fetchRatingPage = async (query: RatingQuery) => {
   if (query.searchType === 'user' && query.userId) {
     params.userId = query.userId
   }
-  const response = await kunFetchGet<{
-    ratings: AdminRating[]
-    total: number
-  }>('/admin/rating', params)
+  const response = await kunFetchGet('/admin/rating', params)
   return typeof response === 'string'
     ? response
     : { items: response.ratings, total: response.total }
@@ -107,7 +105,7 @@ export const Rating = ({ initialRatings, initialTotal }: Props) => {
     // 分块大小必须不超过后端单次删除上限, 否则整块被校验拒绝
     chunkSize: ADMIN_RATING_DELETE_LIMIT,
     send: async (chunk) => {
-      const res = await kunFetchDelete<KunResponse<{}>>('/admin/rating', {
+      const res = await kunFetchDelete('/admin/rating', {
         ratingIds: chunk.join(',')
       })
       return typeof res === 'string' ? res : chunk.length

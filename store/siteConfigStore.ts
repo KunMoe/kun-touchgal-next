@@ -39,7 +39,7 @@ export const ensureKunSiteConfig = (): Promise<void> => {
     return Promise.resolve()
   }
 
-  pending ??= kunFetchGet<KunPublicSiteConfig>('/site/config')
+  pending ??= kunFetchGet('/site/config')
     .then((res) => {
       const externalLink = typeof res === 'string' ? null : res?.externalLink
       if (isLinkPolicy(externalLink)) {

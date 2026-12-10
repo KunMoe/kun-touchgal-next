@@ -53,9 +53,7 @@ export const BangumiInput = ({ errors, data, update, excludeId }: Props) => {
     const token = ++tokenRef.current
     const isStale = () => token !== tokenRef.current
 
-    const duplicateResult = await kunFetchGet<
-      KunResponse<{ uniqueId: string }>
-    >(
+    const duplicateResult = await kunFetchGet(
       '/edit/duplicate',
       buildDuplicateCheckQuery('bangumi', requestedId, { excludeId })
     )
@@ -72,10 +70,9 @@ export const BangumiInput = ({ errors, data, update, excludeId }: Props) => {
 
     try {
       toast('正在从 Bangumi 获取数据...')
-      const result = await kunFetchPost<KunResponse<BangumiSnapshot>>(
-        '/edit/bangumi',
-        { bangumiId: requestedId }
-      )
+      const result = await kunFetchPost('/edit/bangumi', {
+        bangumiId: requestedId
+      })
       if (isStale()) {
         return
       }

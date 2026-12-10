@@ -11,10 +11,7 @@ export const useModerationPending = (field: 'avatarPending' | 'bioPending') => {
     let ignore = false
     const fetchModerationStatus = async () => {
       try {
-        const res = await kunFetchGet<{
-          avatarPending: boolean
-          bioPending: boolean
-        }>('/user/setting/moderation-status')
+        const res = await kunFetchGet('/user/setting/moderation-status')
         if (
           !ignore &&
           !submittedRef.current &&

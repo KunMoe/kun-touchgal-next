@@ -33,9 +33,7 @@ export const LoginForm = () => {
   const handleCaptchaSuccess = async (code: string) => {
     startTransition(async () => {
       onClose()
-      const res = await kunFetchPost<
-        KunResponse<(UserState | KunUser) & { require2FA: boolean }>
-      >('/auth/login', {
+      const res = await kunFetchPost('/auth/login', {
         ...watch(),
         captcha: code
       })

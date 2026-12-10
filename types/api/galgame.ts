@@ -33,8 +33,3 @@ export interface KunPatchRatingUpdateInput {
   shortSummary: string
   spoilerLevel: string
 }
-
-export interface KunPatchRatingResponse {
-  ratings: KunPatchRating[]
-  total: number
-}

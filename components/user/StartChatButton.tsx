@@ -40,10 +40,9 @@ export const StartChatButton = ({ targetUserId }: Props) => {
   const handleStartChat = async () => {
     setLoading(true)
     try {
-      const checkResponse = await kunFetchGet<CheckResponse>(
-        '/message/conversation/check',
-        { targetUserId }
-      )
+      const checkResponse = await kunFetchGet('/message/conversation/check', {
+        targetUserId
+      })
 
       if (typeof checkResponse === 'string') {
         toast.error(checkResponse)
@@ -76,9 +75,9 @@ export const StartChatButton = ({ targetUserId }: Props) => {
     onClose()
 
     try {
-      const response = await kunFetchPost<
-        KunResponse<{ conversationId: number; isNew: boolean }>
-      >('/message/conversation', { targetUserId })
+      const response = await kunFetchPost('/message/conversation', {
+        targetUserId
+      })
 
       if (typeof response === 'string') {
         toast.error(response)

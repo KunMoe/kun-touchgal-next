@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, useCallback } from 'react'
 import { Modal, Button, Switch, useDisclosure } from '@heroui/react'
 import { Plus } from 'lucide-react'
 import { kunFetchGet } from '~/utils/kunFetch'
+import type { KunApiQuery } from '~/types/api/contract'
 import { KunMasonry } from '~/components/kun/KunMasonry'
 import { KunNull } from '~/components/kun/Null'
 import { RatingCard } from './RatingCard'
@@ -11,10 +12,7 @@ import { RatingCardSkeleton } from './RatingCardSkeleton'
 import { RatingModal } from './RatingModal'
 import { useUserStore } from '~/store/userStore'
 import { useKunInfiniteList } from '~/hooks/useKunInfiniteList'
-import type {
-  KunPatchRating,
-  KunPatchRatingResponse
-} from '~/types/api/galgame'
+import type { KunPatchRating } from '~/types/api/galgame'
 
 interface Props {
   id: number
@@ -42,7 +40,7 @@ const hasShortSummary = (rating: KunPatchRating) =>
   Boolean(rating.shortSummary?.trim())
 
 const fetchRatingPage = async (query: RatingQuery) => {
-  const params: Record<string, string | number> = {
+  const params: KunApiQuery<'GET', '/patch/rating'> = {
     patchId: query.patchId,
     page: query.page,
     limit: query.limit,
@@ -51,7 +49,7 @@ const fetchRatingPage = async (query: RatingQuery) => {
   if (query.targetRatingId) {
     params.targetRatingId = query.targetRatingId
   }
-  const res = await kunFetchGet<KunPatchRatingResponse>('/patch/rating', params)
+  const res = await kunFetchGet('/patch/rating', params)
   return typeof res === 'string'
     ? res
     : { items: res.ratings, total: res.total }

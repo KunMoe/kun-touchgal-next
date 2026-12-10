@@ -85,9 +85,7 @@ export const AvatarCropModal = ({
 
     setLoading(true)
     try {
-      const res = await kunFetchFormData<
-        KunResponse<{ avatar: string; pending?: boolean }>
-      >('/user/setting/avatar', formData)
+      const res = await kunFetchFormData('/user/setting/avatar', formData)
       kunErrorHandler(res, (value) => {
         toast.success('更新头像成功!')
         onUploaded(base64Image, value.avatar, value.pending)

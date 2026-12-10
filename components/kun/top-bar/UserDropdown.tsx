@@ -238,9 +238,7 @@ export const UserDropdown = () => {
 
   const handleLogOut = async () => {
     setLoading(true)
-    const res = await kunFetchPost<KunResponse<{ revokeConfirmed?: boolean }>>(
-      '/user/status/logout'
-    )
+    const res = await kunFetchPost('/user/status/logout')
     setLoading(false)
     // 请求没有得到 2xx 应答时会话可能还在, 保留登录态; 处理器答复「未登录」同样算已登出
     if (typeof res === 'string' && isKunTransportFailure(res)) {
@@ -263,11 +261,7 @@ export const UserDropdown = () => {
     }
 
     setChecking(true)
-    const res = await kunFetchPost<
-      KunResponse<{
-        randomMoemoepoints: number
-      }>
-    >('/user/status/check-in')
+    const res = await kunFetchPost('/user/status/check-in')
     kunErrorHandler(res, (value) => {
       showKunSooner(
         value

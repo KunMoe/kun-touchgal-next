@@ -109,10 +109,7 @@ export const PublishResource = ({
     creatingRef.current = true
     setCreating(true)
     try {
-      const res = await kunFetchPost<KunResponse<PatchResource>>(
-        '/patch/resource',
-        toRequest(getValues())
-      )
+      const res = await kunFetchPost('/patch/resource', toRequest(getValues()))
       kunErrorHandler(res, (value) => {
         reset()
         // 按阶段穷举: 新增阶段时这里编译不过, 不会再漏掉一种提示 (P26-04)

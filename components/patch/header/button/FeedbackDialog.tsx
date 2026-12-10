@@ -27,7 +27,7 @@ export const FeedbackDialog = ({
 
   const handleSubmitFeedback = async () => {
     setSubmitting(true)
-    const res = await kunFetchPost<KunResponse<{}>>('/patch/feedback', {
+    const res = await kunFetchPost('/patch/feedback', {
       patchId,
       content: inputValue
     })

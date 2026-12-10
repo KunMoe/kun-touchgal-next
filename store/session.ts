@@ -101,7 +101,7 @@ export const signInKunSession = (user: UserState) => {
   const epoch = ++kunSessionEpoch
   resetUnread()
   kunUserStore.setState({ status: 'authenticated', user })
-  void kunFetchGet<UnreadSnapshot>('/message/unread').then((res) => {
+  void kunFetchGet('/message/unread').then((res) => {
     if (typeof res !== 'string' && epoch === kunSessionEpoch) {
       applyUnreadSnapshot(res)
     }

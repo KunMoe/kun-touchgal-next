@@ -20,10 +20,6 @@ import { patchKunUser } from '~/store/session'
 import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import type { Tag } from '~/types/api/tag'
 
-interface UpdateBlockedTagResponse {
-  blockedTagIds: number[]
-}
-
 interface DropdownRect {
   top: number
   left: number
@@ -61,9 +57,7 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
     }
     setLoad('loading')
     try {
-      const response = await kunFetchGet<KunResponse<Tag[]>>(
-        '/user/setting/blocked-tag'
-      )
+      const response = await kunFetchGet('/user/setting/blocked-tag')
       if (typeof response === 'string') {
         toast.error(response)
         setLoadError(response)
@@ -117,7 +111,7 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
     setSearching(true)
     updateDropdownRect()
     setDropdownOpen(true)
-    kunFetchPost<KunResponse<Tag[]>>('/tag/search', { query })
+    kunFetchPost('/tag/search', { query })
       .then((res) => {
         if (typeof res === 'string') {
           toast.error(res)
@@ -173,9 +167,9 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
 
     setUpdatingId(tag.id)
     try {
-      const response = await kunFetchPost<
-        KunResponse<UpdateBlockedTagResponse>
-      >('/user/setting/blocked-tag', { tagId: tag.id })
+      const response = await kunFetchPost('/user/setting/blocked-tag', {
+        tagId: tag.id
+      })
       if (typeof response === 'string') {
         toast.error(response)
         return
@@ -199,9 +193,9 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
 
     setUpdatingId(tag.id)
     try {
-      const response = await kunFetchDelete<
-        KunResponse<UpdateBlockedTagResponse>
-      >('/user/setting/blocked-tag', { tagId: tag.id })
+      const response = await kunFetchDelete('/user/setting/blocked-tag', {
+        tagId: tag.id
+      })
       if (typeof response === 'string') {
         toast.error(response)
         return

@@ -33,7 +33,7 @@ export const ActionButton = ({ creator, onUpdate }: Props) => {
   const handleApprove = async () => {
     setApproving(true)
     try {
-      const res = await kunFetchPut<KunResponse<{}>>('/admin/creator/approve', {
+      const res = await kunFetchPut('/admin/creator/approve', {
         applicationId: creator.id
       })
       kunErrorHandler(res, () => {
@@ -58,7 +58,7 @@ export const ActionButton = ({ creator, onUpdate }: Props) => {
   const handleDecline = async () => {
     serDeclining(true)
     try {
-      const res = await kunFetchPut<KunResponse<{}>>('/admin/creator/decline', {
+      const res = await kunFetchPut('/admin/creator/decline', {
         applicationId: creator.id,
         reason
       })

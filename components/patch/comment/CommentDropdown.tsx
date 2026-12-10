@@ -58,9 +58,9 @@ export const CommentDropdown = ({ comment, setComments, onDeleted }: Props) => {
     onClose: onCloseEdit
   } = useDisclosure()
   const handleStartEdit = async () => {
-    const res = await kunFetchGet<
-      KunResponse<{ content: string; isSpoiler: boolean }>
-    >('/patch/comment/markdown', { commentId: comment.id })
+    const res = await kunFetchGet('/patch/comment/markdown', {
+      commentId: comment.id
+    })
     if (typeof res === 'string') {
       toast.error(res)
       return
@@ -77,7 +77,7 @@ export const CommentDropdown = ({ comment, setComments, onDeleted }: Props) => {
     }
 
     setUpdating(true)
-    const res = await kunFetchPut<KunResponse<PatchComment>>('/patch/comment', {
+    const res = await kunFetchPut('/patch/comment', {
       commentId,
       content: editContent.trim(),
       isSpoiler: editIsSpoiler
@@ -106,7 +106,7 @@ export const CommentDropdown = ({ comment, setComments, onDeleted }: Props) => {
   const [deleting, setDeleting] = useState(false)
   const handleDeleteComment = async () => {
     setDeleting(true)
-    const res = await kunFetchDelete<KunResponse<{}>>('/patch/comment', {
+    const res = await kunFetchDelete('/patch/comment', {
       commentId: comment.id
     })
     kunErrorHandler(res, () => {
@@ -126,7 +126,7 @@ export const CommentDropdown = ({ comment, setComments, onDeleted }: Props) => {
   const [reporting, setReporting] = useState(false)
   const handleSubmitReport = async () => {
     setReporting(true)
-    const res = await kunFetchPost<KunResponse<{}>>('/patch/comment/report', {
+    const res = await kunFetchPost('/patch/comment/report', {
       commentId: comment.id,
       patchId: comment.patchId,
       content: reportValue

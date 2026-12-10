@@ -34,7 +34,7 @@ export const ResetForm = ({ token }: Props) => {
       return
     }
 
-    const res = await kunFetchPost<KunResponse<undefined>>('/forgot/reset', {
+    const res = await kunFetchPost('/forgot/reset', {
       ...data,
       token
     })

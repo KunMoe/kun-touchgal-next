@@ -114,13 +114,7 @@ export const CompanyDetailContainer: FC<Props> = ({
     setLoading(true)
 
     try {
-      const response = await kunFetchGet<
-        | {
-            galgames: GalgameCard[]
-            total: number
-          }
-        | string
-      >('/company/galgame', {
+      const response = await kunFetchGet('/company/galgame', {
         companyId: company.id,
         page,
         limit: 24,

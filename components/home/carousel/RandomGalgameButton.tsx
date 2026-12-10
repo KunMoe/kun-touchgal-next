@@ -16,8 +16,7 @@ export const RandomGalgameButton = (props: Props) => {
   const [isLoading, setIsLoading] = useState(false)
 
   const fetchRandomUniqueId = async () => {
-    const response =
-      await kunFetchGet<KunResponse<{ uniqueId: string }>>('/home/random')
+    const response = await kunFetchGet('/home/random')
 
     if (typeof response === 'string') {
       toast.error(response)

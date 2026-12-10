@@ -80,7 +80,7 @@ export const RewritePatch = ({ initial }: Props) => {
     setRewriting(true)
 
     try {
-      const res = await kunFetchPut<KunResponse<{}>>('/edit', submitData)
+      const res = await kunFetchPut('/edit', submitData)
       kunErrorHandler(res, () => {
         toast.success('重新编辑成功')
         router.push(`/${data.uniqueId}`)

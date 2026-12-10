@@ -12,7 +12,7 @@ export const KunAdminSum: FC = () => {
   // 常量键: 挂载时取一次。失败时显示 0
   const sum = useKunKeyedQuery({
     key: 'sum',
-    fetch: () => kunFetchGet<KunResponse<SumData>>('/admin/stats/sum'),
+    fetch: () => kunFetchGet('/admin/stats/sum'),
     onFailure: (message) => kunErrorHandler(message, () => {})
   })
   const loading = sum.status === 'loading'

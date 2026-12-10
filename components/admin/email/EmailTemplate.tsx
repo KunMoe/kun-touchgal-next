@@ -79,10 +79,10 @@ export const EmailTemplate = ({ onSubmitted }: Props) => {
 
     setIsSending(true)
     // 这个请求只建任务, 邮件由定时任务在后台分批发出
-    const response = await kunFetchPost<KunResponse<{ campaignId: number }>>(
-      '/admin/mail',
-      { templateId: selectedTemplate, variables: templateVars }
-    )
+    const response = await kunFetchPost('/admin/mail', {
+      templateId: selectedTemplate,
+      variables: templateVars
+    })
     setIsSending(false)
     onSubmitted()
     if (typeof response === 'string') {

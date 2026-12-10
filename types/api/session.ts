@@ -39,11 +39,3 @@ export interface LoginSession {
   lastActiveAt: number
   isCurrent: boolean
 }
-
-export interface RevokeLoginSessionResponse {
-  revokedCurrent: boolean
-}
-
-export interface RevokeOtherLoginSessionsResponse {
-  revokedCount: number
-}

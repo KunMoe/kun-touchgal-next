@@ -34,10 +34,7 @@ export const Password = () => {
 
   const handleUpdatePassword = async (data: PasswordFormData) => {
     try {
-      const res = await kunFetchPost<KunResponse<{}>>(
-        '/user/setting/password',
-        data
-      )
+      const res = await kunFetchPost('/user/setting/password', data)
       kunErrorHandler(res, () => {
         reset()
         signOut('password-changed')

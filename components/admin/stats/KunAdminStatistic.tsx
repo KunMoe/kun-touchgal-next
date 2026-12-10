@@ -17,8 +17,7 @@ export const KunAdminStatistic: FC = () => {
   // 只让当前天数的应答落地; 失败时保留上一份数字和它所属的天数 (P23-02)
   const overview = useKunKeyedQuery({
     key: debouncedDays,
-    fetch: (days) =>
-      kunFetchGet<KunResponse<OverviewData>>('/admin/stats', { days }),
+    fetch: (days) => kunFetchGet('/admin/stats', { days }),
     onFailure: (message) => kunErrorHandler(message, () => {})
   })
   // 骨架只在第一份数据落地之前显示; 第一次就失败时显示 0

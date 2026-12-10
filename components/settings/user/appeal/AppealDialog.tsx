@@ -16,6 +16,7 @@ import {
 } from '@heroui/react'
 import toast from 'react-hot-toast'
 import { kunFetchPost } from '~/utils/kunFetch'
+import type { KunApiBody } from '~/types/api/contract'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { ResourceSizeRegex } from '~/utils/validate'
 import { getAppealEditableLinkFields } from '~/utils/appealPayload'
@@ -97,7 +98,7 @@ export const AppealDialog = ({ item, onClose, onSuccess }: Props) => {
       }
     }
 
-    const body = isResource
+    const body: KunApiBody<'POST', '/user/appeal'> = isResource
       ? {
           contentType: 'resource',
           taskId: item.taskId,
@@ -121,7 +122,7 @@ export const AppealDialog = ({ item, onClose, onSuccess }: Props) => {
 
     setSubmitting(true)
     try {
-      const res = await kunFetchPost<KunResponse<{}>>('/user/appeal', body)
+      const res = await kunFetchPost('/user/appeal', body)
       kunErrorHandler(res, () => {
         toast.success('申诉已提交, 请等待管理员复核')
         onSuccess()

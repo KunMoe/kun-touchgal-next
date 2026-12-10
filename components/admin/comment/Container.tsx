@@ -14,6 +14,7 @@ import {
 import { Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { kunFetchDelete, kunFetchGet } from '~/utils/kunFetch'
+import type { KunApiQuery } from '~/types/api/contract'
 import { kunDescribeBatchShortfall } from '~/utils/list/kunChunkedBatch'
 import { ADMIN_COMMENT_DELETE_LIMIT } from '~/constants/admin'
 import { KunCardSkeleton } from '~/components/kun/CardSkeleton'
@@ -52,7 +53,7 @@ interface CommentQuery {
 }
 
 const fetchCommentPage = async (query: CommentQuery) => {
-  const params: Record<string, string | number> = {
+  const params: KunApiQuery<'GET', '/admin/comment'> = {
     page: query.page,
     limit: query.limit,
     searchType: query.searchType
@@ -63,12 +64,7 @@ const fetchCommentPage = async (query: CommentQuery) => {
   if (query.searchType === 'user' && query.userId) {
     params.userId = query.userId
   }
-  const response = await kunFetchGet<
-    KunResponse<{
-      comments: AdminComment[]
-      total: number
-    }>
-  >('/admin/comment', params)
+  const response = await kunFetchGet('/admin/comment', params)
   return typeof response === 'string'
     ? response
     : { items: response.comments, total: response.total }
@@ -111,7 +107,7 @@ export const Comment = ({ initialComments, initialTotal }: Props) => {
     // 分块大小必须不超过后端单次删除上限, 否则整块被校验拒绝
     chunkSize: ADMIN_COMMENT_DELETE_LIMIT,
     send: async (chunk) => {
-      const res = await kunFetchDelete<KunResponse<{}>>('/admin/comment', {
+      const res = await kunFetchDelete('/admin/comment', {
         commentIds: chunk.join(',')
       })
       return typeof res === 'string' ? res : chunk.length

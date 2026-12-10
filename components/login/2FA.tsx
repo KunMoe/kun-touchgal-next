@@ -11,9 +11,7 @@ import {
   kunFetchPost
 } from '~/utils/kunFetch'
 import { resolveKunLoginRedirect } from '~/utils/loginRedirect'
-import type { UserState } from '~/types/api/session'
 import { KunTextDivider } from '~/components/kun/TextDivider'
-import type { KunGalgameStatelessPayload } from '~/types/api/session'
 import { KunForm, KunSubmitButton } from '~/components/kun/form/KunForm'
 
 export const TwoFactor = () => {
@@ -24,9 +22,7 @@ export const TwoFactor = () => {
 
   useEffect(() => {
     const checkTempToken = async () => {
-      const res = await kunFetchGet<KunResponse<KunGalgameStatelessPayload>>(
-        '/auth/check-temp-token'
-      )
+      const res = await kunFetchGet('/auth/check-temp-token')
       // 处理器说临时令牌无效才退回登录页; 请求没得到 2xx 应答 (断网、网关错误) 时留在原地,
       // 提交验证码时自会报错
       if (typeof res === 'string' && !isKunTransportFailure(res)) {
@@ -44,7 +40,7 @@ export const TwoFactor = () => {
     }
 
     startTransition(async () => {
-      const response = await kunFetchPost<UserState>('/auth/verify-2fa', {
+      const response = await kunFetchPost('/auth/verify-2fa', {
         token,
         isBackupCode: isUsingBackupCode
       })

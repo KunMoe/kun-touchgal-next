@@ -46,12 +46,7 @@ export const Creator = ({ initialCreators, initialTotal }: Props) => {
     latestFetchRequestIdRef.current = requestId
     setLoading(true)
     try {
-      const res = await kunFetchGet<
-        KunResponse<{
-          creators: AdminCreator[]
-          total: number
-        }>
-      >('/admin/creator', {
+      const res = await kunFetchGet('/admin/creator', {
         page,
         limit
       })

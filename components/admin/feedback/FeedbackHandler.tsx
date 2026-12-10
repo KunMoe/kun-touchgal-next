@@ -39,13 +39,10 @@ export const FeedbackHandler = ({ initialFeedback, onHandled }: Props) => {
     setUpdating(true)
     try {
       const reply = handleContent.trim()
-      const res = await kunFetchPost<KunResponse<{}>>(
-        '/admin/feedback/handle',
-        {
-          feedbackId: initialFeedback.id,
-          content: reply
-        }
-      )
+      const res = await kunFetchPost('/admin/feedback/handle', {
+        feedbackId: initialFeedback.id,
+        content: reply
+      })
       if (typeof res === 'string') {
         toast.error(res)
       } else {

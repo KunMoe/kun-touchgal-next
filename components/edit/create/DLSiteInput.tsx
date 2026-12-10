@@ -53,9 +53,7 @@ export const DLSiteInput = ({ errors, data, update, excludeId }: Props) => {
     const token = ++tokenRef.current
     const isStale = () => token !== tokenRef.current
 
-    const duplicateResult = await kunFetchGet<
-      KunResponse<{ uniqueId: string }>
-    >(
+    const duplicateResult = await kunFetchGet(
       '/edit/duplicate',
       buildDuplicateCheckQuery('dlsite', requestedId, { excludeId })
     )
@@ -72,10 +70,7 @@ export const DLSiteInput = ({ errors, data, update, excludeId }: Props) => {
 
     try {
       toast('正在从 DLSite 获取数据...')
-      const result = await kunFetchPost<KunResponse<DlsiteSnapshot>>(
-        '/edit/dlsite',
-        { code: requestedId }
-      )
+      const result = await kunFetchPost('/edit/dlsite', { code: requestedId })
       if (isStale()) {
         return
       }

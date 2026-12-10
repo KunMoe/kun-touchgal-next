@@ -18,10 +18,7 @@ export const KunUserCard = ({ uid }: UserCardProps) => {
 
   useEffect(() => {
     const fetchData = async () => {
-      const res = await kunFetchGet<KunResponse<FloatingCardUser>>(
-        '/user/profile/floating',
-        { uid }
-      )
+      const res = await kunFetchGet('/user/profile/floating', { uid })
       kunErrorHandler(res, setUser)
     }
     fetchData()

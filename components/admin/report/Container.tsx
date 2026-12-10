@@ -41,12 +41,7 @@ interface ReportQuery {
 }
 
 const fetchReportPage = async (query: ReportQuery) => {
-  const response = await kunFetchGet<
-    KunResponse<{
-      reports: AdminReport[]
-      total: number
-    }>
-  >('/admin/report', {
+  const response = await kunFetchGet('/admin/report', {
     page: query.page,
     limit: query.limit,
     tab: query.tab,
@@ -126,9 +121,7 @@ export const Report = ({ initialReports, total, title, targetType }: Props) => {
     }
     setBatching(true)
     try {
-      const res = await kunFetchPost<
-        KunResponse<{ success: number; skipped: number; failedIds: number[] }>
-      >('/admin/report/handle/batch', {
+      const res = await kunFetchPost('/admin/report/handle/batch', {
         reportIds,
         action: batchAction,
         content: batchContent.trim()

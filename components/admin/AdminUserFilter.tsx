@@ -7,7 +7,6 @@ import toast from 'react-hot-toast'
 import { useDebounce } from 'use-debounce'
 import { kunFetchGet } from '~/utils/kunFetch'
 import { useKunKeyedQuery } from '~/hooks/useKunKeyedQuery'
-import type { AdminUser } from '~/types/api/admin'
 
 interface Props {
   placeholder: string
@@ -24,7 +23,7 @@ export const AdminUserFilter = ({ placeholder, onChange }: Props) => {
     key: name,
     enabled: name !== '',
     fetch: (search) =>
-      kunFetchGet<{ users: AdminUser[]; total: number }>('/admin/user', {
+      kunFetchGet('/admin/user', {
         page: 1,
         limit: 10,
         search,

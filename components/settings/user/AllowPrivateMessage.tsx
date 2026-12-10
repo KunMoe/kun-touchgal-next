@@ -17,10 +17,9 @@ export const AllowPrivateMessage = () => {
     }
 
     try {
-      const res = await kunFetchPost<KunResponse<{}>>(
-        `/user/setting/allow-private-message`,
-        { allowPrivateMessage: value }
-      )
+      const res = await kunFetchPost(`/user/setting/allow-private-message`, {
+        allowPrivateMessage: value
+      })
       kunErrorHandler(res, () => {
         patchKunUser({ allowPrivateMessage: value })
         toast.success(value ? '已允许接收私信' : '已关闭接收私信')

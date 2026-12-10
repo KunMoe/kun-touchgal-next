@@ -57,13 +57,7 @@ export const CardContainer = ({
     setLoading(true)
 
     try {
-      const response = await kunFetchGet<
-        | {
-            galgames: GalgameCard[]
-            total: number
-          }
-        | string
-      >('/galgame', {
+      const response = await kunFetchGet('/galgame', {
         selectedType,
         selectedLanguage,
         selectedPlatform,

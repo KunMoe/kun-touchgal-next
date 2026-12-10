@@ -110,10 +110,9 @@ export const Resources = ({
     const fetchData = async () => {
       setLoading(true)
       try {
-        const res = await kunFetchGet<KunResponse<PatchResource[]>>(
-          '/patch/resource',
-          { patchId: Number(id) }
-        )
+        const res = await kunFetchGet('/patch/resource', {
+          patchId: Number(id)
+        })
         kunErrorHandler(res, setResources)
       } catch {
         toast.error('获取资源列表失败, 请稍后重试')
@@ -160,7 +159,7 @@ export const Resources = ({
   const handleDeleteResource = async () => {
     setDeleting(true)
     try {
-      const res = await kunFetchDelete<KunResponse<{}>>('/patch/resource', {
+      const res = await kunFetchDelete('/patch/resource', {
         resourceId: deleteResourceId
       })
       kunErrorHandler(res, () => {

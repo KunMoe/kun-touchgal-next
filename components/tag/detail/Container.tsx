@@ -48,10 +48,6 @@ const preloadEditTagModal = () => {
   void import('./EditTagModal')
 }
 
-interface UpdateBlockedTagResponse {
-  blockedTagIds: number[]
-}
-
 interface Props {
   initialTag: TagDetail
   initialPatches: GalgameCard[]
@@ -118,13 +114,7 @@ export const TagDetailContainer = ({
     setLoading(true)
 
     try {
-      const response = await kunFetchGet<
-        | {
-            galgames: GalgameCard[]
-            total: number
-          }
-        | string
-      >('/tag/galgame', {
+      const response = await kunFetchGet('/tag/galgame', {
         tagId: tag.id,
         page,
         limit: 24,
@@ -206,14 +196,8 @@ export const TagDetailContainer = ({
     setUpdatingBlockedTag(true)
     try {
       const response = isBlocked
-        ? await kunFetchDelete<KunResponse<UpdateBlockedTagResponse>>(
-            '/user/setting/blocked-tag',
-            { tagId: tag.id }
-          )
-        : await kunFetchPost<KunResponse<UpdateBlockedTagResponse>>(
-            '/user/setting/blocked-tag',
-            { tagId: tag.id }
-          )
+        ? await kunFetchDelete('/user/setting/blocked-tag', { tagId: tag.id })
+        : await kunFetchPost('/user/setting/blocked-tag', { tagId: tag.id })
 
       if (typeof response === 'string') {
         toast.error(response)

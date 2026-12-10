@@ -43,10 +43,7 @@ export const FavoriteModal = ({
     const seq = ++fetchSeqRef.current
     setIsFetching(true)
     try {
-      const response = await kunFetchGet<{
-        folders: UserFavoritePatchFolder[]
-        total: number
-      }>('/user/profile/favorite/folder', {
+      const response = await kunFetchGet('/user/profile/favorite/folder', {
         patchId,
         page: currentPage,
         limit: LIMIT
@@ -77,9 +74,11 @@ export const FavoriteModal = ({
 
   const handleAddToFolder = async (folderId: number, isAdd: boolean) => {
     startTransition(async () => {
-      const res = await kunFetchPut<
-        KunResponse<{ added: boolean; isFavorite: boolean }>
-      >(`/patch/favorite`, { patchId, folderId, isAdd })
+      const res = await kunFetchPut(`/patch/favorite`, {
+        patchId,
+        folderId,
+        isAdd
+      })
       kunErrorHandler(res, (value) => {
         toast.success(value.added ? '收藏成功' : '取消收藏成功')
         onFavoriteChange(value.isFavorite)

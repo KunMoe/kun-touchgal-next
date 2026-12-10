@@ -9,7 +9,6 @@ import Link from 'next/link'
 import toast from 'react-hot-toast'
 import { useMessageStore } from '~/store/messageStore'
 import { applyUnreadSnapshot } from '~/store/session'
-import type { UnreadSnapshot } from '~/types/api/message'
 
 const notificationSubTypes = [
   { type: 'notice', label: '全部消息', icon: Bell, href: '/message/notice' },
@@ -51,8 +50,7 @@ export const MessageNav = () => {
     }
 
     const readAllMessage = async () => {
-      const res =
-        await kunFetchPut<KunResponse<UnreadSnapshot>>('/message/read')
+      const res = await kunFetchPut('/message/read')
       if (typeof res === 'string') {
         toast.error(res)
       } else {

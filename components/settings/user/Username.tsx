@@ -55,10 +55,9 @@ export const Username = () => {
       const nextName = result.data.username
 
       try {
-        const res = await kunFetchPost<KunResponse<{}>>(
-          '/user/setting/username',
-          { username: nextName }
-        )
+        const res = await kunFetchPost('/user/setting/username', {
+          username: nextName
+        })
         kunErrorHandler(res, () => {
           toast.success('更新用户名成功')
           patchKunUser({

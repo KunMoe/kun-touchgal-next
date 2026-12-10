@@ -55,12 +55,7 @@ export const Galgame = ({ initialGalgames, initialTotal }: Props) => {
     latestFetchRequestIdRef.current = requestId
     setLoading(true)
     try {
-      const res = await kunFetchGet<
-        KunResponse<{
-          galgames: AdminGalgame[]
-          total: number
-        }>
-      >('/admin/galgame', {
+      const res = await kunFetchGet('/admin/galgame', {
         page,
         limit,
         search: debouncedQuery

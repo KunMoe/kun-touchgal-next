@@ -27,12 +27,7 @@ export const UserRating = ({ initRatings, total, uid }: Props) => {
     latestFetchRequestIdRef.current = requestId
     setLoading(true)
     try {
-      const response = await kunFetchGet<
-        KunResponse<{
-          ratings: UserRatingType[]
-          total: number
-        }>
-      >('/user/profile/rating', {
+      const response = await kunFetchGet('/user/profile/rating', {
         uid,
         page,
         limit: 20

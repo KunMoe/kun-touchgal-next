@@ -96,7 +96,7 @@ export const CompanyFormModal: FC<Props> = ({
   const updateCompany = async (
     companyId: number
   ): Promise<KunResponse<CompanyDetail>> => {
-    const res = await kunFetchPut<KunResponse<CompanyDetail>>('/company', {
+    const res = await kunFetchPut('/company', {
       ...watch(),
       companyId
     })
@@ -104,7 +104,7 @@ export const CompanyFormModal: FC<Props> = ({
   }
 
   const createCompany = async (): Promise<KunResponse<Company>> => {
-    const res = await kunFetchPost<KunResponse<Company>>('/company', watch())
+    const res = await kunFetchPost('/company', watch())
     return res
   }
 

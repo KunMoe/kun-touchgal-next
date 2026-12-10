@@ -124,11 +124,7 @@ export const PublishButton = ({ setErrors, className }: Props) => {
 
       toast('正在发布中 ... 这可能需要 10s 左右的时间, 这取决于您的网络环境')
 
-      const res = await kunFetchFormData<
-        KunResponse<{
-          uniqueId: string
-        }>
-      >('/edit', formDataToSend)
+      const res = await kunFetchFormData('/edit', formDataToSend)
       kunErrorHandler(res, async (value) => {
         // kunErrorHandler 的回调签名是同步的 (res: T) => void, 不会被 await, 外层
         // finally 会先于 await 之后的语句解禁按钮. 提示与跳转必须排在清理之前 ——

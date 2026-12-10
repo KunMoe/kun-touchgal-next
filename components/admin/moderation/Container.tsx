@@ -35,6 +35,11 @@ import {
   MODERATION_TASK_STATUS_MAP,
   MODERATION_TEXT_CONTENT_TYPE
 } from '~/constants/moderation'
+import type {
+  ModerationFailureKind,
+  ModerationTaskStatus,
+  ModerationTextType
+} from '~/constants/moderation'
 import { DELETED_USER_NAME } from '~/constants/user'
 import type {
   AdminModerationBlacklistItem,
@@ -45,23 +50,36 @@ import { KunButton } from '~/components/ui/Button'
 import { KunMultiSelect, KunSelect } from '~/components/ui/Select'
 import type { KunSelectOption } from '~/components/ui/Select'
 
-const statusFilterOptions: KunSelectOption<string>[] = [
+type StatusFilter = 'all' | ModerationTaskStatus
+type FailureKindFilter = 'all' | ModerationFailureKind
+
+const statusFilterOptions: KunSelectOption<StatusFilter>[] = [
   { value: 'all', label: '全部' },
-  ...Object.entries(MODERATION_TASK_STATUS_MAP).map(([value, label]) => ({
+  ...(
+    Object.entries(MODERATION_TASK_STATUS_MAP) as [
+      ModerationTaskStatus,
+      string
+    ][]
+  ).map(([value, label]) => ({
     value,
     label
   }))
 ]
 
-const failureKindFilterOptions: KunSelectOption<string>[] = [
+const failureKindFilterOptions: KunSelectOption<FailureKindFilter>[] = [
   { value: 'all', label: '全部失败类别' },
-  ...Object.entries(MODERATION_FAILURE_KIND_MAP).map(([value, label]) => ({
+  ...(
+    Object.entries(MODERATION_FAILURE_KIND_MAP) as [
+      ModerationFailureKind,
+      string
+    ][]
+  ).map(([value, label]) => ({
     value,
     label
   }))
 ]
 
-const blacklistTypeOptions: KunSelectOption<string>[] =
+const blacklistTypeOptions: KunSelectOption<ModerationTextType>[] =
   MODERATION_TEXT_CONTENT_TYPE.map((type) => ({
     value: type,
     label: MODERATION_CONTENT_TYPE_MAP[type]
@@ -78,17 +96,12 @@ const batchActionConfig = {
 interface ModerationQuery {
   page: number
   limit: number
-  status: string
-  failureKind: string
+  status: StatusFilter
+  failureKind: FailureKindFilter
 }
 
 const fetchModerationPage = async (query: ModerationQuery) => {
-  const response = await kunFetchGet<
-    KunResponse<{
-      tasks: AdminModerationTask[]
-      total: number
-    }>
-  >('/admin/moderation', {
+  const response = await kunFetchGet('/admin/moderation', {
     page: query.page,
     limit: query.limit,
     status: query.status,
@@ -127,7 +140,7 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
   } = useDisclosure()
   const [blacklist, setBlacklist] = useState<AdminModerationBlacklistItem[]>([])
   const [blacklistPattern, setBlacklistPattern] = useState('')
-  const [blacklistTypes, setBlacklistTypes] = useState<string[]>([])
+  const [blacklistTypes, setBlacklistTypes] = useState<ModerationTextType[]>([])
   const [blacklistLoading, setBlacklistLoading] = useState(false)
 
   const {
@@ -139,10 +152,7 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
   const [batching, setBatching] = useState(false)
 
   const fetchStats = async () => {
-    const res = await kunFetchGet<KunResponse<AdminModerationStats>>(
-      '/admin/moderation/stats',
-      {}
-    )
+    const res = await kunFetchGet('/admin/moderation/stats', {})
     if (typeof res !== 'string') {
       setStats(res)
     }
@@ -175,9 +185,7 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
   }
 
   const fetchBlacklist = async () => {
-    const res = await kunFetchGet<
-      KunResponse<{ items: AdminModerationBlacklistItem[] }>
-    >('/admin/moderation/blacklist', {})
+    const res = await kunFetchGet('/admin/moderation/blacklist', {})
     if (typeof res === 'string') {
       toast.error(res)
     } else {
@@ -198,10 +206,10 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
     }
     setBlacklistLoading(true)
     try {
-      const res = await kunFetchPost<KunResponse<{}>>(
-        '/admin/moderation/blacklist',
-        { pattern: blacklistPattern.trim(), contentTypes: blacklistTypes }
-      )
+      const res = await kunFetchPost('/admin/moderation/blacklist', {
+        pattern: blacklistPattern.trim(),
+        contentTypes: blacklistTypes
+      })
       if (typeof res === 'string') {
         toast.error(res)
         return
@@ -216,10 +224,9 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
   }
 
   const handleDeleteBlacklist = async (blacklistId: number) => {
-    const res = await kunFetchDelete<KunResponse<{}>>(
-      '/admin/moderation/blacklist',
-      { blacklistId }
-    )
+    const res = await kunFetchDelete('/admin/moderation/blacklist', {
+      blacklistId
+    })
     if (typeof res === 'string') {
       toast.error(res)
       return
@@ -228,11 +235,11 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
     await fetchBlacklist()
   }
 
-  const handleStatusChange = (status: string) => {
+  const handleStatusChange = (status: StatusFilter) => {
     list.setQuery({ status })
   }
 
-  const handleFailureKindChange = (failureKind: string) => {
+  const handleFailureKindChange = (failureKind: FailureKindFilter) => {
     list.setQuery({ failureKind })
   }
 
@@ -254,9 +261,7 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
     const { verb } = batchActionConfig[batchAction]
     setBatching(true)
     try {
-      const res = await kunFetchPut<
-        KunResponse<{ success: number; failedIds: number[] }>
-      >('/admin/moderation/batch', {
+      const res = await kunFetchPut('/admin/moderation/batch', {
         taskIds: batchTargetIds,
         action: batchAction
       })

@@ -20,12 +20,13 @@ import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import type { UserFavoritePatchFolder } from '~/types/api/user'
 import { KunButton } from '~/components/ui/Button'
 
-interface Props {
-  action: 'create' | 'update'
-  folderId?: number
+type Props = {
   folder?: UserFavoritePatchFolder
   onActionSuccess: (folder: UserFavoritePatchFolder) => void
-}
+} & (
+  | { action: 'create'; folderId?: undefined }
+  | { action: 'update'; folderId: number }
+)
 
 const toFormState = (folder?: UserFavoritePatchFolder) => ({
   name: folder?.name ?? '',
@@ -56,15 +57,12 @@ export const EditFolderModal = ({
         let res: KunResponse<UserFavoritePatchFolder> | null = null
 
         if (action === 'create') {
-          res = await kunFetchPost<KunResponse<UserFavoritePatchFolder>>(
-            '/user/profile/favorite/folder',
-            newFolder
-          )
+          res = await kunFetchPost('/user/profile/favorite/folder', newFolder)
         } else {
-          res = await kunFetchPut<KunResponse<UserFavoritePatchFolder>>(
-            '/user/profile/favorite/folder',
-            { folderId, ...newFolder }
-          )
+          res = await kunFetchPut('/user/profile/favorite/folder', {
+            folderId,
+            ...newFolder
+          })
         }
 
         kunErrorHandler(res, (value) => {

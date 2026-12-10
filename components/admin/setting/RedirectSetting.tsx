@@ -36,14 +36,11 @@ export const RedirectSetting = ({ setting }: Props) => {
   const handleApplyRedirect = async () => {
     setIsSetting(true)
     try {
-      const res = await kunFetchPut<KunResponse<{}>>(
-        '/admin/setting/redirect',
-        {
-          enableRedirect: isEnabled,
-          excludedDomains,
-          delaySeconds: delay
-        }
-      )
+      const res = await kunFetchPut('/admin/setting/redirect', {
+        enableRedirect: isEnabled,
+        excludedDomains,
+        delaySeconds: delay
+      })
       if (typeof res === 'string') {
         toast.error(res)
       } else {

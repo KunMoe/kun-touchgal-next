@@ -56,7 +56,7 @@ export const CreateTagModal = ({ isOpen, onClose, onSuccess }: Props) => {
     }
     setIsSubmitting(true)
     try {
-      const res = await kunFetchPost<KunResponse<Tag>>('/tag', watch())
+      const res = await kunFetchPost('/tag', watch())
       kunErrorHandler(res, (value) => {
         reset()
         onSuccess(value)

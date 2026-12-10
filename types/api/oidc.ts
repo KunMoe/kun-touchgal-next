@@ -10,8 +10,8 @@ export interface AdminOidcClient {
   token_endpoint_auth_method: string
   is_first_party: boolean
   disabled: boolean
-  created: Date
-  updated: Date
+  created: Date | string
+  updated: Date | string
 }
 
 // 仅创建响应携带明文 client_secret，一次性展示给管理员；列表 / 更新一律不返回。

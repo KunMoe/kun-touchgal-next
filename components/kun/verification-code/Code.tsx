@@ -46,15 +46,15 @@ export const EmailVerification = ({ username, email, type }: Props) => {
     try {
       const res =
         type === 'register'
-          ? await kunFetchPost<KunResponse<{}>>('/auth/send-register-code', {
+          ? await kunFetchPost('/auth/send-register-code', {
               name: username,
               email,
               captcha: code
             })
-          : await kunFetchPost<KunResponse<{}>>(
-              '/user/setting/send-reset-email-code',
-              { email, captcha: code }
-            )
+          : await kunFetchPost('/user/setting/send-reset-email-code', {
+              email,
+              captcha: code
+            })
 
       kunErrorHandler(res, () => {
         toast.success('发送成功, 验证码已发送到您的邮箱')

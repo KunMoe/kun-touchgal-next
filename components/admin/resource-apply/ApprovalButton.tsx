@@ -46,12 +46,9 @@ export const ResourceApprovalButton = ({
   const handleApprove = async () => {
     setApproving(true)
     try {
-      const res = await kunFetchPut<KunResponse<{}>>(
-        '/admin/resource-apply/approve',
-        {
-          resourceId: resource.id
-        }
-      )
+      const res = await kunFetchPut('/admin/resource-apply/approve', {
+        resourceId: resource.id
+      })
       kunErrorHandler(res, () => {
         toast.success('已通过该资源的发布申请')
         onCloseApprove()
@@ -75,13 +72,10 @@ export const ResourceApprovalButton = ({
   const handleDecline = async () => {
     setDeclining(true)
     try {
-      const res = await kunFetchPut<KunResponse<{}>>(
-        '/admin/resource-apply/decline',
-        {
-          resourceId: resource.id,
-          reason
-        }
-      )
+      const res = await kunFetchPut('/admin/resource-apply/decline', {
+        resourceId: resource.id,
+        reason
+      })
       kunErrorHandler(res, () => {
         toast.success('已拒绝该资源的发布申请')
         onCloseDecline()

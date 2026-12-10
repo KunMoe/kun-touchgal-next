@@ -73,7 +73,7 @@ export const ReportCard = ({
   const handleUpdateReport = async () => {
     setUpdating(true)
     try {
-      const res = await kunFetchPost<KunResponse<{}>>('/admin/report/handle', {
+      const res = await kunFetchPost('/admin/report/handle', {
         reportId: report.id,
         action: actionType,
         content: handleContent.trim()

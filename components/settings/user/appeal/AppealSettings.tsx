@@ -42,9 +42,7 @@ const getUrlState = (searchParams: URLSearchParams): StateFilter => {
 }
 
 const fetchAppealPage = async (query: AppealQuery) => {
-  const response = await kunFetchGet<
-    KunResponse<{ appeals: UserAppealItem[]; total: number }>
-  >('/user/appeal', {
+  const response = await kunFetchGet('/user/appeal', {
     page: query.page,
     limit: query.limit,
     state: query.state
