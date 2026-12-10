@@ -3,6 +3,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { Checkbox } from '~/components/ui/Checkbox'
 import { KunButton } from '~/components/ui/Button'
+import { kunButtonClass } from '~/components/ui/buttonClass'
 import {
   Modal,
   ModalBody,
@@ -24,16 +25,16 @@ const EditBannerContentFallback = ({ onClose }: { onClose: () => void }) => {
             <div className="flex flex-col items-center justify-center">
               <Upload className="mb-4 h-12 w-12 text-default-400" />
               <p className="mb-2">拖放图片到此处或</p>
-              <label>
-                <KunButton
-                  as="span"
-                  color="primary"
-                  variant="flat"
-                  className="cursor-pointer"
-                >
-                  选择文件
-                </KunButton>
-              </label>
+              {/* 加载占位: 背后没有文件输入框, 只画外观, 不可聚焦; 也不接指针事件, 悬停时不变暗、不出手形光标, 不像能点 */}
+              <span
+                className={kunButtonClass({
+                  color: 'primary',
+                  variant: 'flat',
+                  className: 'pointer-events-none'
+                })}
+              >
+                选择文件
+              </span>
             </div>
           </div>
         </div>

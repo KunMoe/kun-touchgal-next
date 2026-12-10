@@ -5,7 +5,7 @@ import { Upload } from 'lucide-react'
 import { KunButton } from '~/components/ui/Button'
 import { Input } from '~/components/ui/Input'
 import { cn } from '~/utils/cn'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   ALLOWED_EXTENSIONS,
   ALLOWED_MIME_TYPES,
@@ -65,6 +65,7 @@ const handleFileInput = (file: File | undefined) => {
 
 export const FileDropZone = ({ onFileUpload }: Props) => {
   const [isDragging, setIsDragging] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   const handleDrop = async (e: React.DragEvent) => {
     e.preventDefault()
@@ -104,17 +105,21 @@ export const FileDropZone = ({ onFileUpload }: Props) => {
         <p className="text-lg font-medium text-center">
           {isDragging ? '拖动文件到此处' : '拖动或点击以上传文件'}
         </p>
-        <label>
-          <KunButton color="primary" variant="flat" as="span">
-            选择文件
-          </KunButton>
-          <Input
-            type="file"
-            className="hidden"
-            onChange={handleClickUpload}
-            accept="*/*"
-          />
-        </label>
+        {/* 文件输入框不可见, 由真按钮代为打开选择框: 键盘 (Enter / 空格) 与鼠标都能选文件 */}
+        <KunButton
+          color="primary"
+          variant="flat"
+          onPress={() => inputRef.current?.click()}
+        >
+          选择文件
+        </KunButton>
+        <Input
+          ref={inputRef}
+          type="file"
+          className="hidden"
+          onChange={handleClickUpload}
+          accept="*/*"
+        />
         <p className="text-sm text-default-500">
           我们支持 .zip .7z .rar 压缩格式, 由于不会发生资源失效,
           请您根据自身需求设置解压密码

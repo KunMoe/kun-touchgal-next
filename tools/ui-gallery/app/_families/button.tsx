@@ -669,13 +669,8 @@ const layout: GalleryCase[] = [
     320
   ),
   button(
-    'as-span-file',
-    <KunButton
-      as="span"
-      className="cursor-pointer"
-      color="primary"
-      variant="flat"
-    >
+    'file-picker',
+    <KunButton color="primary" variant="flat" onPress={noop}>
       选择文件
     </KunButton>
   ),
@@ -706,8 +701,7 @@ const layout: GalleryCase[] = [
     <KunButton
       variant="bordered"
       radius="lg"
-      disableRipple
-      className="h-[58px] w-[260px] justify-start gap-[15px] border border-default-200 px-3.5 text-[15px] font-medium bg-content1 data-[hover=true]:!opacity-100 data-[hover=true]:brightness-[.98] [transition:scale_0.2s,filter_0.2s]!"
+      className="h-[58px] w-[260px] justify-start gap-[15px] border border-default-200 px-3.5 text-[15px] font-medium bg-content1 data-[hovered=true]:!opacity-100 data-[hovered=true]:brightness-[.98] [transition:scale_0.2s,filter_0.2s]!"
       startContent={
         <span className="flex size-[25px] shrink-0 items-center justify-center">
           <svg viewBox="0 0 24 24" className="size-6" aria-hidden="true">

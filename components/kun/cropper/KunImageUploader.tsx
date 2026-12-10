@@ -1,7 +1,7 @@
 'use client'
 
 import toast from 'react-hot-toast'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { KunButton } from '~/components/ui/Button'
 import { Upload } from 'lucide-react'
 import { cn } from '~/utils/cn'
@@ -12,6 +12,7 @@ interface ImageUploaderProps {
 
 export const KunImageUploader = ({ onImageSelect }: ImageUploaderProps) => {
   const [isDragging, setIsDragging] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   const handleFileSelect = (file: File) => {
     if (!file) {
@@ -71,23 +72,21 @@ export const KunImageUploader = ({ onImageSelect }: ImageUploaderProps) => {
       <div className="flex flex-col items-center justify-center">
         <Upload className="w-12 h-12 mb-4 text-default-400" />
         <p className="mb-2">拖放图片到此处或</p>
-        <label htmlFor="image-upload">
-          <KunButton
-            as="span"
-            color="primary"
-            variant="flat"
-            className="cursor-pointer"
-          >
-            选择文件
-          </KunButton>
-          <input
-            type="file"
-            id="image-upload"
-            accept="image/*"
-            onChange={handleFileChange}
-            className="hidden"
-          />
-        </label>
+        {/* 文件输入框不可见, 由真按钮代为打开选择框: 键盘 (Enter / 空格) 与鼠标都能选文件 */}
+        <KunButton
+          color="primary"
+          variant="flat"
+          onPress={() => inputRef.current?.click()}
+        >
+          选择文件
+        </KunButton>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleFileChange}
+          className="hidden"
+        />
       </div>
     </div>
   )
