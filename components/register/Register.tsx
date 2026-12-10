@@ -103,7 +103,7 @@ export const RegisterForm = () => {
           <DropdownTrigger>
             <Button
               variant="bordered"
-              className="w-40 h-14 shrink-0 justify-between text-medium font-normal text-foreground"
+              className="w-40 h-14 shrink-0 justify-between text-base font-normal text-foreground"
               endContent={<ChevronDown className="size-4 text-default-500" />}
             >
               @{emailDomain}

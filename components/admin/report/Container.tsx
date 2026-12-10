@@ -285,7 +285,7 @@ export const Report = ({ initialReports, total, title, targetType }: Props) => {
               minRows={2}
               maxRows={8}
             />
-            <p className="text-small text-default-500">
+            <p className="text-sm text-default-500">
               将{batchAction === 'reject' ? '驳回' : '删除内容并处理'}选中的{' '}
               {selection.ids.size} 条举报, 回复内容对每条举报生效,
               并自动处理同一目标的其他待处理举报

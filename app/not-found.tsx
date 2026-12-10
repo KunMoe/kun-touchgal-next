@@ -24,7 +24,7 @@ export default function NotFound() {
       </p>
       <Link
         href="/"
-        className="inline-flex items-center justify-center h-10 px-4 transition-opacity rounded-medium bg-primary text-small text-primary-foreground hover:opacity-80"
+        className="inline-flex items-center justify-center h-10 px-4 transition-opacity rounded-xl bg-primary text-sm text-primary-foreground hover:opacity-80"
       >
         返回首页
       </Link>

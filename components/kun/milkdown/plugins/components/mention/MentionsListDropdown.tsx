@@ -198,7 +198,7 @@ export const MentionsListDropdown = () => {
       onMouseDownCapture={(e) => e.preventDefault()}
       className={cn(
         `absolute data-[show='false']:hidden z-10`,
-        'w-full px-1 py-2 shadow max-w-64 bg-background border-small rounded-small border-default-200 dark:border-default-100'
+        'w-full px-1 py-2 shadow max-w-64 bg-background border rounded-lg border-default-200 dark:border-default-100'
       )}
     >
       <KunMentionUserList

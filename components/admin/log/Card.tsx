@@ -34,7 +34,7 @@ export const LogCard = ({ log }: Props) => {
             <pre className="whitespace-pre-wrap break-all">{log.content}</pre>
 
             <div className="flex items-center gap-4 mt-2">
-              <span className="text-small text-default-500">
+              <span className="text-sm text-default-500">
                 {formatDate(log.created, {
                   isPrecise: true,
                   isShowYear: true
@@ -47,7 +47,7 @@ export const LogCard = ({ log }: Props) => {
 
               {/* 账号已删除: 头像点不进主页, 用写入时记下的名字说明是谁 */}
               {!log.user && (
-                <span className="text-small text-default-500">
+                <span className="text-sm text-default-500">
                   {log.actorName
                     ? `${log.actorName} (${DELETED_USER_NAME})`
                     : DELETED_USER_NAME}

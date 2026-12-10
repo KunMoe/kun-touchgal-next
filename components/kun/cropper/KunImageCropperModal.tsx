@@ -86,7 +86,7 @@ export const KunImageCropperModal = ({
       <ModalContent>
         <ModalHeader className="flex-col">
           <h2>裁剪图片</h2>
-          <p className="font-medium text-medium">{description}</p>
+          <p className="font-medium text-base">{description}</p>
         </ModalHeader>
         <ModalBody>
           <div className="flex flex-col items-center gap-4">

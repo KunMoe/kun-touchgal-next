@@ -42,7 +42,7 @@ export const ModerationSetting = ({ enabled, dryRun }: Props) => {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-lg font-semibold">AI 内容审核</h3>
-              <p className="text-small text-default-500">
+              <p className="text-sm text-default-500">
                 开启后，评论、评价、资源、头像、签名将先由 AI
                 审核，通过后才对他人可见
               </p>
@@ -61,7 +61,7 @@ export const ModerationSetting = ({ enabled, dryRun }: Props) => {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-lg font-semibold">灰度模式 (Dry Run)</h3>
-              <p className="text-small text-default-500">
+              <p className="text-sm text-default-500">
                 照常送审并记录 AI 裁决，但不拦截任何内容，用于上线前校准误杀率
               </p>
             </div>

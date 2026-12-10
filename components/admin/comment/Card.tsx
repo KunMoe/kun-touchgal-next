@@ -58,7 +58,7 @@ export const CommentCard = ({
                     已隐藏
                   </Chip>
                 )}
-                <span className="text-small text-default-500">
+                <span className="text-sm text-default-500">
                   评论在{' '}
                   <Link
                     className="text-primary-500"
@@ -70,11 +70,11 @@ export const CommentCard = ({
               </div>
               <p className="mt-1">{comment.content}</p>
               <div className="flex items-center gap-4 mt-2">
-                <div className="flex items-center gap-1 text-small text-default-500">
+                <div className="flex items-center gap-1 text-sm text-default-500">
                   <ThumbsUp size={14} />
                   {comment.like}
                 </div>
-                <span className="text-small text-default-500">
+                <span className="text-sm text-default-500">
                   {formatDate(comment.created, {
                     isPrecise: true,
                     isShowYear: true

@@ -104,7 +104,7 @@ export const EmailTemplate = ({ onSubmitted }: Props) => {
         <CardBody className="space-y-6">
           <div>
             <h3 className="text-lg font-semibold">群发邮件</h3>
-            <p className="text-small text-default-500">给所有用户发送邮件</p>
+            <p className="text-sm text-default-500">给所有用户发送邮件</p>
           </div>
 
           <RadioGroup

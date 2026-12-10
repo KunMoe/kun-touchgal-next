@@ -140,7 +140,7 @@ export const CampaignProgress = ({ refreshKey }: Props) => {
       <CardBody className="space-y-4">
         <div>
           <h3 className="text-lg font-semibold">群发任务</h3>
-          <p className="text-small text-default-500">
+          <p className="text-sm text-default-500">
             {
               '邮件由后台的定时任务分批发出, 关闭本页面不影响发送。上一个任务发完或取消之前不能发起新的'
             }

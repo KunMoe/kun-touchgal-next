@@ -43,7 +43,7 @@ export const ResourceCard = ({ resource }: Props) => {
           {resource.name && (
             <p
               className={cn(
-                'line-clamp-2 text-small leading-5 text-default-500',
+                'line-clamp-2 text-sm leading-5 text-default-500',
                 kunCjkIndentClass(resource.patchName)
               )}
             >

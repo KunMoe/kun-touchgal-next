@@ -133,7 +133,7 @@ export const UserFavorite = ({
   return (
     <div>
       <div className="flex min-h-10 items-center justify-between mb-6">
-        <span className="text-small text-default-500">
+        <span className="text-sm text-default-500">
           共 {folders.length} 个收藏夹
         </span>
         {currentUserUid === pageUid && (
@@ -159,17 +159,17 @@ export const UserFavorite = ({
               </div>
             </CardHeader>
             <CardBody className="justify-between gap-2">
-              <p className="text-small text-default-500 line-clamp-2">
+              <p className="text-sm text-default-500 line-clamp-2">
                 {folder.description}
               </p>
               <div className="flex items-center justify-between">
-                <span className="text-small">
+                <span className="text-sm">
                   {folder._count.patch} 个 Galgame
                 </span>
                 {folder.is_public ? (
-                  <span className="text-small text-primary">公开</span>
+                  <span className="text-sm text-primary">公开</span>
                 ) : (
-                  <span className="text-small text-danger">私密</span>
+                  <span className="text-sm text-danger">私密</span>
                 )}
               </div>
             </CardBody>
@@ -200,7 +200,7 @@ export const UserFavorite = ({
                 <p>{selectedFolder.name}</p>
               </div>
 
-              <p className="font-normal text-small text-default-500">
+              <p className="font-normal text-sm text-default-500">
                 {selectedFolder.description}
               </p>
             </ModalHeader>

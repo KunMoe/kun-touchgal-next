@@ -23,7 +23,7 @@ export const MentionListDropdown = ({
       onMouseDown={(event) => event.preventDefault()}
       className={cn(
         'fixed z-50',
-        'w-full px-1 py-2 shadow max-w-64 bg-background border-small rounded-small border-default-200 dark:border-default-100'
+        'w-full px-1 py-2 shadow max-w-64 bg-background border rounded-lg border-default-200 dark:border-default-100'
       )}
     >
       <KunMentionUserList

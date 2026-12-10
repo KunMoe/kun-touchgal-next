@@ -48,7 +48,7 @@ export const VideoInsertButton = ({ call }: VideoInsertButtonProps) => {
       <PopoverContent className="w-[240px]">
         {(titleProps) => (
           <div className="w-full px-1 py-2">
-            <p className="font-bold text-small text-foreground" {...titleProps}>
+            <p className="font-bold text-sm text-foreground" {...titleProps}>
               输入视频 URL 以插入
             </p>
             <div className="flex flex-col w-full gap-2 mt-2">

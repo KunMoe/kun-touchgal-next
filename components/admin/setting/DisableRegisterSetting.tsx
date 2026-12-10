@@ -32,9 +32,7 @@ export const DisableRegisterSetting = ({ disableRegister }: Props) => {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-lg font-semibold">禁止注册</h3>
-              <p className="text-small text-default-500">
-                是否禁止网站新用户注册
-              </p>
+              <p className="text-sm text-default-500">是否禁止网站新用户注册</p>
             </div>
             <Switch
               isSelected={isDisable}

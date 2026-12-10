@@ -149,7 +149,7 @@ export const UserEdit = ({ initialUser, onUpdated }: Props) => {
           <ModalBody>
             <p>请注意, 您的任何更改都会导致该用户重新登录</p>
             {superAdminTarget && (
-              <p className="text-small text-default-500">
+              <p className="text-sm text-default-500">
                 这是超级管理员账号,
                 邮箱、密码、角色、状态与两步验证不能在后台修改
               </p>

@@ -271,7 +271,7 @@ const KunMosaicWorkspace = ({
     <>
       <ModalHeader className="flex-col">
         <h2>图片打码</h2>
-        <p className="font-medium text-medium">
+        <p className="font-medium text-base">
           使用 光标涂抹 来为图片添加马赛克
         </p>
       </ModalHeader>

@@ -22,7 +22,7 @@ export const UserStats = ({ user }: { user: UserInfo }) => {
             <stat.icon className="size-8 text-primary" />
             <div>
               <p className="text-xl font-bold">{stat.value}</p>
-              <p className="text-small text-default-500">{stat.label}</p>
+              <p className="text-sm text-default-500">{stat.label}</p>
             </div>
           </CardBody>
         </Card>

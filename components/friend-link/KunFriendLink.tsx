@@ -8,7 +8,7 @@ const FRIEND_CARD_CLASS_NAME =
   'flex flex-col relative overflow-hidden text-foreground box-border bg-content1 outline-hidden focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 shadow-medium rounded-large hover:bg-content2 dark:hover:bg-content2 cursor-pointer transition-transform-background motion-reduce:transition-none active:scale-[0.97] tap-highlight-transparent w-full h-full border border-default-200'
 
 const EXTERNAL_LINK_CLASS_NAME =
-  'relative inline-flex items-center tap-highlight-transparent outline-hidden focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 text-medium text-primary no-underline hover:opacity-hover active:opacity-disabled transition-opacity'
+  'relative inline-flex items-center tap-highlight-transparent outline-hidden focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 text-base text-primary no-underline hover:opacity-hover active:opacity-50 transition-opacity'
 
 export const KunFriendLink = () => {
   return (
@@ -41,7 +41,7 @@ export const KunFriendLink = () => {
             </div>
             {/* text-center 补回原 <button> 的 UA 默认居中 */}
             <div className="p-3 h-auto w-full overflow-hidden color-inherit subpixel-antialiased rounded-b-large flex flex-col items-center pt-4 pb-6 text-center">
-              <h4 className="font-bold text-large">{friend.name}</h4>
+              <h4 className="font-bold text-lg">{friend.name}</h4>
               <p className="mt-1 text-sm text-center text-default-500 line-clamp-4">
                 {friend.label}
               </p>

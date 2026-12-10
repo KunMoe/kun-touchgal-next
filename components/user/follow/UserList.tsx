@@ -90,7 +90,7 @@ export const UserList = ({ userId, type }: UserListProps) => {
                   >
                     {user.name}
                   </h4>
-                  <p className="text-small text-default-500">{user.bio}</p>
+                  <p className="text-sm text-default-500">{user.bio}</p>
 
                   <div className="flex items-center gap-2 text-sm text-default-500">
                     <Users className="size-4 text-default-400" />

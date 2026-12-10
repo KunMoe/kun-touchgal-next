@@ -234,7 +234,7 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
               width: dropdownRect.width,
               zIndex: 9999
             }}
-            className="rounded-medium border border-default-200 bg-content1 shadow-medium dark:border-default-100"
+            className="rounded-xl border border-default-200 bg-content1 shadow-medium dark:border-default-100"
           >
             {searching ? (
               <p className="px-3 py-2 text-xs text-default-400">正在搜索...</p>

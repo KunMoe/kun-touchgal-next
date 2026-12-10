@@ -27,7 +27,7 @@ export const KunLossyNotice = ({ excerpts, onLeave, onAccept }: Props) => {
         <ul className="mt-2 w-full space-y-1">
           {excerpts.map((excerpt, index) => (
             <li key={index}>
-              <code className="block rounded-small bg-default-100 px-2 py-1 text-tiny whitespace-pre-wrap break-all">
+              <code className="block rounded-lg bg-default-100 px-2 py-1 text-xs whitespace-pre-wrap break-all">
                 {excerpt}
               </code>
             </li>

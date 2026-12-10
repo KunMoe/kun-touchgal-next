@@ -27,14 +27,14 @@ export const FeedbackCard = ({ feedback, onHandled }: Props) => {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="font-semibold">{feedback.user.name}</h2>
-                <span className="text-small text-default-500">
+                <span className="text-sm text-default-500">
                   {formatDate(feedback.created, {
                     isPrecise: true,
                     isShowYear: true
                   })}
                 </span>
               </div>
-              <p className="mt-1 text-small text-default-500">
+              <p className="mt-1 text-sm text-default-500">
                 {feedback.patch
                   ? `对「${feedback.patch.name}」的反馈`
                   : '游戏已删除或无法关联'}

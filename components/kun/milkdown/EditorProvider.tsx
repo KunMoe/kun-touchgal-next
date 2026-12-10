@@ -266,7 +266,7 @@ export const EditorProvider = ({
   return (
     <div className="w-full min-h-64" onClick={(e) => e.stopPropagation()}>
       {failed ? (
-        <p className="text-small text-danger-500">
+        <p className="text-sm text-danger-500">
           此文档含可视化编辑器不支持的语法, 请在代码编辑中修改
         </p>
       ) : locked ? (
@@ -280,7 +280,7 @@ export const EditorProvider = ({
       )}
 
       {verdict?.kind === 'equivalent' && (
-        <p className="mt-2 text-tiny text-default-500">
+        <p className="mt-2 text-xs text-default-500">
           可视化编辑会统一 markdown 写法, 不影响发布效果
         </p>
       )}

@@ -92,7 +92,7 @@ export const RatingCard = ({
                     已隐藏
                   </Chip>
                 )}
-                <span className="text-small text-default-500">
+                <span className="text-sm text-default-500">
                   评价在{' '}
                   <Link
                     className="text-primary-500"
@@ -113,22 +113,22 @@ export const RatingCard = ({
                 <Chip variant="flat" size="sm">
                   评分 {rating.overall}/10
                 </Chip>
-                <span className="text-tiny text-default-600">
+                <span className="text-xs text-default-600">
                   {playStatusLabel[rating.playStatus] ?? rating.playStatus}
                 </span>
                 {rating.spoilerLevel !== 'none' && (
-                  <span className="text-tiny text-warning-500">
+                  <span className="text-xs text-warning-500">
                     {spoilerLabel[rating.spoilerLevel] ?? rating.spoilerLevel}
                   </span>
                 )}
               </div>
               <p className="mt-1">{rating.shortSummary}</p>
               <div className="flex items-center gap-4 mt-2">
-                <div className="flex items-center gap-1 text-small text-default-500">
+                <div className="flex items-center gap-1 text-sm text-default-500">
                   <ThumbsUp size={14} />
                   {rating.like}
                 </div>
-                <span className="text-small text-default-500">
+                <span className="text-sm text-default-500">
                   {formatDate(rating.created, {
                     isPrecise: true,
                     isShowYear: true

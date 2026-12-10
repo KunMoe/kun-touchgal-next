@@ -90,7 +90,7 @@ const KunCapRing = ({ progress }: { progress: number }) => {
 
 // 有了结果之后的勾选框: 边线去掉, 里面画一张 24×24 的图
 const KunCapResult = ({ children }: { children: React.ReactNode }) => (
-  <span className="size-full rounded-md border-small border-transparent bg-default-100">
+  <span className="size-full rounded-md border border-transparent bg-default-100">
     <svg viewBox="0 0 24 24" className="block size-full">
       {children}
     </svg>
@@ -128,7 +128,7 @@ const KunCapIndicator = ({ state }: { state: KunCapState }) => {
       )
     default:
       return (
-        <span className="size-full rounded-md border-small border-default-400 bg-default-100" />
+        <span className="size-full rounded-md border border-default-400 bg-default-100" />
       )
   }
 }
@@ -227,7 +227,7 @@ export const KunCaptchaModal = ({
             radius="lg"
             disableRipple
             className={cn(
-              'h-[58px] w-[260px] justify-start gap-[15px] border-small border-default-200 px-3.5 text-[15px] font-medium',
+              'h-[58px] w-[260px] justify-start gap-[15px] border border-default-200 px-3.5 text-[15px] font-medium',
               // 悬停时不要 HeroUI 默认的 80% 不透明度 (点完之后鼠标还停在按钮上, 进度环与对勾会被一起冲淡),
               // 改用 cap-widget 原来的 brightness(98%); 它作用在按钮自己画的东西上, 所以按钮要有自己的底色
               'bg-content1 data-[hover=true]:!opacity-100 data-[hover=true]:brightness-[.98]',

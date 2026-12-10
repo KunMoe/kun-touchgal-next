@@ -129,7 +129,7 @@ export const FileUploadContainer = ({
       )}
 
       {errorMessage && !fileData && (
-        <p className="text-tiny text-danger">{errorMessage}</p>
+        <p className="text-xs text-danger">{errorMessage}</p>
       )}
     </div>
   )

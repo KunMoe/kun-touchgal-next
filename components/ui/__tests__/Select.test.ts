@@ -144,7 +144,7 @@ describe('KunSelect', () => {
 
     expect(first.props.textValue).toBe('对象存储')
     expect(renderToStaticMarkup(first.props.children as ReactElement)).toBe(
-      '<div class="flex flex-col"><span class="text">对象存储</span><span class="text-small text-default-500">上传到本站</span></div>'
+      '<div class="flex flex-col"><span class="text">对象存储</span><span class="text-sm text-default-500">上传到本站</span></div>'
     )
     expect(second.props.textValue).toBe('外链')
     expect(second.props.className).toBe('x')

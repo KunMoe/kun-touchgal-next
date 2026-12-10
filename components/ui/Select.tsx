@@ -102,9 +102,7 @@ const renderItems = <V extends string | number>(
       {option.description ? (
         <div className="flex flex-col">
           <span className="text">{option.label}</span>
-          <span className="text-small text-default-500">
-            {option.description}
-          </span>
+          <span className="text-sm text-default-500">{option.description}</span>
         </div>
       ) : (
         option.label

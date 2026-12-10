@@ -57,7 +57,7 @@ export const UserProfile = ({ user }: { user: UserInfo }) => {
               <LinkIcon className="size-4 text-default-400" />
               <a
                 href={`${kunMoyuMoe.domain.main}/user/${user.id}`}
-                className="text-small text-primary hover:underline"
+                className="text-sm text-primary hover:underline"
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -66,7 +66,7 @@ export const UserProfile = ({ user }: { user: UserInfo }) => {
             </div>
             <div className="flex items-center gap-2">
               <Calendar className="size-4 text-default-400" />
-              <span className="text-small text-default-500">
+              <span className="text-sm text-default-500">
                 加入于 <KunTimeAgo date={user.registerTime} />
               </span>
             </div>
@@ -75,8 +75,8 @@ export const UserProfile = ({ user }: { user: UserInfo }) => {
           <div className="flex flex-col gap-4">
             <div>
               <div className="flex justify-between mb-2">
-                <span className="text-small">萌萌点</span>
-                <span className="text-small text-default-500">
+                <span className="text-sm">萌萌点</span>
+                <span className="text-sm text-default-500">
                   {user.moemoepoint}
                 </span>
               </div>

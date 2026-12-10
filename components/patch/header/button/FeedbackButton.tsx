@@ -38,7 +38,7 @@ const FeedbackDialogContentFallback = ({
         </label>
         <textarea
           id="feedback-fallback"
-          className="min-h-32 w-full resize-none rounded-medium border border-default-200 bg-default-100 px-3 py-2 text-sm outline-none transition-colors focus:border-primary"
+          className="min-h-32 w-full resize-none rounded-xl border border-default-200 bg-default-100 px-3 py-2 text-sm outline-none transition-colors focus:border-primary"
           placeholder="请填写反馈内容 (游戏错误, 资源失效, 游戏介绍错误等等, 请尽可能详细并指明具体的位置)"
           value={inputValue}
           onChange={(event) => onInputChange(event.target.value)}

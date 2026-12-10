@@ -69,7 +69,7 @@ export const BlogHeader = ({ frontmatter }: BlogHeaderProps) => {
               }}
             />
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-small text-default-500">
+              <div className="flex items-center gap-2 text-sm text-default-500">
                 <UserRound className="size-4" />
                 <span>作者</span>
               </div>

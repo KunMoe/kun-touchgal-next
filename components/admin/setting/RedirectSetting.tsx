@@ -61,7 +61,7 @@ export const RedirectSetting = ({ setting }: Props) => {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-lg font-semibold">外链重定向</h3>
-              <p className="text-small text-default-500">
+              <p className="text-sm text-default-500">
                 将排除列表之外的所有非本站链接重定向至跳转页
               </p>
             </div>
@@ -89,7 +89,7 @@ export const RedirectSetting = ({ setting }: Props) => {
             value={delay.toString()}
             endContent={
               <div className="flex items-center pointer-events-none">
-                <span className="text-default-500 text-small">秒</span>
+                <span className="text-default-500 text-sm">秒</span>
               </div>
             }
             onChange={(e) => setDelay(Number(e.target.value))}

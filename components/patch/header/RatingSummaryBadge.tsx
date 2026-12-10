@@ -115,7 +115,7 @@ export const PatchRatingSummaryBadge = ({ patch }: Props) => {
       <div ref={popoverRef} className="relative">
         <button
           type="button"
-          className="text-default-500 text-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-small"
+          className="text-default-500 text-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-lg"
           aria-expanded={popoverOpen}
           aria-controls={
             popoverOpen ? 'patch-rating-summary-popover' : undefined

@@ -79,7 +79,7 @@ export const TagField = ({ data, update, errors, existing }: Props) => {
                     aria-label={`移除标签 ${tag.name}`}
                     onClick={() => existing.onToggleRemove(tag.id)}
                     className={cn(
-                      'inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 text-tiny',
+                      'inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 text-xs',
                       'outline-offset-2 focus-visible:outline-2 focus-visible:outline-focus',
                       removed
                         ? 'border-default-300 text-default-400'

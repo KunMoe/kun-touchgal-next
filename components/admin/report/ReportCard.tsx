@@ -132,7 +132,7 @@ export const ReportCard = ({
                     举报人
                   </Chip>
                   <span className="font-semibold">{report.sender.name}</span>
-                  <span className="text-small text-default-500">
+                  <span className="text-sm text-default-500">
                     {formatDate(report.created, {
                       isPrecise: true,
                       isShowYear: true
@@ -142,7 +142,7 @@ export const ReportCard = ({
                     {statusLabel}
                   </Chip>
                 </div>
-                <p className="mt-2 whitespace-pre-wrap text-small">
+                <p className="mt-2 whitespace-pre-wrap text-sm">
                   <span className="text-default-500">举报原因：</span>
                   {report.reason}
                 </p>
@@ -171,11 +171,11 @@ export const ReportCard = ({
                 <span className="font-semibold">
                   {reportedUser ? reportedUser.name : '未知用户'}
                 </span>
-                <span className="text-small text-default-500">
+                <span className="text-sm text-default-500">
                   于「{report.patch.name}」
                 </span>
               </div>
-              <p className="mt-2 whitespace-pre-wrap text-small text-default-700">
+              <p className="mt-2 whitespace-pre-wrap text-sm text-default-700">
                 {targetPreview}
               </p>
             </div>
@@ -184,7 +184,7 @@ export const ReportCard = ({
           {reportStatus !== 0 && report.handlerReply ? (
             <>
               <Divider />
-              <div className="text-small text-default-600">
+              <div className="text-sm text-default-600">
                 <span className="font-semibold">
                   {reportStatus === 3 ? '驳回回复：' : '处理回复：'}
                 </span>
@@ -217,7 +217,7 @@ export const ReportCard = ({
             >
               驳回举报
             </Button>
-            <span className="text-tiny text-default-600">
+            <span className="text-xs text-default-600">
               操作会自动处理同一{targetLabel}的其他待处理举报
             </span>
           </div>
@@ -242,7 +242,7 @@ export const ReportCard = ({
               minRows={2}
               maxRows={8}
             />
-            <p className="text-small text-default-500">
+            <p className="text-sm text-default-500">
               确认后将自动处理同一{targetLabel}的其他待处理举报
             </p>
           </ModalBody>

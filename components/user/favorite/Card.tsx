@@ -107,7 +107,7 @@ export const UserGalgameCard = ({
         </CardHeader>
 
         <CardBody className="gap-3">
-          <span className="font-semibold transition-colors text-small sm:text-base line-clamp-2 group-hover:text-primary-500 group-focus-visible:text-primary-500">
+          <span className="font-semibold transition-colors text-sm sm:text-base line-clamp-2 group-hover:text-primary-500 group-focus-visible:text-primary-500">
             {galgame.name}
           </span>
         </CardBody>

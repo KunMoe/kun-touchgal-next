@@ -145,7 +145,7 @@ export const SidebarContent = ({ pathname }: { pathname: string }) => {
                 <li key={item.href}>
                   <Link
                     href={item.href}
-                    className={`flex items-center gap-3 rounded-medium px-4 py-2 transition-colors ${
+                    className={`flex items-center gap-3 rounded-xl px-4 py-2 transition-colors ${
                       isActive
                         ? 'bg-primary text-primary-foreground'
                         : 'hover:bg-default-100'
