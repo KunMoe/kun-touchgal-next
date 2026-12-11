@@ -1,6 +1,9 @@
-// 生成文件, 不要手改: 由 B1 生成器 (gen-v2-tables.mjs, 不在仓库里) 从 @heroui/theme 2.4.19 的
-// tv() 定义 (button) 冻结而来; 主题包还装着的期间, 与上游逐字一致由
-// components/ui/v2/__tests__/tables.test.ts 核对, 之后冻结不变。
+// 冻结数据, 不再生成: 由 B1 生成器 (不在仓库里) 从 @heroui/theme 2.4.19 的 tv() 定义 (button)
+// 冻结而来。主题包已经删了, 这里是这张表唯一的来源。收尾时按适配层的调用点裁过: 调用点的属性类型取不到的
+// 变体取值、没有适配层读的槽位、条件不可能成立的 compoundVariants / compoundSlots 与没有导入方的口味都已
+// 删掉, 调用点拿得到的类名逐字未变。变体属性类型只收调用点现在传得出的取值 (调用点没传过的键不在类型里):
+// 适配层要用新的取值时这里先编译不过, 从 git 历史里这个文件裁剪之前的版本 (类名已按下面三样改写过) 抄回
+// 要用的取值、槽位与条件。
 // 类名: 有取值相同的 Tailwind 自带写法的 v2 刻度名换成自带写法 (scale.ts), 颜色名与其余 v2 名不变; 口味
 // (v2 / rac / pseudo) 只改写交互状态前缀; 带前缀的 2px 轮廓宽度类后补同前缀的 solid 线型类。理由见 engine.ts 文件头。
 // 上游许可: MIT License, Copyright (c) 2020 Next UI Inc. (全文见同目录 LICENSE.heroui-theme)
@@ -8,31 +11,15 @@
 import type { V2BaseDef } from './engine'
 
 export type V2ButtonProps = {
-  variant?:
-    | 'solid'
-    | 'bordered'
-    | 'light'
-    | 'flat'
-    | 'faded'
-    | 'shadow'
-    | 'ghost'
-    | null
-  size?: 'sm' | 'md' | 'lg' | null
-  color?:
-    | 'default'
-    | 'primary'
-    | 'secondary'
-    | 'success'
-    | 'warning'
-    | 'danger'
-    | null
-  radius?: 'none' | 'sm' | 'md' | 'lg' | 'full' | null
-  fullWidth?: boolean | null
-  isDisabled?: boolean | null
-  isInGroup?: boolean | null
-  isIconOnly?: boolean | null
-  disableAnimation?: boolean | null
-  isRounded?: boolean | null
+  variant: 'solid' | 'bordered' | 'light' | 'flat' | 'shadow' | 'ghost'
+  size: 'sm' | 'md' | 'lg'
+  color: 'default' | 'primary' | 'secondary' | 'success' | 'warning' | 'danger'
+  radius?: 'lg' | 'full'
+  fullWidth: boolean
+  isDisabled: boolean
+  isInGroup: boolean
+  isIconOnly: boolean
+  disableAnimation: boolean
 }
 
 // rac 口味: react-aria-components 元素 (data-hovered / data-focused)
@@ -64,12 +51,8 @@ export const v2ButtonRac: V2BaseDef<V2ButtonProps> = {
   ],
   variants: {
     variant: {
-      solid: '',
       bordered: 'border-2 bg-transparent',
       light: 'bg-transparent',
-      flat: '',
-      faded: 'border-2',
-      shadow: '',
       ghost: 'border-2 bg-transparent'
     },
     size: {
@@ -77,21 +60,7 @@ export const v2ButtonRac: V2BaseDef<V2ButtonProps> = {
       md: 'px-4 min-w-20 h-10 text-sm gap-2 rounded-(--heroui-radius-medium)',
       lg: 'px-6 min-w-24 h-12 text-base gap-3 rounded-(--heroui-radius-large)'
     },
-    color: {
-      default: '',
-      primary: '',
-      secondary: '',
-      success: '',
-      warning: '',
-      danger: ''
-    },
-    radius: {
-      none: 'rounded-none',
-      sm: 'rounded-(--heroui-radius-small)',
-      md: 'rounded-(--heroui-radius-medium)',
-      lg: 'rounded-(--heroui-radius-large)',
-      full: 'rounded-full'
-    },
+    radius: { lg: 'rounded-(--heroui-radius-large)', full: 'rounded-full' },
     fullWidth: { true: 'w-full' },
     isDisabled: { true: 'opacity-50 pointer-events-none' },
     isInGroup: { true: '[&:not(:first-child):not(:last-child)]:rounded-none' },
@@ -227,36 +196,6 @@ export const v2ButtonRac: V2BaseDef<V2ButtonProps> = {
       class: 'bg-danger/20 text-danger-600 dark:text-danger-500'
     },
     {
-      variant: 'faded',
-      color: 'default',
-      class: 'border-default bg-default-100 text-default-foreground'
-    },
-    {
-      variant: 'faded',
-      color: 'primary',
-      class: 'border-default bg-default-100 text-primary'
-    },
-    {
-      variant: 'faded',
-      color: 'secondary',
-      class: 'border-default bg-default-100 text-secondary'
-    },
-    {
-      variant: 'faded',
-      color: 'success',
-      class: 'border-default bg-default-100 text-success'
-    },
-    {
-      variant: 'faded',
-      color: 'warning',
-      class: 'border-default bg-default-100 text-warning'
-    },
-    {
-      variant: 'faded',
-      color: 'danger',
-      class: 'border-default bg-default-100 text-danger'
-    },
-    {
       variant: 'light',
       color: 'default',
       class: [
@@ -374,28 +313,6 @@ export const v2ButtonRac: V2BaseDef<V2ButtonProps> = {
     },
     {
       isInGroup: true,
-      isRounded: true,
-      class: 'rounded-none first:rounded-s-full last:rounded-e-full'
-    },
-    {
-      isInGroup: true,
-      radius: 'none',
-      class: 'rounded-none first:rounded-s-none last:rounded-e-none'
-    },
-    {
-      isInGroup: true,
-      radius: 'sm',
-      class:
-        'rounded-none first:rounded-s-(--heroui-radius-small) last:rounded-e-(--heroui-radius-small)'
-    },
-    {
-      isInGroup: true,
-      radius: 'md',
-      class:
-        'rounded-none first:rounded-s-(--heroui-radius-medium) last:rounded-e-(--heroui-radius-medium)'
-    },
-    {
-      isInGroup: true,
       radius: 'lg',
       class:
         'rounded-none first:rounded-s-(--heroui-radius-large) last:rounded-e-(--heroui-radius-large)'
@@ -500,12 +417,8 @@ export const v2ButtonPseudo: V2BaseDef<V2ButtonProps> = {
   ],
   variants: {
     variant: {
-      solid: '',
       bordered: 'border-2 bg-transparent',
       light: 'bg-transparent',
-      flat: '',
-      faded: 'border-2',
-      shadow: '',
       ghost: 'border-2 bg-transparent'
     },
     size: {
@@ -513,21 +426,7 @@ export const v2ButtonPseudo: V2BaseDef<V2ButtonProps> = {
       md: 'px-4 min-w-20 h-10 text-sm gap-2 rounded-(--heroui-radius-medium)',
       lg: 'px-6 min-w-24 h-12 text-base gap-3 rounded-(--heroui-radius-large)'
     },
-    color: {
-      default: '',
-      primary: '',
-      secondary: '',
-      success: '',
-      warning: '',
-      danger: ''
-    },
-    radius: {
-      none: 'rounded-none',
-      sm: 'rounded-(--heroui-radius-small)',
-      md: 'rounded-(--heroui-radius-medium)',
-      lg: 'rounded-(--heroui-radius-large)',
-      full: 'rounded-full'
-    },
+    radius: { lg: 'rounded-(--heroui-radius-large)', full: 'rounded-full' },
     fullWidth: { true: 'w-full' },
     isDisabled: { true: 'opacity-50 pointer-events-none' },
     isInGroup: { true: '[&:not(:first-child):not(:last-child)]:rounded-none' },
@@ -663,36 +562,6 @@ export const v2ButtonPseudo: V2BaseDef<V2ButtonProps> = {
       class: 'bg-danger/20 text-danger-600 dark:text-danger-500'
     },
     {
-      variant: 'faded',
-      color: 'default',
-      class: 'border-default bg-default-100 text-default-foreground'
-    },
-    {
-      variant: 'faded',
-      color: 'primary',
-      class: 'border-default bg-default-100 text-primary'
-    },
-    {
-      variant: 'faded',
-      color: 'secondary',
-      class: 'border-default bg-default-100 text-secondary'
-    },
-    {
-      variant: 'faded',
-      color: 'success',
-      class: 'border-default bg-default-100 text-success'
-    },
-    {
-      variant: 'faded',
-      color: 'warning',
-      class: 'border-default bg-default-100 text-warning'
-    },
-    {
-      variant: 'faded',
-      color: 'danger',
-      class: 'border-default bg-default-100 text-danger'
-    },
-    {
       variant: 'light',
       color: 'default',
       class: ['bg-transparent text-default-foreground', 'hover:bg-default/40']
@@ -789,28 +658,6 @@ export const v2ButtonPseudo: V2BaseDef<V2ButtonProps> = {
       size: 'lg',
       class:
         'rounded-none first:rounded-s-(--heroui-radius-large) last:rounded-e-(--heroui-radius-large)'
-    },
-    {
-      isInGroup: true,
-      isRounded: true,
-      class: 'rounded-none first:rounded-s-full last:rounded-e-full'
-    },
-    {
-      isInGroup: true,
-      radius: 'none',
-      class: 'rounded-none first:rounded-s-none last:rounded-e-none'
-    },
-    {
-      isInGroup: true,
-      radius: 'sm',
-      class:
-        'rounded-none first:rounded-s-(--heroui-radius-small) last:rounded-e-(--heroui-radius-small)'
-    },
-    {
-      isInGroup: true,
-      radius: 'md',
-      class:
-        'rounded-none first:rounded-s-(--heroui-radius-medium) last:rounded-e-(--heroui-radius-medium)'
     },
     {
       isInGroup: true,

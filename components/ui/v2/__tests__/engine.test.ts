@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { resolveV2, v2Class, v2Slots } from '../engine'
 import type { V2BaseDef, V2Def, V2SlotDef } from '../engine'
 import { v2ModalRac } from '../modal.gen'
-import { v2SpacerRac } from '../spacer.gen'
-import { v2UserRac } from '../user.gen'
+import { v2Spacer } from '../spacer.gen'
+import { v2User } from '../user.gen'
 
 // v2 的刻度名拼出来写 (v2`text-|small` 即 text-small): 测试文件在 Tailwind 的源码扫描范围里, 字面量会让
 // 站点的 CSS 多出这些名字的规则 (见 engine.ts 文件头)
@@ -11,8 +11,8 @@ const v2 = (strings: TemplateStringsArray) =>
   strings.raw.join('').replaceAll('|', '')
 import { v2TwMerge } from '../merge'
 
-// engine.ts 照搬的 tailwind-variants 1.0.0 语义与怪癖 (见文件头)。这里用手写的小表钉住, 不依赖
-// @heroui/theme, 主题包删掉之后仍然有效; 与主题包逐字相同的回放核对在 tables.test.ts (过渡期)。
+// engine.ts 照搬的 tailwind-variants 1.0.0 语义与怪癖 (见文件头)。主题包已经删了, 解析语义只由这里
+// 用手写的小表钉住。
 // 合并函数传原样拼接, 看得到拼接顺序; 只有专门测合并的用例传 v2TwMerge
 
 const joinOnly = (classes: string) => classes
@@ -199,7 +199,7 @@ describe('v2Class / v2Slots 的缓存', () => {
 // 类型层面的约束由 tsc 核对 (@ts-expect-error 没有报错时 tsc 失败); 运行期只确认调用本身不抛错
 describe('生成的表带槽位名与变体属性的类型', () => {
   it('槽位名、属性键与取值拼错都编译不过', () => {
-    const slots = v2Slots(v2ModalRac, { size: 'lg', backdrop: 'opaque' })
+    const slots = v2Slots(v2ModalRac, { size: 'lg', placement: 'top' })
     expect(typeof slots.closeButton).toBe('string')
     // @ts-expect-error 拼错的槽位名
     expect(slots.closeButon).toBeUndefined()
@@ -210,16 +210,16 @@ describe('生成的表带槽位名与变体属性的类型', () => {
     // @ts-expect-error 有槽位的表不能当无槽位的用
     v2Class(v2ModalRac, {})
     // @ts-expect-error 无槽位的表不能当有槽位的用
-    v2Slots(v2SpacerRac, {})
-    expect(v2Class(v2SpacerRac, { isInline: true })).toBeTypeOf('string')
-    // 没有变体的表只收空属性
-    expect(v2Slots(v2UserRac, {}).name).toBeTypeOf('string')
-    // @ts-expect-error 没有变体的表不收属性
-    v2Slots(v2UserRac, { isInline: true })
+    v2Slots(v2Spacer, {})
+    expect(v2Class(v2Spacer, {})).toBeTypeOf('string')
+    // 没有变体属性的表只收空属性
+    expect(v2Slots(v2User, {}).name).toBeTypeOf('string')
+    // @ts-expect-error 没有变体属性的表不收属性
+    v2Slots(v2User, { isInline: true })
   })
 
   it('不带类型参数的 V2Def 照样能交给解析核心', () => {
-    const tables: V2Def[] = [v2ModalRac, v2SpacerRac, v2UserRac]
+    const tables: V2Def[] = [v2ModalRac, v2Spacer, v2User]
     expect(tables).toHaveLength(3)
   })
 })

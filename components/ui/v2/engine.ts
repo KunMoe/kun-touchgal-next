@@ -1,9 +1,10 @@
 import { v2TwMerge } from './merge'
 
-// HeroUI v2 主题表的解析器。同目录的 *.gen.ts 是 @heroui/theme 2.4.19 的 tv() 定义冻结下来的数据,
-// 这里按 tailwind-variants 1.0.0 (主题包用的版本) 的语义把「表 + 变体属性」解析成类名, 换掉 HeroUI
-// 运行时之后, 适配层靠它继续拿到与 v2 相同的类名 (除了下面三样生成时的改写, 逐字相同)。由
-// __tests__/tables.test.ts 拿主题包自己的 tv() 输出 (套上同样的改写) 回放核对。
+// HeroUI v2 主题表的解析器。同目录的 *.gen.ts 是从 @heroui/theme 2.4.19 的 tv() 定义冻结下来的数据;
+// 主题包已经删了, 这些表是 v2 类名唯一的来源, 并且只留着适配层用得到的部分 (见各表的文件头)。这里按
+// tailwind-variants 1.0.0 (v2 主题包用的版本) 的语义把「表 + 变体属性」解析成类名, 适配层靠它拿到与
+// v2 运行时相同的类名 (除了下面三样冻结时的改写, 逐字相同; 冻结时拿主题包自己的 tv() 输出比对过)。
+// 解析语义由 __tests__/engine.test.ts 的手写小表钉住。
 //
 // 实现的子集 (只到这些表用得到的为止):
 // - base (无槽位) 或 slots (有槽位); 变体值是字符串、数组 (可嵌套) 或「槽位 → 类名」的映射。有槽位时
@@ -13,7 +14,7 @@ import { v2TwMerge } from './merge'
 // - compoundVariants: 条件值可为数组 (取值在其中即命中); null / undefined / false 三者互相视为相等
 // - compoundSlots: 命中时把类名加到列出的槽位; 条件不做上面的 null / false 等价, 实际值为 undefined
 //   即不命中 (tv 1.0.0 原样如此)
-// - 每个槽位的输出是 twMerge (v2TwMerge, 与主题包同一份配置) 合并之后的结果, 顺序为: 槽位自己的类、
+// - 每个槽位的输出是 twMerge (v2TwMerge, 配置照抄 v2 主题包, 见 merge.ts) 合并之后的结果, 顺序为: 槽位自己的类、
 //   各变体 (按变体声明顺序)、compoundVariants、compoundSlots
 //
 // 不实现: responsiveVariants (主题包没开); extend (冻结时 tv 已把 extend 展开进表里); 槽位函数的
@@ -25,7 +26,8 @@ import { v2TwMerge } from './merge'
 //    取到 undefined)。compoundVariants 的 class 是裸数组时同样丢掉。
 // 2. compoundVariants 里 null / undefined / false 互相视为相等, compoundSlots 不这样 (见上)。
 // 3. tv 先把命中的 compoundVariants 按槽位各合并一次、最后整体再合并一次; 这里只在最后合并一次。
-//    twMerge 对已合并过的子序列再合并结果不变, 回放比对逐字相等, 所以不照抄这次多余的合并。
+//    twMerge 对已合并过的子序列再合并结果不变 (冻结时与主题包的输出比对过, 逐字相等), 所以不照抄这次
+//    多余的合并。
 //
 // 合并配置是 v2 的 (merge.ts), 类名由 v2 插件定义。生成器在类名上只做三件事:
 // - 刻度换名 (scale.ts): 有取值相同的 Tailwind 自带写法的 v2 刻度名换成自带写法 (text-{small} →
@@ -85,7 +87,7 @@ export interface V2SlotDef<
   readonly slots: Readonly<Record<S, V2ClassValue>>
 }
 
-// 解析核心与回放测试用的不带类型参数的形状
+// 解析核心与测试用的不带类型参数的形状
 export type V2Def = V2BaseDef | V2SlotDef
 export type V2Merge = (classes: string) => string
 export type V2Resolved = string | Readonly<Record<string, string>>
@@ -210,7 +212,7 @@ const pickSlot = (value: unknown, slot: string) => {
   return isSlotMap(value) ? value[slot] : undefined
 }
 
-// 纯函数: 合并函数由调用方注入 (回放测试与 v2Class / v2Slots 都传 v2TwMerge)
+// 纯函数: 合并函数由调用方注入 (v2Class / v2Slots 传 v2TwMerge; 测试多半传原样拼接, 看拼接顺序)
 export const resolveV2 = (
   def: V2Def,
   props: V2Props,

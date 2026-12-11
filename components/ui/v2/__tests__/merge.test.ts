@@ -7,7 +7,7 @@ import { v2TwMerge } from '../merge'
 const v2 = (strings: TemplateStringsArray) =>
   strings.raw.join('').replaceAll('|', '')
 
-// merge.ts 抄来的 v2 合并配置在行为上的含义; 与主题包的配置逐项相同的核对在 tables.test.ts (过渡期)
+// merge.ts 抄来的 v2 合并配置在行为上的含义 (主题包已经删了, 只由这里钉住)
 describe('v2TwMerge', () => {
   it('认识 v2 的刻度名: 同组的后者胜出, 与颜色类不互删', () => {
     expect(v2TwMerge(v2`text-|small text-danger`)).toBe(

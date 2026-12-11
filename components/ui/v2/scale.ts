@@ -15,21 +15,22 @@
 // 都把它们归到正确的组。颜色名 (default、default-foreground、overlay 等) 不换: 不会加载 v3 的主题
 // CSS, 它们仍是 v2 的含义。
 //
-// 这是 __tests__/tables.test.ts 的一份; 生成器 (不在仓库里) 自己另有一份, 测试拿这一份重新冻结主题包、
-// 与生成器写出的表比对, 两份不一致时漂移核对变红 (与口味的前缀改写同样的安排)。每一对的取值 (经站点的
-// 样式入口编译)、在 v2 合并配置里的分组也由 tables.test.ts 核对, 已知的差异在那里钉住:
+// 冻结时这份对照表与生成器 (不在仓库里) 自己的一份比对过, 每一对的取值 (经站点的样式入口编译) 与在
+// v2 合并配置里的分组也比对过。主题包已经删了, 表不再重新生成, 换名的依据只记在这里; 代码里留着的
+// toStockScale 给 components/kun/__tests__/static-chip.test.ts 用 (拿它对齐 StaticChip 写的 v2 字号名)。
+// 已知的差异:
 // - text-*: 字号相同; 行高在元素自身上算出来相同, 但写法不同。v2 写绝对值 (1.25rem) 且不读
 //   --tw-leading; 自带名写相对字号的比值, 并让 leading-* 优先。只有子元素换了字号而没写行高
 //   (继承到的行高不同), 或者带断点 / 状态前缀的字号与不带前缀的 leading-* 同时出现时
 //   (v2 是前缀的字号胜出, 自带名是 leading 胜出), 结果才会不同
 // - backdrop-opacity-{disabled}: v2 的合并配置不认得它, 调用点传的 backdrop-opacity-* 与它并存;
-//   backdrop-opacity-50 会被调用点的 backdrop-opacity-* 盖掉 (表里没有与它冲突的类, 回放不受影响)
+//   backdrop-opacity-50 会被调用点的 backdrop-opacity-* 盖掉 (表里没有与它冲突的类, 表自己解析出的类名不受影响)
 //
 // v2 名拼出来写 (注释里也写成花括号的形式): 这个文件在 Tailwind 的源码扫描范围里, 字面量会让站点的
 // CSS 多出这些 v2 名的规则。自带写法本来就在表里, 照常写
 const v2 = (root: string, size: string) => root + size
 
-export const V2_STOCK_SCALE: readonly (readonly [string, string])[] = [
+const V2_STOCK_SCALE: readonly (readonly [string, string])[] = [
   [v2('text-', 'tiny'), 'text-xs'],
   [v2('text-', 'small'), 'text-sm'],
   [v2('text-', 'medium'), 'text-base'],
@@ -73,17 +74,3 @@ export const toStockScale = (utility: string) => {
   }
   return utility
 }
-
-// 任意变体里按类名选中别的元素的写法 (button 组的 [&+.border-{medium}.border-default]:ms-…) 引用的
-// 也是刻度名, 一起换, 否则换名之后这个选择器再也匹配不上。换成变量写法的名字带括号, 不能原样写进
-// 类选择器, 遇到就报错 (现在的表里没有)
-export const toStockScaleInSelector = (prefix: string) =>
-  prefix.replace(/\.([a-z][\w-]*)/g, (_whole, name: string) => {
-    const stock = toStockScale(name)
-    if (!/^[\w-]+$/.test(stock)) {
-      throw new Error(
-        `选择器里的 .${name} 换成 ${stock} 之后不是合法的类选择器`
-      )
-    }
-    return `.${stock}`
-  })

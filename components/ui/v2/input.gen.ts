@@ -1,6 +1,9 @@
-// 生成文件, 不要手改: 由 B1 生成器 (gen-v2-tables.mjs, 不在仓库里) 从 @heroui/theme 2.4.19 的
-// tv() 定义 (input) 冻结而来; 主题包还装着的期间, 与上游逐字一致由
-// components/ui/v2/__tests__/tables.test.ts 核对, 之后冻结不变。
+// 冻结数据, 不再生成: 由 B1 生成器 (不在仓库里) 从 @heroui/theme 2.4.19 的 tv() 定义 (input)
+// 冻结而来。主题包已经删了, 这里是这张表唯一的来源。收尾时按适配层的调用点裁过: 调用点的属性类型取不到的
+// 变体取值、没有适配层读的槽位、条件不可能成立的 compoundVariants / compoundSlots 与没有导入方的口味都已
+// 删掉, 调用点拿得到的类名逐字未变。变体属性类型只收调用点现在传得出的取值 (调用点没传过的键不在类型里):
+// 适配层要用新的取值时这里先编译不过, 从 git 历史里这个文件裁剪之前的版本 (类名已按下面三样改写过) 抄回
+// 要用的取值、槽位与条件。
 // 类名: 有取值相同的 Tailwind 自带写法的 v2 刻度名换成自带写法 (scale.ts), 颜色名与其余 v2 名不变; 口味
 // (v2 / rac / pseudo) 只改写交互状态前缀; 带前缀的 2px 轮廓宽度类后补同前缀的 solid 线型类。理由见 engine.ts 文件头。
 // 上游许可: MIT License, Copyright (c) 2020 Next UI Inc. (全文见同目录 LICENSE.heroui-theme)
@@ -20,25 +23,16 @@ export type V2InputSlot =
   | 'errorMessage'
 
 export type V2InputProps = {
-  variant?: 'flat' | 'faded' | 'bordered' | 'underlined' | null
-  color?:
-    | 'default'
-    | 'primary'
-    | 'secondary'
-    | 'success'
-    | 'warning'
-    | 'danger'
-    | null
-  size?: 'sm' | 'md' | 'lg' | null
-  radius?: 'none' | 'sm' | 'md' | 'lg' | 'full' | null
-  labelPlacement?: 'outside' | 'outside-left' | 'outside-top' | 'inside' | null
-  fullWidth?: boolean | null
-  isClearable?: boolean | null
-  isDisabled?: boolean | null
-  isInvalid?: boolean | null
-  isRequired?: boolean | null
-  isMultiline?: boolean | null
-  disableAnimation?: boolean | null
+  variant?: 'bordered' | 'underlined'
+  size?: 'sm'
+  labelPlacement: 'outside' | 'outside-top'
+  fullWidth?: true
+  isClearable: boolean
+  isDisabled: boolean
+  isInvalid: boolean
+  isRequired?: boolean
+  isMultiline: boolean
+  disableAnimation: false
 }
 
 // v2 口味: 适配层自己写 v2 的 data-hover / data-focus / data-pressed 等属性
@@ -104,15 +98,6 @@ export const v2Input: V2SlotDef<V2InputSlot, V2InputProps> = {
           'group-data-[focus=true]:bg-default-100'
         ]
       },
-      faded: {
-        inputWrapper: [
-          'bg-default-100',
-          'border-2',
-          'border-default-200',
-          'data-[hover=true]:border-default-400 focus-within:border-default-400'
-        ],
-        value: 'group-data-[has-value=true]:text-default-foreground'
-      },
       bordered: {
         inputWrapper: [
           'border-2',
@@ -148,14 +133,6 @@ export const v2Input: V2SlotDef<V2InputSlot, V2InputProps> = {
         label: 'group-data-[filled-within=true]:text-foreground'
       }
     },
-    color: {
-      default: {},
-      primary: {},
-      secondary: {},
-      success: {},
-      warning: {},
-      danger: {}
-    },
     size: {
       sm: {
         label: 'text-xs',
@@ -167,40 +144,16 @@ export const v2Input: V2SlotDef<V2InputSlot, V2InputProps> = {
         inputWrapper: 'h-10 min-h-10 rounded-(--heroui-radius-medium)',
         input: 'text-sm',
         clearButton: 'text-lg hover:!opacity-100'
-      },
-      lg: {
-        label: 'text-base',
-        inputWrapper: 'h-12 min-h-12 rounded-(--heroui-radius-large)',
-        input: 'text-base',
-        clearButton: 'text-lg hover:!opacity-100'
       }
-    },
-    radius: {
-      none: { inputWrapper: 'rounded-none' },
-      sm: { inputWrapper: 'rounded-(--heroui-radius-small)' },
-      md: { inputWrapper: 'rounded-(--heroui-radius-medium)' },
-      lg: { inputWrapper: 'rounded-(--heroui-radius-large)' },
-      full: { inputWrapper: 'rounded-full' }
     },
     labelPlacement: {
       outside: { mainWrapper: 'flex flex-col' },
-      'outside-left': {
-        base: 'flex-row items-center flex-nowrap data-[has-helper=true]:items-start',
-        inputWrapper: 'flex-1',
-        mainWrapper: 'flex flex-col',
-        label: 'relative text-foreground pe-2 ps-2 pointer-events-auto'
-      },
       'outside-top': {
         mainWrapper: 'flex flex-col',
         label: 'relative text-foreground pb-2 pointer-events-auto'
-      },
-      inside: {
-        label: 'cursor-text',
-        inputWrapper: 'flex-col items-start justify-center gap-0',
-        innerWrapper: 'group-data-[has-label=true]:items-end'
       }
     },
-    fullWidth: { true: { base: 'w-full' }, false: {} },
+    fullWidth: { true: { base: 'w-full' } },
     isClearable: {
       true: {
         input: 'peer pe-6 input-search-cancel-button-none',
@@ -237,11 +190,6 @@ export const v2Input: V2SlotDef<V2InputSlot, V2InputProps> = {
       }
     },
     disableAnimation: {
-      true: {
-        input: 'transition-none',
-        inputWrapper: 'transition-none',
-        label: 'transition-none'
-      },
       false: {
         inputWrapper:
           'transition-background motion-reduce:transition-none !duration-150',
@@ -270,214 +218,15 @@ export const v2Input: V2SlotDef<V2InputSlot, V2InputProps> = {
       class: { input: 'group-data-[has-value=true]:text-default-foreground' }
     },
     {
-      variant: 'flat',
-      color: 'primary',
-      class: {
-        inputWrapper: [
-          'bg-primary-100',
-          'data-[hover=true]:bg-primary-50',
-          'text-primary',
-          'group-data-[focus=true]:bg-primary-50',
-          'placeholder:text-primary'
-        ],
-        input: 'placeholder:text-primary',
-        label: 'text-primary'
-      }
-    },
-    {
-      variant: 'flat',
-      color: 'secondary',
-      class: {
-        inputWrapper: [
-          'bg-secondary-100',
-          'text-secondary',
-          'data-[hover=true]:bg-secondary-50',
-          'group-data-[focus=true]:bg-secondary-50',
-          'placeholder:text-secondary'
-        ],
-        input: 'placeholder:text-secondary',
-        label: 'text-secondary'
-      }
-    },
-    {
-      variant: 'flat',
-      color: 'success',
-      class: {
-        inputWrapper: [
-          'bg-success-100',
-          'text-success-600',
-          'dark:text-success',
-          'placeholder:text-success-600',
-          'dark:placeholder:text-success',
-          'data-[hover=true]:bg-success-50',
-          'group-data-[focus=true]:bg-success-50'
-        ],
-        input: 'placeholder:text-success-600 dark:placeholder:text-success',
-        label: 'text-success-600 dark:text-success'
-      }
-    },
-    {
-      variant: 'flat',
-      color: 'warning',
-      class: {
-        inputWrapper: [
-          'bg-warning-100',
-          'text-warning-600',
-          'dark:text-warning',
-          'placeholder:text-warning-600',
-          'dark:placeholder:text-warning',
-          'data-[hover=true]:bg-warning-50',
-          'group-data-[focus=true]:bg-warning-50'
-        ],
-        input: 'placeholder:text-warning-600 dark:placeholder:text-warning',
-        label: 'text-warning-600 dark:text-warning'
-      }
-    },
-    {
-      variant: 'flat',
-      color: 'danger',
-      class: {
-        inputWrapper: [
-          'bg-danger-100',
-          'text-danger',
-          'dark:text-danger-500',
-          'placeholder:text-danger',
-          'dark:placeholder:text-danger-500',
-          'data-[hover=true]:bg-danger-50',
-          'group-data-[focus=true]:bg-danger-50'
-        ],
-        input: 'placeholder:text-danger dark:placeholder:text-danger-500',
-        label: 'text-danger dark:text-danger-500'
-      }
-    },
-    {
-      variant: 'faded',
-      color: 'primary',
-      class: {
-        label: 'text-primary',
-        inputWrapper:
-          'data-[hover=true]:border-primary focus-within:border-primary'
-      }
-    },
-    {
-      variant: 'faded',
-      color: 'secondary',
-      class: {
-        label: 'text-secondary',
-        inputWrapper:
-          'data-[hover=true]:border-secondary focus-within:border-secondary'
-      }
-    },
-    {
-      variant: 'faded',
-      color: 'success',
-      class: {
-        label: 'text-success',
-        inputWrapper:
-          'data-[hover=true]:border-success focus-within:border-success'
-      }
-    },
-    {
-      variant: 'faded',
-      color: 'warning',
-      class: {
-        label: 'text-warning',
-        inputWrapper:
-          'data-[hover=true]:border-warning focus-within:border-warning'
-      }
-    },
-    {
-      variant: 'faded',
-      color: 'danger',
-      class: {
-        label: 'text-danger',
-        inputWrapper:
-          'data-[hover=true]:border-danger focus-within:border-danger'
-      }
-    },
-    {
       variant: 'underlined',
       color: 'default',
       class: { input: 'group-data-[has-value=true]:text-foreground' }
-    },
-    {
-      variant: 'underlined',
-      color: 'primary',
-      class: { inputWrapper: 'after:bg-primary', label: 'text-primary' }
-    },
-    {
-      variant: 'underlined',
-      color: 'secondary',
-      class: { inputWrapper: 'after:bg-secondary', label: 'text-secondary' }
-    },
-    {
-      variant: 'underlined',
-      color: 'success',
-      class: { inputWrapper: 'after:bg-success', label: 'text-success' }
-    },
-    {
-      variant: 'underlined',
-      color: 'warning',
-      class: { inputWrapper: 'after:bg-warning', label: 'text-warning' }
-    },
-    {
-      variant: 'underlined',
-      color: 'danger',
-      class: { inputWrapper: 'after:bg-danger', label: 'text-danger' }
-    },
-    {
-      variant: 'bordered',
-      color: 'primary',
-      class: {
-        inputWrapper: 'group-data-[focus=true]:border-primary',
-        label: 'text-primary'
-      }
-    },
-    {
-      variant: 'bordered',
-      color: 'secondary',
-      class: {
-        inputWrapper: 'group-data-[focus=true]:border-secondary',
-        label: 'text-secondary'
-      }
-    },
-    {
-      variant: 'bordered',
-      color: 'success',
-      class: {
-        inputWrapper: 'group-data-[focus=true]:border-success',
-        label: 'text-success'
-      }
-    },
-    {
-      variant: 'bordered',
-      color: 'warning',
-      class: {
-        inputWrapper: 'group-data-[focus=true]:border-warning',
-        label: 'text-warning'
-      }
-    },
-    {
-      variant: 'bordered',
-      color: 'danger',
-      class: {
-        inputWrapper: 'group-data-[focus=true]:border-danger',
-        label: 'text-danger'
-      }
-    },
-    {
-      labelPlacement: 'inside',
-      color: 'default',
-      class: { label: 'group-data-[filled-within=true]:text-default-600' }
     },
     {
       labelPlacement: 'outside',
       color: 'default',
       class: { label: 'group-data-[filled-within=true]:text-foreground' }
     },
-    { radius: 'full', size: ['sm'], class: { inputWrapper: 'px-3' } },
-    { radius: 'full', size: 'md', class: { inputWrapper: 'px-4' } },
-    { radius: 'full', size: 'lg', class: { inputWrapper: 'px-5' } },
     {
       disableAnimation: false,
       variant: ['faded', 'bordered'],
@@ -528,27 +277,6 @@ export const v2Input: V2SlotDef<V2InputSlot, V2InputProps> = {
       class: { inputWrapper: 'after:!bg-danger' }
     },
     {
-      labelPlacement: 'inside',
-      size: 'sm',
-      class: { inputWrapper: 'h-12 py-1.5 px-3' }
-    },
-    {
-      labelPlacement: 'inside',
-      size: 'md',
-      class: { inputWrapper: 'h-14 py-2' }
-    },
-    {
-      labelPlacement: 'inside',
-      size: 'lg',
-      class: { inputWrapper: 'h-16 py-2.5 gap-0' }
-    },
-    {
-      labelPlacement: 'inside',
-      size: 'sm',
-      variant: ['bordered', 'faded'],
-      class: { inputWrapper: 'py-1' }
-    },
-    {
       labelPlacement: ['inside', 'outside'],
       class: { label: ['group-data-[filled-within=true]:pointer-events-auto'] }
     },
@@ -566,124 +294,11 @@ export const v2Input: V2SlotDef<V2InputSlot, V2InputProps> = {
         ]
       }
     },
-    {
-      labelPlacement: ['inside'],
-      class: { label: ['group-data-[filled-within=true]:scale-85'] }
-    },
-    {
-      labelPlacement: ['inside'],
-      variant: 'flat',
-      class: { innerWrapper: 'pb-0.5' }
-    },
     { variant: 'underlined', size: 'sm', class: { innerWrapper: 'pb-1' } },
     {
       variant: 'underlined',
       size: ['md', 'lg'],
       class: { innerWrapper: 'pb-1.5' }
-    },
-    {
-      labelPlacement: 'inside',
-      size: ['sm', 'md'],
-      class: { label: 'text-sm' }
-    },
-    {
-      labelPlacement: 'inside',
-      isMultiline: false,
-      size: 'sm',
-      class: {
-        label: [
-          'group-data-[filled-within=true]:-translate-y-[calc(50%_+_var(--heroui-font-size-tiny)/2_-_8px)]'
-        ]
-      }
-    },
-    {
-      labelPlacement: 'inside',
-      isMultiline: false,
-      size: 'md',
-      class: {
-        label: [
-          'group-data-[filled-within=true]:-translate-y-[calc(50%_+_var(--heroui-font-size-small)/2_-_6px)]'
-        ]
-      }
-    },
-    {
-      labelPlacement: 'inside',
-      isMultiline: false,
-      size: 'lg',
-      class: {
-        label: [
-          'text-base',
-          'group-data-[filled-within=true]:-translate-y-[calc(50%_+_var(--heroui-font-size-small)/2_-_8px)]'
-        ]
-      }
-    },
-    {
-      labelPlacement: 'inside',
-      variant: ['faded', 'bordered'],
-      isMultiline: false,
-      size: 'sm',
-      class: {
-        label: [
-          'group-data-[filled-within=true]:-translate-y-[calc(50%_+_var(--heroui-font-size-tiny)/2_-_8px_-_var(--heroui-border-width-medium))]'
-        ]
-      }
-    },
-    {
-      labelPlacement: 'inside',
-      variant: ['faded', 'bordered'],
-      isMultiline: false,
-      size: 'md',
-      class: {
-        label: [
-          'group-data-[filled-within=true]:-translate-y-[calc(50%_+_var(--heroui-font-size-small)/2_-_6px_-_var(--heroui-border-width-medium))]'
-        ]
-      }
-    },
-    {
-      labelPlacement: 'inside',
-      variant: ['faded', 'bordered'],
-      isMultiline: false,
-      size: 'lg',
-      class: {
-        label: [
-          'text-base',
-          'group-data-[filled-within=true]:-translate-y-[calc(50%_+_var(--heroui-font-size-small)/2_-_8px_-_var(--heroui-border-width-medium))]'
-        ]
-      }
-    },
-    {
-      labelPlacement: 'inside',
-      variant: 'underlined',
-      isMultiline: false,
-      size: 'sm',
-      class: {
-        label: [
-          'group-data-[filled-within=true]:-translate-y-[calc(50%_+_var(--heroui-font-size-tiny)/2_-_5px)]'
-        ]
-      }
-    },
-    {
-      labelPlacement: 'inside',
-      variant: 'underlined',
-      isMultiline: false,
-      size: 'md',
-      class: {
-        label: [
-          'group-data-[filled-within=true]:-translate-y-[calc(50%_+_var(--heroui-font-size-small)/2_-_3.5px)]'
-        ]
-      }
-    },
-    {
-      labelPlacement: 'inside',
-      variant: 'underlined',
-      size: 'lg',
-      isMultiline: false,
-      class: {
-        label: [
-          'text-base',
-          'group-data-[filled-within=true]:-translate-y-[calc(50%_+_var(--heroui-font-size-small)/2_-_4px)]'
-        ]
-      }
     },
     {
       labelPlacement: 'outside',
@@ -713,35 +328,6 @@ export const v2Input: V2SlotDef<V2InputSlot, V2InputProps> = {
       }
     },
     {
-      labelPlacement: 'outside',
-      size: 'lg',
-      isMultiline: false,
-      class: {
-        label: [
-          'start-3',
-          'end-auto',
-          'text-base',
-          'group-data-[filled-within=true]:-translate-y-[calc(100%_+_var(--heroui-font-size-small)/2_+_24px)]'
-        ],
-        base: 'data-[has-label=true]:mt-[calc(var(--heroui-font-size-small)_+_12px)]'
-      }
-    },
-    {
-      labelPlacement: 'outside-left',
-      size: 'sm',
-      class: { label: 'group-data-[has-helper=true]:pt-2' }
-    },
-    {
-      labelPlacement: 'outside-left',
-      size: 'md',
-      class: { label: 'group-data-[has-helper=true]:pt-3' }
-    },
-    {
-      labelPlacement: 'outside-left',
-      size: 'lg',
-      class: { label: 'group-data-[has-helper=true]:pt-4' }
-    },
-    {
       labelPlacement: ['outside', 'outside-left'],
       isMultiline: true,
       class: { inputWrapper: 'py-2' }
@@ -750,11 +336,6 @@ export const v2Input: V2SlotDef<V2InputSlot, V2InputProps> = {
       labelPlacement: 'outside',
       isMultiline: true,
       class: { label: 'pb-1.5' }
-    },
-    {
-      labelPlacement: 'inside',
-      isMultiline: true,
-      class: { label: 'pb-0.5', input: 'pt-0' }
     },
     {
       isMultiline: true,
@@ -767,14 +348,6 @@ export const v2Input: V2SlotDef<V2InputSlot, V2InputProps> = {
       labelPlacement: ['inside', 'outside'],
       class: {
         label: ['pe-2', 'max-w-full', 'text-ellipsis', 'overflow-hidden']
-      }
-    },
-    {
-      isMultiline: true,
-      radius: 'full',
-      class: {
-        inputWrapper:
-          'data-[has-multiple-rows=true]:rounded-(--heroui-radius-large)'
       }
     },
     {
