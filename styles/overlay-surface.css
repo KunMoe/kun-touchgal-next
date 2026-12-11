@@ -1,0 +1,87 @@
+/* 定位浮层 (components/ui/overlay/PositionedOverlay.tsx: 气泡、下拉、选择框、自动完成) 的进出场, 照
+   HeroUI 2.8.1 的 scaleSpringOpacity: 进场是 framer-motion 的弹簧 (bounce 0、0.3s), 这里的 linear()
+   就是它经 WAAPI 交给浏览器的那份采样, 从 scale(0.8)、透明到原样; 退场 150ms ease-out 到 scale(0.96)、
+   透明。弹窗 / 抽屉 / 提示的在 overlay.css, 约定相同:
+   - 挂在 react-aria-components 写的 data-entering / data-exiting 上: 它等这个元素自己的动画跑完才
+     卸载, 退场要 fill-mode both, 卸载前的最后一帧才停在透明
+   - 进场只 fill backwards: 跑完之后元素上没有 transform, 不给里面 fixed 定位的后代当包含块
+   - 不认 linear() 的浏览器 (Safari 17.2 之前) 丢掉那一行, 退回 ease-out, 不至于整条动画失效
+   - 用户要求减少动效时不缩放, 只剩接近 0 时长的透明度变化; 不写 animation: none, 卸载仍走同一条
+     「等动画结束」的路
+   变换原点由组件按落地的方位写在行内 */
+@keyframes kun-surface-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes kun-surface-exit {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+[data-kun-overlay][data-entering] {
+  animation: kun-surface-enter 300ms ease-out backwards;
+  animation-timing-function: linear(
+    0,
+    0.0411,
+    0.1342,
+    0.2478,
+    0.3638,
+    0.4725,
+    0.5692,
+    0.6524,
+    0.7222,
+    0.7798,
+    0.8267,
+    0.8644,
+    0.8944,
+    0.9181,
+    0.9367,
+    0.9513,
+    0.9626,
+    0.9714,
+    0.9782,
+    0.9834,
+    0.9874,
+    0.9904,
+    0.9927,
+    0.9945,
+    0.9959,
+    0.9969,
+    0.9976,
+    0.9982,
+    0.9987,
+    1
+  );
+}
+
+/* 写在进场之后: 进场还没跑完就关时两个属性同时在, 由退场接手 */
+[data-kun-overlay][data-exiting] {
+  animation: kun-surface-exit 150ms ease-out both;
+}
+
+@keyframes kun-surface-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes kun-surface-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-kun-overlay][data-entering] {
+    animation: kun-surface-fade-in 0.01ms backwards;
+  }
+
+  [data-kun-overlay][data-exiting] {
+    animation: kun-surface-fade-out 0.01ms both;
+  }
+}

@@ -36,6 +36,11 @@ export interface KunButtonProps
       | 'aria-expanded'
       | 'aria-controls'
       | 'aria-disabled'
+      // 浮层触发器 (overlay/OverlayTrigger.tsx) 克隆进来的
+      | 'aria-haspopup'
+      | 'id'
+      | 'onKeyDown'
+      | 'onKeyUp'
     > {
   isPending?: boolean
   startContent?: ReactNode

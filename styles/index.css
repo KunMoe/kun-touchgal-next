@@ -3,6 +3,7 @@
 @import './prose.css';
 @import './editor.css';
 @import './overlay.css';
+@import './overlay-surface.css';
 
 [data-overlay-container='true'] {
   height: 100%;
