@@ -116,6 +116,14 @@ export const KunPositionedOverlay = ({
   const isOpen = state.isOpen
   // 子菜单不入栈: 整棵菜单外面的点归最外层
   const isStacked = isOpen && !isSubmenu
+  // 退场期间渲染的是关闭前最后一次的内容, 不是父组件关闭之后交来的那份 (照 v2 的 AnimatePresence, 与
+  // Modal.tsx 的根相同): 选一项即关的菜单、提交即清空的气泡表单, 退场动画里不跟着变。children 可以是
+  // 函数, 存取都包一层 (否则被 useState 当成初始化函数 / 更新函数调用)
+  const [openChildren, setOpenChildren] = useState(() => children)
+  if (isOpen && openChildren !== children) {
+    setOpenChildren(() => children)
+  }
+  const shownChildren = isOpen ? children : openChildren
 
   // 与重建的顶栏菜单 (NavbarClient.tsx)、弹窗用同一个 react-aria 的滚动锁 (同一个计数): 打开的
   // 那一帧上锁, 开始关闭时 (isOpen 变 false, 退场动画还在播) 就放开
@@ -214,7 +222,7 @@ export const KunPositionedOverlay = ({
             'aria-label': ariaLabel,
             'aria-labelledby': ariaLabelledby,
             classNames,
-            children
+            children: shownChildren
           }
           return (
             <GroupContext.Provider value={groupRef}>

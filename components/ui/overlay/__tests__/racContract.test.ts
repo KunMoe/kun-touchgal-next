@@ -95,22 +95,22 @@ describe('定位浮层依赖的 react-aria-components 1.23 / react-aria 3.54 内
   it('Popover 把定位的元素包在一层 display: contents 的容器里, 并以它为浮层组', () => {
     // display 的取值拼出来写: Tailwind 会扫测试文件, 同名工具类的字面量会让站点 CSS 多一条规则
     const display = ['con', 'tents'].join('')
-    // 依赖它: :142 groupRef 的 `popoverRef.current?.parentElement ?? null` 取到的就是这层容器
+    // 依赖它: :150 groupRef 的 `popoverRef.current?.parentElement ?? null` 取到的就是这层容器
     expect(racPopover).toMatch(
       new RegExp(
         `ref: containerRef,\\s*style: \\{\\s*display: '${display}'\\s*\\}`
       )
     )
-    // 依赖它: :168 useInteractOutside({ ref: groupRef }) 与 react-aria 入栈、keepVisible 用的是同一个元素
+    // 依赖它: :176 useInteractOutside({ ref: groupRef }) 与 react-aria 入栈、keepVisible 用的是同一个元素
     expect(racPopover).toContain(
       'groupRef: isSubPopover ? groupCtx : containerRef'
     )
   })
 
   it('usePopover 的非模态路径: 不自己处理点外面, 对浮层组调 keepVisible, 页面滚动即关, 不锁滚动', () => {
-    // 依赖它: :188 isNonModal —— 点外面只经 :167 的 useInteractOutside, 不被 stopPropagation, 点击能穿过去
+    // 依赖它: :196 isNonModal —— 点外面只经 :175 的 useInteractOutside, 不被 stopPropagation, 点击能穿过去
     expect(usePopover).toContain('isDismissable: !isNonModal || isSubmenu')
-    // 依赖它: :188 isNonModal —— 在已打开的模态弹窗里打开时不被 inert (keepVisible 的别名取自 import)
+    // 依赖它: :196 isNonModal —— 在已打开的模态弹窗里打开时不被 inert (keepVisible 的别名取自 import)
     const keepVisible = importAlias(usePopover, 'keepVisible')
     expect(usePopover).toMatch(
       new RegExp(
@@ -127,34 +127,34 @@ describe('定位浮层依赖的 react-aria-components 1.23 / react-aria 3.54 内
         `\\(0, ${closeOnScroll}\\)\\(\\{\\s*triggerRef: targetRef,\\s*isOpen: isOpen,\\s*onClose: onClose && close\\s*\\}\\)`
       )
     )
-    // 依赖它: :122 只有 shouldBlockScroll 才锁滚动 —— 非模态的 usePopover 自己不上锁
+    // 依赖它: :130 只有 shouldBlockScroll 才锁滚动 —— 非模态的 usePopover 自己不上锁
     expect(usePopover).toMatch(
       /\(\{\s*isDisabled: isNonModal \|\| !state\.isOpen\s*\}\)/
     )
   })
 
   it('Popover 收 UNSTABLE_portalContainer、triggerRef、scrollRef、isNonModal、shouldCloseOnInteractOutside 并交给对应的 hook', () => {
-    // 依赖它: :191 UNSTABLE_portalContainer —— 子菜单放进外层浮层的组 (不带 SubmenuTrigger, 走根浮层这一支)
+    // 依赖它: :199 UNSTABLE_portalContainer —— 子菜单放进外层浮层的组 (不带 SubmenuTrigger, 走根浮层这一支)
     expect(racPopover).toContain(
       'UNSTABLE_portalContainer: UNSTABLE_portalContainer'
     )
     expect(racPopover).toMatch(/portalContainer: UNSTABLE_portalContainer\s*\}/)
-    // 依赖它: :189 triggerRef —— 定位的锚点, 也是 --trigger-width 量的元素
+    // 依赖它: :197 triggerRef —— 定位的锚点, 也是 --trigger-width 量的元素
     expect(racPopover).toContain('triggerRef: props.triggerRef')
     expect(usePopover).toMatch(
       /targetRef: triggerRef,\s*overlayRef: popoverRef/
     )
-    // 依赖它: :190 scrollRef —— Popover 把其余属性原样交给 usePopover, 它再交给 useOverlayPosition
+    // 依赖它: :198 scrollRef —— Popover 把其余属性原样交给 usePopover, 它再交给 useOverlayPosition
     expect(racPopover).toMatch(/usePopover\)\(\{\s*\.\.\.props,/)
     expect(usePopover).toMatch(
       /\(\{\s*\.\.\.otherProps,\s*targetRef: triggerRef/
     )
     expect(useOverlayPosition).toContain('scrollRef: scrollRef = overlayRef')
-    // 依赖它: :188 isNonModal 经 usePopover 的解构取到 (上一条的几处判断读的就是它)
+    // 依赖它: :196 isNonModal 经 usePopover 的解构取到 (上一条的几处判断读的就是它)
     expect(usePopover).toMatch(
       /let \{ triggerRef: triggerRef, popoverRef: popoverRef, groupRef: groupRef, isNonModal: isNonModal,/
     )
-    // 依赖它: :199 shouldCloseOnInteractOutside —— 失焦关闭用同一个判据 (点外面那一半归 :167)
+    // 依赖它: :207 shouldCloseOnInteractOutside —— 失焦关闭用同一个判据 (点外面那一半归 :175)
     expect(usePopover).toMatch(
       /shouldCloseOnInteractOutside: shouldCloseOnInteractOutside\s*\}, groupRef \?\? popoverRef\)/
     )
@@ -164,12 +164,12 @@ describe('定位浮层依赖的 react-aria-components 1.23 / react-aria 3.54 内
   })
 
   it('isNonModal 时定位的元素不带 role=dialog、没有遮罩, 只留末尾的「取消」按钮', () => {
-    // 依赖它: :188 isNonModal —— 对话框的 role 只由 :282 / :251 那一层写, 不出现两层 dialog
+    // 依赖它: :196 isNonModal —— 对话框的 role 只由 :290 / :259 那一层写, 不出现两层 dialog
     expect(racPopover).toMatch(
       /let shouldBeDialog = [^;]*!props\.isNonModal \|\| props\.trigger === 'SubmenuTrigger'/
     )
     expect(racPopover).toContain("role: isDialog ? 'dialog' : undefined")
-    // 依赖它: :188 isNonModal —— 没有盖住页面的遮罩, 外面的点击落到页面上
+    // 依赖它: :196 isNonModal —— 没有盖住页面的遮罩, 外面的点击落到页面上
     expect(racPopover).toMatch(
       /!props\.isNonModal && state\.isOpen && [^;]*?"data-testid": "underlay"/
     )
@@ -184,7 +184,7 @@ describe('定位浮层依赖的 react-aria-components 1.23 / react-aria 3.54 内
   })
 
   it('导出的 OverlayTriggerStateContext 就是 Popover 读开关状态的那一个', () => {
-    // 依赖它: :184 `<OverlayTriggerStateContext.Provider value={state}>` 包着不传 isOpen 的 <Popover>
+    // 依赖它: :192 `<OverlayTriggerStateContext.Provider value={state}>` 包着不传 isOpen 的 <Popover>
     const context = importAlias(racPopover, 'OverlayTriggerStateContext')
     expect(racExports).toMatch(
       new RegExp(
@@ -202,35 +202,35 @@ describe('定位浮层依赖的 react-aria-components 1.23 / react-aria 3.54 内
   })
 
   it('Popover 在定位的元素上写 --trigger-width 与进出场的 data 属性', () => {
-    // 依赖它: :201-196 —— style 不写这个变量, RAC 量好的锚点宽度留在元素上, 族在 classNames.base 里取它作宽度
+    // 依赖它: :209-196 —— style 不写这个变量, RAC 量好的锚点宽度留在元素上, 族在 classNames.base 里取它作宽度
     expect(racPopover).toContain(
       "'--trigger-width': renderProps.style?.['--trigger-width'] || triggerWidth"
     )
-    // 依赖它: :187 data-kun-overlay 元素上的进出场 CSS (styles/overlay-surface.css); 退场等这个元素自己的动画放完才卸载
+    // 依赖它: :195 data-kun-overlay 元素上的进出场 CSS (styles/overlay-surface.css); 退场等这个元素自己的动画放完才卸载
     expect(racPopover).toContain('"data-entering": isEntering || undefined')
     expect(racPopover).toContain('"data-exiting": isExiting || undefined')
   })
 
   it('useInteractOutside: 给了 onInteractOutside 才报开始, 按下报开始、click 报结束, 按在 top-layer 里不算', () => {
-    // 依赖它: :170 与 :176 两个回调都传 —— 只传 onInteractOutsideStart 时开始 (鼠标按下就关) 不会报
+    // 依赖它: :178 与 :184 两个回调都传 —— 只传 onInteractOutsideStart 时开始 (鼠标按下就关) 不会报
     expect(useInteractOutside).toMatch(
       /if \(onInteractOutside && \$[\w$]+\$var\$isValidEvent\(e, ref\)\) \{\s*if \(onInteractOutsideStart\) onInteractOutsideStart\(e\)/
     )
-    // 依赖它: :172 / :177 —— 鼠标 / 笔在 pointerdown (开始) 时关, 触摸在点按的 click (结束) 上关
+    // 依赖它: :180 / :185 —— 鼠标 / 笔在 pointerdown (开始) 时关, 触摸在点按的 click (结束) 上关
     expect(useInteractOutside).toContain(
       "addEventListener('pointerdown', onPointerDown, true)"
     )
     expect(useInteractOutside).toContain(
       "addEventListener('click', onClick, true)"
     )
-    // 依赖它: :167 —— 按在 toast 等登记了 top-layer 的元素上不关浮层
+    // 依赖它: :175 —— 按在 toast 等登记了 top-layer 的元素上不关浮层
     expect(useInteractOutside).toContain(
       "if (target.closest('[data-react-aria-top-layer]')) return false"
     )
   })
 
   it('useOverlay 不论能否点外面关都入栈, 模态弹窗只在按下时自己是最上层才在点击时关', () => {
-    // 依赖它: :165-159 —— isNonModal 的浮层仍经 usePopover 的 useOverlay 入栈, 弹窗里开着气泡时外面第一下只关气泡
+    // 依赖它: :173-159 —— isNonModal 的浮层仍经 usePopover 的 useOverlay 入栈, 弹窗里开着气泡时外面第一下只关气泡
     expect(useOverlay).toMatch(
       /if \(isOpen && !\$[\w$]+\$var\$visibleOverlays\.includes\(ref\)\) \{\s*\$[\w$]+\$var\$visibleOverlays\.push\(ref\)/
     )
@@ -241,18 +241,18 @@ describe('定位浮层依赖的 react-aria-components 1.23 / react-aria 3.54 内
   })
 
   it('焦点约束只经 useDialog 打开, Popover 外层的 FocusScope 默认归还焦点', () => {
-    // 依赖它: :251 ContainedDialog 调 useDialog 来约束焦点 (缩进不钉, 只钉这次调用本身)
+    // 依赖它: :259 ContainedDialog 调 useDialog 来约束焦点 (缩进不钉, 只钉这次调用本身)
     const focusContain = importAlias(useDialog, 'useOverlayFocusContain')
     expect(useDialog).toMatch(new RegExp(`\\(0, ${focusContain}\\)\\(\\);`))
     expect(overlay).toContain('setContain?.(true)')
     expect(overlay).toContain(
       'contain: (props.shouldContainFocus || contain) && !isExiting'
     )
-    // 依赖它: :269-263 LooseDialog 不调 useDialog 就不约束 —— isNonModal 时 Popover 自己不要求约束
+    // 依赖它: :277-263 LooseDialog 不调 useDialog 就不约束 —— isNonModal 时 Popover 自己不要求约束
     expect(racPopover).toContain(
       "shouldContainFocus: isDialog && props.trigger !== 'PreviewTrigger'"
     )
-    // 依赖它: :269-263 Tab 出去时由这层 FocusScope 把焦点交给锚点前后的元素, 随即失焦关闭
+    // 依赖它: :277-263 Tab 出去时由这层 FocusScope 把焦点交给锚点前后的元素, 随即失焦关闭
     expect(overlay).toContain('restoreFocus: props.restoreFocus ?? true')
   })
 })

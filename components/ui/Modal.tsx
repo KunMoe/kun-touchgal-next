@@ -38,7 +38,7 @@ import type { V2ModalSlot } from './v2/modal.gen'
 // 进出场是 styles/overlay.css 的关键帧, 退场放完才卸载; 浮层从不在服务端渲染 (Overlay 在服务端与水合
 // 那一遍返回 null)。
 // 关着时 <Modal> 不渲染任何子节点 (照 v2): 写在 <Modal> 与 <ModalContent> 之间的组件随弹窗关闭卸载,
-// 调用点靠这一点 (见 KunModalRoot)。
+// 退场期间渲染的是关闭前最后一次的子树, 调用点靠这两点 (见 KunModalRoot)。
 // 只收调用点用到的属性: 尺寸没有 xs / sm / 4xl / full (xs 只给抽屉), placement 只有 center / top 与不写时的
 // auto; defaultOpen、backdrop、radius、shadow、classNames、motionProps、portalContainer、closeButton、
 // Modal 上的 className、ModalHeader 等的 as 都没有调用点, 写了编译不过
@@ -159,6 +159,15 @@ export const KunModalRoot = ({
     }
   }, [state.isOpen])
 
+  // 退场期间渲染的是关闭前最后一次的子树, 不是父组件关闭之后交来的那份: v2 的 AnimatePresence 留着移除
+  // 之前的 element, 退场中的内容不随父组件重渲染。调用点靠这一点: 在关闭的同一次更新里清掉弹窗用的数据
+  // (isOpen={!!target}、onClose 里 setTarget(null)), 退场动画里拿着空数据重渲染会报错或闪一下空内容
+  const [openChildren, setOpenChildren] = useState(children)
+  if (state.isOpen && openChildren !== children) {
+    setOpenChildren(children)
+  }
+  const shownChildren = state.isOpen ? children : openChildren
+
   return (
     <ModalContext
       value={{
@@ -173,7 +182,7 @@ export const KunModalRoot = ({
         baseClassName
       }}
     >
-      {isMounted ? children : null}
+      {isMounted ? shownChildren : null}
     </ModalContext>
   )
 }
