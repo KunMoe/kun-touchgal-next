@@ -104,6 +104,13 @@ export const KunPositionedOverlay = ({
   children
 }: KunPositionedOverlayProps) => {
   const popoverRef = useRef<HTMLElement>(null)
+  // 交给 RAC 的 ref 每次渲染必须是同一个: RAC 按传入 ref 的身份重建它的对象 ref, react-aria 的定位又按
+  // 那个对象 ref 的身份重新订阅尺寸观察者, 新观察者的首次回调会重算一次位置。每次渲染现拼一个的话, 浮层
+  // 开着时每重渲染一次就重新定位一次: 这时触发器已缩到 0.97 (aria-expanded), 打开子菜单时父菜单会跳 1px
+  const mergedPopoverRef = useMemo(
+    () => mergeRefs(popoverRef, externalPopoverRef),
+    [externalPopoverRef]
+  )
   const parentGroup = useContext(GroupContext)
   const [token] = useState(() => ({}))
   const isOpen = state.isOpen
@@ -176,7 +183,7 @@ export const KunPositionedOverlay = ({
   return (
     <OverlayTriggerStateContext.Provider value={state}>
       <Popover
-        ref={mergeRefs(popoverRef, externalPopoverRef)}
+        ref={mergedPopoverRef}
         data-kun-overlay=""
         isNonModal
         triggerRef={triggerRef}
