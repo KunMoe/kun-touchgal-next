@@ -19,6 +19,7 @@ const createInitial = (
     steamId: '',
     dlsiteCode: 'RJ01405813'
   },
+  officialLink: 'https://example.com/game',
   tags: [
     { id: 11, name: '纯爱' },
     { id: 12, name: '治愈，催泪' }
@@ -44,7 +45,8 @@ describe('createRewriteFormStore', () => {
       vndbRelationId: '',
       bangumiId: '172612',
       steamId: '',
-      dlsiteCode: 'RJ01405813'
+      dlsiteCode: 'RJ01405813',
+      officialLink: 'https://example.com/game'
     })
   })
 

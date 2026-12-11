@@ -15,9 +15,11 @@ import { EditBanner } from './EditBanner'
 import { BannerImage } from './BannerImage'
 import { PatchRatingSummaryBadge } from './RatingSummaryBadge'
 import type { Patch } from '~/types/api/patch'
+import type { PatchPurchaseLink } from '~/utils/patch/purchaseLink'
 
 interface PatchHeaderInfoProps {
   patch: Patch
+  purchaseLinks: PatchPurchaseLink[]
 }
 
 const StatItem = ({
@@ -55,7 +57,10 @@ const PatchStats = ({ patch }: { patch: Patch }) => (
   </div>
 )
 
-export const PatchHeaderInfo = ({ patch }: PatchHeaderInfoProps) => {
+export const PatchHeaderInfo = ({
+  patch,
+  purchaseLinks
+}: PatchHeaderInfoProps) => {
   return (
     <div className="bg-content1 text-content1-foreground shadow-medium rounded-large">
       <div className="p-0">
@@ -94,7 +99,7 @@ export const PatchHeaderInfo = ({ patch }: PatchHeaderInfoProps) => {
               <Tags patch={patch} />
             </div>
 
-            <PatchHeaderActions patch={patch} />
+            <PatchHeaderActions patch={patch} purchaseLinks={purchaseLinks} />
 
             <div className="shrink-0 h-px bg-divider" />
 

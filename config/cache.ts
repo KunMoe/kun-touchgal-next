@@ -16,6 +16,8 @@ export const PATCH_RESOURCE_DETAIL_VERSION_DURATION = 24 * 60 * 60
 export const USER_PENDING_RESOURCE_CACHE_DURATION = 60
 // 跳转配置缓存 (写侧与两级读回填共用): 事实源在 admin_setting 表, 驱逐后回源 DB
 export const ADMIN_REDIRECT_CONFIG_CACHE_DURATION = 24 * 60 * 60
+// DLsite 推广设置缓存 (写侧与两级读回填共用): 事实源同在 admin_setting 表, 驱逐后回源 DB
+export const ADMIN_DLSITE_CONFIG_CACHE_DURATION = 24 * 60 * 60
 // GET /api/site/config 的 Cache-Control (浏览器的 HTTP 缓存, 不是 Redis TTL): 后台改了设置, 访客最迟
 // 一分钟之后的下一次整页加载取到新值。不加 stale-while-revalidate (过期之后还会再回一次旧值)。
 // 不能带 no-store: 页面里的 JS 收到过 no-store 的应答, Chrome 就不让整页进 bfcache

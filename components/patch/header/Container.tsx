@@ -4,19 +4,23 @@ import { PatchHeaderClientEffects } from './ClientEffects'
 import { KunAutoImageViewer } from '~/components/kun/image-viewer/AutoImageViewer'
 import { KunNull } from '~/components/kun/Null'
 import type { Patch, PatchIntroduction } from '~/types/api/patch'
+import type { PatchPurchaseLink } from '~/utils/patch/purchaseLink'
 
 interface PatchHeaderProps {
   patch: Patch
   intro: PatchIntroduction
   uid?: number
   nsfwAllowed: boolean
+  // 页面在服务端拼好的购买入口 (app/[id]/page.tsx), 只下传给页头的操作栏
+  purchaseLinks: PatchPurchaseLink[]
 }
 
 export const PatchHeaderContainer = ({
   patch,
   intro,
   uid,
-  nsfwAllowed
+  nsfwAllowed,
+  purchaseLinks
 }: PatchHeaderProps) => {
   const isNsfwBlocked = patch.contentLimit === 'nsfw' && !nsfwAllowed
   // 各客户端组件必须共用同一个 patch 引用, Flight 才只序列化一次. markdown 原文与
@@ -41,7 +45,7 @@ export const PatchHeaderContainer = ({
           />
           <KunAutoImageViewer />
 
-          <PatchHeaderInfo patch={clientPatch} />
+          <PatchHeaderInfo patch={clientPatch} purchaseLinks={purchaseLinks} />
 
           <PatchHeaderTabs
             id={patch.id}

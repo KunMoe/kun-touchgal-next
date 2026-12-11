@@ -44,6 +44,7 @@ export const getGalgameForRewrite = async (
       steamId: fields.steamId === null ? '' : String(fields.steamId),
       dlsiteCode: fields.dlsiteCode ?? ''
     },
+    officialLink: fields.officialLink ?? '',
     tags: patch.tag.map((relation) => relation.tag),
     baseFingerprint: galgameEditFingerprint(fields)
   }

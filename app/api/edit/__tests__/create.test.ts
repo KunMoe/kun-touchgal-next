@@ -110,6 +110,7 @@ const makeInput = (banner: ArrayBuffer) => ({
   bangumiId: '',
   steamId: '',
   dlsiteCode: '',
+  officialLink: '',
   dlsiteCircleName: '',
   dlsiteCircleLink: '',
   vndbTags: [],
@@ -329,6 +330,8 @@ describe('createGalgame', () => {
       timeout: 60000
     })
     expect(patchCreateMock).toHaveBeenCalledTimes(1)
+    // 没填官方链接: 可空列存 NULL, 不存空串
+    expect(patchCreateMock.mock.calls[0][0].data.official_link).toBeNull()
     expect(uploadImageToS3Mock).toHaveBeenCalledTimes(2)
     expect(bannerDir()).toMatch(VERSION_DIR)
     expect(uploadImageToS3Mock.mock.calls.map(([key]) => key)).toEqual(
@@ -365,6 +368,19 @@ describe('createGalgame', () => {
     await createGalgame(makeInput(image), 1)
 
     expect(events).toEqual(['ingested', 'kick'])
+  }, 30000)
+
+  it('官方链接去掉首尾空白后写进 patch 行', async () => {
+    const image = await createPng(400, 300)
+
+    await createGalgame(
+      { ...makeInput(image), officialLink: ' https://example.com/game ' },
+      1
+    )
+
+    expect(patchCreateMock.mock.calls[0][0].data.official_link).toBe(
+      'https://example.com/game'
+    )
   }, 30000)
 
   it('DLsite 标签随外部来源透传, 不混入手动标签', async () => {

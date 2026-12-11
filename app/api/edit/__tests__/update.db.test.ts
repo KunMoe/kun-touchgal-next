@@ -120,6 +120,7 @@ describe.skipIf(!dbContractUrl)('galgame rewrite on real PostgreSQL', () => {
       id: initial.id,
       name: initial.name,
       ...initial.externalIds,
+      officialLink: initial.officialLink,
       dlsiteCircleName: '',
       dlsiteCircleLink: '',
       vndbTags: [],

@@ -73,7 +73,9 @@ import type { KunTx } from '~/prisma/index'
 //      pinPatchRowsOfComments、server/content/rating/remove.ts 与
 //      app/api/patch/favorite/route.ts 取 KS (P 的例外);
 //      app/api/patch/comment/create.ts 回复时取 KS (规则 K);
-//      server/storage/patchBanner.ts 取 NKU (同一条语句要在锁下读出 banner)
+//      server/storage/patchBanner.ts 取 NKU (同一条语句要在锁下读出 banner);
+//      migration/purchaseSection/migrate.ts 取 FU (一次性脚本, 要回填 dlsite_code / steam_id 这两个
+//      唯一索引列; 不碰内容行与 user 行。脚本归档后删掉这一句)
 //
 // 已知逆序: 两条路径按相反的先后取同一对互斥的锁。「读代码」指按语句顺序成环、没有在真库上
 // 复现过。修任何一条都先写真库的两事务复现, 新顺序不更差才合入 (「删号先锁 user 行」

@@ -10,6 +10,7 @@ export interface Patch {
   bangumiId: number | null
   steamId: number | null
   dlsiteCode: string | null
+  officialLink: string | null
   name: string
   banner: string
   introduction: string

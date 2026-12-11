@@ -37,6 +37,9 @@ const useInteractOutside = read(
   'react-aria/dist/private/interactions/useInteractOutside.mjs'
 )
 
+const useMenuItem = read('react-aria/dist/private/menu/useMenuItem.mjs')
+const openLink = read('react-aria/dist/private/utils/openLink.mjs')
+
 const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // 模块内对导入名的引用写成带哈希的别名, 从 import 语句里取出来再拼进正则
@@ -254,5 +257,51 @@ describe('定位浮层依赖的 react-aria-components 1.23 / react-aria 3.54 内
     )
     // 依赖它: :277-263 Tab 出去时由这层 FocusScope 把焦点交给锚点前后的元素, 随即失焦关闭
     expect(overlay).toContain('restoreFocus: props.restoreFocus ?? true')
+  })
+})
+
+// 带 href 的下拉项 (../../Dropdown.tsx 的 KunDropdownItemProps.href / target / rel) 是外链时靠这几处:
+// 页头的「购买」菜单 (components/patch/header/button/BuyButton.tsx) 把去向写成 href + target, 自己
+// 不接点击。它们变了菜单项仍然渲染得出来, 只是链接悄悄换了去向 (新标签的在本页打开, 或外站地址被交给
+// router.push), 所以与上面同法钉住
+describe('下拉菜单项的链接属性依赖的 react-aria 3.54 内部行为', () => {
+  it('useMenuItem 从集合项的 props 取链接属性并写到菜单项的元素上', () => {
+    const useLinkProps = importAlias(useMenuItem, 'useLinkProps')
+    const mergeProps = importAlias(useMenuItem, 'mergeProps')
+    // 依赖它: Dropdown.tsx 的 MenuItem 不自己写 href / target / rel, 只展开 menuItemProps
+    expect(useMenuItem).toMatch(
+      new RegExp(
+        `let linkProps = \\(0, ${useLinkProps}\\)\\(item\\?\\.props\\);`
+      )
+    )
+    expect(useMenuItem).toMatch(
+      new RegExp(`\\.\\.\\.\\(0, ${mergeProps}\\)\\(domProps, linkProps, `)
+    )
+  })
+
+  it('useLinkProps 原样透传 target 与 rel (只有 href 经 router 的 useHref)', () => {
+    expect(openLink).toMatch(
+      /for \(let key of \[\s*'href',\s*'target',\s*'rel',\s*'download',\s*'ping',\s*'referrerPolicy'\s*\]\)if \(key in props && props\[key\] !== undefined\) linkProps\[key\] = key === 'href' \? href : props\[key\];/
+    )
+  })
+
+  it('点击只在同源且没有 target 时交给客户端路由, 其余留给浏览器', () => {
+    const handleLinkClick = importAlias(useMenuItem, 'handleLinkClick')
+    // 依赖它: 菜单项被点到 (鼠标、Enter、Space 都落到 click) 时在这里决定去向
+    expect(useMenuItem).toMatch(
+      new RegExp(
+        `\\(0, ${handleLinkClick}\\)\\(e, router, item\\.props\\.href, item\\?\\.props\\.routerOptions\\);`
+      )
+    )
+    // 依赖它: 带 target="_blank" 的项与外站地址不走 router.push (RootMenu 的 RouterProvider), 由浏览器
+    // 按 <a> 的默认行为打开; 站内的 /redirect?url=… 没有 target、同源, 才走客户端跳转
+    expect(openLink).toContain(
+      "return (!target || target === '_self') && link.origin === location.origin && !link.hasAttribute('download')"
+    )
+    expect(openLink).toMatch(
+      /if \(!router\.isNative && e\.currentTarget instanceof HTMLAnchorElement && e\.currentTarget\.href && [^\n]*\n\s*!e\.isDefaultPrevented\(\) && \$[\w$]+\(e\.currentTarget, e\) && href\) \{\s*e\.preventDefault\(\);\s*router\.open\(e\.currentTarget, e, href, routerOptions\);/
+    )
+    // 依赖它: Enter 落在 <a> 上时不代它 click, 交给浏览器的原生激活 (随后同样进上面的 onClick)
+    expect(useMenuItem).toContain("if (target.tagName !== 'A') {")
   })
 })

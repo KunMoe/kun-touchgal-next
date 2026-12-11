@@ -99,6 +99,7 @@ export const buildCachedPatch = (patch: CachedPatchSource): CachedPatch => ({
   bangumiId: patch.bangumi_id,
   steamId: patch.steam_id,
   dlsiteCode: patch.dlsite_code,
+  officialLink: patch.official_link,
   name: patch.name,
   introduction: patch.introduction,
   banner: patch.banner,
@@ -169,9 +170,15 @@ export const getCachedPatchContent = async (
     logPatchContentCacheError('Failed to read patch content cache:', error)
     return { response: null, canWrite: false }
   }
+  if (!cached) {
+    return { response: null, canWrite: true }
+  }
 
+  const parsed = JSON.parse(cached) as CachedPatch
+  // patch:<uniqueId> 的键不带版本段: 上一个构建写下的条目 (最多活 PATCH_CACHE_DURATION, 300 秒)
+  // 里没有 officialLink 这个键, 读回来是 undefined。按「没有官方链接」补成 null
   return {
-    response: cached ? (JSON.parse(cached) as CachedPatch) : null,
+    response: { ...parsed, officialLink: parsed.officialLink ?? null },
     canWrite: true
   }
 }

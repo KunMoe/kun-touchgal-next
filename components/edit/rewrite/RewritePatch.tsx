@@ -17,6 +17,7 @@ import { AliasManager } from './AliasManager'
 import { ContentLimit } from './ContentLimit'
 import { TagField } from '../components/TagField'
 import { ReleaseDateInput } from '../components/ReleaseDateInput'
+import { OfficialLinkInput } from '../components/OfficialLinkInput'
 import { CompanySummary } from '../components/CompanySummary'
 import { VNDBInput } from '../create/VNDBInput'
 import { VNDBRelationInput } from '../create/VNDBRelationInput'
@@ -131,6 +132,11 @@ export const RewritePatch = ({ initial }: Props) => {
             update={update}
             errors={errors.dlsiteCode}
             excludeId={data.id}
+          />
+          <OfficialLinkInput
+            value={data.officialLink}
+            onChange={(officialLink) => update({ officialLink })}
+            errors={errors.officialLink}
           />
 
           <GameNameInput

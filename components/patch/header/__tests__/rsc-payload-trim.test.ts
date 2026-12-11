@@ -37,6 +37,7 @@ const createPatch = (): Patch => ({
   bangumiId: null,
   steamId: null,
   dlsiteCode: null,
+  officialLink: null,
   name: 'kun',
   banner: 'https://example.com/banner.avif',
   introduction: MARKDOWN,
@@ -77,6 +78,10 @@ const createIntro = (): PatchIntroduction => ({
   updated: '2026-01-01'
 })
 
+const PURCHASE_LINKS = [
+  { kind: 'steam' as const, href: 'https://store.steampowered.com/app/730' }
+]
+
 const collect = (node: ReactNode, out: ReactElement[] = []) => {
   if (Array.isArray(node)) {
     node.forEach((child) => collect(child, out))
@@ -91,7 +96,13 @@ const render = (options: { uid?: number } = {}) => {
   const patch = createPatch()
   const intro = createIntro()
   const elements = collect(
-    PatchHeaderContainer({ patch, intro, nsfwAllowed: true, ...options })
+    PatchHeaderContainer({
+      patch,
+      intro,
+      nsfwAllowed: true,
+      purchaseLinks: PURCHASE_LINKS,
+      ...options
+    })
   )
   const propsOf = (type: unknown) => {
     const element = elements.find((el) => el.type === type)
@@ -141,6 +152,13 @@ describe('/[id] 客户端 props 裁剪', () => {
 
     const loggedIn = render({ uid: 2 })
     expect(loggedIn.tabs.intro).toBe(loggedIn.intro)
+  })
+
+  // 购买入口只有页头的操作栏用: 只交给 Info, 不进另外两个客户端组件的 props
+  it('购买入口原样交给 Info, 不交给 ClientEffects 与 Tabs', () => {
+    const { effects, info, tabs } = render()
+    expect(info.purchaseLinks).toBe(PURCHASE_LINKS)
+    expect(JSON.stringify([effects, tabs])).not.toContain('steampowered')
   })
 
   // cache() 返回的对象与 generateMetadata 共用

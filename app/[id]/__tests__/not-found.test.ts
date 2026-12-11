@@ -32,7 +32,9 @@ vi.mock('~/server/viewer/fromHeaders', () => ({
 
 vi.mock('~/app/[id]/actions', () => ({
   kunGetPatchPageDataActions: kunGetPatchPageDataActionsMock,
-  kunUpdatePatchViewsActions: kunUpdatePatchViewsActionsMock
+  kunUpdatePatchViewsActions: kunUpdatePatchViewsActionsMock,
+  // 页头「购买」菜单用的 DLsite 推广设置: 这里按没配置算, 夹具里的作品也没有购买入口
+  kunGetDlsiteConfigActions: async () => ({ couponLink: '', affiliateId: '' })
 }))
 vi.mock('~/app/[id]/metadata', () => ({
   generateKunMetadataTemplate: patchMetadataMock

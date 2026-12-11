@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { patchCreateSchema, patchUpdateSchema } from '~/validations/edit'
+import {
+  officialLinkSchema,
+  patchCreateSchema,
+  patchUpdateSchema
+} from '~/validations/edit'
 
 // patch.bangumi_id / steam_id 是 int4 列。仅 max(10) 会放行 2147483648 ~ 9999999999，
 // 这些值进入 Prisma 后抛 P2020 而非业务错误字符串，冒泡成 500
@@ -240,6 +244,75 @@ describe('dlsiteTags 字段', () => {
   it('update 接受数组, 缺省时回落为空数组', () => {
     expect(patchUpdateSchema.shape.dlsiteTags.parse(['純愛'])).toEqual(['純愛'])
     expect(patchUpdateSchema.shape.dlsiteTags.parse(undefined)).toEqual([])
+  })
+})
+
+// patch.official_link 是 VarChar(1007), 页头的「购买」菜单把它当外链打开: 填了就必须是带主机的
+// http(s) 地址。没写协议头的值落库之后会被浏览器当成站内相对路径
+describe('officialLink 字段', () => {
+  const MESSAGE = '官方购买链接须为 http(s) 开头的完整网址'
+  const messageOf = (value: string) =>
+    officialLinkSchema.safeParse(value).error?.issues[0]?.message
+
+  it('空串通过: 即没有官方链接', () => {
+    expect(officialLinkSchema.parse('')).toBe('')
+  })
+
+  it.each([
+    'https://example.com/game',
+    'http://example.com',
+    'https://shop.example.co.jp/products/detail.php?product_id=1234&ref=a#top'
+  ])('接受 http(s) 地址 %s', (value) => {
+    expect(officialLinkSchema.parse(value)).toBe(value)
+  })
+
+  it.each([
+    ['没有协议头', 'example.com/game'],
+    ['没有协议头的 www', 'www.example.com'],
+    ['协议相对', '//example.com/game'],
+    ['协议头后面没有 //', 'https:example.com'],
+    ['没有主机', 'https://'],
+    ['别的协议', 'ftp://example.com/game'],
+    ['脚本伪协议', 'javascript:alert(1)'],
+    ['不是网址', '支持正版']
+  ])('拒绝%s', (_, value) => {
+    expect(messageOf(value)).toBe(MESSAGE)
+  })
+
+  it('接受 1007 个字符的边界值, 拒绝 1008 个', () => {
+    const prefix = 'https://example.com/'
+
+    expect(
+      officialLinkSchema.safeParse(prefix + 'a'.repeat(1007 - prefix.length))
+        .success
+    ).toBe(true)
+    expect(messageOf(prefix + 'a'.repeat(1008 - prefix.length))).toBe(
+      '官方购买链接最多 1007 个字符'
+    )
+  })
+
+  it('先去掉首尾空白再校验, 只有空白的等于没填', () => {
+    expect(officialLinkSchema.parse('  https://example.com/game\n')).toBe(
+      'https://example.com/game'
+    )
+    expect(officialLinkSchema.parse('   ')).toBe('')
+  })
+
+  // 发布之前打开的页面不带这个字段: 建档当成没填, 重写则是「不动」(update.ts 拿库里的值补)
+  it('create 缺省回落为空串, update 缺省保持 undefined', () => {
+    expect(patchCreateSchema.shape.officialLink.parse(undefined)).toBe('')
+    expect(patchUpdateSchema.shape.officialLink.parse(undefined)).toBe(
+      undefined
+    )
+  })
+
+  it('create 与 update 都按同一条规则拒绝没有协议头的值', () => {
+    expect(
+      patchCreateSchema.shape.officialLink.safeParse('example.com').success
+    ).toBe(false)
+    expect(
+      patchUpdateSchema.shape.officialLink.safeParse('example.com').success
+    ).toBe(false)
   })
 })
 

@@ -32,7 +32,10 @@ vi.mock('~/app/api/admin/setting/moderation/service', () => ({
   getModerationSetting: vi.fn()
 }))
 
-import { kunGetRedirectConfigActions } from '~/app/admin/setting/actions'
+import {
+  kunGetDlsiteConfigActions,
+  kunGetRedirectConfigActions
+} from '~/app/admin/setting/actions'
 
 const savedConfig = {
   enableRedirect: false,
@@ -71,6 +74,47 @@ describe('后台设置页读外链跳转设置', () => {
     verifySuperAdminMock.mockResolvedValue('本页面仅超级管理员可访问')
 
     await expect(kunGetRedirectConfigActions()).resolves.toBe(
+      '本页面仅超级管理员可访问'
+    )
+    expect(getKvMock).not.toHaveBeenCalled()
+  })
+})
+
+// DLsite 推广设置同理: 读不到时回出厂默认 (两项都空), 管理员一点应用就把推广 ID 清掉了
+describe('后台设置页读 DLsite 推广设置', () => {
+  const savedDlsite = {
+    couponLink: 'https://www.dlsite.com/home/campaign/coupon',
+    affiliateId: 'touchgal'
+  }
+
+  beforeEach(() => {
+    getKvMock.mockResolvedValue(JSON.stringify(savedDlsite))
+  })
+
+  it('读到保存着的值', async () => {
+    await expect(kunGetDlsiteConfigActions()).resolves.toEqual(savedDlsite)
+    expect(getKvMock).toHaveBeenCalledWith('admin:config:dlsite')
+  })
+
+  it.each([
+    ['Redis', () => getKvMock.mockRejectedValue(new Error('redis down'))],
+    [
+      '库',
+      () => {
+        getKvMock.mockResolvedValue(null)
+        findSettingMock.mockRejectedValue(new Error('db down'))
+      }
+    ]
+  ])('%s 读不到时报错, 不回出厂默认', async (_name, arrange) => {
+    arrange()
+
+    await expect(kunGetDlsiteConfigActions()).rejects.toThrow(/down$/)
+  })
+
+  it('不是超级管理员时回拒绝文案, 不读设置', async () => {
+    verifySuperAdminMock.mockResolvedValue('本页面仅超级管理员可访问')
+
+    await expect(kunGetDlsiteConfigActions()).resolves.toBe(
       '本页面仅超级管理员可访问'
     )
     expect(getKvMock).not.toHaveBeenCalled()

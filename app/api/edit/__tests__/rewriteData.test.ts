@@ -26,6 +26,7 @@ const makeRow = () => ({
   bangumi_id: 123456 as number | null,
   steam_id: null as number | null,
   dlsite_code: 'RJ123456' as string | null,
+  official_link: 'https://example.com/game' as string | null,
   alias: [{ name: 'ルーパーズ' }, { name: 'LOOPERS' }],
   tag: [
     { tag: { id: 12, name: '治愈，催泪' } },
@@ -56,6 +57,7 @@ describe('getGalgameForRewrite', () => {
         steamId: '',
         dlsiteCode: 'RJ123456'
       },
+      officialLink: 'https://example.com/game',
       // 现存标签带 id, 名字原样 (含逗号的不拆)
       tags: [
         { id: 12, name: '治愈，催泪' },
@@ -76,6 +78,7 @@ describe('getGalgameForRewrite', () => {
     expect(patchFindUniqueMock).toHaveBeenCalledTimes(1)
     const args = patchFindUniqueMock.mock.calls[0][0]
     expect(args.where).toEqual({ unique_id: 'abcd1234' })
+    expect(args.select.official_link).toBe(true)
     expect(args.select.alias).toEqual({
       select: { name: true },
       orderBy: { id: 'asc' }
@@ -86,12 +89,13 @@ describe('getGalgameForRewrite', () => {
     })
   })
 
-  it('没有外部 ID、别名与标签的条目映射成空串与空数组', async () => {
+  it('没有外部 ID、官方链接、别名与标签的条目映射成空串与空数组', async () => {
     patchFindUniqueMock.mockResolvedValue({
       ...makeRow(),
       vndb_id: null,
       bangumi_id: null,
       dlsite_code: null,
+      official_link: null,
       alias: [],
       tag: []
     })
@@ -105,6 +109,7 @@ describe('getGalgameForRewrite', () => {
       steamId: '',
       dlsiteCode: ''
     })
+    expect(initial?.officialLink).toBe('')
     expect(initial?.alias).toEqual([])
     expect(initial?.tags).toEqual([])
   })

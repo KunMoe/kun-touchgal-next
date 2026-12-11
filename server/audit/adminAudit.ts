@@ -54,6 +54,7 @@ export const ADMIN_AUDIT_ACTIONS = {
   'setting.moderation': 'update',
   'setting.register': 'update',
   'setting.redirect': 'update',
+  'setting.dlsite': 'update',
   'oidc_client.create': 'create',
   'oidc_client.update': 'update',
   'oidc_client.delete': 'delete',

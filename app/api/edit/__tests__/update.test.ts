@@ -76,6 +76,7 @@ const makeStoredRow = () => ({
   bangumi_id: null as number | null,
   steam_id: null as number | null,
   dlsite_code: null as string | null,
+  official_link: null as string | null,
   alias: [{ name: '旧别名' }]
 })
 
@@ -90,6 +91,7 @@ const makeInput = () => ({
   bangumiId: '',
   steamId: '',
   dlsiteCode: '',
+  officialLink: '' as string | undefined,
   dlsiteCircleName: '',
   dlsiteCircleLink: '',
   vndbTags: [],
@@ -116,6 +118,7 @@ const storedRowAfter = (input: ReturnType<typeof makeInput>) => ({
   introduction: input.introduction,
   content_limit: input.contentLimit,
   released: input.released ?? makeStoredRow().released,
+  official_link: input.officialLink || makeStoredRow().official_link,
   alias: input.alias.map((name) => ({ name }))
 })
 
@@ -416,7 +419,8 @@ describe('updateGalgame', () => {
         name: '  测试 Galgame  ',
         vndbId: ' V19658 ',
         dlsiteCode: 'rj123456',
-        bangumiId: '123456'
+        bangumiId: '123456',
+        officialLink: ' https://example.com/game '
       },
       1
     )
@@ -430,6 +434,7 @@ describe('updateGalgame', () => {
         bangumi_id: 123456,
         steam_id: null,
         dlsite_code: 'RJ123456',
+        official_link: 'https://example.com/game',
         introduction: '这是一段足够长的游戏介绍文本',
         content_limit: 'sfw',
         released: '2026-01-01'
@@ -442,6 +447,49 @@ describe('updateGalgame', () => {
 
     expect(res).toEqual({})
     expect(patchUpdateMock.mock.calls[0][0].data.released).toBe('2025-12-31')
+  })
+
+  // 不认识这个字段的旧页面 (跨着发布开着的编辑页、缓存着的旧脚本) 提交的请求体里没有它
+  it('officialLink 缺省时不动库里的值, 也不因此被判成冲突', async () => {
+    const stored = {
+      ...makeStoredRow(),
+      official_link: 'https://example.com/game'
+    }
+    storedPatchFindUniqueMock.mockResolvedValue(stored)
+
+    const res = await updateGalgame(
+      {
+        ...makeInput(),
+        officialLink: undefined,
+        baseFingerprint: fingerprintOf(stored)
+      },
+      1
+    )
+
+    expect(res).toEqual({})
+    expect(patchUpdateMock.mock.calls[0][0].data.official_link).toBe(
+      'https://example.com/game'
+    )
+  })
+
+  it('officialLink 提交空串即清空: 库里写 NULL', async () => {
+    const stored = {
+      ...makeStoredRow(),
+      official_link: 'https://example.com/game'
+    }
+    storedPatchFindUniqueMock.mockResolvedValue(stored)
+
+    const res = await updateGalgame(
+      {
+        ...makeInput(),
+        officialLink: '',
+        baseFingerprint: fingerprintOf(stored)
+      },
+      1
+    )
+
+    expect(res).toEqual({})
+    expect(patchUpdateMock.mock.calls[0][0].data.official_link).toBeNull()
   })
 })
 
@@ -469,6 +517,7 @@ describe('updateGalgame 的编辑并发令牌', () => {
     ['分级', { content_limit: 'nsfw' }],
     ['发售日期', { released: '2024-01-01' }],
     ['外部 ID', { steam_id: 654321 }],
+    ['官方链接', { official_link: 'https://example.com/game' }],
     ['别名', { alias: [{ name: '别名甲' }] }],
     ['别名顺序', { alias: [{ name: '别名乙' }, { name: '别名甲' }] }]
   ])(

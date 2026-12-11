@@ -1,3 +1,4 @@
+import { createHash } from 'crypto'
 import { describe, expect, it } from 'vitest'
 import {
   galgameEditFieldsFromRow,
@@ -5,6 +6,7 @@ import {
   normalizeGalgameEditInput,
   normalizeGalgameExternalIds
 } from '../_editFields'
+import type { GalgameEditFields } from '../_editFields'
 
 const makeInput = () => ({
   name: '测试 Galgame',
@@ -16,8 +18,28 @@ const makeInput = () => ({
   bangumiId: '123456',
   steamId: '654321',
   dlsiteCode: 'RJ123456',
+  officialLink: '',
   alias: ['别名一', '别名二']
 })
+
+// 加 official_link 这一列之前的指纹: 10 个字段的位置数组
+const fingerprintBeforeOfficialLink = (fields: GalgameEditFields) =>
+  createHash('sha256')
+    .update(
+      JSON.stringify([
+        fields.name,
+        fields.introduction,
+        fields.contentLimit,
+        fields.released,
+        fields.vndbId,
+        fields.vndbRelationId,
+        fields.bangumiId,
+        fields.steamId,
+        fields.dlsiteCode,
+        fields.alias
+      ])
+    )
+    .digest('hex')
 
 const fingerprintOfInput = (input: ReturnType<typeof makeInput>) =>
   galgameEditFingerprint(normalizeGalgameEditInput(input))
@@ -35,6 +57,7 @@ const rowAfterSaving = (input: ReturnType<typeof makeInput>) => {
     bangumi_id: saved.bangumiId,
     steam_id: saved.steamId,
     dlsite_code: saved.dlsiteCode,
+    official_link: saved.officialLink,
     alias: saved.alias.map((name) => ({ name }))
   }
 }
@@ -82,6 +105,17 @@ describe('normalizeGalgameEditInput', () => {
     expect(fields.introduction).toBe('这是一段足够长的游戏介绍文本')
     expect(fields.alias).toEqual(['LOOPERS', 'ルーパーズ'])
   })
+
+  it('官方链接去掉首尾空白, 空串与只有空白的存 NULL', () => {
+    const linkOf = (officialLink: string) =>
+      normalizeGalgameEditInput({ ...makeInput(), officialLink }).officialLink
+
+    expect(linkOf(' https://example.com/game ')).toBe(
+      'https://example.com/game'
+    )
+    expect(linkOf('')).toBeNull()
+    expect(linkOf('   ')).toBeNull()
+  })
 })
 
 describe('galgameEditFingerprint', () => {
@@ -102,6 +136,7 @@ describe('galgameEditFingerprint', () => {
     ['bangumiId', { bangumiId: '1' }],
     ['steamId', { steamId: '' }],
     ['dlsiteCode', { dlsiteCode: 'VJ012345' }],
+    ['officialLink', { officialLink: 'https://example.com/game' }],
     ['alias', { alias: ['别名一'] }]
   ])('%s 变了指纹就变', (_, changed) => {
     expect(fingerprintOfInput({ ...makeInput(), ...changed })).not.toBe(
@@ -141,6 +176,47 @@ describe('galgameEditFingerprint', () => {
   })
 })
 
+// officialLink 是后加的字段。跨着那次发布开着的编辑页带的是旧指纹, 表单 store 又不持久化:
+// 没有官方链接的条目指纹一变, 这些页面提交时全被判成冲突, 填了一半的内容只能丢掉
+describe('加 official_link 之后的指纹', () => {
+  it('没有官方链接的条目, 指纹与加这一列之前逐字节相同', () => {
+    const fields = normalizeGalgameEditInput(makeInput())
+
+    expect(fields.officialLink).toBeNull()
+    expect(galgameEditFingerprint(fields)).toBe(
+      fingerprintBeforeOfficialLink(fields)
+    )
+  })
+
+  it('有官方链接的条目指纹不同于旧算法, 链接不同指纹也不同', () => {
+    const withLink = (officialLink: string) =>
+      normalizeGalgameEditInput({ ...makeInput(), officialLink })
+    const fields = withLink('https://example.com/game')
+
+    expect(galgameEditFingerprint(fields)).not.toBe(
+      fingerprintBeforeOfficialLink(fields)
+    )
+    expect(galgameEditFingerprint(fields)).not.toBe(
+      galgameEditFingerprint(withLink('https://example.com/other'))
+    )
+  })
+
+  it('链接与末位的别名互不冒充: 值挪到别名里不会撞出同一个指纹', () => {
+    expect(
+      fingerprintOfInput({
+        ...makeInput(),
+        alias: ['别名一'],
+        officialLink: 'https://example.com/game'
+      })
+    ).not.toBe(
+      fingerprintOfInput({
+        ...makeInput(),
+        alias: ['别名一', 'https://example.com/game']
+      })
+    )
+  })
+})
+
 // 重试放行靠的是这条: 一次保存落库之后, 库里读出来的值与那次提交的规范化结果指纹相同
 describe('库里的行与提交值的指纹', () => {
   it('保存之后回读的行与那次提交的指纹相同', () => {
@@ -149,6 +225,7 @@ describe('库里的行与提交值的指纹', () => {
       name: ' 测试 Galgame ',
       vndbId: 'V19658',
       steamId: '',
+      officialLink: ' https://example.com/game ',
       alias: ['别名一', '别名一', ' 别名二']
     }
 

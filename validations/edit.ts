@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { kunId } from './primitives'
 import { nonEmptyFileSchema } from './file'
+import { kunWebUrlSchema } from './env-url'
 import { MARKDOWN_HTML_CACHE_MAX_MARKDOWN_BYTES } from '~/config/cache'
 import { INT4_MAX } from '~/constants/db-limits'
 
@@ -54,6 +55,16 @@ const optionalDlsiteCode = z
     message: 'DLsite Code 格式不正确, 例如 RJ01405813'
   })
 
+// patch.official_link 是 VarChar(1007)。空串即没有; 填了就必须是带主机的 http(s) 地址 (页头的
+// 「购买」菜单把它当外链打开)。一次性脚本 migration/purchaseSection 也拿它判一条链接存不存得进这一列
+export const officialLinkSchema = z
+  .string()
+  .trim()
+  .max(1007, { message: '官方购买链接最多 1007 个字符' })
+  .refine((value) => !value || kunWebUrlSchema.safeParse(value).success, {
+    message: '官方购买链接须为 http(s) 开头的完整网址'
+  })
+
 const optionalCircleField = z.string().max(500).optional().default('')
 
 const optionalStringArray = z
@@ -85,6 +96,8 @@ export const patchCreateSchema = z.object({
   bangumiId: optionalBangumiId,
   steamId: optionalSteamId,
   dlsiteCode: optionalDlsiteCode,
+  // 发布前打开的建档页不带这个字段
+  officialLink: officialLinkSchema.optional().default(''),
   dlsiteCircleName: optionalCircleField,
   dlsiteCircleLink: optionalCircleField,
   vndbTags: optionalStringArray,
@@ -126,6 +139,8 @@ export const patchUpdateSchema = z.object({
   bangumiId: optionalBangumiId,
   steamId: optionalSteamId,
   dlsiteCode: optionalDlsiteCode,
+  // 缺省即不动 (同 released): 发布前打开的编辑页不带这个字段, 不能因此把已存的链接清掉
+  officialLink: officialLinkSchema.optional(),
   dlsiteCircleName: optionalCircleField,
   dlsiteCircleLink: optionalCircleField,
   vndbTags: z.array(z.string()).optional().default([]),

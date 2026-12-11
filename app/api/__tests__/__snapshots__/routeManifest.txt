@@ -42,6 +42,8 @@ PUT /api/admin/resource/hidden                           user capability=admin.a
 GET /api/admin/resource                                  user capability=admin.access
 PUT /api/admin/resource                                  user capability=admin.access audit=resource.update
 DELETE /api/admin/resource                               user capability=admin.access audit=resource.delete
+GET /api/admin/setting/dlsite                            user capability=admin.access
+PUT /api/admin/setting/dlsite                            user capability=admin.access audit=setting.dlsite
 GET /api/admin/setting/moderation                        user capability=admin.access
 PUT /api/admin/setting/moderation                        user capability=admin.access audit=setting.moderation
 GET /api/admin/setting/redirect                          user capability=admin.access

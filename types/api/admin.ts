@@ -210,6 +210,12 @@ export interface AdminRedirectConfig {
   delaySeconds: number
 }
 
+// DLsite 推广设置, 空串即未配置: couponLink 是「领取优惠券」的落地页, affiliateId 拼进条目的 DLsite 购买链接
+export interface AdminDlsiteConfig {
+  couponLink: string
+  affiliateId: string
+}
+
 export interface AdminModerationTask {
   id: number
   contentType: string

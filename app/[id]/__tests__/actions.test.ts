@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getPatchPageDataMock, verifyHeaderCookieMock } = vi.hoisted(() => ({
+const {
+  getPatchPageDataMock,
+  verifyHeaderCookieMock,
+  getDlsiteConfigOrFactoryMock
+} = vi.hoisted(() => ({
   getPatchPageDataMock: vi.fn(),
-  verifyHeaderCookieMock: vi.fn()
+  verifyHeaderCookieMock: vi.fn(),
+  getDlsiteConfigOrFactoryMock: vi.fn()
 }))
 
 // 请求级缓存换成直通, 用例之间不共享结果
@@ -23,7 +28,14 @@ vi.mock('~/server/patch/views/put', () => ({
   updatePatchViews: vi.fn()
 }))
 
-import { kunGetPatchPageDataActions } from '../actions'
+vi.mock('~/app/api/admin/setting/dlsite/getDlsiteConfig', () => ({
+  getDlsiteConfigOrFactory: getDlsiteConfigOrFactoryMock
+}))
+
+import {
+  kunGetDlsiteConfigActions,
+  kunGetPatchPageDataActions
+} from '../actions'
 
 // next/navigation 的 notFound() 抛出的错误 (文档写明的 digest), 这里用真实实现
 const NOT_FOUND = { digest: 'NEXT_HTTP_ERROR_FALLBACK;404' }
@@ -65,4 +77,15 @@ describe('kunGetPatchPageDataActions', () => {
       expect(getPatchPageDataMock).not.toHaveBeenCalled()
     }
   )
+})
+
+describe('kunGetDlsiteConfigActions', () => {
+  // 面向访客的读取: 用读不到就按没配置算的那一个, 不用后台那个会抛错的
+  it('取访客用的 DLsite 推广设置, 不读会话', async () => {
+    const config = { couponLink: 'https://example.com/c', affiliateId: 'kun' }
+    getDlsiteConfigOrFactoryMock.mockResolvedValue(config)
+
+    await expect(kunGetDlsiteConfigActions()).resolves.toBe(config)
+    expect(verifyHeaderCookieMock).not.toHaveBeenCalled()
+  })
 })

@@ -2,12 +2,14 @@ import { PatchHeaderContainer } from '~/components/patch/header/Container'
 import { KunBreadcrumbTitle } from '~/components/kun/BreadcrumbTitle'
 import { generateKunMetadataTemplate } from './metadata'
 import {
+  kunGetDlsiteConfigActions,
   kunGetPatchPageDataActions,
   kunUpdatePatchViewsActions
 } from './actions'
 import { verifyHeaderCookie } from '~/utils/actions/verifyHeaderCookie'
 import { getViewerContext } from '~/server/viewer/fromHeaders'
 import { getPatchPageTitle } from '~/utils/patch/getPatchPageTitle'
+import { buildPatchPurchaseLinks } from '~/utils/patch/purchaseLink'
 import { after } from 'next/server'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
@@ -47,10 +49,11 @@ export default async function Kun({ params }: Props) {
     notFound()
   }
 
-  const [pageData, payload, nsfwAllowed] = await Promise.all([
+  const [pageData, payload, nsfwAllowed, dlsiteConfig] = await Promise.all([
     kunGetPatchPageDataActions(id),
     verifyHeaderCookie(),
-    isNsfwAllowed()
+    isNsfwAllowed(),
+    kunGetDlsiteConfigActions()
   ])
 
   after(() => kunUpdatePatchViewsActions({ uniqueId: id }))
@@ -68,6 +71,7 @@ export default async function Kun({ params }: Props) {
         intro={pageData.intro}
         uid={payload?.uid}
         nsfwAllowed={nsfwAllowed}
+        purchaseLinks={buildPatchPurchaseLinks(pageData.patch, dlsiteConfig)}
       />
     </div>
   )

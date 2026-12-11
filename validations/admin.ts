@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { kunId, kunInt, kunLimit, kunNumber, kunPage } from './primitives'
+import { kunWebUrlSchema } from './env-url'
 import { INT4_MAX } from '~/constants/db-limits'
 import {
   ADMIN_COMMENT_DELETE_LIMIT,
@@ -427,6 +428,26 @@ export const adminUpdateRedirectSchema = z.object({
     z.string().max(500, { message: '单个域名不能超过 500 个字符' })
   ),
   delaySeconds: kunNumber(0, 60, '跳转延时须为 0～60 秒')
+})
+
+// DLsite 推广设置, 两项留空即未配置。couponLink 原样成为游戏页「领取优惠券」的链接地址, 只收带主机的
+// http(s) 地址; affiliateId 拼进 DLsite 购买链接的路径 (…/dlaf/=/t/s/link/work/aid/<推广 ID>/id/<编号>.html),
+// 只收字母、数字、下划线与连字符: 别的字符 (斜杠、点、问号) 会改写这条路径
+export const adminUpdateDlsiteSchema = z.object({
+  couponLink: z
+    .string()
+    .trim()
+    .max(1000, { message: 'DLsite 优惠券链接最多 1000 个字符' })
+    .refine((value) => !value || kunWebUrlSchema.safeParse(value).success, {
+      message: 'DLsite 优惠券链接须为 http(s) 开头的完整网址'
+    }),
+  affiliateId: z
+    .string()
+    .trim()
+    .max(64, { message: 'DLsite 推广 ID 最多 64 个字符' })
+    .regex(/^[A-Za-z0-9_-]*$/, {
+      message: 'DLsite 推广 ID 只能包含字母、数字、下划线与连字符'
+    })
 })
 
 export const adminUpdateDisableRegisterSchema = z.object({

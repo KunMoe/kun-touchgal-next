@@ -18,6 +18,7 @@ import { ContentLimit } from './ContentLimit'
 import { DuplicateCheckButton } from './DuplicateCheckButton'
 import { TagField } from '../components/TagField'
 import { ReleaseDateInput } from '../components/ReleaseDateInput'
+import { OfficialLinkInput } from '../components/OfficialLinkInput'
 import { CompanySummary } from '../components/CompanySummary'
 import { KunLoading } from '~/components/kun/Loading'
 import type { CreatePatchRequestData } from '~/store/editStore'
@@ -89,6 +90,11 @@ export const CreatePatch = () => {
           <BangumiInput data={data} update={update} errors={errors.bangumiId} />
           <SteamInput data={data} update={update} errors={errors.steamId} />
           <DLSiteInput data={data} update={update} errors={errors.dlsiteCode} />
+          <OfficialLinkInput
+            value={data.officialLink}
+            onChange={(officialLink) => update({ officialLink })}
+            errors={errors.officialLink}
+          />
 
           <div className="space-y-2">
             <h2 className="text-xl">游戏名称 (必须)</h2>

@@ -4,6 +4,7 @@ import {
   createContext,
   use,
   useEffect,
+  useEffectEvent,
   useRef,
   useSyncExternalStore
 } from 'react'
@@ -87,6 +88,11 @@ export interface KunDropdownItemProps {
   isDisabled?: boolean
   isReadOnly?: boolean
   href?: string
+  // 只在带 href 时有意义: useMenuItem 经 useLinkProps 把它们原样写到这一项的 <a> 上。带 _blank 的
+  // 项不走上面的客户端跳转, 由浏览器在新标签打开 (react-aria 的 shouldClientNavigate 只认同源且
+  // 没有 target 的链接); 两处都由 overlay/__tests__/racContract.test.ts 钉住
+  target?: '_blank'
+  rel?: string
   // 选中这一项: 鼠标、触屏、键盘 (Enter / Space) 与读屏的虚拟点击都走这里。交给 useMenuItem 的
   // onAction 而不是 usePress 的 onPress: 3.54 里键盘 Enter 在按下时就经 click 执行动作并关菜单,
   // 菜单项在抬起之前已经卸载, usePress 的 onPress 等不到; 不收事件参数 (调用点都不用)
@@ -129,6 +135,9 @@ export interface KunDropdownProps {
   placement?: 'bottom-end'
   // 只有头像菜单关掉 (v2 的 Dropdown 默认锁滚动)
   shouldBlockScroll?: boolean
+  // 挂载即打开一次, 给懒加载的菜单用 (页头的「购买」: 占位按钮被按下之后, 这个 Dropdown 才随分块
+  // 挂载、顶替掉占位按钮)。'first' 与键盘按开相同 (聚焦第一项), 'menu' 与鼠标按开相同 (聚焦菜单本身)
+  openOnMount?: 'first' | 'menu'
 }
 
 interface DropdownContextValue {
@@ -178,11 +187,23 @@ export const Dropdown = ({
   isOpen,
   onOpenChange,
   placement,
-  shouldBlockScroll = true
+  shouldBlockScroll = true,
+  openOnMount
 }: KunDropdownProps) => {
   const [trigger, menu] = children
   const state = useMenuTriggerState({ isOpen, onOpenChange })
   const triggerRef = useRef<HTMLElement>(null)
+  // 先把焦点交给触发器、再打开: 菜单的焦点域在挂载那一刻记下归还目标, 被顶替的占位按钮带走了焦点,
+  // 顺序反过来的话菜单关闭后焦点落到 body
+  const onMount = useEffectEvent(() => {
+    if (openOnMount) {
+      triggerRef.current?.focus()
+      state.open(openOnMount === 'first' ? 'first' : null)
+    }
+  })
+  useEffect(() => {
+    onMount()
+  }, [])
   const { menuTriggerProps, menuProps } = useMenuTrigger(
     { type: 'menu' },
     state,

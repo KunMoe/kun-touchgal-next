@@ -7,6 +7,8 @@ model patch {
   bangumi_id           Int?     @unique
   steam_id             Int?     @unique
   dlsite_code          String?  @unique @db.VarChar(107)
+  // DLsite / Steam 之外的正版购买页或官网地址 (http / https), 页头「购买」菜单的最后一项
+  official_link        String?  @db.VarChar(1007)
   banner               String   @default("") @db.VarChar(1007)
   introduction         String   @default("") @db.VarChar(100007)
   released             String   @default("unknown") @db.VarChar(107)

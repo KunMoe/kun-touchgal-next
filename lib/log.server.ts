@@ -97,6 +97,12 @@ export const KUN_LOG_EVENTS = {
     fields: [],
     throttleMs: MINUTE
   },
+  // DLsite 推广设置读不到 (Redis 或库抛错): 游戏页这一次按没配置渲染 (购买链接不带推广 ID, 不出优惠券项)
+  'site.dlsite_config_fallback': {
+    level: 'warn',
+    fields: [],
+    throttleMs: MINUTE
+  },
 
   // —— 认证与会话 ——
   // 2FA、二次验证、邮箱验证码依赖的 Redis / 库调用失败, 本次按不可用拒绝

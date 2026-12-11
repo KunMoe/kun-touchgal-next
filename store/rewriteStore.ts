@@ -6,6 +6,7 @@ export interface RewritePatchData extends PatchFormDataShape {
   id: number
   uniqueId: string
   introduction: string
+  officialLink: string
   contentLimit: string
   // 现存标签里本次要移除的 id。tag 只放本次新增的标签名, 现存标签不经文本往返
   removeTagIds: number[]
@@ -30,6 +31,7 @@ export const createRewriteFormStore = (initial: GalgameRewriteInitial) =>
       name: initial.name,
       introduction: initial.introduction,
       ...initial.externalIds,
+      officialLink: initial.officialLink,
       dlsiteCircleName: '',
       dlsiteCircleLink: '',
       vndbTags: [],

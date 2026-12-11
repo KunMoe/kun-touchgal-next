@@ -31,6 +31,7 @@ import type * as r_admin_resource_apply_decline from '~/app/api/admin/resource-a
 import type * as r_admin_resource_apply from '~/app/api/admin/resource-apply/route'
 import type * as r_admin_resource_hidden from '~/app/api/admin/resource/hidden/route'
 import type * as r_admin_resource from '~/app/api/admin/resource/route'
+import type * as r_admin_setting_dlsite from '~/app/api/admin/setting/dlsite/route'
 import type * as r_admin_setting_moderation from '~/app/api/admin/setting/moderation/route'
 import type * as r_admin_setting_redirect from '~/app/api/admin/setting/redirect/route'
 import type * as r_admin_setting_register from '~/app/api/admin/setting/register/route'
@@ -169,6 +170,7 @@ export interface KunApiRouteModules {
   '/admin/resource-apply': typeof r_admin_resource_apply
   '/admin/resource/hidden': typeof r_admin_resource_hidden
   '/admin/resource': typeof r_admin_resource
+  '/admin/setting/dlsite': typeof r_admin_setting_dlsite
   '/admin/setting/moderation': typeof r_admin_setting_moderation
   '/admin/setting/redirect': typeof r_admin_setting_redirect
   '/admin/setting/register': typeof r_admin_setting_register

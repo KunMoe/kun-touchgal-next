@@ -98,6 +98,7 @@ export const PublishButton = ({ setErrors, className }: Props) => {
       formDataToSend.append('bangumiId', data.bangumiId)
       formDataToSend.append('steamId', data.steamId)
       formDataToSend.append('dlsiteCode', data.dlsiteCode)
+      formDataToSend.append('officialLink', data.officialLink)
       formDataToSend.append('dlsiteCircleName', data.dlsiteCircleName)
       formDataToSend.append('dlsiteCircleLink', data.dlsiteCircleLink)
       formDataToSend.append('vndbTags', JSON.stringify(data.vndbTags))

@@ -10,6 +10,7 @@ export interface CreatePatchData {
   bangumiId: string
   steamId: string
   dlsiteCode: string
+  officialLink: string
   dlsiteCircleName: string
   dlsiteCircleLink: string
   vndbTags: string[]
@@ -45,6 +46,7 @@ const initialState: CreatePatchData = {
   bangumiId: '',
   steamId: '',
   dlsiteCode: '',
+  officialLink: '',
   dlsiteCircleName: '',
   dlsiteCircleLink: '',
   vndbTags: [],

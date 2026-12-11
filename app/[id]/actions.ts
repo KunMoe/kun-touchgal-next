@@ -6,6 +6,7 @@ import * as z from 'zod'
 import { verifyHeaderCookie } from '~/utils/actions/verifyHeaderCookie'
 import { safeParseSchema } from '~/utils/actions/safeParseSchema'
 import { getPatchPageData } from '~/app/api/patch/pageData'
+import { getDlsiteConfigOrFactory } from '~/app/api/admin/setting/dlsite/getDlsiteConfig'
 import { updatePatchViews } from '~/server/patch/views/put'
 
 const uniqueIdSchema = z.object({
@@ -27,6 +28,10 @@ export const kunGetPatchPageDataActions = cache(async (uniqueId: string) => {
   }
   return response
 })
+
+// 页头「购买」菜单要用的 DLsite 推广设置 (优惠券链接、推广 ID)。面向访客: 读不到时按没配置算
+// (不出优惠券、DLsite 项指向普通商品页), 不让一项推广设置拖垮整个详情页
+export const kunGetDlsiteConfigActions = () => getDlsiteConfigOrFactory()
 
 export const kunUpdatePatchViewsActions = async (
   params: z.infer<typeof uniqueIdSchema>

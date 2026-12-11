@@ -2,18 +2,21 @@ import { Divider } from '~/components/ui/Divider'
 import { RedirectSetting } from './RedirectSetting'
 import { DisableRegisterSetting } from './DisableRegisterSetting'
 import { ModerationSetting } from './ModerationSetting'
-import type { AdminRedirectConfig } from '~/types/api/admin'
+import { DlsiteSetting } from './DlsiteSetting'
+import type { AdminDlsiteConfig, AdminRedirectConfig } from '~/types/api/admin'
 
 interface Props {
   setting: AdminRedirectConfig
   disableRegister: boolean
   moderation: { enabled: boolean; dryRun: boolean }
+  dlsite: AdminDlsiteConfig
 }
 
 export const AdminSetting = ({
   setting,
   disableRegister,
-  moderation
+  moderation,
+  dlsite
 }: Props) => {
   return (
     <div className="space-y-6">
@@ -33,6 +36,10 @@ export const AdminSetting = ({
         enabled={moderation.enabled}
         dryRun={moderation.dryRun}
       />
+
+      <Divider />
+
+      <DlsiteSetting dlsite={dlsite} />
     </div>
   )
 }

@@ -16,7 +16,10 @@ import { patchCreateSchema } from '~/validations/edit'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import { postToIndexNow } from './_postToIndexNow'
 import { processSubmittedExternalData } from './processExternalData'
-import { normalizeGalgameExternalIds } from './_editFields'
+import {
+  normalizeGalgameExternalIds,
+  normalizeOfficialLink
+} from './_editFields'
 import { invalidateUserSession } from '~/server/auth/sessionCache'
 import {
   enqueueSearchOutbox,
@@ -83,7 +86,8 @@ export const createGalgame = async (input: CreateGalgameInput, uid: number) => {
     tag,
     introduction,
     released,
-    contentLimit
+    contentLimit,
+    officialLink
   } = input
 
   const galgameUniqueId = crypto.randomBytes(4).toString('hex')
@@ -170,6 +174,7 @@ export const createGalgame = async (input: CreateGalgameInput, uid: number) => {
           bangumi_id: normalizedBangumiId,
           steam_id: normalizedSteamId,
           dlsite_code: normalizedDlsiteCode ? normalizedDlsiteCode : null,
+          official_link: normalizeOfficialLink(officialLink),
           introduction,
           user_id: uid,
           banner: '',

@@ -13,7 +13,9 @@ import { kunMoyuMoe } from '~/config/moyu-moe'
 import { FavoriteButton } from './button/favorite/FavoriteButton'
 import { RatingButton } from './button/rating/RatingButton'
 import { FeedbackButton } from './button/FeedbackButton'
+import { BuyButton } from './button/BuyButton'
 import type { Patch } from '~/types/api/patch'
+import type { PatchPurchaseLink } from '~/utils/patch/purchaseLink'
 
 const DeletePatchDialog = dynamic(() => import('./DeletePatchDialog'), {
   ssr: false,
@@ -22,9 +24,13 @@ const DeletePatchDialog = dynamic(() => import('./DeletePatchDialog'), {
 
 interface PatchHeaderActionsProps {
   patch: Patch
+  purchaseLinks: PatchPurchaseLink[]
 }
 
-export const PatchHeaderActions = ({ patch }: PatchHeaderActionsProps) => {
+export const PatchHeaderActions = ({
+  patch,
+  purchaseLinks
+}: PatchHeaderActionsProps) => {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -67,6 +73,8 @@ export const PatchHeaderActions = ({ patch }: PatchHeaderActionsProps) => {
         >
           下载
         </KunButton>
+
+        <BuyButton links={purchaseLinks} />
 
         <RatingButton patchId={patch.id} />
 

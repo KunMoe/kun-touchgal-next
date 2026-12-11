@@ -34,6 +34,7 @@ describe('useCreatePatchStore 草稿恢复', () => {
     expect(data.name).toBe('旧草稿')
     expect(data.tag).toEqual(['纯爱'])
     expect(data.dlsiteTags).toEqual([])
+    expect(data.officialLink).toBe('')
     expect(data.contentLimit).toBe('sfw')
   })
 })

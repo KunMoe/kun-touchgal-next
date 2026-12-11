@@ -107,6 +107,7 @@ const patchRow = {
   bangumi_id: null,
   steam_id: null,
   dlsite_code: null,
+  official_link: null as string | null,
   name: '测试游戏',
   introduction: '# intro',
   banner: 'https://example.com/banner.avif',
@@ -418,6 +419,45 @@ describe('详情的 created / updated 是 ISO 8601', () => {
     expect(findUniqueMock).toHaveBeenCalledTimes(1)
     expect(miss?.patch).toMatchObject(iso)
     expect(hit?.patch).toMatchObject(iso)
+  })
+})
+
+describe('详情的 officialLink', () => {
+  it('取自 official_link 列, 回源与命中缓存一致', async () => {
+    const withLink = { officialLink: 'https://example.com/game' }
+    findUniqueMock.mockResolvedValue({
+      ...patchRow,
+      official_link: withLink.officialLink
+    })
+
+    const miss = await getPatchPageData(input, null)
+    const hit = await getPatchPageData(input, null)
+
+    expect(findUniqueMock).toHaveBeenCalledTimes(1)
+    expect(miss?.patch).toMatchObject(withLink)
+    expect(hit?.patch).toMatchObject(withLink)
+  })
+
+  it('没有官方链接的条目是 null, 不是缺这个键', async () => {
+    const result = await getPatchById(input, null)
+
+    expect(result).toHaveProperty('officialLink', null)
+  })
+
+  // patch:<uniqueId> 的键不带版本段: 发布之后的 300 秒里, 新构建会读到上一个构建写下的条目
+  it('上一个构建写下的条目没有 officialLink 这个键: 命中缓存时补成 null', async () => {
+    await getPatchById(input, null)
+    const key = getPatchCacheKey(uniqueId)
+    const legacy = JSON.parse(kvStore.get(key)!) as Record<string, unknown>
+    delete legacy.officialLink
+    kvStore.set(key, JSON.stringify(legacy))
+    findUniqueMock.mockClear()
+
+    const fromSummary = await getPatchById(input, null)
+    const fromPage = await getPatchPageData(input, null)
+
+    expect(fromSummary).toHaveProperty('officialLink', null)
+    expect(fromPage?.patch).toHaveProperty('officialLink', null)
   })
 })
 
