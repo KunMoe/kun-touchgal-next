@@ -2785,14 +2785,10 @@ export const KUN_INVARIANTS = [
       'components/admin/report/ReportHandler.tsx',
       'components/admin/resource/Container.tsx',
       'components/galgame/FilterBar.tsx',
-      'components/kun/milkdown/plugins/components/emoji/EmojiPicker.tsx',
-      'components/kun/milkdown/plugins/components/link/LinkInsertButton.tsx',
-      'components/kun/milkdown/plugins/components/video/VideoInsertButton.tsx',
       'components/patch/comment/CommentDropdown.tsx',
       'components/patch/resource/Tabs.tsx',
       'components/register/Register.tsx',
-      'components/resource/FilterBar.tsx',
-      'components/search/Option.tsx'
+      'components/resource/FilterBar.tsx'
     ],
     enforce: {
       kind: 'import',

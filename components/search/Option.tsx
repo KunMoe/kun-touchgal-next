@@ -1,6 +1,6 @@
 'use client'
 
-import { Button } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 import { Checkbox } from '~/components/ui/Checkbox'
 import {
   Popover,
@@ -17,11 +17,16 @@ export const SearchOption = () => {
   return (
     <Popover placement="bottom-end">
       <PopoverTrigger>
-        <Button isIconOnly variant="flat" color="primary">
+        <KunButton
+          isIconOnly
+          variant="flat"
+          color="primary"
+          aria-label="搜索选项"
+        >
           <Settings className="w-5 h-5" />
-        </Button>
+        </KunButton>
       </PopoverTrigger>
-      <PopoverContent>
+      <PopoverContent aria-label="搜索选项">
         <div className="flex flex-col flex-wrap gap-3 p-3">
           <Checkbox
             isSelected={searchData.searchInIntroduction}

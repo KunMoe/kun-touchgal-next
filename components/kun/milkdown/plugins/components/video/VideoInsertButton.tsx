@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@heroui/react'
 import {
   Popover,
   PopoverContent,
@@ -40,13 +39,13 @@ export const VideoInsertButton = ({ call }: VideoInsertButtonProps) => {
       offset={10}
     >
       <PopoverTrigger>
-        <Button isIconOnly variant="light">
+        <KunButton isIconOnly variant="light">
           <Tooltip content="插入视频" offset={16}>
             <Video className="size-6" />
           </Tooltip>
-        </Button>
+        </KunButton>
       </PopoverTrigger>
-      <PopoverContent className="w-[240px]">
+      <PopoverContent className="w-[240px]" aria-label="插入视频">
         {(titleProps) => (
           <div className="w-full px-1 py-2">
             <p className="font-bold text-sm text-foreground" {...titleProps}>

@@ -2,7 +2,6 @@
 
 import { editorViewCtx } from '@milkdown/core'
 import { useState } from 'react'
-import { Button } from '@heroui/react'
 import {
   Popover,
   PopoverContent,
@@ -58,13 +57,13 @@ export const EmojiPicker = ({ editorInfo }: Props) => {
       offset={10}
     >
       <PopoverTrigger>
-        <Button isIconOnly variant="light">
+        <KunButton isIconOnly variant="light">
           <Tooltip content="插入表情" offset={16}>
             <SmilePlus className="size-6" />
           </Tooltip>
-        </Button>
+        </KunButton>
       </PopoverTrigger>
-      <PopoverContent className="w-[280px]">
+      <PopoverContent className="w-[280px]" aria-label="插入表情">
         <div className="grid grid-cols-7 gap-1 mt-2">
           {paginatedEmojis.map((emoji, index) => (
             <button

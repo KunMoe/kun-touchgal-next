@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@heroui/react'
 import {
   Popover,
   PopoverContent,
@@ -42,13 +41,13 @@ export const LinkInsertButton = ({ call }: LinkInsertButtonProps) => {
       offset={10}
     >
       <PopoverTrigger>
-        <Button isIconOnly variant="light">
+        <KunButton isIconOnly variant="light">
           <Tooltip content="插入链接" offset={16}>
             <Link2 className="size-6" />
           </Tooltip>
-        </Button>
+        </KunButton>
       </PopoverTrigger>
-      <PopoverContent className="w-[280px]">
+      <PopoverContent className="w-[280px]" aria-label="插入链接">
         {(titleProps) => (
           <div className="w-full px-1 py-2">
             <p className="font-bold text-sm text-foreground" {...titleProps}>
