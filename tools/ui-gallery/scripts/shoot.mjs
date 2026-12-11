@@ -18,6 +18,10 @@
 //   剪贴板写入换成直接成功的空函数 (结果固定, 也不碰本机剪贴板)。排在按下之后, 是每格最后一个状态
 // - 焦点态先把焦点放在格子的说明文字上 (tabIndex=-1), 再按 Tab: 焦点以键盘方式进入格子 (focus-visible);
 //   格子写了 data-keys 就接着依次按这几个键 (表格里用方向键、End 把焦点移到行头、按钮、勾选框)
+// - 打开态同样从说明文字 Tab 进格子, 再按 data-open-keys (缺省 ArrowDown) 打开弹层;
+//   弹层悬停态像点击态那样用鼠标打开, 等弹层停稳后把鼠标移到 data-overlay-target 选中的弹层元素上。
+//   这两个态截完都按 Escape, 等弹层收起
+// - 写了 data-remeasure 的格子, 交互之后等弹层停稳、再让 react-aria 重新量一次弹层位置 (见 remeasure)
 // - 每格单独成一个合成层 (见 preparePage): 两次截图里格子上方的格子高度不同时 (v2 与 v3), 同一格的像素
 //   不随它在页面上的位置变
 import fs from 'node:fs'
@@ -376,11 +380,36 @@ function inspect({ selector, mode, props, subject }) {
     right = Math.max(right, rect.right)
     bottom = Math.max(bottom, rect.bottom)
   }
+  // 弹层后代看得见的部分: 被弹层里的滚动容器 (overflow 是 auto / scroll, 如限高滚动的菜单) 裁掉的不算,
+  // 否则滚到看不见的行会把截图范围撑到视口边上。overflow: hidden 的祖先不裁: v2 视觉隐藏的 DismissButton
+  // 包在 1px 的 hidden 盒子里、伸出弹层, 早先的截图范围一直含着它, 裁掉会让已有的截图范围变小
+  const scrolls = (overflow) => overflow === 'auto' || overflow === 'scroll'
+  const shownRect = (el, root) => {
+    let { left: l, top: t, right: r, bottom: b } = el.getBoundingClientRect()
+    for (
+      let up = el === root ? null : el.parentElement;
+      up;
+      up = up.parentElement
+    ) {
+      const style = getComputedStyle(up)
+      const box = up.getBoundingClientRect()
+      if (scrolls(style.overflowX)) {
+        l = Math.max(l, box.left)
+        r = Math.min(r, box.right)
+      }
+      if (scrolls(style.overflowY)) {
+        t = Math.max(t, box.top)
+        b = Math.min(b, box.bottom)
+      }
+      if (up === root) break
+    }
+    return { left: l, top: t, right: r, bottom: b, width: r - l, height: b - t }
+  }
   if (cell) {
     grow(cell.getBoundingClientRect())
     for (const root of overlays) {
       for (const el of [root, ...root.querySelectorAll('*')]) {
-        grow(el.getBoundingClientRect())
+        grow(shownRect(el, root))
       }
     }
   } else {
@@ -530,6 +559,44 @@ const targetCenter = (page, selector) =>
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
   }, selector)
 
+// overlay-hover 态鼠标移到的弹层元素 (见 Cells.tsx 的 overlayTarget): 「选择器」或「选择器|文字」,
+// 取格子外面、看得见、文字包含它的第一个。选不中直接报错
+const overlayTargetCenter = (page, selector, spec) =>
+  page.evaluate(
+    ({ cellSelector, spec }) => {
+      const cell = document.querySelector(cellSelector)
+      const bar = spec.indexOf('|')
+      const css = bar === -1 ? spec : spec.slice(0, bar)
+      const text = bar === -1 ? null : spec.slice(bar + 1)
+      const target = [...document.querySelectorAll(css)].find((el) => {
+        const rect = el.getBoundingClientRect()
+        return (
+          !cell.contains(el) &&
+          rect.width > 2 &&
+          rect.height > 2 &&
+          (text === null || el.textContent.includes(text))
+        )
+      })
+      if (!target) {
+        throw new Error(`${cellSelector} 打开的弹层里没有 ${spec}`)
+      }
+      const rect = target.getBoundingClientRect()
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+    },
+    { cellSelector: selector, spec }
+  )
+
+// 格子写了 data-remeasure (见 Cells.tsx 的 remeasure): 弹层停稳之后发一次 visualViewport 的 resize,
+// react-aria 的定位按停稳的几何重新量一次, 再等几何稳定。v2 在进场的缩放动画途中量位置, 停下的位置随
+// 时机差 1px 以内; 重新量过的位置每次相同
+const remeasure = async (page, selector) => {
+  await page.evaluate(() => {
+    window.visualViewport?.dispatchEvent(new Event('resize'))
+    return true
+  })
+  await page.evaluate(settle, { selector, maxFrames: 60 })
+}
+
 const cellSelector = (id) => `[data-cell="${id}"]`
 
 // 每格的拍摄顺序: 静态在前, 按下与点击排在最后。按下会改动元素 (缩放过渡、滑块拖动后的取值、文字抗锯齿),
@@ -635,7 +702,9 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
               states: root.dataset.states ? root.dataset.states.split(',') : [],
               // 要等到、要记录的元素: 缺省是弹窗; 顶栏写 nav 与打开的菜单
               subject: root.dataset.subject || '[role="dialog"]',
-              waitMs: Number(root.dataset.waitMs) || 0
+              waitMs: Number(root.dataset.waitMs) || 0,
+              // 焦点态在 Tab 之后再依次按的键 (同格子的 data-keys): 弹窗里的下拉要 Tab 过关闭按钮再展开
+              keys: root.dataset.keys ? root.dataset.keys.split(',') : []
             }
           : null
       })
@@ -649,7 +718,10 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
       if (viewportCase.waitMs) await sleep(viewportCase.waitMs)
       await mouse(page, 'mouseMoved', 0, 0)
       for (const state of ['static', ...viewportCase.states]) {
-        if (state === 'focus') await press(page, 'Tab')
+        if (state === 'focus') {
+          await press(page, 'Tab')
+          for (const key of viewportCase.keys) await press(page, key)
+        }
         await capture(
           `${viewportCase.id}.${state}`,
           { id: viewportCase.id, kind: 'viewport', state },
@@ -665,7 +737,12 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
           id: el.dataset.cell,
           states: el.dataset.states ? el.dataset.states.split(',') : [],
           waitMs: Number(el.dataset.waitMs) || 0,
-          keys: el.dataset.keys ? el.dataset.keys.split(',') : []
+          keys: el.dataset.keys ? el.dataset.keys.split(',') : [],
+          openKeys: el.dataset.openKeys
+            ? el.dataset.openKeys.split(',')
+            : ['ArrowDown'],
+          overlayTarget: el.dataset.overlayTarget ?? null,
+          remeasure: el.dataset.remeasure !== undefined
         }))
       )
       for (const cell of cells) {
@@ -700,7 +777,7 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
                 await mouse(page, 'mouseReleased', 0, 0)
               }
             }
-          } else if (state === 'click') {
+          } else if (state === 'click' || state === 'overlay-hover') {
             // 在目标上按下、松开: 只放行这一下的点击 (react-aria 从 click 事件触发 onPress)
             const center = await targetCenter(page, selector)
             await mouse(page, 'mouseMoved', center.x, center.y)
@@ -708,6 +785,22 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
             await mouse(page, 'mousePressed', center.x, center.y, 1)
             await mouse(page, 'mouseReleased', center.x, center.y)
             await page.evaluate(() => !(window.__galleryClickThrough = false))
+            if (state === 'overlay-hover') {
+              // 弹层的进场动画走完、几何稳定了再找元素, 鼠标才落在它停下来的位置上
+              await page.evaluate(settle, { selector, maxFrames: 60 })
+              if (cell.remeasure) await remeasure(page, selector)
+              if (!cell.overlayTarget) {
+                throw new Error(
+                  `${cell.id} 有 overlay-hover 态但没写 overlayTarget`
+                )
+              }
+              const point = await overlayTargetCenter(
+                page,
+                selector,
+                cell.overlayTarget
+              )
+              await mouse(page, 'mouseMoved', point.x, point.y)
+            }
           } else if (state === 'focus' || state === 'open') {
             await page.evaluate((sel) => {
               const caption = document
@@ -718,10 +811,16 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
               return true
             }, selector)
             await press(page, 'Tab')
-            if (state === 'open') await press(page, 'ArrowDown')
+            if (state === 'open') {
+              for (const key of cell.openKeys) await press(page, key)
+            }
             if (state === 'focus') {
               for (const key of cell.keys) await press(page, key)
             }
+          }
+          if (cell.remeasure && state !== 'overlay-hover') {
+            await page.evaluate(settle, { selector, maxFrames: 60 })
+            await remeasure(page, selector)
           }
           // 格子写了 data-wait-ms: 交互之后、截图之前再等这么久。等的是逐帧采样看不出还没来的变化
           // (带 delay 的提示、进入视口才就位的分页高亮), 见 Cells.tsx 的 waitMs
@@ -739,7 +838,7 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
             // 松开之后 scale 等过渡还在往回走: 走完、几何稳定了才进下一步
             await page.evaluate(settle, { selector, maxFrames: 60 })
           }
-          if (state === 'open') {
+          if (state === 'open' || state === 'overlay-hover') {
             await press(page, 'Escape')
             for (let i = 0; i < 20; i++) {
               await page.evaluate(settle, { selector, maxFrames: 30 })
