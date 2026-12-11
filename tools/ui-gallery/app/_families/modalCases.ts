@@ -16,7 +16,9 @@ export const MODAL_CASE_IDS = [
   'top-textarea',
   'header-space-y-2',
   'header-icon-footer-col',
-  'center-hide-close-w-fit'
+  'center-hide-close-w-fit',
+  'center-locked-no-close-pending',
+  'center-2xl-multiselect-open'
 ] as const
 
 export type ModalCaseId = (typeof MODAL_CASE_IDS)[number]
@@ -24,5 +26,13 @@ export type ModalCaseId = (typeof MODAL_CASE_IDS)[number]
 // 打开之后再按一次 Tab 截焦点落点的弹窗 (其余只截静止态)
 export const MODAL_FOCUS_CASES: readonly ModalCaseId[] = [
   'default',
-  'center-hide-close-w-fit'
+  'center-hide-close-w-fit',
+  'center-2xl-multiselect-open'
 ]
+
+// 焦点态在那一次 Tab 之后再依次按的键 (shoot.mjs 的 KEYS 里的名字)。弹窗里的多选:
+// Tab 过关闭按钮与输入框, 落到多选的触发器上, ArrowDown 展开 (焦点落在第一个已选项)
+export const MODAL_FOCUS_KEYS: Partial<Record<ModalCaseId, readonly string[]>> =
+  {
+    'center-2xl-multiselect-open': ['Tab', 'Tab', 'ArrowDown']
+  }

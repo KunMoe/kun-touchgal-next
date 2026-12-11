@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { AlertTriangle } from 'lucide-react'
 import { KunButton } from '~/components/ui/Button'
 import { Input } from '~/components/ui/Input'
+import { KunMultiSelect } from '~/components/ui/Select'
 import { Textarea } from '~/components/ui/Textarea'
 import {
   Modal,
@@ -12,8 +13,13 @@ import {
   ModalFooter,
   ModalHeader
 } from '~/components/ui/Modal'
-import { MODAL_CASE_IDS, MODAL_FOCUS_CASES } from './modalCases'
+import {
+  MODAL_CASE_IDS,
+  MODAL_FOCUS_CASES,
+  MODAL_FOCUS_KEYS
+} from './modalCases'
 import type { ComponentProps, ReactNode } from 'react'
+import type { KunSelectOption } from '~/components/ui/Select'
 import type { ModalCaseId } from './modalCases'
 
 type ModalProps = Omit<ComponentProps<typeof Modal>, 'children'>
@@ -39,9 +45,19 @@ const cancelConfirm = (confirm = '确定', danger = false) => (
   </ModalFooter>
 )
 
+// constants/moderation.ts 的 MODERATION_TEXT_CONTENT_TYPE 与 MODERATION_CONTENT_TYPE_MAP
+const BLACKLIST_TYPES: readonly KunSelectOption<string>[] = [
+  { value: 'comment', label: '评论' },
+  { value: 'rating', label: '评价' },
+  { value: 'resource', label: '资源' },
+  { value: 'bio', label: '签名' }
+]
+
 interface ModalCase {
   props?: ModalProps
   content: ReactNode
+  // 要等到、要记录的元素 (shoot.mjs 的 data-subject), 不写时是弹窗。弹窗里展开的下拉另在一个 portal 里
+  subject?: string
 }
 
 // 每种用法一个条目: props 是 <Modal> 上的属性 (isOpen 与 onClose 由下面统一给), content 是 ModalContent
@@ -314,6 +330,76 @@ const CASES: Record<ModalCaseId, ModalCase> = {
         </ModalBody>
       </ModalContent>
     )
+  },
+  // components/admin/comment/Container.tsx 的批量删除进行中: 不可关闭、没有关闭按钮, 确认按钮在途
+  'center-locked-no-close-pending': {
+    props: {
+      hideCloseButton: true,
+      isDismissable: false,
+      isKeyboardDismissDisabled: true,
+      placement: 'center'
+    },
+    content: (
+      <ModalContent>
+        <ModalHeader className="flex flex-col gap-1">批量删除评论</ModalHeader>
+        <ModalBody>
+          <p>
+            您确定要删除已选择的 10 条评论吗? 如果这些评论存在回复,
+            相关回复也会一并删除, 该操作不可撤销
+          </p>
+        </ModalBody>
+        <ModalFooter>
+          <KunButton variant="light" onPress={noop}>
+            停止剩余
+          </KunButton>
+          <KunButton color="danger" onPress={noop} isPending>
+            删除中 3 / 10
+          </KunButton>
+        </ModalFooter>
+      </ModalContent>
+    )
+  },
+  // components/admin/moderation/Container.tsx 的黑名单管理: 弹窗里没有标签的多选, 已选两项;
+  // 焦点态把它展开 (见 MODAL_FOCUS_KEYS)
+  'center-2xl-multiselect-open': {
+    props: { placement: 'center', size: '2xl' },
+    subject: '[role="dialog"], [role="listbox"]',
+    content: (
+      <ModalContent>
+        <ModalHeader>审核黑名单管理</ModalHeader>
+        <ModalBody className="space-y-4">
+          <p className="text-sm text-default-500">
+            黑名单为子串匹配（忽略大小写与空白），命中即直接拒绝且不消耗
+            Token，请只添加高置信度的违规特征。可选择生效类型，不选则对全部类型生效
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input fullWidth placeholder="输入黑名单模式" />
+            <KunMultiSelect
+              aria-label="生效类型"
+              placeholder="全部类型"
+              className="sm:max-w-44"
+              options={BLACKLIST_TYPES}
+              values={['comment', 'rating']}
+              onValuesChange={noop}
+            />
+            <KunButton color="primary" onPress={noop}>
+              添加
+            </KunButton>
+          </div>
+          <div className="max-h-80 space-y-2 overflow-y-auto">
+            <p className="py-4 text-center text-sm text-default-500">
+              暂无黑名单模式, 在上方输入高置信度的违规特征,
+              或在任务卡片点击「加入黑名单」快速添加
+            </p>
+          </div>
+        </ModalBody>
+        <ModalFooter>
+          <KunButton variant="light" onPress={noop}>
+            关闭
+          </KunButton>
+        </ModalFooter>
+      </ModalContent>
+    )
   }
 }
 
@@ -342,6 +428,8 @@ export const ModalFamily = ({ caseId }: { caseId: string | null }) => {
       className="gallery-page"
       data-viewport-case={`modal/${caseId}`}
       data-states={MODAL_FOCUS_CASES.includes(caseId) ? 'focus' : ''}
+      data-keys={MODAL_FOCUS_KEYS[caseId]?.join(',')}
+      data-subject={item.subject}
     >
       <h1>modal/{caseId}</h1>
       <p>弹窗下面的页面内容。</p>

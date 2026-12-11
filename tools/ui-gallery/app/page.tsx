@@ -1,12 +1,14 @@
 import Link from 'next/link'
+import { DRAWER_CASE_IDS } from './_families/drawerCases'
 import { MODAL_CASE_IDS } from './_families/modalCases'
 import { NAVBAR_CASE_IDS } from './_families/navbarCases'
 import { GalleryReady } from './_gallery/GalleryReady'
 import { GALLERY_CELL_FAMILIES } from './_families/registry'
 
-// 一个地址一种情形、截整个视口的页面: 弹窗, 与铺满视口宽的顶栏
+// 一个地址一种情形、截整个视口的页面: 弹窗、抽屉, 与铺满视口宽的顶栏
 const VIEWPORT_PAGES = [
   ...MODAL_CASE_IDS.map((id) => `/modal?case=${id}`),
+  ...DRAWER_CASE_IDS.map((id) => `/drawer?case=${id}`),
   ...NAVBAR_CASE_IDS.map((id) => `/navbar?case=${id}`)
 ]
 
@@ -29,7 +31,7 @@ export default function GalleryIndex() {
           </Link>
         ))}
       </p>
-      <h2>弹窗与顶栏 (截视口)</h2>
+      <h2>弹窗、抽屉与顶栏 (截视口)</h2>
       <p>
         {VIEWPORT_PAGES.map((pagePath) => (
           <Link
