@@ -1,32 +1,32 @@
-'use client'
-
-// 这里直接用 HeroUI 的 Button: as={Link} (components/ui/Link) 会并进 Link 自己的类名, 站内地址经 Link 里的
-// next/link 跳转、不预取 (Link 的 prefetch 默认 false), 换成 KunLinkButton 不是逐像素等价的, 留到换实现时对着对照页一起改
-import { Button } from '@heroui/react'
-import { Link } from '~/components/ui/Link'
+import { KunLinkButton } from '~/components/ui/LinkButton'
 import { homeNavigationItems } from '~/constants/home'
 
 interface Props {
   buttonSize: 'sm' | 'md' | 'lg'
 }
 
+// 这三个入口与站内其余文字链接一样不预取, 站外的论坛在新标签页打开。
+// active:not-hover:opacity-50 是这组入口一直以来的按下样子: 按住后把指针移出、或在没有悬停能力的
+// 设备上按下时降到 50%; 指针停在上面按下时仍是悬停的透明度
 export const KunHomeNavigationItems = ({ buttonSize }: Props) => {
   return (
     <>
       {homeNavigationItems.map((item) => (
-        <Button
+        <KunLinkButton
           key={item.label}
-          as={Link}
           href={item.href}
+          prefetch={false}
           startContent={<item.icon className="w-5 h-5" />}
-          className="w-full shadow-md opacity-70"
+          className="w-full shadow-md opacity-70 active:not-hover:opacity-50"
           color={item.color}
           variant="flat"
           size={buttonSize}
-          isExternal={item.isExternal}
+          {...(item.isExternal
+            ? { target: '_blank', rel: 'noopener noreferrer' }
+            : null)}
         >
           {item.label}
-        </Button>
+        </KunLinkButton>
       ))}
     </>
   )

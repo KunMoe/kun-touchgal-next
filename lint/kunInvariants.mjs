@@ -2792,9 +2792,7 @@ export const KUN_INVARIANTS = [
       'components/patch/resource/Tabs.tsx',
       'components/register/Register.tsx',
       'components/resource/FilterBar.tsx',
-      'components/search/Option.tsx',
-      // HeroUI 的 Button 加 as={Link}
-      'components/home/NavigationItems.tsx'
+      'components/search/Option.tsx'
     ],
     enforce: {
       kind: 'import',

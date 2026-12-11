@@ -15,8 +15,8 @@ import { describe, expect, it } from 'vitest'
 //    需要这类浮层时, 连同 trigger 整段放进一个 'use client' 模块。
 //
 // 「文件头没有 'use client'」不等于在服务端渲染: 被客户端组件导入的模块落在客户端边界以内,
-// 上面两种写法在那里都合法 (as={Link} 现在只出现在 'use client' 模块里: 首页导航的 HeroUI Button、
-// 个人主页的链接标签; components/ui/ 的 KunLinkButton / KunCardLink 直接渲染 next/link, 不写 as,
+// 上面两种写法在那里都合法 (as={Link} 现在只出现在 'use client' 模块里: 个人主页的链接标签;
+// components/ui/ 的 KunLinkButton / KunCardLink 直接渲染 next/link, 不写 as,
 // 也不带 'use client')。所以这里从 app/**/*.tsx 出发沿 import 边走, 遇到 'use client' 就停,
 // 只对真正留在服务端的那张图执法。
 const repoRoot = fileURLToPath(new URL('../', import.meta.url))

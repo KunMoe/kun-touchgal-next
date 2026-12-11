@@ -15,6 +15,7 @@ interface KunLinkButtonProps extends Pick<
   href: string
   target?: string
   rel?: string
+  prefetch?: boolean
   'aria-label'?: string
   startContent?: ReactNode
   endContent?: ReactNode
