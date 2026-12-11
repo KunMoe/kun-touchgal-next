@@ -69,7 +69,7 @@ export const Avatar = ({
     )
   }
 
-  // 其余属性 (KunAvatar 的事件、v2 Tooltip / DropdownTrigger 克隆上来的 ref 与触发器属性) 落在根元素上
+  // 其余属性 (KunAvatar 的事件、Tooltip / v2 DropdownTrigger 克隆上来的 ref 与触发器属性) 落在根元素上
   return (
     <Component
       tabIndex={canBeFocused ? 0 : -1}

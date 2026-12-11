@@ -1,0 +1,170 @@
+/* 弹窗、抽屉与提示的进出场。components/ui/Modal.tsx 与 Tooltip.tsx 在做动画的元素上写
+   data-kun-motion, 关闭时再加 data-exiting, 退场动画放完才卸载 (它们等 getAnimations() 的 finished)。
+   时长与曲线照 v2 (framer-motion 的 scaleInOut / fade / scaleSpring 与抽屉的 motionProps) 与浮层基线的实测:
+   - --kun-motion-ease 是 v2 的 TRANSITION_EASINGS.ease
+   - --kun-motion-spring 是 framer 的 spring (bounce 0) 的逐点近似: 临界阻尼, 位移 1 - (1 + u)e^(-u),
+     u = 9.2334 · t / duration (framer 的 findSpring 按「到 duration 时包络降到 0.001」取刚度)
+   - 进场只 fill backwards, 停下之后的样子写成静态样式: v2 进场停下之后 transform 是单位矩阵而不是 none
+     (抽屉除外: framer 在 x 回到 0 时写回 none, 抽屉不写静态 transform)。不用 fill both: 停住的动画把元素
+     留在自己的合成层上, 图标描边、提示箭头与圆角的抗锯齿与 v2 差 1~2 个色阶 (对照页实测)
+   - 退场 fill both: 停在最后一帧直到卸载
+   - 减少动态效果: 时长压到 1ms, 直接出现与消失; 不写 animation: none (那会取消在途的动画) */
+:root {
+  --kun-motion-ease: cubic-bezier(0.36, 0.66, 0.4, 1);
+  /* 不认 linear() 的浏览器 (Safari 16.4–17.1) 里它让引用它的整条 animation 简写失效、进场动画全没, 先用 ease-out 兜底 */
+  --kun-motion-spring: ease-out;
+}
+
+@supports (animation-timing-function: linear(0, 1)) {
+  :root {
+    --kun-motion-spring: linear(
+      0,
+      0.0229 2.5%,
+      0.0788 5%,
+      0.1532 7.5%,
+      0.2361 10%,
+      0.3208 12.5%,
+      0.403 15%,
+      0.4802 17.5%,
+      0.5509 20%,
+      0.6711 25%,
+      0.7638 30%,
+      0.8329 35%,
+      0.8832 40%,
+      0.9191 45%,
+      0.9445 50%,
+      0.9743 60%,
+      0.9884 70%,
+      0.9948 80%,
+      1
+    );
+  }
+}
+
+@keyframes kun-overlay-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes kun-overlay-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* 位移与缩放取自包装层上表里的变量: 窄屏从下方 80px 滑入、不缩放, sm 以上从 1.03 倍缩回、不位移 */
+@keyframes kun-modal-move-in {
+  from {
+    transform: translateY(var(--slide-exit)) scale(var(--scale-exit));
+  }
+  to {
+    transform: translateY(var(--slide-enter)) scale(var(--scale-enter));
+  }
+}
+
+@keyframes kun-modal-out {
+  to {
+    opacity: 0;
+    transform: translateY(var(--slide-exit)) scale(var(--scale-exit));
+  }
+}
+
+@keyframes kun-drawer-left-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes kun-drawer-left-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes kun-tooltip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes kun-tooltip-out {
+  to {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+/* 弹窗与抽屉的遮罩 */
+[data-kun-motion='fade'] {
+  animation: kun-overlay-fade-in 400ms var(--kun-motion-ease) backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
+  }
+}
+
+[data-kun-motion='fade'][data-exiting] {
+  animation: kun-overlay-fade-out 300ms var(--kun-motion-ease) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
+  }
+}
+
+/* 弹窗的包装层: 透明度 400ms ease; 位移窄屏是 600ms 的弹簧, sm 以上的缩放是 400ms ease */
+[data-kun-motion='modal'] {
+  transform: translateY(var(--slide-enter)) scale(var(--scale-enter));
+  animation:
+    kun-overlay-fade-in 400ms var(--kun-motion-ease) backwards,
+    kun-modal-move-in 600ms var(--kun-motion-spring) backwards;
+  @media (width >= 40rem) {
+    animation-duration: 400ms;
+    animation-timing-function: var(--kun-motion-ease);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
+  }
+}
+
+[data-kun-motion='modal'][data-exiting] {
+  animation: kun-modal-out 300ms var(--kun-motion-ease) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
+  }
+}
+
+/* 左侧抽屉的包装层: 只有位移, 透明度不变 (淡入淡出只在遮罩上) */
+[data-kun-motion='drawer-left'] {
+  animation: kun-drawer-left-in 200ms cubic-bezier(0, 0, 0.2, 1) backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
+  }
+}
+
+[data-kun-motion='drawer-left'][data-exiting] {
+  animation: kun-drawer-left-out 100ms cubic-bezier(0.4, 0, 1, 1) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
+  }
+}
+
+/* 提示: 进场 200ms 的弹簧; 退场 150ms, v2 写的 type: "easeOut" 不是 framer 认的类型, 落到它关键帧动画的
+   缺省缓动 easeInOut */
+[data-kun-motion='tooltip'] {
+  transform: scale(1);
+  animation: kun-tooltip-in 200ms var(--kun-motion-spring) backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
+  }
+}
+
+[data-kun-motion='tooltip'][data-exiting] {
+  animation: kun-tooltip-out 150ms cubic-bezier(0.42, 0, 0.58, 1) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
+  }
+}

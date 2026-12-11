@@ -7,7 +7,7 @@ import type { KunButtonLook } from './buttonClass'
 // 按钮类名, 换实现时只改这里。没有 hook、不带 'use client': 悬停 / 按下 / 键盘焦点由 pseudo 口味的
 // 类名表写成 hover: / active: / focus-visible:, 服务端组件直接渲染。
 // props 是调用点用到的白名单 (换实现时要接住的只有这些; v2 的 radius / fullWidth / isDisabled
-// 没有调用点, 不收)。包在 v2 Tooltip 里时, Tooltip 克隆进来的触发器属性 (事件与 ref) 不在类型里, 经剩余属性交给 next/link
+// 没有调用点, 不收)。包在 Tooltip 里时, Tooltip 克隆进来的触发器属性 (事件与 ref) 不在类型里, 经剩余属性交给 next/link
 interface KunLinkButtonProps extends Pick<
   KunButtonLook,
   'color' | 'variant' | 'size' | 'isIconOnly' | 'className'

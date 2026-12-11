@@ -6,7 +6,7 @@ import { v2Chip } from './v2/chip.gen'
 import { KunChipClose } from './ChipClose'
 
 // v2 Chip (use-chip.ts / chip.tsx) 换成普通元素 + 冻结的 v2 类名表。不带 'use client': 服务端组件
-// 可以直接渲染。其余属性 (onClick、ref、aria-*, 以及 v2 Tooltip 克隆到触发器上的那些) 原样落在根元素上,
+// 可以直接渲染。其余属性 (onClick、ref、aria-*, 以及 Tooltip 克隆到触发器上的那些) 原样落在根元素上,
 // 与 v2 一样。只有关闭钮要按压与焦点环的 hook, 放在客户端模块 ChipClose。
 // 只收调用点用到的属性: dot / bordered / faded 变体、radius、avatar、endContent、除 content 以外的
 // classNames 槽位都没有调用点, 写了编译不过。

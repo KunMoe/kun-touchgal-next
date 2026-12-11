@@ -1,10 +1,10 @@
 import { v2LinkAnchorClasses } from './v2/link.gen'
 
-// v2 组件里自带的图标, 逐字抄自 @heroui/shared-icons 2.1.10 (CloseFilledIcon、LinkIcon、
+// v2 组件里自带的图标, 逐字抄自 @heroui/shared-icons 2.1.10 (CloseFilledIcon、CloseIcon、LinkIcon、
 // CopyLinearIcon、CheckLinearIcon、InfoCircleIcon、WarningIcon、ChevronIcon、EllipsisIcon、ForwardIcon)
-// 与 @heroui/avatar 的 avatar-icon: 换掉 HeroUI 之后 Chip 的关闭钮与 Input 的清除钮、Link 的外链图标、
-// Avatar 的缺省头像、Snippet 的复制钮、Alert 的图标、Pagination 的翻页与省略号还要画出同样的 SVG。
-// 纯元素, 服务端组件可以直接渲染, 不需要 'use client'
+// 与 @heroui/avatar 的 avatar-icon: 换掉 HeroUI 之后 Chip 的关闭钮与 Input 的清除钮、弹窗的关闭钮、
+// Link 的外链图标、Avatar 的缺省头像、Snippet 的复制钮、Alert 的图标、Pagination 的翻页与省略号还要画出
+// 同样的 SVG。纯元素, 服务端组件可以直接渲染, 不需要 'use client'
 
 export const CloseFilledIcon = () => (
   <svg
@@ -19,6 +19,25 @@ export const CloseFilledIcon = () => (
       d="M12 2a10 10 0 1010 10A10.016 10.016 0 0012 2zm3.36 12.3a.754.754 0 010 1.06.748.748 0 01-1.06 0l-2.3-2.3-2.3 2.3a.748.748 0 01-1.06 0 .754.754 0 010-1.06l2.3-2.3-2.3-2.3A.75.75 0 019.7 8.64l2.3 2.3 2.3-2.3a.75.75 0 011.06 1.06l-2.3 2.3z"
       fill="currentColor"
     />
+  </svg>
+)
+
+export const CloseIcon = () => (
+  <svg
+    aria-hidden="true"
+    className="fill-current"
+    fill="none"
+    focusable="false"
+    height="1em"
+    role="presentation"
+    stroke="currentColor"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    strokeWidth={2}
+    viewBox="0 0 24 24"
+    width="1em"
+  >
+    <path d="M18 6L6 18M6 6l12 12" />
   </svg>
 )
 

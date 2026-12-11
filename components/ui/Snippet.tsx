@@ -11,8 +11,8 @@ import type { ReactElement } from 'react'
 
 // v2 Snippet (use-snippet.ts / snippet.tsx + @heroui/use-clipboard) 换成普通元素 + 冻结的 v2 类名表。
 // 客户端模块: 「已复制」的状态要 hook。复制钮是 KunButton (react-aria-components, 所以取 rac 口味的
-// 表: 复制钮悬停不变底色那条写的是 data-hovered), 外面的提示仍是 v2 的 Tooltip (浮层族这一批不换,
-// 它克隆触发器属性到 KunButton 上的做法在 P1 验证过)。
+// 表: 复制钮悬停不变底色那条写的是 data-hovered), 外面的提示是 ./Tooltip (照 v2 把触发器属性克隆到
+// KunButton 上)。
 // 只收调用点用到的属性: 内容是一段字符串; symbol 只有 "" (调用点都不要提示符, v2 默认的 "$" 不实现,
 // 不写编译不过); variant 只有默认的 flat; color 只有 primary / danger 与不写时的 default; size 只有
 // lg 与不写时的 md; copyIcon 是一个收 className 的元素 (照 v2 克隆进复制钮的类名)。checkIcon、

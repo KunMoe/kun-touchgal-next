@@ -50,10 +50,10 @@ export const User = ({
     ...avatar
   } = avatarProps ?? {}
 
-  // tabIndex 照 v2 写在其余属性之前, 让 v2 Tooltip 克隆触发器时塞进来的 tabIndex 盖掉它: 那份触发器
-  // 属性里的 tabIndex 是 0 (useFocusable 恒给 0, 之后写的 undefined 被 mergeProps 跳过), KunUser 的
-  // User 因此是 tabindex="0"、可以 Tab 到并由焦点打开名片, 其余调用点是 -1, 与 v2 实测相同。其余属性
-  // (KunUser 的事件、Tooltip 克隆上来的 ref、指针 / 焦点 / 键盘事件与 aria-describedby) 落在根元素上
+  // tabIndex 照 v2 写在其余属性之前, 让 Tooltip 克隆触发器时塞进来的 tabIndex 盖掉它: Tooltip 照 v2
+  // 给触发器补 tabIndex 0 (见 Tooltip.tsx), KunUser 的 User 因此是 tabindex="0"、可以 Tab 到并由焦点
+  // 打开名片, 其余调用点是 -1, 与 v2 实测相同。其余属性 (KunUser 的事件、Tooltip 克隆上来的 ref、
+  // 指针 / 焦点 / 键盘事件与 aria-describedby) 落在根元素上
   return (
     <div tabIndex={-1} className={cn(SLOTS.base, className)} {...rest}>
       <Avatar {...avatar} className={cn(classNames?.base, avatarClassName)} />

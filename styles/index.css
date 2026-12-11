@@ -2,6 +2,7 @@
 @import './blog.css';
 @import './prose.css';
 @import './editor.css';
+@import './overlay.css';
 
 [data-overlay-container='true'] {
   height: 100%;

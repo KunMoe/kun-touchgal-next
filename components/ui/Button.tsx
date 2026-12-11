@@ -18,7 +18,7 @@ import type { KunButtonLook } from './buttonClass'
 // render 补回 (在途时缺省写 aria-busy, 与 v2 时代的 KunButton 相同)。
 // 只收调用点用到的属性: onClick / isLoading / disabled 不在其中 (按压只走 onPress 这一条会被在途
 // 与禁用挡住的通道; isLoading 是 v2 的名字; disabled 会被 RAC 丢掉), 没有水波纹 (所有者裁定)。
-// v2 的 Tooltip 克隆这个按钮时塞进来的触发器属性 (指针、键盘、焦点事件与 aria-describedby) 不在
+// Tooltip 克隆这个按钮时塞进来的触发器属性 (指针、键盘、焦点事件与 aria-describedby) 不在
 // 类型里, 经剩余属性原样交给 RAC
 export interface KunButtonProps
   extends
