@@ -14,7 +14,8 @@ import type { KunStaticChipColor, KunStaticChipSize } from '../StaticChip'
 
 // C34: 列表卡片的徽章从 HeroUI Chip 换成静态 span 后, 类名逐字取自
 // @heroui/theme 的 chip({ variant: 'flat' }) 输出。站点的 Chip 改由 components/ui 自己实现之后,
-// 比对的基准换成它读的同一张冻结表 (v2Chip, 由 v2/__tests__/tables.test.ts 核对与上游逐字一致):
+// 比对的基准换成它读的同一张冻结表 (v2Chip)。主题包已删, 这张表 (裁到调用点传得出的取值, flat 与这里的
+// 六种颜色、三种尺寸都在其中) 就是唯一的来源; 裁表时去掉 flat 的话, 这里的取值先编译不过。
 // 两边任一处的色板或尺寸变了这里都会红, 届时同步更新 StaticChip 的表而不是放宽断言。
 // 冻结表里的字号已换成 Tailwind 自带名 (scale.ts), StaticChip 仍写 v2 名, 比对前经同一张换名表对齐
 // 「三个列表卡片文件不导入 components/ui/Chip」由 lint 的 kun/inv-ui-04 守着 (别名与相对路径都认)

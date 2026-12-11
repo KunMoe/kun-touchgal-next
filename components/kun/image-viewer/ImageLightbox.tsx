@@ -54,7 +54,7 @@ export const KunImageLightbox = ({
         closeOnBackdropClick: true
       }}
       styles={{ container: { backgroundColor: 'rgba(0, 0, 0, .7)' } }}
-      // 在 HeroUI 弹窗 (例如重新编辑评论的预览) 里打开时, 灯箱要登记为 react-aria 的上层:
+      // 在弹窗 (components/ui/Modal, 例如重新编辑评论的预览) 里打开时, 灯箱要登记为 react-aria 的上层:
       // 否则在灯箱上按下鼠标会被当成点了弹窗外面, 先把弹窗连同没保存的修改一起关掉
       portal={{ container: kunTopLayerProps }}
     />

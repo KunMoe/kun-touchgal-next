@@ -1,5 +1,5 @@
 // 组件对照页: 一个独立的小 Next 项目, 复用仓库的 node_modules 与源码 (components/、styles/)。
-// 用来逐格证明 components/ui 换成 HeroUI v3 的实现之后, 界面与 v2 一致。
+// 用来逐格证明 components/ui 换成自己的实现 (react-aria + 冻结的 v2 类名表) 之后, 界面与 v2 一致。
 // 在仓库根目录运行:
 //   ./node_modules/.bin/next dev tools/ui-gallery --hostname 127.0.0.1 --port 3330
 //   ./node_modules/.bin/next build tools/ui-gallery

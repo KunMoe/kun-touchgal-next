@@ -2537,7 +2537,7 @@ export const KUN_INVARIANTS = [
     statement:
       '下拉只经 components/ui/Select.tsx 的 KunSelect (单选) / KunMultiSelect (多选): 选项写成 KunSelectOption 表, 回调拿到的是表里那一项的 value。造下拉的原语 (react-aria 的 useSelect / HiddenSelect、react-stately 的 useSelectState、react-aria-components 的 Select / SelectValue, 以及拆包 @react-aria/select、@react-stately/select 里的同名导出) 只许 Select.tsx 导入, components/ui 里的别的模块也一样',
     reason:
-      '选择组件报给调用方的是键或键的集合: 单选可能报空 (HeroUI 的单选再点一次已选项、在列表里按 Esc 就清空; react-stately 的 setSelectedKeys 不看 disallowEmptySelection), 多选可能带上禁用的项。原来每个调用点各自解码、各自设防, 写法有三种, 还有几处没写: 后台用户编辑的「状态」下拉把空串经 Number() 解成 0 (正常), 保存就把封禁的用户解封了 (P23-01); 评分弹窗把 undefined 存进 state; OIDC 表单的认证方式成了空串。KunSelect 始终受控、拿报上来的键回选项表查 (规则在 selectValue.ts), 查不到表里未禁用的项就不回调, 这一类在构造上不出现。拿这些原语另造一个下拉, 就回到每处各自解码: components/ui 之外由 inv-ui-01 拦着, 这一条连 components/ui 里的别的模块也挡住',
+      '选择组件报给调用方的是键或键的集合: 单选可能报空 (HeroUI 的单选再点一次已选项、在列表里按 Esc 就清空; react-aria 3.54 的列表恒带 disallowEmptySelection, 但隐藏的原生 select 被填成空项时走 react-stately 的 setValue, 不看它), 多选可能带上禁用的项。原来每个调用点各自解码、各自设防, 写法有三种, 还有几处没写: 后台用户编辑的「状态」下拉把空串经 Number() 解成 0 (正常), 保存就把封禁的用户解封了 (P23-01); 评分弹窗把 undefined 存进 state; OIDC 表单的认证方式成了空串。KunSelect 始终受控、拿报上来的键回选项表查 (规则在 selectValue.ts), 查不到表里未禁用的项就不回调, 这一类在构造上不出现。拿这些原语另造一个下拉, 就回到每处各自解码: components/ui 之外由 inv-ui-01 拦着, 这一条连 components/ui 里的别的模块也挡住',
     removeWhen:
       '选择组件自己不再把空选择与禁用项报给调用方, 或报给调用方的不再是要解码的键',
     ignores: ['components/ui/Select.tsx', '**/__tests__/**'],

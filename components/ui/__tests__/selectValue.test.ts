@@ -25,7 +25,7 @@ describe('kunResolveSingleSelection', () => {
     )
   })
 
-  // P23-01: 再点一次已选项, HeroUI 报上来的是空集 (列表里的 Esc 原来也是, Select.tsx 已关掉)。Number('') 是 0 (正常)
+  // P23-01: 再点一次已选项, HeroUI 报上来的是空集 (列表里的 Esc 原来也是; 现在的列表不清空, 隐藏的原生 select 仍可能报空)。Number('') 是 0 (正常)
   it('空集不回调, 不会被解成 0 或空串', () => {
     expect(kunResolveSingleSelection(new Set(), status, 2)).toBeUndefined()
     expect(kunResolveSingleSelection([], storage, 's3')).toBeUndefined()

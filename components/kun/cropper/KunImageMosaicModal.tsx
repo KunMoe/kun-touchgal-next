@@ -45,7 +45,7 @@ export const KunImageMosaicModal: FC<Props> = ({
     }
   }
 
-  // 有状态的部分在 ModalContent 里面: HeroUI 关闭弹窗即卸载内容, 取消就是丢弃
+  // 有状态的部分在 ModalContent 里面: 弹窗 (components/ui/Modal) 关闭即卸载内容, 取消就是丢弃
   return (
     <Modal
       isOpen={isOpen}

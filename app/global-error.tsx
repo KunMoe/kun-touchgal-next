@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 
-// 根布局自己渲染失败时的兜底: 它顶替根布局, 拿不到全局样式、HeroUI 与 Provider, 所以只用
+// 根布局自己渲染失败时的兜底: 它顶替根布局, 拿不到全局样式与 Provider, 所以只用
 // 行内样式与原生元素。错误编号对应服务端日志 request.unhandled 的 digest
 export default function GlobalError({
   error,

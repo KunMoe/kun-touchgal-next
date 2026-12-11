@@ -11,8 +11,8 @@ import { KunChipClose } from './ChipClose'
 // 只收调用点用到的属性: dot / bordered / faded 变体、radius、avatar、endContent、除 content 以外的
 // classNames 槽位都没有调用点, 写了编译不过。
 //
-// v2 还给 startContent 克隆上 max-h-{80%}: 这个类只写在 node_modules 里 HeroUI 的源码中, Tailwind
-// 不扫那里, 站点构建出的 CSS 里没有它的规则, 一直不起作用, 所以不照搬 (写成字面量反而会生成规则、改变外观)
+// v2 还给 startContent 克隆上 max-h-{80%}: 这个类只写在 HeroUI 的源码里 (当时在 node_modules,
+// Tailwind 不扫那里), 站点构建出的 CSS 里没有它的规则, 一直不起作用, 所以不照搬 (写成字面量反而会生成规则、改变外观)
 type ChipColor =
   'default' | 'primary' | 'secondary' | 'success' | 'warning' | 'danger'
 

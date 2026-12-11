@@ -4,13 +4,14 @@ import { fileURLToPath } from 'node:url'
 import { compile } from 'tailwindcss'
 import { describe, expect, it } from 'vitest'
 
-// HeroUI 控件的键盘焦点环在 Tailwind 4.3 下画不出来, styles/index.css 里有一条规则把它救回来
+// v2 类名表的焦点环写法 (outline-hidden 加 data-[focus-visible=true]:outline-2) 在 Tailwind 4.3 下
+// 画不出来, styles/index.css 里有一条规则把它救回来 (表自己也补了 outline-solid)
 // (原因写在那条规则的注释里)。这里钉住它成立的两个前提和它本身。哪一条变红, 先判断那条规则
 // 还需不需要、还够不够, 再改断言
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
 const read = (path: string) => readFileSync(join(repoRoot, path), 'utf-8')
 
-describe('HeroUI 键盘焦点环', () => {
+describe('v2 类名表的键盘焦点环', () => {
   it('前提一: 冻结类名表的基类是 outline-hidden 加按 data-focus-visible 画的 outline', () => {
     // HeroUI 的主题包已删, 这组类名现在只出自 components/ui/v2 的冻结表 (v2 口味)。表在同一个状态里
     // 还补了同前缀的 outline-solid (components/ui/v2/engine.ts), 所以表驱动的组件本身不靠这条规则
