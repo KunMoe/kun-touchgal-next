@@ -28,214 +28,21 @@ import {
 import { useUserStore } from '~/store/userStore'
 import { patchKunUser } from '~/store/session'
 import { useKunSignOut } from '~/hooks/useKunSession'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useRouter } from '@bprogress/next/app'
 import { isKunTransportFailure, kunFetchPost } from '~/utils/kunFetch'
 import toast from 'react-hot-toast'
 import { showKunSooner } from '~/components/kun/Sooner'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
-import { NSFWSwitcher } from './NSFWSwitcher'
+import { NSFWSwitcher, NSFWSwitcherLabel } from './NSFWSwitcher'
 import { KunButton } from '~/components/ui/Button'
-
-const NESTED_DROPDOWN_EXIT_MS = 50
-const OPEN_OVERLAY_MENU_SELECTOR =
-  '[data-slot="base"][data-open="true"][data-placement] [role="menu"], [data-slot="base"][data-open="true"][data-placement] [role="listbox"]'
-
-interface OutsidePointerContext {
-  shouldCloseParent: boolean
-  pointerType: string
-}
 
 export const UserDropdown = () => {
   const router = useRouter()
   const user = useUserStore((state) => state.user)
   const signOut = useKunSignOut()
   const [loading, setLoading] = useState(false)
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false)
-  const [isNsfwDropdownOpen, setIsNsfwDropdownOpen] = useState(false)
-  const triggerRef = useRef<HTMLElement>(null!)
-  const menuRef = useRef<HTMLUListElement>(null)
-  const deferredParentCloseRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
-  )
-  const lastPointerContextRef = useRef<OutsidePointerContext | null>(null)
   const { isOpen, onOpen, onOpenChange } = useDisclosure()
-
-  const clearDeferredParentClose = useCallback(() => {
-    if (!deferredParentCloseRef.current) {
-      return
-    }
-
-    clearTimeout(deferredParentCloseRef.current)
-    deferredParentCloseRef.current = null
-  }, [])
-
-  const handleDropdownOpenChange = useCallback(
-    (open: boolean) => {
-      if (open) {
-        clearDeferredParentClose()
-        lastPointerContextRef.current = null
-      } else if (deferredParentCloseRef.current) {
-        return
-      } else {
-        setIsNsfwDropdownOpen(false)
-      }
-
-      setIsDropdownOpen(open)
-    },
-    [clearDeferredParentClose]
-  )
-
-  const getOutsidePointerContext = useCallback(
-    (
-      target: EventTarget | null,
-      pointerType: string
-    ): OutsidePointerContext => {
-      if (!(target instanceof Node)) {
-        return {
-          shouldCloseParent: false,
-          pointerType
-        }
-      }
-
-      if (
-        triggerRef.current?.contains(target) ||
-        menuRef.current?.contains(target)
-      ) {
-        return {
-          shouldCloseParent: false,
-          pointerType
-        }
-      }
-
-      if (
-        target instanceof Element &&
-        target.closest(OPEN_OVERLAY_MENU_SELECTOR)
-      ) {
-        return {
-          shouldCloseParent: false,
-          pointerType
-        }
-      }
-
-      return {
-        shouldCloseParent: true,
-        pointerType
-      }
-    },
-    []
-  )
-
-  const closeDropdownAfterNestedClose = useCallback(
-    (shouldDelay: boolean) => {
-      if (shouldDelay) {
-        if (deferredParentCloseRef.current) {
-          return
-        }
-
-        deferredParentCloseRef.current = setTimeout(() => {
-          setIsDropdownOpen(false)
-          deferredParentCloseRef.current = null
-        }, NESTED_DROPDOWN_EXIT_MS)
-        return
-      }
-
-      clearDeferredParentClose()
-      setIsDropdownOpen(false)
-    },
-    [clearDeferredParentClose]
-  )
-
-  const handleNsfwDropdownOpenChange = useCallback(
-    (open: boolean) => {
-      setIsNsfwDropdownOpen(open)
-
-      if (open) {
-        clearDeferredParentClose()
-        lastPointerContextRef.current = null
-        return
-      }
-
-      const pointerContext = lastPointerContextRef.current
-      lastPointerContextRef.current = null
-
-      if (!pointerContext?.shouldCloseParent) {
-        return
-      }
-
-      closeDropdownAfterNestedClose(pointerContext.pointerType === 'touch')
-    },
-    [clearDeferredParentClose, closeDropdownAfterNestedClose]
-  )
-
-  useEffect(() => {
-    if (!isDropdownOpen) {
-      return
-    }
-
-    const closeOnOutsidePointerDown = (event: PointerEvent) => {
-      const pointerContext = getOutsidePointerContext(
-        event.target,
-        event.pointerType
-      )
-      lastPointerContextRef.current = pointerContext
-
-      if (!pointerContext.shouldCloseParent) {
-        return
-      }
-
-      if (isNsfwDropdownOpen) {
-        setIsNsfwDropdownOpen(false)
-        closeDropdownAfterNestedClose(pointerContext.pointerType === 'touch')
-        return
-      }
-
-      handleDropdownOpenChange(false)
-    }
-
-    const closeOnOutsideClick = (event: MouseEvent) => {
-      const pointerContext =
-        lastPointerContextRef.current ??
-        getOutsidePointerContext(event.target, '')
-
-      if (
-        !pointerContext.shouldCloseParent ||
-        pointerContext.pointerType === 'touch'
-      ) {
-        return
-      }
-
-      lastPointerContextRef.current = null
-      clearDeferredParentClose()
-      setIsNsfwDropdownOpen(false)
-      setIsDropdownOpen(false)
-    }
-
-    document.addEventListener('pointerdown', closeOnOutsidePointerDown, true)
-    document.addEventListener('click', closeOnOutsideClick, true)
-
-    return () => {
-      document.removeEventListener(
-        'pointerdown',
-        closeOnOutsidePointerDown,
-        true
-      )
-      document.removeEventListener('click', closeOnOutsideClick, true)
-    }
-  }, [
-    clearDeferredParentClose,
-    closeDropdownAfterNestedClose,
-    getOutsidePointerContext,
-    handleDropdownOpenChange,
-    isDropdownOpen,
-    isNsfwDropdownOpen
-  ])
-
-  useEffect(() => {
-    return () => {
-      clearDeferredParentClose()
-    }
-  }, [clearDeferredParentClose])
 
   const handleLogOut = async () => {
     setLoading(true)
@@ -279,14 +86,7 @@ export const UserDropdown = () => {
 
   return (
     <>
-      <Dropdown
-        isOpen={isDropdownOpen}
-        onOpenChange={handleDropdownOpenChange}
-        placement="bottom-end"
-        isDismissable={false}
-        shouldBlockScroll={false}
-        triggerRef={triggerRef}
-      >
+      <Dropdown placement="bottom-end" shouldBlockScroll={false}>
         <DropdownTrigger>
           <Avatar
             isBordered
@@ -300,7 +100,6 @@ export const UserDropdown = () => {
           />
         </DropdownTrigger>
         <DropdownMenu
-          ref={menuRef}
           aria-label="Profile Actions"
           disabledKeys={user.dailyCheckIn ? ['check'] : []}
         >
@@ -344,15 +143,12 @@ export const UserDropdown = () => {
             帮助与反馈
           </DropdownItem>
           <DropdownItem
-            isReadOnly
-            textValue="NSFW 切换"
+            textValue="网站内容显示"
             key="nsfw_toggle"
             startContent={<ArrowLeftRight className="size-4" />}
+            submenu={<NSFWSwitcher />}
           >
-            <NSFWSwitcher
-              isOpen={isNsfwDropdownOpen}
-              onOpenChange={handleNsfwDropdownOpenChange}
-            />
+            <NSFWSwitcherLabel />
           </DropdownItem>
           <DropdownItem
             key="logout"

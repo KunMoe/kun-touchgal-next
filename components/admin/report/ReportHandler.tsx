@@ -1,6 +1,6 @@
 'use client'
 
-import { Button } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 import {
   Dropdown,
   DropdownItem,
@@ -31,9 +31,14 @@ export const ReportHandler = ({ report }: Props) => {
   return (
     <Dropdown>
       <DropdownTrigger>
-        <Button isIconOnly aria-label="举报操作菜单" size="sm" variant="light">
+        <KunButton
+          isIconOnly
+          aria-label="举报操作菜单"
+          size="sm"
+          variant="light"
+        >
           <MoreVertical size={16} />
-        </Button>
+        </KunButton>
       </DropdownTrigger>
       <DropdownMenu disabledKeys={disabledKeys}>
         <DropdownItem

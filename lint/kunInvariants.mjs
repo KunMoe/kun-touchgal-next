@@ -2771,25 +2771,12 @@ export const KUN_INVARIANTS = [
     id: 'inv-heroui-07',
     aliases: ['HeroUI v3'],
     statement:
-      'HeroUI 的 Button 不导入: 按钮用 components/ui/Button 的 KunButton, 链接式按钮用 components/ui/LinkButton 的 KunLinkButton。例外只有 DropdownTrigger / PopoverTrigger 的直接子元素与首页导航 (components/home/NavigationItems.tsx 的 HeroUI Button 加 as={Link}), 所在文件登记在本条的 ignores',
+      'HeroUI 的 Button 不导入: 按钮用 components/ui/Button 的 KunButton, 链接式按钮用 components/ui/LinkButton 的 KunLinkButton, DropdownTrigger / PopoverTrigger 的直接子元素也用 KunButton。没有例外',
     reason:
-      '理由同 inv-heroui-06 (换 HeroUI 的实现时只动 components/ui)。按钮单列一条是因为它有登记在案的例外: HeroUI 2.8.1 的 PopoverTrigger 按组件身份认 HeroUI 自己的 Button, 认出来才只传 onPress; 包了一层的 KunButton 认不出, 会改走通用元素分支, 一次按压被处理两次。所以触发器的直接子元素仍是 HeroUI 的 Button。components/home/NavigationItems.tsx 的 HeroUI Button 加 as={Link} (components/ui/Link) 会并进 Link 自己的类名、站内跳转不预取, 换成 KunLinkButton 不是逐像素等价的, 留到换实现时对着对照页一起改',
+      '理由同 inv-heroui-06 (换 HeroUI 的实现时只动 components/ui)。按钮原来单列一条是因为它有登记在案的例外: v2 的 DropdownTrigger / PopoverTrigger 按组件身份认 HeroUI 自己的 Button (包了一层的 KunButton 认不出, 一次按压被处理两次), 首页导航用 HeroUI Button 加 as={Link}。触发器换成 components/ui/overlay 的 KunOverlayTrigger (认 KunButton, 按压只经 onPress 处理一次)、首页导航换成 KunLinkButton 之后例外已清空。仍单列是因为 inv-heroui-06 的名单不含 Button, 少了这一条它又能被直接导入',
     removeWhen:
-      'Dropdown / Popover 换成经 PressResponder 上下文传按压的触发器 (KunButton 已是 React Aria Components 的 Button, 可以直接当这种触发器), NavigationItems 也换成 KunLinkButton: 届时 ignores 里的调用点清空',
-    ignores: [
-      '**/__tests__/**',
-      // DropdownTrigger / PopoverTrigger 的直接子元素
-      'components/admin/comment/CommentEdit.tsx',
-      'components/admin/feedback/FeedbackHandler.tsx',
-      'components/admin/rating/RatingEdit.tsx',
-      'components/admin/report/ReportHandler.tsx',
-      'components/admin/resource/Container.tsx',
-      'components/galgame/FilterBar.tsx',
-      'components/patch/comment/CommentDropdown.tsx',
-      'components/patch/resource/Tabs.tsx',
-      'components/register/Register.tsx',
-      'components/resource/FilterBar.tsx'
-    ],
+      '@heroui/react 从依赖里删掉 (组件全部换完之后的收尾): 届时没有可导入的 HeroUI Button',
+    ignores: ['**/__tests__/**'],
     enforce: {
       kind: 'import',
       sources: ['@heroui/react'],

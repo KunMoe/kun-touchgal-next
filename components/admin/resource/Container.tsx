@@ -1,6 +1,5 @@
 'use client'
 
-import { Button } from '@heroui/react'
 import {
   Dropdown,
   DropdownItem,
@@ -233,20 +232,17 @@ export const Resource = ({ initialResources, initialTotal }: Props) => {
         <div className="flex items-center gap-2">
           {selectedCount > 0 && (
             <>
-              {/* DropdownTrigger 按组件身份认 HeroUI 自己的 Button, 换成 KunButton 会让它改走
-                  通用元素的分支、按压被处理两次, 所以这里仍用 Button 的 isLoading */}
               <Dropdown>
                 <DropdownTrigger>
-                  <Button
+                  <KunButton
                     color="warning"
                     variant="flat"
                     size="sm"
                     endContent={<ChevronDown size={14} />}
-                    // eslint-disable-next-line kun/inv-button-01 -- 见上方 Dropdown 的注释
-                    isLoading={batchHiding}
+                    isPending={batchHiding}
                   >
                     修改状态 ({selectedCount})
-                  </Button>
+                  </KunButton>
                 </DropdownTrigger>
                 <DropdownMenu
                   aria-label="批量修改资源状态"

@@ -4,7 +4,6 @@ import { kunMoyuMoe } from '~/config/moyu-moe'
 import { useMemo, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import type { z } from 'zod'
-import { Button } from '@heroui/react'
 import { Checkbox } from '~/components/ui/Checkbox'
 import {
   Dropdown,
@@ -102,13 +101,13 @@ export const RegisterForm = () => {
         />
         <Dropdown>
           <DropdownTrigger>
-            <Button
+            <KunButton
               variant="bordered"
               className="w-40 h-14 shrink-0 justify-between text-base font-normal text-foreground"
               endContent={<ChevronDown className="size-4 text-default-500" />}
             >
               @{emailDomain}
-            </Button>
+            </KunButton>
           </DropdownTrigger>
           <DropdownMenu
             aria-label="邮箱域名"

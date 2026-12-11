@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@heroui/react'
 import {
   Dropdown,
   DropdownItem,
@@ -135,14 +134,14 @@ export const RatingEdit = ({ initialRating, onUpdated, onDeleted }: Props) => {
     <>
       <Dropdown>
         <DropdownTrigger>
-          <Button
+          <KunButton
             isIconOnly
             aria-label="评价操作菜单"
             size="sm"
             variant="light"
           >
             <MoreVertical size={16} />
-          </Button>
+          </KunButton>
         </DropdownTrigger>
         <DropdownMenu>
           <DropdownItem

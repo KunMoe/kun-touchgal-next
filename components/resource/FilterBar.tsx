@@ -1,6 +1,5 @@
 'use client'
 
-import { Button } from '@heroui/react'
 import {
   Dropdown,
   DropdownItem,
@@ -37,14 +36,14 @@ export const FilterBar = ({
         <div className="flex items-center gap-2">
           <Dropdown>
             <DropdownTrigger>
-              <Button
+              <KunButton
                 variant="flat"
                 className="transition-colors bg-content2/50 hover:bg-content2"
                 endContent={<ChevronDown className="size-4" />}
                 radius="lg"
               >
                 {sortFieldLabelMap[sortField]}
-              </Button>
+              </KunButton>
             </DropdownTrigger>
             <DropdownMenu
               aria-label="排序选项"

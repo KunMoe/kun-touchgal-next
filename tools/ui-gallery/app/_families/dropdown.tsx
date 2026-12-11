@@ -259,14 +259,12 @@ const batchStatus = (
 )
 
 // components/kun/top-bar/UserDropdown.tsx 的头像菜单 (bottom-end, 不锁滚动)。
-// 「网站内容显示」那一行 (嵌套的 NSFW 下拉) 不放: 它要换成原生子菜单, 两棵树上不是同一个东西
+// 「网站内容显示」那一行 (嵌套的 NSFW 下拉) 不放: 它要换成原生子菜单, 两棵树上不是同一个东西。
+// v2 调用点上的 isDismissable={false} 也不写: 它只管点外面关不关 (配合嵌套下拉手工收放), 不影响画面,
+// 换完的 Dropdown 不收这个属性
 const avatarMenu = (checkedIn: boolean) => (
   <div className="flex justify-end">
-    <Dropdown
-      placement="bottom-end"
-      isDismissable={false}
-      shouldBlockScroll={false}
-    >
+    <Dropdown placement="bottom-end" shouldBlockScroll={false}>
       <DropdownTrigger>
         <Avatar
           isBordered

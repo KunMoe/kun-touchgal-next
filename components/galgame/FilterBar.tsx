@@ -2,7 +2,6 @@
 
 import { memo, startTransition, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { Button } from '@heroui/react'
 import {
   Dropdown,
   DropdownItem,
@@ -115,13 +114,13 @@ export const FilterBar = memo(function FilterBar({
           <div className="flex gap-3">
             <Dropdown>
               <DropdownTrigger>
-                <Button
+                <KunButton
                   variant="flat"
                   className="w-full justify-between text-sm"
                   endContent={<ChevronDown className="size-4" />}
                 >
                   {GALGAME_SORT_FIELD_LABEL[sortField]}
-                </Button>
+                </KunButton>
               </DropdownTrigger>
               <DropdownMenu
                 aria-label="排序选项"

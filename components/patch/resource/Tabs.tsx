@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent, PointerEvent } from 'react'
-import { Button } from '@heroui/react'
+import { KunButton } from '~/components/ui/Button'
 import {
   Dropdown,
   DropdownItem,
@@ -273,9 +273,9 @@ export const ResourceTabs = ({
             }}
           >
             <DropdownTrigger>
-              <Button variant="light" isIconOnly size="sm">
+              <KunButton variant="light" isIconOnly size="sm">
                 <MoreHorizontal aria-label="资源操作" className="size-4" />
-              </Button>
+              </KunButton>
             </DropdownTrigger>
             <DropdownMenu
               aria-label="Resource actions"
