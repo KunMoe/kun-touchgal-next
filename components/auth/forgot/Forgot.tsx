@@ -27,47 +27,49 @@ export const ForgotPassword = () => {
   }, [sent])
 
   return (
-    <Card className="m-auto w-80">
-      <CardHeader className="flex flex-col gap-2 p-6">
-        <div className="mx-auto rounded-full bg-primary/10 p-3">
+    <div className="mx-auto flex w-full items-center justify-center px-4 py-8 sm:py-12">
+      <Card className="w-full max-w-[420px] rounded-[22px] border border-default-200/60 bg-background shadow-[0_12px_32px_rgba(15,23,42,0.05)] dark:bg-content1 dark:shadow-[0_12px_32px_rgba(0,0,0,0.15)]">
+        <CardHeader className="flex flex-col gap-2 px-6 pb-5 pt-7 sm:px-8">
+          <div className="mx-auto rounded-full bg-primary/10 p-3">
+            {sent ? (
+              <MailCheck className="size-6 text-primary" />
+            ) : (
+              <LockKeyhole className="size-6 text-primary" />
+            )}
+          </div>
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-center text-2xl font-bold tracking-tight outline-none"
+          >
+            重置密码
+          </h1>
+          <p className="text-center text-sm text-default-500">
+            {sent ? '重置密码请求已提交' : '输入您的邮箱以发送重置密码链接'}
+          </p>
+        </CardHeader>
+        <Divider />
+        <CardBody className="space-y-4 px-6 py-6 sm:px-8">
           {sent ? (
-            <MailCheck className="size-6 text-primary" />
+            <>
+              <p className="text-center text-sm leading-6 text-default-500">
+                如果该邮箱已注册，则将很快收到一封包含重置密码链接的邮件。
+                <br />
+                如果没有收到请检查垃圾邮件。
+              </p>
+              <KunButton
+                color="primary"
+                className="w-full"
+                onPress={() => router.push('/login')}
+              >
+                返回登录
+              </KunButton>
+            </>
           ) : (
-            <LockKeyhole className="size-6 text-primary" />
+            <RequestForm setSent={setSent} />
           )}
-        </div>
-        <h1
-          ref={headingRef}
-          tabIndex={-1}
-          className="text-center text-2xl font-bold outline-none"
-        >
-          重置密码
-        </h1>
-        <p className="text-center text-sm text-default-500">
-          {sent ? '重置密码请求已提交' : '输入您的邮箱以发送重置密码链接'}
-        </p>
-      </CardHeader>
-      <Divider />
-      <CardBody className="space-y-4 p-6">
-        {sent ? (
-          <>
-            <p className="text-center text-sm text-default-500">
-              如果该邮箱已注册，则将很快收到一封包含重置密码链接的邮件。
-              <br />
-              如果没有收到请检查垃圾邮件。
-            </p>
-            <KunButton
-              color="primary"
-              className="w-full"
-              onPress={() => router.push('/login')}
-            >
-              返回登录
-            </KunButton>
-          </>
-        ) : (
-          <RequestForm setSent={setSent} />
-        )}
-      </CardBody>
-    </Card>
+        </CardBody>
+      </Card>
+    </div>
   )
 }

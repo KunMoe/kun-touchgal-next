@@ -60,8 +60,11 @@ export const RequestForm = ({ setSent }: Props) => {
             label="邮箱"
             placeholder="请输入您的邮箱"
             autoComplete="email"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             {...errorOf('email')}
-            startContent={<Mail className="size-4 text-default-400" />}
+            startContent={<Mail className="size-4 shrink-0 text-default-400" />}
           />
         )}
       />

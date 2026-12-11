@@ -94,14 +94,20 @@ export const EditFolderModal = ({
         {action === 'create' ? '创建新收藏夹' : '编辑'}
       </KunButton>
 
-      <Modal isOpen={isOpen} onClose={onClose}>
+      <Modal
+        isOpen={isOpen}
+        onClose={onClose}
+        placement="center"
+        scrollBehavior="inside"
+      >
         <ModalContent>
           <ModalHeader>
             {action === 'create' ? '创建新收藏夹' : '编辑收藏夹'}
           </ModalHeader>
-          <ModalBody>
+          <ModalBody className="gap-4">
             <Input
               label="名称"
+              placeholder="请输入收藏夹名称"
               value={newFolder.name}
               onChange={(e) =>
                 setNewFolder({ ...newFolder, name: e.target.value })
@@ -109,6 +115,7 @@ export const EditFolderModal = ({
             />
             <Textarea
               label="描述"
+              placeholder="选填，简单描述收藏夹内容"
               value={newFolder.description}
               onChange={(e) =>
                 setNewFolder({ ...newFolder, description: e.target.value })
@@ -124,7 +131,7 @@ export const EditFolderModal = ({
             </Checkbox>
           </ModalBody>
           <ModalFooter>
-            <KunButton color="danger" variant="light" onPress={onClose}>
+            <KunButton variant="light" onPress={onClose}>
               取消
             </KunButton>
             <KunButton

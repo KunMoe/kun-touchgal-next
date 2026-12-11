@@ -144,13 +144,19 @@ export const ResourceApprovalButton = ({
         </ModalContent>
       </Modal>
 
-      <Modal isOpen={isOpenDecline} onClose={onCloseDecline}>
+      <Modal
+        isOpen={isOpenDecline}
+        onClose={onCloseDecline}
+        placement="center"
+        scrollBehavior="inside"
+      >
         <ModalContent>
           <ModalHeader>拒绝该资源发布</ModalHeader>
-          <ModalBody>
+          <ModalBody className="gap-4">
             <Textarea
               label="拒绝原因"
               placeholder="请填写拒绝该资源发布的具体原因，将会通知到上传用户..."
+              minRows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               isRequired

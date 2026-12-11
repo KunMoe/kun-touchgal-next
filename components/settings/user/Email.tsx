@@ -105,48 +105,56 @@ export const Email = () => {
                 2FA 验证码。
               </p>
             </div>
-            <Controller
-              name="email"
-              control={control}
-              render={({ field }) => (
-                <Input
-                  {...field}
-                  type="email"
-                  label="新邮箱"
-                  placeholder="请输入您的新邮箱"
-                  autoComplete="email"
-                  startContent={
-                    <Mail className="text-2xl pointer-events-none shrink-0 text-default-400" />
-                  }
-                  {...errorOf('email')}
-                />
-              )}
-            />
-            <Controller
-              name="code"
-              control={control}
-              render={({ field }) => (
-                <Input
-                  {...field}
-                  type="text"
-                  inputMode="numeric"
-                  label="新邮箱验证码"
-                  placeholder="输入邮箱验证码"
-                  autoComplete="one-time-code"
-                  startContent={
-                    <KeyRound className="text-2xl pointer-events-none shrink-0 text-default-400" />
-                  }
-                  endContent={
-                    <EmailVerification
-                      username=""
-                      email={watch().email}
-                      type="email"
-                    />
-                  }
-                  {...errorOf('code')}
-                />
-              )}
-            />
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Controller
+                name="email"
+                control={control}
+                render={({ field }) => (
+                  <Input
+                    {...field}
+                    type="email"
+                    label="新邮箱"
+                    placeholder="请输入您的新邮箱"
+                    autoComplete="email"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    startContent={
+                      <Mail className="size-4 pointer-events-none shrink-0 text-default-400" />
+                    }
+                    {...errorOf('email')}
+                  />
+                )}
+              />
+              <Controller
+                name="code"
+                control={control}
+                render={({ field }) => (
+                  <Input
+                    {...field}
+                    type="text"
+                    inputMode="numeric"
+                    label="新邮箱验证码"
+                    placeholder="输入 6 位验证码"
+                    autoComplete="one-time-code"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    startContent={
+                      <KeyRound className="size-4 pointer-events-none shrink-0 text-default-400" />
+                    }
+                    endContent={
+                      <EmailVerification
+                        username=""
+                        email={watch().email}
+                        type="email"
+                      />
+                    }
+                    {...errorOf('code')}
+                  />
+                )}
+              />
+            </div>
           </CardBody>
           <CardFooter className="flex flex-col items-start gap-3 border-t border-default-100 bg-default-50/60 px-5 py-4 sm:flex-row sm:items-center dark:bg-default-100/10">
             <p className="min-w-0 flex-1 leading-6 text-default-500">
@@ -164,11 +172,16 @@ export const Email = () => {
         </KunForm>
       </Card>
 
-      <Modal isOpen={isOpen} onClose={closeAuthModal} placement="center">
+      <Modal
+        isOpen={isOpen}
+        onClose={closeAuthModal}
+        placement="center"
+        scrollBehavior="inside"
+      >
         <ModalContent>
           <KunForm className="contents" onSubmit={submit(handleUpdateEmail)}>
             <ModalHeader>确认修改邮箱</ModalHeader>
-            <ModalBody>
+            <ModalBody className="gap-4">
               <p className="text-sm text-default-500">
                 {needsSecondFactor
                   ? '请输入当前密码和 2FA 验证码以确认是您本人操作。'
@@ -183,9 +196,10 @@ export const Email = () => {
                     isRequired
                     type="password"
                     label="当前密码"
+                    placeholder="请输入当前密码"
                     autoComplete="current-password"
                     startContent={
-                      <KeyRound className="text-2xl pointer-events-none shrink-0 text-default-400" />
+                      <KeyRound className="size-4 pointer-events-none shrink-0 text-default-400" />
                     }
                     {...errorOf('currentPassword')}
                   />
@@ -204,11 +218,12 @@ export const Email = () => {
                         inputMode="numeric"
                         maxLength={10}
                         label="备用验证码"
+                        placeholder="请输入备用验证码"
                         autoCorrect="off"
                         autoCapitalize="none"
                         spellCheck="false"
                         startContent={
-                          <ShieldCheck className="text-2xl pointer-events-none shrink-0 text-default-400" />
+                          <ShieldCheck className="size-4 pointer-events-none shrink-0 text-default-400" />
                         }
                         {...errorOf('backupCode')}
                       />
@@ -226,12 +241,13 @@ export const Email = () => {
                         inputMode="numeric"
                         maxLength={6}
                         label="2FA 验证码"
+                        placeholder="请输入 6 位验证码"
                         autoComplete="one-time-code"
                         autoCorrect="off"
                         autoCapitalize="none"
                         spellCheck="false"
                         startContent={
-                          <ShieldCheck className="text-2xl pointer-events-none shrink-0 text-default-400" />
+                          <ShieldCheck className="size-4 pointer-events-none shrink-0 text-default-400" />
                         }
                         {...errorOf('totp')}
                       />

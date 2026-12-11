@@ -186,11 +186,6 @@
       "count": 1
     }
   },
-  "components/edit/components/ReleaseDateInput.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "components/edit/create/BannerImage.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1

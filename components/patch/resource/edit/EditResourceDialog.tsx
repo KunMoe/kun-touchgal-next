@@ -131,7 +131,7 @@ export const EditResourceDialog = ({
       </ModalBody>
 
       <ModalFooter>
-        <KunButton color="danger" variant="light" onPress={onClose}>
+        <KunButton variant="light" onPress={onClose}>
           取消
         </KunButton>
         <KunButton

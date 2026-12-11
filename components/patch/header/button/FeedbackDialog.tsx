@@ -9,7 +9,6 @@ import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   patchId: number
-  patchName: string
   inputValue: string
   onInputChange: (value: string) => void
   onSubmitSuccess: () => void
@@ -18,7 +17,6 @@ interface Props {
 
 export const FeedbackDialog = ({
   patchId,
-  patchName,
   inputValue,
   onInputChange,
   onSubmitSuccess,
@@ -47,8 +45,9 @@ export const FeedbackDialog = ({
     <>
       <ModalBody>
         <Textarea
-          label={`游戏 ${patchName} 的反馈`}
+          label="反馈内容"
           isRequired
+          minRows={4}
           placeholder="请填写反馈内容 (游戏错误, 资源失效, 游戏介绍错误等等, 请尽可能详细并指明具体的位置)"
           value={inputValue}
           onChange={(event) => onInputChange(event.target.value)}

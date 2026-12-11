@@ -41,7 +41,7 @@ export const LinkInsertButton = ({ call }: LinkInsertButtonProps) => {
       offset={10}
     >
       <PopoverTrigger>
-        <KunButton isIconOnly variant="light">
+        <KunButton isIconOnly variant="light" aria-label="插入链接">
           <Tooltip content="插入链接" offset={16}>
             <Link2 className="size-6" />
           </Tooltip>
@@ -49,11 +49,14 @@ export const LinkInsertButton = ({ call }: LinkInsertButtonProps) => {
       </PopoverTrigger>
       <PopoverContent className="w-[280px]">
         {(titleProps) => (
-          <div className="w-full px-1 py-2">
-            <p className="font-bold text-sm text-foreground" {...titleProps}>
+          <div className="w-full space-y-3.5 p-2.5">
+            <p
+              className="text-sm font-semibold text-foreground"
+              {...titleProps}
+            >
               输入链接信息
             </p>
-            <div className="flex flex-col w-full gap-2 mt-2">
+            <div className="flex w-full flex-col gap-3.5">
               <Input
                 value={text}
                 onChange={(e) => setText(e.target.value)}
@@ -67,15 +70,19 @@ export const LinkInsertButton = ({ call }: LinkInsertButtonProps) => {
                 onChange={(e) => setLink(e.target.value)}
                 label="链接 URL"
                 placeholder="https://example.com"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 size="sm"
                 variant="bordered"
               />
             </div>
             <KunButton
-              variant="flat"
+              size="sm"
+              variant="solid"
               color="primary"
               onPress={handleLinkInsert}
-              className="w-full mt-2"
+              className="w-full"
               isDisabled={!link || !text}
             >
               确定插入

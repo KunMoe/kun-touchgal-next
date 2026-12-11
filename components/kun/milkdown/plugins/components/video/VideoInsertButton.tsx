@@ -39,32 +39,38 @@ export const VideoInsertButton = ({ call }: VideoInsertButtonProps) => {
       offset={10}
     >
       <PopoverTrigger>
-        <KunButton isIconOnly variant="light">
+        <KunButton isIconOnly variant="light" aria-label="插入视频">
           <Tooltip content="插入视频" offset={16}>
             <Video className="size-6" />
           </Tooltip>
         </KunButton>
       </PopoverTrigger>
-      <PopoverContent className="w-[240px]">
+      <PopoverContent className="w-[280px]">
         {(titleProps) => (
-          <div className="w-full px-1 py-2">
-            <p className="font-bold text-sm text-foreground" {...titleProps}>
-              输入视频 URL 以插入
+          <div className="w-full space-y-3.5 p-2.5">
+            <p
+              className="text-sm font-semibold text-foreground"
+              {...titleProps}
+            >
+              插入视频
             </p>
-            <div className="flex flex-col w-full gap-2 mt-2">
-              <Input
-                value={link}
-                onChange={(e) => setLink(e.target.value)}
-                label="链接 URL"
-                size="sm"
-                variant="bordered"
-              />
-            </div>
+            <Input
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+              label="视频 URL"
+              placeholder="https://example.com/video.mp4"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              size="sm"
+              variant="bordered"
+            />
             <KunButton
-              variant="flat"
+              size="sm"
+              variant="solid"
               color="primary"
               onPress={handleVideoInsert}
-              className="w-full mt-2"
+              className="w-full"
             >
               确定插入
             </KunButton>

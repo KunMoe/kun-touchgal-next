@@ -5,7 +5,7 @@ import { KunButton } from '~/components/ui/Button'
 import { CardBody } from '~/components/ui/Card'
 import { Input } from '~/components/ui/Input'
 import { Divider } from '~/components/ui/Divider'
-import { Calendar, Filter } from 'lucide-react'
+import { Calendar, Filter, RotateCcw } from 'lucide-react'
 import {
   ALL_SUPPORTED_LANGUAGE,
   ALL_SUPPORTED_PLATFORM,
@@ -132,122 +132,123 @@ export const AdvancedFilterPanel = ({
   return (
     <>
       <Divider />
-      <CardBody className="pt-3">
-        <div className="flex flex-col gap-3">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <KunSelect
-              label="类型筛选"
-              placeholder="选择类型"
-              options={TYPE_OPTIONS}
-              value={selectedType}
-              onValueChange={setSelectedType}
-              startContent={<Filter className="size-4 text-default-400" />}
-              radius="lg"
-              size="sm"
-            />
+      <CardBody className="gap-4 pt-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <KunSelect
+            label="类型筛选"
+            placeholder="选择类型"
+            options={TYPE_OPTIONS}
+            value={selectedType}
+            onValueChange={setSelectedType}
+            startContent={
+              <Filter className="size-3.5 shrink-0 text-default-400" />
+            }
+            size="sm"
+          />
 
-            <KunSelect
-              label="语言筛选"
-              placeholder="选择语言"
-              options={LANGUAGE_OPTIONS}
-              value={selectedLanguage}
-              onValueChange={setSelectedLanguage}
-              startContent={<Filter className="size-4 text-default-400" />}
-              radius="lg"
-              size="sm"
-            />
+          <KunSelect
+            label="语言筛选"
+            placeholder="选择语言"
+            options={LANGUAGE_OPTIONS}
+            value={selectedLanguage}
+            onValueChange={setSelectedLanguage}
+            startContent={
+              <Filter className="size-3.5 shrink-0 text-default-400" />
+            }
+            size="sm"
+          />
 
-            <KunSelect
-              label="平台筛选"
-              placeholder="选择平台"
-              options={PLATFORM_OPTIONS}
-              value={selectedPlatform}
-              onValueChange={setSelectedPlatform}
-              startContent={<Filter className="size-4 text-default-400" />}
-              radius="lg"
-              size="sm"
-            />
-          </div>
+          <KunSelect
+            label="平台筛选"
+            placeholder="选择平台"
+            options={PLATFORM_OPTIONS}
+            value={selectedPlatform}
+            onValueChange={setSelectedPlatform}
+            startContent={
+              <Filter className="size-3.5 shrink-0 text-default-400" />
+            }
+            size="sm"
+          />
 
-          <div className="flex flex-wrap sm:flex-nowrap gap-3">
-            {/* 「全部」与具体的年份 (月份) 互斥: 刚选上「全部」就只留它, 否则把它去掉 */}
-            <KunMultiSelect
-              allowEmpty={false}
-              label="发售年份"
-              placeholder="选择年份"
-              options={yearOptions}
-              values={selectedYears}
-              onValuesChange={(years) => {
-                if (years.includes('all') && !selectedYears.includes('all')) {
-                  setSelectedYears(['all'])
-                  setSelectedMonths(['all'])
-                } else {
-                  setSelectedYears(years.filter((year) => year !== 'all'))
-                }
-              }}
-              startContent={<Calendar className="size-4 text-default-400" />}
-              radius="lg"
-              size="sm"
-            />
-
-            <KunMultiSelect
-              allowEmpty={false}
-              label="发售月份"
-              placeholder="选择月份"
-              options={MONTH_OPTIONS}
-              values={selectedMonths}
-              onValuesChange={(months) => {
-                if (months.includes('all') && !selectedMonths.includes('all')) {
-                  setSelectedMonths(['all'])
-                } else {
-                  setSelectedMonths(months.filter((month) => month !== 'all'))
-                }
-              }}
-              startContent={<Calendar className="size-4 text-default-400" />}
-              radius="lg"
-              size="sm"
-              isDisabled={
-                selectedYears.includes('all') ||
-                selectedYears.includes('future')
-              }
-            />
-
-            {setMinRatingCount && (
-              <Input
-                type="number"
-                label="最低评分人数（仅评分排序生效）"
-                placeholder={String(defaultMinRatingCount)}
-                size="sm"
-                value={String(minRatingCount)}
-                min={0}
-                max={MAX_GALGAME_MIN_RATING_COUNT}
-                onValueChange={(value) => {
-                  const count = normalizeMinRatingCountInput(value)
-                  if (count !== null) {
-                    setMinRatingCount(count)
-                  }
-                }}
-                isDisabled={sortField !== 'rating'}
-              />
-            )}
-
-            <KunButton
-              radius="lg"
-              size="lg"
-              variant="flat"
-              className="text-sm ml-auto"
-              onPress={() => {
-                setSelectedType('all')
-                setSelectedLanguage('all')
-                setSelectedPlatform('all')
+          {/* 「全部」与具体的年份 (月份) 互斥: 刚选上「全部」就只留它, 否则把它去掉 */}
+          <KunMultiSelect
+            allowEmpty={false}
+            label="发售年份"
+            placeholder="选择年份"
+            options={yearOptions}
+            values={selectedYears}
+            onValuesChange={(years) => {
+              if (years.includes('all') && !selectedYears.includes('all')) {
                 setSelectedYears(['all'])
                 setSelectedMonths(['all'])
-                setMinRatingCount?.(defaultMinRatingCount)
+              } else {
+                setSelectedYears(years.filter((year) => year !== 'all'))
+              }
+            }}
+            startContent={
+              <Calendar className="size-3.5 shrink-0 text-default-400" />
+            }
+            size="sm"
+          />
+
+          <KunMultiSelect
+            allowEmpty={false}
+            label="发售月份"
+            placeholder="选择月份"
+            options={MONTH_OPTIONS}
+            values={selectedMonths}
+            onValuesChange={(months) => {
+              if (months.includes('all') && !selectedMonths.includes('all')) {
+                setSelectedMonths(['all'])
+              } else {
+                setSelectedMonths(months.filter((month) => month !== 'all'))
+              }
+            }}
+            startContent={
+              <Calendar className="size-3.5 shrink-0 text-default-400" />
+            }
+            size="sm"
+            isDisabled={
+              selectedYears.includes('all') || selectedYears.includes('future')
+            }
+          />
+
+          {setMinRatingCount && (
+            <Input
+              type="number"
+              label="最低评分人数（仅评分排序生效）"
+              placeholder={String(defaultMinRatingCount)}
+              size="sm"
+              value={String(minRatingCount)}
+              min={0}
+              max={MAX_GALGAME_MIN_RATING_COUNT}
+              onValueChange={(value) => {
+                const count = normalizeMinRatingCountInput(value)
+                if (count !== null) {
+                  setMinRatingCount(count)
+                }
               }}
-            >
-              重置筛选
-            </KunButton>
-          </div>
+              isDisabled={sortField !== 'rating'}
+            />
+          )}
+        </div>
+
+        <div className="flex items-center justify-end border-t border-default-100 pt-3">
+          <KunButton
+            size="sm"
+            variant="flat"
+            startContent={<RotateCcw className="size-3.5" />}
+            onPress={() => {
+              setSelectedType('all')
+              setSelectedLanguage('all')
+              setSelectedPlatform('all')
+              setSelectedYears(['all'])
+              setSelectedMonths(['all'])
+              setMinRatingCount?.(defaultMinRatingCount)
+            }}
+          >
+            重置筛选
+          </KunButton>
         </div>
       </CardBody>
     </>

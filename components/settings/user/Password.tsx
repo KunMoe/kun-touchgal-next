@@ -6,6 +6,7 @@ import { Card, CardBody, CardFooter, CardHeader } from '~/components/ui/Card'
 import { Input } from '~/components/ui/Input'
 import { Divider } from '~/components/ui/Divider'
 import { Link } from '~/components/ui/Link'
+import { LockKeyhole } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { passwordSchema } from '~/validations/user'
 import { kunFetchPost } from '~/utils/kunFetch'
@@ -48,33 +49,43 @@ export const Password = () => {
             输入当前密码后设置新密码，保存成功后需要重新登录。
           </p>
         </CardHeader>
-        <CardBody className="space-y-4 overflow-visible px-5 py-4">
-          <Controller
-            name="oldPassword"
-            control={control}
-            render={({ field }) => (
-              <Input
-                {...field}
-                type="password"
-                label="旧密码"
-                autoComplete="current-password"
-                {...errorOf('oldPassword')}
-              />
-            )}
-          />
-          <Controller
-            name="newPassword"
-            control={control}
-            render={({ field }) => (
-              <Input
-                {...field}
-                type="password"
-                label="新密码"
-                autoComplete="new-password"
-                {...errorOf('newPassword')}
-              />
-            )}
-          />
+        <CardBody className="overflow-visible px-5 py-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Controller
+              name="oldPassword"
+              control={control}
+              render={({ field }) => (
+                <Input
+                  {...field}
+                  type="password"
+                  label="旧密码"
+                  placeholder="请输入当前密码"
+                  autoComplete="current-password"
+                  startContent={
+                    <LockKeyhole className="size-4 pointer-events-none shrink-0 text-default-400" />
+                  }
+                  {...errorOf('oldPassword')}
+                />
+              )}
+            />
+            <Controller
+              name="newPassword"
+              control={control}
+              render={({ field }) => (
+                <Input
+                  {...field}
+                  type="password"
+                  label="新密码"
+                  placeholder="请输入新密码"
+                  autoComplete="new-password"
+                  startContent={
+                    <LockKeyhole className="size-4 pointer-events-none shrink-0 text-default-400" />
+                  }
+                  {...errorOf('newPassword')}
+                />
+              )}
+            />
+          </div>
         </CardBody>
 
         <CardFooter className="flex flex-col items-start gap-3 border-t border-default-100 bg-default-50/60 px-5 py-4 sm:flex-row sm:items-center dark:bg-default-100/10">

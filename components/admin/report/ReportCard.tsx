@@ -222,12 +222,17 @@ export const ReportCard = ({
         </CardBody>
       </Card>
 
-      <Modal isOpen={isOpen} onClose={onClose} placement="center">
+      <Modal
+        isOpen={isOpen}
+        onClose={onClose}
+        placement="center"
+        scrollBehavior="inside"
+      >
         <ModalContent>
           <ModalHeader className="flex flex-col gap-1">
             {actionType === 'reject' ? '驳回举报' : '删除内容并处理举报'}
           </ModalHeader>
-          <ModalBody>
+          <ModalBody className="gap-4">
             <Textarea
               value={handleContent}
               label="反馈回复内容 (可选)"
@@ -237,7 +242,7 @@ export const ReportCard = ({
                   ? '留空将使用默认回复：已驳回'
                   : '留空将使用默认回复：已处理'
               }
-              minRows={2}
+              minRows={3}
               maxRows={8}
             />
             <p className="text-sm text-default-500">

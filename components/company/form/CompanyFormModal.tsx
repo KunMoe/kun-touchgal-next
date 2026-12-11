@@ -141,31 +141,38 @@ export const CompanyFormModal: FC<Props> = ({
   return (
     <Modal
       size="2xl"
+      scrollBehavior="inside"
       isOpen={isOpen}
       onClose={handleClose}
       isDismissable={false}
       isKeyboardDismissDisabled={true}
     >
       <ModalContent>
-        <KunForm isPending={isSubmitting} onSubmit={handleSubmit}>
+        <KunForm
+          className="contents"
+          isPending={isSubmitting}
+          onSubmit={handleSubmit}
+        >
           <ModalHeader>{isEdit ? '编辑会社信息' : '创建新会社'}</ModalHeader>
           <ModalBody>
-            <div className="space-y-6">
-              <Input
-                {...register('name')}
-                label="会社名"
-                placeholder="输入会社名"
-              />
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Input
+                  {...register('name')}
+                  label="会社名"
+                  placeholder="输入会社名"
+                />
 
-              <KunMultiSelect
-                label="主要语言"
-                placeholder="请选择主要语言"
-                options={languages}
-                values={watch().primary_language}
-                onValuesChange={(next) => {
-                  setValue('primary_language', next)
-                }}
-              />
+                <KunMultiSelect
+                  label="主要语言"
+                  placeholder="请选择主要语言"
+                  options={languages}
+                  values={watch().primary_language}
+                  onValuesChange={(next) => {
+                    setValue('primary_language', next)
+                  }}
+                />
+              </div>
 
               <Textarea
                 {...register('introduction')}
@@ -204,7 +211,7 @@ export const CompanyFormModal: FC<Props> = ({
             </div>
           </ModalBody>
           <ModalFooter>
-            <KunButton variant="flat" onPress={handleClose}>
+            <KunButton variant="light" onPress={handleClose}>
               取消
             </KunButton>
             <KunSubmitButton color="primary">

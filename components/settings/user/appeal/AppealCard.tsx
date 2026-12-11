@@ -103,9 +103,7 @@ export const AppealCard = ({ item, onRefresh }: Props) => {
             size={modalSize}
             isOpen={isOpen}
             onClose={onClose}
-            scrollBehavior={
-              item.contentType === 'resource' ? 'outside' : 'normal'
-            }
+            scrollBehavior="inside"
             isDismissable={false}
             isKeyboardDismissDisabled={true}
           >

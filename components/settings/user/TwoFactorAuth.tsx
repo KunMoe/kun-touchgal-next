@@ -18,6 +18,7 @@ import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import toast from 'react-hot-toast'
 import { useMounted } from '~/hooks/useMounted'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
+import { LockKeyhole } from 'lucide-react'
 import { KunButton } from '~/components/ui/Button'
 import { KunForm, KunSubmitButton } from '~/components/kun/form/KunForm'
 
@@ -278,7 +279,13 @@ export const TwoFactorAuth = () => {
         </CardFooter>
       </Card>
 
-      <Modal isOpen={isPasswordOpen} onClose={closePasswordModal} size="md">
+      <Modal
+        isOpen={isPasswordOpen}
+        onClose={closePasswordModal}
+        size="md"
+        placement="center"
+        scrollBehavior="inside"
+      >
         <ModalContent>
           <KunForm
             className="contents"
@@ -288,7 +295,7 @@ export const TwoFactorAuth = () => {
             }}
           >
             <ModalHeader>确认当前密码</ModalHeader>
-            <ModalBody>
+            <ModalBody className="gap-4">
               <p className="text-sm text-default-500">
                 为确认是您本人操作，生成两步验证密钥前请输入当前密码。
               </p>
@@ -297,7 +304,11 @@ export const TwoFactorAuth = () => {
                 type="password"
                 name="current-password"
                 label="当前密码"
+                placeholder="请输入当前密码"
                 autoComplete="current-password"
+                startContent={
+                  <LockKeyhole className="size-4 pointer-events-none shrink-0 text-default-400" />
+                }
                 value={currentPassword}
                 onValueChange={setCurrentPassword}
               />
@@ -316,54 +327,64 @@ export const TwoFactorAuth = () => {
         </ModalContent>
       </Modal>
 
-      <Modal isOpen={isOpen} onClose={onClose} size="lg">
+      <Modal
+        isOpen={isOpen}
+        onClose={onClose}
+        size="lg"
+        scrollBehavior="inside"
+      >
         <ModalContent>
           <ModalHeader>设置两步验证</ModalHeader>
           <ModalBody>
-            <div className="space-y-6">
+            <div className="space-y-5">
               <div className="space-y-2">
-                <h3 className="text-lg font-medium">步骤 1: 扫描二维码</h3>
+                <h3 className="text-base font-semibold">步骤 1: 扫描二维码</h3>
                 <p className="text-sm text-default-500">
                   使用 Google Authenticator、Microsoft Authenticator
                   或其他身份验证器应用扫描下方的二维码
                 </p>
                 {authStatus.qrCodeUrl && (
-                  <div className="flex justify-center my-4">
+                  <div className="my-3 flex justify-center">
                     <img
                       src={authStatus.qrCodeUrl}
                       alt="两步验证二维码"
                       width={200}
                       height={200}
+                      className="rounded-xl border border-default-200 p-2 bg-white"
                     />
                   </div>
                 )}
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-lg font-medium">步骤 2: 输入验证码</h3>
+                <h3 className="text-base font-semibold">步骤 2: 输入验证码</h3>
                 <p className="text-sm text-default-500">
                   打开身份验证器应用，输入显示的 6 位验证码
                 </p>
                 <Input
+                  label="6 位验证码"
                   value={authStatus.token}
                   onValueChange={(value) =>
                     setAuthStatus({ ...authStatus, token: value })
                   }
-                  placeholder="6 位验证码"
+                  placeholder="请输入 6 位验证码"
                   inputMode="numeric"
                   autoComplete="one-time-code"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   maxLength={6}
-                  className="text-lg tracking-widest text-center"
                 />
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-lg font-medium">密钥</h3>
+                <h3 className="text-base font-semibold">手动输入密钥</h3>
                 <p className="text-sm text-default-500">
                   如果无法扫描二维码，您可以手动将此密钥输入到身份验证器应用中
                 </p>
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
                   <Input
+                    aria-label="两步验证密钥"
                     value={authStatus.secret}
                     readOnly
                     className="font-mono"
@@ -371,6 +392,7 @@ export const TwoFactorAuth = () => {
                   <KunButton
                     color="primary"
                     variant="flat"
+                    className="shrink-0"
                     onPress={() => {
                       navigator.clipboard.writeText(authStatus.secret)
                       toast.success('密钥已复制到剪贴板')
@@ -383,7 +405,7 @@ export const TwoFactorAuth = () => {
             </div>
           </ModalBody>
           <ModalFooter>
-            <KunButton color="danger" variant="light" onPress={onClose}>
+            <KunButton variant="light" onPress={onClose}>
               取消
             </KunButton>
             <KunButton
@@ -398,57 +420,65 @@ export const TwoFactorAuth = () => {
         </ModalContent>
       </Modal>
 
-      <Modal isOpen={isDisableOpen} onClose={closeDisableModal} size="md">
+      <Modal
+        isOpen={isDisableOpen}
+        onClose={closeDisableModal}
+        size="md"
+        placement="center"
+        scrollBehavior="inside"
+      >
         <ModalContent>
           <ModalHeader>关闭两步验证</ModalHeader>
-          <ModalBody>
-            <div className="space-y-4">
-              <p className="text-sm text-default-500">
-                请输入身份验证器应用中的 6 位验证码，或使用一个备用验证码。
-              </p>
-              <Input
-                value={disableToken}
-                onValueChange={setDisableToken}
-                placeholder={
-                  isUsingBackupCode ? '输入备用验证码' : '输入 6 位验证码'
-                }
-                maxLength={isUsingBackupCode ? 10 : 6}
-                className="text-lg text-center"
-              />
-              <button
-                type="button"
-                className="relative inline-flex items-center text-base text-primary no-underline transition-opacity outline-hidden tap-highlight-transparent hover:opacity-hover active:opacity-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
-                onClick={() => {
-                  setIsUsingBackupCode((value) => !value)
-                  setDisableToken('')
-                }}
-                disabled={isPending}
+          <ModalBody className="gap-4">
+            <p className="text-sm text-default-500">
+              请输入身份验证器应用中的 6 位验证码，或使用一个备用验证码。
+            </p>
+            <Input
+              label={isUsingBackupCode ? '备用验证码' : '6 位验证码'}
+              value={disableToken}
+              onValueChange={setDisableToken}
+              placeholder={
+                isUsingBackupCode ? '请输入备用验证码' : '请输入 6 位验证码'
+              }
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={isUsingBackupCode ? 10 : 6}
+            />
+            <button
+              type="button"
+              className="relative inline-flex w-fit items-center text-sm text-primary no-underline transition-opacity outline-hidden tap-highlight-transparent hover:opacity-hover active:opacity-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
+              onClick={() => {
+                setIsUsingBackupCode((value) => !value)
+                setDisableToken('')
+              }}
+              disabled={isPending}
+            >
+              {isUsingBackupCode ? '使用身份验证器验证码' : '使用备用验证码'}
+              <svg
+                aria-hidden="true"
+                fill="none"
+                focusable="false"
+                height="1em"
+                shapeRendering="geometricPrecision"
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="1.5"
+                viewBox="0 0 24 24"
+                width="1em"
+                className="mx-1 flex self-center text-current"
               >
-                {isUsingBackupCode ? '使用身份验证器验证码' : '使用备用验证码'}
-                <svg
-                  aria-hidden="true"
-                  fill="none"
-                  focusable="false"
-                  height="1em"
-                  shapeRendering="geometricPrecision"
-                  stroke="currentColor"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="1.5"
-                  viewBox="0 0 24 24"
-                  width="1em"
-                  className="self-center flex mx-1 text-current"
-                >
-                  <path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6" />
-                  <path d="M15 3h6v6" />
-                  <path d="M10 14L21 3" />
-                </svg>
-              </button>
-            </div>
+                <path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6" />
+                <path d="M15 3h6v6" />
+                <path d="M10 14L21 3" />
+              </svg>
+            </button>
           </ModalBody>
           <ModalFooter>
             <KunButton
-              color="danger"
               variant="light"
               onPress={closeDisableModal}
               isDisabled={isPending}

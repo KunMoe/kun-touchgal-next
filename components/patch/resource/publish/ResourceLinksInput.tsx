@@ -6,7 +6,6 @@ import { KunButton } from '~/components/ui/Button'
 import { Input } from '~/components/ui/Input'
 import { Card, CardBody } from '~/components/ui/Card'
 import { Chip } from '~/components/ui/Chip'
-import { Divider } from '~/components/ui/Divider'
 import { Plus, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useShallow } from 'zustand/react/shallow'
@@ -133,17 +132,19 @@ export const ResourceLinksInput = ({
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-1">
-          <h3 className="text-lg font-medium">资源链接</h3>
+          <h3 className="text-base font-semibold text-foreground">资源链接</h3>
           <p className="text-sm text-default-500">
             每条资源链接都拥有独立的存储类型、大小、提取码和解压码
           </p>
         </div>
 
         <KunButton
+          size="sm"
           variant="flat"
+          color="primary"
           startContent={<Plus className="size-4" />}
           onPress={() => append(emptyLink(defaultStorage))}
         >
@@ -160,15 +161,21 @@ export const ResourceLinksInput = ({
         const linkErrors: LinkErrors | undefined = errors.links?.[index]
 
         return (
-          <Card key={link.key} className="border border-default-200">
+          <Card
+            key={link.key}
+            shadow="none"
+            className="border border-default-200 bg-default-50/40 dark:bg-default-100/20"
+          >
             <CardBody className="space-y-4">
               <div className="flex items-center justify-between">
-                <Chip color="primary" variant="flat">
+                <Chip color="primary" variant="flat" size="sm">
                   链接 #{index + 1}
                 </Chip>
 
                 <KunButton
                   isIconOnly
+                  size="sm"
+                  aria-label={`删除链接 #${index + 1}`}
                   variant="light"
                   color="danger"
                   isDisabled={fields.length === 1}
@@ -210,7 +217,7 @@ export const ResourceLinksInput = ({
                 />
               )}
 
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {link.storage === 's3' ? (
                   // 对象存储的地址与大小由服务端按文件写下: 这两格只展示, 置灰且不可点击。
                   // 禁用态只把整块变成半透明, 浅色主题下反而比可编辑的格子更白, 所以底色加深一档
@@ -291,7 +298,7 @@ export const ResourceLinksInput = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Controller
                   name={`links.${index}.code`}
                   control={control}
@@ -320,8 +327,6 @@ export const ResourceLinksInput = ({
                   )}
                 />
               </div>
-
-              {index !== fields.length - 1 && <Divider />}
             </CardBody>
           </Card>
         )

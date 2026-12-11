@@ -78,7 +78,9 @@ export const EmailVerification = ({ username, email, type }: Props) => {
         isDisabled={countdown > 0}
         spinner={null}
         size="sm"
+        color="primary"
         variant="light"
+        className="-me-1 h-7 min-w-0 shrink-0 px-2 text-xs font-medium"
       >
         {loading
           ? '发送中...'

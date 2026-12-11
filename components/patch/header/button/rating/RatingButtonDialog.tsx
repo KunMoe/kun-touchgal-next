@@ -12,6 +12,8 @@ interface Props {
 export const RatingButtonDialog = ({ patchId, isOpen, onClose }: Props) => {
   return (
     <Modal
+      size="lg"
+      scrollBehavior="inside"
       isOpen={isOpen}
       onClose={onClose}
       isDismissable={false}

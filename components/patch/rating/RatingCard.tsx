@@ -290,6 +290,8 @@ export const RatingCard = memo(function RatingCard({
       </CardBody>
 
       <Modal
+        size="lg"
+        scrollBehavior="inside"
         isOpen={isOpen}
         onClose={onClose}
         isDismissable={false}
@@ -325,14 +327,23 @@ export const RatingCard = memo(function RatingCard({
         </ModalContent>
       </Modal>
 
-      <Modal isOpen={isOpenReport} onClose={onCloseReport}>
+      <Modal
+        isOpen={isOpenReport}
+        onClose={onCloseReport}
+        placement="center"
+        scrollBehavior="inside"
+      >
         <ModalContent>
           <ModalHeader className="flex flex-col gap-1">举报评价</ModalHeader>
-          <ModalBody>
+          <ModalBody className="gap-4">
+            <div className="rounded-xl bg-default-100 px-3 py-2 text-xs leading-5 text-default-600 line-clamp-2">
+              {rating.shortSummary || `总分 ${rating.overall}/10`}
+            </div>
             <Textarea
-              label={`举报 ${rating.shortSummary.slice(0, 20) || `总分 ${rating.overall}/10`}`}
+              label="举报原因"
               isRequired
-              placeholder="请填写举报原因"
+              placeholder="请详细说明举报原因"
+              minRows={3}
               value={reportValue}
               onValueChange={setReportValue}
             />

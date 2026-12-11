@@ -104,13 +104,19 @@ export const ActionButton = ({ creator, onUpdate }: Props) => {
         </ModalContent>
       </Modal>
 
-      <Modal isOpen={isOpenDecline} onClose={onCloseDecline}>
+      <Modal
+        isOpen={isOpenDecline}
+        onClose={onCloseDecline}
+        placement="center"
+        scrollBehavior="inside"
+      >
         <ModalContent>
           <ModalHeader>拒绝申请人</ModalHeader>
-          <ModalBody>
+          <ModalBody className="gap-4">
             <Textarea
-              label="请填写拒绝原因"
+              label="拒绝原因"
               placeholder="请提供拒绝原因以便申请人进行更改..."
+              minRows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               isRequired

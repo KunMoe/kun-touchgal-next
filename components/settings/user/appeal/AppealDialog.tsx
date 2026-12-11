@@ -184,16 +184,20 @@ export const AppealDialog = ({ item, onClose, onSuccess }: Props) => {
 
       <ModalBody>
         <div className="space-y-6">
-          <div className="space-y-2">
-            <h3 className="text-lg font-medium">资源详情</h3>
+          <div className="space-y-4">
+            <h3 className="text-base font-semibold text-foreground">
+              资源详情
+            </h3>
             <Input
               label="资源标题"
+              placeholder="请填写资源标题"
               value={name}
               onValueChange={setName}
               maxLength={300}
             />
             <Textarea
               label="资源介绍"
+              placeholder="请填写资源介绍"
               value={note}
               onValueChange={setNote}
               maxLength={10007}
@@ -202,6 +206,7 @@ export const AppealDialog = ({ item, onClose, onSuccess }: Props) => {
               <Input
                 id={`${fieldId}-modelName`}
                 label="模型型号"
+                placeholder="请填写 AI 翻译使用的模型型号"
                 value={modelName}
                 onValueChange={setModelName}
                 isRequired
@@ -212,9 +217,11 @@ export const AppealDialog = ({ item, onClose, onSuccess }: Props) => {
             )}
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div className="space-y-1">
-              <h3 className="text-lg font-medium">资源链接</h3>
+              <h3 className="text-base font-semibold text-foreground">
+                资源链接
+              </h3>
               <p className="text-sm text-default-500">
                 申诉只能修改已有链接的内容，不能增删链接或更换存储类型
               </p>
@@ -227,7 +234,11 @@ export const AppealDialog = ({ item, onClose, onSuccess }: Props) => {
               const errors = showErrors ? linkErrors[index] : null
               const groupId = `${fieldId}-${index}`
               return (
-                <Card key={link.id} className="border border-default-200">
+                <Card
+                  key={link.id}
+                  shadow="none"
+                  className="border border-default-200 bg-default-50/40 dark:bg-default-100/20"
+                >
                   <CardBody
                     role="group"
                     aria-labelledby={`${groupId}-title`}
@@ -237,16 +248,16 @@ export const AppealDialog = ({ item, onClose, onSuccess }: Props) => {
                       id={`${groupId}-title`}
                       className="flex flex-wrap items-center gap-2"
                     >
-                      <Chip color="primary" variant="flat">
+                      <Chip color="primary" variant="flat" size="sm">
                         链接 #{index + 1}
                       </Chip>
-                      <Chip variant="flat">
+                      <Chip variant="flat" size="sm">
                         {SUPPORTED_RESOURCE_LINK_MAP[link.storage] ??
                           link.storage}
                       </Chip>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                       <Input
                         id={`${groupId}-content`}
                         label="资源链接"
@@ -280,7 +291,7 @@ export const AppealDialog = ({ item, onClose, onSuccess }: Props) => {
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                       <Input
                         label="提取码"
                         value={link.code}
@@ -307,7 +318,7 @@ export const AppealDialog = ({ item, onClose, onSuccess }: Props) => {
       </ModalBody>
 
       <ModalFooter>
-        <KunButton color="danger" variant="light" onPress={onClose}>
+        <KunButton variant="light" onPress={onClose}>
           取消
         </KunButton>
         {submitButton}

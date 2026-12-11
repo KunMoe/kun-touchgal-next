@@ -51,9 +51,9 @@ export const ResourceDetailsForm = ({
   const showModelName = selectedTypes?.includes('ai')
 
   return (
-    <div className="space-y-2">
-      <h3 className="text-lg font-medium">资源详情</h3>
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+    <div className="space-y-4">
+      <h3 className="text-base font-semibold text-foreground">资源详情</h3>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <Controller
           name="type"
           control={control}
@@ -104,43 +104,53 @@ export const ResourceDetailsForm = ({
             />
           )}
         />
-
-        {showEmulatorType && (
-          <Controller
-            name="emulatorType"
-            control={control}
-            render={({ field }) => (
-              <KunMultiSelect
-                isRequired
-                label="模拟器类型"
-                placeholder="请选择模拟器类型"
-                options={EMULATOR_TYPE_OPTIONS}
-                values={field.value}
-                onValuesChange={field.onChange}
-                isInvalid={!!errors.emulatorType}
-                errorMessage={errors.emulatorType?.message}
-              />
-            )}
-          />
-        )}
-
-        {showModelName && (
-          <Controller
-            name="modelName"
-            control={control}
-            render={({ field }) => (
-              <Input
-                {...field}
-                isRequired
-                label="模型型号"
-                placeholder="请填写 AI 翻译使用的模型型号, 例如 DeepSeek-V3"
-                isInvalid={!!errors.modelName}
-                errorMessage={errors.modelName?.message}
-              />
-            )}
-          />
-        )}
       </div>
+
+      {(showEmulatorType || showModelName) && (
+        <div
+          className={
+            showEmulatorType && showModelName
+              ? 'grid grid-cols-1 gap-4 md:grid-cols-2'
+              : 'grid grid-cols-1 gap-4'
+          }
+        >
+          {showEmulatorType && (
+            <Controller
+              name="emulatorType"
+              control={control}
+              render={({ field }) => (
+                <KunMultiSelect
+                  isRequired
+                  label="模拟器类型"
+                  placeholder="请选择模拟器类型"
+                  options={EMULATOR_TYPE_OPTIONS}
+                  values={field.value}
+                  onValuesChange={field.onChange}
+                  isInvalid={!!errors.emulatorType}
+                  errorMessage={errors.emulatorType?.message}
+                />
+              )}
+            />
+          )}
+
+          {showModelName && (
+            <Controller
+              name="modelName"
+              control={control}
+              render={({ field }) => (
+                <Input
+                  {...field}
+                  isRequired
+                  label="模型型号"
+                  placeholder="请填写 AI 翻译使用的模型型号, 例如 DeepSeek-V3"
+                  isInvalid={!!errors.modelName}
+                  errorMessage={errors.modelName?.message}
+                />
+              )}
+            />
+          )}
+        </div>
+      )}
 
       <Controller
         name="name"

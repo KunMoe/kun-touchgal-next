@@ -98,7 +98,7 @@ export const EmailTemplate = ({ onSubmitted }: Props) => {
   return (
     <div className="space-y-6">
       <Card>
-        <CardBody className="space-y-6">
+        <CardBody className="space-y-5">
           <div>
             <h3 className="text-lg font-semibold">群发邮件</h3>
             <p className="text-sm text-default-500">给所有用户发送邮件</p>
@@ -116,7 +116,7 @@ export const EmailTemplate = ({ onSubmitted }: Props) => {
             ))}
           </RadioGroup>
 
-          <>
+          <div className="space-y-4">
             <Input
               label="标题"
               placeholder="请输入您的标题"
@@ -136,22 +136,23 @@ export const EmailTemplate = ({ onSubmitted }: Props) => {
               }
               minRows={4}
             />
-            <p className="text-sm">
-              内容支持 HTML, 可以使用{' '}
+            <p className="text-sm text-default-500">
+              内容支持 HTML，可以使用{' '}
               <Link
                 isExternal
                 showAnchorIcon
                 href="https://www.wangeditor.com/demo/get-html.html"
+                className="text-sm"
               >
                 wangEditor
-              </Link>
-              进行编辑, 编辑完成后复制下方输出的 HTML 即可
+              </Link>{' '}
+              进行编辑，编辑完成后复制下方输出的 HTML 即可。
             </p>
-          </>
+          </div>
 
           <div className="flex justify-end">
             <KunButton
-              color="secondary"
+              color="primary"
               endContent={<Mail className="w-4 h-4" />}
               onPress={onOpen}
               isDisabled={
@@ -166,7 +167,7 @@ export const EmailTemplate = ({ onSubmitted }: Props) => {
         </CardBody>
       </Card>
 
-      <Modal isOpen={isOpen} onClose={onClose}>
+      <Modal isOpen={isOpen} onClose={onClose} scrollBehavior="inside">
         <ModalContent>
           <ModalHeader className="flex flex-col gap-1">
             您确定要向全体用户发送下面的邮件吗?

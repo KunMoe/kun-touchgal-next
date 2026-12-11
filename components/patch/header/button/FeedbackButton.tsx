@@ -15,14 +15,12 @@ import type { Patch } from '~/types/api/patch'
 const FeedbackDialog = lazy(() => import('./FeedbackDialog'))
 
 interface FeedbackDialogContentFallbackProps {
-  patchName: string
   inputValue: string
   onInputChange: (value: string) => void
   onClose: () => void
 }
 
 const FeedbackDialogContentFallback = ({
-  patchName,
   inputValue,
   onInputChange,
   onClose
@@ -30,19 +28,21 @@ const FeedbackDialogContentFallback = ({
   return (
     <>
       <ModalBody>
-        <label
-          className="block text-sm text-foreground"
-          htmlFor="feedback-fallback"
-        >
-          游戏 {patchName} 的反馈 <span className="text-danger">*</span>
-        </label>
-        <textarea
-          id="feedback-fallback"
-          className="min-h-32 w-full resize-none rounded-xl border border-default-200 bg-default-100 px-3 py-2 text-sm outline-none transition-colors focus:border-primary"
-          placeholder="请填写反馈内容 (游戏错误, 资源失效, 游戏介绍错误等等, 请尽可能详细并指明具体的位置)"
-          value={inputValue}
-          onChange={(event) => onInputChange(event.target.value)}
-        />
+        <div className="flex flex-col">
+          <label
+            className="block pb-2 text-sm text-foreground"
+            htmlFor="feedback-fallback"
+          >
+            反馈内容 <span className="text-danger">*</span>
+          </label>
+          <textarea
+            id="feedback-fallback"
+            className="min-h-28 w-full resize-none rounded-xl bg-default-100 px-3 py-2 text-sm outline-none transition-colors focus:ring-2 focus:ring-focus"
+            placeholder="请填写反馈内容 (游戏错误, 资源失效, 游戏介绍错误等等, 请尽可能详细并指明具体的位置)"
+            value={inputValue}
+            onChange={(event) => onInputChange(event.target.value)}
+          />
+        </div>
       </ModalBody>
       <ModalFooter>
         <KunButton variant="light" onPress={onClose}>
@@ -90,7 +90,6 @@ export const FeedbackButton = ({ patch }: Props) => {
             <Suspense
               fallback={
                 <FeedbackDialogContentFallback
-                  patchName={patch.name}
                   inputValue={inputValue}
                   onInputChange={setInputValue}
                   onClose={() => setIsOpen(false)}
@@ -99,7 +98,6 @@ export const FeedbackButton = ({ patch }: Props) => {
             >
               <FeedbackDialog
                 patchId={patch.id}
-                patchName={patch.name}
                 inputValue={inputValue}
                 onInputChange={setInputValue}
                 onSubmitSuccess={() => setInputValue('')}

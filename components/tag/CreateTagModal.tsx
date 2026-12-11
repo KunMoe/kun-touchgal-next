@@ -72,12 +72,21 @@ export const CreateTagModal = ({ isOpen, onClose, onSuccess }: Props) => {
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} size="2xl">
+    <Modal
+      isOpen={isOpen}
+      onClose={handleClose}
+      size="xl"
+      scrollBehavior="inside"
+    >
       <ModalContent>
-        <KunForm isPending={isSubmitting} onSubmit={handleCreateTag}>
+        <KunForm
+          className="contents"
+          isPending={isSubmitting}
+          onSubmit={handleCreateTag}
+        >
           <ModalHeader>创建新标签</ModalHeader>
           <ModalBody>
-            <div className="space-y-6">
+            <div className="space-y-4">
               <Input
                 {...register('name')}
                 label="标签名称"
@@ -103,7 +112,7 @@ export const CreateTagModal = ({ isOpen, onClose, onSuccess }: Props) => {
             </div>
           </ModalBody>
           <ModalFooter>
-            <KunButton variant="flat" onPress={handleClose}>
+            <KunButton variant="light" onPress={handleClose}>
               取消
             </KunButton>
             <KunSubmitButton color="primary">创建</KunSubmitButton>

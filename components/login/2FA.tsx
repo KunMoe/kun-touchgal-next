@@ -58,11 +58,11 @@ export const TwoFactor = () => {
 
   return (
     <KunForm
-      className="space-y-4 w-72"
+      className="flex w-full flex-col gap-4"
       isPending={isPending}
       onSubmit={handleSubmit}
     >
-      <p className="text-default-500">
+      <p className="text-center text-sm text-default-500">
         {isUsingBackupCode
           ? '请输入您的备用验证码'
           : '请输入身份验证器应用中显示的验证码'}
@@ -71,19 +71,25 @@ export const TwoFactor = () => {
       <Input
         isRequired
         label={isUsingBackupCode ? '备用验证码' : '6 位验证码'}
+        placeholder={
+          isUsingBackupCode ? '请输入备用验证码' : '请输入 6 位验证码'
+        }
         value={token}
         onValueChange={setToken}
         variant="bordered"
         inputMode="numeric"
         autoComplete="one-time-code"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
         maxLength={isUsingBackupCode ? 10 : 6}
       />
 
-      <KunSubmitButton color="primary" className="w-full">
+      <KunSubmitButton color="primary" className="mt-1 w-full">
         {isPending ? '验证中...' : '验证'}
       </KunSubmitButton>
 
-      <KunTextDivider dividerClass="my-4" text="或" />
+      <KunTextDivider dividerClass="my-1" text="或" />
 
       <KunButton
         type="button"

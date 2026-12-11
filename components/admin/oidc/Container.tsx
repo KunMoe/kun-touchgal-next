@@ -280,14 +280,25 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
             {editingId === null ? '新建 OIDC 应用' : '编辑 OIDC 应用'}
           </ModalHeader>
           <ModalBody className="gap-4">
-            <Input
-              label="应用名称"
-              value={form.clientName}
-              onValueChange={(value) =>
-                setForm((prev) => ({ ...prev, clientName: value }))
-              }
-              isRequired
-            />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Input
+                label="应用名称"
+                placeholder="例如 TouchGal Forum"
+                value={form.clientName}
+                onValueChange={(value) =>
+                  setForm((prev) => ({ ...prev, clientName: value }))
+                }
+                isRequired
+              />
+              <KunSelect
+                label="客户端认证方式"
+                options={AUTH_METHODS}
+                value={form.authMethod}
+                onValueChange={(authMethod) =>
+                  setForm((prev) => ({ ...prev, authMethod }))
+                }
+              />
+            </div>
             <Textarea
               label="回调地址 redirect_uris（每行一个）"
               placeholder="https://app.example.com/callback"
@@ -299,6 +310,7 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
             />
             <Textarea
               label="登出回调 post_logout_redirect_uris（每行一个，可选）"
+              placeholder="https://app.example.com/logout"
               value={form.postLogoutUris}
               onValueChange={(value) =>
                 setForm((prev) => ({ ...prev, postLogoutUris: value }))
@@ -323,15 +335,7 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
                 </Checkbox>
               ))}
             </CheckboxGroup>
-            <KunSelect
-              label="客户端认证方式"
-              options={AUTH_METHODS}
-              value={form.authMethod}
-              onValueChange={(authMethod) =>
-                setForm((prev) => ({ ...prev, authMethod }))
-              }
-            />
-            <div className="flex gap-6">
+            <div className="flex flex-wrap gap-6 pt-1">
               <Switch
                 isSelected={form.isFirstParty}
                 onValueChange={(value) =>
@@ -351,10 +355,10 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
                 </Switch>
               )}
             </div>
-            <p className="text-xs text-default-600">
+            <p className="text-xs leading-5 text-default-500">
               可信第一方应用登录后免同意授权；但该特性不适用于请求
               offline_access 的应用——OIDC 要求 offline_access
-              必须经用户明确同意，此类应用仍会 显示同意屏。
+              必须经用户明确同意，此类应用仍会显示同意屏。
             </p>
           </ModalBody>
           <ModalFooter>

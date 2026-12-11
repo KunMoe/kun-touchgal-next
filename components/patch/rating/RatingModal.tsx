@@ -151,42 +151,45 @@ export const RatingModal = ({
         {initial ? '编辑评分' : '撰写评分'}
       </ModalHeader>
       <ModalBody className="gap-4">
-        <KunSelect
-          label="推荐程度"
-          options={RECOMMEND_OPTIONS}
-          value={recommend}
-          onValueChange={setRecommend}
-        />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <KunSelect
+            label="推荐程度"
+            options={RECOMMEND_OPTIONS}
+            value={recommend}
+            onValueChange={setRecommend}
+          />
 
-        <Input
-          type="number"
-          label="总分 (1-10)"
-          min={1}
-          max={10}
-          value={String(overall)}
-          onValueChange={(v) => setOverall(Number(v))}
-        />
+          <Input
+            type="number"
+            label="总分 (1-10)"
+            min={1}
+            max={10}
+            value={String(overall)}
+            onValueChange={(v) => setOverall(Number(v))}
+          />
 
-        <KunSelect
-          label="游玩状态"
-          options={PLAY_STATUS_OPTIONS}
-          value={playStatus}
-          onValueChange={setPlayStatus}
-        />
+          <KunSelect
+            label="游玩状态"
+            options={PLAY_STATUS_OPTIONS}
+            value={playStatus}
+            onValueChange={setPlayStatus}
+          />
+
+          <KunSelect
+            label="剧透等级"
+            options={SPOILER_OPTIONS}
+            value={spoilerLevel}
+            onValueChange={setSpoilerLevel}
+          />
+        </div>
 
         <Textarea
           label="简评"
-          placeholder="最多 1314 字"
+          placeholder="写下您对这部作品的简评（最多 1314 字）"
           value={shortSummary}
           onValueChange={setShortSummary}
+          minRows={4}
           maxRows={10}
-        />
-
-        <KunSelect
-          label="剧透等级"
-          options={SPOILER_OPTIONS}
-          value={spoilerLevel}
-          onValueChange={setSpoilerLevel}
         />
       </ModalBody>
       <ModalFooter>

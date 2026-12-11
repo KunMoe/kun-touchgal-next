@@ -81,16 +81,21 @@ export const FeedbackHandler = ({ initialFeedback, onHandled }: Props) => {
         </DropdownMenu>
       </Dropdown>
 
-      <Modal isOpen={isOpenHandle} onClose={onCloseHandle} placement="center">
+      <Modal
+        isOpen={isOpenHandle}
+        onClose={onCloseHandle}
+        placement="center"
+        scrollBehavior="inside"
+      >
         <ModalContent>
           <ModalHeader className="flex flex-col gap-1">处理反馈</ModalHeader>
-          <ModalBody>
+          <ModalBody className="gap-4">
             <Textarea
               value={handleContent}
               label="反馈回复内容 (可选)"
               onChange={(e) => setHandleContent(e.target.value)}
               placeholder="点击确定会通知用户该反馈已被处理"
-              minRows={2}
+              minRows={3}
               maxRows={8}
             />
           </ModalBody>

@@ -35,23 +35,21 @@ const preloadAdvancedFilterPanel = () => {
   void loadAdvancedFilterPanel()
 }
 
-// 与面板同高 (两行 48px 控件), 块未到时先占位, 避免到达后再把卡片列表推下去
+// 与面板同高 (两行带外置标签的 sm 控件 + 底部重置栏), 块未到时先占位, 避免到达后再把卡片列表推下去
 const AdvancedFilterPanelFallback = () => (
   <>
     <Divider />
-    <CardBody className="pt-3">
-      <div className="flex flex-col gap-3">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Skeleton className="h-12 rounded-large" />
-          <Skeleton className="h-12 rounded-large" />
-          <Skeleton className="h-12 rounded-large" />
-        </div>
-        <div className="flex flex-wrap sm:flex-nowrap gap-3">
-          <Skeleton className="h-12 w-full rounded-large" />
-          <Skeleton className="h-12 w-full rounded-large" />
-          <Skeleton className="h-12 w-full rounded-large" />
-          <Skeleton className="h-12 w-24 shrink-0 rounded-large ml-auto" />
-        </div>
+    <CardBody className="gap-4 pt-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Skeleton className="h-14 rounded-small" />
+        <Skeleton className="h-14 rounded-small" />
+        <Skeleton className="h-14 rounded-small" />
+        <Skeleton className="h-14 rounded-small" />
+        <Skeleton className="h-14 rounded-small" />
+        <Skeleton className="h-14 rounded-small" />
+      </div>
+      <div className="flex items-center justify-end border-t border-default-100 pt-3">
+        <Skeleton className="h-8 w-24 rounded-small" />
       </div>
     </CardBody>
   </>

@@ -93,12 +93,14 @@ export const ReleaseDateInput = ({ date, setDate, errors }: Props) => {
     <div className="space-y-2">
       <h2 className="text-xl">游戏发售日期 (可选)</h2>
       <Input
-        label="发售日期"
+        aria-label="发售日期"
         placeholder="请输入游戏的发售日期"
         value={date}
         onChange={handleDateChange}
         className="max-w-xs"
         description="格式: YYYY-MM-DD (例如 2019-10-07)"
+        isInvalid={!!errors}
+        errorMessage={errors}
       />
     </div>
   )

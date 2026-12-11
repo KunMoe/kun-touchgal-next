@@ -84,8 +84,8 @@ export const KunListInput = ({
 
   return (
     <div className="space-y-2">
-      {/* label 画在输入框上方时按钮贴底与输入框对齐; 没有 label 时贴顶, 下方出现错误文案也不跟着下移 */}
-      <div className={cn('flex gap-2', label ? 'items-end' : 'items-start')}>
+      {/* 始终贴顶对齐, 有外置标签时按钮下移 28px (text-sm 行高 20px + pb-2 8px) 与输入框齐平, 下方出现错误文案也不跟着下移 */}
+      <div className="flex items-start gap-2">
         <Input
           label={label}
           aria-label={ariaLabel}
@@ -111,6 +111,7 @@ export const KunListInput = ({
           variant={buttonVariant}
           onPress={add}
           isIconOnly
+          className={cn('shrink-0', label && 'mt-7')}
           aria-label={`添加${label ?? ariaLabel}`}
         >
           <Plus size={20} />

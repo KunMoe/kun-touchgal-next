@@ -56,7 +56,11 @@ export const LoginForm = () => {
   }
 
   return (
-    <KunForm className="w-72" isPending={isPending} onSubmit={() => onOpen()}>
+    <KunForm
+      className="flex w-full flex-col gap-4"
+      isPending={isPending}
+      onSubmit={() => onOpen()}
+    >
       <Controller
         name="name"
         control={control}
@@ -65,10 +69,13 @@ export const LoginForm = () => {
             {...field}
             isRequired
             label="用户名或邮箱"
+            placeholder="请输入用户名或邮箱"
             type="text"
             variant="bordered"
             autoComplete="username"
-            className="mb-4"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
           />
         )}
       />
@@ -80,14 +87,14 @@ export const LoginForm = () => {
             {...field}
             isRequired
             label="密码"
+            placeholder="请输入密码"
             type="password"
             variant="bordered"
             autoComplete="current-password"
-            className="mb-4"
           />
         )}
       />
-      <KunSubmitButton color="primary" className="w-full">
+      <KunSubmitButton color="primary" className="mt-1 w-full">
         登录
       </KunSubmitButton>
 
@@ -97,20 +104,22 @@ export const LoginForm = () => {
         onSuccess={handleCaptchaSuccess}
       />
 
-      <KunTextDivider text="或" />
+      <KunTextDivider text="或" dividerClass="my-1" />
 
       <KunButton
         color="primary"
         variant="bordered"
-        className="w-full mb-4"
+        className="w-full"
         onPress={() => router.push('/register')}
       >
         注册
       </KunButton>
 
-      <div className="flex items-center">
-        <span className="mr-2">忘记密码?</span>
-        <Link href="/auth/forgot">重置密码</Link>
+      <div className="flex items-center justify-center gap-1.5 pt-1 text-sm text-default-500">
+        <span>忘记密码?</span>
+        <Link href="/auth/forgot" className="text-sm">
+          重置密码
+        </Link>
       </div>
     </KunForm>
   )

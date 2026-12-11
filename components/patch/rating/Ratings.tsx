@@ -253,6 +253,8 @@ export const Ratings = ({ id, targetRatingId }: Props) => {
       )}
 
       <Modal
+        size="lg"
+        scrollBehavior="inside"
         isOpen={isOpen}
         onClose={onClose}
         isDismissable={false}

@@ -9,23 +9,25 @@ interface Props {
 
 export const LoginContainer = ({ title, children }: Props) => {
   return (
-    <div className="flex items-center justify-center mx-auto my-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="flex flex-col items-center pt-8 space-y-6">
-          <div className="flex items-center space-x-2 font-medium cursor-default text-base text-default-500">
+    <div className="mx-auto flex w-full items-center justify-center px-4 py-8 sm:py-12">
+      <Card className="w-full max-w-[420px] rounded-[22px] border border-default-200/60 bg-background shadow-[0_12px_32px_rgba(15,23,42,0.05)] dark:bg-content1 dark:shadow-[0_12px_32px_rgba(0,0,0,0.15)]">
+        <CardHeader className="flex flex-col items-center gap-3 px-6 pb-2 pt-8 sm:px-8">
+          <div className="flex cursor-default items-center gap-2 text-sm font-medium text-default-500">
             <Image
               src="/logo.webp"
               priority={true}
               alt={kunMoyuMoe.titleShort}
-              width={36}
-              height={36}
+              width={32}
+              height={32}
             />
             <span>{kunMoyuMoe.titleShort}</span>
           </div>
 
-          <h1 className="text-3xl font-bold">{title}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            {title}
+          </h1>
         </CardHeader>
-        <CardBody className="flex justify-center px-8 py-6">
+        <CardBody className="flex justify-center px-6 pb-8 pt-4 sm:px-8">
           {children}
         </CardBody>
       </Card>

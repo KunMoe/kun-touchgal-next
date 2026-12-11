@@ -59,8 +59,9 @@ export const Bio = () => {
       </CardHeader>
       <CardBody className="space-y-4 overflow-visible px-5 py-4">
         <Textarea
-          label="签名"
-          autoComplete="text"
+          aria-label="签名"
+          placeholder="用一句话介绍自己或当前状态…"
+          minRows={3}
           value={bio}
           onChange={(e) => setDraft(e.target.value)}
           isInvalid={!!error}

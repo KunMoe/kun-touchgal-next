@@ -251,14 +251,25 @@ export const CommentDropdown = ({ comment, setComments, onDeleted }: Props) => {
         </ModalContent>
       </Modal>
 
-      <Modal isOpen={isOpenReport} onClose={onCloseReport}>
+      <Modal
+        isOpen={isOpenReport}
+        onClose={onCloseReport}
+        placement="center"
+        scrollBehavior="inside"
+      >
         <ModalContent>
           <ModalHeader className="flex flex-col gap-1">举报评论</ModalHeader>
-          <ModalBody>
+          <ModalBody className="gap-4">
+            {comment.contentPreview && (
+              <div className="rounded-xl bg-default-100 px-3 py-2 text-xs leading-5 text-default-600 line-clamp-2">
+                {comment.contentPreview}
+              </div>
+            )}
             <Textarea
-              label={`举报 ${(comment.contentPreview ?? '').slice(0, 20)}`}
+              label="举报原因"
               isRequired
-              placeholder="请填写举报原因"
+              placeholder="请详细说明举报原因"
+              minRows={3}
               value={reportValue}
               onChange={(e) => setReportValue(e.target.value)}
             />

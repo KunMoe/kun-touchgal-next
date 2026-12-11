@@ -80,8 +80,13 @@ export const Username = () => {
       </CardHeader>
       <CardBody className="space-y-4 overflow-visible px-5 py-4">
         <Input
-          label="用户名"
-          autoComplete="text"
+          aria-label="用户名"
+          placeholder="请输入新的用户名"
+          autoComplete="username"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          className="max-w-md"
           value={username}
           onChange={(e) => setDraft(e.target.value)}
           isInvalid={!!error}
@@ -119,8 +124,8 @@ export const Username = () => {
                   </p>
                 </ModalBody>
                 <ModalFooter>
-                  <KunButton color="danger" variant="light" onPress={onClose}>
-                    关闭
+                  <KunButton variant="light" onPress={onClose}>
+                    取消
                   </KunButton>
                   <KunButton
                     color="primary"

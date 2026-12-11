@@ -234,8 +234,8 @@ export const PublishResource = ({
       </ModalBody>
 
       <ModalFooter className="flex-col items-end">
-        <div className="space-x-2">
-          <KunButton color="danger" variant="light" onPress={onClose}>
+        <div className="flex items-center gap-2">
+          <KunButton variant="light" onPress={onClose}>
             取消
           </KunButton>
           {(sectionConfirmed || !needsSectionPreselection) && (

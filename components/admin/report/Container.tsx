@@ -263,14 +263,19 @@ export const Report = ({ initialReports, total, title, targetType }: Props) => {
         <span>条，共 {list.total} 条</span>
       </div>
 
-      <Modal isOpen={isOpenBatch} onClose={onCloseBatch} placement="center">
+      <Modal
+        isOpen={isOpenBatch}
+        onClose={onCloseBatch}
+        placement="center"
+        scrollBehavior="inside"
+      >
         <ModalContent>
           <ModalHeader className="flex flex-col gap-1">
             {batchAction === 'reject'
               ? '批量驳回举报'
               : '批量删除内容并处理举报'}
           </ModalHeader>
-          <ModalBody>
+          <ModalBody className="gap-4">
             <Textarea
               value={batchContent}
               label="反馈回复内容 (可选)"
@@ -280,7 +285,7 @@ export const Report = ({ initialReports, total, title, targetType }: Props) => {
                   ? '留空将使用默认回复：已驳回'
                   : '留空将使用默认回复：已处理'
               }
-              minRows={2}
+              minRows={3}
               maxRows={8}
             />
             <p className="text-sm text-default-500">

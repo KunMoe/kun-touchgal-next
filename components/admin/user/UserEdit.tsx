@@ -142,18 +142,24 @@ export const UserEdit = ({ initialUser, onUpdated }: Props) => {
         <Edit2 size={16} />
       </KunButton>
 
-      <Modal size="2xl" isOpen={isOpen} onClose={handleClose}>
+      <Modal
+        size="2xl"
+        scrollBehavior="inside"
+        isOpen={isOpen}
+        onClose={handleClose}
+      >
         <ModalContent>
           <ModalHeader>编辑用户: {formUser.name}</ModalHeader>
-          <ModalBody>
-            <p>请注意, 您的任何更改都会导致该用户重新登录</p>
-            {superAdminTarget && (
-              <p className="text-sm text-default-500">
-                这是超级管理员账号,
-                邮箱、密码、角色、状态与两步验证不能在后台修改
-              </p>
-            )}
-            <div className="grid grid-cols-2 gap-4">
+          <ModalBody className="gap-4">
+            <div className="space-y-1.5 rounded-xl bg-warning-50 px-3 py-2 text-xs leading-5 text-warning-700 dark:bg-warning-500/10 dark:text-warning-400">
+              <p>请注意，您的任何更改都会导致该用户重新登录。</p>
+              {superAdminTarget && (
+                <p>
+                  这是超级管理员账号，邮箱、密码、角色、状态与两步验证不能在后台修改。
+                </p>
+              )}
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input label="用户 ID" value={String(formUser.id)} isReadOnly />
               <Input
                 label="用户名"
@@ -183,25 +189,6 @@ export const UserEdit = ({ initialUser, onUpdated }: Props) => {
                 onValueChange={(status) => handleChange('status', status)}
               />
               <Input
-                label="今日已用图片"
-                value={String(resetImageCount ? 0 : formUser.dailyImageCount)}
-                description={
-                  resetImageCount
-                    ? `保存后清零 (现为 ${formUser.dailyImageCount} 张)`
-                    : undefined
-                }
-                isReadOnly
-                endContent={
-                  <KunButton
-                    size="sm"
-                    variant="flat"
-                    onPress={() => setResetImageCount((prev) => !prev)}
-                  >
-                    {resetImageCount ? '撤销' : '清零'}
-                  </KunButton>
-                }
-              />
-              <Input
                 label="萌萌点"
                 type="number"
                 value={String(formUser.moemoepoint)}
@@ -214,20 +201,42 @@ export const UserEdit = ({ initialUser, onUpdated }: Props) => {
                   handleChange('moemoepoint', Number(e.target.value))
                 }
               />
-              <div className="col-span-2">
-                <Input
-                  label="新密码"
-                  type="password"
-                  autoComplete="new-password"
-                  description="留空则不修改该用户密码"
-                  isDisabled={superAdminTarget}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </div>
-              <div className="col-span-2">
+              <Input
+                label="今日已用图片"
+                value={String(resetImageCount ? 0 : formUser.dailyImageCount)}
+                description={
+                  resetImageCount
+                    ? `保存后清零 (现为 ${formUser.dailyImageCount} 张)`
+                    : undefined
+                }
+                isReadOnly
+                endContent={
+                  <KunButton
+                    size="sm"
+                    variant="flat"
+                    color={resetImageCount ? 'default' : 'primary'}
+                    className="-me-1 h-7 min-w-0 shrink-0 px-2.5 text-xs"
+                    onPress={() => setResetImageCount((prev) => !prev)}
+                  >
+                    {resetImageCount ? '撤销' : '清零'}
+                  </KunButton>
+                }
+              />
+              <Input
+                label="新密码"
+                type="password"
+                placeholder="留空则不修改"
+                autoComplete="new-password"
+                isDisabled={superAdminTarget}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <div className="sm:col-span-2">
                 <Textarea
                   label="签名"
+                  placeholder="用户个人签名"
+                  minRows={2}
+                  maxRows={5}
                   value={formUser.bio}
                   onChange={(e) => handleChange('bio', e.target.value)}
                 />
@@ -245,7 +254,7 @@ export const UserEdit = ({ initialUser, onUpdated }: Props) => {
             >
               关闭两步验证
             </KunButton>
-            <KunButton color="danger" variant="light" onPress={handleClose}>
+            <KunButton variant="light" onPress={handleClose}>
               取消
             </KunButton>
             <KunButton
