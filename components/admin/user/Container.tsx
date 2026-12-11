@@ -168,7 +168,6 @@ export const User = ({ initialUsers, initialTotal }: Props) => {
       <div className="flex flex-col gap-3 sm:flex-row">
         <KunSelect
           label="搜索类型"
-          labelPlacement="outside-left"
           classNames={hiddenLabelClassNames}
           id="admin-user-search-type"
           className="w-full sm:max-w-40"
@@ -230,7 +229,6 @@ export const User = ({ initialUsers, initialTotal }: Props) => {
         <span>每页显示</span>
         <KunSelect
           label="每页显示数量"
-          labelPlacement="outside-left"
           classNames={hiddenLabelClassNames}
           id="admin-user-page-size"
           size="sm"

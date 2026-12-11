@@ -169,8 +169,8 @@ const findHeroUIImports = (source: string) =>
     specifier.startsWith('@heroui/')
   )
 
-// components/ui 下按子元素的类型认子项的那几个模块 (上面注释里说的那一类: Tabs、Table 是自有实现,
-// 仍用 react-stately 的集合构造器; Listbox、Autocomplete 是再导出; 加上拿 Children 拆 trigger /
+// components/ui 下按子元素的类型认子项的那几个模块 (上面注释里说的那一类: Tabs、Table、Listbox、
+// Autocomplete 是自有实现, 仍用 react-stately 的集合构造器; 加上拿 Children 拆 trigger /
 // content / menu 的 Dropdown、Popover): 它们不带 @heroui/ 的来源, 上一条认不出, 所以按模块路径另拦
 // 一道。Navbar 不在其中: 它不再按元素类型挑子项 (见 components/ui/Navbar.tsx)。别名与相对路径两种写法都认
 const CHILD_TYPED_UI_MODULE =

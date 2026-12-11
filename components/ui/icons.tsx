@@ -2,9 +2,9 @@ import { v2LinkAnchorClasses } from './v2/link.gen'
 
 // v2 组件里自带的图标, 逐字抄自 @heroui/shared-icons 2.1.10 (CloseFilledIcon、CloseIcon、LinkIcon、
 // CopyLinearIcon、CheckLinearIcon、InfoCircleIcon、WarningIcon、ChevronIcon、EllipsisIcon、ForwardIcon)
-// 与 @heroui/avatar 的 avatar-icon: 换掉 HeroUI 之后 Chip 的关闭钮与 Input 的清除钮、弹窗的关闭钮、
-// Link 的外链图标、Avatar 的缺省头像、Snippet 的复制钮、Alert 的图标、Pagination 的翻页与省略号还要画出
-// 同样的 SVG。纯元素, 服务端组件可以直接渲染, 不需要 'use client'
+// 与 @heroui/avatar 的 avatar-icon: 换掉 HeroUI 之后 Chip 的关闭钮与 Input 的清除钮、弹窗的关闭钮与
+// Autocomplete 的清除钮、Link 的外链图标、Avatar 的缺省头像、Snippet 的复制钮、Alert 的图标、Pagination
+// 的翻页与省略号还要画出同样的 SVG。纯元素, 服务端组件可以直接渲染, 不需要 'use client'
 
 export const CloseFilledIcon = () => (
   <svg
@@ -224,5 +224,32 @@ export const ForwardIcon = (props: PaginationIconProps) => (
   >
     <path d="M13 17l5-5-5-5" />
     <path d="M6 17l5-5-5-5" />
+  </svg>
+)
+
+// 抄自同一版 shared-icons 的 chevron-down: Select 的选择器图标 (v2 克隆它时塞进槽位属性, 展开在最后;
+// 其中的 aria-hidden 与自带的相同, 不再传) 与 Autocomplete 的展开钮
+interface ChevronDownIconProps {
+  className?: string
+  'data-slot'?: 'selectorIcon'
+  'data-open'?: 'true'
+}
+
+export const ChevronDownIcon = (props: ChevronDownIconProps) => (
+  <svg
+    aria-hidden="true"
+    fill="none"
+    focusable="false"
+    height="1em"
+    role="presentation"
+    stroke="currentColor"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    strokeWidth={1.5}
+    viewBox="0 0 24 24"
+    width="1em"
+    {...props}
+  >
+    <path d="m6 9 6 6 6-6" />
   </svg>
 )

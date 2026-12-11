@@ -17,6 +17,7 @@ import type {
   ClipboardEvent,
   FocusEvent,
   HTMLAttributes,
+  InputHTMLAttributes,
   KeyboardEvent,
   ReactNode,
   Ref,
@@ -100,6 +101,14 @@ export interface KunTextFieldInputOnly<E extends FieldElement> {
 
 type FieldElement = HTMLInputElement | HTMLTextAreaElement
 
+// 只给 Autocomplete 的输入框用: 输入框的读屏属性、取值与按键由 useComboBox 给出 (它内部同样调
+// useTextField, 再叠上 combobox 的角色与方向键), 这一层只出外观与 v2 的 data-*。这时自己那次
+// useTextField 不接 DOM (不挂表单重置与校验的监听, 那两样已由 useComboBox 挂上), 它算出的输入框属性
+// 整个换成这里给的
+export interface KunTextFieldExternal {
+  inputProps: InputHTMLAttributes<HTMLInputElement>
+}
+
 const dataAttr = (condition: unknown) => (condition ? 'true' : undefined)
 
 // 落点只剩两种 (理由见文件头)
@@ -132,7 +141,8 @@ const writeNativeValue = (element: FieldElement, next: string) => {
 
 export const useKunTextField = <E extends FieldElement>(
   props: KunTextFieldProps<E> & KunTextFieldInputOnly<E>,
-  isMultiline: boolean
+  isMultiline: boolean,
+  external?: KunTextFieldExternal
 ) => {
   const {
     label,
@@ -154,6 +164,7 @@ export const useKunTextField = <E extends FieldElement>(
   const hasStartContent = !!startContent
 
   const domRef = useRef<E>(null)
+  const detachedRef = useRef<HTMLInputElement>(null)
   const ref = useMemo(() => mergeRefs(domRef, props.ref), [props.ref])
 
   // 受控与否按「有没有 value 这个键」判断: Controller 的 field 总带着 value (可能是 undefined)
@@ -225,10 +236,12 @@ export const useKunTextField = <E extends FieldElement>(
       onPaste: props.onPaste,
       inputElementType: isMultiline ? 'textarea' : 'input'
     } as AriaTextFieldOptions<'input'>,
-    domRef as RefObject<HTMLInputElement | null>
+    external ? detachedRef : (domRef as RefObject<HTMLInputElement | null>)
   )
 
-  const fieldProps: Record<string, unknown> = { ...inputProps }
+  const fieldProps: Record<string, unknown> = {
+    ...(external ? external.inputProps : inputProps)
+  }
   if (!isControlled) {
     // 值归 DOM: 不渲染 value, 只给初值 (register() 不带初值, 由它经 ref 写进去)
     delete fieldProps.value

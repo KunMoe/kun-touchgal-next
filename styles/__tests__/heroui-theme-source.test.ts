@@ -209,10 +209,9 @@ describe('tailwind.css 只扫描实际用到的 HeroUI 组件主题', () => {
   it('源码里的 HeroUI 导入都能静态解析', () => {
     expect(usage.opaque).toEqual([])
     expect(usage.unmapped).toEqual([])
-    // 闭包确实走到了内部依赖: 源码没有直接导入 Spinner, 它只经 Button / Select 引入
-    expect(usedComponents).toEqual(
-      expect.arrayContaining(['button', 'spinner'])
-    )
+    // 组件都已不经 HeroUI: 源码只剩 HeroUIProvider (@heroui/system), 它的闭包里没有任何组件主题。
+    // 有人把 HeroUI 的组件导回来这里就红: 那时 styles/tailwind.css 对 @heroui/theme 的扫描又要照着它核对
+    expect(usedComponents).toEqual([])
   })
 
   it('用到的组件 (含 HeroUI 内部依赖) 都没有被排除', () => {

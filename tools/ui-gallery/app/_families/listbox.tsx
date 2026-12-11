@@ -56,8 +56,7 @@ const mentionList = (users: readonly MentionUser[]) => (
           key="null"
           textValue="null"
           classNames={{
-            base: 'w-64',
-            wrapper: 'w-full'
+            base: 'w-64'
           }}
         >
           继续输入以自动查找用户
