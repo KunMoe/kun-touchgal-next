@@ -50,8 +50,6 @@ export interface KunPositionedOverlayProps {
   crossOffset?: number
   containerPadding?: number
   shouldFlip?: boolean
-  // 打开时宽度取锚点的宽度 (选择框、自动完成)
-  matchTriggerWidth?: boolean
   // 箭头是表里 base 槽位的 before: 伪元素, 这里只写 data-arrow; v2 的气泡不为箭头加大 offset
   showArrow?: boolean
   shouldBlockScroll?: boolean
@@ -92,7 +90,6 @@ export const KunPositionedOverlay = ({
   crossOffset = 0,
   containerPadding = 12,
   shouldFlip = true,
-  matchTriggerWidth = false,
   showArrow = false,
   shouldBlockScroll = false,
   shouldCloseOnInteractOutside,
@@ -194,10 +191,10 @@ export const KunPositionedOverlay = ({
         shouldFlip={shouldFlip}
         shouldCloseOnInteractOutside={shouldClose}
         isKeyboardDismissDisabled={isKeyboardDismissDisabled}
+        // RAC 把量好的锚点宽度写在这个元素的 --trigger-width 上, 里面的 base 继承得到: 要与锚点同宽的
+        // 族 (选择框、自动完成) 经 classNames.base 把 base 的宽度设成这个变量, 这一层随 base 收缩
         style={({ placement: axis }) => ({
-          transformOrigin: transformOrigin(axis, placement),
-          // v2 的选择框在打开时把锚点的宽度写在定位的元素上; RAC 量好的锚点宽度就在这个变量里
-          ...(matchTriggerWidth && { width: 'var(--trigger-width)' })
+          transformOrigin: transformOrigin(axis, placement)
         })}
       >
         {({ placement: axis }) => {
