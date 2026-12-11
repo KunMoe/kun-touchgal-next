@@ -13,7 +13,9 @@
 // - 隐藏光标插入符; 设备像素比 1; 固定颜色空间; 隐藏滚动条 (见 cdp.mjs 的启动参数)
 // - 每格每个状态之前复位: 鼠标移到左上角 (页边距, 不在任何格子上)、失焦、清掉文本选区
 // - 按下态在目标上按下 (带压力, 见 mouse)、截图、再拖到格子外松开: 不触发 onPress / 点击 (链接不跳转,
-//   按钮没有涟漪); 链接设为不可拖拽, 拖出去时不会开始拖放。按下是每格最后拍的状态 (见 cellStateOrder)
+//   按钮没有涟漪); 链接设为不可拖拽, 拖出去时不会开始拖放。按下排在每格的最后 (之后只有点击态, 见 cellStateOrder)
+// - 点击态 (只给写了 click 的格子, 复制按钮的「已复制」) 真的在目标上点一下: 只在这一下放行点击;
+//   剪贴板写入换成直接成功的空函数 (结果固定, 也不碰本机剪贴板)。排在按下之后, 是每格最后一个状态
 // - 焦点态先把焦点放在格子的说明文字上 (tabIndex=-1), 再按 Tab: 焦点以键盘方式进入格子 (focus-visible)
 // - 每格单独成一个合成层 (见 preparePage): 两次截图里格子上方的格子高度不同时 (v2 与 v3), 同一格的像素
 //   不随它在页面上的位置变
@@ -115,17 +117,23 @@ const PROPS = [
 
 // ---- 以下几个函数在页面里执行 (经 Runtime.evaluate 以源码传入), 不能引用外层变量 ----
 
+// 扣住不放的图 (见 HOLD_URL_PATTERN) 永远不 complete, 不等它们; 等它们的格子挂上 (data-gallery-pending 消失)
 function pageReady(theme) {
   return (
     document.documentElement.dataset.galleryReady === '1' &&
     document.readyState === 'complete' &&
     document.fonts.status === 'loaded' &&
     document.documentElement.classList.contains(theme) &&
-    [...document.images].every((image) => image.complete)
+    !document.querySelector('[data-gallery-pending]') &&
+    [...document.images].every(
+      (image) =>
+        image.complete || image.src.startsWith('http://gallery-hold.invalid/')
+    )
   )
 }
 
-// 每次进页面装一次: 隐藏插入符、链接不可拖拽、拦掉一切点击 (不跳转), 记下此刻 body 下已有的子节点
+// 每次进页面装一次: 隐藏插入符、链接不可拖拽、拦掉一切点击 (不跳转; 点击态那一下除外),
+// 剪贴板写入换成直接成功的空函数, 记下此刻 body 下已有的子节点
 function preparePage() {
   const style = document.createElement('style')
   style.textContent = [
@@ -142,8 +150,15 @@ function preparePage() {
   ].join('')
   document.head.append(style)
   const block = (event) => {
+    if (window.__galleryClickThrough) return
     event.preventDefault()
     event.stopImmediatePropagation()
+  }
+  if (navigator.clipboard) {
+    Object.defineProperty(navigator.clipboard, 'writeText', {
+      configurable: true,
+      value: () => Promise.resolve()
+    })
   }
   window.addEventListener('click', block, true)
   window.addEventListener('auxclick', block, true)
@@ -237,8 +252,9 @@ async function settle({ selector, maxFrames }) {
   return { stable: false, frames: maxFrames }
 }
 
-// 格子 (或弹窗) 的几何、计算样式、弹层与焦点位置; clip 是截图范围 (文档坐标, 已取整)
-function inspect({ selector, mode, props }) {
+// 格子 (或弹窗) 的几何、计算样式、弹层与焦点位置; clip 是截图范围 (文档坐标, 已取整)。
+// 截视口时记录 subject 选中的元素所在的整棵子树 (body 下的那一层), 与格子的弹层记在同一处
+function inspect({ selector, mode, props, subject }) {
   const round = (value) => Math.round(value * 100) / 100
   const cell = mode === 'cell' ? document.querySelector(selector) : null
   if (mode === 'cell' && !cell) return { missing: true }
@@ -273,8 +289,8 @@ function inspect({ selector, mode, props }) {
       if (!window.__gallerySeen.has(child) && visible(child)) addOverlay(child)
     }
   } else {
-    for (const dialog of document.querySelectorAll('[role="dialog"]')) {
-      addOverlay(dialog)
+    for (const el of document.querySelectorAll(subject)) {
+      addOverlay(el)
     }
   }
   const overlays = overlayRoots.filter(visible)
@@ -445,6 +461,10 @@ const mouse = (page, type, x, y, buttons = 0) =>
     pointerType: 'mouse'
   })
 
+// 发往这个主机的请求经 Fetch 扣住、永不放行: 对照页里「加载中」的图 (tools/ui-gallery/app/_families/media.ts
+// 的 GALLERY_HOLD_SRC) 一直停在加载中。扣在发出之前, 不占连接, 也不走 DNS
+const HOLD_URL_PATTERN = 'http://gallery-hold.invalid/*'
+
 const KEYS = {
   Tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
   ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
@@ -459,7 +479,8 @@ const press = async (page, name) => {
   await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...KEYS[name] })
 }
 
-// 格子里交互的目标 (悬停 / 按下都对着它的中心): 按文档顺序第一个没禁用的可交互元素, 都禁用了就取第一个;
+// 格子里交互的目标 (悬停 / 按下都对着它的中心): 格子写了 data-target 就是它选中的元素 (选不中直接报错);
+// 否则按文档顺序第一个没禁用的可交互元素, 都禁用了就取第一个;
 // 不算 aria-hidden 容器里的 (下拉的 HiddenSelect 是给表单与读屏用的影子, 曾因对着它而没有悬停态)。
 // 原生 input 可能是视觉隐藏的: 自己是 1px, 或包在 1px、overflow 裁掉的容器里而自己的盒子照常大小
 // (v2 滑块的 input 就横跨小半条轨道, 对着它的中心按下会改掉取值)。它或它的祖先里有不到 4px 的,
@@ -474,12 +495,19 @@ const targetCenter = (page, selector) =>
     const disabled = (el) =>
       el.matches(':disabled') ||
       el.closest('[aria-disabled="true"], [data-disabled="true"]') !== null
+    const declared = cell.dataset.target
+    if (declared && !cell.querySelector(declared)) {
+      throw new Error(
+        `${cellSelector} 里没有 data-target 选中的元素: ${declared}`
+      )
+    }
     const candidates = [
       ...cell.querySelectorAll(
         'button, a[href], input, textarea, select, [role="button"], [tabindex]:not([tabindex="-1"])'
       )
     ].filter((el) => !el.closest('[aria-hidden="true"]'))
     let target =
+      (declared ? cell.querySelector(declared) : null) ??
       candidates.find((el) => !disabled(el)) ??
       candidates[0] ??
       cell.firstElementChild
@@ -496,12 +524,13 @@ const targetCenter = (page, selector) =>
 
 const cellSelector = (id) => `[data-cell="${id}"]`
 
-// 每格的拍摄顺序: 静态在前, 按下排在最后。按下会改动元素 (缩放过渡、滑块拖动后的取值、文字抗锯齿),
-// 排在最后, 同一格按过之后就不再被拍, 其余状态的截图与按下怎么实现无关
+// 每格的拍摄顺序: 静态在前, 按下与点击排在最后。按下会改动元素 (缩放过渡、滑块拖动后的取值、文字抗锯齿),
+// 点击会改动组件的状态 (已复制), 排在最后, 同一格按过、点过之后就不再被拍, 其余状态的截图与它们怎么实现无关
+const LAST_STATES = ['press', 'click']
 const cellStateOrder = (states) => [
   'static',
-  ...states.filter((state) => state !== 'press'),
-  ...states.filter((state) => state === 'press')
+  ...states.filter((state) => !LAST_STATES.includes(state)),
+  ...LAST_STATES.filter((state) => states.includes(state))
 ]
 
 const shootJob = async (browser, options, theme, viewport, manifest) => {
@@ -509,6 +538,9 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
   const comboDir = path.join(options.out, options.label, comboName)
   const page = await browser.newPage()
   await page.cdp('Emulation.setFocusEmulationEnabled', { enabled: true })
+  await page.cdp('Fetch.enable', {
+    patterns: [{ urlPattern: HOLD_URL_PATTERN }]
+  })
   await page.setViewport(viewport.width, viewport.height)
 
   const ready = `() => (${pageReady})(${JSON.stringify(theme)})`
@@ -539,9 +571,14 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
     return pngWriter(`${file}.png`)
   }
 
-  const capture = async (relative, meta, selector, mode) => {
+  const capture = async (relative, meta, selector, mode, subject = null) => {
     const settled = await page.evaluate(settle, { selector, maxFrames: 180 })
-    const info = await page.evaluate(inspect, { selector, mode, props: PROPS })
+    const info = await page.evaluate(inspect, {
+      selector,
+      mode,
+      props: PROPS,
+      subject
+    })
     const warnings = []
     if (!settled.stable) warnings.push('unstable')
     if (info.clipped) warnings.push('clipped')
@@ -568,13 +605,29 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
     await open(entry.path)
     let count = 0
 
+    // 页面写了 data-viewports 就只在那几种视口下截 (组件随视口断点变, 别的视口下截到的不是要看的东西)
+    const only = await page.evaluate(
+      () =>
+        document.querySelector('[data-viewports]')?.dataset.viewports ?? null
+    )
+    if (
+      only !== null &&
+      !only.split(',').includes(`${viewport.width}x${viewport.height}`)
+    ) {
+      log(`[${comboName}] ${entry.path}  跳过 (只在 ${only} 下截)`)
+      continue
+    }
+
     if (entry.kind === 'viewport') {
       const viewportCase = await page.evaluate(() => {
         const root = document.querySelector('[data-viewport-case]')
         return root
           ? {
               id: root.dataset.viewportCase,
-              states: root.dataset.states ? root.dataset.states.split(',') : []
+              states: root.dataset.states ? root.dataset.states.split(',') : [],
+              // 要等到、要记录的元素: 缺省是弹窗; 顶栏写 nav 与打开的菜单
+              subject: root.dataset.subject || '[role="dialog"]',
+              waitMs: Number(root.dataset.waitMs) || 0
             }
           : null
       })
@@ -582,8 +635,10 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
         throw new Error(`${entry.path} 没有 [data-viewport-case]`)
       }
       await page.waitFor(
-        () => document.querySelector('[role="dialog"]') !== null
+        (subject) => document.querySelector(subject) !== null,
+        viewportCase.subject
       )
+      if (viewportCase.waitMs) await sleep(viewportCase.waitMs)
       await mouse(page, 'mouseMoved', 0, 0)
       for (const state of ['static', ...viewportCase.states]) {
         if (state === 'focus') await press(page, 'Tab')
@@ -591,7 +646,8 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
           `${viewportCase.id}.${state}`,
           { id: viewportCase.id, kind: 'viewport', state },
           null,
-          'viewport'
+          'viewport',
+          viewportCase.subject
         )
         count++
       }
@@ -599,7 +655,8 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
       const cells = await page.evaluate(() =>
         [...document.querySelectorAll('[data-cell]')].map((el) => ({
           id: el.dataset.cell,
-          states: el.dataset.states ? el.dataset.states.split(',') : []
+          states: el.dataset.states ? el.dataset.states.split(',') : [],
+          waitMs: Number(el.dataset.waitMs) || 0
         }))
       )
       for (const cell of cells) {
@@ -634,6 +691,14 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
                 await mouse(page, 'mouseReleased', 0, 0)
               }
             }
+          } else if (state === 'click') {
+            // 在目标上按下、松开: 只放行这一下的点击 (react-aria 从 click 事件触发 onPress)
+            const center = await targetCenter(page, selector)
+            await mouse(page, 'mouseMoved', center.x, center.y)
+            await page.evaluate(() => (window.__galleryClickThrough = true))
+            await mouse(page, 'mousePressed', center.x, center.y, 1)
+            await mouse(page, 'mouseReleased', center.x, center.y)
+            await page.evaluate(() => !(window.__galleryClickThrough = false))
           } else if (state === 'focus' || state === 'open') {
             await page.evaluate((sel) => {
               const caption = document
@@ -646,6 +711,9 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
             await press(page, 'Tab')
             if (state === 'open') await press(page, 'ArrowDown')
           }
+          // 格子写了 data-wait-ms: 交互之后、截图之前再等这么久。等的是逐帧采样看不出还没来的变化
+          // (带 delay 的提示、进入视口才就位的分页高亮), 见 Cells.tsx 的 waitMs
+          if (cell.waitMs) await sleep(cell.waitMs)
 
           await capture(
             `${cell.id}.${state}`,
