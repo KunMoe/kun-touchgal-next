@@ -45,6 +45,11 @@ const CONTENT_UPDATE_METHODS = 'update|updateMany|updateManyAndReturn|upsert'
 // next/dist/compiled 是 Next 给 react-dom 起的别名目标。分隔符写成 . 是为了不在选择器里转义斜杠
 const REACT_ROOT_SOURCE =
   '/^(next.dist.compiled.)?react-dom.(client|profiling)(\\.js)?$/'
+
+// inv-ui-01: react-aria 家族的说明符。单包三件连同子路径 (react-aria/i18n、react-aria/private/…),
+// 拆包按作用域整个认 (@react-aria/live-announcer、@react-types/shared …)
+const REACT_ARIA_SOURCE =
+  '/^((react-aria|react-aria-components|react-stately)(\\x2F|$)|@react-(aria|stately|types)\\x2F)/'
 // 键名按标识符或字符串字面量认 (prettier 会去掉多余的引号, 带引号的键只在 prettier-ignore 下出现);
 // 用在不拦计算键的位置时, 连模板字符串计算键 ([`patch_comment`]) 一起认
 const keyIs = (re) => `:matches([key.name=${re}], [key.value=${re}])`
@@ -2109,9 +2114,9 @@ export const KUN_INVARIANTS = [
     statement:
       'react-hot-toast 的渲染器 (Toaster、ToastBar、useToaster) 只许 components/kun/toast/KunToaster.tsx 导入, 全站只有 app/layout.tsx 里那一个 KunToaster; 发 toast 照旧用默认导出的 toast',
     reason:
-      'HeroUI 的 Modal 打开时给弹窗以外的 DOM 打 aria-hidden, 只放过 data-react-aria-top-layer 与 live-announcer: 原来那个直接写在布局里的 <Toaster /> 因此在任何弹窗打开期间都不播报 (48 个弹窗文件里的校验与服务端错误对读屏全部失声)。KunToaster 包了 top-layer 标记、把视觉层静音、统一经 live-announcer 播报; 另起一个渲染器就绕开了这三点 (而且同一条 toast 会显示两次)',
+      '弹窗 (components/ui/Modal 的 useModalOverlay, 原来是 HeroUI 的 Modal) 打开时把弹窗以外的 DOM 藏起来 (aria-hidden / inert), 只放过 data-react-aria-top-layer 与 live-announcer: 原来那个直接写在布局里的 <Toaster /> 因此在任何弹窗打开期间都不播报 (48 个弹窗文件里的校验与服务端错误对读屏全部失声)。KunToaster 包了 top-layer 标记、把视觉层静音、统一经 live-announcer 播报; 另起一个渲染器就绕开了这三点 (而且同一条 toast 会显示两次)',
     removeWhen:
-      '换掉 react-hot-toast (例如改用 HeroUI 3 / React Aria 的 Toast), KunToaster 随之删除',
+      '换掉 react-hot-toast (例如改用 React Aria 的 Toast), KunToaster 随之删除',
     ignores: ['components/kun/toast/KunToaster.tsx', '**/__tests__/**'],
     enforce: {
       kind: 'import',
@@ -2161,36 +2166,6 @@ export const KUN_INVARIANTS = [
         "export const run = () => toast.error('评论内容不可为空')",
         "export const run = (render: any) => kunToastCustom(render, { announce: '签到成功' })",
         'export const run = (theme: { custom: string }) => theme.custom'
-      ]
-    }
-  },
-  {
-    id: 'inv-button-01',
-    aliases: ['T49'],
-    statement:
-      'HeroUI 的 <Button> 上不写 isLoading 与 disabled: 按钮自己发起的请求在途用 components/ui/Button 的 <KunButton isPending>, 状态禁用 (倒计时、边界、没选东西) 用 isDisabled',
-    reason:
-      'HeroUI 2.8.1 把 isLoading 并进 isDisabled 落成原生 disabled, 持有焦点的按钮一进在途焦点就掉到 body, 弹窗关闭时也还不回触发它的按钮 (找回密码、登录、验证码发码都是这样丢的焦点)。KunButton 是 React Aria Components 的 Button, 在途交给它的 isPending: 不落原生 disabled, 改写 aria-disabled (aria-busy 由 KunButton 补上), 挡住按压; 在途期间 submit 换成 button, 但只有一个文本框的表单按回车仍会隐式提交, 防重复提交靠 KunForm 的单飞。disabled 是 DOM 属性, 与 isDisabled 同时写时会盖掉后者落下的原生 disabled',
-    removeWhen:
-      '全仓不再有 HeroUI 的 Button (触发器的直接子元素换成 KunButton, inv-heroui-07 的 ignores 清空): KunButton 已不经 HeroUI',
-    ignores: ['**/__tests__/**'],
-    enforce: {
-      kind: 'syntax',
-      selectors: [
-        "JSXOpeningElement[name.name='Button'] > JSXAttribute:matches([name.name='isLoading'], [name.name='disabled'])"
-      ]
-    },
-    examples: {
-      file: 'components/kun/KunInvariantExample.tsx',
-      bad: [
-        'export const A = (p: { saving: boolean }) => <Button isLoading={p.saving}>保存</Button>',
-        'export const A = (p: { saving: boolean }) => <Button disabled={p.saving} isDisabled={p.saving}>保存</Button>'
-      ],
-      good: [
-        'export const A = (p: { saving: boolean }) => <KunButton isPending={p.saving}>保存</KunButton>',
-        'export const A = (p: { left: number }) => <Button isDisabled={p.left > 0}>重发</Button>',
-        'export const A = (p: { busy: boolean }) => <button disabled={p.busy}>x</button>',
-        'export const A = (p: { busy: boolean }) => <Autocomplete isLoading={p.busy} />'
       ]
     }
   },
@@ -2368,9 +2343,9 @@ export const KUN_INVARIANTS = [
     id: 'inv-form-01',
     aliases: ['T63'],
     statement:
-      '页面上不直接写 <form> (HeroUI 的 <Form> 同理): 表单用 components/kun/form/KunForm.tsx 的 <KunForm onSubmit>, 提交按钮用 <KunSubmitButton>。action 写成字符串的原生提交 (OIDC 同意页的 POST) 除外, 函数形式的 action 不在其列; 只是拿来包一组字段、不提交的容器用 <div>',
+      '页面上不直接写 <form> (名为 Form 的组件同理, 例如 react-aria-components 的 <Form>): 表单用 components/kun/form/KunForm.tsx 的 <KunForm onSubmit>, 提交按钮用 <KunSubmitButton>。action 写成字符串的原生提交 (OIDC 同意页的 POST) 除外, 函数形式的 action 不在其列; 只是拿来包一组字段、不提交的容器用 <div>',
     reason:
-      '提交入口没有属主: HeroUI 的 Button 默认 type="button", 没有 onSubmit 的 <form> 在只有一个文本字段时, 回车走浏览器的隐式提交, 整页导航到 ?字段=值 (找回密码表单这样潜伏了 23 个月, D10-01), 多于一个字段时回车毫无反应; 同一个按钮既是 submit 又挂 onPress 时, 点击与回车都先跑 onPress 再提交, 一次提交有了两个入口 (登录按钮曾这样写)。手写 onSubmit 的每一份还得各自重学两条: 单飞的置位早于第一个 await (#76), 复位放在 finally (#84)。写一行 onSubmit={(e) => e.preventDefault()} 就能骗过「必须有 onSubmit」的检查, 所以按元素名禁 (<motion.form> 这类成员写法也算)。函数形式的 action 是另一套提交机制, 同样绕过单飞与 noValidate',
+      '提交入口没有属主: 按钮组件默认 type="button" (当时的 HeroUI Button 与现在的 KunButton 都是), 没有 onSubmit 的 <form> 在只有一个文本字段时, 回车走浏览器的隐式提交, 整页导航到 ?字段=值 (找回密码表单这样潜伏了 23 个月, D10-01), 多于一个字段时回车毫无反应; 同一个按钮既是 submit 又挂 onPress 时, 点击与回车都先跑 onPress 再提交, 一次提交有了两个入口 (登录按钮曾这样写)。手写 onSubmit 的每一份还得各自重学两条: 单飞的置位早于第一个 await (#76), 复位放在 finally (#84)。写一行 onSubmit={(e) => e.preventDefault()} 就能骗过「必须有 onSubmit」的检查, 所以按元素名禁 (<motion.form> 这类成员写法也算)。函数形式的 action 是另一套提交机制, 同样绕过单飞与 noValidate',
     removeWhen:
       'KunForm 被删除, 或表单提交换成别的机制 (例如全面改用 React 的 form action)',
     files: ['components/**', 'app/**'],
@@ -2497,111 +2472,157 @@ export const KUN_INVARIANTS = [
     }
   },
   {
-    id: 'inv-heroui-01',
-    aliases: ['T65'],
+    id: 'inv-ui-01',
+    aliases: ['HeroUI v3'],
     statement:
-      'HeroUI 的 Select / SelectItem / SelectSection 只许 components/ui/Select.tsx 导入: 下拉用 KunSelect (单选) / KunMultiSelect (多选), 选项写成 KunSelectOption 表, 回调拿到的是表里那一项的 value',
+      "react-aria 家族 (react-aria、react-aria-components、react-stately 连同子路径, 拆包 @react-aria/*、@react-stately/*、@react-types/*) 只许 components/ui/ 导入, 纯类型导入、转出、import() 与 require 都算: 调用点从 '~/components/ui/<名字>' 的同名模块拿组件、hook 与类型 (要 react-aria 的类型时由那个模块转出)。例外只有挂 I18nProvider 的两个 Provider (app/providers.tsx、tools/ui-gallery/app/GalleryProviders.tsx) 与 toast 的播报 (components/kun/toast/announcement.ts)",
     reason:
-      'HeroUI 的单选可以被清空 (再点一次已选项、在列表里按 Esc): onSelectionChange 收到空集, onChange 收到空串, 而 disallowEmptySelection 默认是 false。原来每个调用点各自设防, 写法有三种, 还有几处没写: 后台用户编辑的「状态」下拉把空串经 Number() 解成 0 (正常), 保存就把封禁的用户解封了 (P23-01); 评分弹窗把 undefined 存进 state; OIDC 表单的认证方式成了空串。多选的全选 (Ctrl+A) 则把禁用的项一并报上来。KunSelect 始终受控、拿报上来的键回选项表查, 查不到表里未禁用的项就不回调, 这一类在构造上不出现; 直接用 HeroUI 的 Select 就回到每处各自设防',
+      'components/ui 是调用点与控件实现之间的隔离层。原来隔开的是 HeroUI: 换实现时调用点留着原来的属性词汇, 只动这一层, 对照页 (tools/ui-gallery) 换实现前后比的是同一批导入。HeroUI 删掉之后实现是 react-aria 的 hook 与 react-aria-components 加冻结的 v2 类名表, 要隔开的换成了 react-aria: 它的缺省行为跟着版本变 (3.54 的 useTooltipTrigger 不再给非交互的触发器 tabIndex), 输入法选字时的回车与 Esc、关列表那一下 Esc 的归属、焦点归还这类修正也只写在 components/ui 里。调用点直接用 react-aria, 同一个控件就一处照这一层的规矩、一处照 react-aria 的缺省, 升级时又得逐个改调用点。类型也算: 拿 react-aria 的 Key / Selection / PressEvent 写处理函数, 调用点同样绑在它的 API 上。三个例外都不是控件: I18nProvider 给全站的 react-aria hook 定语言环境 (站点与对照页各挂一次), live-announcer 是 toast 播报用的常驻 live region (弹窗藏起外部时放过它)。按说明符认, 类型位置的 import() (typeof import(…)) 看不到',
     removeWhen:
-      'HeroUI 被换掉 (UI 重写), 或下拉组件自己不再把空选择与禁用项报给调用方',
-    ignores: ['components/ui/Select.tsx', '**/__tests__/**'],
+      'components/ui 不再基于 react-aria 实现, 或不再保留 components/ui 这一层 (调用点直接用组件库的 API)',
+    ignores: [
+      'components/ui/**',
+      '**/__tests__/**',
+      // 全站 react-aria hook 读的语言环境 (I18nProvider locale="zh-CN"), 对照页挂同一个
+      'app/providers.tsx',
+      'tools/ui-gallery/app/GalleryProviders.tsx',
+      // KunToaster 每条 toast 经 react-aria 的 live-announcer 播报一次 (见 inv-toast-01)
+      'components/kun/toast/announcement.ts'
+    ],
     enforce: {
-      kind: 'import',
-      sources: ['@heroui/react', '@heroui/select'],
-      // '*': import * as H 之后写 <H.Select> 同样拿得到
-      importNames: ['Select', 'SelectItem', 'SelectSection', '*']
+      kind: 'syntax',
+      selectors: [
+        // 整句 import type、行内 type 成员与只为副作用的导入都算
+        `ImportDeclaration[source.value=${REACT_ARIA_SOURCE}]`,
+        `ExportNamedDeclaration[source.value=${REACT_ARIA_SOURCE}]`,
+        `ExportAllDeclaration[source.value=${REACT_ARIA_SOURCE}]`,
+        `ImportExpression[source.value=${REACT_ARIA_SOURCE}]`,
+        `ImportExpression[source.type='TemplateLiteral'][source.expressions.length=0][source.quasis.0.value.cooked=${REACT_ARIA_SOURCE}]`,
+        `CallExpression[callee.name='require'][arguments.0.value=${REACT_ARIA_SOURCE}]`
+      ]
     },
     examples: {
       file: 'components/kun/KunInvariantExample.tsx',
       bad: [
-        "import * as Hero from '@heroui/react'",
-        "import { Select, SelectItem } from '@heroui/react'",
-        "import { Select } from '@heroui/select'",
-        "import { Button, SelectItem } from '@heroui/react'",
-        "import { SelectSection as Section } from '@heroui/react'",
-        "export { Select } from '@heroui/react'",
-        "export * from '@heroui/select'"
+        "import { useButton } from 'react-aria'",
+        "import { Button, Dialog } from 'react-aria-components'",
+        "import { useOverlayTriggerState } from 'react-stately'",
+        "import { useFocusRing } from '@react-aria/focus'",
+        "import { useSelectState } from '@react-stately/select'",
+        "import type { AriaButtonProps } from '@react-types/button'",
+        "import type { Key } from 'react-stately'",
+        "import { type PressEvent } from 'react-aria'",
+        "import { announce } from 'react-aria/private/live-announcer/LiveAnnouncer'",
+        "import { announce } from '@react-aria/live-announcer'",
+        "export { Button } from 'react-aria-components'",
+        "export type { Selection } from 'react-stately'",
+        "export * from 'react-aria'",
+        "export const load = () => import('react-aria-components')",
+        'export const load = () => import(`react-aria-components`)',
+        "const aria = require('react-aria')"
+      ],
+      good: [
+        "import { KunButton } from '~/components/ui/Button'",
+        "import { Tabs, Tab } from '~/components/ui/Tabs'",
+        "import { useDisclosure } from '~/components/ui/useDisclosure'",
+        "import type { KunSelectOption } from '~/components/ui/Select'",
+        "import toast from 'react-hot-toast'",
+        "import { parseDate } from '@internationalized/date'"
+      ]
+    }
+  },
+  {
+    id: 'inv-ui-02',
+    aliases: ['T65'],
+    statement:
+      '下拉只经 components/ui/Select.tsx 的 KunSelect (单选) / KunMultiSelect (多选): 选项写成 KunSelectOption 表, 回调拿到的是表里那一项的 value。造下拉的原语 (react-aria 的 useSelect / HiddenSelect、react-stately 的 useSelectState、react-aria-components 的 Select / SelectValue, 以及拆包 @react-aria/select、@react-stately/select 里的同名导出) 只许 Select.tsx 导入, components/ui 里的别的模块也一样',
+    reason:
+      '选择组件报给调用方的是键或键的集合: 单选可能报空 (HeroUI 的单选再点一次已选项、在列表里按 Esc 就清空; react-stately 的 setSelectedKeys 不看 disallowEmptySelection), 多选可能带上禁用的项。原来每个调用点各自解码、各自设防, 写法有三种, 还有几处没写: 后台用户编辑的「状态」下拉把空串经 Number() 解成 0 (正常), 保存就把封禁的用户解封了 (P23-01); 评分弹窗把 undefined 存进 state; OIDC 表单的认证方式成了空串。KunSelect 始终受控、拿报上来的键回选项表查 (规则在 selectValue.ts), 查不到表里未禁用的项就不回调, 这一类在构造上不出现。拿这些原语另造一个下拉, 就回到每处各自解码: components/ui 之外由 inv-ui-01 拦着, 这一条连 components/ui 里的别的模块也挡住',
+    removeWhen:
+      '选择组件自己不再把空选择与禁用项报给调用方, 或报给调用方的不再是要解码的键',
+    ignores: ['components/ui/Select.tsx', '**/__tests__/**'],
+    enforce: {
+      kind: 'import',
+      sources: [
+        'react-aria',
+        'react-stately',
+        'react-aria-components',
+        /^@react-(aria|stately)\/select$/
+      ],
+      // '*': import * as A 之后写 A.useSelect 同样拿得到
+      importNames: [
+        'useSelect',
+        'HiddenSelect',
+        'useSelectState',
+        'Select',
+        'SelectValue',
+        '*'
+      ],
+      allowTypeImports: true
+    },
+    examples: {
+      file: 'components/ui/KunInvariantExample.tsx',
+      bad: [
+        "import { useSelect, HiddenSelect } from 'react-aria'",
+        "import { useSelectState } from 'react-stately'",
+        "import { Select, SelectValue } from 'react-aria-components'",
+        "import { useSelect } from '@react-aria/select'",
+        "import { useComboBox, useSelect as useAriaSelect } from 'react-aria'",
+        "import * as Aria from 'react-aria'",
+        "export { Select } from 'react-aria-components'"
       ],
       good: [
         "import { KunSelect, KunMultiSelect } from '~/components/ui/Select'",
         "import type { KunSelectOption } from '~/components/ui/Select'",
-        "import { Tabs, Tab } from '@heroui/react'",
-        "import { Listbox, ListboxItem } from '@heroui/react'",
-        "import type { SelectProps } from '@heroui/react'"
+        "import { useComboBox, useListBox } from 'react-aria'",
+        "import { useComboBoxState } from 'react-stately'",
+        "import type { SelectState } from 'react-stately'",
+        "import type { SelectProps } from 'react-aria-components'"
       ]
     }
   },
   {
-    id: 'inv-heroui-02',
+    id: 'inv-ui-03',
     aliases: ['T65'],
     statement:
-      'HeroUI 的 Image 不导入: 内容图用 components/ui/Image.tsx 的 KunImage (不收 loading); 确实要 loading="lazy" 的用原生 <img>',
+      '内容图用 components/ui/Image.tsx 的 KunImage (默认可见, 不收 loading), 确实要 loading="lazy" 的用原生 <img>。冻结的 v2 image 类名表 (components/ui/v2/image.gen) 只许 Image.tsx 导入',
     reason:
-      'HeroUI 的 img 槽位基类是 opacity-0, 靠 data-loaded 显现, 而 use-image 的状态在水合之前恒为 pending: 服务端渲染出来的内容图要等水合完成才看得见 (C1, LCP 被水合时刻卡住)。loading="lazy" 会原样落到 use-image 的探测图上, 那是一个游离节点, Chrome 不为游离的 lazy 图发请求: 状态永远停在 loading, onError 不触发, 封面的失败回落随之失效。这两条规则原来靠一份点名 6 个组件的清单测试守着, 清单之外的调用点 (doc/Card) 就带着 lazy。KunImage 把不透明度写成默认值, 类型上去掉 loading; 它已不经 HeroUI 的 Image (普通元素加冻结的 v2 类名表, 加载状态自己探测), 这两条照旧',
+      'v2 的 img 槽位基类是 opacity-0, 靠 data-loaded 显现, 而加载状态在水合之前恒为 pending: 照这张表画出来的内容图要等水合完成才看得见 (C1, LCP 被水合时刻卡住), 水合失败就一直看不见。HeroUI 的 Image 就是这样, 还把 loading="lazy" 原样交给游离的探测图: Chrome 不为游离的 lazy 图发请求, 状态永远停在 loading, onError 不触发, 封面的失败回落随之失效。这两条原来靠一份点名 6 个组件的清单测试守着, 清单之外的调用点 (doc/Card) 就带着 lazy; 之后由本条拦 HeroUI 的 Image。KunImage 照这张表画, 但把 opacity-100 垫在调用方的 className 前面, 类型上去掉 loading 与 fallbackSrc。HeroUI 删掉之后, 画得出「水合之前看不见的图」的只剩这张表: 在别的模块里拿它另画一个图片组件, 就绕开了 KunImage 的这两条',
     removeWhen:
-      'HeroUI 被换掉 (UI 重写), 或它的 Image 在水合之前可见、探测图也不再继承 loading',
-    ignores: ['**/__tests__/**'],
+      'v2 image 表的 img 槽位不再以 opacity-0 起步 (裁表或换外观时), 或 KunImage 不再基于这张表',
+    ignores: ['components/ui/Image.tsx', '**/__tests__/**'],
     enforce: {
       kind: 'import',
-      sources: ['@heroui/react', '@heroui/image'],
-      importNames: ['Image', '*']
+      // 别名与相对路径两种写法都认
+      sources: [/(^|\/)v2\/image\.gen(\.ts)?$/],
+      allowTypeImports: true
     },
     examples: {
-      file: 'components/kun/KunInvariantExample.tsx',
+      file: 'components/ui/KunInvariantExample.tsx',
       bad: [
-        "import * as Hero from '@heroui/react'",
-        "import { Image } from '@heroui/image'",
-        "import { Card, Image } from '@heroui/react'",
-        "import { Image as HeroImage } from '@heroui/react'",
-        "export { Image } from '@heroui/react'",
-        "export * from '@heroui/image'"
+        "import { v2Image } from './v2/image.gen'",
+        "import { v2Image } from '~/components/ui/v2/image.gen'",
+        "import { v2ImageRac } from '../ui/v2/image.gen.ts'",
+        "import * as tables from './v2/image.gen'",
+        "export { v2Image } from './v2/image.gen'"
       ],
       good: [
         "import { KunImage } from '~/components/ui/Image'",
         "import Image from 'next/image'",
-        "import { Card, CardBody } from '~/components/ui/Card'",
-        "import type { ImageProps } from '@heroui/react'"
+        "import { v2Avatar } from './v2/avatar.gen'",
+        "import type { V2ImageSlot } from './v2/image.gen'"
       ]
     }
   },
   {
-    id: 'inv-heroui-03',
-    aliases: ['T65'],
-    statement:
-      "HeroUI 只从 '@heroui/react' 导入 (要主题函数与 twMerge 配置的从 '@heroui/theme'), 不写 '@heroui/button' 这类子包名",
-    reason:
-      '项目只声明了 @heroui/react 与 @heroui/theme 两个依赖。子包 (@heroui/button、@heroui/system …) 原来靠 pnpm-workspace.yaml 里一条没有注释的 publicHoistPattern 提升到根 node_modules 才解析得到: 135 个文件、26 个没有声明的子包都压在它上面, 又与走 barrel 的另一半文件并存, 每条按导入写的守护都得把两种来源各写一遍, 只写了子包名的那几条 (列表卡片不用 Chip、标签不包 Tooltip) 换成从 barrel 导入就静默失效。提升已经去掉: 全新安装的环境里子包名解析不到, tsc 与构建直接报错; 这条规则让本地还留着旧 node_modules 时也报得出来',
-    removeWhen: 'HeroUI 被换掉 (UI 重写)',
-    enforce: { kind: 'import', sources: [/^@heroui\/(?!react$|theme$)/] },
-    examples: {
-      file: 'components/kun/KunInvariantExample.tsx',
-      bad: [
-        "import { Button } from '@heroui/button'",
-        "import type { ButtonProps } from '@heroui/button'",
-        "import { HeroUIProvider } from '@heroui/system'",
-        "import { useDisclosure } from '@heroui/use-disclosure'",
-        "export { Card } from '@heroui/card'",
-        "export * from '@heroui/modal'",
-        "import { Button } from '@heroui/react/dist/index.mjs'"
-      ],
-      good: [
-        "import { Dropdown, DropdownItem } from '@heroui/react'",
-        "import type { ButtonProps } from '@heroui/react'",
-        "import { twMergeConfig } from '@heroui/theme'",
-        "import { Card } from '~/components/ui/Card'"
-      ]
-    }
-  },
-  {
-    id: 'inv-heroui-04',
+    id: 'inv-ui-04',
     aliases: ['C34'],
     statement:
-      '列表卡片上的徽章 (PatchAttribute、ResourceCard、company/Card) 不用 HeroUI 的 Chip, 用 components/kun/StaticChip.tsx 的 KunStaticChip',
+      '列表卡片上的徽章 (PatchAttribute、ResourceCard、company/Card) 不用 components/ui/Chip, 用 components/kun/StaticChip.tsx 的 KunStaticChip',
     reason:
-      '/resource 首屏 225 个、/company 300 个徽章, 每个的成本都乘上这个数。components/ui/Chip 是自己的实现, 没有每个实例的 hook (只有关闭钮带), 但每个 chip 仍比 KunStaticChip 多渲染一层包裹的 span 与更多类名: Node 下的 SSR 微基准 (每次渲染 300 个 sm flat chip) 约 2 倍耗时、HTML 约多 40% (2026-12-11); C34 的浏览器水合口径没有重跑。本条起于 C34: 当时的 HeroUI Chip 每个实例都要跑 usePress / useFocusRing 与 3 次 tailwind-variants 类名计算 (50 张卡的水合任务 144ms → 88ms, SSR 8.0ms → 2.2ms), 这条水合理由对 components/ui/Chip 已不适用。纯展示的徽章不需要多出来的这些; 带关闭、头像或可点击的 Chip 不在这三个文件里, 照旧用 components/ui/Chip',
+      '/resource 首屏 225 个、/company 300 个徽章, 每个的成本都乘上这个数。components/ui/Chip 没有每个实例的 hook (只有关闭钮带), 但每个 chip 仍比 KunStaticChip 多渲染一层包裹的 span 与更多类名: Node 下的 SSR 微基准 (每次渲染 300 个 sm flat chip) 约 2 倍耗时、HTML 约多 40% (2026-12-11); C34 的浏览器水合口径没有重跑。本条起于 C34: 当时的 HeroUI Chip 每个实例都要跑 usePress / useFocusRing 与 3 次 tailwind-variants 类名计算 (50 张卡的水合任务 144ms → 88ms, SSR 8.0ms → 2.2ms)。纯展示的徽章不需要多出来的这些; 带关闭、头像或可点击的 Chip 不在这三个文件里, 照旧用 components/ui/Chip',
     removeWhen:
-      '这三处的徽章需要 HeroUI Chip 才有的交互 (届时先重新量水合成本), 或 HeroUI 被换掉',
+      '这三处的徽章需要 components/ui/Chip 才有的交互 (届时先重新量渲染成本), 或 KunStaticChip 并回 components/ui/Chip',
     files: [
       'components/kun/PatchAttribute.tsx',
       'components/resource/ResourceCard.tsx',
@@ -2609,193 +2630,54 @@ export const KUN_INVARIANTS = [
     ],
     enforce: {
       kind: 'import',
-      // 第三个是 components/ui/Chip (自己的实现, 不再是再导出), 别名与相对路径两种写法都认
-      sources: ['@heroui/react', '@heroui/chip', /(^|\/)ui\/Chip(\.tsx?)?$/],
+      // 别名与相对路径两种写法都认
+      sources: [/(^|\/)ui\/Chip(\.tsx?)?$/],
       importNames: ['Chip', '*']
     },
     examples: {
       file: 'components/company/Card.tsx',
       bad: [
-        "import { Chip } from '@heroui/react'",
-        "import { Card, Chip } from '@heroui/react'",
-        "import { Chip } from '@heroui/chip'",
         "import { Chip } from '~/components/ui/Chip'",
         "import { Chip } from '../ui/Chip'",
-        "import * as Hero from '@heroui/react'"
+        "import { Chip as Badge } from '~/components/ui/Chip.tsx'",
+        "import * as ui from '~/components/ui/Chip'",
+        "export { Chip } from '~/components/ui/Chip'"
       ],
       good: [
         "import { KunStaticChip } from '~/components/kun/StaticChip'",
         "import { Card, CardBody } from '~/components/ui/Card'",
-        "import type { ChipProps } from '@heroui/react'"
+        "import { Avatar } from '~/components/ui/Avatar'"
       ]
     }
   },
   {
-    id: 'inv-heroui-05',
+    id: 'inv-ui-05',
     aliases: ['C47'],
     statement:
-      '作品简介里的标签 (components/patch/introduction/Tag.tsx) 不包 HeroUI 的 Tooltip, 提示用原生 title',
+      '作品简介里的标签 (components/patch/introduction/Tag.tsx) 不包 components/ui/Tooltip, 提示用原生 title',
     reason:
-      '登录态的 /[id] 简介一次渲染 20–165 个标签。每个水合出来的 HeroUI Tooltip 都经 useOverlayPosition → useLocale → useIsSSR, 在水合之后强制一次同步重渲染, cloneElement 出来的 trigger 跟着重渲染一遍; 关着的 Tooltip 贵在这里, 不在监听与 ResizeObserver。移动端 4 倍降速下 TBT 多 8.5 / 24 / 70ms (40 / 87 / 165 个标签)',
-    removeWhen: '标签改成按需挂载提示 (首次悬停才渲染), 或 HeroUI 被换掉',
+      '登录态的 /[id] 简介一次渲染 20–165 个标签, 每个标签上的提示成本都乘上这个数。本条起于 C47: 当时每个水合出来的 HeroUI Tooltip 都经 useOverlayPosition → useLocale → useIsSSR, 在水合之后强制一次同步重渲染, cloneElement 出来的 trigger 跟着重渲染一遍 (关着的 Tooltip 贵在这里, 不在监听与 ResizeObserver), 移动端 4 倍降速下 TBT 多 8.5 / 24 / 70ms (40 / 87 / 165 个标签)。components/ui/Tooltip 只在打开之后才挂定位层, 关着时不跑 useOverlayPosition, 那一次同步重渲染不再适用; 但每个实例仍跑 useTooltipTriggerState / useTooltipTrigger 并克隆 trigger, 这份成本没有重新量过, 所以照旧用原生 title',
+    removeWhen:
+      '标签改成按需挂载提示 (首次悬停才渲染), 或在登录态 /[id] 上重新量过: 165 个标签都包 components/ui/Tooltip 时 TBT 的增量可以忽略',
     files: ['components/patch/introduction/Tag.tsx'],
     enforce: {
       kind: 'import',
-      // 第三个是 components/ui/Tooltip 的再导出, 别名与相对路径两种写法都认
-      sources: [
-        '@heroui/react',
-        '@heroui/tooltip',
-        /(^|\/)ui\/Tooltip(\.tsx?)?$/
-      ],
+      // 别名与相对路径两种写法都认
+      sources: [/(^|\/)ui\/Tooltip(\.tsx?)?$/],
       importNames: ['Tooltip', '*']
     },
     examples: {
       file: 'components/patch/introduction/Tag.tsx',
       bad: [
-        "import * as Hero from '@heroui/react'",
-        "import { Tooltip } from '@heroui/react'",
-        "import { Chip, Link, Tooltip } from '@heroui/react'",
-        "import { Tooltip } from '@heroui/tooltip'",
         "import { Tooltip } from '~/components/ui/Tooltip'",
-        "import { Tooltip } from '../../ui/Tooltip'"
+        "import { Tooltip } from '../../ui/Tooltip'",
+        "import * as ui from '~/components/ui/Tooltip'",
+        "export { Tooltip } from '~/components/ui/Tooltip'"
       ],
       good: [
         "import { Chip } from '~/components/ui/Chip'",
         "import { Link } from '~/components/ui/Link'",
-        "import type { TooltipProps } from '@heroui/react'"
-      ]
-    }
-  },
-  {
-    id: 'inv-heroui-06',
-    aliases: ['HeroUI v3'],
-    statement:
-      "HeroUI 的组件只许 components/ui/ 导入: 调用点从 '~/components/ui/<名字>' 的同名模块拿 (Card 族、Chip、Avatar、Divider、Progress、Modal 族、useDisclosure、Tooltip、Input、Textarea、Skeleton、Link、Spinner, 以及 Dropdown / Popover / Drawer / Tabs / Table / Listbox / Autocomplete / Navbar 各族、Switch、Checkbox、Radio、Slider、Pagination、Alert、Snippet、User、ScrollShadow)。Button 另见 inv-heroui-07; HeroUIProvider 只在 app/providers.tsx",
-    reason:
-      'HeroUI v3 是换了设计语言与组件 API 的重写 (复合组件, 没有 color × variant, 没有 classNames 槽位)。调用点直接依赖 @heroui/react 时, 换实现要逐个改约 1500 个 JSX 元素, 界面是否保持原样也只能逐页去看; 经 components/ui 的同名模块, 换实现只动这一层, 调用点留着原来的属性词汇, 「界面不变」由这一层对着对照页负责。对照页 (tools/ui-gallery) 只从 components/ui 取组件: 换实现前后比的是同一批导入, 所以用得少的组件 (Dropdown、Tabs、Table、Switch 等) 也一样经这一层',
-    removeWhen: 'HeroUI 被换掉, 或调用点不再需要与 HeroUI 的 API 隔开',
-    ignores: ['components/ui/**', '**/__tests__/**'],
-    enforce: {
-      kind: 'import',
-      sources: ['@heroui/react'],
-      // '*': import * as H 之后写 <H.Card> 同样拿得到
-      importNames: [
-        'Card',
-        'CardBody',
-        'CardHeader',
-        'CardFooter',
-        'Chip',
-        'Avatar',
-        'Divider',
-        'Progress',
-        'Modal',
-        'ModalContent',
-        'ModalHeader',
-        'ModalBody',
-        'ModalFooter',
-        'useDisclosure',
-        'Tooltip',
-        'Input',
-        'Textarea',
-        'Skeleton',
-        'Link',
-        'Spinner',
-        'Alert',
-        'Autocomplete',
-        'AutocompleteItem',
-        'Checkbox',
-        'CheckboxGroup',
-        'Drawer',
-        'DrawerBody',
-        'DrawerContent',
-        'DrawerHeader',
-        'Dropdown',
-        'DropdownItem',
-        'DropdownMenu',
-        'DropdownTrigger',
-        'Listbox',
-        'ListboxItem',
-        'Navbar',
-        'NavbarBrand',
-        'NavbarContent',
-        'NavbarItem',
-        'NavbarMenu',
-        'NavbarMenuItem',
-        'NavbarMenuToggle',
-        'Pagination',
-        'Popover',
-        'PopoverContent',
-        'PopoverTrigger',
-        'Radio',
-        'RadioGroup',
-        'ScrollShadow',
-        'Slider',
-        'Snippet',
-        'Switch',
-        'Table',
-        'TableBody',
-        'TableCell',
-        'TableColumn',
-        'TableHeader',
-        'TableRow',
-        'Tab',
-        'Tabs',
-        'User',
-        '*'
-      ]
-    },
-    examples: {
-      file: 'components/kun/KunInvariantExample.tsx',
-      bad: [
-        "import * as Hero from '@heroui/react'",
-        "import { Card, CardBody } from '@heroui/react'",
-        "import { Dropdown, Chip } from '@heroui/react'",
-        "import { Modal, useDisclosure } from '@heroui/react'",
-        "import { Link as HeroLink } from '@heroui/react'",
-        "export { Tooltip } from '@heroui/react'",
-        "import { Dropdown, DropdownItem } from '@heroui/react'",
-        "import { Tabs, Tab, Switch, Checkbox } from '@heroui/react'",
-        "import { TableRow as Row } from '@heroui/react'"
-      ],
-      good: [
-        "import { Card, CardBody } from '~/components/ui/Card'",
-        "import { useDisclosure } from '~/components/ui/useDisclosure'",
-        "import { Dropdown, DropdownItem } from '~/components/ui/Dropdown'",
-        "import { Tabs, Tab } from '~/components/ui/Tabs'",
-        "import { HeroUIProvider } from '@heroui/react'",
-        "import type { CardProps } from '@heroui/react'"
-      ]
-    }
-  },
-  {
-    id: 'inv-heroui-07',
-    aliases: ['HeroUI v3'],
-    statement:
-      'HeroUI 的 Button 不导入: 按钮用 components/ui/Button 的 KunButton, 链接式按钮用 components/ui/LinkButton 的 KunLinkButton, DropdownTrigger / PopoverTrigger 的直接子元素也用 KunButton。没有例外',
-    reason:
-      '理由同 inv-heroui-06 (换 HeroUI 的实现时只动 components/ui)。按钮原来单列一条是因为它有登记在案的例外: v2 的 DropdownTrigger / PopoverTrigger 按组件身份认 HeroUI 自己的 Button (包了一层的 KunButton 认不出, 一次按压被处理两次), 首页导航用 HeroUI Button 加 as={Link}。触发器换成 components/ui/overlay 的 KunOverlayTrigger (认 KunButton, 按压只经 onPress 处理一次)、首页导航换成 KunLinkButton 之后例外已清空。仍单列是因为 inv-heroui-06 的名单不含 Button, 少了这一条它又能被直接导入',
-    removeWhen:
-      '@heroui/react 从依赖里删掉 (组件全部换完之后的收尾): 届时没有可导入的 HeroUI Button',
-    ignores: ['**/__tests__/**'],
-    enforce: {
-      kind: 'import',
-      sources: ['@heroui/react'],
-      importNames: ['Button', '*']
-    },
-    examples: {
-      file: 'components/kun/KunInvariantExample.tsx',
-      bad: [
-        "import * as Hero from '@heroui/react'",
-        "import { Button } from '@heroui/react'",
-        "import { Dropdown, Button } from '@heroui/react'",
-        "import { Button as HeroButton } from '@heroui/react'",
-        "export { Button } from '@heroui/react'"
-      ],
-      good: [
-        "import { KunButton } from '~/components/ui/Button'",
-        "import { KunLinkButton } from '~/components/ui/LinkButton'",
-        "import { Dropdown, DropdownTrigger } from '~/components/ui/Dropdown'",
-        "import type { ButtonProps } from '@heroui/react'"
+        "import type { TooltipProps } from '~/components/ui/Tooltip'"
       ]
     }
   },

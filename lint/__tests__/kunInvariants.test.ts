@@ -516,6 +516,90 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     }
   })
 
+  // 放行的三个文件旁边都配了同目录的路径: 名单被放宽成 app/、对照页或 toast 整个目录, 这条会变红
+  it('inv-ui-01 只放过 components/ui、两个 Provider、toast 的播报与测试', async () => {
+    const reportsAt = (file: string) =>
+      reportsOf(
+        eslint,
+        "import { I18nProvider } from 'react-aria-components'",
+        file,
+        'kun/inv-ui-01'
+      )
+
+    for (const file of [
+      'app/layout.tsx',
+      'app/kunInvariantExample.tsx',
+      'tools/ui-gallery/app/page.tsx',
+      'tools/ui-gallery/app/kunInvariantExample.tsx',
+      'components/kun/toast/KunToaster.tsx',
+      'components/kun/toast/kunInvariantExample.ts',
+      'components/kun/KunInvariantExample.tsx',
+      'hooks/kunInvariantExample.ts'
+    ]) {
+      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+    }
+    for (const file of [
+      'components/ui/Select.tsx',
+      'components/ui/overlay/PositionedOverlay.tsx',
+      'app/providers.tsx',
+      'tools/ui-gallery/app/GalleryProviders.tsx',
+      'components/kun/toast/announcement.ts',
+      'components/kun/__tests__/kunInvariantExample.test.ts'
+    ]) {
+      expect(await reportsAt(file), file).toEqual([])
+    }
+  })
+
+  // components/ui 里的别的模块也不许另造下拉 (components/ui 之外 inv-ui-01 也会报)
+  it('inv-ui-02 只放过 Select.tsx 与测试', async () => {
+    const reportsAt = (file: string) =>
+      reportsOf(
+        eslint,
+        "import { useSelectState } from 'react-stately'",
+        file,
+        'kun/inv-ui-02'
+      )
+
+    for (const file of [
+      'components/ui/Listbox.tsx',
+      'components/ui/listView.tsx',
+      'components/ui/Autocomplete.tsx',
+      'components/admin/kunInvariantExample.tsx'
+    ]) {
+      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+    }
+    for (const file of [
+      'components/ui/Select.tsx',
+      'components/ui/__tests__/Select.test.ts'
+    ]) {
+      expect(await reportsAt(file), file).toEqual([])
+    }
+  })
+
+  it('inv-ui-03 只放过 Image.tsx 与测试', async () => {
+    const reportsAt = (file: string) =>
+      reportsOf(
+        eslint,
+        "import { v2Image } from './v2/image.gen'",
+        file,
+        'kun/inv-ui-03'
+      )
+
+    for (const file of [
+      'components/ui/Avatar.tsx',
+      'components/ui/kunInvariantExample.tsx',
+      'components/doc/Card.tsx'
+    ]) {
+      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+    }
+    for (const file of [
+      'components/ui/Image.tsx',
+      'components/ui/__tests__/Image.test.ts'
+    ]) {
+      expect(await reportsAt(file), file).toEqual([])
+    }
+  })
+
   // 读取口只有登记的那两个文件, 放行的还有构建期的入口与脚本。每个放行的文件旁边都配了同目录的
   // 虚构路径: 名单被放宽成整个 config/ 或 validations/, 这条会变红
   it('inv-config-01 全仓执法, 只放行登记的读取口、构建入口、脚本与测试', async () => {

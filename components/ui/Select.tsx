@@ -35,7 +35,7 @@ import type { KunSelectOption } from './selectValue'
 
 export type { KunSelectOption } from './selectValue'
 
-// 下拉只经这两个组件用 (kun/inv-heroui-01): 选项是一张表, 取值按表回查 (规则与理由在
+// 下拉只经这两个组件用 (kun/inv-ui-02): 选项是一张表, 取值按表回查 (规则与理由在
 // selectValue.ts)。行为取 react-aria 的 useSelectState / useSelect / HiddenSelect (与 v2 的
 // use-aria-multiselect 同源, 版本更新), 外观取冻结的 v2 select 表, 列表在 listView.tsx。DOM 与
 // data-* 照抄 v2 的 use-select.ts / select.tsx。

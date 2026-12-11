@@ -6,8 +6,8 @@ import { useKunTextField } from './textField'
 import type { KunTextFieldInputOnly, KunTextFieldProps } from './textField'
 
 // 单行输入框: v2 Input 的属性词汇与外观, 实现在 textField.tsx (行为取 react-aria 的 hook, 外观取冻结的
-// v2 input 表)。调用点 (服务端与客户端模块都一样) 从这里拿, 不直接从 '@heroui/react' 导入
-// (lint 的 kun/inv-heroui-06)。带 hook, 所以是 'use client' 模块
+// v2 input 表)。调用点 (服务端与客户端模块都一样) 从这里拿, 不直接用 react-aria 的文本框
+// (lint 的 kun/inv-ui-01)。带 hook, 所以是 'use client' 模块
 export type InputProps = KunTextFieldProps<HTMLInputElement> &
   KunTextFieldInputOnly<HTMLInputElement> & {
     // 调用点写到的取值

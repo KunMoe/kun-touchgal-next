@@ -17,8 +17,7 @@ import type { KunStaticChipColor, KunStaticChipSize } from '../StaticChip'
 // 比对的基准换成它读的同一张冻结表 (v2Chip, 由 v2/__tests__/tables.test.ts 核对与上游逐字一致):
 // 两边任一处的色板或尺寸变了这里都会红, 届时同步更新 StaticChip 的表而不是放宽断言。
 // 冻结表里的字号已换成 Tailwind 自带名 (scale.ts), StaticChip 仍写 v2 名, 比对前经同一张换名表对齐
-// 「三个列表卡片文件不导入 HeroUI Chip」由 lint 的 kun/inv-heroui-04 守着 (barrel、子包与
-// ~/components/ui/Chip 三种来源都认)
+// 「三个列表卡片文件不导入 components/ui/Chip」由 lint 的 kun/inv-ui-04 守着 (别名与相对路径都认)
 
 // createElement 的 children 必须走第三个参数 (react/no-children-prop), 断言绕过必填校验
 type ChipProps = ComponentProps<typeof KunStaticChip>
