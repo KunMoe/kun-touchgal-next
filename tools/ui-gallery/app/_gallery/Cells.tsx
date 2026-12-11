@@ -19,6 +19,9 @@ export interface GalleryCase {
   // 每个状态在交互之后、截图之前再等多久 (ms)。等的是逐帧采样看不出还没来的变化: 带 delay 的提示
   // 要等 delay 过去才打开, v2 分页的高亮要等 IntersectionObserver 报告进入视口之后才就位
   waitMs?: number
+  // 聚焦态在 Tab 进格子之后再依次按的键 (shoot.mjs 的 KEYS 里的名字): 表格里焦点要用方向键、End
+  // 才走得到行头、行里的按钮与勾选框
+  keys?: readonly string[]
 }
 
 export interface GalleryGroup {
@@ -66,6 +69,7 @@ export const GalleryCells = ({
                   data-states={item.states?.join(',') ?? ''}
                   data-target={item.target}
                   data-wait-ms={item.waitMs}
+                  data-keys={item.keys?.join(',')}
                   style={style}
                 >
                   {item.node}

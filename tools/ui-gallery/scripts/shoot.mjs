@@ -16,7 +16,8 @@
 //   按钮没有涟漪); 链接设为不可拖拽, 拖出去时不会开始拖放。按下排在每格的最后 (之后只有点击态, 见 cellStateOrder)
 // - 点击态 (只给写了 click 的格子, 复制按钮的「已复制」) 真的在目标上点一下: 只在这一下放行点击;
 //   剪贴板写入换成直接成功的空函数 (结果固定, 也不碰本机剪贴板)。排在按下之后, 是每格最后一个状态
-// - 焦点态先把焦点放在格子的说明文字上 (tabIndex=-1), 再按 Tab: 焦点以键盘方式进入格子 (focus-visible)
+// - 焦点态先把焦点放在格子的说明文字上 (tabIndex=-1), 再按 Tab: 焦点以键盘方式进入格子 (focus-visible);
+//   格子写了 data-keys 就接着依次按这几个键 (表格里用方向键、End 把焦点移到行头、按钮、勾选框)
 // - 每格单独成一个合成层 (见 preparePage): 两次截图里格子上方的格子高度不同时 (v2 与 v3), 同一格的像素
 //   不随它在页面上的位置变
 import fs from 'node:fs'
@@ -468,10 +469,17 @@ const HOLD_URL_PATTERN = 'http://gallery-hold.invalid/*'
 const KEYS = {
   Tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
   ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
+  ArrowRight: {
+    key: 'ArrowRight',
+    code: 'ArrowRight',
+    windowsVirtualKeyCode: 39
+  },
+  End: { key: 'End', code: 'End', windowsVirtualKeyCode: 35 },
   Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }
 }
 
 const press = async (page, name) => {
+  if (!KEYS[name]) throw new Error(`KEYS 里没有 ${name}`)
   await page.cdp('Input.dispatchKeyEvent', {
     type: 'rawKeyDown',
     ...KEYS[name]
@@ -656,7 +664,8 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
         [...document.querySelectorAll('[data-cell]')].map((el) => ({
           id: el.dataset.cell,
           states: el.dataset.states ? el.dataset.states.split(',') : [],
-          waitMs: Number(el.dataset.waitMs) || 0
+          waitMs: Number(el.dataset.waitMs) || 0,
+          keys: el.dataset.keys ? el.dataset.keys.split(',') : []
         }))
       )
       for (const cell of cells) {
@@ -710,6 +719,9 @@ const shootJob = async (browser, options, theme, viewport, manifest) => {
             }, selector)
             await press(page, 'Tab')
             if (state === 'open') await press(page, 'ArrowDown')
+            if (state === 'focus') {
+              for (const key of cell.keys) await press(page, key)
+            }
           }
           // 格子写了 data-wait-ms: 交互之后、截图之前再等这么久。等的是逐帧采样看不出还没来的变化
           // (带 delay 的提示、进入视口才就位的分页高亮), 见 Cells.tsx 的 waitMs
