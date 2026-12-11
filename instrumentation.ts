@@ -1,18 +1,20 @@
 import type { Instrumentation } from 'next'
 
-// 等已经交给 stderr 的日志写出去再退出: stderr 是不是同步写取决于平台与它接的是什么 (macOS 的管道上
-// 实测紧跟着 process.exit 会截掉大半), 等写出的回调在哪里都对。
-// 回调不一定到 (PM2 的 cluster 模式接管了 stderr.write, 没配日志文件时不调回调), 所以另设时限。
-// 返回的 Promise 永不落定: 调用方 return 它, register() 就不会在退出之前放行请求
-const exitAfterStderrFlush = (code: number) =>
-  new Promise<never>(() => {
-    const exit = () => process.exit(code)
-    setTimeout(exit, 1000)
-    process.stderr.write('', 'utf8', exit)
-  })
-
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
+    // 等已经交给 stderr 的日志写出去再退出: stderr 是不是同步写取决于平台与它接的是什么 (macOS 的管道上
+    // 实测紧跟着 process.exit 会截掉大半), 等写出的回调在哪里都对。
+    // 回调不一定到 (PM2 的 cluster 模式接管了 stderr.write, 没配日志文件时不调回调), 所以另设时限。
+    // 返回的 Promise 永不落定: 调用方 return 它, register() 就不会在退出之前放行请求。
+    // 写在这个 if 里面而不是模块顶层: Next 把本文件也按 Edge 运行时编译一份, 那一份的检查器只按语法
+    // 位置认 NEXT_RUNTIME 守卫, 守卫之外的 process.exit / process.stderr 每次 dev 启动与构建都报告警
+    const exitAfterStderrFlush = (code: number) =>
+      new Promise<never>(() => {
+        const exit = () => process.exit(code)
+        setTimeout(exit, 1000)
+        process.stderr.write('', 'utf8', exit)
+      })
+
     const { kunLog } = await import('./lib/log.server')
 
     // 第一件事: 这个进程自己的环境不合 schema 就不启动。构建期的 dotenv-check 校验的是构建那一刻的
