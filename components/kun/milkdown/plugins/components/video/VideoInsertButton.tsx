@@ -45,7 +45,7 @@ export const VideoInsertButton = ({ call }: VideoInsertButtonProps) => {
           </Tooltip>
         </KunButton>
       </PopoverTrigger>
-      <PopoverContent className="w-[240px]" aria-label="插入视频">
+      <PopoverContent className="w-[240px]">
         {(titleProps) => (
           <div className="w-full px-1 py-2">
             <p className="font-bold text-sm text-foreground" {...titleProps}>

@@ -47,7 +47,7 @@ export const LinkInsertButton = ({ call }: LinkInsertButtonProps) => {
           </Tooltip>
         </KunButton>
       </PopoverTrigger>
-      <PopoverContent className="w-[280px]" aria-label="插入链接">
+      <PopoverContent className="w-[280px]">
         {(titleProps) => (
           <div className="w-full px-1 py-2">
             <p className="font-bold text-sm text-foreground" {...titleProps}>
