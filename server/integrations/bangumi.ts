@@ -8,7 +8,7 @@ import type { BangumiSnapshot } from '~/constants/externalSource'
 // 内联、把所有非 2xx 报成「未找到」, 另一份没有超时、失败吞成空数组
 
 const BANGUMI_API_BASE = 'https://api.bgm.tv'
-const BANGUMI_USER_AGENT = 'touchgal/1.0 (https://www.touchgal.ink)'
+const BANGUMI_USER_AGENT = 'touchgal/1.0 (https://www.touchgal.pro)'
 
 // 导入策略 (decision-making/3.bangumi-tag-sync.md): 剔除低质量标签, 不按热度过滤。文档原定的
 // count >= 10 自 3-22 改成编辑页抓取后就没再执行过 (D21-02), 站长 11-30 裁定不恢复, minCount 为 null

@@ -15,7 +15,7 @@ describe('app/robots', () => {
         'Disallow: /*?page=',
         'Disallow: /*&page=',
         '',
-        'Sitemap: https://www.touchgal.ink/sitemap.xml',
+        'Sitemap: https://www.touchgal.pro/sitemap.xml',
         ''
       ].join('\n')
     )

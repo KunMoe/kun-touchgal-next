@@ -17,7 +17,7 @@ describe('app/sitemap', () => {
   })
 
   it('内容取自 kunGetSitemap', async () => {
-    const sitemap = [{ url: 'https://www.touchgal.ink' }]
+    const sitemap = [{ url: 'https://www.touchgal.pro' }]
     kunGetSitemapMock.mockResolvedValue(sitemap)
 
     expect(await route.default()).toBe(sitemap)

@@ -1,5 +1,5 @@
 {
   "enableRedirect": true,
-  "excludedDomains": ["touchgal.ink", "kungal.com"],
+  "excludedDomains": ["touchgal.pro", "kungal.com"],
   "delaySeconds": 5
 }

@@ -30,7 +30,7 @@ https://discord.gg/e4QePvPQTB
 KUN_DATABASE_URL = "postgresql://postgres:kunloveren@localhost:5432/touchgal?schema=public"
 
 # 网站 URL, 不变即可
-KUN_VISUAL_NOVEL_SITE_URL = "https://www.touchgal.ink"
+KUN_VISUAL_NOVEL_SITE_URL = "https://www.touchgal.pro"
 
 # 开发环境 URL, 不变即可
 NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV = "http://127.0.0.1:3000"
