@@ -7,9 +7,7 @@
 // KunRouterProvider 不能省: components/ui/Dropdown 打开的菜单从它取 router (菜单项的 href 走站内跳转),
 // 没有它菜单一打开就抛错; 它读的进度条路由又要 ProgressProvider (进度条只在导航时出现, 对照页不导航)
 import { ProgressProvider } from '@bprogress/next/app'
-import { HeroUIProvider } from '@heroui/react'
 import { ThemeProvider } from 'next-themes'
-import { useRouter } from 'next/navigation'
 import { I18nProvider } from 'react-aria-components'
 import { KunRouterProvider } from '~/components/kun/KunRouterProvider'
 import { KunNowProvider } from '~/components/kun/KunNowProvider'
@@ -22,7 +20,6 @@ export const GalleryProviders = ({
   children: ReactNode
   now: number
 }) => {
-  const router = useRouter()
   return (
     <ProgressProvider
       shallowRouting
@@ -31,13 +28,11 @@ export const GalleryProviders = ({
       options={{ showSpinner: false }}
     >
       <KunRouterProvider>
-        <HeroUIProvider locale="zh-CN" navigate={router.push}>
-          <I18nProvider locale="zh-CN">
-            <ThemeProvider attribute="class">
-              <KunNowProvider now={now}>{children}</KunNowProvider>
-            </ThemeProvider>
-          </I18nProvider>
-        </HeroUIProvider>
+        <I18nProvider locale="zh-CN">
+          <ThemeProvider attribute="class">
+            <KunNowProvider now={now}>{children}</KunNowProvider>
+          </ThemeProvider>
+        </I18nProvider>
       </KunRouterProvider>
     </ProgressProvider>
   )

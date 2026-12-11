@@ -159,11 +159,6 @@ const findOverlayUsages = (source: string) => {
 // 看到的只是客户端引用。服务端图里只适合用不检查子元素的叶子组件。靠子元素类型上的静态方法或 Children / cloneElement
 // 认子项的 (Tabs、Accordion、Breadcrumbs、Table、Listbox、AvatarGroup), 从服务端把子项传进去时子项
 // 在 SSR 那一刻还是 lazy 引用, 与上面的第 2 条是同一回事: 连同子项整段放进一个 'use client' 模块。
-// 唯一的例外是 utils/cn.ts 读 @heroui/theme 的 twMerge 配置: 纯数据与纯函数, 不带 React 上下文
-const HEROUI_ALLOWED_IN_SERVER_GRAPH: Record<string, string[]> = {
-  'utils/cn.ts': ['@heroui/theme']
-}
-
 const findHeroUIImports = (source: string) =>
   collectSpecifiers(source).filter((specifier) =>
     specifier.startsWith('@heroui/')
@@ -394,10 +389,6 @@ describe('服务端图里的 HeroUI 用法', () => {
     expect(
       rel.filter((file) => file.endsWith('.tsx')).length
     ).toBeGreaterThanOrEqual(80)
-    // 放行表里的模块确实在图里, 不是一条没人走的放行
-    for (const file of Object.keys(HEROUI_ALLOWED_IN_SERVER_GRAPH)) {
-      expect(rel).toContain(file)
-    }
     // 'use client' 的入口与模块不在图里
     expect(rel).not.toContain('app/providers.tsx')
     expect(rel).not.toContain('components/home/hero/DiscordButton.tsx')
@@ -416,17 +407,6 @@ describe('服务端图里的 HeroUI 用法', () => {
   })
 
   it('不直接导入 @heroui/*', () => {
-    const violations = serverModules.flatMap((file) => {
-      const allowed =
-        HEROUI_ALLOWED_IN_SERVER_GRAPH[relative(repoRoot, file)] ?? []
-      return findHeroUIImports(readSource(file))
-        .filter((specifier) => !allowed.includes(specifier))
-        .map((specifier) => `${specifier}\n    ${describeChain(file)}`)
-    })
-    expect(violations).toEqual([])
-    // 例外确实还在用, 不是一条没人走的放行
-    expect(
-      findHeroUIImports(readSource(join(repoRoot, 'utils/cn.ts')))
-    ).toEqual(['@heroui/theme'])
+    expect(violationsOf(findHeroUIImports)).toEqual([])
   })
 })

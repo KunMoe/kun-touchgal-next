@@ -5,14 +5,8 @@
    让项目自己的定义后声明、生效 (styles/__tests__/heroui-v2-theme.test.ts 守着这个顺序) */
 @import './heroui-v2-theme.css';
 
-/* 只扫描 HeroUI 各组件的主题文件, 并排除全量打包的 index.js 与未使用的组件,
-   减掉阻塞渲染 CSS 里约 52KB 的无用规则。注意: 显式 @source 让扫描器进入
-   node_modules 后, 自动源检测的 ** 会把遍历到的整个目录都收进来 (tailwind
-   4.3.3 实测), 所以只收窄正向 glob 无效, 必须靠 @source not 排除。
-   要启用下列任一组件, 先把它从排除表中删掉 (styles/__tests__ 守护测试会拦) */
-@source '../node_modules/@heroui/theme/dist/components/*.js';
-@source not '../node_modules/@heroui/theme/dist/components/index.js';
-@source not '../node_modules/@heroui/theme/dist/components/{accordion,badge,breadcrumbs,calendar,code,date-input,date-picker,drip,input-otp,kbd,number-input,toast}.js';
+/* 组件的类名都写在 components/ui/v2/*.gen.ts 的冻结表里 (全是字面量), 自动源检测扫得到,
+   不再需要进 node_modules 扫 HeroUI 的主题包 (那个包已删) */
 /* tools/ 下是独立的工具项目 (如组件对照页 tools/ui-gallery, 另一个 Next 项目), 它们只为自己写的类名
    不该进站点的样式表。对照页导入的也是这个入口, 这条排除在它那边同样生效, 所以对照页只能用站点
    已经生成了的类名 (守护: styles/__tests__/site-css-excludes-tools.test.ts) */

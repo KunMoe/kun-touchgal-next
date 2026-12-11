@@ -41,8 +41,6 @@ overrides:
   find-my-way: '>=9.7.0'
   'nanoid@<3.3.18': '>=3.3.18 <4'
   deepmerge-ts: '>=8.0.0'
-  '@heroui/theme>tailwind-merge': '^3.7.0'
-  'tailwind-variants>tailwind-merge': '^3.7.0'
   follow-redirects: '>=1.16.2 <2'
   vue: '>=3.5.42 <4'
   katex: '>=0.18.2 <0.19'
@@ -54,69 +52,8 @@ overrides:
   # 分别要 8 秒与 27 秒。渲染输出不变 (profileLock.test.ts 守着)
   mdast-util-from-markdown: '>=2.1.0 <3'
   micromark-extension-gfm-table: '>=2.1.2 <3'
-  # react-aria 家族钉回 HeroUI 2.8.1 发布时（2025-07-15）的版本：caret 解析到单包壳会让同一模块出现两份实例，
-  # FocusScope / OverlayContext 等全局状态随之分裂（嵌套菜单被父菜单误判失焦关闭）。升级 HeroUI 时整段删除重算
-  '@react-aria/button': '3.13.3'
-  '@react-aria/calendar': '3.8.3'
-  '@react-aria/checkbox': '3.15.7'
-  '@react-aria/dialog': '3.5.27'
-  '@react-aria/focus': '3.20.5'
-  '@react-aria/form': '3.0.18'
-  '@react-aria/grid': '3.14.2'
-  '@react-aria/i18n': '3.12.10'
-  '@react-aria/interactions': '3.25.3'
-  '@react-aria/label': '3.7.19'
-  '@react-aria/landmark': '3.0.4'
-  '@react-aria/link': '3.8.3'
-  '@react-aria/listbox': '3.14.6'
-  '@react-aria/live-announcer': '3.4.3'
-  '@react-aria/menu': '3.18.5'
-  '@react-aria/overlays': '3.27.3'
-  '@react-aria/selection': '3.24.3'
-  '@react-aria/slider': '3.7.21'
-  '@react-aria/spinbutton': '3.6.16'
-  '@react-aria/ssr': '3.9.9'
-  '@react-aria/switch': '3.7.5'
-  '@react-aria/tabs': '3.10.5'
-  '@react-aria/textfield': '3.17.5'
-  '@react-aria/toggle': '3.11.5'
-  '@react-aria/utils': '3.29.1'
-  '@react-stately/calendar': '3.8.2'
-  '@react-stately/checkbox': '3.6.15'
-  '@react-stately/collections': '3.12.5'
-  '@react-stately/flags': '3.1.2'
-  '@react-stately/form': '3.1.5'
-  '@react-stately/grid': '3.11.3'
-  '@react-stately/list': '3.12.3'
-  '@react-stately/overlays': '3.6.17'
-  '@react-stately/select': '3.6.14'
-  '@react-stately/selection': '3.20.3'
-  '@react-stately/slider': '3.6.5'
-  '@react-stately/tabs': '3.8.3'
-  '@react-stately/toggle': '3.8.5'
-  '@react-stately/tree': '3.9.0'
-  '@react-stately/utils': '3.10.7'
-  '@react-types/button': '3.12.2'
-  '@react-types/calendar': '3.7.2'
-  '@react-types/checkbox': '3.9.5'
-  '@react-types/dialog': '3.5.19'
-  '@react-types/link': '3.6.2'
-  '@react-types/listbox': '3.7.1'
-  '@react-types/overlays': '3.8.16'
-  '@react-types/select': '3.9.13'
-  '@react-types/shared': '3.30.0'
-  '@react-types/slider': '3.7.12'
-  '@react-types/switch': '3.5.12'
-  '@react-types/tabs': '3.3.16'
-  # 过渡期: components/ui 换实现用的单包三件 (react-aria / react-aria-components / react-stately) 要
-  # 更新的 @react-types/shared, 上面那条全局钉版本会把它们一起压回 3.30.0。这个包只有类型, 两份并存
-  # 无妨; 带父包限定的三条随上面整段钉版本一起删
-  'react-aria-components>@react-types/shared': '3.37.1'
-  'react-aria>@react-types/shared': '3.37.1'
-  'react-stately>@react-types/shared': '3.37.1'
 
 allowBuilds:
-  '@heroui/shared-utils': true
   '@prisma/client': true
   '@prisma/engines': true
   '@tailwindcss/oxide': true
@@ -128,7 +65,4 @@ allowBuilds:
   unrs-resolver: true
 
 patchedDependencies:
-  '@heroui/tabs@2.2.20': patches/@heroui__tabs@2.2.20.patch
-  '@heroui/use-aria-multiselect@2.4.16': patches/@heroui__use-aria-multiselect@2.4.16.patch
   '@milkdown/plugin-automd@7.23.1': patches/@milkdown__plugin-automd@7.23.1.patch
-  '@react-aria/i18n@3.12.10': patches/@react-aria__i18n@3.12.10.patch

@@ -11,22 +11,24 @@ const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
 const read = (path: string) => readFileSync(join(repoRoot, path), 'utf-8')
 
 describe('HeroUI 键盘焦点环', () => {
-  it('前提一: HeroUI 的基类是 outline-hidden 加按 data-focus-visible 画的 outline', () => {
-    const dist = 'node_modules/@heroui/theme/dist'
-    const definitions = readdirSync(join(repoRoot, dist))
-      .filter((file) => /^chunk-.*\.mjs$/.test(file))
-      .flatMap((file) => [
-        ...read(join(dist, file)).matchAll(
-          /var dataFocusVisibleClasses = \[([\s\S]*?)\n\];/g
+  it('前提一: 冻结类名表的基类是 outline-hidden 加按 data-focus-visible 画的 outline', () => {
+    // HeroUI 的主题包已删, 这组类名现在只出自 components/ui/v2 的冻结表 (v2 口味)。表在同一个状态里
+    // 还补了同前缀的 outline-solid (components/ui/v2/engine.ts), 所以表驱动的组件本身不靠这条规则
+    const dir = 'components/ui/v2'
+    const withPattern = readdirSync(join(repoRoot, dir))
+      .filter((file) => file.endsWith('.gen.ts'))
+      .filter((file) => {
+        const tokens = new Set(
+          [...read(join(dir, file)).matchAll(/'([^']*)'/g)].flatMap(
+            ([, literal]) => literal.split(/\s+/)
+          )
         )
-      ])
-    expect(definitions).toHaveLength(1)
-
-    const classes = [...definitions[0][1].matchAll(/"([^"]+)"/g)].map(
-      ([, name]) => name
-    )
-    expect(classes).toContain('outline-hidden')
-    expect(classes).toContain('data-[focus-visible=true]:outline-2')
+        return (
+          tokens.has('outline-hidden') &&
+          tokens.has('data-[focus-visible=true]:outline-2')
+        )
+      })
+    expect(withPattern.length).toBeGreaterThan(0)
   })
 
   it('前提二: Tailwind 的 outline-hidden 把线型变量置为 none, outline-2 的线型取自这个变量', async () => {

@@ -22,8 +22,8 @@ describe('cn 认识 HeroUI 的自定义类', () => {
   })
 })
 
-// @heroui/theme 与 tailwind-variants 把 tailwind-merge 钉死在旧版本, 与应用自己的版本各打一份进根布局 (~7KB gz);
-// pnpm-workspace.yaml 用 overrides 把两者对齐到应用的版本. 升级 HeroUI 或 tailwind-merge 后这里变红, 须同步 overrides
+// 依赖若把 tailwind-merge 钉在别的版本, 两份会各打一份进根布局 (~7KB gz)。原来钉旧版本的 @heroui/theme 与
+// tailwind-variants 已随 HeroUI 删掉, 对齐用的 overrides 也一并删了; 以后再有依赖带进第二份时这里变红
 describe('pnpm-lock.yaml 只有一份 tailwind-merge', () => {
   it('所有依赖解析到同一个版本', () => {
     const lockfile = readFileSync(join(process.cwd(), 'pnpm-lock.yaml'), 'utf8')
