@@ -78,12 +78,23 @@ export const launch = async ({
     for (const signal of SIGNALS) process.off(signal, onSignal)
   }
 
+  // Chrome 先建出这个文件、再写进内容: 文件已经在、内容还是空的时候读到过 (构建刚结束、机器正忙),
+  // 拼出 ws://127.0.0.1:undefined 整轮退出。所以等到端口与路径两行都读得出来
   const portFile = path.join(profileDir, 'DevToolsActivePort')
-  for (let i = 0; i < 150 && !fs.existsSync(portFile); i++) {
-    await sleep(100)
+  const readEndpoint = () => {
+    if (!fs.existsSync(portFile)) return null
+    const match = /^(\d+)\n(\/devtools\/browser\/[\w-]{36})\s*$/.exec(
+      fs.readFileSync(portFile, 'utf8')
+    )
+    return match && `ws://127.0.0.1:${match[1]}${match[2]}`
   }
-  const [port, wsPath] = fs.readFileSync(portFile, 'utf8').trim().split('\n')
-  const ws = new WebSocket(`ws://127.0.0.1:${port}${wsPath}`)
+  let endpoint = readEndpoint()
+  for (let i = 0; i < 150 && !endpoint; i++) {
+    await sleep(100)
+    endpoint = readEndpoint()
+  }
+  if (!endpoint) throw new Error(`Chrome 没有写出调试端口: ${portFile}`)
+  const ws = new WebSocket(endpoint)
   await new Promise((resolve, reject) => {
     ws.onopen = resolve
     ws.onerror = () => reject(new Error('连不上 Chrome 的调试端口'))
