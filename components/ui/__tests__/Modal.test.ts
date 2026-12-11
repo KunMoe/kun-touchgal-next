@@ -31,6 +31,37 @@ describe('Modal', () => {
     expect(renderToStaticMarkup(modalWith(false))).toBe('')
   })
 
+  // v2 的 Modal 关着时不渲染任何子节点。调用点把自带表单的对话框写在 <Modal> 与 <ModalContent> 之间,
+  // 关着时它要的数据是 null (Resource.tsx 的 editResource), 被渲染就是整页报错
+  it('关着时不渲染子节点: 写在 Modal / Drawer 与内容之间的组件只在打开时挂载', () => {
+    let renders = 0
+    const Between = () => {
+      renders++
+      return null
+    }
+    const roots = (isOpen: boolean) => [
+      withChildren(Modal, { isOpen }, createElement(Between)),
+      withChildren(
+        Drawer,
+        {
+          isOpen,
+          onOpenChange: () => undefined,
+          placement: 'left',
+          size: 'xs'
+        },
+        createElement(Between)
+      )
+    ]
+    for (const closed of roots(false)) {
+      renderToStaticMarkup(closed)
+    }
+    expect(renders).toBe(0)
+    for (const open of roots(true)) {
+      renderToStaticMarkup(open)
+    }
+    expect(renders).toBe(2)
+  })
+
   it('ModalContent 不在 Modal / Drawer 里时报中文错误', () => {
     expect(() =>
       renderToStaticMarkup(withChildren(ModalContent, {}, 'x'))

@@ -37,6 +37,8 @@ import type { V2ModalSlot } from './v2/modal.gen'
 // 与气泡等共用 react-aria 的最上层栈); 焦点圈在对话框里, 关上之后还给打开前的元素。
 // 进出场是 styles/overlay.css 的关键帧, 退场放完才卸载; 浮层从不在服务端渲染 (Overlay 在服务端与水合
 // 那一遍返回 null)。
+// 关着时 <Modal> 不渲染任何子节点 (照 v2): 写在 <Modal> 与 <ModalContent> 之间的组件随弹窗关闭卸载,
+// 调用点靠这一点 (见 KunModalRoot)。
 // 只收调用点用到的属性: 尺寸没有 xs / sm / 4xl / full (xs 只给抽屉), placement 只有 center / top 与不写时的
 // auto; defaultOpen、backdrop、radius、shadow、classNames、motionProps、portalContainer、closeButton、
 // Modal 上的 className、ModalHeader 等的 as 都没有调用点, 写了编译不过
@@ -65,6 +67,8 @@ export type ModalProps = Omit<
 
 interface ModalContextValue {
   state: OverlayTriggerState
+  // ModalContent 挂着期间 (含退场) 向根登记, 返回撤销登记的函数
+  registerContent: () => () => void
   slots: Readonly<Record<V2ModalSlot, string>>
   isDismissable: boolean
   isKeyboardDismissDisabled: boolean
@@ -128,10 +132,38 @@ export const KunModalRoot = ({
     }
   })
   const slots = v2Slots(v2ModalRac, { size, placement, scrollBehavior })
+
+  // v2 的 Modal 关着时不渲染任何子节点 (AnimatePresence 里是 isOpen ? overlay : null), 调用点靠这一点:
+  // 写在 <Modal> 与 <ModalContent> 之间的组件 (自带表单的对话框) 随弹窗关闭卸载, 每次打开重新取初值,
+  // 关着时它要的数据可以还没有。所以「挂着」管的是整棵子树: 关上之后等里面的 ModalContent 放完退场、
+  // 撤掉登记再卸载 (v2 是 AnimatePresence 等它登记的退场), 里面没有挂着的 ModalContent 就立刻卸载
+  const [isMounted, setIsMounted] = useState(state.isOpen)
+  if (state.isOpen && !isMounted) {
+    setIsMounted(true)
+  }
+  const isOpenRef = useRef(state.isOpen)
+  const contentCount = useRef(0)
+  const registerContent = useCallback(() => {
+    contentCount.current += 1
+    return () => {
+      contentCount.current -= 1
+      if (contentCount.current === 0 && !isOpenRef.current) {
+        setIsMounted(false)
+      }
+    }
+  }, [])
+  useLayoutEffect(() => {
+    isOpenRef.current = state.isOpen
+    if (!state.isOpen && contentCount.current === 0) {
+      setIsMounted(false)
+    }
+  }, [state.isOpen])
+
   return (
     <ModalContext
       value={{
         state,
+        registerContent,
         slots,
         isDismissable,
         isKeyboardDismissDisabled,
@@ -141,7 +173,7 @@ export const KunModalRoot = ({
         baseClassName
       }}
     >
-      {children}
+      {isMounted ? children : null}
     </ModalContext>
   )
 }
@@ -158,12 +190,17 @@ interface ModalContentProps {
 
 // 关上之后要等退场动画放完才卸载 (v2 是 AnimatePresence), 所以「挂着」与「开着」是两个状态
 export const ModalContent = (props: ModalContentProps) => {
-  const { state } = useModalContext()
+  const { state, registerContent } = useModalContext()
   const [isMounted, setIsMounted] = useState(state.isOpen)
   if (state.isOpen && !isMounted) {
     setIsMounted(true)
   }
   const onExited = useCallback(() => setIsMounted(false), [])
+  // 根等最后一个登记撤掉才卸载 <Modal> 的子树: 退场放完 (isMounted 变假) 或自己被卸载时撤
+  useLayoutEffect(
+    () => (isMounted ? registerContent() : undefined),
+    [isMounted, registerContent]
+  )
   if (!isMounted) {
     return null
   }
