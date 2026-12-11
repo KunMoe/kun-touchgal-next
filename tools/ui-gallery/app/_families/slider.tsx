@@ -108,6 +108,23 @@ const cases: GalleryCase[] = [
         value={24}
       />
     )
+  },
+  {
+    // sm-scale 停在小数上: 别的格子的取值都是整数, 读不出取值文本 (aria-valuetext) 是否按语言区域格式化
+    // (de-DE 下 1.5 写作 1,5)。排在最后, 前面各格的位置不动
+    id: 'sm-scale-fraction',
+    node: (
+      <Slider
+        className="max-w-md"
+        label="图片缩放比例"
+        maxValue={3}
+        minValue={0.5}
+        onChange={noop}
+        size="sm"
+        step={0.1}
+        value={1.5}
+      />
+    )
   }
 ].map((item) => ({ width: 320, states: BUTTON_STATES, ...item }))
 
