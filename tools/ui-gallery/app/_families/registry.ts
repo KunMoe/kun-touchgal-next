@@ -22,6 +22,7 @@ import { SelectFamily } from './select'
 import { SliderFamily } from './slider'
 import { SnippetFamily } from './snippet'
 import { SwitchFamily } from './switch'
+import { TableFamily, TableWideFamily } from './table'
 import { TabsFamily } from './tabs'
 import { TooltipFamily } from './tooltip'
 import { UserFamily } from './user'
@@ -57,6 +58,8 @@ export const GALLERY_FAMILIES: Record<
   'navbar-toggle': NavbarToggleFamily,
   tabs: TabsFamily,
   pagination: PaginationFamily,
+  table: TableFamily,
+  'table-wide': TableWideFamily,
   modal: ModalFamily,
   navbar: NavbarFamily
 }
