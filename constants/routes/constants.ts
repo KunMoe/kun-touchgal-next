@@ -26,6 +26,7 @@ export const keyLabelMap: Record<string, string> = {
   '/resource': '资源下载',
   '/search': '搜索',
   '/settings/user': '用户设置',
+  '/shop': '萌萌点商店',
   '/tag': '游戏标签',
   '/tag/[id]': '标签详情',
   '/user/[id]/comment': '用户评论',

@@ -8,6 +8,7 @@ const {
   transactionResourceCreateMock,
   transactionResourceUpdateMock,
   transactionUserUpdateMock,
+  transactionLedgerCreateManyMock,
   transactionPatchUpdateMock,
   transactionQueryRawMock,
   transactionLinkFindManyMock,
@@ -35,6 +36,7 @@ const {
   transactionResourceCreateMock: vi.fn(),
   transactionResourceUpdateMock: vi.fn(),
   transactionUserUpdateMock: vi.fn(),
+  transactionLedgerCreateManyMock: vi.fn(),
   transactionPatchUpdateMock: vi.fn(),
   transactionQueryRawMock: vi.fn(),
   transactionLinkFindManyMock: vi.fn(),
@@ -63,6 +65,7 @@ const transactionClient = {
   },
   patch_resource_link: { findMany: transactionLinkFindManyMock },
   user: { update: transactionUserUpdateMock },
+  point_ledger: { createMany: transactionLedgerCreateManyMock },
   patch: { update: transactionPatchUpdateMock },
   $queryRaw: transactionQueryRawMock
 }

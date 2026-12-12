@@ -15,7 +15,7 @@ import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 // 发起私聊的扣费在真实 PostgreSQL 上的落败分支 (运行方式见 server/db/__tests__/dbContract.ts)。
 // 扣费那条条件更新的形状由编译契约钉住 (service.sql.test.ts), 「平铺的 WHERE 会被库重新
 // 求值」 由签到的金丝雀钉住; 这里看的是两者合起来之后的业务结果: 并发的落败者拿到什么、
-// 钱扣了几次、会话建了几个。需要 20 萌萌点才能发起, 每次扣 10
+// 钱扣了几次、会话建了几个、流水记了几行。需要 20 萌萌点才能发起, 每次扣 10
 
 const INSUFFICIENT = '萌萌点不足，发起私聊需要至少 20 萌萌点'
 
@@ -75,6 +75,13 @@ describe.skipIf(!dbContractUrl)('conversation fee on real PostgreSQL', () => {
         select: { moemoepoint: true }
       })
     ).moemoepoint
+
+  // 扣费与它的流水同进同退: 落败者的事务回滚时, 已写进去的流水 (撞唯一索引那条分支) 一起回滚
+  const ledgerOf = (id: number) =>
+    prisma.point_ledger.findMany({
+      where: { user_id: id },
+      select: { delta: true, reason: true }
+    })
 
   const conversationsOf = (id: number) =>
     prisma.user_conversation.findMany({
@@ -161,6 +168,10 @@ describe.skipIf(!dbContractUrl)('conversation fee on real PostgreSQL', () => {
       expect(results).toContainEqual({ conversationId, isNew: true })
       expect(results).toContainEqual({ conversationId, isNew: false })
       await expect(balanceOf(sender.id)).resolves.toBe(left)
+      await expect(ledgerOf(sender.id)).resolves.toEqual([
+        { delta: -10, reason: 'conversation' }
+      ])
+      await expect(ledgerOf(target.id)).resolves.toEqual([])
     }
   )
 
@@ -182,5 +193,8 @@ describe.skipIf(!dbContractUrl)('conversation fee on real PostgreSQL', () => {
     })
     expect(results).toContainEqual(INSUFFICIENT)
     await expect(balanceOf(sender.id)).resolves.toBe(15)
+    await expect(ledgerOf(sender.id)).resolves.toEqual([
+      { delta: -10, reason: 'conversation' }
+    ])
   })
 })

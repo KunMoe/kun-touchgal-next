@@ -227,6 +227,12 @@ describe('删除资源收回发布奖励', () => {
     expect(rec.argsOf('user.update')).toEqual([
       { where: { id: 7 }, data: { moemoepoint: { increment: -3 } } }
     ])
+    expect(labels.indexOf('user.update')).toBeLessThan(
+      labels.indexOf('point_ledger.createMany')
+    )
+    expect(rec.argsOf('point_ledger.createMany')).toEqual([
+      { data: [{ user_id: 7, delta: -3, reason: 'resource_publish_revoked' }] }
+    ])
     expect(userSessionMock.mock.calls).toEqual([[7]])
   })
 
@@ -238,6 +244,10 @@ describe('删除资源收回发布奖励', () => {
 
     expect(rec.argsOf('user.update')).toEqual([
       { where: { id: 7 }, data: { moemoepoint: { increment: -3 } } }
+    ])
+    // 流水同样记在作者名下, 不记在操作的管理员名下
+    expect(rec.argsOf('point_ledger.createMany')).toEqual([
+      { data: [{ user_id: 7, delta: -3, reason: 'resource_publish_revoked' }] }
     ])
   })
 })

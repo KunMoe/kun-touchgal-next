@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { pgErrors } from '~/prisma/__tests__/support/pgErrorFixtures'
+import { insertedRows } from '~/prisma/__tests__/support/sqlInsert'
 import {
   expectFlatConditionalUpdate,
   expectSameClientTransaction
 } from '~/prisma/__tests__/support/sqlShape'
 
 // 发起私聊依赖的编译器输出与错误映射, 不连库: 扣费的条件更新在事务里、没有行锁,
-// 同目标并发时落败者是靠库重新求值这条 UPDATE 的 WHERE 被挡下的
+// 同目标并发时落败者是靠库重新求值这条 UPDATE 的 WHERE 被挡下的。扣费的流水紧跟在
+// UPDATE 之后、建会话之前, 与它们在同一个事务里
 
 const recorder = await vi.hoisted(async () =>
   (await import('~/prisma/__tests__/support/sqlRecorder')).createSqlRecorder()
@@ -49,7 +51,7 @@ beforeEach(() => {
 })
 
 describe('getOrCreateConversation 发出的 SQL', () => {
-  it('扣费与建会话在同一条连接的同一个事务里, 扣费是平铺 WHERE 的条件更新', async () => {
+  it('扣费、流水与建会话在同一条连接的同一个事务里, 扣费是平铺 WHERE 的条件更新', async () => {
     recorder.reply(/^INSERT INTO "public"\."user_conversation"/, {
       rows: [conversationRow]
     })
@@ -59,9 +61,19 @@ describe('getOrCreateConversation 发出的 SQL', () => {
     ).resolves.toEqual({ conversationId: 99, isNew: true })
 
     const statements = recorder.take()
-    expectSameClientTransaction(statements, [
+    const body = expectSameClientTransaction(statements, [
       /^UPDATE "public"\."user"/,
+      /^INSERT INTO "public"\."point_ledger"/,
       /^INSERT INTO "public"\."user_conversation"/
+    ])
+    expect(body).toHaveLength(3)
+    expect(insertedRows(body[1])).toEqual([
+      {
+        user_id: 1,
+        delta: -10,
+        reason: 'conversation',
+        created: expect.any(String)
+      }
     ])
     expectFlatConditionalUpdate(statements, {
       table: 'user',
@@ -76,6 +88,7 @@ describe('getOrCreateConversation 发出的 SQL', () => {
       getOrCreateConversation({ targetUserId: 2 }, actor)
     ).resolves.toBe('萌萌点不足，发起私聊需要至少 20 萌萌点')
 
+    // 没扣到就不记流水, 也不建会话
     const sent = recorder.take().map(({ sql }) => sql.split(' ')[0])
     expect(sent).toContain('ROLLBACK')
     expect(sent).not.toContain('INSERT')
@@ -93,8 +106,18 @@ describe('getOrCreateConversation 发出的 SQL', () => {
       getOrCreateConversation({ targetUserId: 2 }, actor)
     ).resolves.toEqual({ conversationId: 99, isNew: false })
 
-    const sent = recorder.take().map(({ sql }) => sql.split(' ')[0])
-    expect(sent).toContain('ROLLBACK')
-    expect(sent).not.toContain('COMMIT')
+    // 已写进事务的扣费与流水随建会话的失败一起回滚
+    const statements = recorder.take()
+    const transaction = statements
+      .filter(({ clientId }) => clientId !== 0)
+      .map(({ sql }) => sql)
+    expect(transaction).toEqual([
+      'BEGIN',
+      expect.stringMatching(/^UPDATE "public"\."user"/),
+      expect.stringMatching(/^INSERT INTO "public"\."point_ledger"/),
+      expect.stringMatching(/^INSERT INTO "public"\."user_conversation"/),
+      'ROLLBACK'
+    ])
+    expect(statements.map(({ sql }) => sql)).not.toContain('COMMIT')
   })
 })

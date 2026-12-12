@@ -10,9 +10,10 @@ const {
   conversationFindManyMock,
   conversationCountMock,
   conversationCreateMock,
+  ledgerCreateManyMock,
   invalidateUserSessionMock
 } = vi.hoisted(() => ({
-  txState: { committed: false },
+  txState: { committed: false, ledger: [] as unknown[] },
   userFindUniqueMock: vi.fn(),
   userUpdateMock: vi.fn(),
   userUpdateManyMock: vi.fn(),
@@ -20,6 +21,7 @@ const {
   conversationFindManyMock: vi.fn(),
   conversationCountMock: vi.fn(),
   conversationCreateMock: vi.fn(),
+  ledgerCreateManyMock: vi.fn(),
   invalidateUserSessionMock: vi.fn()
 }))
 
@@ -37,13 +39,21 @@ vi.mock('~/prisma/index', () => ({
       create: conversationCreateMock
     },
     // 回调正常返回即提交, 只有抛出才回滚. committed 必须记录, 否则分不清
-    // 守卫落空时是回滚了还是带着已做的写入提交了
+    // 守卫落空时是回滚了还是带着已做的写入提交了. ledger 只收提交了的事务里写的流水:
+    // 回滚的事务里发出过的 createMany 不算数
     $transaction: async (callback: (tx: unknown) => unknown) => {
+      const before = ledgerCreateManyMock.mock.calls.length
       const result = await callback({
         user: { update: userUpdateMock, updateMany: userUpdateManyMock },
-        user_conversation: { create: conversationCreateMock }
+        user_conversation: { create: conversationCreateMock },
+        point_ledger: { createMany: ledgerCreateManyMock }
       })
       txState.committed = true
+      txState.ledger.push(
+        ...ledgerCreateManyMock.mock.calls
+          .slice(before)
+          .flatMap(([args]) => (args as { data: unknown[] }).data)
+      )
       return result
     }
   }
@@ -89,6 +99,7 @@ describe('getOrCreateConversation', () => {
     // 下面撞唯一索引那条用例一旦没消费完 once, 剩下的会泄漏给后续用例
     vi.resetAllMocks()
     txState.committed = false
+    txState.ledger = []
     userFindUniqueMock.mockImplementation(
       ({ where }: { where: { id: number } }) =>
         where.id === UID
@@ -98,6 +109,7 @@ describe('getOrCreateConversation', () => {
     conversationFindUniqueMock.mockResolvedValue(null)
     userUpdateManyMock.mockResolvedValue({ count: 1 })
     conversationCreateMock.mockResolvedValue({ id: 7 })
+    ledgerCreateManyMock.mockResolvedValue({ count: 1 })
     invalidateUserSessionMock.mockResolvedValue(undefined)
   })
 
@@ -115,6 +127,10 @@ describe('getOrCreateConversation', () => {
       where: { id: UID, moemoepoint: { gte: 20 } },
       data: { moemoepoint: { decrement: 10 } }
     })
+    // 扣费的流水与建会话在同一个事务里提交
+    expect(txState.ledger).toEqual([
+      { user_id: UID, delta: -10, reason: 'conversation' }
+    ])
     expect(invalidateUserSessionMock).toHaveBeenCalledWith(UID)
   })
 
@@ -148,6 +164,8 @@ describe('getOrCreateConversation', () => {
 
     expect(result).toBe('萌萌点不足，发起私聊需要至少 20 萌萌点')
     expect(conversationCreateMock).not.toHaveBeenCalled()
+    // 没扣到就不记流水
+    expect(ledgerCreateManyMock).not.toHaveBeenCalled()
     expect(txState.committed).toBe(false)
   })
 
@@ -166,6 +184,7 @@ describe('getOrCreateConversation', () => {
     // isNew 必须是 false: 本次请求没扣费, 客户端据此不弹「已消耗」提示
     expect(result).toEqual({ conversationId: 9, isNew: false })
     expect(conversationCreateMock).not.toHaveBeenCalled()
+    expect(ledgerCreateManyMock).not.toHaveBeenCalled()
     expect(invalidateUserSessionMock).not.toHaveBeenCalled()
     expect(txState.committed).toBe(false)
   })
@@ -185,6 +204,12 @@ describe('getOrCreateConversation', () => {
     expect(result).toEqual({ conversationId: 9, isNew: false })
     // 事务未提交才是「落败者不白扣分」的依据 —— 扣费一旦挪出这个事务就会破
     expect(txState.committed).toBe(false)
+    // 流水在建会话之前已写进这个事务, 随它一起回滚: 提交了的流水为空
+    expect(ledgerCreateManyMock).toHaveBeenCalledTimes(1)
+    expect(ledgerCreateManyMock.mock.invocationCallOrder[0]).toBeLessThan(
+      conversationCreateMock.mock.invocationCallOrder[0]
+    )
+    expect(txState.ledger).toEqual([])
     expect(invalidateUserSessionMock).not.toHaveBeenCalled()
   })
 
@@ -201,6 +226,7 @@ describe('getOrCreateConversation', () => {
 
     expect(result).toEqual({ conversationId: 9, isNew: false })
     expect(userUpdateManyMock).not.toHaveBeenCalled()
+    expect(ledgerCreateManyMock).not.toHaveBeenCalled()
   })
 
   it('非 P2002 的错误原样抛出', async () => {
@@ -233,8 +259,12 @@ describe('getOrCreateConversation', () => {
         where: { id: UID, moemoepoint: { gte: 20 } },
         data: { moemoepoint: { decrement: 10 } }
       })
+      expect(txState.ledger).toEqual([
+        { user_id: UID, delta: -10, reason: 'conversation' }
+      ])
     } else {
       expect(userUpdateManyMock).not.toHaveBeenCalled()
+      expect(ledgerCreateManyMock).not.toHaveBeenCalled()
     }
   })
 

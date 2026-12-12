@@ -17,7 +17,9 @@ import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 // INSERT ... ON CONFLICT DO NOTHING 遇到未提交的冲突行会等它结束 (提交了就什么也不插, 是删除
 // 且已提交就照插), DELETE 在别人正删着的行上等它提交后重新判断 (行已不在就不计数), 未提交的
 // 插入对 DELETE 不可见。所以同一条点赞行上 count 为 1 的事务一个接一个提交,
-// 「萌萌点净变化 = 点赞行数, 通知条数 = 点赞行数」不靠通告锁也成立。mock 测不到这一层
+// 「萌萌点净变化 = 点赞行数, 通知条数 = 点赞行数」不靠通告锁也成立。萌萌点每变一次, 同一个
+// 事务里就记一行流水 (server/points/account.ts), 所以作者的流水也跟着点赞行走: 每个生效的赞
+// 一行 +1、每次生效的取消一行 -1, 空操作不记。mock 测不到这一层
 // (库怎么排这些语句、Prisma 回的 count), 这里从路由入口驱动、在库里看结果。
 //
 // 写法: 一条原生连接先对作者的 user 行取 FOR UPDATE (闸门)。点赞写站内信时对收件人做外键
@@ -59,6 +61,10 @@ const RETIRED_LIKE_LOCK_NAMESPACE = 481004
 
 type Kind = 'rating' | 'comment' | 'resource'
 
+// 作者流水里的两种行 (按 id 升序)
+const RECEIVED = { reason: 'like_received', delta: 1 }
+const REVOKED = { reason: 'like_revoked', delta: -1 }
+
 interface Scene {
   authorId: number
   fanId: number
@@ -77,7 +83,7 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
   afterEach(async () => {
     // 先收连接: 失败的用例可能还握着锁, 不收的话下面的删除会一直等
     await Promise.all(clients.splice(0).map((client) => client.end()))
-    // Galgame、评价 / 评论 / 资源、点赞行与站内信都随 user 级联
+    // Galgame、评价 / 评论 / 资源、点赞行、站内信与萌萌点流水都随 user 级联
     await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
     createdUserIds = []
   })
@@ -167,7 +173,8 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
   } satisfies Record<Kind, unknown>
 
   // 作者发了一条评价 / 评论 / 资源, fan 去点赞: 两人不同才会发通知、记萌萌点。
-  // 新用户的萌萌点是 0, 每个赞记 1 点, 所以作者的萌萌点就是点赞行的净变化
+  // 新用户的萌萌点是 0、没有流水, 每个赞记 1 点, 所以作者的萌萌点就是点赞行的净变化,
+  // 也是作者流水的合计
   const newScene = async (kind: Kind): Promise<Scene> => {
     const [author, fan] = [await newUser(), await newUser()]
     const patch = await prisma.patch.create({
@@ -221,7 +228,12 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
           recipient_id: scene.authorId
         }
       }),
-      points: author.moemoepoint
+      points: author.moemoepoint,
+      ledger: await prisma.point_ledger.findMany({
+        where: { user_id: scene.authorId },
+        select: { reason: true, delta: true },
+        orderBy: { id: 'asc' }
+      })
     }
   }
 
@@ -314,7 +326,8 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
       await expect(stateOf(kind, scene)).resolves.toEqual({
         likes: 1,
         notices: 1,
-        points: 1
+        points: 1,
+        ledger: [RECEIVED]
       })
     })
 
@@ -324,7 +337,8 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
       await expect(stateOf(kind, scene)).resolves.toEqual({
         likes: 1,
         notices: 1,
-        points: 1
+        points: 1,
+        ledger: [RECEIVED]
       })
 
       const results = await raceInOrder(scene, [
@@ -336,22 +350,48 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
       await expect(stateOf(kind, scene)).resolves.toEqual({
         likes: 0,
         notices: 0,
-        points: 0
+        points: 0,
+        ledger: [RECEIVED, REVOKED]
       })
     })
 
     // 四种先后各有确定的末态。起点未赞、赞先到: 赞被冻在提交之前, 取消看不见它、什么也不做,
     // 末态 1 行。起点已赞、取消先到: 取消被冻住, 赞在唯一约束上等它提交后重新插入, 末态 1 行
     // (赞若没等、把已提交的旧行当成已赞, 末态会是 0)。另两种先到者已处于目标状态、直接返回
-    // (有门时不碰作者的 user 行), 末态是后到者的意图
+    // (有门时不碰作者的 user 行), 末态是后到者的意图。流水只记生效的那几次: 已赞、取消先到
+    // 的一例是「起点的赞 → 取消 → 重新插入的赞」三行
     it.each([
-      { start: '未赞', likedBefore: false, firstIsLike: true, likesAfter: 1 },
-      { start: '未赞', likedBefore: false, firstIsLike: false, likesAfter: 1 },
-      { start: '已赞', likedBefore: true, firstIsLike: true, likesAfter: 0 },
-      { start: '已赞', likedBefore: true, firstIsLike: false, likesAfter: 1 }
+      {
+        start: '未赞',
+        likedBefore: false,
+        firstIsLike: true,
+        likesAfter: 1,
+        ledger: [RECEIVED]
+      },
+      {
+        start: '未赞',
+        likedBefore: false,
+        firstIsLike: false,
+        likesAfter: 1,
+        ledger: [RECEIVED]
+      },
+      {
+        start: '已赞',
+        likedBefore: true,
+        firstIsLike: true,
+        likesAfter: 0,
+        ledger: [RECEIVED, REVOKED]
+      },
+      {
+        start: '已赞',
+        likedBefore: true,
+        firstIsLike: false,
+        likesAfter: 1,
+        ledger: [RECEIVED, REVOKED, RECEIVED]
+      }
     ])(
       '起点$start, isLike:$firstIsLike 先到、相反的意图后到: 末态 $likesAfter 行, 萌萌点与通知数跟着点赞行走',
-      async ({ likedBefore, firstIsLike, likesAfter }) => {
+      async ({ likedBefore, firstIsLike, likesAfter, ledger }) => {
         const scene = await newScene(kind)
         if (likedBefore) {
           await expect(setLike(kind, scene, true)).resolves.toBe(true)
@@ -366,7 +406,8 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
         await expect(stateOf(kind, scene)).resolves.toEqual({
           likes: likesAfter,
           notices: likesAfter,
-          points: likesAfter
+          points: likesAfter,
+          ledger
         })
       }
     )
@@ -388,7 +429,8 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
       await expect(stateOf(kind, scene)).resolves.toEqual({
         likes: 1,
         notices: 2,
-        points: 2
+        points: 2,
+        ledger: [RECEIVED, RECEIVED]
       })
     })
   })

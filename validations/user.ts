@@ -122,6 +122,12 @@ export const getUserFollowStatusSchema = z.object({
   limit: kunLimit(100)
 })
 
+// 收支明细 (GET /api/user/moemoepoint/ledger): 只列访客自己的流水, 所以不收 uid
+export const getPointLedgerSchema = z.object({
+  page: kunPage(),
+  limit: kunLimit(50)
+})
+
 export const enableUser2FASchema = z.object({
   token: z
     .string()

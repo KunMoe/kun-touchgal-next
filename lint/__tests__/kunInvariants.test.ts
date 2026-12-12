@@ -64,6 +64,23 @@ const grepRepo = (needle: string) => {
   }
 }
 
+// prisma/schema 里每个模型的字段: 名字与类型 (列表类型去掉 []、可空去掉 ?)
+const schemaFields = () => {
+  const schemaDir = join(repoRoot, 'prisma/schema')
+  const schema = readdirSync(schemaDir)
+    .filter((file) => file.endsWith('.prisma'))
+    .map((file) => readFileSync(join(schemaDir, file), 'utf-8'))
+    .join('\n')
+  return [...schema.matchAll(/^model\s+(\w+)\s*\{([\s\S]*?)^\}/gm)]
+    .flatMap(([, model, body]) =>
+      body.split('\n').map((line) => {
+        const match = line.split('//')[0].match(/^\s*(\w+)\s+(\w+)/)
+        return match ? { model, name: match[1], type: match[2] } : null
+      })
+    )
+    .filter((field) => field !== null)
+}
+
 describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
   it('id 唯一且都以 inv- 开头', () => {
     const ids = KUN_INVARIANTS.map((inv) => inv.id)
@@ -104,19 +121,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
   // inv-content-05/06 按字段名认嵌套写: 名单须等于 schema 里指向三张内容表的关系字段名,
   // 且这些名字不能在别的模型上指向别的表 (否则同名的非内容关系会被误报, 或得另想办法区分)
   it('内容表关系字段名单与 prisma/schema 一致且无歧义', () => {
-    const schemaDir = join(repoRoot, 'prisma/schema')
-    const schema = readdirSync(schemaDir)
-      .filter((file) => file.endsWith('.prisma'))
-      .map((file) => readFileSync(join(schemaDir, file), 'utf-8'))
-      .join('\n')
-    const fields = [...schema.matchAll(/^model\s+(\w+)\s*\{([\s\S]*?)^\}/gm)]
-      .flatMap(([, model, body]) =>
-        body.split('\n').map((line) => {
-          const match = line.split('//')[0].match(/^\s*(\w+)\s+(\w+)/)
-          return match ? { model, name: match[1], type: match[2] } : null
-        })
-      )
-      .filter((field) => field !== null)
+    const fields = schemaFields()
     const content = new Set(['patch_comment', 'patch_rating', 'patch_resource'])
     const names = [
       ...new Set(
@@ -134,11 +139,30 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     ).toEqual([])
   })
 
+  // 按表归属的规则 (inv-audit-01、inv-points-02) 认嵌套写时只认与表同名的关系字段: 指向这两张表的
+  // 关系字段起了别的名字 (ledger point_ledger[]), 经它的嵌套写 ({ ledger: { create … } }) 就看不见了
+  it('指向按表归属的表的关系字段都与表同名', () => {
+    const owned = ['admin_log', 'point_ledger']
+    const relations = schemaFields().filter((field) =>
+      owned.includes(field.type)
+    )
+
+    expect(new Set(relations.map((field) => field.type))).toEqual(
+      new Set(owned)
+    )
+    expect(
+      relations
+        .filter((field) => field.name !== field.type)
+        .map((field) => `${field.model}.${field.name}: ${field.type}`)
+    ).toEqual([])
+  })
+
   // 测试做不了生产写入, 却常要 mock / 断言这些方法 (inv-content-05/06), 输入夹具也常写
   // { ...baseInput, role: 2 } (inv-authz-03), 构造操作者要用 kunTestActor (inv-authz-04),
   // 拼 Cookie 头要写镜像 cookie 的名字 (inv-viewer-02), 路由与页面读取器要放在一起比 (inv-viewer-01),
   // 索引查询的测试要直接调 queryGalgameIds (inv-search-02), 管理日志的测试要摆数据、断言
-  // admin_log.create 的入参 (inv-audit-01);
+  // admin_log.create 的入参 (inv-audit-01), 流水的测试同样要摆数据、断言 point_ledger.createMany
+  // 的入参 (inv-points-02);
   // 示例路径不在 __tests__ 下, 上面照常执行
   it.each([
     'inv-content-05',
@@ -148,7 +172,8 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     'inv-viewer-01',
     'inv-viewer-02',
     'inv-search-02',
-    'inv-audit-01'
+    'inv-audit-01',
+    'inv-points-02'
   ])('%s 不管 __tests__ 下的文件', async (id) => {
     const inv = KUN_INVARIANTS.find((item) => item.id === id)
     expect(inv?.examples.file).not.toContain('__tests__')
@@ -365,6 +390,40 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
       'utils/actions/kunInvariantExample.ts'
     ]) {
       expect(await reportsAt(file), file).toEqual([])
+    }
+  })
+
+  // 流水的写者只在 server/points。全仓执法: components 下也有服务端组件, scripts 与 migration 下的
+  // 一次性脚本同样连着库。作用域收窄、或放行被放宽到 server/ 整个目录, 这条都会变红
+  it('inv-points-02 全仓执法, 只放过 server/points 与测试', async () => {
+    const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-points-02')
+    const bad = inv?.examples.bad ?? []
+    const reportsAt = (file: string, code: string) =>
+      reportsOf(eslint, code, file, 'kun/inv-points-02')
+
+    expect(bad.length).toBeGreaterThan(0)
+    for (const code of bad) {
+      expect(await reportsAt('server/points/account.ts', code), code).toEqual(
+        []
+      )
+    }
+    for (const file of [
+      'app/api/user/moemoepoint/ledger/get.ts',
+      'app/api/shop/order/service.ts',
+      'app/shop/actions.ts',
+      'app/(main)/kunInvariantExample/page.tsx',
+      'components/kun/KunInvariantExample.tsx',
+      'server/account/deleteAccount.ts',
+      'server/shop/kunInvariantExample.ts',
+      'lib/kunInvariantExample.ts',
+      'utils/kunInvariantExample.ts',
+      'scripts/kunInvariantExample.ts',
+      'migration/kunInvariantExample/migrate.ts',
+      'prisma/kunInvariantExample.ts',
+      'middleware/kunInvariantExample.ts',
+      'instrumentation.ts'
+    ]) {
+      expect((await reportsAt(file, bad[0])).length, file).toBeGreaterThan(0)
     }
   })
 

@@ -1,0 +1,19 @@
+// 萌萌点流水 (收支明细)。每次改 user.moemoepoint, server/points/account.ts 在同一个事务里写一行
+// (lint kun/inv-points-02 执法), 只记原因类别、不记来源对象。余额仍以 user.moemoepoint 为准,
+// 守卫与 CAS 只读它; moemoepoint = SUM(delta) 由 db/migrations/0032 的期初结转建立, 之后由
+// 唯一写者维持。
+// reason 取 constants/points.ts 的 POINT_LEDGER_REASON_LABEL 的键, 库里不加 CHECK (同工单的 status)。
+// created 只作展示, 排序按 id。应用经 Prisma 写 (客户端填 UTC 墙钟); 原生 SQL 必须显式写
+// now() AT TIME ZONE 'UTC': 库默认值 CURRENT_TIMESTAMP 是会话时区的墙钟
+model point_ledger {
+  id     Int    @id @default(autoincrement())
+  delta  Int
+  reason String @db.VarChar(107)
+
+  user_id Int
+  user    user @relation("user_point_ledger", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  created DateTime @default(now())
+
+  @@index([user_id, id])
+}

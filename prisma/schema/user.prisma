@@ -74,6 +74,10 @@ model user {
   feedback                    user_feedback[]       @relation("user_feedback")
   feedback_handled            user_feedback[]       @relation("user_feedback_handler")
 
+  // 萌萌点流水 (prisma/schema/point.prisma) 与商店订单 (prisma/schema/shop.prisma)
+  point_ledger point_ledger[] @relation("user_point_ledger")
+  shop_order   shop_order[]   @relation("user_shop_order")
+
   created DateTime @default(now())
   updated DateTime @updatedAt
 }

@@ -4,12 +4,16 @@ const {
   verifyHeaderCookieMock,
   userUpdateMock,
   userUpdateManyMock,
+  ledgerCreateManyMock,
+  transactionMock,
   randomNormalIntMock,
   invalidateUserSessionMock
 } = vi.hoisted(() => ({
   verifyHeaderCookieMock: vi.fn(),
   userUpdateMock: vi.fn(),
   userUpdateManyMock: vi.fn(),
+  ledgerCreateManyMock: vi.fn(),
+  transactionMock: vi.fn(),
   randomNormalIntMock: vi.fn(),
   invalidateUserSessionMock: vi.fn()
 }))
@@ -35,13 +39,18 @@ vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateUserSessionMock
 }))
 
+// 加分与它的流水在同一个事务里: 写者只拿到事务客户端 (没有 $connect), 顶层客户端上
+// 只有 $transaction
+const tx = {
+  user: {
+    update: userUpdateMock,
+    updateMany: userUpdateManyMock
+  },
+  point_ledger: { createMany: ledgerCreateManyMock }
+}
+
 vi.mock('~/prisma/index', () => ({
-  prisma: {
-    user: {
-      update: userUpdateMock,
-      updateMany: userUpdateManyMock
-    }
-  }
+  prisma: { $transaction: transactionMock }
 }))
 
 import { POST } from '~/app/api/user/status/check-in/route'
@@ -54,6 +63,10 @@ beforeEach(() => {
   vi.clearAllMocks()
   verifyHeaderCookieMock.mockResolvedValue({ uid: 42 })
   userUpdateManyMock.mockResolvedValue({ count: 1 })
+  ledgerCreateManyMock.mockResolvedValue({ count: 1 })
+  transactionMock.mockImplementation(
+    async (callback: (client: typeof tx) => unknown) => callback(tx)
+  )
   randomNormalIntMock.mockReturnValue(5)
   invalidateUserSessionMock.mockResolvedValue(undefined)
 })
@@ -72,7 +85,22 @@ describe('POST /api/user/status/check-in', () => {
         daily_check_in: { set: 1 }
       }
     })
+    // 领到的那一份在同一个事务里记一行流水
+    expect(transactionMock).toHaveBeenCalledTimes(1)
+    expect(ledgerCreateManyMock.mock.calls).toEqual([
+      [{ data: [{ user_id: 42, delta: 5, reason: 'check_in' }] }]
+    ])
     expect(invalidateUserSessionMock).toHaveBeenCalledWith(42)
+  })
+
+  it('今天已签到 (count 0) 时不记流水, 也不失效会话', async () => {
+    userUpdateManyMock.mockResolvedValue({ count: 0 })
+
+    const res = await POST(mockRequest)
+    await expect(res.json()).resolves.toBe('您今天已经签到过了')
+
+    expect(ledgerCreateManyMock).not.toHaveBeenCalled()
+    expect(invalidateUserSessionMock).not.toHaveBeenCalled()
   })
 
   // 真正的原子性由 Postgres 提供: updateMany 发出的是 flat WHERE 的单条 UPDATE,
@@ -99,6 +127,10 @@ describe('POST /api/user/status/check-in', () => {
     expect(bodies.filter((body) => body === '您今天已经签到过了')).toHaveLength(
       7
     )
+    // 只有胜出者记了一行流水
+    expect(ledgerCreateManyMock.mock.calls).toEqual([
+      [{ data: [{ user_id: 42, delta: 5, reason: 'check_in' }] }]
+    ])
     expect(invalidateUserSessionMock).toHaveBeenCalledTimes(1)
   })
 })

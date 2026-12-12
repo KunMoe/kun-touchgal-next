@@ -50,6 +50,11 @@ GET /api/admin/setting/redirect                          user capability=admin.a
 PUT /api/admin/setting/redirect                          user capability=admin.access audit=setting.redirect
 GET /api/admin/setting/register                          user capability=admin.access
 PUT /api/admin/setting/register                          user capability=admin.access audit=setting.register
+POST /api/admin/shop/code                                user capability=admin.access audit=shop_code.import
+DELETE /api/admin/shop/code                              user capability=admin.access audit=shop_code.clear
+GET /api/admin/shop/offer                                user capability=admin.access
+POST /api/admin/shop/offer                               user capability=admin.access audit=shop_offer.create
+PUT /api/admin/shop/offer                                user capability=admin.access audit=shop_offer.update
 GET /api/admin/stats                                     user capability=admin.access
 GET /api/admin/stats/sum                                 user capability=admin.access
 POST /api/admin/user/2fa/disable                         user capability=admin.access audit=user.2fa_disable
@@ -134,6 +139,8 @@ DELETE /api/patch                                        user capability=galgame
 GET /api/resource                                        optional
 POST /api/search                                         optional
 POST /api/search/tag                                     public
+GET /api/shop/order                                      user
+POST /api/shop/order                                     user
 GET /api/site/config                                     public
 GET /api/tag/all                                         user
 GET /api/tag/galgame                                     optional
@@ -153,6 +160,7 @@ GET /api/user/follow/following                           user
 POST /api/user/follow/unfollow                           user
 POST /api/user/image                                     user form maxBytes=KUN_BODY_BUDGET.image
 GET /api/user/mention/search                             user
+GET /api/user/moemoepoint/ledger                         user
 GET /api/user/profile/comment                            user legacyDeny.unauthenticated=用户登录失效
 GET /api/user/profile/favorite/folder/patch              user
 GET /api/user/profile/favorite/folder                    user

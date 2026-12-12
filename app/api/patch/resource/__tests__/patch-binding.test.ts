@@ -8,6 +8,7 @@ const {
   transactionResourceCreateMock,
   transactionResourceUpdateMock,
   transactionUserUpdateMock,
+  transactionLedgerCreateManyMock,
   transactionPatchUpdateMock,
   transactionQueryRawMock,
   transactionLinkFindManyMock,
@@ -34,6 +35,7 @@ const {
   transactionResourceCreateMock: vi.fn(),
   transactionResourceUpdateMock: vi.fn(),
   transactionUserUpdateMock: vi.fn(),
+  transactionLedgerCreateManyMock: vi.fn(),
   transactionPatchUpdateMock: vi.fn(),
   transactionQueryRawMock: vi.fn(),
   transactionLinkFindManyMock: vi.fn(),
@@ -61,6 +63,7 @@ const transactionClient = {
   },
   patch_resource_link: { findMany: transactionLinkFindManyMock },
   user: { update: transactionUserUpdateMock },
+  point_ledger: { createMany: transactionLedgerCreateManyMock },
   patch: { update: transactionPatchUpdateMock },
   $queryRaw: transactionQueryRawMock
 }
@@ -207,6 +210,7 @@ beforeEach(() => {
   transactionResourceCreateMock.mockResolvedValue(storedResource)
   transactionResourceUpdateMock.mockResolvedValue(storedResource)
   transactionUserUpdateMock.mockResolvedValue({})
+  transactionLedgerCreateManyMock.mockResolvedValue({ count: 1 })
   transactionPatchUpdateMock.mockResolvedValue({})
   // 行锁读回与快照一致的行以通过 update.ts 的锁下守卫复检, 维持既有用例语义
   transactionQueryRawMock.mockResolvedValue([{ status: 0, section: 'patch' }])
@@ -349,6 +353,16 @@ describe('资源写入 patch 绑定', () => {
       data: { resource_update_time: expect.any(Date) }
     })
     expect(recalcPatchTypeMock).toHaveBeenCalledWith(10, transactionClient)
+    // 发布奖励与它的流水在同一个事务里, 流水排在余额语句之后
+    expect(transactionUserUpdateMock.mock.calls).toEqual([
+      [{ where: { id: 7 }, data: { moemoepoint: { increment: 3 } } }]
+    ])
+    expect(transactionLedgerCreateManyMock.mock.calls).toEqual([
+      [{ data: [{ user_id: 7, delta: 3, reason: 'resource_publish' }] }]
+    ])
+    expect(transactionUserUpdateMock.mock.invocationCallOrder[0]).toBeLessThan(
+      transactionLedgerCreateManyMock.mock.invocationCallOrder[0]
+    )
     expect(enqueueSearchOutboxMock).toHaveBeenCalledWith(transactionClient, 10)
     expect(queueSearchSyncMock).toHaveBeenCalledWith(10)
   })

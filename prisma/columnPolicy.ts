@@ -62,9 +62,12 @@ const hiddenOf = <T extends Record<string, ColumnClass>>(table: T) =>
       .map(([column]) => [column, true])
   ) as HiddenOf<T>
 
+// shop_code.code 是商店的兑换码: 只该出现在买家本人的订单里, 整行读取 (后台的码池统计、
+// 商品列表) 不该带出来。它要原样交给买家, 所以是明文落库, 不在下面的 SECRET_STORAGE 里
 export const KUN_GLOBAL_OMIT = {
   user: hiddenOf(USER_COLUMN_CLASS),
-  oidc_client: { client_secret: true }
+  oidc_client: { client_secret: true },
+  shop_code: { code: true }
 } as const satisfies Prisma.GlobalOmitConfig
 
 // 秘密列怎样落库, 一处可查。hash: 只能比对 (密码); hmac: 带 pepper 的 HMAC, 只能比对

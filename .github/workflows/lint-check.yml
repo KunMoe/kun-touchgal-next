@@ -189,3 +189,7 @@ jobs:
           server/identity/__tests__/userIdentifier.db.test.ts
           scripts/taxonomy/__tests__/verify.db.test.ts
           server/ticket/__tests__/backfill.db.test.ts
+          server/points/__tests__/ledger.db.test.ts
+          server/points/__tests__/carryOver.db.test.ts
+          app/api/shop/order/__tests__/service.db.test.ts
+          app/api/admin/shop/__tests__/concurrency.db.test.ts

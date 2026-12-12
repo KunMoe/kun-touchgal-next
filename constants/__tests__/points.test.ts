@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { meetsPointGate, POINT_GATE_MESSAGE } from '~/constants/points'
+import {
+  meetsPointGate,
+  POINT_GATE_MESSAGE,
+  POINT_LEDGER_REASON_LABEL,
+  pointLedgerReasonLabel
+} from '~/constants/points'
 import { canPublishResource } from '~/constants/permission'
 
 describe('meetsPointGate: 门槛是「不少于 minBalance」', () => {
@@ -45,5 +50,40 @@ describe('canPublishResource: 管理员豁免, 其余按门槛', () => {
     expect(canPublishResource({ uid: 0, role: 3, moemoepoint: 100 })).toBe(
       false
     )
+  })
+})
+
+describe('流水原因的标签', () => {
+  const reasons = Object.keys(POINT_LEDGER_REASON_LABEL) as Array<
+    keyof typeof POINT_LEDGER_REASON_LABEL
+  >
+
+  it('每种原因都有非空且互不相同的标签', () => {
+    const labels = reasons.map((reason) => POINT_LEDGER_REASON_LABEL[reason])
+    for (const label of labels) {
+      expect(label.trim()).not.toBe('')
+    }
+    expect(new Set(labels).size).toBe(labels.length)
+  })
+
+  it.each(Object.entries(POINT_LEDGER_REASON_LABEL))(
+    '%s → %s',
+    (reason, label) => {
+      expect(pointLedgerReasonLabel(reason)).toBe(label)
+    }
+  )
+
+  // 新构建写的原因旧页面不认识; 原型上的键也不能被当成登记过的原因
+  it.each([
+    'unknown_reason',
+    '',
+    'CHECK_IN',
+    'constructor',
+    'toString',
+    '__proto__',
+    'hasOwnProperty',
+    'valueOf'
+  ])('%j 显示「其他」', (reason) => {
+    expect(pointLedgerReasonLabel(reason)).toBe('其他')
   })
 })

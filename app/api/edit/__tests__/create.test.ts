@@ -15,6 +15,7 @@ const {
   ratingStatCreateMock,
   aliasCreateManyMock,
   userUpdateMock,
+  ledgerCreateManyMock,
   enqueueSearchOutboxMock,
   kickSearchOutboxDrainMock,
   invalidateUserSessionMock,
@@ -33,6 +34,7 @@ const {
   ratingStatCreateMock: vi.fn(),
   aliasCreateManyMock: vi.fn(),
   userUpdateMock: vi.fn(),
+  ledgerCreateManyMock: vi.fn(),
   enqueueSearchOutboxMock: vi.fn(),
   kickSearchOutboxDrainMock: vi.fn(),
   invalidateUserSessionMock: vi.fn(),
@@ -44,7 +46,8 @@ const transactionClient = {
   patch: { create: patchCreateMock, update: patchUpdateMock },
   patch_rating_stat: { create: ratingStatCreateMock },
   patch_alias: { createMany: aliasCreateManyMock },
-  user: { update: userUpdateMock }
+  user: { update: userUpdateMock },
+  point_ledger: { createMany: ledgerCreateManyMock }
 }
 
 vi.mock('~/lib/s3', () => ({
@@ -346,7 +349,21 @@ describe('createGalgame', () => {
     })
     expect(ratingStatCreateMock).toHaveBeenCalledTimes(1)
     expect(aliasCreateManyMock).toHaveBeenCalledTimes(1)
-    expect(userUpdateMock).toHaveBeenCalledTimes(1)
+    // 发布奖励与封面占用的当日图片计数同一条 UPDATE, 奖励在同一个事务里记一行流水
+    expect(userUpdateMock.mock.calls).toEqual([
+      [
+        {
+          where: { id: 1 },
+          data: {
+            daily_image_count: { increment: 1 },
+            moemoepoint: { increment: 3 }
+          }
+        }
+      ]
+    ])
+    expect(ledgerCreateManyMock.mock.calls).toEqual([
+      [{ data: [{ user_id: 1, delta: 3, reason: 'galgame_publish' }] }]
+    ])
     expect(enqueueSearchOutboxMock).toHaveBeenCalledWith(transactionClient, 42)
     expect(invalidateUserSessionMock).toHaveBeenCalledWith(1)
     expect(processSubmittedExternalDataMock).toHaveBeenCalledTimes(1)

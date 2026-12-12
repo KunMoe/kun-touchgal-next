@@ -1,6 +1,7 @@
 // 萌萌点的规则数值只在这里有一份: 服务端的发放、扣费与门槛, 客户端的预检与提示都从这里取。
-// 写 user.moemoepoint 的只有 server/points/account.ts。公示 (posts/notice/moemoepoint.mdx、
-// role.mdx、common.mdx) 是手写的, 改这里的数值要同步改那三篇
+// 例外是商店的商品价格: 那是超级管理员在 /admin/shop 维护的运营数据, 存在 shop_offer 表里。
+// 写 user.moemoepoint 与流水 point_ledger 的只有 server/points/account.ts。公示
+// (posts/notice/moemoepoint.mdx、role.mdx、common.mdx) 是手写的, 改这里的数值要同步改那三篇
 export const POINT_RULES = {
   // 资源被删除 (作者删、后台删、初审拒绝、申诉驳回) 时收回; 删游戏、隐藏不收回
   resourcePublish: { credit: 3 },
@@ -29,3 +30,29 @@ export const POINT_GATE_MESSAGE: Record<PointGate, string> = {
   conversation: `萌萌点不足，发起私聊需要至少 ${POINT_RULES.conversation.minBalance} 萌萌点`,
   rename: `更改用户名最少需要 ${POINT_RULES.rename.minBalance} 萌萌点, 您的萌萌点不足`
 }
+
+// 流水 (point_ledger.reason) 的原因类别与它在收支明细里的名字。每一种对应
+// server/points/account.ts 的一个写者; carry_over 只由迁移 0032 的期初结转写。
+// 加一种原因先在这里登记, 库里不加 CHECK
+export const POINT_LEDGER_REASON_LABEL = {
+  check_in: '每日签到',
+  galgame_publish: '发布 Galgame',
+  resource_publish: '发布资源',
+  resource_publish_revoked: '资源被删除, 收回奖励',
+  like_received: '被点赞',
+  like_revoked: '被取消点赞',
+  rename: '更改用户名',
+  conversation: '发起私聊',
+  admin_adjust: '管理员调整',
+  shop_purchase: '商店购买',
+  carry_over: '期初结转'
+} as const
+
+export type PointLedgerReason = keyof typeof POINT_LEDGER_REASON_LABEL
+
+// 库里读出来的 reason 是 string: 新构建写的原因旧页面不认识时显示「其他」。用 Object.hasOwn,
+// 'constructor' 这类原型上的键不算
+export const pointLedgerReasonLabel = (reason: string): string =>
+  Object.hasOwn(POINT_LEDGER_REASON_LABEL, reason)
+    ? POINT_LEDGER_REASON_LABEL[reason as PointLedgerReason]
+    : '其他'

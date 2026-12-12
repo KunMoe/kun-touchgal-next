@@ -83,3 +83,35 @@ export const getKunSiteDayStart = (at: number | Date = Date.now()): Date => {
     Math.floor(shifted / KUN_DAY_MS) * KUN_DAY_MS - KUN_SITE_TIMEZONE_OFFSET_MS
   )
 }
+
+// 这个时刻所在站点月的 1 日 0 点: 商店的「每月限购」从它起算
+export const getKunSiteMonthStart = (at: number | Date = Date.now()): Date => {
+  const shifted = new Date(new Date(at).getTime() + KUN_SITE_TIMEZONE_OFFSET_MS)
+  return new Date(
+    Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), 1) -
+      KUN_SITE_TIMEZONE_OFFSET_MS
+  )
+}
+
+// 'YYYY-MM-DD' 这个站点日的最后一毫秒; 不是合法日期 (格式不对、2 月 30 日) 返回 null。
+// 「有效期至 12 月 31 日」落库成它: 站点时间 12 月 31 日全天有效, 拿 formatDate 显示出来还是这一天
+export const parseKunSiteDayEnd = (day: string): Date | null => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
+  if (!match) {
+    return null
+  }
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const date = Number(match[3])
+  const start = new Date(Date.UTC(year, month - 1, date))
+  if (
+    start.getUTCFullYear() !== year ||
+    start.getUTCMonth() !== month - 1 ||
+    start.getUTCDate() !== date
+  ) {
+    return null
+  }
+  return new Date(
+    start.getTime() + KUN_DAY_MS - KUN_SITE_TIMEZONE_OFFSET_MS - 1
+  )
+}

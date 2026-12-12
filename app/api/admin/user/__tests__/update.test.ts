@@ -11,6 +11,7 @@ const {
   transactionMock,
   updateUserMock,
   adjustUserMock,
+  ledgerCreateManyMock,
   readSavedMock,
   createLogMock,
   finishMock,
@@ -21,6 +22,7 @@ const {
   transactionMock: vi.fn(),
   updateUserMock: vi.fn(),
   adjustUserMock: vi.fn(),
+  ledgerCreateManyMock: vi.fn(),
   readSavedMock: vi.fn(),
   createLogMock: vi.fn(),
   finishMock: vi.fn(),
@@ -28,13 +30,15 @@ const {
 }))
 
 // 凭据与权限列经 applyKunCredentialChange 写入 (平铺 WHERE 的 updateMany); 萌萌点经
-// server/points 的 adjustPoints 按差值写 (update); 写完在同一事务里读回写后的行
+// server/points 的 adjustPoints 按差值写 (update), 并在同一事务里记一行 admin_adjust 流水;
+// 写完在同一事务里读回写后的行
 const transactionClient = {
   user: {
     updateMany: updateUserMock,
     update: adjustUserMock,
     findUniqueOrThrow: readSavedMock
   },
+  point_ledger: { createMany: ledgerCreateManyMock },
   admin_log: { create: createLogMock }
 }
 
@@ -107,6 +111,7 @@ const expectNothingWritten = () => {
   expect(transactionMock).not.toHaveBeenCalled()
   expect(updateUserMock).not.toHaveBeenCalled()
   expect(adjustUserMock).not.toHaveBeenCalled()
+  expect(ledgerCreateManyMock).not.toHaveBeenCalled()
   expect(finishMock).not.toHaveBeenCalled()
 }
 
@@ -122,6 +127,7 @@ beforeEach(() => {
   queryRawMock.mockResolvedValue([])
   updateUserMock.mockResolvedValue({ count: 1 })
   adjustUserMock.mockResolvedValue({ moemoepoint: 0 })
+  ledgerCreateManyMock.mockResolvedValue({ count: 1 })
   readSavedMock.mockResolvedValue(savedRow)
   createLogMock.mockResolvedValue({})
   finishMock.mockResolvedValue({ revokedOthers: 0 })
@@ -202,6 +208,7 @@ describe('updateUser 只写请求里带的列', () => {
       [{ where: { id: 7 }, data: { bio: 'hi' } }]
     ])
     expect(adjustUserMock).not.toHaveBeenCalled()
+    expect(ledgerCreateManyMock).not.toHaveBeenCalled()
     expect(readSavedMock).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 7 } })
     )
@@ -450,6 +457,9 @@ describe('updateUser 超级管理员账号', () => {
       ]
     ])
     expect(adjustUserMock).toHaveBeenCalledTimes(1)
+    expect(ledgerCreateManyMock.mock.calls).toEqual([
+      [{ data: [{ user_id: 7, delta: 5, reason: 'admin_adjust' }] }]
+    ])
     expect(finishMock).toHaveBeenCalledWith(7, 'admin-edited')
   })
 })
@@ -516,6 +526,16 @@ describe('updateUser 萌萌点按差值调整', () => {
         }
       ]
     ])
+    // 差值本身进流水, 与余额的写在同一个事务里、排在审计之前
+    expect(ledgerCreateManyMock.mock.calls).toEqual([
+      [{ data: [{ user_id: 7, delta: -30, reason: 'admin_adjust' }] }]
+    ])
+    expect(ledgerCreateManyMock.mock.invocationCallOrder[0]).toBeGreaterThan(
+      adjustUserMock.mock.invocationCallOrder[0]
+    )
+    expect(ledgerCreateManyMock.mock.invocationCallOrder[0]).toBeLessThan(
+      createLogMock.mock.invocationCallOrder[0]
+    )
     expect(createLogMock.mock.calls[0][0].data.content).toContain(
       '"moemoepointDelta":-30'
     )
@@ -531,11 +551,33 @@ describe('updateUser 萌萌点按差值调整', () => {
     expect(adjustUserMock).toHaveBeenCalledWith(
       expect.objectContaining({ data: { moemoepoint: { increment: 10 } } })
     )
+    expect(ledgerCreateManyMock.mock.calls).toEqual([
+      [{ data: [{ user_id: 7, delta: 10, reason: 'admin_adjust' }] }]
+    ])
   })
 
-  it('不带差值时不写萌萌点', async () => {
+  it('不带差值时不写萌萌点, 也不记流水', async () => {
     await updateUser({ uid: 7, status: 2 }, admin)
 
     expect(adjustUserMock).not.toHaveBeenCalled()
+    expect(ledgerCreateManyMock).not.toHaveBeenCalled()
+  })
+
+  // 只调萌萌点时没有别的写入替它确认用户还在: adjustPoints 的 update 报 P2025, 不记流水
+  it('只调萌萌点而用户在查询之后被删了: 不记流水, 不写审计, 不吊销会话', async () => {
+    adjustUserMock.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Record not found', {
+        code: 'P2025',
+        clientVersion: 'test'
+      })
+    )
+
+    await expect(
+      updateUser({ uid: 7, moemoepointDelta: 5 }, admin)
+    ).rejects.toMatchObject({ code: 'P2025' })
+
+    expect(ledgerCreateManyMock).not.toHaveBeenCalled()
+    expect(createLogMock).not.toHaveBeenCalled()
+    expect(finishMock).not.toHaveBeenCalled()
   })
 })

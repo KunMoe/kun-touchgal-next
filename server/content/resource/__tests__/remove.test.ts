@@ -264,6 +264,13 @@ describe('收回发布奖励', () => {
     expect(rec.argsOf('user.update')).toEqual([
       { where: { id: 7 }, data: { moemoepoint: { increment: -3 } } }
     ])
+    // 流水与扣分在同一个事务里, 排在余额语句之后
+    expect(labels.indexOf('user.update')).toBeLessThan(
+      labels.indexOf('point_ledger.createMany')
+    )
+    expect(rec.argsOf('point_ledger.createMany')).toEqual([
+      { data: [{ user_id: 7, delta: -3, reason: 'resource_publish_revoked' }] }
+    ])
     expect(userSessionMock.mock.calls).toEqual([[7]])
   })
 
@@ -276,6 +283,15 @@ describe('收回发布奖励', () => {
       { where: { id: 7 }, data: { moemoepoint: { increment: -6 } } },
       { where: { id: 9 }, data: { moemoepoint: { increment: -3 } } }
     ])
+    // 全部余额语句之后一次写入, 一个作者一行 (收回几份就是几份的合计), 按 id 升序
+    expect(rec.argsOf('point_ledger.createMany')).toEqual([
+      {
+        data: [
+          { user_id: 7, delta: -6, reason: 'resource_publish_revoked' },
+          { user_id: 9, delta: -3, reason: 'resource_publish_revoked' }
+        ]
+      }
+    ])
   })
 
   it('不收回时不扣分', async () => {
@@ -284,6 +300,7 @@ describe('收回发布奖励', () => {
     await remove([1], { refundPublishReward: false })
 
     expect(rec.labels()).not.toContain('user.update')
+    expect(rec.labels()).not.toContain('point_ledger.createMany')
     expect(userSessionMock).not.toHaveBeenCalled()
   })
 

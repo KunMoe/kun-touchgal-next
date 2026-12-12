@@ -1,0 +1,68 @@
+// 萌萌点商店。购买在 app/api/shop/order/service.ts: 先扣买家自己 user 行上的萌萌点, 再以
+// FOR UPDATE SKIP LOCKED 认领一枚兑换码, 最后写订单 (server/db/locks.ts 的 LOCK_PROTOCOL 规则 G)
+
+// 商品。价格、库存、限购是运营数据, 由超级管理员在 /admin/shop 维护并写管理审计 (不进
+// constants/points.ts 的 POINT_RULES)。
+// 列上不设唯一约束: 后台改商品必须是非键 UPDATE (NKU), 才与下单外键检查取的 KEY SHARE 相容。
+// 商品不删除 (订单对它是 RESTRICT), 不卖了就下架
+// limit_period: lifetime | month (月按站点月, UTC+8)
+model shop_offer {
+  id             Int     @id @default(autoincrement())
+  title          String  @db.VarChar(107)
+  // 纯文本, 按文本渲染
+  description    String  @default("") @db.VarChar(1007)
+  price          Int
+  // 0 表示不限购
+  limit_quantity Int     @default(0)
+  limit_period   String  @default("lifetime") @db.VarChar(107)
+  on_sale        Boolean @default(false)
+
+  code  shop_code[]  @relation("shop_offer_code")
+  order shop_order[] @relation("shop_offer_order")
+
+  created DateTime @default(now())
+  updated DateTime @updatedAt
+}
+
+// 兑换码池。code 全局唯一 (卖出的码不能再导入别的商品), 默认不读 (prisma/columnPolicy.ts 的
+// KUN_GLOBAL_OMIT), 要读就 select 写出。
+// claimed_at 是卖出标记, 一经写入永不清空: 订单随买家的账号级联删除, 卖出的码不能回到码池。
+// 已认领的码永不删除 (订单对它是 RESTRICT), 清理只删 claimed_at 为空的。
+// expires_at 为空表示长期有效; 过期的码不再卖出
+model shop_code {
+  id         Int       @id @default(autoincrement())
+  code       String    @unique @db.VarChar(128)
+  expires_at DateTime?
+  claimed_at DateTime?
+
+  offer_id Int
+  offer    shop_offer  @relation("shop_offer_code", fields: [offer_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  order    shop_order? @relation("shop_code_order")
+
+  created DateTime @default(now())
+
+  // 认领「这个商品下一枚没卖出的码」按 id 取, 同时是 offer_id 外键列的索引
+  @@index([offer_id, claimed_at, id])
+}
+
+// 订单: 一单一码, 不退款。(user_id, request_key) 是幂等键: 同一把键重放只返回原订单, 不再扣点
+model shop_order {
+  id          Int    @id @default(autoincrement())
+  // 成交价: 下单时买家在确认弹窗里看到的价格
+  price       Int
+  request_key String @db.VarChar(64)
+
+  user_id  Int
+  user     user       @relation("user_shop_order", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  offer_id Int
+  offer    shop_offer @relation("shop_offer_order", fields: [offer_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  code_id  Int        @unique
+  code     shop_code  @relation("shop_code_order", fields: [code_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  created DateTime @default(now())
+
+  @@unique([user_id, request_key])
+  // 限购按 (买家, 商品, 周期) 计数
+  @@index([user_id, offer_id, created])
+  @@index([offer_id])
+}

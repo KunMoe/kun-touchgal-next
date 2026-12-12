@@ -13,6 +13,7 @@ const {
   likeCreateManyMock,
   messageDeleteManyMock,
   userUpdateMock,
+  ledgerCreateManyMock,
   executeRawMock,
   queryRawMock,
   transactionMock,
@@ -31,6 +32,7 @@ const {
   likeCreateManyMock: vi.fn(),
   messageDeleteManyMock: vi.fn(),
   userUpdateMock: vi.fn(),
+  ledgerCreateManyMock: vi.fn(),
   executeRawMock: vi.fn(),
   queryRawMock: vi.fn(),
   transactionMock: vi.fn(),
@@ -54,6 +56,9 @@ const transactionClient = {
   },
   user: {
     update: userUpdateMock
+  },
+  point_ledger: {
+    createMany: ledgerCreateManyMock
   }
 }
 
@@ -126,6 +131,7 @@ beforeEach(() => {
   likeCreateManyMock.mockResolvedValue({ count: 1 })
   messageDeleteManyMock.mockResolvedValue({ count: 1 })
   userUpdateMock.mockResolvedValue({})
+  ledgerCreateManyMock.mockResolvedValue({ count: 1 })
   createDedupMessageMock.mockResolvedValue(undefined)
   invalidateUserSessionMock.mockResolvedValue(undefined)
   invalidateUnreadMock.mockResolvedValue(undefined)
@@ -177,6 +183,7 @@ describe('PUT /api/patch/comment/like', () => {
     expect(likeCreateManyMock).not.toHaveBeenCalled()
     expect(messageDeleteManyMock).not.toHaveBeenCalled()
     expect(userUpdateMock).not.toHaveBeenCalled()
+    expect(ledgerCreateManyMock).not.toHaveBeenCalled()
     expect(invalidateCommentCacheMock).not.toHaveBeenCalled()
   })
 
@@ -199,6 +206,13 @@ describe('PUT /api/patch/comment/like', () => {
       where: { id: 1 },
       data: { moemoepoint: { increment: 1 } }
     })
+    // 被赞奖励在同一个事务里记一行流水, 排在余额语句之后
+    expect(ledgerCreateManyMock.mock.calls).toEqual([
+      [{ data: [{ user_id: 1, delta: 1, reason: 'like_received' }] }]
+    ])
+    expect(userUpdateMock.mock.invocationCallOrder[0]).toBeLessThan(
+      ledgerCreateManyMock.mock.invocationCallOrder[0]
+    )
     expect(createDedupMessageMock).toHaveBeenCalledWith(
       {
         type: 'like',
@@ -245,6 +259,9 @@ describe('PUT /api/patch/comment/like', () => {
       where: { id: 1 },
       data: { moemoepoint: { increment: -1 } }
     })
+    expect(ledgerCreateManyMock.mock.calls).toEqual([
+      [{ data: [{ user_id: 1, delta: -1, reason: 'like_revoked' }] }]
+    ])
     // 取消点赞删除通知同样改变作者未读状态, 亦须失效
     expect(invalidateUnreadMock).toHaveBeenCalledWith(1)
     // 取消点赞同样改变 likeCount
@@ -321,6 +338,7 @@ describe('PUT /api/patch/comment/like', () => {
     expect(likeDeleteManyMock).not.toHaveBeenCalled()
     expect(createDedupMessageMock).not.toHaveBeenCalled()
     expect(userUpdateMock).not.toHaveBeenCalled()
+    expect(ledgerCreateManyMock).not.toHaveBeenCalled()
     // 提交后的失效不按 count 门控, 多一次 DEL 无害
     expect(invalidateUnreadMock).toHaveBeenCalledWith(1)
     expect(invalidateCommentCacheMock).toHaveBeenCalledWith(7)
@@ -337,6 +355,7 @@ describe('PUT /api/patch/comment/like', () => {
     expect(createDedupMessageMock).not.toHaveBeenCalled()
     expect(messageDeleteManyMock).not.toHaveBeenCalled()
     expect(userUpdateMock).not.toHaveBeenCalled()
+    expect(ledgerCreateManyMock).not.toHaveBeenCalled()
   })
 
   // 上线前打开的旧页面不带 isLike: 按路由声明的 schema 校验, 回中文提示, 不碰会话也不写库

@@ -95,6 +95,12 @@ describe.skipIf(!dbContractUrl)('daily check-in on real PostgreSQL', () => {
       select: { moemoepoint: true, daily_check_in: true }
     })
 
+  const ledgerOf = (id: number) =>
+    prisma.point_ledger.findMany({
+      where: { user_id: id },
+      select: { delta: true, reason: true }
+    })
+
   // 等到恰有 expected 个会话排在锁上。观察用的连接不开事务: pg_stat_activity 在同一个事务
   // 里读到的是第一次读取时的快照
   const waitForLockWaiters = async (observer: pg.Client, expected: number) => {
@@ -169,6 +175,10 @@ describe.skipIf(!dbContractUrl)('daily check-in on real PostgreSQL', () => {
       moemoepoint: user.moemoepoint + REWARD,
       daily_check_in: 1
     })
+    // 加分与流水同进同退: 只有胜出者的事务写了一行, 落败者的事务没有写入就回滚了
+    await expect(ledgerOf(user.id)).resolves.toEqual([
+      { delta: REWARD, reason: 'check_in' }
+    ])
   })
 
   // 负对照: 同一个守卫写进子查询。后到者拿到锁之后, 子查询仍按语句开始时的快照求值

@@ -39,6 +39,7 @@ export const KUN_ROUTE_POLICY = {
   '/oidc/interaction/[uid]': 'noindex',
   '/redirect': 'noindex',
   '/settings/user': 'noindex',
+  '/shop': 'noindex',
 
   '/admin': 'blocked',
   '/admin/appeal': 'blocked',
@@ -56,6 +57,7 @@ export const KUN_ROUTE_POLICY = {
   '/admin/resource': 'blocked',
   '/admin/resource-apply': 'blocked',
   '/admin/setting': 'blocked',
+  '/admin/shop': 'blocked',
   '/admin/user': 'blocked',
   '/message': 'blocked',
   '/message/chat': 'blocked',

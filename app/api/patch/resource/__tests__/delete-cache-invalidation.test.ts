@@ -224,6 +224,8 @@ describe('资源删除的清理顺序', () => {
       'moderation_appeal.deleteMany',
       'patch_report.deleteMany',
       'user.update',
+      // 收回发布奖励的流水紧跟在余额语句之后
+      'point_ledger.createMany',
       'lock patch',
       'patch_resource.findMany',
       'patch.update',
@@ -248,6 +250,9 @@ describe('资源删除的清理顺序', () => {
     ])
     expect(rec.argsOf('patch_report.deleteMany')).toEqual([
       { where: { target_type: 'comment', status: 0, comment_id: null } }
+    ])
+    expect(rec.argsOf('point_ledger.createMany')).toEqual([
+      { data: [{ user_id: 7, delta: -3, reason: 'resource_publish_revoked' }] }
     ])
   })
 })

@@ -145,6 +145,8 @@ describe('deleteResource 批量删除', () => {
       'user.update',
       'user.update',
       'user.update',
+      // 全部余额语句之后一次写入流水, 一个作者一行
+      'point_ledger.createMany',
       // 补丁 10、20 各重算一次: 先锁 patch 行 (已预锁, 重入) 再读
       'lock patch',
       'patch_resource.findMany',
@@ -165,6 +167,15 @@ describe('deleteResource 批量删除', () => {
         data: { moemoepoint: { increment: -3 } }
       }))
     )
+    expect(rec.argsOf('point_ledger.createMany')).toEqual([
+      {
+        data: [5, 6, 7].map((user_id) => ({
+          user_id,
+          delta: -3,
+          reason: 'resource_publish_revoked'
+        }))
+      }
+    ])
     expect(userSessionMock.mock.calls).toEqual([[5], [6], [7]])
   })
 
@@ -228,6 +239,7 @@ describe('deleteResource 批量删除', () => {
     ).resolves.toEqual({ count: 3 })
 
     expect(rec.labels()).not.toContain('user.update')
+    expect(rec.labels()).not.toContain('point_ledger.createMany')
     expect(userSessionMock).not.toHaveBeenCalled()
   })
 

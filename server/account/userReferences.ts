@@ -47,7 +47,9 @@ export const USER_REFERENCES = {
   'patch_report.reported_user_id': 'cascade',
   'user_email_change.user_id': 'cascade',
   'creator_application.user_id': 'cascade',
-  'user_feedback.user_id': 'cascade'
+  'user_feedback.user_id': 'cascade',
+  'point_ledger.user_id': 'cascade',
+  'shop_order.user_id': 'cascade'
 } as const satisfies Record<string, UserReferenceAction>
 
 export type UserReference = keyof typeof USER_REFERENCES

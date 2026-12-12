@@ -211,23 +211,30 @@ const POINT_KEY = `Property${keyOrTemplateIs("'moemoepoint'")}`
 const SET_POINTS = String.raw`SET\b(?:'[^']*'|(?!\b(?:WHERE|RETURNING)\b)[^'])*?\bmoemoepoint\b`
 const INSERT_POINTS = String.raw`\bINSERT\s+INTO\s+[\w".]+\s*\([^)]*\bmoemoepoint\b`
 
-// inv-audit-01。admin_log 的 delegate 一旦不是「后面跟着读方法的非计算成员」就报: 写方法的调用
-// (含换行写的 prisma.admin_log⏎.create)、取引用、解构、计算属性访问都在内。_count.admin_log 与
-// for…of 的右侧是关系计数 / 已加载的关系数组, 不是 delegate (同 detachedContentDelegate)。
-// 嵌套写: user 上有反向关系 admin_log, 经 user.update({ data: { admin_log: { create … } } })
-// 同样写得进这张表。raw SQL 只认写语句
-const AUDIT_READ_METHODS =
+// 按表归属的写者 (inv-audit-01 的 admin_log、inv-points-02 的 point_ledger)。表的 delegate 一旦
+// 不是「后面跟着读方法的非计算成员」就报: 写方法的调用 (含换行写的 prisma.admin_log⏎.create)、
+// 取引用、解构、计算属性访问都在内。_count.<表> 与 for…of 的右侧是关系计数 / 已加载的关系数组,
+// 不是 delegate (同 detachedContentDelegate)。嵌套写: user 上的反向关系与表同名, 经
+// user.update({ data: { <表>: { create … } } }) 同样写得进这张表 (关系字段与表同名由
+// lint/__tests__ 按 prisma/schema 核对)。raw SQL 只认写语句; 表名后不得紧挨标识符字符,
+// point_ledger_user_id_id_idx 这类同前缀的名字不算
+const OWNED_TABLE_READ_METHODS =
   'findMany|findFirst|findFirstOrThrow|findUnique|findUniqueOrThrow|count|aggregate|groupBy'
-const AUDIT_NESTED_WRITES =
+const OWNED_TABLE_NESTED_WRITES =
   'create|createMany|connectOrCreate|connect|set|disconnect|delete|deleteMany|update|updateMany|upsert'
-const AUDIT_DELEGATE_USE = [
-  `MemberExpression[computed=false][property.name='admin_log']:not([object.property.name='_count'], [object.name='_count'], ForOfStatement > MemberExpression.right, MemberExpression[computed=false][property.name=/^(${AUDIT_READ_METHODS})$/] > MemberExpression.object)`,
-  "MemberExpression[computed=true]:matches([property.value='admin_log'], [property.quasis.0.value.cooked='admin_log'])",
-  `ObjectPattern > Property${keyOrTemplateIs("'admin_log'")}:not(VariableDeclarator:matches([init.property.name='_count'], [init.name='_count']) > ObjectPattern > Property, Property[key.name='_count'] > ObjectPattern > Property)`,
-  `Property${keyOrTemplateIs("'admin_log'")} > ObjectExpression > Property${keyIs(`/^(${AUDIT_NESTED_WRITES})$/`)}`
+const ownedTableDelegateUse = (table) => [
+  `MemberExpression[computed=false][property.name='${table}']:not([object.property.name='_count'], [object.name='_count'], ForOfStatement > MemberExpression.right, MemberExpression[computed=false][property.name=/^(${OWNED_TABLE_READ_METHODS})$/] > MemberExpression.object)`,
+  `MemberExpression[computed=true]:matches([property.value='${table}'], [property.quasis.0.value.cooked='${table}'])`,
+  `ObjectPattern > Property${keyOrTemplateIs(`'${table}'`)}:not(VariableDeclarator:matches([init.property.name='_count'], [init.name='_count']) > ObjectPattern > Property, Property[key.name='_count'] > ObjectPattern > Property)`,
+  `Property${keyOrTemplateIs(`'${table}'`)} > ObjectExpression > Property${keyIs(`/^(${OWNED_TABLE_NESTED_WRITES})$/`)}`
 ]
-const AUDIT_RAW_WRITE = String.raw`\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?|MERGE\s+INTO)\s+(?:ONLY\s+)?(?:"?\w+"?\.)?"?admin_log\b`
-// 写入口的调用: 直接按名字调, 或经命名空间 (audit.recordAdminAudit)
+const ownedTableRawWrite = (table) =>
+  new RegExp(
+    String.raw`\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?|MERGE\s+INTO)\s+(?:ONLY\s+)?(?:"?\w+"?\.)?"?${table}\b`,
+    'i'
+  )
+
+// inv-audit-01。写入口的调用: 直接按名字调, 或经命名空间 (audit.recordAdminAudit)
 const AUDIT_ENTRY_NAME = '/^record(Admin|System)Audit$/'
 const AUDIT_ENTRY_CALL = `CallExpression:matches([callee.name=${AUDIT_ENTRY_NAME}], [callee.property.name=${AUDIT_ENTRY_NAME}])`
 // 失败只被记一行日志的位置: kunTx 的提交后 / 回滚后回调 (server/db/tx.ts 的 settle)、next 的 after()
@@ -1766,7 +1773,7 @@ export const KUN_INVARIANTS = [
       'user.moemoepoint 只由 server/points/account.ts 写: 模块外写入调用 (update / updateMany / upsert / create 及嵌套写) 的写入体里不得出现 moemoepoint 键, applyKunCredentialChange 的写入体也不得带它, 原生 SQL 不得在 SET 或 INSERT 列清单里写它; 发放、扣费、收回与后台调分都调 server/points 的函数, 数值取自 constants/points.ts',
     reason:
       '扣费必须把余额守卫写进条件更新的 WHERE (CAS), 只做增量不写绝对值, 与改名 / 签到标记写在同一条语句里。这套纪律原先只在注释与记忆文件里, 新写者生来就违反它: 私聊扣费 9a266466 上线时是事务外读加裸 decrement, 后台调分 0b7afaac 是按列表快照整值覆盖。user 表写入体是变量或带展开的写法由 inv-auth-04 拦, 经展开带进 applyKunCredentialChange 的由它写入体的类型 (moemoepoint?: never) 拦; 看不到的: 解构出 delegate 或用计算属性取方法再调、拼接出来的 SQL 字符串、.tsx 文件',
-    removeWhen: '萌萌点改由流水表记账, 余额列不再由应用层直接写',
+    removeWhen: '余额改由流水派生 (触发器或视图), 应用层不再写余额列',
     files: [
       'app/**/*.ts',
       'server/**/*.ts',
@@ -1811,6 +1818,65 @@ export const KUN_INVARIANTS = [
     }
   },
   {
+    id: 'inv-points-02',
+    statement:
+      '萌萌点流水 (point_ledger 表) 只由 server/points/account.ts 写: 别处不调它的写方法、不把 delegate 取出来另用、不经 user 的关系嵌套写它、不在原生 SQL 里写它; 改余额连同记流水一律调 server/points 的函数, 期初结转只出自迁移 0032',
+    reason:
+      '流水靠「每次改 user.moemoepoint 都在同一个事务里记一行」才对得上余额 (moemoepoint = SUM(delta), 由 0032 的期初结转建立): 别处补记、改 delta 或删行, 核对就永久失配, 而且没有任何报错。inv-points-01 按写入体里的 moemoepoint 键认, 流水的写入里没有这个键, 拦不住, 所以照 inv-audit-01 按表归属。全仓执法 (components 下也有服务端组件, scripts 与 migration 下的一次性脚本同样连着库); db/migrations 下的 .sql 不经 ESLint。看不到的: 经函数参数传走之后再调的 delegate、写入体是变量或带展开的嵌套写、拼接出来的 SQL 字符串',
+    removeWhen:
+      '余额与流水的一致改由数据库保证 (例如触发器随余额写流水), 应用层写不写流水不再影响核对',
+    // 测试要直接往表里摆数据、清数据, 也常断言 point_ledger.createMany 的入参; 本文件要在说明与样例里写出表名
+    ignores: ['server/points/**', '**/__tests__/**', 'lint/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: ownedTableDelegateUse('point_ledger'),
+      strings: [ownedTableRawWrite('point_ledger')]
+    },
+    examples: {
+      file: 'app/api/kunInvariantExample.ts',
+      bad: [
+        "export const run = (tx: any) => tx.point_ledger.create({ data: { user_id: 1, delta: 3, reason: 'check_in' } })",
+        'export const run = (prisma: any) =>\n  prisma.point_ledger\n    .createMany({ data: [] })',
+        'export const run = (tx: any) => tx.point_ledger.createManyAndReturn({ data: [] })',
+        'export const run = (tx: any) => tx.point_ledger.update({ where: { id: 1 }, data: { delta: 5 } })',
+        'export const run = (tx: any) => tx.point_ledger.updateMany({ where: { user_id: 1 }, data: { delta: 0 } })',
+        "export const run = (tx: any) => tx.point_ledger.upsert({ where: { id: 1 }, create: { user_id: 1, delta: 1, reason: 'check_in' }, update: {} })",
+        'export const run = (tx: any) => tx.point_ledger.delete({ where: { id: 1 } })',
+        'export const run = (tx: any) => tx.point_ledger.deleteMany({ where: { user_id: 1 } })',
+        'export const run = (tx: any) => tx?.point_ledger.createMany({ data: [] })',
+        'export const run = (tx: any) => { const ledger = tx.point_ledger; return ledger.createMany({ data: [] }) }',
+        "export const run = (tx: any) => tx['point_ledger'].createMany({ data: [] })",
+        'export const run = (tx: any) => tx[`point_ledger`].createMany({ data: [] })',
+        'export const run = (tx: any) => { const { point_ledger } = tx; return point_ledger.createMany({ data: [] }) }',
+        "export const run = (tx: any) => tx.point_ledger['createMany']({ data: [] })",
+        'export const run = (tx: any) => record(tx.point_ledger)',
+        "export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { point_ledger: { create: { delta: 3, reason: 'check_in' } } } })",
+        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { point_ledger: { deleteMany: {} } } })',
+        'export const run = (tx: any) => tx.user.update({ where: { id: 2 }, data: { point_ledger: { connect: { id: 1 } } } })',
+        "export const run = (tx: any) => tx.user.create({ data: { name: 'a', point_ledger: { createMany: { data: [] } } } })",
+        'export const run = (tx: any, uid: number) => tx.$executeRaw`INSERT INTO "point_ledger" ("user_id", "delta", "reason") VALUES (${uid}, 3, \'check_in\')`',
+        "export const run = (tx: any) => tx.$executeRawUnsafe('update point_ledger set delta = 0 where user_id = $1', 1)",
+        'export const run = (tx: any, uid: number) => tx.$executeRaw`DELETE FROM public.point_ledger WHERE user_id = ${uid}`',
+        'export const run = (tx: any) => tx.$executeRaw`TRUNCATE TABLE point_ledger`'
+      ],
+      good: [
+        "export const run = (tx: any) => creditPoints(tx, 1, 'like_received')",
+        "export const run = (prisma: any, uid: number) => prisma.point_ledger.findMany({ where: { user_id: uid }, orderBy: { id: 'desc' }, take: 20 })",
+        'export const run = (prisma: any, uid: number) => prisma.point_ledger.count({ where: { user_id: uid } })',
+        "export const run = (prisma: any) => prisma.point_ledger.groupBy({ by: ['reason'], _sum: { delta: true } })",
+        'export const run = (tx: any, uid: number) => tx.$queryRaw`SELECT SUM(delta) FROM point_ledger WHERE user_id = ${uid}`',
+        'export const run = (tx: any) => tx.$executeRaw`INSERT INTO point_ledger_snapshot SELECT * FROM point_ledger`',
+        "export type LedgerDb = Pick<KunTx, 'point_ledger'>",
+        "export const run = (prisma: any) => prisma.user.findMany({ include: { point_ledger: { orderBy: { id: 'desc' }, take: 5 } } })",
+        "export const run = (prisma: any) => prisma.user.findMany({ where: { point_ledger: { some: { reason: 'carry_over' } } }, select: { _count: { select: { point_ledger: true } } } })",
+        'export const count = (user: any) => user._count.point_ledger',
+        'export const sum = (user: any) => { let total = 0; for (const entry of user.point_ledger) total += entry.delta; return total }',
+        "export const references = { 'point_ledger.user_id': 'cascade' }",
+        "export const message = '流水写入失败, 请稍后重试 (point_ledger)'"
+      ]
+    }
+  },
+  {
     id: 'inv-audit-01',
     aliases: ['T58'],
     statement:
@@ -1832,12 +1898,12 @@ export const KUN_INVARIANTS = [
     enforce: {
       kind: 'syntax',
       selectors: [
-        ...AUDIT_DELEGATE_USE,
+        ...ownedTableDelegateUse('admin_log'),
         `${AUDIT_ENTRY_CALL}:not(AwaitExpression > CallExpression)`,
         `${AUDIT_DEFERRED} ${AUDIT_ENTRY_CALL}`,
         `ImportSpecifier[imported.name=${AUDIT_ENTRY_NAME}][local.name!=${AUDIT_ENTRY_NAME}]`
       ],
-      strings: [new RegExp(AUDIT_RAW_WRITE, 'i')]
+      strings: [ownedTableRawWrite('admin_log')]
     },
     examples: {
       file: 'app/api/kunInvariantExample.ts',

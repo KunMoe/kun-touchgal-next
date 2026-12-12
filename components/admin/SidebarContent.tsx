@@ -15,6 +15,7 @@ import {
   Scale,
   Settings,
   ShieldCheck,
+  ShoppingBag,
   Star,
   TriangleAlert,
   Users
@@ -123,6 +124,11 @@ const menuGroups = [
         name: '邮件群发',
         href: '/admin/email',
         icon: Mail
+      },
+      {
+        name: '萌萌点商店',
+        href: '/admin/shop',
+        icon: ShoppingBag
       }
     ]
   }

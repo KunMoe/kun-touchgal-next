@@ -35,6 +35,8 @@ import type * as r_admin_setting_dlsite from '~/app/api/admin/setting/dlsite/rou
 import type * as r_admin_setting_moderation from '~/app/api/admin/setting/moderation/route'
 import type * as r_admin_setting_redirect from '~/app/api/admin/setting/redirect/route'
 import type * as r_admin_setting_register from '~/app/api/admin/setting/register/route'
+import type * as r_admin_shop_code from '~/app/api/admin/shop/code/route'
+import type * as r_admin_shop_offer from '~/app/api/admin/shop/offer/route'
 import type * as r_admin_stats from '~/app/api/admin/stats/route'
 import type * as r_admin_stats_sum from '~/app/api/admin/stats/sum/route'
 import type * as r_admin_user_2fa_disable from '~/app/api/admin/user/2fa/disable/route'
@@ -96,6 +98,7 @@ import type * as r_patch from '~/app/api/patch/route'
 import type * as r_resource from '~/app/api/resource/route'
 import type * as r_search from '~/app/api/search/route'
 import type * as r_search_tag from '~/app/api/search/tag/route'
+import type * as r_shop_order from '~/app/api/shop/order/route'
 import type * as r_site_config from '~/app/api/site/config/route'
 import type * as r_tag_all from '~/app/api/tag/all/route'
 import type * as r_tag_galgame from '~/app/api/tag/galgame/route'
@@ -111,6 +114,7 @@ import type * as r_user_follow_following from '~/app/api/user/follow/following/r
 import type * as r_user_follow_unfollow from '~/app/api/user/follow/unfollow/route'
 import type * as r_user_image from '~/app/api/user/image/route'
 import type * as r_user_mention_search from '~/app/api/user/mention/search/route'
+import type * as r_user_moemoepoint_ledger from '~/app/api/user/moemoepoint/ledger/route'
 import type * as r_user_profile_comment from '~/app/api/user/profile/comment/route'
 import type * as r_user_profile_favorite_folder_patch from '~/app/api/user/profile/favorite/folder/patch/route'
 import type * as r_user_profile_favorite_folder from '~/app/api/user/profile/favorite/folder/route'
@@ -174,6 +178,8 @@ export interface KunApiRouteModules {
   '/admin/setting/moderation': typeof r_admin_setting_moderation
   '/admin/setting/redirect': typeof r_admin_setting_redirect
   '/admin/setting/register': typeof r_admin_setting_register
+  '/admin/shop/code': typeof r_admin_shop_code
+  '/admin/shop/offer': typeof r_admin_shop_offer
   '/admin/stats': typeof r_admin_stats
   '/admin/stats/sum': typeof r_admin_stats_sum
   '/admin/user/2fa/disable': typeof r_admin_user_2fa_disable
@@ -235,6 +241,7 @@ export interface KunApiRouteModules {
   '/resource': typeof r_resource
   '/search': typeof r_search
   '/search/tag': typeof r_search_tag
+  '/shop/order': typeof r_shop_order
   '/site/config': typeof r_site_config
   '/tag/all': typeof r_tag_all
   '/tag/galgame': typeof r_tag_galgame
@@ -250,6 +257,7 @@ export interface KunApiRouteModules {
   '/user/follow/unfollow': typeof r_user_follow_unfollow
   '/user/image': typeof r_user_image
   '/user/mention/search': typeof r_user_mention_search
+  '/user/moemoepoint/ledger': typeof r_user_moemoepoint_ledger
   '/user/profile/comment': typeof r_user_profile_comment
   '/user/profile/favorite/folder/patch': typeof r_user_profile_favorite_folder_patch
   '/user/profile/favorite/folder': typeof r_user_profile_favorite_folder

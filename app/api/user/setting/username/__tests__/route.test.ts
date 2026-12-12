@@ -11,6 +11,9 @@ const {
   queryRawMock,
   updateMock,
   updateManyMock,
+  ledgerCreateManyMock,
+  transactionMock,
+  kunLogMock,
   invalidateUserSessionMock
 } = vi.hoisted(() => ({
   parsePostMock: vi.fn(),
@@ -18,6 +21,9 @@ const {
   queryRawMock: vi.fn(),
   updateMock: vi.fn(),
   updateManyMock: vi.fn(),
+  ledgerCreateManyMock: vi.fn(),
+  transactionMock: vi.fn(),
+  kunLogMock: vi.fn(),
   invalidateUserSessionMock: vi.fn()
 }))
 
@@ -38,17 +44,26 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
+vi.mock('~/lib/log.server', () => ({ kunLog: kunLogMock }))
+
 vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateUserSessionMock
 }))
 
+// 扣费与它的流水在同一个事务里: 写者只拿到事务客户端 (没有 $connect); 事务之前的查重
+// 走顶层客户端的 $queryRaw
+const tx = {
+  user: {
+    update: updateMock,
+    updateMany: updateManyMock
+  },
+  point_ledger: { createMany: ledgerCreateManyMock }
+}
+
 vi.mock('~/prisma/index', () => ({
   prisma: {
     $queryRaw: queryRawMock,
-    user: {
-      update: updateMock,
-      updateMany: updateManyMock
-    }
+    $transaction: transactionMock
   }
 }))
 
@@ -65,6 +80,10 @@ beforeEach(() => {
   // server/identity/lookup.ts 的查重: 没有命中的行
   queryRawMock.mockResolvedValue([])
   updateManyMock.mockResolvedValue({ count: 1 })
+  ledgerCreateManyMock.mockResolvedValue({ count: 1 })
+  transactionMock.mockImplementation(
+    async (callback: (client: typeof tx) => unknown) => callback(tx)
+  )
   invalidateUserSessionMock.mockResolvedValue(undefined)
 })
 
@@ -81,7 +100,24 @@ describe('POST /api/user/setting/username', () => {
       where: { id: 42, moemoepoint: { gte: 30 }, name: { not: 'Kun' } },
       data: { name: 'Kun', moemoepoint: { increment: -30 } }
     })
+    // 扣到的那一份在同一个事务里记一行流水
+    expect(transactionMock).toHaveBeenCalledTimes(1)
+    expect(ledgerCreateManyMock.mock.calls).toEqual([
+      [{ data: [{ user_id: 42, delta: -30, reason: 'rename' }] }]
+    ])
     expect(invalidateUserSessionMock).toHaveBeenCalledWith(42)
+  })
+
+  it('余额不足 (count 0) 时回门槛文案, 不记流水', async () => {
+    updateManyMock.mockResolvedValue({ count: 0 })
+
+    const res = await POST(mockRequest)
+    await expect(res.json()).resolves.toBe(
+      '更改用户名最少需要 30 萌萌点, 您的萌萌点不足'
+    )
+
+    expect(ledgerCreateManyMock).not.toHaveBeenCalled()
+    expect(invalidateUserSessionMock).not.toHaveBeenCalled()
   })
 
   // 原子性由 Postgres 提供, mock 证不了: 真实并发实测见
@@ -108,9 +144,15 @@ describe('POST /api/user/setting/username', () => {
         (body) => body === '更改用户名最少需要 30 萌萌点, 您的萌萌点不足'
       )
     ).toHaveLength(7)
+    // 只有胜出者记了一行流水
+    expect(ledgerCreateManyMock.mock.calls).toEqual([
+      [{ data: [{ user_id: 42, delta: -30, reason: 'rename' }] }]
+    ])
     expect(invalidateUserSessionMock).toHaveBeenCalledTimes(1)
   })
 
+  // 撞唯一索引之后事务已经中止, 回调里接不住: P2002 从 $transaction 抛出, 由 kunTx 的
+  // violations 翻成与预检同一句文案
   it('rejects a name taken between the lookup and the update', async () => {
     updateManyMock.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
@@ -122,6 +164,28 @@ describe('POST /api/user/setting/username', () => {
     const res = await POST(mockRequest)
     await expect(res.json()).resolves.toBe('您的用户名已经有人注册了, 请修改')
 
+    expect(transactionMock).toHaveBeenCalledTimes(1)
+    expect(ledgerCreateManyMock).not.toHaveBeenCalled()
+    expect(invalidateUserSessionMock).not.toHaveBeenCalled()
+  })
+
+  // 违例表只列 P2002: 别的违例不被翻成「名字已被注册」, 交给 kunRoute 的通用兜底
+  it('P2003 不被认作名字冲突', async () => {
+    updateManyMock.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Foreign key failed', {
+        code: 'P2003',
+        clientVersion: 'test'
+      })
+    )
+
+    const res = await POST(mockRequest)
+    await expect(res.json()).resolves.toBe(
+      '相关内容不存在或已被删除, 请刷新页面后重试'
+    )
+    expect(kunLogMock).toHaveBeenCalledWith(
+      'route.violation',
+      expect.objectContaining({ code: 'P2003' })
+    )
     expect(invalidateUserSessionMock).not.toHaveBeenCalled()
   })
 
@@ -129,6 +193,7 @@ describe('POST /api/user/setting/username', () => {
     updateManyMock.mockRejectedValue(new Error('connection lost'))
 
     await expect(POST(mockRequest)).rejects.toThrow('connection lost')
+    expect(ledgerCreateManyMock).not.toHaveBeenCalled()
   })
 
   it('rejects a taken name without touching the balance', async () => {
@@ -138,6 +203,7 @@ describe('POST /api/user/setting/username', () => {
     await expect(res.json()).resolves.toBe('您的用户名已经有人注册了, 请修改')
 
     expect(updateManyMock).not.toHaveBeenCalled()
+    expect(transactionMock).not.toHaveBeenCalled()
     expect(invalidateUserSessionMock).not.toHaveBeenCalled()
   })
 

@@ -44,6 +44,10 @@ describe('分级表', () => {
   it('oidc_client 的 client_secret 默认不读', () => {
     expect(KUN_GLOBAL_OMIT.oidc_client).toEqual({ client_secret: true })
   })
+
+  it('shop_code 的 code 默认不读', () => {
+    expect(KUN_GLOBAL_OMIT.shop_code).toEqual({ code: true })
+  })
 })
 
 describe('Prisma 发出的 SQL', () => {
@@ -113,6 +117,33 @@ describe('Prisma 发出的 SQL', () => {
     })
     const [retrieved] = recorder.take()
     expect(retrieved.sql).toContain(quoted('client_secret'))
+  })
+
+  it('shop_code 整行读取与 include 进来的都不含 code, select 写出才有', async () => {
+    await prisma.shop_code.findUnique({ where: { id: 1 } })
+    const [plain] = recorder.take()
+    expect(plain.sql).toContain(quoted('claimed_at'))
+    expect(plain.sql).not.toContain(quoted('code'))
+
+    // 预置一行订单只为让关系查询发出; 行不完整, 结果的反序列化会失败, 不看结果
+    recorder.reply(/FROM "public"\."shop_order"/, {
+      rows: [{ id: 1, code_id: 2 }]
+    })
+    await prisma.shop_order
+      .findUnique({ where: { id: 1 }, include: { code: true } })
+      .catch(() => undefined)
+    const included = recorder
+      .take()
+      .find(({ sql }) => sql.includes('FROM "public"."shop_code"'))
+    expect(included?.sql).toContain(quoted('claimed_at'))
+    expect(included?.sql).not.toContain(quoted('code'))
+
+    await prisma.shop_code.findUnique({
+      where: { id: 1 },
+      select: { code: true }
+    })
+    const [retrieved] = recorder.take()
+    expect(retrieved.sql).toContain(quoted('code'))
   })
 })
 

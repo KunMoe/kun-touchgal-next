@@ -1,0 +1,111 @@
+import { prisma } from '~/prisma/index'
+import { toShopLimitPeriod } from '~/constants/shop'
+import { getKunSiteMonthStart } from '~/utils/time'
+import { shopOfferRowSelect, toShopOfferView } from './_dto'
+import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { ShopLimitPeriod } from '~/constants/shop'
+import type { ShopOfferView, ShopPageData } from '~/types/api/shop'
+import type { ShopOfferRow } from './_dto'
+
+// 商店的读: 在售商品、每个商品还能卖出的码数、访客本人在限购周期里的用量。商店页的读取器与
+// 购买应答 (app/api/shop/order/service.ts) 共用, 下单时的限购判定也从这里取「本周期」的口径。
+// 不加锁、不开事务: 页面上的数字只是展示, 卖不卖得出、限购到没到由购买事务自己再判
+
+// 还能卖出的码: 没卖出、没过期。与购买认领那条原生 SQL 同一个口径 (expires_at > now 才卖)
+export const sellableCodeWhere = (now: Date) =>
+  ({
+    claimed_at: null,
+    OR: [{ expires_at: null }, { expires_at: { gt: now } }]
+  }) satisfies Prisma.shop_codeWhereInput
+
+// 限购周期里的订单: 每月限购只数本站点月 (UTC+8) 起的订单, 每人限购数全部
+export const shopLimitPeriodWhere = (
+  period: ShopLimitPeriod,
+  now: Date
+): Prisma.shop_orderWhereInput =>
+  period === 'month' ? { created: { gte: getKunSiteMonthStart(now) } } : {}
+
+// 每个商品的库存: 一条 groupBy, 只聚合列出来的这几个商品。不用关系 _count: Prisma 把它编译成
+// 码池整表的 GROUP BY 再连回来 (形状由 order/__tests__/service.sql.test.ts 钉住)
+const countSellableCodes = async (offerIds: number[], now: Date) => {
+  const groups = await prisma.shop_code.groupBy({
+    by: ['offer_id'],
+    where: { offer_id: { in: offerIds }, ...sellableCodeWhere(now) },
+    _count: { _all: true }
+  })
+  return new Map(groups.map((group) => [group.offer_id, group._count._all]))
+}
+
+// 访客本人在各商品「各自的限购周期」里的订单数, 一次往返: 按周期把商品分成两组, 每组是 OR 的
+// 一支 (每月的那一支多带 created 的下界), 整条按 offer_id 分组。走 (user_id, offer_id, created)
+// 索引。不限购的商品也数 (按它登记的周期), 卡片不显示, 但 ShopOfferView 的语义对所有商品一致
+const countViewerUsage = async (
+  uid: number,
+  offers: ShopOfferRow[],
+  now: Date
+) => {
+  const byPeriod = new Map<ShopLimitPeriod, number[]>()
+  for (const offer of offers) {
+    const period = toShopLimitPeriod(offer.limit_period)
+    byPeriod.set(period, [...(byPeriod.get(period) ?? []), offer.id])
+  }
+  const groups = await prisma.shop_order.groupBy({
+    by: ['offer_id'],
+    where: {
+      user_id: uid,
+      OR: [...byPeriod].map(([period, offerIds]) => ({
+        offer_id: { in: offerIds },
+        ...shopLimitPeriodWhere(period, now)
+      }))
+    },
+    _count: { _all: true }
+  })
+  return new Map(groups.map((group) => [group.offer_id, group._count._all]))
+}
+
+// 给商品行配上库存与访客用量。viewerUid 为 null (游客) 时不查用量, viewerUsed 为 null
+export const buildShopOfferViews = async (
+  offers: ShopOfferRow[],
+  viewerUid: number | null,
+  now = new Date()
+): Promise<ShopOfferView[]> => {
+  if (!offers.length) {
+    return []
+  }
+  const [stock, usage] = await Promise.all([
+    countSellableCodes(
+      offers.map((offer) => offer.id),
+      now
+    ),
+    viewerUid === null ? null : countViewerUsage(viewerUid, offers, now)
+  ])
+  return offers.map((offer) =>
+    toShopOfferView(
+      offer,
+      stock.get(offer.id) ?? 0,
+      usage ? (usage.get(offer.id) ?? 0) : null
+    )
+  )
+}
+
+// 单个商品的最新状态, 给购买应答用 (客户端整条换进列表)。收的是已读出的商品行而不是 id:
+// 商品可能刚被下架, 这里不按 on_sale 过滤; 商品不删除, 订单读得到它
+export const getShopOfferView = async (
+  offer: ShopOfferRow,
+  viewerUid: number
+): Promise<ShopOfferView> => {
+  const [view] = await buildShopOfferViews([offer], viewerUid)
+  return view
+}
+
+// 商店页的数据。按 id 升序: 商品没有排序字段, 先上架的在前, 新上架的排到后面, 顺序稳定
+export const getShopPageData = async (
+  viewerUid: number | null
+): Promise<ShopPageData> => {
+  const offers = await prisma.shop_offer.findMany({
+    where: { on_sale: true },
+    select: shopOfferRowSelect,
+    orderBy: { id: 'asc' }
+  })
+  return { offers: await buildShopOfferViews(offers, viewerUid) }
+}

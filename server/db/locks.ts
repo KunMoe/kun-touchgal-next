@@ -66,6 +66,23 @@ import type { KunTx } from '~/prisma/index'
 //      统计), 一批补丁按 id 升序。点赞与收藏不取通告锁 (481003 / 481004 已退役, 见下面的
 //      RETIRED_ADVISORY_DOMAIN): 收藏与评论点赞的第一条语句是各自的钉锁 (P 的例外、K),
 //      评价与资源点赞直接写点赞行
+//   G  商店的购买 (app/api/shop/order/service.ts) 自成一组, 不碰内容行与 patch 行: 第一条语句是
+//      买家自己 user 行上的条件扣点 (spendOnShopOrder, NKU; 同一个人的并发购买在这里排队, 之后的
+//      限购计数是新语句、看得见排在前面的那一单) → 读商品、数限购 (不加锁) → 认领一枚码
+//      (FOR UPDATE SKIP LOCKED: 被锁着的码跳过, 从不等待) → 插入订单。之后的外键检查对 user 行、
+//      商品行、码行取 KS: user 行与码行已被本事务更强的锁覆盖, 商品行上的 KS 与后台改商品的 NKU
+//      相容; 流水的插入同样只对买家自己的 user 行取 KS; 撞 (user_id, request_key) 唯一索引的是同一个
+//      人已经提交的订单 (同一个人在 user 行上排着队), 不等待。所以它只在第一条语句上等锁, 那时手里
+//      什么都没有, 不会出现在任何环里。成立的前提 (改动任何一条先回来重判):
+//        - 后台改商品只做非键 UPDATE, 不对商品行取 FU; 商品表除主键外不设唯一列 (改唯一列的
+//          UPDATE 取 FU, 与 KS 冲突); 商品不删除 (订单对它 RESTRICT), 不卖了就下架
+//        - 清理码是一条平铺 WHERE 的 DELETE … WHERE claimed_at IS NULL: 碰上在途认领锁着的那一行
+//          就等它提交, 拿到之后按这一行复检 WHERE, 已认领的跳过; 购买一侧 SKIP LOCKED, 不等它
+//          正删着的行。清理与导入的审计插入在码的写之后对操作者自己的 user 行取 KS (同规则 U)
+//        - 导入的码先去重、按码元升序排好, 再一条 createMany({ skipDuplicates: true }): 两次有交集
+//          的导入以同样的顺序碰 code 的唯一索引, 后到的只等先到的提交。购买不插入码
+//      删号的收尾先对被删用户的 user 行取 FU, 与他在途的购买在这一行上排队, 之后经级联删掉他的
+//      订单与流水 (删子行不锁父行: 码行不动, claimed_at 留着, 卖出的码不回码池)
 //   M  patch 行的显式锁默认用 lockPatchRows (NKU)。自己写锁语句的只有这几处, 理由写在站点上:
 //      app/api/edit/update.ts 取 FU (要改唯一索引列, 先弱后强会与取 KS 的插入互等);
 //      server/patch/delete.ts 在 DELETE 之前先取 FU (挡住往这个游戏下面插内容的 KS, 拿到之后
@@ -138,13 +155,14 @@ import type { KunTx } from '~/prisma/index'
 
 // 锁只在事务里才持有到提交。KunTx 在类型上也接受顶层 prisma (它是结构超集), 而顶层客户端
 // 每条语句各用一条自动提交的连接: 锁在语句结束时就放了, 串行化静默失效、测试照样全绿。
+// 「几条语句必须同进同退」的写者也用它 (server/points/account.ts 的改余额与记流水)。
 // 判据: Prisma 把 $connect 列在事务客户端的禁用键里, 事务客户端的代理对它答「没有」,
 // 顶层客户端有 ($transaction 两边都有, 不能拿来区分)。这是 Prisma 的内部行为, 由
 // __tests__/locks.sql.test.ts 对着真实的 PrismaClient 钉住, 升级后变红就先看这里
 export const assertInteractiveTx = (client: KunTx): void => {
   if ('$connect' in client) {
     throw new Error(
-      '[locks] 锁语句必须发在事务客户端上: 顶层 prisma 是自动提交, 语句一结束锁就放了'
+      '[tx] 这里的语句必须发在事务客户端上: 顶层 prisma 是自动提交, 语句一结束锁就放了, 前后几条语句也不在同一个事务里'
     )
   }
 }

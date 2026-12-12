@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getKunSiteDayKey, getKunSiteDayStart } from '~/utils/time'
+import {
+  formatDate,
+  getKunSiteDayKey,
+  getKunSiteDayStart,
+  getKunSiteMonthStart,
+  parseKunSiteDayEnd
+} from '~/utils/time'
 
 const at = (iso: string) => new Date(iso).getTime()
 
@@ -90,4 +96,92 @@ describe('站点日不随进程的时区变', () => {
       )
     }
   )
+})
+
+describe('getKunSiteMonthStart', () => {
+  it.each([
+    // 站点月在 UTC 前一天的 16:00 换月 (北京时间 1 日 0 点)
+    ['2026-11-30T15:59:59.999Z', '2026-10-31T16:00:00.000Z'],
+    ['2026-11-30T16:00:00.000Z', '2026-11-30T16:00:00.000Z'],
+    ['2026-11-15T03:21:00.000Z', '2026-10-31T16:00:00.000Z'],
+    // 跨年
+    ['2026-12-31T15:59:59.999Z', '2026-11-30T16:00:00.000Z'],
+    ['2026-12-31T16:00:00.000Z', '2026-12-31T16:00:00.000Z'],
+    ['2027-01-20T00:00:00.000Z', '2026-12-31T16:00:00.000Z'],
+    // 闰年 2 月
+    ['2028-02-29T15:00:00.000Z', '2028-01-31T16:00:00.000Z'],
+    ['2028-02-29T16:00:00.000Z', '2028-02-29T16:00:00.000Z']
+  ])('%s 所在站点月从 %s 开始', (iso, start) => {
+    expect(getKunSiteMonthStart(at(iso)).toISOString()).toBe(start)
+    expect(getKunSiteMonthStart(new Date(iso)).toISOString()).toBe(start)
+  })
+
+  it('月起点属于这个月, 前一毫秒属于上个月', () => {
+    const start = getKunSiteMonthStart(at('2026-12-15T00:00:00.000Z'))
+
+    expect(getKunSiteDayKey(start)).toBe(20261201)
+    expect(getKunSiteDayKey(start.getTime() - 1)).toBe(20261130)
+    expect(getKunSiteMonthStart(start).toISOString()).toBe(start.toISOString())
+  })
+
+  it('不传参数时取当前时刻', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(at('2026-11-30T16:00:00.000Z'))
+
+    expect(getKunSiteMonthStart().toISOString()).toBe(
+      '2026-11-30T16:00:00.000Z'
+    )
+  })
+
+  it.each(['UTC', 'America/Los_Angeles', 'Asia/Shanghai'])(
+    '不随进程时区变 (TZ=%s)',
+    (timezone) => {
+      vi.stubEnv('TZ', timezone)
+
+      expect(
+        getKunSiteMonthStart(at('2026-11-30T16:00:00.000Z')).toISOString()
+      ).toBe('2026-11-30T16:00:00.000Z')
+    }
+  )
+})
+
+describe('parseKunSiteDayEnd', () => {
+  it.each([
+    ['2026-12-31', '2026-12-31T15:59:59.999Z'],
+    ['2026-01-01', '2026-01-01T15:59:59.999Z'],
+    ['2028-02-29', '2028-02-29T15:59:59.999Z']
+  ])('%s 是这个站点日的最后一毫秒 %s', (day, end) => {
+    const result = parseKunSiteDayEnd(day)
+
+    expect(result?.toISOString()).toBe(end)
+    // 拿 formatDate 显示出来还是这一天, 再过一毫秒就是下一天
+    expect(formatDate(result!, { isShowYear: true })).toBe(day)
+    expect(formatDate(result!.getTime() + 1, { isShowYear: true })).not.toBe(
+      day
+    )
+  })
+
+  it.each([
+    '2026-02-30',
+    '2027-02-29',
+    '2026-13-01',
+    '2026-00-10',
+    '2026-04-31',
+    '2026-1-01',
+    '2026/01/01',
+    '20260101',
+    '2026-01-01T00:00',
+    ' 2026-01-01',
+    ''
+  ])('%j 不是合法的日期 → null', (day) => {
+    expect(parseKunSiteDayEnd(day)).toBeNull()
+  })
+
+  it('不随进程时区变', () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+
+    expect(parseKunSiteDayEnd('2026-12-31')?.toISOString()).toBe(
+      '2026-12-31T15:59:59.999Z'
+    )
+  })
 })

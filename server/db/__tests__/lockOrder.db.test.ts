@@ -84,7 +84,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
   afterEach(async () => {
     // 先收连接: 失败的用例可能还握着锁, 不收的话下面的删除会一直等
     await Promise.all(clients.splice(0).map((client) => client.end()))
-    // Galgame、资源、评论都随 user 级联
+    // Galgame、资源、评论、萌萌点流水都随 user 级联
     await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
     createdUserIds = []
     redis.reset()
@@ -336,6 +336,13 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           select: { moemoepoint: true }
         })
       ).toEqual(before)
+      // 发布奖励的流水与它在同一个事务里提交 (对手是手写的 UPDATE, 不经写者、不记流水)
+      expect(
+        await prisma.point_ledger.findMany({
+          where: { user_id: author.id },
+          select: { reason: true, delta: true }
+        })
+      ).toEqual([{ reason: 'resource_publish', delta: 3 }])
     })
   })
 

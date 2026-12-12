@@ -25,6 +25,7 @@ export const KunPagination = ({
   const [isEditing, setIsEditing] = useState(false)
   const [inputValue, setInputValue] = useState(String(page))
   const previousLoadingRef = useRef(isLoading)
+  const pageButtonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     setInputValue(String(page))
@@ -52,6 +53,19 @@ export const KunPagination = ({
     }
   }
 
+  // 上一页 / 下一页。翻到首页或末页之后, 按下的那个按钮随即被原生禁用 (isDisabled): 它持着焦点的话
+  // 焦点掉到 body, 在弹窗里弹窗就收不到 Esc 了 (弹窗想把焦点放回这个按钮, 放不上去)。趁它还
+  // 可用, 先把焦点交给页码按钮
+  const handleStep = (newPage: number, pressed: Element) => {
+    if (
+      (newPage === 1 || newPage === total) &&
+      document.activeElement === pressed
+    ) {
+      pageButtonRef.current?.focus({ preventScroll: true })
+    }
+    handlePageChange(newPage)
+  }
+
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (isKunEnterKey(e)) {
       const newPage = parseInt(inputValue)
@@ -71,7 +85,7 @@ export const KunPagination = ({
         isIconOnly
         variant="light"
         color="primary"
-        onPress={() => handlePageChange(page - 1)}
+        onPress={(e) => handleStep(page - 1, e.target)}
         isDisabled={page <= 1}
         isPending={isLoading}
       >
@@ -98,7 +112,11 @@ export const KunPagination = ({
             / {total}
           </>
         ) : (
-          <KunButton onPress={() => setIsEditing(true)} variant="bordered">
+          <KunButton
+            ref={pageButtonRef}
+            onPress={() => setIsEditing(true)}
+            variant="bordered"
+          >
             {page} / {total}
           </KunButton>
         )}
@@ -108,7 +126,7 @@ export const KunPagination = ({
         isIconOnly
         variant="light"
         color="primary"
-        onPress={() => handlePageChange(page + 1)}
+        onPress={(e) => handleStep(page + 1, e.target)}
         isDisabled={page >= total}
         isPending={isLoading}
       >
