@@ -15,6 +15,7 @@ import { RatingCardSkeleton } from './RatingCardSkeleton'
 import { RatingModal } from './RatingModal'
 import { useUserStore } from '~/store/userStore'
 import { useKunInfiniteList } from '~/hooks/useKunInfiniteList'
+import { kunScrollBehavior } from '~/utils/kunMotion'
 import type { KunPatchRating } from '~/types/api/galgame'
 
 interface Props {
@@ -110,7 +111,10 @@ export const Ratings = ({ id, targetRatingId }: Props) => {
 
     const performScroll = () => {
       scrolledRatingIdRef.current = targetRatingId
-      targetElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      targetElement.scrollIntoView({
+        behavior: kunScrollBehavior(),
+        block: 'center'
+      })
       setHighlightedRatingId(targetRatingId)
     }
 

@@ -3,6 +3,7 @@
 import { KunButton } from '~/components/ui/Button'
 import { ArrowUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { kunScrollBehavior } from '~/utils/kunMotion'
 
 export const KunBackToTop = () => {
   const [show, setShow] = useState(false)
@@ -19,7 +20,7 @@ export const KunBackToTop = () => {
   const scrollToTop = () => {
     window.scrollTo({
       top: 0,
-      behavior: 'smooth'
+      behavior: kunScrollBehavior()
     })
   }
 

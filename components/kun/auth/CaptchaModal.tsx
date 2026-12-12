@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { KunButton } from '~/components/ui/Button'
 import { Modal, ModalBody, ModalContent } from '~/components/ui/Modal'
 import { cn } from '~/utils/cn'
+import { kunPrefersReducedMotion } from '~/utils/kunMotion'
 import {
   changeKunCapLines,
   initialKunCapLines,
@@ -149,10 +150,7 @@ const KunCapLabel = ({ text, instant }: { text: string; instant: boolean }) => {
   const wasInstant = useRef(instant)
 
   useLayoutEffect(() => {
-    const still =
-      instant ||
-      wasInstant.current ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const still = instant || wasInstant.current || kunPrefersReducedMotion()
     wasInstant.current = instant
     setLines((current) => changeKunCapLines(current, text, still))
   }, [text, instant])

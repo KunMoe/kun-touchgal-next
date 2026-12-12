@@ -21,6 +21,7 @@ import {
   readPatchTabTargets
 } from '~/utils/patch/patchLink'
 import { canRestoreResourceView } from '~/components/patch/resource/resourceView'
+import { kunScrollBehavior } from '~/utils/kunMotion'
 import type { PatchIntroduction } from '~/types/api/patch'
 import type { PatchTabKey } from '~/utils/patch/patchLink'
 
@@ -103,7 +104,10 @@ export const PatchHeaderTabs = ({
       return
     }
     pendingResourceScrollRef.current = false
-    tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    tabsRef.current?.scrollIntoView({
+      behavior: kunScrollBehavior(),
+      block: 'start'
+    })
   }, [])
 
   // 资源 tab 组约 11KB gz, 水合后预热, 点「资源链接」或「下载」时不必再等块
@@ -139,7 +143,10 @@ export const PatchHeaderTabs = ({
       !(nextTab === 'resources' && pendingResourceScrollRef.current)
     ) {
       requestAnimationFrame(() => {
-        tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        tabsRef.current?.scrollIntoView({
+          behavior: kunScrollBehavior(),
+          block: 'start'
+        })
       })
     }
   }, [searchParams])

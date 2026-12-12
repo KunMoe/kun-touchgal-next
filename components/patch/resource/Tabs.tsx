@@ -28,6 +28,7 @@ import { KunResourceDownload } from './kun/KunResourceDownload'
 import { KunLoading } from '~/components/kun/Loading'
 import { KunNull } from '~/components/kun/Null'
 import { kunFetchGet } from '~/utils/kunFetch'
+import { kunScrollBehavior } from '~/utils/kunMotion'
 import { useKunNextRouter } from '~/components/kun/KunRouterProvider'
 import type { PatchResource } from '~/types/api/patch'
 import type { KunMoyuRenderedResource } from '~/types/api/kun/moyu-moe'
@@ -167,7 +168,10 @@ export const ResourceTabs = ({
     }
 
     scrolledResourceIdRef.current = targetResourceId
-    targetElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    targetElement.scrollIntoView({
+      behavior: kunScrollBehavior(),
+      block: 'center'
+    })
     setHighlightedResourceId(targetResourceId)
   }, [resources, selectedSection, targetResourceId])
 

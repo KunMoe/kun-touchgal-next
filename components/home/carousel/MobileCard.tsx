@@ -19,7 +19,7 @@ export const KunMobileCard = ({ posts, currentSlide }: Props) => {
   }
 
   return (
-    <Card className="h-[200px] bg-transparent border-none shadow-none">
+    <Card className="h-[200px] bg-transparent border-none shadow-none sm:hidden">
       <div className="relative h-[200px]">
         <Image
           alt={post.title}

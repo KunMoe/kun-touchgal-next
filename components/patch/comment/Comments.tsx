@@ -10,6 +10,7 @@ import { Tooltip } from '~/components/ui/Tooltip'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
 import { MessageCircle, PenLine } from 'lucide-react'
 import { kunFetchGet } from '~/utils/kunFetch'
+import { kunScrollBehavior } from '~/utils/kunMotion'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { PublishComment } from './PublishComment'
 import { CommentLikeButton } from './CommentLike'
@@ -147,7 +148,10 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
     }
 
     scrolledCommentIdRef.current = targetCommentId
-    targetElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    targetElement.scrollIntoView({
+      behavior: kunScrollBehavior(),
+      block: 'center'
+    })
     setHighlightedCommentId(targetCommentId)
   }, [comments, loading, targetCommentId])
 
@@ -206,7 +210,7 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
 
   const handlePageChange = (newPage: number) => {
     setPage(newPage)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo({ top: 0, behavior: kunScrollBehavior() })
   }
 
   if (!user.uid) {

@@ -254,6 +254,10 @@ const BODY_OWNER = `:matches([object.name=${BODY_READER}], [object.type=/^TS(As|
 const ENTER_LITERAL =
   ":matches(Literal[value='Enter'], TemplateLiteral[quasis.length=1][quasis.0.value.cooked='Enter'])"
 
+// inv-motion-01。滚动方式字面量: 字符串或不带插值的模板字符串
+const SMOOTH_LITERAL =
+  ":matches(Literal[value='smooth'], TemplateLiteral[quasis.length=1][quasis.0.value.cooked='smooth'])"
+
 /** @type {KunInvariant[]} */
 export const KUN_INVARIANTS = [
   {
@@ -2836,6 +2840,86 @@ export const KUN_INVARIANTS = [
         'export const key = (patchId: number, segment: string) => `patch/${patchId}/resource/${segment}`',
         'export const api = (uid: number) => `/api/user/profile/comment?uid=${uid}&page=1`',
         "export const settings = '/settings?tab=account'"
+      ]
+    }
+  },
+  {
+    id: 'inv-motion-01',
+    aliases: ['T82'],
+    statement:
+      "滚动调用 (scrollTo / scrollBy / scrollIntoView) 的 behavior 只取 utils/kunMotion.ts 的 kunScrollBehavior(), 调用点不写 'smooth' 字面量: behavior 的值里任何位置出现都报, 自己按偏好挑 (reduced ? 'auto' : 'smooth') 也报",
+    reason:
+      "behavior 写死成 'smooth', 站点就不再看访客的「减少动态效果」, 平滑与否只剩浏览器自己决定。这条保证此前只存在于作者记得的地方: 文档目录 (TableOfContents) 在 2026-06-07 (1984cdb8) 自己读了偏好, 另外 10 处字面量 'smooth' 一处也没照抄: 8 处早于它, 游戏页 tabs 在 3.5 个月后 (9e4decfd) 又加了一处, components/ui 重写 tabs 与分页 (9722f932, scrollWithin.ts) 再带进一处。按 behavior 键下的字面量 (字符串或不带插值的模板字符串) 认; 看不到的: 先把 'smooth' 存进变量或常量再传、第三方库自己发起的平滑滚动、CSS 的 scroll-behavior: smooth 与 Tailwind 里对应的工具类 (有了它们, kunScrollBehavior() 给的 'auto' 也是平滑)",
+    removeWhen:
+      "站点不再用 JS 发起平滑滚动, 或浏览器让 behavior: 'smooth' 自己遵从「减少动态效果」",
+    files: [
+      'components/**',
+      'app/**',
+      'hooks/**',
+      'utils/**',
+      'store/**',
+      'lib/**'
+    ],
+    ignores: ['**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [`Property${keyIs('/^behavior$/')} ${SMOOTH_LITERAL}`]
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        "export const top = () => window.scrollTo({ top: 0, behavior: 'smooth' })",
+        "export const go = (el: HTMLElement) => el.scrollIntoView({ behavior: 'smooth', block: 'center' })",
+        "export const go = (el: HTMLElement, reduced: boolean) => el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })",
+        'export const by = (frame: HTMLElement, left: number) => frame.scrollBy({ left, behavior: `smooth` })',
+        "export const options: ScrollIntoViewOptions = { behavior: 'smooth' as const }"
+      ],
+      good: [
+        "import { kunScrollBehavior } from '~/utils/kunMotion'\nexport const top = () => window.scrollTo({ top: 0, behavior: kunScrollBehavior() })",
+        "export const kunScrollBehavior = (reduced: boolean): ScrollBehavior => (reduced ? 'auto' : 'smooth')",
+        "export const jump = () => window.scrollTo({ top: 0, behavior: 'instant' })",
+        "export const near = (el: HTMLElement) => el.scrollIntoView({ block: 'nearest' })",
+        "export type Options = { behavior: 'smooth' | 'auto' }",
+        "export const curve = { easing: 'smooth' }"
+      ]
+    }
+  },
+  {
+    id: 'inv-motion-02',
+    aliases: ['T82'],
+    statement:
+      'JS 不自己读「减少动态效果」: 媒体查询文本 prefers-reduced-motion 只写在 utils/kunMotion.ts, 别处调它的 kunPrefersReducedMotion() / kunScrollBehavior(), 要订阅的用 hooks/useKunReducedMotion.ts (字符串字面量与模板字符串里出现即报, 不分大小写)',
+    reason:
+      "3 个文件曾各写一份 matchMedia('(prefers-reduced-motion: reduce)'): 文档目录 (1984cdb8, 2026-06-07)、验证码弹窗的换字动画 (fe491760, 2026-11-21)、下拉菜单的勾选图标 (f2f3582b, 2026-12-11, 照抄 v2 的 menu-selected-icon)。三处各写各的, 读法与服务端上的取值各定各的 (只有下拉菜单那份带 typeof window 守卫), 别处要不要读、怎么读只能照抄其中一份; 读取口只剩一个之后都只在一处定。按查询文本认: Tailwind 的 motion-reduce: / motion-safe: 类名不含这段文本, 不报; 注释不报。看不到的: 把查询文本拆开拼接、framer-motion 的 useReducedMotion (它自己读偏好; framer-motion 的动画走 app/providers.tsx 的 MotionConfig, reducedMotion 设为 user)",
+    removeWhen: 'JS 里不再有按这个偏好分支的滚动或动画',
+    files: [
+      'components/**',
+      'app/**',
+      'hooks/**',
+      'utils/**',
+      'store/**',
+      'lib/**'
+    ],
+    ignores: ['utils/kunMotion.ts', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [],
+      strings: [/prefers-reduced-motion/i]
+    },
+    examples: {
+      file: 'components/kun/KunInvariantExample.tsx',
+      bad: [
+        "export const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches",
+        "export const QUERY = '(prefers-reduced-motion: reduce)'",
+        'export const query = (value: string) => `(prefers-reduced-motion: ${value})`',
+        "export const reduced = () => matchMedia('(PREFERS-REDUCED-MOTION: REDUCE)').matches",
+        "export const css = '@media (prefers-reduced-motion: no-preference) { .a { transition: none } }'"
+      ],
+      good: [
+        "import { kunPrefersReducedMotion } from '~/utils/kunMotion'\nexport const still = (instant: boolean) => instant || kunPrefersReducedMotion()",
+        "export const cls = 'motion-reduce:animate-none motion-reduce:transition-none'",
+        "export const wide = () => window.matchMedia('(min-width: 640px)').matches",
+        '// 跟随 prefers-reduced-motion\nexport const a = 1'
       ]
     }
   }

@@ -1,10 +1,16 @@
 'use client'
 
 import { useCallback } from 'react'
+import { kunPrefersReducedMotion } from '~/utils/kunMotion'
 import type { Options } from 'canvas-confetti'
 
 export const useConfetti = () => {
   return useCallback(() => {
+    // 减少动态效果: 不撒花, 也不去取 canvas-confetti
+    if (kunPrefersReducedMotion()) {
+      return
+    }
+
     void import('canvas-confetti')
       .then(({ default: confetti }) => {
         const count = 200

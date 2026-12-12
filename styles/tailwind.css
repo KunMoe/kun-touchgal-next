@@ -26,6 +26,10 @@
   /* 人机验证通过时对勾的描线: 时长与缓动取自 cap-widget 原来那张内嵌 SVG;
      线长由用它的路径经 --cap-check-length 给出 (components/kun/auth/CaptchaModal.tsx) */
   --animate-cap-check: cap-check 0.5s ease;
+  /* v2 骨架屏 / 图片占位的扫光 (before:animate-shimmer): 冻结层以 inline 登记, 工具类直接内联值,
+     覆盖变量不起作用。这里照抄它的值重新声明, 让工具类改由变量取值、减弱动态时能关掉
+     (关键帧仍由冻结层给出) */
+  --animate-shimmer: shimmer 2s infinite;
 
   @keyframes bell-shake {
     0%,
@@ -65,5 +69,22 @@
     to {
       stroke-dashoffset: 0;
     }
+  }
+}
+
+/* 减弱动态 (T82): 装饰性 animate-* 工具类在 prefers-reduced-motion 下的唯一 CSS 入口。工具类取的是
+   var(--animate-x), 这里把变量置为 none 就盖住全部调用点; 存量的 motion-reduce:animate-none
+   已是冗余, 新代码不必再写。加载指示 (spin 与两个 spinner-*) 刻意不停: 表示「正在进行」, 属
+   WCAG 2.3.3 的必要动效。浮层的进退场在 overlay.css / overlay-surface.css 里另行处理。
+   不放进任何 @layer: 主题变量在 @layer theme 里, 不分层的规则不论先后都压得过它。
+   新增 animate-* 要么在这里置为 none, 要么进守护的白名单并写理由
+   (styles/__tests__/reduced-motion-animations.test.ts) */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --animate-bell-shake: none;
+    --animate-dot-in: none;
+    --animate-cap-check: none;
+    --animate-pulse: none;
+    --animate-shimmer: none;
   }
 }

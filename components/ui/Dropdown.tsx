@@ -28,6 +28,7 @@ import {
 } from 'react-stately'
 import { useKunNextRouter } from '~/components/kun/KunRouterProvider'
 import { cn } from '~/utils/cn'
+import { kunPrefersReducedMotion } from '~/utils/kunMotion'
 import { KunOverlayTrigger } from './overlay/OverlayTrigger'
 import { KunPositionedOverlay } from './overlay/PositionedOverlay'
 import { v2Class, v2Slots } from './v2/engine'
@@ -484,10 +485,6 @@ const MenuItem = ({
   )
 }
 
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
 // v2 menu-selected-icon.tsx 原样 (勾的描边动画在 reduced-motion 下不做)
 const MenuSelectedIcon = ({ isSelected }: { isSelected: boolean }) => (
   <svg
@@ -506,7 +503,7 @@ const MenuSelectedIcon = ({ isSelected }: { isSelected: boolean }) => (
       strokeLinejoin="round"
       strokeWidth={1.5}
       style={
-        prefersReducedMotion()
+        kunPrefersReducedMotion()
           ? {}
           : { transition: 'stroke-dashoffset 200ms ease' }
       }

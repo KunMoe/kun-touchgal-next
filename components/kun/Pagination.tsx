@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
 import { KunButton } from '~/components/ui/Button'
 import { isKunEnterKey } from '~/utils/kunKeyboard'
+import { kunScrollBehavior } from '~/utils/kunMotion'
 
 interface Props {
   total: number
@@ -40,7 +41,7 @@ export const KunPagination = ({
       setTimeout(() => {
         window.scrollTo({
           top: 0,
-          behavior: 'smooth'
+          behavior: kunScrollBehavior()
         })
       }, 0)
     }

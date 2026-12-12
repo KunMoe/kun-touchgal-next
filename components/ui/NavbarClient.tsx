@@ -20,6 +20,7 @@ import {
 } from 'react-aria'
 import { useToggleState } from 'react-stately'
 import { cn } from '~/utils/cn'
+import { kunPrefersReducedMotion } from '~/utils/kunMotion'
 import { v2Slots } from './v2/engine'
 import { v2Navbar } from './v2/navbar.gen'
 
@@ -238,7 +239,13 @@ const NavbarMenuList = ({
       menu.style.height = MENU_HEIGHT
       menu.getBoundingClientRect()
     }
-    menu.style.transition = isOpen ? MENU_ENTER : MENU_EXIT
+    // 减少动态效果: 不做过渡, 菜单直接出现与消失 (v2 不理会这个偏好)。没有过渡时下面的
+    // getAnimations() 是空的, 收起当即卸载, 与没有 CSS.registerProperty 的浏览器走同一条路
+    menu.style.transition = kunPrefersReducedMotion()
+      ? 'none'
+      : isOpen
+        ? MENU_ENTER
+        : MENU_EXIT
     menu.style.setProperty(MENU_VH, isOpen ? '100' : '0')
     if (isOpen) {
       return

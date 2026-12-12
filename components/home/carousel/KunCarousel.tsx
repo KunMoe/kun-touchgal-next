@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, LazyMotion, m } from 'framer-motion'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useKunPrefersReducedMotion } from '~/hooks/useKunReducedMotion'
 import { KunDesktopCard } from './DesktopCard'
 import { KunMobileCard } from './MobileCard'
 import { RandomGalgameButton } from './RandomGalgameButton'
@@ -21,8 +22,10 @@ const loadMotionFeatures = () =>
 export const KunCarousel = ({ posts }: KunCarouselProps) => {
   const [currentSlide, setCurrentSlide] = useState(0)
   const [isHovered, setIsHovered] = useState(false)
+  const [isKeyboardFocusWithin, setIsKeyboardFocusWithin] = useState(false)
   const [direction, setDirection] = useState(0)
   const [isPageVisible, setIsPageVisible] = useState(true)
+  const prefersReducedMotion = useKunPrefersReducedMotion()
 
   useEffect(() => {
     const handleVisibility = () => {
@@ -48,8 +51,13 @@ export const KunCarousel = ({ posts }: KunCarouselProps) => {
       document.removeEventListener('visibilitychange', handleVisibility)
   }, [posts.length])
 
+  // 有人在用轮播 (鼠标悬停, 或键盘焦点在里面) 时不自动翻页: 翻页会把正聚焦的那张幻灯片卸掉, 焦点掉回 body
+  const isInteracting = isHovered || isKeyboardFocusWithin
+  // 用户要求减少动态效果时也不自动翻页, 只由人来翻 (订阅着偏好: 中途在系统设置里改了当场生效)
+  const isAutoplayOff = isInteracting || prefersReducedMotion
+
   useEffect(() => {
-    if (isHovered || !isPageVisible || posts.length === 0) {
+    if (isAutoplayOff || !isPageVisible || posts.length === 0) {
       return
     }
 
@@ -61,7 +69,7 @@ export const KunCarousel = ({ posts }: KunCarouselProps) => {
     }, 5000)
 
     return () => clearInterval(timer)
-  }, [isHovered, isPageVisible, posts.length])
+  }, [isAutoplayOff, isPageVisible, posts.length])
 
   useEffect(() => {
     if (posts.length < 2) {
@@ -150,13 +158,37 @@ export const KunCarousel = ({ posts }: KunCarouselProps) => {
   return (
     <div
       className="relative h-[300px] overflow-hidden group touch-pan-y flex items-end"
+      role="region"
+      aria-roledescription="轮播"
+      aria-label="置顶文章"
+      // 自动翻页期间不播报; 不自动翻页的时候 (人在用, 或者开着「减少动态效果」) 翻到的新幻灯片才读给读屏用户
+      aria-live={isAutoplayOff ? 'polite' : 'off'}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
+      // 只认键盘带来的焦点 (:focus-visible): 鼠标点一下圆点或箭头也会让按钮得到焦点, 那不该让轮播停住
+      onFocus={(event) =>
+        setIsKeyboardFocusWithin(event.target.matches(':focus-visible'))
+      }
+      onBlur={(event) => {
+        // 焦点挪到轮播里的另一个元素不算离开。整个窗口失去焦点 (切到别的窗口) 时浏览器也对聚焦的元素发
+        // blur, 但焦点元素没变、人回来时它还在原处, 也不算离开: 算了的话, 人不在的时候翻页会把它卸掉
+        if (
+          event.currentTarget.contains(event.relatedTarget) ||
+          !document.hasFocus()
+        ) {
+          return
+        }
+
+        setIsKeyboardFocusWithin(false)
+      }}
     >
       <LazyMotion features={loadMotionFeatures}>
         <AnimatePresence initial={false} custom={direction} mode="sync">
           <m.div
             key={currentSlide}
+            role="group"
+            aria-roledescription="幻灯片"
+            aria-label={`第 ${currentSlide + 1} 张，共 ${posts.length} 张`}
             custom={direction}
             variants={slideVariants}
             initial={direction === 0 ? false : 'enter'}
@@ -204,8 +236,10 @@ export const KunCarousel = ({ posts }: KunCarouselProps) => {
         </div>
       </div>
 
+      {/* 左右箭头平时透明: 鼠标悬停、或键盘焦点在轮播里时显示 (否则键盘聚焦到它时连焦点环一起看不见);
+          触屏上整个不出 (那里没有悬停, 透明的按钮仍然点得到, 会误翻页), 触屏靠滑动与圆点 */}
       <button
-        className="absolute left-2 top-1/2 -translate-y-1/2 bg-background/20 hover:bg-background/40 p-1.5 rounded-full backdrop-blur-sm transition-all opacity-0 group-hover:opacity-100 touch:opacity-100 z-10"
+        className="absolute left-2 top-1/2 -translate-y-1/2 bg-background/20 hover:bg-background/40 p-1.5 rounded-full backdrop-blur-sm transition-all opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 pointer-coarse:hidden z-10"
         onClick={() => paginate(-1)}
         aria-label="上一张幻灯片"
       >
@@ -213,7 +247,7 @@ export const KunCarousel = ({ posts }: KunCarouselProps) => {
       </button>
 
       <button
-        className="absolute right-2 top-1/2 -translate-y-1/2 bg-background/20 hover:bg-background/40 p-1.5 rounded-full backdrop-blur-sm transition-all opacity-0 group-hover:opacity-100 touch:opacity-100 z-10"
+        className="absolute right-2 top-1/2 -translate-y-1/2 bg-background/20 hover:bg-background/40 p-1.5 rounded-full backdrop-blur-sm transition-all opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 pointer-coarse:hidden z-10"
         onClick={() => paginate(1)}
         aria-label="下一张幻灯片"
       >

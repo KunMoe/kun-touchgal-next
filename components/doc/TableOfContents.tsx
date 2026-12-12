@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { ListTree } from 'lucide-react'
 import { cn } from '~/utils/cn'
+import { kunScrollBehavior } from '~/utils/kunMotion'
 import { usePrioritizedWheelScroll } from './usePrioritizedWheelScroll'
 import type { TOCItem } from '~/lib/mdx/types'
 
@@ -17,12 +18,8 @@ const scrollToHeading = (id: string) => {
     return
   }
 
-  const prefersReducedMotion = window.matchMedia(
-    '(prefers-reduced-motion: reduce)'
-  ).matches
-
   headingElement.scrollIntoView({
-    behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    behavior: kunScrollBehavior(),
     block: 'start'
   })
 }
