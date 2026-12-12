@@ -1,6 +1,6 @@
 'use client'
 
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
 import { Checkbox } from '~/components/ui/Checkbox'
 import { KunButton } from '~/components/ui/Button'
 import { kunButtonClass } from '~/components/ui/buttonClass'
@@ -14,6 +14,7 @@ import {
 import { Upload } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
 import { can } from '~/constants/permission'
+import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
 import type { Patch } from '~/types/api/patch'
 
 const EditBannerContentFallback = ({ onClose }: { onClose: () => void }) => {
@@ -54,13 +55,13 @@ const EditBannerContentFallback = ({ onClose }: { onClose: () => void }) => {
   )
 }
 
-const RewritePatchBanner = lazy(
-  () => import('~/components/edit/rewrite/RewritePatchBanner')
+const RewritePatchBanner = kunLazy(
+  () =>
+    import('~/components/edit/rewrite/RewritePatchBanner').then(
+      (module) => module.default
+    ),
+  { fallback: ({ onClose }) => <EditBannerContentFallback onClose={onClose} /> }
 )
-
-const preloadRewritePatchBanner = () => {
-  void import('~/components/edit/rewrite/RewritePatchBanner')
-}
 
 interface PatchHeaderBannerProps {
   patch: Patch
@@ -79,8 +80,7 @@ export const EditBanner = ({ patch }: PatchHeaderBannerProps) => {
           size="sm"
           className="absolute z-10 bottom-3 left-3 backdrop-blur-sm bg-background/40"
           onPress={() => setIsOpen(true)}
-          onPointerEnter={preloadRewritePatchBanner}
-          onFocus={preloadRewritePatchBanner}
+          {...kunPreloadIntentProps(RewritePatchBanner)}
           title="更改预览图片"
         >
           更改图片
@@ -97,16 +97,10 @@ export const EditBanner = ({ patch }: PatchHeaderBannerProps) => {
             <ModalHeader className="flex flex-col gap-1">
               更改预览图片
             </ModalHeader>
-            <Suspense
-              fallback={
-                <EditBannerContentFallback onClose={() => setIsOpen(false)} />
-              }
-            >
-              <RewritePatchBanner
-                patchId={patch.id}
-                onClose={() => setIsOpen(false)}
-              />
-            </Suspense>
+            <RewritePatchBanner
+              patchId={patch.id}
+              onClose={() => setIsOpen(false)}
+            />
           </ModalContent>
         </Modal>
       )}

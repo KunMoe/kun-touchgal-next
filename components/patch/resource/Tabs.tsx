@@ -36,6 +36,7 @@ import { kunMoyuMoe } from '~/config/moyu-moe'
 import { cn } from '~/utils/cn'
 import { kunCjkIndentClass } from '~/utils/kunCjkIndent'
 import { getResourceView } from './resourceView'
+import { LazyEditResourceDialog } from './edit/LazyEditResourceDialog'
 import { isPendingStatus } from '~/constants/contentStatus'
 import {
   buildResourceDetailPath,
@@ -43,11 +44,6 @@ import {
 } from '~/utils/patch/patchLink'
 
 type ResourceSection = (typeof SUPPORTED_RESOURCE_SECTION)[number]
-
-// 编辑表单在 Resource.tsx 里是懒加载的, 打开操作菜单时先预热
-const preloadEditResourceDialog = () => {
-  void import('./edit/EditResourceDialog')
-}
 
 // 按资源作者 (而非当前查看者) 的角色分出「官方」一栏; 缺作者的归社区
 const isOfficialResource = ({ user }: PatchResource) =>
@@ -267,8 +263,9 @@ export const ResourceTabs = ({
           </div>
           <Dropdown
             onOpenChange={(isOpen) => {
+              // 编辑表单在 Resource.tsx 里是懒加载的, 打开操作菜单时先预热
               if (isOpen && user.uid > 0) {
-                preloadEditResourceDialog()
+                void LazyEditResourceDialog.preload()
               }
             }}
           >

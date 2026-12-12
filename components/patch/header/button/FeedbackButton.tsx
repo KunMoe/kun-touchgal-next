@@ -1,6 +1,6 @@
 'use client'
 
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
 import { KunButton } from '~/components/ui/Button'
 import {
   Modal,
@@ -10,9 +10,8 @@ import {
   ModalHeader
 } from '~/components/ui/Modal'
 import { MessageCircleQuestion } from 'lucide-react'
+import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
 import type { Patch } from '~/types/api/patch'
-
-const FeedbackDialog = lazy(() => import('./FeedbackDialog'))
 
 interface FeedbackDialogContentFallbackProps {
   inputValue: string
@@ -54,9 +53,19 @@ const FeedbackDialogContentFallback = ({
   )
 }
 
-const preloadFeedbackDialog = () => {
-  void import('./FeedbackDialog')
-}
+// 占位与真表单同形, 分块到之前就能打字 (草稿在父组件里)
+const FeedbackDialog = kunLazy(
+  () => import('./FeedbackDialog').then((module) => module.default),
+  {
+    fallback: ({ inputValue, onInputChange, onClose }) => (
+      <FeedbackDialogContentFallback
+        inputValue={inputValue}
+        onInputChange={onInputChange}
+        onClose={onClose}
+      />
+    )
+  }
+)
 
 interface Props {
   patch: Patch
@@ -74,8 +83,7 @@ export const FeedbackButton = ({ patch }: Props) => {
         aria-label="游戏反馈"
         title="游戏反馈"
         onPress={() => setIsOpen(true)}
-        onPointerEnter={preloadFeedbackDialog}
-        onFocus={preloadFeedbackDialog}
+        {...kunPreloadIntentProps(FeedbackDialog)}
         size="sm"
       >
         <MessageCircleQuestion className="size-4" />
@@ -87,23 +95,13 @@ export const FeedbackButton = ({ patch }: Props) => {
             <ModalHeader className="flex flex-col gap-1">
               提交 Galgame 反馈
             </ModalHeader>
-            <Suspense
-              fallback={
-                <FeedbackDialogContentFallback
-                  inputValue={inputValue}
-                  onInputChange={setInputValue}
-                  onClose={() => setIsOpen(false)}
-                />
-              }
-            >
-              <FeedbackDialog
-                patchId={patch.id}
-                inputValue={inputValue}
-                onInputChange={setInputValue}
-                onSubmitSuccess={() => setInputValue('')}
-                onClose={() => setIsOpen(false)}
-              />
-            </Suspense>
+            <FeedbackDialog
+              patchId={patch.id}
+              inputValue={inputValue}
+              onInputChange={setInputValue}
+              onSubmitSuccess={() => setInputValue('')}
+              onClose={() => setIsOpen(false)}
+            />
           </ModalContent>
         </Modal>
       )}

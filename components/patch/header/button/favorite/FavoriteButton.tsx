@@ -1,22 +1,18 @@
 'use client'
 
 import { useState } from 'react'
-import dynamic from 'next/dynamic'
 import { KunButton } from '~/components/ui/Button'
 import { Heart } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
 import toast from 'react-hot-toast'
+import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
 import { LazyDialogFallback } from '../../LazyDialogFallback'
 import { cn } from '~/utils/cn'
 
-const FavoriteModal = dynamic(() => import('./FavoriteModal'), {
-  ssr: false,
-  loading: () => <LazyDialogFallback hint="正在加载收藏夹..." />
-})
-
-const preloadFavoriteModal = () => {
-  void import('./FavoriteModal')
-}
+const FavoriteModal = kunLazy(
+  () => import('./FavoriteModal').then((module) => module.default),
+  { fallback: <LazyDialogFallback hint="正在加载收藏夹..." /> }
+)
 
 interface Props {
   patchId: number
@@ -48,8 +44,7 @@ export const FavoriteButton = ({
         color={isFavorite ? 'danger' : 'default'}
         variant={isFavorite ? 'flat' : 'bordered'}
         onPress={toggleLike}
-        onPointerEnter={preloadFavoriteModal}
-        onFocus={preloadFavoriteModal}
+        {...kunPreloadIntentProps(FavoriteModal)}
         aria-label={isFavorite ? '取消收藏' : '收藏'}
         title={isFavorite ? '取消收藏' : '收藏'}
         className="min-w-0 px-2"

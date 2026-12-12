@@ -12,21 +12,41 @@ const readSource = (file: string) =>
 
 const resourceSource = readSource('../Resource.tsx')
 
-const lazyForms = ['./publish/PublishResource', './edit/EditResourceDialog']
+const kunLazyBlocks = (source: string) =>
+  [
+    ...source.matchAll(/^(?:export )?const \w+ = kunLazy\(([\s\S]*?)^\)$/gm)
+  ].map((match) => match[1])
 
-const dynamicBlocks = [
-  ...resourceSource.matchAll(/^const \w+ = dynamic\(([\s\S]*?)^\)$/gm)
-].map((match) => match[1])
+// 各列: 被加载的模块, 持有者所在的文件, 持有者里的 import() 说明符
+const lazyForms = [
+  ['PublishResource', '../Resource.tsx', './publish/PublishResource'],
+  [
+    'EditResourceDialog',
+    '../edit/LazyEditResourceDialog.tsx',
+    './EditResourceDialog'
+  ]
+]
 
 describe('资源 tab 按需加载发布 / 编辑表单', () => {
-  it.each(lazyForms)('Resource.tsx 不静态导入 %s', (module) => {
-    const name = module.split('/').pop()
+  it.each(lazyForms)('Resource.tsx 不静态导入 %s', (name) => {
     expect(resourceSource).not.toMatch(new RegExp(`from '[^']*/${name}'`))
   })
 
-  it.each(lazyForms)('Resource.tsx 经 next/dynamic 加载 %s', (module) => {
-    expect(
-      dynamicBlocks.some((block) => block.includes(`import('${module}')`))
-    ).toBe(true)
+  it.each(lazyForms)(
+    '%s 经 kunLazy 的持有者加载',
+    (_name, holderFile, specifier) => {
+      expect(
+        kunLazyBlocks(readSource(holderFile)).some((block) =>
+          block.includes(`import('${specifier}')`)
+        )
+      ).toBe(true)
+    }
+  )
+
+  it('编辑表单的持有者由 Resource.tsx 渲染、Tabs.tsx 预热', () => {
+    expect(resourceSource).toContain("from './edit/LazyEditResourceDialog'")
+    expect(readSource('../Tabs.tsx')).toContain(
+      'void LazyEditResourceDialog.preload()'
+    )
   })
 })

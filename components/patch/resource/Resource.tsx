@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import dynamic from 'next/dynamic'
 import { Alert } from '~/components/ui/Alert'
 import {
   Modal,
@@ -16,7 +15,9 @@ import { kunFetchDelete, kunFetchGet } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { ResourceTabs } from './Tabs'
 import { KunLoading } from '~/components/kun/Loading'
+import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
 import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'
+import { LazyEditResourceDialog } from './edit/LazyEditResourceDialog'
 import { useUserStore } from '~/store/userStore'
 import { enterResourceView, getResourceView } from './resourceView'
 import toast from 'react-hot-toast'
@@ -25,26 +26,11 @@ import { KunButton } from '~/components/ui/Button'
 
 // 发布 / 编辑表单连带 zod / RHF / Select / 上传与人机验证, 只有发布者和作者 / 管理员
 // 用得到; 静态导入会让每位打开资源 tab 的访客在资源列表出现前多下约 107KB gz.
-// Modal 关闭时不渲染 children, 故首次打开才开始加载
-const PublishResource = dynamic(
+// Modal 关闭时不渲染 children, 故首次打开才开始加载. 编辑表单的持有者在 ./edit/LazyEditResourceDialog
+const PublishResource = kunLazy(
   () => import('./publish/PublishResource').then((m) => m.PublishResource),
-  {
-    ssr: false,
-    loading: () => <LazyDialogFallback hint="正在加载发布表单..." />
-  }
+  { fallback: <LazyDialogFallback hint="正在加载发布表单..." /> }
 )
-
-const EditResourceDialog = dynamic(
-  () => import('./edit/EditResourceDialog').then((m) => m.EditResourceDialog),
-  {
-    ssr: false,
-    loading: () => <LazyDialogFallback hint="正在加载编辑器..." />
-  }
-)
-
-const preloadPublishResource = () => {
-  void import('./publish/PublishResource')
-}
 
 interface Props {
   id: number
@@ -185,8 +171,7 @@ export const Resources = ({
             variant="flat"
             startContent={<Plus className="size-4" />}
             onPress={onOpenCreate}
-            onPointerEnter={preloadPublishResource}
-            onFocus={preloadPublishResource}
+            {...kunPreloadIntentProps(PublishResource)}
           >
             添加资源
           </KunButton>
@@ -244,7 +229,7 @@ export const Resources = ({
         isDismissable={false}
         isKeyboardDismissDisabled={true}
       >
-        <EditResourceDialog
+        <LazyEditResourceDialog
           onClose={onCloseEdit}
           resource={editResource!}
           onSuccess={(res) => {

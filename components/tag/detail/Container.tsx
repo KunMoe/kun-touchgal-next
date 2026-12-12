@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useDebounce } from 'use-debounce'
-import dynamic from 'next/dynamic'
 import { kunFetchDelete, kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { User } from '~/components/ui/User'
 import { Chip } from '~/components/ui/Chip'
@@ -14,6 +13,7 @@ import { KunHeader } from '~/components/kun/Header'
 import { useMounted } from '~/hooks/useMounted'
 import { GalgameCard } from '~/components/galgame/Card'
 import { KunNull } from '~/components/kun/Null'
+import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
 import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'
 import { DeleteTagModal } from './DeleteTagModal'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
@@ -41,14 +41,10 @@ import { KunButton } from '~/components/ui/Button'
 
 // 表单连带 zod 全量 / RHF, 只有管理员用得到, 静态导入会让每位访客 (含只看到
 // 登录占位的游客) 首屏多下约 110KB gz. 首次打开后保持挂载, 保留关闭动画
-const EditTagModal = dynamic(
+const EditTagModal = kunLazy(
   () => import('./EditTagModal').then((m) => m.EditTagModal),
-  { ssr: false, loading: () => <LazyDialogFallback hint="正在加载编辑器..." /> }
+  { fallback: <LazyDialogFallback hint="正在加载编辑器..." /> }
 )
-
-const preloadEditTagModal = () => {
-  void import('./EditTagModal')
-}
 
 interface Props {
   initialTag: TagDetail
@@ -275,8 +271,7 @@ export const TagDetailContainer = ({
                     setHasOpenedEdit(true)
                     onOpen()
                   }}
-                  onPointerEnter={preloadEditTagModal}
-                  onFocus={preloadEditTagModal}
+                  {...kunPreloadIntentProps(EditTagModal)}
                   startContent={<Pencil />}
                 >
                   编辑该标签

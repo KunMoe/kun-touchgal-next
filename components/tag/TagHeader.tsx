@@ -1,11 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import dynamic from 'next/dynamic'
 import { KunButton } from '~/components/ui/Button'
 import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Plus } from 'lucide-react'
 import { KunHeader } from '../kun/Header'
+import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
 import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'
 import { useUserStore } from '~/store/userStore'
 import { can } from '~/constants/permission'
@@ -13,14 +13,10 @@ import type { Tag as TagType } from '~/types/api/tag'
 
 // 表单连带 RHF, 只有管理员用得到, 静态导入会进每位访客的首屏.
 // 首次打开后保持挂载, 保留关闭动画
-const CreateTagModal = dynamic(
+const CreateTagModal = kunLazy(
   () => import('~/components/tag/CreateTagModal').then((m) => m.CreateTagModal),
-  { ssr: false, loading: () => <LazyDialogFallback hint="正在加载表单..." /> }
+  { fallback: <LazyDialogFallback hint="正在加载表单..." /> }
 )
-
-const preloadCreateTagModal = () => {
-  void import('~/components/tag/CreateTagModal')
-}
 
 interface Props {
   setNewTag: (tag: TagType) => void
@@ -45,8 +41,7 @@ export const TagHeader = ({ setNewTag }: Props) => {
                   setHasOpened(true)
                   onOpen()
                 }}
-                onPointerEnter={preloadCreateTagModal}
-                onFocus={preloadCreateTagModal}
+                {...kunPreloadIntentProps(CreateTagModal)}
                 startContent={<Plus />}
               >
                 创建标签

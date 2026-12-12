@@ -22,7 +22,8 @@ import { useUserStore } from '~/store/userStore'
 import { can } from '~/constants/permission'
 import { KunRichText } from '~/components/kun/rich-text/KunRichText'
 import { KunNull } from '~/components/kun/Null'
-import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'
+import { kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
+import { LazyEditResourceDialog } from '~/components/patch/resource/edit/LazyEditResourceDialog'
 import { GalgameSummaryCard } from './GalgameSummaryCard'
 import { OtherResources } from './OtherResources'
 import { getResourcePageTitle } from '~/utils/patch/getResourcePageTitle'
@@ -32,23 +33,6 @@ import { cn } from '~/utils/cn'
 import { kunCjkIndentClass } from '~/utils/kunCjkIndent'
 import type { PatchResourceDetail } from '~/app/api/patch/resource/detail'
 import { isPendingStatus } from '~/constants/contentStatus'
-
-// 编辑表单连带 zod 全量 / RHF / Select / 上传, 只有上传者和管理员用得到,
-// 静态导入会让每位访客首屏多下约 150KB gz
-const EditResourceDialog = dynamic(
-  () =>
-    import('~/components/patch/resource/edit/EditResourceDialog').then(
-      (m) => m.EditResourceDialog
-    ),
-  {
-    ssr: false,
-    loading: () => <LazyDialogFallback hint="正在加载编辑器..." />
-  }
-)
-
-const preloadEditResourceDialog = () => {
-  void import('~/components/patch/resource/edit/EditResourceDialog')
-}
 
 // 游客由下方直接给占位, 不下发评论块; 登录用户 SSR 时低优先级 preload.
 // loading 承重: next/dynamic 在 ssr:true 且无 loading 时不包 Suspense,
@@ -131,8 +115,7 @@ export const ResourceDetail = ({ detail, isLoggedIn }: Props) => {
                           variant="light"
                           isDisabled={isEditDisabled}
                           onPress={onOpenEdit}
-                          onPointerEnter={preloadEditResourceDialog}
-                          onFocus={preloadEditResourceDialog}
+                          {...kunPreloadIntentProps(LazyEditResourceDialog)}
                         >
                           <Edit2 className="size-4" />
                         </KunButton>
@@ -279,7 +262,7 @@ export const ResourceDetail = ({ detail, isLoggedIn }: Props) => {
           {/* 关闭即卸载, 每次打开都以最新的 detail.resource 作表单初值;
               保存后走 router.refresh() 而非回写接口返回值 —— PUT 的响应不带
               渲染好的备注 (noteHtml), 侧栏的其他资源也可能随分区改变 */}
-          <EditResourceDialog
+          <LazyEditResourceDialog
             resource={resource}
             onClose={onCloseEdit}
             onSuccess={() => {

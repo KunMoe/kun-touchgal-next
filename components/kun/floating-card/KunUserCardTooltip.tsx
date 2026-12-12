@@ -1,18 +1,18 @@
 'use client'
 
 import { useState } from 'react'
-import dynamic from 'next/dynamic'
 import { Tooltip } from '~/components/ui/Tooltip'
+import { kunLazy } from '~/components/kun/lazy/kunLazy'
 import { KunUserCardSkeleton } from './KunUserCardSkeleton'
 import type { ReactElement } from 'react'
 
-const KunUserCard = dynamic(() => import('./KunUserCard'), {
-  ssr: false,
-  loading: () => <KunUserCardSkeleton />
-})
+const KunUserCard = kunLazy(
+  () => import('./KunUserCard').then((module) => module.default),
+  { fallback: <KunUserCardSkeleton /> }
+)
 
 export const preloadKunUserCard = () => {
-  void import('./KunUserCard')
+  void KunUserCard.preload()
 }
 
 interface Props {

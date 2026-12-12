@@ -1,21 +1,17 @@
 'use client'
 
 import { useState } from 'react'
-import dynamic from 'next/dynamic'
 import { KunButton } from '~/components/ui/Button'
 import { Star } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useUserStore } from '~/store/userStore'
+import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
 import { LazyDialogFallback } from '../../LazyDialogFallback'
 
-const RatingButtonDialog = dynamic(() => import('./RatingButtonDialog'), {
-  ssr: false,
-  loading: () => <LazyDialogFallback hint="正在加载评分弹窗..." />
-})
-
-const preloadRatingButtonDialog = () => {
-  void import('./RatingButtonDialog')
-}
+const RatingButtonDialog = kunLazy(
+  () => import('./RatingButtonDialog').then((module) => module.default),
+  { fallback: <LazyDialogFallback hint="正在加载评分弹窗..." /> }
+)
 
 interface Props {
   patchId: number
@@ -41,8 +37,7 @@ export const RatingButton = ({ patchId }: Props) => {
         startContent={<Star className="size-4" />}
         size="sm"
         onPress={onPress}
-        onMouseEnter={preloadRatingButtonDialog}
-        onFocus={preloadRatingButtonDialog}
+        {...kunPreloadIntentProps(RatingButtonDialog)}
         title="提交评分"
       >
         评分

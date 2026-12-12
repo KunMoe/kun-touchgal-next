@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useDebounce } from 'use-debounce'
-import dynamic from 'next/dynamic'
 import { useRouter } from '@bprogress/next/app'
 import { User } from '~/components/ui/User'
 import { KunButton } from '~/components/ui/Button'
@@ -17,7 +16,8 @@ import { KunLoading } from '~/components/kun/Loading'
 import { GalgameCard } from '~/components/galgame/Card'
 import { KunNull } from '~/components/kun/Null'
 import { KunPagination } from '~/components/kun/Pagination'
-import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'
+import { kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
+import { LazyCompanyFormModal } from '../form/LazyCompanyFormModal'
 import { DeleteCompanyModal } from './DeleteCompanyModal'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { kunFetchGet } from '~/utils/kunFetch'
@@ -40,17 +40,6 @@ import {
   type GalgameSortOrder
 } from '~/utils/galgameFilter'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
-
-// 表单连带 zod 全量 / RHF, 只有管理员用得到, 静态导入会让每位访客首屏
-// 多下约 110KB gz. 首次打开后保持挂载, 保留关闭动画
-const CompanyFormModal = dynamic(
-  () => import('../form/CompanyFormModal').then((m) => m.CompanyFormModal),
-  { ssr: false, loading: () => <LazyDialogFallback hint="正在加载编辑器..." /> }
-)
-
-const preloadCompanyFormModal = () => {
-  void import('../form/CompanyFormModal')
-}
 
 interface Props {
   initialCompany: CompanyDetail
@@ -234,8 +223,7 @@ export const CompanyDetailContainer: FC<Props> = ({
                     setHasOpenedEdit(true)
                     onOpen()
                   }}
-                  onPointerEnter={preloadCompanyFormModal}
-                  onFocus={preloadCompanyFormModal}
+                  {...kunPreloadIntentProps(LazyCompanyFormModal)}
                   startContent={<Pencil />}
                 >
                   编辑会社信息
@@ -243,8 +231,9 @@ export const CompanyDetailContainer: FC<Props> = ({
                 <DeleteCompanyModal company={company} />
               </div>
             )}
+            {/* 首次打开后保持挂载, 保留关闭动画 */}
             {hasOpenedEdit && (
-              <CompanyFormModal
+              <LazyCompanyFormModal
                 type="edit"
                 company={company}
                 isOpen={isOpen}
