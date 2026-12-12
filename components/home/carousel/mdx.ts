@@ -1,7 +1,5 @@
-import fs from 'fs'
-import path from 'path'
-import matter from 'gray-matter'
-import { resolveRuntimeDirectory } from '~/lib/runtimePaths'
+import { loadKunPostIndex } from '~/lib/mdx/postIndex'
+import type { KunPostEntry } from '~/lib/mdx/postIndex'
 
 export interface HomeCarouselMetadata {
   title: string
@@ -15,61 +13,24 @@ export interface HomeCarouselMetadata {
   link: string
 }
 
-const POSTS_PATH = resolveRuntimeDirectory('posts')
+// 首页轮播放置顶的文章: 先后与链接都取自索引。directory 是文章所在目录的名字 (末段),
+// 卡片拿它查目录的中文名
+export const toKunCarouselPosts = (
+  index: readonly KunPostEntry[]
+): HomeCarouselMetadata[] =>
+  index
+    .filter((post) => post.frontmatter.pin)
+    .map(({ directory, href, frontmatter }) => ({
+      title: frontmatter.title,
+      banner: frontmatter.banner,
+      description: frontmatter.description,
+      date: frontmatter.date,
+      authorName: frontmatter.authorName,
+      authorAvatar: frontmatter.authorAvatar,
+      pin: frontmatter.pin,
+      directory: directory.slice(directory.lastIndexOf('/') + 1),
+      link: href
+    }))
 
-let cachedPosts: readonly HomeCarouselMetadata[] | null = null
-
-export const getKunPosts = (): readonly HomeCarouselMetadata[] => {
-  if (cachedPosts) {
-    return cachedPosts
-  }
-
-  if (!fs.existsSync(POSTS_PATH)) {
-    return []
-  }
-
-  const posts: HomeCarouselMetadata[] = []
-
-  const traverseDirectory = (currentPath: string) => {
-    const files = fs.readdirSync(currentPath)
-
-    files.forEach((file) => {
-      const filePath = path.join(currentPath, file)
-      const stat = fs.statSync(filePath)
-
-      if (stat.isDirectory()) {
-        traverseDirectory(filePath)
-      } else if (file.endsWith('.mdx')) {
-        const fileContents = fs.readFileSync(filePath, 'utf8')
-        const { data } = matter(fileContents)
-
-        if (!data.pin) {
-          return
-        }
-
-        const parentDirectory = path.basename(path.dirname(filePath))
-        const fileName = path.basename(file, '.mdx')
-
-        posts.push({
-          title: data.title,
-          banner: data.banner,
-          description: data.description,
-          date: new Date(data.date).toISOString(),
-          authorName: data.authorName,
-          authorAvatar: data.authorAvatar,
-          pin: data.pin,
-          directory: parentDirectory,
-          link: `/doc/${parentDirectory}/${fileName}`
-        })
-      }
-    })
-  }
-
-  traverseDirectory(POSTS_PATH)
-
-  cachedPosts = posts.sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-  )
-
-  return cachedPosts
-}
+export const getKunPosts = (): readonly HomeCarouselMetadata[] =>
+  toKunCarouselPosts(loadKunPostIndex())

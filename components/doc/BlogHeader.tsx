@@ -4,10 +4,10 @@ import { KunImage } from '~/components/ui/Image'
 import { CalendarDays, UserRound } from 'lucide-react'
 import { formatDate } from '~/utils/time'
 import { KunAvatar } from '~/components/kun/floating-card/KunAvatar'
-import type { KunFrontmatter } from '~/lib/mdx/types'
+import type { KunPostFrontmatter } from '~/lib/mdx/postIndex'
 
 interface BlogHeaderProps {
-  frontmatter: KunFrontmatter
+  frontmatter: KunPostFrontmatter
 }
 
 export const BlogHeader = ({ frontmatter }: BlogHeaderProps) => {

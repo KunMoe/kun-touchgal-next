@@ -1,3 +1,5 @@
+import type { KunPostFrontmatter } from './postIndex'
+
 export interface KunPostMetadata {
   title: string
   banner: string
@@ -17,22 +19,10 @@ export interface KunTreeNode {
   type: 'file' | 'directory'
 }
 
-export interface KunFrontmatter {
-  title: string
-  banner: string
-  description: string
-  date: string
-  authorUid: number
-  authorName: string
-  authorAvatar: string
-  authorHomepage: string
-  pin: boolean
-}
-
 export interface KunBlog {
   slug: string
   content: string
-  frontmatter: KunFrontmatter
+  frontmatter: KunPostFrontmatter
 }
 
 export interface TOCItem {

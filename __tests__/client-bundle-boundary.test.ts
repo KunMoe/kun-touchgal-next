@@ -70,7 +70,7 @@ const SERVER_ONLY_FILES = [
   'lib/redis.ts',
   'lib/s3.ts',
   'lib/meilisearch.ts',
-  'lib/runtimePaths.ts'
+  'lib/mdx/postIndex.ts'
 ]
 
 const isServerModule = (file: string) => {

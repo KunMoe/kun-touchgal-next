@@ -2922,6 +2922,22 @@ export const KUN_INVARIANTS = [
         '// 跟随 prefers-reduced-motion\nexport const a = 1'
       ]
     }
+  },
+  {
+    id: 'inv-post-01',
+    aliases: ['T83'],
+    statement:
+      'gray-matter 只许在 lib/mdx/postIndex.ts 里导入: posts/ 下文章的 frontmatter、slug、链接、日期与先后只从它的索引 (loadKunPostIndex) 取',
+    reason:
+      '列表、侧栏树与首页轮播曾各自遍历 posts/、各自调 gray-matter, 每一份都重新决定链接怎么拼、date 没写怎么办、怎么排序, 一条规则的修正只落在当时被注意到的那一份里: 5b0e910a (2026-04-01) 只在站点地图那份把日期转成 ISO, OG 元数据那份仍把原值交给 Next; fb641c79 (2026-06-07) 给侧栏补排序时把列表那份相等时返回 1 的比较器又抄了一遍。看不到的: 不解析 frontmatter、只按文件名遍历 posts/ 的代码',
+    removeWhen: 'posts/ 不再是文章的来源',
+    ignores: ['lib/mdx/postIndex.ts'],
+    enforce: { kind: 'import', sources: ['gray-matter'] },
+    examples: {
+      file: 'lib/mdx/kunInvariantExample.ts',
+      bad: ["import matter from 'gray-matter'"],
+      good: ["import { loadKunPostIndex } from '~/lib/mdx/postIndex'"]
+    }
   }
 ]
 

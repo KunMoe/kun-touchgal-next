@@ -1,60 +1,34 @@
-import fs from 'fs'
-import path from 'path'
-import matter from 'gray-matter'
-import { markdownToText } from '~/utils/markdownToText'
-import type { KunPostMetadata } from './types'
-import type { KunBlog, KunFrontmatter } from './types'
-import { resolveRuntimeDirectory } from '~/lib/runtimePaths'
+import { loadKunPostIndex, readKunPostContent } from './postIndex'
+import type { KunPostEntry } from './postIndex'
+import type { KunBlog, KunPostMetadata } from './types'
 
-const POSTS_PATH = resolveRuntimeDirectory('posts')
+const toKunPostMetadata = ({
+  slug,
+  frontmatter,
+  textCount
+}: KunPostEntry): KunPostMetadata => ({
+  title: frontmatter.title,
+  banner: frontmatter.banner,
+  date: frontmatter.date,
+  description: frontmatter.description,
+  textCount,
+  slug,
+  path: slug
+})
 
-export const getAllPosts = () => {
-  const posts: KunPostMetadata[] = []
-
-  const traverseDirectory = (currentPath: string, basePath: string = '') => {
-    const files = fs.readdirSync(currentPath)
-
-    files.forEach((file) => {
-      const filePath = path.join(currentPath, file)
-      const stat = fs.statSync(filePath)
-
-      if (stat.isDirectory()) {
-        traverseDirectory(filePath, path.join(basePath, file))
-      } else if (file.endsWith('.mdx')) {
-        const fileContents = fs.readFileSync(filePath, 'utf8')
-        const { data } = matter(fileContents)
-
-        const slug = path
-          .join(basePath, file.replace(/\.mdx$/, ''))
-          .replace(/\\/g, '/')
-
-        posts.push({
-          title: data.title,
-          banner: data.banner,
-          date: data.date ? new Date(data.date).toISOString() : '',
-          description: data.description || '',
-          textCount: markdownToText(fileContents).length - 300,
-          slug,
-          path: slug
-        })
-      }
-    })
-  }
-
-  traverseDirectory(POSTS_PATH)
-  return posts.sort((a, b) => (a.date > b.date ? -1 : 1))
-}
+export const getAllPosts = (): KunPostMetadata[] =>
+  loadKunPostIndex().map(toKunPostMetadata)
 
 export const getPostBySlug = (slug: string): KunBlog => {
-  const realSlug = slug.replace(/\.mdx$/, '')
-  const fullPath = path.join(POSTS_PATH, `${realSlug}.mdx`)
-  const fileContents = fs.readFileSync(fullPath, 'utf8')
-  const { data, content } = matter(fileContents)
+  const entry = loadKunPostIndex().find((post) => post.slug === slug)
+  if (!entry) {
+    throw new Error(`posts/ 下没有这篇文章: ${slug}`)
+  }
 
   return {
-    slug: realSlug,
-    content,
-    frontmatter: data as KunFrontmatter
+    slug,
+    content: readKunPostContent(entry),
+    frontmatter: entry.frontmatter
   }
 }
 
