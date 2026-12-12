@@ -24,8 +24,6 @@ export const listKunPages = (): KunPageFile[] =>
       return { file, segments: dir ? dir.split('/') : [], route: `/${dir}` }
     })
 
-// next.config.ts 的 pageExtensions 还允许 ts / js / jsx / md / mdx 写 page 与 layout
+// next.config.ts 的 pageExtensions 还允许 ts / js / jsx 写 page 与 layout
 export const listNonTsxRouteFiles = (): string[] =>
-  appFiles().filter((entry) =>
-    /(^|\/)(page|layout)\.(ts|jsx?|mdx?)$/.test(entry)
-  )
+  appFiles().filter((entry) => /(^|\/)(page|layout)\.(ts|jsx?)$/.test(entry))

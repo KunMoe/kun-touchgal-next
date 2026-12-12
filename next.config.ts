@@ -3,12 +3,7 @@ import { env } from './validations/dotenv-check'
 import { kunRscCacheHeaders } from './config/rsc-cache-headers'
 import { kunSecurityHeaders } from './config/security-headers'
 import { KUN_PROXY_BODY_CLONE_LIMIT } from './constants/bodyBudget'
-import createMDX from '@next/mdx'
 import type { NextConfig } from 'next'
-// import remarkGfm from 'remark-gfm'
-// import rehypeSlug from 'rehype-slug'
-// import rehypeAutolinkHeadings from 'rehype-autolink-headings'
-// import rehypePrettyCode from 'rehype-pretty-code'
 
 // const __filename = fileURLToPath(import.meta.url)
 // const __dirname = path.dirname(__filename)
@@ -19,7 +14,7 @@ const skipDeployBuildChecks =
 const nextConfig: NextConfig = {
   distDir: process.env.KUN_NEXT_DIST_DIR ?? '.next',
   devIndicators: false,
-  pageExtensions: ['ts', 'tsx', 'js', 'jsx', 'md', 'mdx'],
+  pageExtensions: ['ts', 'tsx', 'js', 'jsx'],
   transpilePackages: ['next-mdx-remote'],
   typescript: {
     ignoreBuildErrors: skipDeployBuildChecks
@@ -71,29 +66,4 @@ const nextConfig: NextConfig = {
   }
 }
 
-// Turbopack compatible errors
-const withMDX = createMDX({
-  extension: /\.mdx?$/,
-  options: {
-    // remarkPlugins: [remarkGfm],
-    rehypePlugins: [
-      // rehypeSlug,
-      // [
-      //   rehype - autolink - headings,
-      //   {
-      //     properties: {
-      //       className: ['anchor'],
-      //     },
-      //   },
-      // ],
-      // [
-      //   rehypePrettyCode,
-      //   {
-      //     theme: 'github-dark',
-      //   },
-      // ],
-    ]
-  }
-})
-
-export default withMDX(nextConfig)
+export default nextConfig
