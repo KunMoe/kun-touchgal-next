@@ -6,6 +6,7 @@ import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Plus } from 'lucide-react'
 import { KunHeader } from '../kun/Header'
 import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
+import { kunLazyDialogFailed } from '~/components/kun/lazy/kunLazyDialogFailed'
 import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'
 import { useUserStore } from '~/store/userStore'
 import { can } from '~/constants/permission'
@@ -15,7 +16,10 @@ import type { Tag as TagType } from '~/types/api/tag'
 // 首次打开后保持挂载, 保留关闭动画
 const CreateTagModal = kunLazy(
   () => import('~/components/tag/CreateTagModal').then((m) => m.CreateTagModal),
-  { fallback: <LazyDialogFallback hint="正在加载表单..." /> }
+  {
+    fallback: <LazyDialogFallback hint="正在加载表单..." />,
+    failed: kunLazyDialogFailed
+  }
 )
 
 interface Props {

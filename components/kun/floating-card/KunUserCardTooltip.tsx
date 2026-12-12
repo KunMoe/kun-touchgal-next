@@ -6,9 +6,17 @@ import { kunLazy } from '~/components/kun/lazy/kunLazy'
 import { KunUserCardSkeleton } from './KunUserCardSkeleton'
 import type { ReactElement } from 'react'
 
+// 分块没取到: 气泡里说一句, 不出 toast (名片是悬停带出来的)。气泡下次打开是新的实例, 会重新取
 const KunUserCard = kunLazy(
   () => import('./KunUserCard').then((module) => module.default),
-  { fallback: <KunUserCardSkeleton /> }
+  {
+    fallback: <KunUserCardSkeleton />,
+    failed: () => (
+      <div className="w-[300px] p-2 text-sm text-default-500">
+        用户信息加载失败, 请稍后重试
+      </div>
+    )
+  }
 )
 
 export const preloadKunUserCard = () => {

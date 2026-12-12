@@ -6,11 +6,15 @@ import { Star } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useUserStore } from '~/store/userStore'
 import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
+import { kunLazyDialogFailed } from '~/components/kun/lazy/kunLazyDialogFailed'
 import { LazyDialogFallback } from '../../LazyDialogFallback'
 
 const RatingButtonDialog = kunLazy(
   () => import('./RatingButtonDialog').then((module) => module.default),
-  { fallback: <LazyDialogFallback hint="正在加载评分弹窗..." /> }
+  {
+    fallback: <LazyDialogFallback hint="正在加载评分弹窗..." />,
+    failed: kunLazyDialogFailed
+  }
 )
 
 interface Props {

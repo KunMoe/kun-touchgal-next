@@ -1,6 +1,7 @@
 'use client'
 
 import { kunLazy } from '~/components/kun/lazy/kunLazy'
+import { kunLazyDialogFailed } from '~/components/kun/lazy/kunLazyDialogFailed'
 import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'
 
 // 编辑表单连带 zod 全量 / RHF / Select / 上传, 只有资源的作者和管理员用得到, 静态导入会让资源详情页的
@@ -9,5 +10,8 @@ import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback
 export const LazyEditResourceDialog = kunLazy(
   () =>
     import('./EditResourceDialog').then((module) => module.EditResourceDialog),
-  { fallback: <LazyDialogFallback hint="正在加载编辑器..." /> }
+  {
+    fallback: <LazyDialogFallback hint="正在加载编辑器..." />,
+    failed: kunLazyDialogFailed
+  }
 )

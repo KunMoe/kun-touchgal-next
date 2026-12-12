@@ -16,6 +16,7 @@ import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { ResourceTabs } from './Tabs'
 import { KunLoading } from '~/components/kun/Loading'
 import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
+import { kunLazyDialogFailed } from '~/components/kun/lazy/kunLazyDialogFailed'
 import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'
 import { LazyEditResourceDialog } from './edit/LazyEditResourceDialog'
 import { useUserStore } from '~/store/userStore'
@@ -29,7 +30,10 @@ import { KunButton } from '~/components/ui/Button'
 // Modal 关闭时不渲染 children, 故首次打开才开始加载. 编辑表单的持有者在 ./edit/LazyEditResourceDialog
 const PublishResource = kunLazy(
   () => import('./publish/PublishResource').then((m) => m.PublishResource),
-  { fallback: <LazyDialogFallback hint="正在加载发布表单..." /> }
+  {
+    fallback: <LazyDialogFallback hint="正在加载发布表单..." />,
+    failed: kunLazyDialogFailed
+  }
 )
 
 interface Props {

@@ -6,12 +6,16 @@ import { Heart } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
 import toast from 'react-hot-toast'
 import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
+import { kunLazyDialogFailed } from '~/components/kun/lazy/kunLazyDialogFailed'
 import { LazyDialogFallback } from '../../LazyDialogFallback'
 import { cn } from '~/utils/cn'
 
 const FavoriteModal = kunLazy(
   () => import('./FavoriteModal').then((module) => module.default),
-  { fallback: <LazyDialogFallback hint="正在加载收藏夹..." /> }
+  {
+    fallback: <LazyDialogFallback hint="正在加载收藏夹..." />,
+    failed: kunLazyDialogFailed
+  }
 )
 
 interface Props {

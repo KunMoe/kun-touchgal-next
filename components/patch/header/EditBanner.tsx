@@ -15,6 +15,7 @@ import { Upload } from 'lucide-react'
 import { useUserStore } from '~/store/userStore'
 import { can } from '~/constants/permission'
 import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
+import { kunLazyDialogFailed } from '~/components/kun/lazy/kunLazyDialogFailed'
 import type { Patch } from '~/types/api/patch'
 
 const EditBannerContentFallback = ({ onClose }: { onClose: () => void }) => {
@@ -60,7 +61,10 @@ const RewritePatchBanner = kunLazy(
     import('~/components/edit/rewrite/RewritePatchBanner').then(
       (module) => module.default
     ),
-  { fallback: ({ onClose }) => <EditBannerContentFallback onClose={onClose} /> }
+  {
+    fallback: ({ onClose }) => <EditBannerContentFallback onClose={onClose} />,
+    failed: kunLazyDialogFailed
+  }
 )
 
 interface PatchHeaderBannerProps {
