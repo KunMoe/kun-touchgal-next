@@ -40,7 +40,8 @@ export interface BuyMenuProps {
 // 每一项是一条带 href 的菜单项, 这里不接点击: 同源的 /redirect 由菜单走客户端跳转, 带 _blank 的与
 // 外站地址由浏览器按 <a> 的默认行为打开 (components/ui/Dropdown.tsx 的 href / target / rel)
 export const BuyMenu = ({ items, trigger, openOnMount }: BuyMenuProps) => (
-  <Dropdown openOnMount={openOnMount}>
+  // 菜单 (下限 200px) 比按钮宽, 左缘对齐按钮左缘向右展开; 右侧放不下时由定位层整体左移留在视口内
+  <Dropdown openOnMount={openOnMount} placement="bottom-start">
     <DropdownTrigger>{trigger}</DropdownTrigger>
     <DropdownMenu aria-label="购买渠道">
       {items.map(({ kind, href, openInNewTab }) => {

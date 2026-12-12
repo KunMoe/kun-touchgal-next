@@ -132,7 +132,8 @@ export interface KunDropdownProps {
   children: [ReactElement, ReactElement]
   isOpen?: boolean
   onOpenChange?: (isOpen: boolean) => void
-  placement?: 'bottom-end'
+  // 不写是 bottom (居中); bottom-start 是页头的「购买」(菜单左缘对齐按钮左缘)
+  placement?: 'bottom-start' | 'bottom-end'
   // 只有头像菜单关掉 (v2 的 Dropdown 默认锁滚动)
   shouldBlockScroll?: boolean
   // 挂载即打开一次, 给懒加载的菜单用 (页头的「购买」: 占位按钮被按下之后, 这个 Dropdown 才随分块
