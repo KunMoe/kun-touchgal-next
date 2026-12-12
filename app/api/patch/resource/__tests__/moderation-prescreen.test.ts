@@ -387,6 +387,32 @@ describe('资源审核预筛选: 送审标题、介绍、模型型号与各条�
     expect(taskCreateMock).not.toHaveBeenCalled()
   })
 
+  // 后台入口曾以写死的角色 3 调这个用例: 审核开着且不是灰度时, 超级管理员在后台给别人的公开
+  // 资源改一个字, 资源就被打成待审核、审核任务挂到原作者名下, 而同一个人从前台改是豁免的
+  // (P05-01)。送审与否只看交进来的操作者, 两种范围结果相同。这里直接调用例; 后台包装把操作者
+  // 原样转交给它, 由 app/api/admin/resource/__tests__/update.test.ts 钉住
+  it.each(['admin', 'front'] as const)(
+    '超级管理员 (role 4) 改别人资源的送审字段不送审: 不建任务、不改状态 (scope %s)',
+    async (scope) => {
+      resourceFindUniqueMock.mockResolvedValue(storedResource)
+
+      const result = await updatePatchResource(
+        { ...resourceInput, resourceId: 1, name: 'Patch v2' },
+        kunTestActor({ uid: 99, role: 4 }),
+        scope
+      )
+
+      expect(typeof result).not.toBe('string')
+      expect(getModerationConfigMock).not.toHaveBeenCalled()
+      expect(taskCreateMock).not.toHaveBeenCalled()
+      // 只有内容更新这一条写入, 没有转待审核的那一条
+      expect(transactionResourceUpdateMock).toHaveBeenCalledTimes(1)
+      expect(
+        transactionResourceUpdateMock.mock.calls[0][0].data
+      ).not.toHaveProperty('status')
+    }
+  )
+
   // 旧实现只比较标题、介绍、型号: 先发正常资源再把链接改成引流地址, 连任务都不建
   it('只改链接也要重新送审, 资源转待审核', async () => {
     resourceFindUniqueMock.mockResolvedValue({
