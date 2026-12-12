@@ -137,6 +137,11 @@
   @apply my-12 border-default-200;
 }
 
+/* h2 自带上边框作分节线, 紧跟其后的 hr 会叠成两条线, 只留 h2 那条 */
+.kun-prose hr:has(+ h2) {
+  display: none;
+}
+
 .kun-prose img {
   max-width: 100%;
   height: auto;
