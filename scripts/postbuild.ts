@@ -46,14 +46,16 @@ const copyFiles = async () => {
       copyDirectory(
         path.join(distDir, 'static'),
         path.join(standaloneDir, distDir, 'static')
-      ),
-      copyDirectory('posts', path.join(standaloneDir, 'posts'))
+      )
     ])
 
     console.log('Files copied successfully.')
 
     // 发布在检出之外运行, standalone 缺的文件与外部包上线后直接崩: 这里就挡下 (见 release/verify.ts)
-    const report = verifyRelease(standaloneDir, { distDir })
+    const report = verifyRelease(standaloneDir, {
+      distDir,
+      postsSource: 'posts'
+    })
     if (!isVerifyClean(report)) {
       console.error(formatVerifyReport(report))
       process.exit(1)

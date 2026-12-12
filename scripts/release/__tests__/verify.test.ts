@@ -2,7 +2,7 @@ import { spawnSync } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import { pathToFileURL } from 'url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   formatVerifyReport,
   isExpectedKunGuardEscape,
@@ -92,6 +92,8 @@ describe('verifyRelease', () => {
     const report = verifyRelease(dir, { distDir: DIST })
     expect(report).toEqual({
       missingFiles: [],
+      missingPosts: [],
+      extraPosts: [],
       danglingLinks: [],
       escapingLinks: [],
       externals: [],
@@ -282,6 +284,148 @@ describe('verifyRelease', () => {
     const report = verifyRelease(dir, { distDir: DIST })
     expect(report.externals).toEqual([NAME])
     expect(isVerifyClean(report)).toBe(true)
+  })
+})
+
+// 文章由文件追踪带进发布, 不再是整目录复制: 目录在不等于文章齐
+describe('verifyRelease: 发布里的文章与检出逐篇相同', () => {
+  // 检出那一侧: <checkout>/posts
+  let checkout: string
+
+  const article = (root: string, relative: string, date = '2026-05-11') => {
+    const file = path.join(root, 'posts', relative)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(
+      file,
+      [
+        '---',
+        'title: kun',
+        'banner: https://img.example/kun.avif',
+        `date: ${date}`,
+        'authorUid: 1',
+        'authorName: kun',
+        'authorAvatar: https://img.example/avatar.avif',
+        'authorHomepage: https://example.com',
+        '---',
+        '',
+        '正文'
+      ].join('\n')
+    )
+  }
+
+  const verify = () =>
+    verifyRelease(dir, {
+      distDir: DIST,
+      postsSource: path.join(checkout, 'posts')
+    })
+
+  beforeEach(() => {
+    checkout = makeTempDir('verify-checkout')
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.resetModules()
+    removeTempDir(checkout)
+  })
+
+  it('两边一样: 通过; 不是 .mdx 的文件不比', () => {
+    for (const root of [checkout, dir]) {
+      article(root, 'root.mdx')
+      article(root, 'notice/common.mdx')
+      article(root, 'a/b/deep.mdx')
+    }
+    write('posts/.DS_Store', 'x')
+    fs.writeFileSync(path.join(checkout, 'posts/notice/readme.md'), 'x')
+
+    const report = verify()
+    expect(report.missingPosts).toEqual([])
+    expect(report.extraPosts).toEqual([])
+    expect(isVerifyClean(report)).toBe(true)
+  })
+
+  it('检出里有、发布里没有的文章: 逐篇报出来, 自检不通过', () => {
+    article(checkout, 'root.mdx')
+    article(checkout, 'notice/common.mdx')
+    article(checkout, 'a/b/deep.mdx')
+    article(dir, 'notice/common.mdx')
+
+    const report = verify()
+    expect(report.missingPosts).toEqual(['a/b/deep.mdx', 'root.mdx'])
+    expect(report.extraPosts).toEqual([])
+    expect(isVerifyClean(report)).toBe(false)
+    expect(formatVerifyReport(report)).toMatch(
+      /^发布自检没有通过: 2 篇文章没进发布/
+    )
+    expect(formatVerifyReport(report)).toContain(
+      '文章没进发布 (检出里有): posts/root.mdx'
+    )
+  })
+
+  it('只在发布里的文章: 报出来, 自检不通过', () => {
+    article(checkout, 'notice/common.mdx')
+    article(dir, 'notice/common.mdx')
+    article(dir, 'notice/stale.mdx')
+
+    const report = verify()
+    expect(report.missingPosts).toEqual([])
+    expect(report.extraPosts).toEqual(['notice/stale.mdx'])
+    expect(isVerifyClean(report)).toBe(false)
+    expect(formatVerifyReport(report)).toContain(
+      '文章只在发布里 (检出里没有): posts/notice/stale.mdx'
+    )
+  })
+
+  it('发布里连 posts 目录都没有: 检出里的每一篇都算缺', () => {
+    article(checkout, 'notice/common.mdx')
+    fs.rmSync(path.join(dir, 'posts'), { recursive: true })
+
+    const report = verify()
+    expect(report.missingFiles).toEqual(['posts'])
+    expect(report.missingPosts).toEqual(['notice/common.mdx'])
+  })
+
+  it('没给 postsSource: 不核对', () => {
+    article(dir, 'notice/stale.mdx')
+
+    const report = verifyRelease(dir, { distDir: DIST })
+    expect(report.missingPosts).toEqual([])
+    expect(report.extraPosts).toEqual([])
+    expect(isVerifyClean(report)).toBe(true)
+  })
+
+  // 自检数文章的列法是照着运行期的索引另写的一份 (verify.ts 不导入应用模块): 发布里一篇都没有时,
+  // 报缺的必须恰好是索引从同一个目录读到的那些。哪一边改了列法, 这一条变红
+  it('列法与运行期的索引一致', async () => {
+    article(checkout, 'root.mdx', '2026-01-05')
+    article(checkout, 'notice/common.mdx', '2026-01-04')
+    article(checkout, 'a/b/deep.mdx', '2026-01-03')
+    article(checkout, '.drafts/hidden.mdx', '2026-01-02')
+    fs.writeFileSync(path.join(checkout, 'posts/notice/readme.md'), 'x')
+    fs.writeFileSync(path.join(checkout, 'posts/.DS_Store'), 'x')
+    // 软链指向的目录进不进随 Node 的 readdir 实现 (26 会进): 不钉它, 只要求两边一致
+    article(outside, 'linked.mdx', '2026-01-01')
+    fs.symlinkSync(
+      path.join(outside, 'posts'),
+      path.join(checkout, 'posts/linked')
+    )
+
+    vi.spyOn(process, 'cwd').mockReturnValue(checkout)
+    vi.resetModules()
+    const { loadKunPostIndex } = await import('~/lib/mdx/postIndex')
+    const indexed = loadKunPostIndex()
+      .map((entry) => `${entry.slug}.mdx`)
+      .sort()
+
+    expect(indexed).toEqual(
+      expect.arrayContaining([
+        '.drafts/hidden.mdx',
+        'a/b/deep.mdx',
+        'notice/common.mdx',
+        'root.mdx'
+      ])
+    )
+    expect(verify().missingPosts).toEqual(indexed)
   })
 })
 

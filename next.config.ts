@@ -39,12 +39,14 @@ const nextConfig: NextConfig = {
   },
 
   output: 'standalone',
-  // Turbopack 的文件追踪看不见 sharp .node 二进制 dlopen 的 libvips 动态库, 须显式包含;
-  // 排除项是兜底: lib/runtimePaths.ts 已标注 turbopackIgnore, 整个项目不再被追踪进 standalone;
+  // Turbopack 的文件追踪看不见 sharp .node 二进制 dlopen 的 libvips 动态库, 须显式包含。
+  // posts/ 下的文章是运行期读的内容 (首页轮播、站点地图经 lib/mdx/postIndex.ts): 也显式包含, 不靠追踪对
+  // 读文件写法的推断; 进没进 standalone 由 postbuild 的自检断言 (scripts/release/verify.ts)。
+  // 排除项是兜底: 现在没有会让整个项目被追踪进 standalone 的文件访问;
   // 以后再出现认不出目标的文件访问时, 私有内容也不会被带进去。
   // .env 不在排除之列: 那是 Next writeStandaloneDirectory 的刻意复制, 与追踪无关且 webpack 时代已如此
   outputFileTracingIncludes: {
-    '*': ['node_modules/.pnpm/@img+sharp-libvips-*/**']
+    '*': ['node_modules/.pnpm/@img+sharp-libvips-*/**', 'posts/**/*.mdx']
   },
   outputFileTracingExcludes: {
     '*': ['docs/**', 'migration/backup/**', '.playwright-mcp/**']

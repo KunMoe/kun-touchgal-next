@@ -18,7 +18,9 @@ export const kunReleaseGuardPath = fileURLToPath(
   new URL('./guard.mjs', import.meta.url)
 )
 
-// 相对 standalone / 发布根。后四项是 postbuild 复制进 standalone 的运行期文件
+// 相对 standalone / 发布根。public 下的三项与 static 是 postbuild 复制进去的; posts 是 Next 的文件追踪
+// 带进去的 (next.config.ts 的 outputFileTracingIncludes), 首页轮播与站点地图在运行期读它。
+// 这里只看目录在不在, 文章齐不齐由 comparePosts 逐篇核对
 export const kunReleaseRequiredFiles = (distDir: string): string[] => [
   'server.js',
   '.env',
@@ -39,6 +41,9 @@ export interface KunGuardEscape {
 
 export interface VerifyReport {
   missingFiles: string[]
+  // 检出里有、发布里没有的文章, 与反过来的 (相对 posts/)。没给 postsSource 时不核对, 两项都是空的
+  missingPosts: string[]
+  extraPosts: string[]
   danglingLinks: string[]
   escapingLinks: { link: string; target: string }[]
   externals: string[]
@@ -48,6 +53,8 @@ export interface VerifyReport {
 
 export interface VerifyOptions {
   distDir: string
+  // 构建读的 posts 目录 (检出里的那个)。给了就核对发布里的文章与它逐篇相同
+  postsSource?: string
 }
 
 // 一个外部包加载卡住 (顶层 await 不返回) 时由它兜底, 线上进程同样会卡在那里
@@ -127,6 +134,37 @@ const findMissingFiles = (dir: string, distDir: string) =>
       return true
     }
   })
+
+// 列法与运行期的索引 (lib/mdx/postIndex.ts 的 readKunPostFiles) 相同: 递归, 只认 .mdx; 两处的一致由
+// __tests__/verify.test.ts 核对。不从那里导入: 这个文件在部署链脚本的导入闭包里, 只用 Node 自带的模块
+const listPostFiles = (root: string) => {
+  try {
+    return fs
+      .readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .filter((relative) => relative.endsWith('.mdx'))
+      .map((relative) => relative.replace(/\\/g, '/'))
+      .sort()
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return []
+    }
+    throw error
+  }
+}
+
+// 文章不是 postbuild 整目录复制的, 是文件追踪按 glob 带进来的: 构建期的 /doc 预渲染读检出, 运行期的
+// 首页轮播与站点地图读发布。glob 与索引的列法对不上时 (直接放在 posts/ 下的文章、点开头的目录、软链),
+// 构建照常通过, 线上只是悄悄少几篇或多几篇, 所以逐篇核对
+const comparePosts = (source: string, release: string) => {
+  const inSource = listPostFiles(source)
+  const inRelease = listPostFiles(release)
+  const sourceSet = new Set(inSource)
+  const releaseSet = new Set(inRelease)
+  return {
+    missingPosts: inSource.filter((relative) => !releaseSet.has(relative)),
+    extraPosts: inRelease.filter((relative) => !sourceSet.has(relative))
+  }
+}
 
 const checkLinks = (dir: string, realDir: string) => {
   const danglingLinks: string[] = []
@@ -372,11 +410,15 @@ const probeExternals = (dir: string, distDir: string, specifiers: string[]) => {
 
 export const verifyRelease = (
   dir: string,
-  { distDir }: VerifyOptions
+  { distDir, postsSource }: VerifyOptions
 ): VerifyReport => {
   const root = path.resolve(dir)
   const realRoot = fs.realpathSync(root)
   const missingFiles = findMissingFiles(root, distDir)
+  const { missingPosts, extraPosts } =
+    postsSource === undefined
+      ? { missingPosts: [], extraPosts: [] }
+      : comparePosts(postsSource, path.join(root, 'posts'))
   const { danglingLinks, escapingLinks } = checkLinks(root, realRoot)
   const names = listExternalNames(path.join(root, distDir, 'node_modules'))
   const externals = collectSpecifiers(path.join(root, distDir, 'server'), names)
@@ -390,6 +432,8 @@ export const verifyRelease = (
   )
   return {
     missingFiles,
+    missingPosts,
+    extraPosts,
     danglingLinks,
     escapingLinks,
     externals,
@@ -400,6 +444,8 @@ export const verifyRelease = (
 
 export const isVerifyClean = (report: VerifyReport) =>
   report.missingFiles.length === 0 &&
+  report.missingPosts.length === 0 &&
+  report.extraPosts.length === 0 &&
   report.danglingLinks.length === 0 &&
   report.escapingLinks.length === 0 &&
   report.loadFailures.length === 0 &&
@@ -411,6 +457,8 @@ export const formatVerifyReport = (report: VerifyReport) => {
   }
   const counts = [
     [report.missingFiles.length, '个必需文件缺失'],
+    [report.missingPosts.length, '篇文章没进发布'],
+    [report.extraPosts.length, '篇文章只在发布里'],
     [report.danglingLinks.length, '个软链悬空'],
     [report.escapingLinks.length, '个软链指向发布之外'],
     [report.loadFailures.length, '个外部包说明符加载失败'],
@@ -422,6 +470,12 @@ export const formatVerifyReport = (report: VerifyReport) => {
       .map(([count, label]) => `${count} ${label}`)
       .join(', ')} (探测了 ${report.externals.length} 个外部包说明符)`,
     ...report.missingFiles.map((file) => `缺少必需文件: ${file}`),
+    ...report.missingPosts.map(
+      (post) => `文章没进发布 (检出里有): posts/${post}`
+    ),
+    ...report.extraPosts.map(
+      (post) => `文章只在发布里 (检出里没有): posts/${post}`
+    ),
     ...report.danglingLinks.map((link) => `软链悬空: ${link}`),
     ...report.escapingLinks.map(
       ({ link, target }) => `软链指向发布之外: ${link} → ${target}`
