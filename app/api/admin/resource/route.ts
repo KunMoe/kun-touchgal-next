@@ -3,7 +3,6 @@ import {
   adminDeleteResourceSchema,
   adminResourcePaginationSchema
 } from '~/validations/admin'
-import { viewerContextFromRequest } from '~/server/viewer/fromRequest'
 import { getPatchResource } from './get'
 import { patchResourceUpdateSchema } from '~/validations/patch'
 import { updatePatchResource } from './update'
@@ -13,11 +12,7 @@ export const GET = kunRoute.get({
   auth: 'user',
   capability: 'admin.access',
   input: adminResourcePaginationSchema,
-  handler: async ({ req, input }) => {
-    const { contentLimit } = await viewerContextFromRequest(req).visibility()
-
-    return getPatchResource(input, contentLimit)
-  }
+  handler: ({ input }) => getPatchResource(input)
 })
 
 export const PUT = kunRoute.put({

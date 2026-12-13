@@ -30,14 +30,15 @@ describe('getPatchResource 搜索过滤', () => {
       search: 'kun',
       searchType: 'info'
     })
-    await getPatchResource(input, null)
+    await getPatchResource(input)
 
     const { where } = findManyMock.mock.calls[0][0]
-    expect(where.OR).toEqual([
-      { name: { contains: 'kun', mode: 'insensitive' } },
-      { note: { contains: 'kun', mode: 'insensitive' } }
-    ])
-    expect(where.links).toBeUndefined()
+    expect(where).toEqual({
+      OR: [
+        { name: { contains: 'kun', mode: 'insensitive' } },
+        { note: { contains: 'kun', mode: 'insensitive' } }
+      ]
+    })
     expect(countMock.mock.calls[0][0].where).toEqual(where)
   })
 
@@ -48,14 +49,20 @@ describe('getPatchResource 搜索过滤', () => {
       search: 'magnet:'
     })
     expect(input.searchType).toBe('content')
-    await getPatchResource(input, null)
+    await getPatchResource(input)
 
     const { where } = findManyMock.mock.calls[0][0]
-    expect(where.links.some.OR).toEqual([
-      { content: { contains: 'magnet:', mode: 'insensitive' } },
-      { hash: { contains: 'magnet:', mode: 'insensitive' } }
-    ])
-    expect(where.OR).toBeUndefined()
+    expect(where).toEqual({
+      links: {
+        some: {
+          OR: [
+            { content: { contains: 'magnet:', mode: 'insensitive' } },
+            { hash: { contains: 'magnet:', mode: 'insensitive' } }
+          ]
+        }
+      }
+    })
+    expect(countMock.mock.calls[0][0].where).toEqual(where)
   })
 
   it('无 search 时不附加搜索过滤', async () => {
@@ -64,12 +71,11 @@ describe('getPatchResource 搜索过滤', () => {
       limit: 30,
       searchType: 'info'
     })
-    await getPatchResource(input, null)
+    await getPatchResource(input)
 
     const { where } = findManyMock.mock.calls[0][0]
-    expect(where.OR).toBeUndefined()
-    expect(where.links).toBeUndefined()
-    expect(where.id).toBeUndefined()
+    expect(where).toEqual({})
+    expect(countMock.mock.calls[0][0].where).toEqual(where)
   })
 
   it('带 resourceId 时按资源 ID 精确匹配', async () => {
@@ -78,12 +84,10 @@ describe('getPatchResource 搜索过滤', () => {
       limit: 30,
       resourceId: '233'
     })
-    await getPatchResource(input, null)
+    await getPatchResource(input)
 
     const { where } = findManyMock.mock.calls[0][0]
-    expect(where.id).toBe(233)
-    expect(where.OR).toBeUndefined()
-    expect(where.links).toBeUndefined()
+    expect(where).toEqual({ id: 233 })
     expect(countMock.mock.calls[0][0].where).toEqual(where)
   })
 

@@ -2,29 +2,21 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminGalgamePaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
-import {
-  toPatchWhere,
-  type ContentLimit
-} from '~/server/viewer/patchVisibility'
 import type { AdminGalgame } from '~/types/api/admin'
 
 export const getGalgame = async (
-  input: z.infer<typeof adminGalgamePaginationSchema>,
-  contentLimit: ContentLimit | null
+  input: z.infer<typeof adminGalgamePaginationSchema>
 ) => {
   const { search } = input
-  // 后台列表只按分级过滤, 不套用屏蔽标签
-  const nsfwEnable = toPatchWhere({ contentLimit, blockedTagIds: [] })
 
   const where = search
     ? {
         name: {
           contains: search,
           mode: 'insensitive' as const
-        },
-        ...nsfwEnable
+        }
       }
-    : nsfwEnable
+    : {}
 
   const [data, total] = await Promise.all([
     prisma.patch.findMany({

@@ -3,7 +3,6 @@ import 'server-only'
 import * as z from 'zod'
 import { adminPaginationSchema } from '~/validations/admin'
 import { getPatchResourceApply } from '~/app/api/admin/resource-apply/get'
-import { getViewerContext } from '~/server/viewer/fromHeaders'
 import { parseSuperAdminAction } from '~/utils/actions/parseSuperAdminAction'
 
 export const kunGetActions = async (
@@ -14,8 +13,6 @@ export const kunGetActions = async (
     return input
   }
 
-  const { contentLimit } = await (await getViewerContext()).visibility()
-
-  const response = await getPatchResourceApply(input, contentLimit)
+  const response = await getPatchResourceApply(input)
   return response
 }

@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  ALL,
-  NSFW_ONLY,
-  SFW,
   V,
   getRequest,
   interactions,
@@ -65,8 +62,8 @@ interface AdminEndpoint {
   route: (viewer: MatrixViewer) => Promise<unknown>
   loader: () => Promise<unknown>
   routeDenials: Denials
-  // 后台列表只按 NSFW 设置过滤 patch, 不套用屏蔽标签
-  queries: (nsfw: object) => PrismaCall[]
+  // 后台工作队列与列表不套用个人 NSFW 浏览偏好或屏蔽标签, 恒按全量口径查询
+  queries: PrismaCall[]
   emptyResult: unknown
 }
 
@@ -90,9 +87,9 @@ const endpoints: AdminEndpoint[] = [
       anonymous: '用户未登录',
       notSuperAdmin: '本页面仅超级管理员可访问'
     },
-    queries: (nsfw) => [
-      { call: 'patch.findMany', where: nsfw },
-      { call: 'patch.count', where: nsfw }
+    queries: [
+      { call: 'patch.findMany', where: {} },
+      { call: 'patch.count', where: {} }
     ],
     emptyResult: { galgames: [], total: 0 }
   },
@@ -110,9 +107,9 @@ const endpoints: AdminEndpoint[] = [
       anonymous: '用户未登录',
       notSuperAdmin: '本页面仅超级管理员可访问'
     },
-    queries: (nsfw) => [
-      { call: 'patch_resource.findMany', where: { patch: nsfw } },
-      { call: 'patch_resource.count', where: { patch: nsfw } }
+    queries: [
+      { call: 'patch_resource.findMany', where: {} },
+      { call: 'patch_resource.count', where: {} }
     ],
     emptyResult: { resources: [], total: 0 }
   },
@@ -130,9 +127,9 @@ const endpoints: AdminEndpoint[] = [
       anonymous: '未登录',
       notSuperAdmin: '仅超级管理员可访问'
     },
-    queries: (nsfw) => [
-      { call: 'patch_resource.findMany', where: { patch: nsfw, status: 2 } },
-      { call: 'patch_resource.count', where: { patch: nsfw, status: 2 } }
+    queries: [
+      { call: 'patch_resource.findMany', where: { status: 2 } },
+      { call: 'patch_resource.count', where: { status: 2 } }
     ],
     emptyResult: { resources: [], total: 0 }
   }
@@ -151,17 +148,12 @@ const anonymousViewers = [V.guest, V.guestForged, V.staleToken]
 // 已登录但不是超管 (role 1 / 2 / 3)
 const notSuperAdminViewers = [V.userSfw, V.pendingAuthor, V.admin]
 
-interface SuperAdminRow {
-  viewer: MatrixViewer
-  nsfw: object
-}
-
-const superAdminRows: SuperAdminRow[] = [
-  { viewer: V.superAdminSfw, nsfw: SFW },
-  { viewer: V.superAdminNsfw, nsfw: NSFW_ONLY },
-  { viewer: V.superAdminAll, nsfw: ALL },
-  // 屏蔽标签 [7,8] 不进后台列表: where 里没有 NOT
-  { viewer: V.superAdminBlocker, nsfw: ALL }
+// 不同个人分级偏好与屏蔽标签的超管均应看到全量列表
+const superAdminViewers: MatrixViewer[] = [
+  V.superAdminSfw,
+  V.superAdminNsfw,
+  V.superAdminAll,
+  V.superAdminBlocker
 ]
 
 beforeEach(() => {
@@ -202,25 +194,31 @@ describe.each(endpoints)('后台列表 $name 视角矩阵', (endpoint) => {
     )
   })
 
-  it.each(superAdminRows)('route: $viewer.name', async (row) => {
-    const recording = await viaRoute(endpoint, row.viewer)
+  it.each(superAdminViewers)(
+    'route: $name 忽略个人分级与屏蔽偏好',
+    async (viewer) => {
+      const recording = await viaRoute(endpoint, viewer)
 
-    expect(recording.prisma).toEqual(endpoint.queries(row.nsfw))
-    expect(recording.redis).toEqual([])
-    expect(recording.result).toEqual(endpoint.emptyResult)
-  })
+      expect(recording.prisma).toEqual(endpoint.queries)
+      expect(recording.redis).toEqual([])
+      expect(recording.result).toEqual(endpoint.emptyResult)
+    }
+  )
 
-  it.each(superAdminRows)('loader: $viewer.name', async (row) => {
-    const recording = await viaLoader(endpoint, row.viewer)
+  it.each(superAdminViewers)(
+    'loader: $name 忽略个人分级与屏蔽偏好',
+    async (viewer) => {
+      const recording = await viaLoader(endpoint, viewer)
 
-    expect(recording.prisma).toEqual(endpoint.queries(row.nsfw))
-    expect(recording.redis).toEqual([])
-    expect(recording.result).toEqual(endpoint.emptyResult)
-  })
+      expect(recording.prisma).toEqual(endpoint.queries)
+      expect(recording.redis).toEqual([])
+      expect(recording.result).toEqual(endpoint.emptyResult)
+    }
+  )
 
-  it.each(superAdminRows)('route ≡ loader: $viewer.name', async (row) => {
-    const route = await viaRoute(endpoint, row.viewer)
-    const loader = await viaLoader(endpoint, row.viewer)
+  it.each(superAdminViewers)('route ≡ loader: $name', async (viewer) => {
+    const route = await viaRoute(endpoint, viewer)
+    const loader = await viaLoader(endpoint, viewer)
 
     expect(interactions(loader)).toEqual(interactions(route))
     expect(loader.result).toEqual(route.result)

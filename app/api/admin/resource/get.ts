@@ -3,17 +3,12 @@ import { prisma } from '~/prisma/index'
 import { adminResourcePaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
 import {
-  toPatchWhere,
-  type ContentLimit
-} from '~/server/viewer/patchVisibility'
-import {
   adminResourceInclude,
   toAdminResource
 } from '~/app/api/patch/resource/_dto'
 
 export const getPatchResource = async (
-  input: z.infer<typeof adminResourcePaginationSchema>,
-  contentLimit: ContentLimit | null
+  input: z.infer<typeof adminResourcePaginationSchema>
 ) => {
   const { search, searchType, userId, resourceId } = input
 
@@ -60,9 +55,7 @@ export const getPatchResource = async (
   const where = {
     ...searchFilter,
     ...(resourceId ? { id: resourceId } : {}),
-    ...(userId ? { user_id: userId } : {}),
-    // 后台列表只按分级过滤, 不套用屏蔽标签
-    patch: toPatchWhere({ contentLimit, blockedTagIds: [] })
+    ...(userId ? { user_id: userId } : {})
   }
 
   const [data, total] = await Promise.all([
