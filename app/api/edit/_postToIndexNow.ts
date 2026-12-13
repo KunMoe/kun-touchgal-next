@@ -12,7 +12,7 @@ interface IndexNow {
 
 export const postToIndexNow = async (url: string) => {
   const requestData: IndexNow = {
-    host: kunMoyuMoe.domain.main,
+    host: new URL(kunMoyuMoe.domain.main).host,
     key: process.env.KUN_VISUAL_NOVEL_INDEX_NOW_KEY || '',
     keyLocation: `${kunMoyuMoe.domain.main}/${process.env.KUN_VISUAL_NOVEL_INDEX_NOW_KEY}.txt`,
     urlList: [url]
