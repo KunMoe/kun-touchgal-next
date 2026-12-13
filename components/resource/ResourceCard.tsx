@@ -14,9 +14,10 @@ const CARD_CLASS_NAME =
 
 interface Props {
   resource: PatchResource
+  openOnNewTab?: boolean
 }
 
-export const ResourceCard = ({ resource }: Props) => {
+export const ResourceCard = ({ resource, openOnNewTab = false }: Props) => {
   const primaryLink = resource.primaryLink
   const title = resource.name || resource.patchName
 
@@ -24,6 +25,8 @@ export const ResourceCard = ({ resource }: Props) => {
     <KunCardLink
       href={`/${resource.uniqueId}`}
       prefetch={false}
+      target={openOnNewTab ? '_blank' : undefined}
+      rel={openOnNewTab ? 'noopener noreferrer' : undefined}
       className={CARD_CLASS_NAME}
     >
       <CardBody className="flex h-full flex-col gap-3 p-4 sm:p-5">

@@ -120,8 +120,9 @@ export const CardContainer = ({ initialResources, initialTotal }: Props) => {
         <KunLoading hint="正在获取补丁资源数据..." />
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:gap-6 md:grid-cols-2">
+          {/* 开新标签: 页码与排序只在本组件的 state 里, 同标签跳走再后退会回到默认的第 1 页 */}
           {resources.map((resource) => (
-            <ResourceCard key={resource.id} resource={resource} />
+            <ResourceCard key={resource.id} resource={resource} openOnNewTab />
           ))}
         </div>
       )}
