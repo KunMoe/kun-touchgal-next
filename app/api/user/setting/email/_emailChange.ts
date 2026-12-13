@@ -11,16 +11,6 @@ import {
 import { escapeHtml } from '~/utils/escapeHtml'
 import { sendKunEmail } from '~/server/mail/sendKunEmail'
 
-export type EmailChangeRevertPayload = {
-  uid: number
-  oldEmail: string
-  newEmail: string
-  createdAt: string
-}
-
-export const createEmailChangeRevertKey = (token: string) =>
-  `email-change-revert:${token}`
-
 const createEmailChangeRevertLink = (token: string) => {
   return `${kunSiteOrigin()}/api/user/setting/email/revert?token=${encodeURIComponent(token)}`
 }

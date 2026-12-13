@@ -2,20 +2,16 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { KUN_BODY_BUDGET } from '~/constants/bodyBudget'
 import { kunBodyFormData, kunBodyJson, kunReadBody } from '~/lib/http/readBody'
 import { kunLog } from '~/lib/log.server'
-import { delKv, getKv } from '~/lib/redis'
 import { finishKunSecurityEvent } from '~/server/auth/securityEvents'
 import {
   findRevertibleEmailChange,
-  revertEmailChange,
-  revertLegacyEmailChange
+  revertEmailChange
 } from '~/server/auth/emailChange'
 import type { NextRequest } from 'next/server'
 import type { EmailChangeRevert } from '~/server/auth/emailChange'
 import {
   createEmailChangeRevertConfirmResponse,
-  createEmailChangeRevertKey,
-  createEmailChangeRevertResponse,
-  type EmailChangeRevertPayload
+  createEmailChangeRevertResponse
 } from '../_emailChange'
 
 const invalidLink = () =>
@@ -72,30 +68,6 @@ const getTokenFromBody = async (req: NextRequest) => {
   return typeof token === 'string' ? token.trim() : ''
 }
 
-// 过渡: 台账 (user_email_change) 上线之前发出的撤销链接, 状态还在 Redis 里, 最长活 24 小时。
-// 台账里查不到的令牌回落到这里。上线满 24 小时并再发一版之后, 把本函数、两处对它的调用、
-// server/auth/emailChange.ts 的 revertLegacyEmailChange 连同 _emailChange.ts 里的
-// createEmailChangeRevertKey / EmailChangeRevertPayload 一起删掉
-const getLegacyRevertPayload = async (token: string) => {
-  const revertKey = createEmailChangeRevertKey(token)
-  const value = await getKv(revertKey)
-  if (!value) {
-    return { payload: null, revertKey }
-  }
-
-  try {
-    const payload = JSON.parse(value) as EmailChangeRevertPayload
-    const isValid =
-      typeof payload.uid === 'number' &&
-      typeof payload.oldEmail === 'string' &&
-      typeof payload.newEmail === 'string' &&
-      typeof payload.createdAt === 'string'
-    return { payload: isValid ? payload : null, revertKey }
-  } catch {
-    return { payload: null, revertKey }
-  }
-}
-
 const showRevertConfirm = async (req: NextRequest) => {
   const token = new URL(req.url).searchParams.get('token')?.trim() || ''
   if (!token) {
@@ -103,15 +75,10 @@ const showRevertConfirm = async (req: NextRequest) => {
   }
 
   const change = await findRevertibleEmailChange(token)
-  if (change) {
-    return createEmailChangeRevertConfirmResponse(token, change.oldEmail)
-  }
-
-  const { payload } = await getLegacyRevertPayload(token)
-  if (!payload) {
+  if (!change) {
     return expiredLink()
   }
-  return createEmailChangeRevertConfirmResponse(token, payload.oldEmail)
+  return createEmailChangeRevertConfirmResponse(token, change.oldEmail)
 }
 
 const revert = async (req: NextRequest) => {
@@ -123,18 +90,13 @@ const revert = async (req: NextRequest) => {
   let result: EmailChangeRevert
   try {
     result = await revertEmailChange(token)
-    if (result.status === 'not-found') {
-      const legacy = await getLegacyRevertPayload(token)
-      if (!legacy.payload) {
-        return expiredLink()
-      }
-      result = await revertLegacyEmailChange(legacy.payload)
-      await delKv(legacy.revertKey)
-    }
   } catch (error) {
     return isUniqueViolation(error) ? oldEmailTaken() : revertFailed()
   }
 
+  if (result.status === 'not-found') {
+    return expiredLink()
+  }
   if (result.status !== 'reverted') {
     return createEmailChangeRevertResponse(
       '无需撤销',
