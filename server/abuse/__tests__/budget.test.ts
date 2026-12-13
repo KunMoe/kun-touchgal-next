@@ -55,14 +55,14 @@ describe('reserveAbuseBudget', () => {
         (window) => `abuse:content.comment:uid:7:${window.windowSeconds}`
       )
     ])
-    // 没有 guard; 一组: 窗口数, cost 1, 观察期不 enforce, 有统计 (8 天), 有止损键
+    // 没有 guard; 一组: 窗口数, cost 1, enforce, 有统计 (8 天), 有止损键
     expect(args.slice(0, 9)).toEqual([
       0,
       '',
       1,
       windows.length,
       1,
-      0,
+      1,
       1,
       8 * 24 * 60 * 60,
       1
@@ -70,6 +70,13 @@ describe('reserveAbuseBudget', () => {
     expect(args.slice(9)).toEqual(
       windows.flatMap((window) => [window.limit, window.windowSeconds, 0])
     )
+  })
+
+  it('passes an observe row to the script as not enforced', async () => {
+    expect(KUN_ABUSE_POLICIES['content.rating'].mode).toBe('observe')
+    await reserveAbuseBudget([{ policy: 'content.rating' }], user)
+
+    expect(callOf().args[5]).toBe(0)
   })
 
   it('keys global windows by the whole site and passes the cost through', async () => {

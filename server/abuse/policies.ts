@@ -34,14 +34,15 @@ const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
 export const KUN_ABUSE_POLICIES = {
-  // 评论: 送审, 带提及扇出与回复通知。峰值 10 分钟 13 条, 24 小时 42 条
+  // 评论: 送审, 带提及扇出与回复通知。峰值 10 分钟 13 条, 24 小时 42 条。
+  // 生产观察统计 2026-12-06..12-13 每天 13~142 次、零超限, 12-13 改 enforce
   'content.comment': {
     windows: [
       { per: 'uid', limit: 20, windowSeconds: 10 * MINUTE },
       { per: 'uid', limit: 100, windowSeconds: DAY }
     ],
     exempt: 'abuse.exempt',
-    mode: 'observe'
+    mode: 'enforce'
   },
   // 评价: 每部作品只能评一次, 但跨作品无界; 送审。有成批补评的老用户: 峰值 10 分钟 40 条,
   // 24 小时 359 条
@@ -92,11 +93,12 @@ export const KUN_ABUSE_POLICIES = {
     mode: 'observe'
   },
   // 提及通知按真正新增的收件人计费 (cost = 人数), 即时发布与审核通过后的补发都经这里。
-  // 峰值每天 4 人、单条评论 8 人; 一条评论提及的人超过 limit 时这条的提及永远发不出去
+  // 峰值每天 4 人、单条评论 8 人; 一条评论提及的人超过 limit 时这条的提及永远发不出去。
+  // 观察期没有数据 (上线后到 2026-12-13 没有一条带提及的评论), 按初值 12-13 改 enforce
   'notify.mention': {
     windows: [{ per: 'uid', limit: 50, windowSeconds: DAY }],
     exempt: 'abuse.exempt',
-    mode: 'observe'
+    mode: 'enforce'
   },
   // 外部元数据抓取 (五条 /api/edit/* 路由), 按账号; 另由下面的 upstream.* 管整站
   'external.fetch': {
