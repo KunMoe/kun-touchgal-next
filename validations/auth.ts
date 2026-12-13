@@ -58,23 +58,16 @@ export const sendRegisterEmailVerificationCodeSchema = z
 const kunUnsubscribeLinkInvalidMessage =
   '退订链接无效, 请您登录后在用户设置页面取消邮件订阅'
 
-// 退订链接带的参数。前一种是现行的: 用户 id 加对它的签名 (server/mail/unsubscribeToken.ts);
-// 后一种是改用签名之前发出的邮件里的邮箱加一次性验证码, 那些链接七天内有效。
-// 前一种的每条检查都自带文案: 只有一个分支「类型对、取值不对」时 zod 直接回那个分支的
-// 问题, 不用 union 上的文案
-export const disableEmailNoticeSchema = z.union(
-  [
-    z.object({
-      uid: kunInt(1, INT4_MAX, kunUnsubscribeLinkInvalidMessage),
-      token: z
-        .string()
-        .length(32, { message: kunUnsubscribeLinkInvalidMessage })
-    }),
-    z.object({
-      email: z.string().email({ message: '非法的邮箱格式' }),
-      validateEmailCode: z.string().uuid({ message: '非法的邮箱验证码格式' })
-    })
-  ],
+// 退订链接带的参数: 用户 id 加对它的签名 (server/mail/unsubscribeToken.ts)。对象本身与每个
+// 字段都带同一句文案: 缺字段、类型不对、取值不对 (含改用签名之前的旧链接带来的邮箱与验证码)
+// 都只回这一句, 不漏出兜底文案
+export const disableEmailNoticeSchema = z.object(
+  {
+    uid: kunInt(1, INT4_MAX, kunUnsubscribeLinkInvalidMessage),
+    token: z
+      .string({ message: kunUnsubscribeLinkInvalidMessage })
+      .length(32, { message: kunUnsubscribeLinkInvalidMessage })
+  },
   { message: kunUnsubscribeLinkInvalidMessage }
 )
 

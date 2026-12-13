@@ -1,19 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const {
-  delKvMock,
-  getKvMock,
-  invalidateUserSessionMock,
-  userFindUniqueMock,
-  userUpdateManyMock,
-  userUpdateMock
-} = vi.hoisted(() => ({
-  delKvMock: vi.fn(),
-  getKvMock: vi.fn(),
+const { invalidateUserSessionMock, userUpdateManyMock } = vi.hoisted(() => ({
   invalidateUserSessionMock: vi.fn(),
-  userFindUniqueMock: vi.fn(),
-  userUpdateManyMock: vi.fn(),
-  userUpdateMock: vi.fn()
+  userUpdateManyMock: vi.fn()
 }))
 
 vi.mock('next/server', () => ({
@@ -26,16 +15,9 @@ vi.mock('next/server', () => ({
   }
 }))
 
-vi.mock('~/lib/redis', () => ({
-  delKv: delKvMock,
-  getKv: getKvMock
-}))
-
 vi.mock('~/prisma/index', () => ({
   prisma: {
     user: {
-      findUnique: userFindUniqueMock,
-      update: userUpdateMock,
       updateMany: userUpdateManyMock
     }
   }
@@ -94,15 +76,13 @@ describe('POST /api/auth/email-notice/disable 凭签名令牌', () => {
     )
   })
 
-  it('同一个链接点几次都成功, 不碰 Redis 里的旧验证码', async () => {
+  it('同一个链接点几次都成功', async () => {
     const body = { uid: 42, token: signUnsubscribeToken(42) }
 
     await expect(post(body)).resolves.toEqual({})
     await expect(post(body)).resolves.toEqual({})
 
     expect(userUpdateManyMock).toHaveBeenCalledTimes(2)
-    expect(getKvMock).not.toHaveBeenCalled()
-    expect(delKvMock).not.toHaveBeenCalled()
   })
 
   it('账号已经不存在时仍按成功处理, 不为它写会话缓存', async () => {
@@ -131,62 +111,14 @@ describe('POST /api/auth/email-notice/disable 凭签名令牌', () => {
     ['id 带小数', { uid: 4.2, token: 'A'.repeat(32) }],
     ['id 超出 int4', { uid: 2147483648, token: 'A'.repeat(32) }],
     ['什么都没带', {}],
-    ['请求体不是对象', null]
+    ['请求体不是对象', null],
+    [
+      '改用签名之前的旧链接 (邮箱与验证码)',
+      { email: 'kun@example.com', validateEmailCode: LEGACY_CODE }
+    ]
   ])('%s的请求在解析时就被拒绝', async (_, body) => {
     await expect(post(body)).resolves.toBe(INVALID_LINK)
 
     expect(userUpdateManyMock).not.toHaveBeenCalled()
-    expect(getKvMock).not.toHaveBeenCalled()
-  })
-})
-
-describe('POST /api/auth/email-notice/disable 凭旧邮件里的验证码', () => {
-  const body = { email: 'kun@example.com', validateEmailCode: LEGACY_CODE }
-
-  it('验证码与 Redis 里的一致: 用掉它, 关掉该邮箱所属用户的邮件通知', async () => {
-    getKvMock.mockResolvedValue(LEGACY_CODE)
-    userFindUniqueMock.mockResolvedValue({ id: 7 })
-
-    await expect(post(body)).resolves.toEqual({})
-
-    expect(getKvMock).toHaveBeenCalledWith('auth:mail:notice:kun@example.com')
-    expect(delKvMock).toHaveBeenCalledWith('auth:mail:notice:kun@example.com')
-    expect(userUpdateMock).toHaveBeenCalledExactlyOnceWith({
-      where: { id: 7 },
-      data: { enable_email_notice: false }
-    })
-    expect(invalidateUserSessionMock).toHaveBeenCalledExactlyOnceWith(7)
-  })
-
-  it.each([
-    ['已过期或用过', null],
-    ['对不上', '11111111-2222-4333-8444-555555555555']
-  ])('验证码%s时拒绝, 不消费也不写库', async (_, stored) => {
-    getKvMock.mockResolvedValue(stored)
-
-    await expect(post(body)).resolves.toBe(
-      '非法的邮箱验证码, 请您登录后在用户设置页面取消邮件订阅'
-    )
-
-    expect(delKvMock).not.toHaveBeenCalled()
-    expect(userUpdateMock).not.toHaveBeenCalled()
-  })
-
-  it('格式不对的旧链接仍回它自己的文案', async () => {
-    await expect(
-      post({ email: 'not-an-email', validateEmailCode: LEGACY_CODE })
-    ).resolves.toBe('非法的邮箱格式')
-
-    expect(getKvMock).not.toHaveBeenCalled()
-  })
-
-  it('邮箱已不属于任何用户时回「未找到用户」', async () => {
-    getKvMock.mockResolvedValue(LEGACY_CODE)
-    userFindUniqueMock.mockResolvedValue(null)
-
-    await expect(post(body)).resolves.toBe('未找到用户')
-
-    expect(userUpdateMock).not.toHaveBeenCalled()
-    expect(invalidateUserSessionMock).not.toHaveBeenCalled()
   })
 })
