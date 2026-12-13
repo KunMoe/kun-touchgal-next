@@ -243,7 +243,6 @@ describe('运行期各分组的规则是构建期 envSchema 的子集', () => {
       ...fullEnv,
       NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD: undefined,
       NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL: undefined,
-      KUN_VISUAL_NOVEL_IMAGE_BED_HOST: undefined,
       NODE_ENV: undefined
     }
     expect(envSchema.safeParse(env).success).toBe(false)
@@ -268,7 +267,6 @@ describe('运行期各分组的规则是构建期 envSchema 的子集', () => {
         'NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV',
         'NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD',
         'NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL',
-        'KUN_VISUAL_NOVEL_IMAGE_BED_HOST',
         'KUN_NEXT_DIST_DIR',
         'KUN_DEPLOY_BUILD_SKIP_CHECKS',
         ...groupKeys

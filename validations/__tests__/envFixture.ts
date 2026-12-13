@@ -23,7 +23,6 @@ export const kunValidEnv: Record<string, string> = {
   KUN_VISUAL_NOVEL_S3_STORAGE_ENDPOINT: 'endpoint',
   KUN_VISUAL_NOVEL_S3_STORAGE_REGION: 'region',
   NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL: 'https://img.moyu.moe',
-  KUN_VISUAL_NOVEL_IMAGE_BED_HOST: 'img.moyu.moe',
   KUN_VISUAL_NOVEL_IMAGE_BED_URL: 'https://img.moyu.moe',
   KUN_CF_CACHE_ZONE_ID: 'zone',
   KUN_CF_CACHE_PURGE_API_TOKEN: 'token',

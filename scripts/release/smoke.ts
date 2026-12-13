@@ -32,8 +32,10 @@ export const KUN_DEFAULT_SMOKE: SmokeCheck[] = [
   { path: '/sitemap.xml', expectStatus: 200 },
   // 由 config/routePolicy.ts 派生的 robots
   { path: '/robots.txt', expectStatus: 200 },
-  // 图片优化要加载 sharp 的原生扩展, 外部包里最容易缺平台二进制的就是它
-  { path: '/_next/image?url=%2Flogo.webp&w=64&q=75', expectStatus: 200 }
+  // 图片优化端点是关着的 (config/image-optimizer.ts): 这个地址回 404。回了别的, 说明端点在这个
+  // 发布里又能用了, 不上线。sharp 的原生扩展缺不缺不靠这一条: 发布自检 (verify.ts) 逐个加载外部包,
+  // instrumentation 的 register() 启动时也会导入它
+  { path: '/_next/image?url=%2Flogo.webp&w=64&q=75', expectStatus: 404 }
 ]
 
 export interface RunCanaryOptions {

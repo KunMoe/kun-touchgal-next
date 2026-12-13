@@ -64,7 +64,6 @@ KUN_VISUAL_NOVEL_S3_STORAGE_REGION = "us-west-001"
 NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL = "https://touchgal-patch.moyu.moe"
 
 # 图床相关配置
-KUN_VISUAL_NOVEL_IMAGE_BED_HOST = "touchgal-image.moyu.moe"
 KUN_VISUAL_NOVEL_IMAGE_BED_URL = "https://touchgal-image.moyu.moe"
 ```
 

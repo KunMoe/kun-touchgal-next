@@ -1,5 +1,7 @@
 // import { fileURLToPath } from 'url'
-import { env } from './validations/dotenv-check'
+// 只为副作用导入: 读 .env 并校验 (构建期的环境闸门, 不过就不构建), 它导出的值这里不用
+import './validations/dotenv-check'
+import { kunImagesConfig } from './config/image-optimizer'
 import { kunRscCacheHeaders } from './config/rsc-cache-headers'
 import { kunSecurityHeaders } from './config/security-headers'
 import { KUN_PROXY_BODY_CLONE_LIMIT } from './constants/bodyBudget'
@@ -19,24 +21,8 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: skipDeployBuildChecks
   },
-  images: {
-    formats: ['image/avif', 'image/webp'],
-    minimumCacheTTL: 60 * 60 * 24 * 7,
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: env.data!.KUN_VISUAL_NOVEL_IMAGE_BED_HOST,
-        port: '',
-        pathname: '/**'
-      },
-      {
-        protocol: 'https',
-        hostname: 'cloud.touchgaloss.com',
-        port: '',
-        pathname: '/**'
-      }
-    ]
-  },
+  // 图片优化端点 /_next/image 是关着的: 理由与重新打开的前提在 config/image-optimizer.ts, 这里不另加条目
+  images: kunImagesConfig,
 
   output: 'standalone',
   // Turbopack 的文件追踪看不见 sharp .node 二进制 dlopen 的 libvips 动态库, 须显式包含。

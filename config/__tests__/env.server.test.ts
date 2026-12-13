@@ -195,7 +195,6 @@ describe('assertServerEnv: 进程启动时的闸门', () => {
   it('不管公开键与构建键', () => {
     vi.stubEnv('NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD', undefined)
     vi.stubEnv('NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL', undefined)
-    vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_HOST', undefined)
     expect(() => assertServerEnv()).not.toThrow()
   })
 })

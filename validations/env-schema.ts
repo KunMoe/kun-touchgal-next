@@ -22,7 +22,6 @@ export const publicEnvShape = {
 }
 
 export const buildEnvShape = {
-  KUN_VISUAL_NOVEL_IMAGE_BED_HOST: z.string(),
   // 本地 A/B 用的两个开关 (next.config.ts), 部署链不注入
   KUN_NEXT_DIST_DIR: z.string().optional(),
   KUN_DEPLOY_BUILD_SKIP_CHECKS: z.string().optional()

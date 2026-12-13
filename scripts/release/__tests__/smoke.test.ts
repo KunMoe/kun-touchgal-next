@@ -121,18 +121,15 @@ afterEach(() => {
 })
 
 describe('KUN_DEFAULT_SMOKE', () => {
-  it('only issues read-only GETs that expect 200', () => {
-    expect(KUN_DEFAULT_SMOKE.map((check) => check.path)).toEqual([
-      '/',
-      '/galgame',
-      '/login',
-      '/sitemap.xml',
-      '/robots.txt',
-      '/_next/image?url=%2Flogo.webp&w=64&q=75'
+  it('only issues read-only GETs: pages answer 200, the image optimizer stays off', () => {
+    expect(KUN_DEFAULT_SMOKE).toEqual([
+      { path: '/', expectStatus: 200 },
+      { path: '/galgame', expectStatus: 200 },
+      { path: '/login', expectStatus: 200 },
+      { path: '/sitemap.xml', expectStatus: 200 },
+      { path: '/robots.txt', expectStatus: 200 },
+      { path: '/_next/image?url=%2Flogo.webp&w=64&q=75', expectStatus: 404 }
     ])
-    expect(KUN_DEFAULT_SMOKE.every((check) => check.expectStatus === 200)).toBe(
-      true
-    )
   })
 })
 
