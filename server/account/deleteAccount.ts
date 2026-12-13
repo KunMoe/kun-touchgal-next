@@ -20,12 +20,12 @@ import { recordKunChanges } from '~/server/cache/publish'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { COMMENT_STATUS, RESOURCE_STATUS } from '~/constants/contentStatus'
 import { ACCOUNT_PURGERS, ACCOUNT_PURGE_ORDER } from './purgers'
+import { countRemaining } from './purgeCounts'
 import type { KunActor } from '~/constants/role'
 import type {
   AdminUserDeletionRemaining,
   AdminUserDeletionResult
 } from '~/types/api/admin'
-import type { PurgeCountDb } from './purgers'
 import type { CascadedUserReference } from './userReferences'
 import type { KunChange } from '~/server/cache/changes'
 
@@ -127,17 +127,6 @@ const CASCADE_PROJECTIONS = {
     invalidate: (patchIds) => invalidatePatchContentCacheByPatchId(patchIds)
   }
 } satisfies Partial<Record<CascadedUserReference, CascadeProjection>>
-
-const countRemaining = async (db: PurgeCountDb, uid: number) => {
-  const remaining: AdminUserDeletionRemaining = {}
-  for (const ref of ACCOUNT_PURGE_ORDER) {
-    const count = await ACCOUNT_PURGERS[ref].remaining(db, uid)
-    if (count > 0) {
-      remaining[ref] = count
-    }
-  }
-  return remaining
-}
 
 const isCleared = (remaining: AdminUserDeletionRemaining) =>
   Object.keys(remaining).length === 0

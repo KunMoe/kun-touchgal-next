@@ -63,6 +63,7 @@ vi.mock('~/server/patch/cache', () => ({
 }))
 
 import { deleteAccount } from '~/server/account/deleteAccount'
+import { previewAccountDeletion } from '~/server/account/purgeCounts'
 import { ACCOUNT_PURGERS, ACCOUNT_PURGE_ORDER } from '~/server/account/purgers'
 import { USER_REFERENCES } from '~/server/account/userReferences'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
@@ -95,6 +96,8 @@ let likedResourcePatches: number[]
 let likedCommentPatches: number[]
 let favoritePatches: number[]
 let avatarTasks: Array<{ content_type: string; payload: unknown }>
+// 预览的连带计数 (一条原生 SQL 的结果; SQL 本身在真库上的行为见 deleteAccount.db.test.ts)
+let collateral: Record<'resource' | 'comment' | 'rating' | 'favorite', number>
 
 const range = (from: number, count: number) =>
   Array.from({ length: count }, (_, index) => from + index)
@@ -138,6 +141,7 @@ const configureReads = () => {
     favoritePatches.map((patch_id) => ({ patch_id }))
   )
   rec.on('moderation_task.findMany', () => avatarTasks)
+  rec.onRaw(/WITH RECURSIVE owned_patch/, () => [collateral])
   rec.onRaw(/FROM "user" WHERE id = \? FOR UPDATE/, () => {
     events.push('finalize:lock')
     onUserLocked()
@@ -163,6 +167,7 @@ beforeEach(() => {
   likedCommentPatches = []
   favoritePatches = []
   avatarTasks = []
+  collateral = { resource: 0, comment: 0, rating: 0, favorite: 0 }
   configureReads()
 
   mocks.applyKunCredentialChange.mockImplementation(async () => {
@@ -593,14 +598,89 @@ describe('deleteAccount', () => {
     expect(labelsOf(replayed)).toContain('user.delete')
   })
 
-  it('两个模块都不出现 isolationLevel', () => {
-    for (const file of ['../deleteAccount.ts', '../purgers.ts']) {
+  it('三个模块都不出现 isolationLevel', () => {
+    for (const file of [
+      '../deleteAccount.ts',
+      '../purgers.ts',
+      '../purgeCounts.ts'
+    ]) {
       const source = readFileSync(
         fileURLToPath(new URL(file, import.meta.url)),
         'utf8'
       )
       expect(source).not.toContain('isolationLevel')
     }
+  })
+})
+
+describe('previewAccountDeletion', () => {
+  it('回该用户名下各类待清除内容的行数 (为 0 的类不出现) 与连带计数, 只读: 不封禁、不开事务、不写库', async () => {
+    rows.patch = [1, 2]
+    rows.patch_comment = range(10, 3)
+    collateral = { resource: 4, comment: 9, rating: 0, favorite: 6 }
+
+    expect(await previewAccountDeletion(TARGET)).toEqual({
+      remaining: { 'patch.user_id': 2, 'patch_comment.user_id': 3 },
+      collateral
+    })
+
+    expect(rec.attempts).toHaveLength(0)
+    const labels = rec.outside.map((statement) => statement.label)
+    expect(labels.slice(0, 5)).toEqual([
+      'user.findUnique',
+      'patch.count',
+      'patch_resource.count',
+      'patch_comment.count',
+      'patch_rating.count'
+    ])
+    expect(labels).toHaveLength(6)
+    expect(labels[5]).toMatch(/^\$queryRaw: \s*WITH RECURSIVE owned_patch/)
+    expect(labels[5]).not.toMatch(/\b(INSERT|UPDATE|DELETE|FOR)\b/)
+    // 连带计数的每个占位符都是这个用户
+    expect(new Set(rec.outside[5].args as number[])).toEqual(new Set([TARGET]))
+    // 名下的数不带别的过滤 (只数公开的、只数某一类): 与收尾复核数的是同一批行
+    for (const statement of rec.outside.slice(1, 5)) {
+      expect(statement.args).toEqual({ where: { user_id: TARGET } })
+    }
+    expect(mocks.applyKunCredentialChange).not.toHaveBeenCalled()
+    expect(mocks.finishKunSecurityEvent).not.toHaveBeenCalled()
+  })
+
+  it('与一批都没清时报告的「还剩」是同一份计数', async () => {
+    rows.patch = [1]
+    rows.patch_resource = [5, 6]
+    rows.patch_rating = [9]
+
+    const remaining = {
+      'patch.user_id': 1,
+      'patch_resource.user_id': 2,
+      'patch_rating.user_id': 1
+    }
+
+    expect(await previewAccountDeletion(TARGET)).toEqual({
+      remaining,
+      collateral
+    })
+    expect(await deleteAccount(TARGET, admin, { budgetMs: 0 })).toEqual({
+      done: false,
+      remaining
+    })
+  })
+
+  it('名下什么都没有: 回空表', async () => {
+    expect(await previewAccountDeletion(TARGET)).toEqual({
+      remaining: {},
+      collateral
+    })
+  })
+
+  it('找不到用户: 回文案, 不统计', async () => {
+    rec.on('user.findUnique', null)
+
+    expect(await previewAccountDeletion(TARGET)).toBe('未找到用户')
+    expect(rec.outside.map((statement) => statement.label)).toEqual([
+      'user.findUnique'
+    ])
   })
 })
 
@@ -612,5 +692,40 @@ describe('ACCOUNT_PURGERS', () => {
       .sort()
     expect([...ACCOUNT_PURGE_ORDER].sort()).toEqual(purged)
     expect(Object.keys(ACCOUNT_PURGERS).sort()).toEqual(purged)
+  })
+
+  // 清除器在 purgers.ts、计数在 purgeCounts.ts, 类型只保证两边都写了这一类, 不保证数的与删的是
+  // 同一批行: 清除器取得比计数窄, 收尾的复核永远不为 0, 删号永远 done: false
+  it('每一类清除器取批的条件与计数的条件相同', async () => {
+    rows = {
+      patch: [1],
+      patch_resource: [2],
+      patch_comment: [3],
+      patch_rating: [4]
+    }
+
+    expect(await deleteAccount(TARGET, admin)).toEqual({ done: true })
+
+    const statements = [
+      ...rec.outside,
+      ...rec.attempts.flatMap((attempt) => attempt.statements)
+    ]
+    const wheresOf = (label: string) => [
+      ...new Set(
+        statements
+          .filter((statement) => statement.label === label)
+          .map((statement) => (statement.args as { where: object }).where)
+          // 收尾收集点赞投影也用这两张表的 findMany
+          .filter((where) => !('like_by' in where))
+          .map((where) => JSON.stringify(where))
+      )
+    ]
+    for (const ref of ACCOUNT_PURGE_ORDER) {
+      const table = ref.split('.')[0]
+      expect(wheresOf(`${table}.findMany`)).toEqual([
+        JSON.stringify({ user_id: TARGET })
+      ])
+      expect(wheresOf(`${table}.count`)).toEqual(wheresOf(`${table}.findMany`))
+    }
   })
 })

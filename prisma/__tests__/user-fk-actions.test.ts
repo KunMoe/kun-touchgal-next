@@ -9,13 +9,12 @@ import type { UserReferenceAction } from '~/server/account/userReferences'
 // 实际约束的一致由迁移回放 (CI 的 db-replay) 兜底
 const schemaDir = fileURLToPath(new URL('../schema/', import.meta.url))
 
-const userForeignKeys = readdirSync(schemaDir)
+const schemaTexts = readdirSync(schemaDir)
   .filter((file) => file.endsWith('.prisma'))
-  .flatMap((file) => [
-    ...readFileSync(`${schemaDir}${file}`, 'utf8').matchAll(
-      /^model (\w+) \{([\s\S]*?)^\}/gm
-    )
-  ])
+  .map((file) => readFileSync(`${schemaDir}${file}`, 'utf8'))
+
+const userForeignKeys = schemaTexts
+  .flatMap((text) => [...text.matchAll(/^model (\w+) \{([\s\S]*?)^\}/gm)])
   .flatMap(([, model, body]) =>
     [
       ...body.matchAll(
@@ -42,6 +41,18 @@ describe('user 外键与账号删除语义表', () => {
     expect(userForeignKeys.map((fk) => fk.name).sort()).toEqual(
       Object.keys(USER_REFERENCES).sort()
     )
+  })
+
+  // 上面的解析只认一种写法 (类型后面紧跟 @relation、fields: [单列])。换一种写法的外键解析不到,
+  // 要是它又没登记, 两边各少一条、照样相等。拿宽得多的判据「类型是 user 的字段」再数一遍, 个数
+  // 必须与解析出来的相同。只比个数, 拦的是写法走样, 不是刻意构造的抵消。
+  // 现在类型是 user 的字段都持有外键。将来出现 user 一侧持有外键的一对一关系, 对面那个不带
+  // fields 的 user? 反向字段也会被数到, 这条用例会红: 到时在判据里把它排除
+  it('类型是 user 的字段都被解析成了外键', () => {
+    const userTypedFields = schemaTexts.flatMap((text) => [
+      ...text.matchAll(/^[ \t]*(?!model[ \t])\w+[ \t]+user\??(?=\s|@|$)/gm)
+    ])
+    expect(userTypedFields).toHaveLength(userForeignKeys.length)
   })
 
   it.each(userForeignKeys)('$name', (fk) => {

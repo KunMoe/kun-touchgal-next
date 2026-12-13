@@ -40,6 +40,7 @@ import type * as r_admin_shop_offer from '~/app/api/admin/shop/offer/route'
 import type * as r_admin_stats from '~/app/api/admin/stats/route'
 import type * as r_admin_stats_sum from '~/app/api/admin/stats/sum/route'
 import type * as r_admin_user_2fa_disable from '~/app/api/admin/user/2fa/disable/route'
+import type * as r_admin_user_deletion from '~/app/api/admin/user/deletion/route'
 import type * as r_admin_user from '~/app/api/admin/user/route'
 import type * as r_apply from '~/app/api/apply/route'
 import type * as r_apply_status from '~/app/api/apply/status/route'
@@ -183,6 +184,7 @@ export interface KunApiRouteModules {
   '/admin/stats': typeof r_admin_stats
   '/admin/stats/sum': typeof r_admin_stats_sum
   '/admin/user/2fa/disable': typeof r_admin_user_2fa_disable
+  '/admin/user/deletion': typeof r_admin_user_deletion
   '/admin/user': typeof r_admin_user
   '/apply': typeof r_apply
   '/apply/status': typeof r_apply_status

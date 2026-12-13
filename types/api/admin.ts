@@ -204,6 +204,14 @@ export type AdminUserDeletionRemaining = Partial<
 export type AdminUserDeletionResult =
   { done: true } | { done: false; remaining: AdminUserDeletionRemaining }
 
+// 删号会连带删掉的别人的内容各有多少 (server/account/purgeCounts.ts), 只在删除之前的确认里出现
+export interface AdminUserDeletionCollateral {
+  resource: number
+  comment: number
+  rating: number
+  favorite: number
+}
+
 export interface AdminRedirectConfig {
   enableRedirect: boolean
   excludedDomains: string[]

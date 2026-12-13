@@ -1,5 +1,4 @@
 import { prisma } from '~/prisma/index'
-import type { KunTx } from '~/prisma/index'
 import { deletePatchById } from '~/server/patch/delete'
 import { deleteResource } from '~/server/admin/resource/delete'
 import { deleteComment } from '~/server/admin/comment/delete'
@@ -19,15 +18,9 @@ import type { PurgedUserReference } from './userReferences'
 //
 // step 按 id 升序取一批并删掉, 返回实际处理过的 id (空数组表示已清完)。服务返回字符串 (这批已被
 // 并发删掉) 时不报错, 下一轮重查即可。deadline 是这次请求的预算截止时刻, 慢的清除器在批内也看它。
-// 清除器调用的服务都不锁 user 行: 被删用户的 user 行只由收尾事务锁 (见 deleteAccount.ts)
-export type PurgeCountDb = Pick<
-  KunTx,
-  'patch' | 'patch_resource' | 'patch_comment' | 'patch_rating'
->
-
+// 清除器调用的服务都不锁 user 行: 被删用户的 user 行只由收尾事务锁 (见 deleteAccount.ts)。
+// 各类还剩多少行的计数在 purgeCounts.ts (只读的一侧, 不导入这些服务)
 export interface AccountPurger {
-  // 还有多少行指向该用户。收尾时在 user 行锁下调用
-  remaining(db: PurgeCountDb, uid: number): Promise<number>
   step(ctx: {
     targetUid: number
     actor: KunActor
@@ -60,7 +53,6 @@ const idsOf = (rows: Array<{ id: number }>) => rows.map((row) => row.id)
 
 export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
   'patch.user_id': {
-    remaining: (db, uid) => db.patch.count({ where: { user_id: uid } }),
     step: async ({ targetUid, actor, deadline }) => {
       const ids = idsOf(
         await prisma.patch.findMany({
@@ -83,8 +75,6 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
     }
   },
   'patch_resource.user_id': {
-    remaining: (db, uid) =>
-      db.patch_resource.count({ where: { user_id: uid } }),
     step: async ({ targetUid, actor }) => {
       const ids = idsOf(
         await prisma.patch_resource.findMany({
@@ -104,7 +94,6 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
     }
   },
   'patch_comment.user_id': {
-    remaining: (db, uid) => db.patch_comment.count({ where: { user_id: uid } }),
     step: async ({ targetUid, actor }) => {
       const ids = idsOf(
         await prisma.patch_comment.findMany({
@@ -121,7 +110,6 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
     }
   },
   'patch_rating.user_id': {
-    remaining: (db, uid) => db.patch_rating.count({ where: { user_id: uid } }),
     step: async ({ targetUid, actor }) => {
       const ids = idsOf(
         await prisma.patch_rating.findMany({

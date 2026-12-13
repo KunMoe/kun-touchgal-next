@@ -58,6 +58,7 @@ PUT /api/admin/shop/offer                                user capability=admin.a
 GET /api/admin/stats                                     user capability=admin.access
 GET /api/admin/stats/sum                                 user capability=admin.access
 POST /api/admin/user/2fa/disable                         user capability=admin.access audit=user.2fa_disable
+GET /api/admin/user/deletion                             user capability=admin.access
 GET /api/admin/user                                      user capability=admin.access
 PUT /api/admin/user                                      user capability=admin.access audit=user.update
 DELETE /api/admin/user                                   user capability=admin.access audit=user.delete_start,user.delete,patch.delete,resource.delete,comment.delete,rating.delete

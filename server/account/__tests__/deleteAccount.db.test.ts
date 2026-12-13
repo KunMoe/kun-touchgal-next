@@ -43,6 +43,7 @@ const INSERT_RESOURCE = `
 describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
   let prisma: Awaited<ReturnType<typeof openDbContract>>
   let account: typeof import('~/server/account/deleteAccount')
+  let counts: typeof import('~/server/account/purgeCounts')
   let userIds: number[] = []
   let patchIds: number[] = []
   let s3Keys: string[] = []
@@ -58,6 +59,7 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
   beforeAll(async () => {
     prisma = await openDbContract()
     account = await import('~/server/account/deleteAccount')
+    counts = await import('~/server/account/purgeCounts')
     baseline = {
       adminLog: await maxId('admin_log'),
       tag: await maxId('patch_tag'),
@@ -506,22 +508,127 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     expect(other.status).toBe(f.other.status)
   })
 
+  it('预览的连带计数等于删号实际带走的别人的内容', async () => {
+    const f = await buildFixture()
+    const third = await newUser()
+    // 夹具里已有: O 在 P1 下的资源 / 评论 / 评价各一条, O 对 T 在 P2 下那条评论的回复。
+    // 再补上其余的来源与互相重叠的行:
+    // 别人收藏了 P1 (两人各一次); T 自己也收藏了 P1, 不算别人的
+    for (const user of [f.other, third]) {
+      await prisma.user_patch_favorite_folder.create({
+        data: {
+          name: 'fav',
+          user_id: user.id,
+          patch: { create: { patch_id: f.p1.id } }
+        }
+      })
+    }
+    const ownFolder = await prisma.user_patch_favorite_folder.findFirstOrThrow({
+      where: { user_id: f.target.id }
+    })
+    await prisma.user_patch_favorite_folder_relation.create({
+      data: { folder_id: ownFolder.id, patch_id: f.p1.id }
+    })
+    // T 挂在 P2 下的资源, 下面有别人的评论与对它的回复
+    const targetResourceId = f.targetOnP2.resource.resource.id
+    const resourceComment = await prisma.patch_comment.create({
+      data: {
+        content: 'c',
+        user_id: f.other.id,
+        patch_id: f.p2.id,
+        resource_id: targetResourceId
+      }
+    })
+    await prisma.patch_comment.create({
+      data: {
+        content: 'c',
+        user_id: third.id,
+        patch_id: f.p2.id,
+        resource_id: targetResourceId,
+        parent_id: resourceComment.id
+      }
+    })
+    // 回复的回复: 与 T 的评论隔着 O 的那条回复
+    await newComment(third.id, f.p2.id, f.otherReply.id)
+    // 重叠: P1 下 O 的评论下面有 T 的回复, 再下面是别人的回复 (既在 T 的游戏下, 又在 T 的
+    // 评论的子树里, 只数一次)
+    const targetReplyOnP1 = await newComment(
+      f.target.id,
+      f.p1.id,
+      f.otherOnP1.comment.id
+    )
+    await newComment(third.id, f.p1.id, targetReplyOnP1.id)
+
+    const others = { in: [f.other.id, third.id] }
+    const countOthers = async () => ({
+      resource: await prisma.patch_resource.count({
+        where: { user_id: others }
+      }),
+      comment: await prisma.patch_comment.count({ where: { user_id: others } }),
+      rating: await prisma.patch_rating.count({ where: { user_id: others } }),
+      favorite: await prisma.user_patch_favorite_folder_relation.count({
+        where: { folder: { user_id: others } }
+      })
+    })
+    const before = await countOthers()
+
+    const preview = await counts.previewAccountDeletion(f.target.id)
+    expect(preview).toEqual({
+      remaining: {
+        'patch.user_id': 1,
+        'patch_resource.user_id': 1,
+        'patch_comment.user_id': 2,
+        'patch_rating.user_id': 1
+      },
+      collateral: { resource: 1, comment: 6, rating: 1, favorite: 2 }
+    })
+
+    expect(await account.deleteAccount(f.target.id, f.actor)).toEqual({
+      done: true
+    })
+
+    const after = await countOthers()
+    expect({
+      resource: before.resource - after.resource,
+      comment: before.comment - after.comment,
+      rating: before.rating - after.rating,
+      favorite: before.favorite - after.favorite
+    }).toEqual(typeof preview === 'string' ? preview : preview.collateral)
+    // 别人挂在别人游戏下、与 T 无关的内容留着 (上面的差不是「全没了」)
+    expect(after.resource).toBe(1)
+    expect(after.comment).toBe(1)
+    // 名下什么都没有的人: 一行全 0, 不是没有行
+    expect(await counts.previewAccountDeletion(f.admin.id)).toEqual({
+      remaining: {},
+      collateral: { resource: 0, comment: 0, rating: 0, favorite: 0 }
+    })
+  })
+
   it('预算用尽: 先封禁、内容原样留着, 再请求一次续删完成', async () => {
     const f = await buildFixture()
+    const remaining = {
+      'patch.user_id': 1,
+      'patch_resource.user_id': 1,
+      'patch_comment.user_id': 1,
+      'patch_rating.user_id': 1
+    }
+
+    // 删除之前给管理员确认的计数: 只读, 账号没被封禁; 名下的数与下面没清完时报告的是同一份。
+    // 连带的是 O 在 P1 下的资源 / 评论 / 评价, 与 O 对 T 那条评论的回复
+    expect(await counts.previewAccountDeletion(f.target.id)).toEqual({
+      remaining,
+      collateral: { resource: 1, comment: 2, rating: 1, favorite: 0 }
+    })
+    expect(
+      (await prisma.user.findUniqueOrThrow({ where: { id: f.target.id } }))
+        .status
+    ).toBe(0)
 
     const first = await account.deleteAccount(f.target.id, f.actor, {
       budgetMs: 0
     })
 
-    expect(first).toEqual({
-      done: false,
-      remaining: {
-        'patch.user_id': 1,
-        'patch_resource.user_id': 1,
-        'patch_comment.user_id': 1,
-        'patch_rating.user_id': 1
-      }
-    })
+    expect(first).toEqual({ done: false, remaining })
     const banned = await prisma.user.findUniqueOrThrow({
       where: { id: f.target.id }
     })
