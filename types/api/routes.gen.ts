@@ -140,9 +140,7 @@ import type * as r_user_setting_send_reset_email_code from '~/app/api/user/setti
 import type * as r_user_setting_session from '~/app/api/user/setting/session/route'
 import type * as r_user_setting_username from '~/app/api/user/setting/username/route'
 import type * as r_user_status_check_in from '~/app/api/user/status/check-in/route'
-import type * as r_user_status_info from '~/app/api/user/status/info/route'
 import type * as r_user_status_logout from '~/app/api/user/status/logout/route'
-import type * as r_user_status from '~/app/api/user/status/route'
 
 export interface KunApiRouteModules {
   '/admin/appeal': typeof r_admin_appeal
@@ -284,7 +282,5 @@ export interface KunApiRouteModules {
   '/user/setting/session': typeof r_user_setting_session
   '/user/setting/username': typeof r_user_setting_username
   '/user/status/check-in': typeof r_user_status_check_in
-  '/user/status/info': typeof r_user_status_info
   '/user/status/logout': typeof r_user_status_logout
-  '/user/status': typeof r_user_status
 }

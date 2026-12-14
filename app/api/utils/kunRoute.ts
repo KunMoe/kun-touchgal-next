@@ -62,10 +62,9 @@ type KunRouteInput<S> = S extends z.ZodType ? z.infer<S> : undefined
 // string 照旧以 200 + 字符串返回 (业务错误); Response 原样透传 (写 cookie、410 桩、遗留的 401 等)
 type KunRouteResult = string | object
 
-// 迁移前就有的拒绝文案与状态码原样保留, 统一文案和状态码另行裁定。只减不增 (清单测试计数)
+// 迁移前就有的拒绝文案原样保留, 统一文案另行裁定。只减不增 (清单测试计数)
 interface KunRouteLegacyDeny {
   unauthenticated?: string
-  unauthenticatedStatus?: 401
   forbidden?: string
 }
 
@@ -231,14 +230,11 @@ const authorize = async (
     if (unavailable) {
       return { ok: false, response: unavailable }
     }
-    const deny = def.legacyDeny
     return {
       ok: false,
-      response: deny?.unauthenticatedStatus
-        ? NextResponse.json(deny.unauthenticated ?? KUN_UNAUTHENTICATED, {
-            status: deny.unauthenticatedStatus
-          })
-        : NextResponse.json(deny?.unauthenticated ?? KUN_UNAUTHENTICATED)
+      response: NextResponse.json(
+        def.legacyDeny?.unauthenticated ?? KUN_UNAUTHENTICATED
+      )
     }
   }
   if (def.capability && !can(payload, def.capability)) {

@@ -141,7 +141,7 @@ describe('访问级别', () => {
     )
   })
 
-  it('user 会话服务不可用时 legacyDeny 的文案与 401 不生效', async () => {
+  it('user 会话服务不可用时 legacyDeny 的文案不生效', async () => {
     verifyHeaderCookieMock.mockResolvedValue(null)
     viewerSessionOfRequestMock.mockResolvedValue({
       kind: 'unavailable',
@@ -149,7 +149,7 @@ describe('访问级别', () => {
     })
     const response = await kunRoute.get({
       auth: 'user',
-      legacyDeny: { unauthenticated: '请先登录', unauthenticatedStatus: 401 },
+      legacyDeny: { unauthenticated: '请先登录' },
       handler: async () => ({})
     })(req)
 
@@ -239,19 +239,7 @@ describe('访问级别', () => {
     await expect(body(response)).resolves.toEqual({ ok: 1 })
   })
 
-  it('legacyDeny 保留迁移前的未登录文案与 401', async () => {
-    verifyHeaderCookieMock.mockResolvedValue(null)
-    const response = await kunRoute.get({
-      auth: 'user',
-      legacyDeny: { unauthenticated: '请先登录', unauthenticatedStatus: 401 },
-      handler: async () => ({})
-    })(req)
-
-    expect(response.status).toBe(401)
-    await expect(body(response)).resolves.toBe('请先登录')
-  })
-
-  it('legacyDeny 只改文案时状态码仍是 200', async () => {
+  it('legacyDeny 保留迁移前的未登录文案', async () => {
     verifyHeaderCookieMock.mockResolvedValue(null)
     const response = await kunRoute.get({
       auth: 'user',

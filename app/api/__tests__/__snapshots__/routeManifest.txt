@@ -194,9 +194,7 @@ POST /api/user/setting/session                           user
 DELETE /api/user/setting/session                         user
 POST /api/user/setting/username                          user
 POST /api/user/status/check-in                           user
-GET /api/user/status/info                                user legacyDeny.unauthenticated=请先登录 legacyDeny.unauthenticatedStatus=401
 POST /api/user/status/logout                             public
-GET /api/user/status                                     user legacyDeny.unauthenticated=用户登录失效
 GET /oidc/[...path]                                      public
 POST /oidc/[...path]                                     public
 PUT /oidc/[...path]                                      public

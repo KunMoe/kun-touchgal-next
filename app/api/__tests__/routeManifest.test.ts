@@ -278,8 +278,8 @@ const PREFIX_POLICY: {
   }
 ]
 
-// legacyDeny 是迁移期保留的漂移文案与状态码, 只减不增: 统一文案时同步调低
-const LEGACY_DENY_BUDGET = 13
+// legacyDeny 是迁移期保留的漂移文案, 只减不增: 统一文案时同步调低
+const LEGACY_DENY_BUDGET = 11
 
 const formatDecl = (decl: RouteDecl) =>
   [
