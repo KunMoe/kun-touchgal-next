@@ -202,9 +202,10 @@ describe('删除', () => {
 })
 
 describe('大小写不敏感的精确匹配', () => {
-  // 只作记录: 用户名与邮箱的精确匹配因此 (也因为 ILIKE 用不上索引) 不用这种写法, 改走
-  // server/identity/lookup.ts 的 lower(列) = lower(输入)。别处要做大小写不敏感的精确匹配时
-  // 先转义 _ % 与反斜杠; Prisma 哪天自己转义了这条会红, 那时转义的调用方要一并去掉
+  // 用户名与邮箱的精确匹配改走 server/identity/lookup.ts 的 lower(列) = lower(输入) (用上索引)。
+  // 别处没有 lower() 索引的精确匹配 (如 app/api/edit/duplicate) 经 server/db/insensitiveEquals.ts
+  // 先转义 _ % 与反斜杠 (lint 的 kun/inv-db-01 执法); Prisma 哪天自己转义了这条会红, 那时 helper
+  // 与调用方要一并去掉, 否则转义两层
   it('equals + insensitive 被编译成不带 ESCAPE 的 ILIKE, 参数原样绑定, _ 和 % 是通配符', async () => {
     await prisma.user.findFirst({
       where: { name: { equals: 'a_b%c', mode: 'insensitive' } },

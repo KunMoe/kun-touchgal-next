@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
+import { insensitiveEquals } from '~/server/db/insensitiveEquals'
 import { duplicateSchema } from '~/validations/edit'
 import { INT4_MAX, INT4_MIN } from '~/constants/db-limits'
 import type { Prisma } from '~/prisma/generated/prisma/client'
@@ -62,18 +63,12 @@ const duplicate = async (input: z.infer<typeof duplicateSchema>) => {
 
   if (title) {
     conditions.push({
-      name: {
-        equals: title,
-        mode: 'insensitive'
-      }
+      name: insensitiveEquals(title)
     })
     conditions.push({
       alias: {
         some: {
-          name: {
-            equals: title,
-            mode: 'insensitive'
-          }
+          name: insensitiveEquals(title)
         }
       }
     })

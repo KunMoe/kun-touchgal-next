@@ -173,7 +173,8 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     'inv-viewer-02',
     'inv-search-02',
     'inv-audit-01',
-    'inv-points-02'
+    'inv-points-02',
+    'inv-db-01'
   ])('%s 不管 __tests__ 下的文件', async (id) => {
     const inv = KUN_INVARIANTS.find((item) => item.id === id)
     expect(inv?.examples.file).not.toContain('__tests__')
@@ -773,6 +774,31 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
       "export const q = (db: any, rest: any) => db.patch.findMany({ ...rest, orderBy: { created: 'desc' } })"
     ]) {
       expect(await reportsFor(code), code).toEqual([])
+    }
+  })
+
+  // 裸写 equals + mode: 'insensitive' 全仓执法, 只放过 helper 自身与测试 (编译契约需要直接测原样写法)
+  it('inv-db-01 全仓执法, 只放过 server/db/insensitiveEquals.ts 与测试', async () => {
+    const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-db-01')
+    const [bad] = inv?.examples.bad ?? []
+    const reportsAt = (file: string) =>
+      reportsOf(eslint, bad, file, 'kun/inv-db-01')
+
+    for (const file of [
+      'app/api/edit/duplicate/route.ts',
+      'server/db/kunInvariantExample.ts',
+      'server/galgame/kunInvariantExample.ts',
+      'scripts/kunInvariantExample.ts',
+      'migration/kunInvariantExample.ts',
+      'lib/kunInvariantExample.ts'
+    ]) {
+      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+    }
+    for (const file of [
+      'server/db/insensitiveEquals.ts',
+      'prisma/__tests__/compile-contract.test.ts'
+    ]) {
+      expect(await reportsAt(file), file).toEqual([])
     }
   })
 

@@ -82,4 +82,48 @@ describe('GET /api/edit/duplicate', () => {
     expect(await res.json()).toEqual({ uniqueId: 'cafebabe' })
     expect(findFirstMock.mock.calls[0][0].where.id).toBeUndefined()
   })
+
+  it('标题查重转义 LIKE 通配符与反斜杠, 避免误报与 22025 报错', async () => {
+    findFirstMock.mockResolvedValue({ unique_id: '12345678' })
+
+    const res = await GET(
+      request(`title=${encodeURIComponent('_summer%100\\')}`)
+    )
+
+    expect(await res.json()).toEqual({ uniqueId: '12345678' })
+    expect(findFirstMock).toHaveBeenCalledTimes(1)
+    expect(findFirstMock.mock.calls[0][0].where).toEqual({
+      OR: [
+        { name: { equals: '\\_summer\\%100\\\\', mode: 'insensitive' } },
+        {
+          alias: {
+            some: {
+              name: { equals: '\\_summer\\%100\\\\', mode: 'insensitive' }
+            }
+          }
+        }
+      ]
+    })
+  })
+
+  it('普通标题查重保持大小写不敏感匹配且不改写字符', async () => {
+    const res = await GET(
+      request(`title=${encodeURIComponent('Summer Pockets')}`)
+    )
+
+    expect(await res.json()).toEqual({})
+    expect(findFirstMock).toHaveBeenCalledTimes(1)
+    expect(findFirstMock.mock.calls[0][0].where).toEqual({
+      OR: [
+        { name: { equals: 'Summer Pockets', mode: 'insensitive' } },
+        {
+          alias: {
+            some: {
+              name: { equals: 'Summer Pockets', mode: 'insensitive' }
+            }
+          }
+        }
+      ]
+    })
+  })
 })

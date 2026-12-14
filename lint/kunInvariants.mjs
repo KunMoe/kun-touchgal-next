@@ -258,6 +258,12 @@ const ENTER_LITERAL =
 const SMOOTH_LITERAL =
   ":matches(Literal[value='smooth'], TemplateLiteral[quasis.length=1][quasis.0.value.cooked='smooth'])"
 
+// inv-db-01。Prisma 的大小写不敏感匹配选项: 字符串、无插值模板串、Prisma.QueryMode.insensitive,
+// 以及外层包了一层 as / satisfies / 类型断言的写法
+const insensitiveModeAt = (slot) =>
+  `:matches([${slot}.type='Literal'][${slot}.value='insensitive'], [${slot}.type='TemplateLiteral'][${slot}.quasis.length=1][${slot}.quasis.0.value.cooked='insensitive'], [${slot}.type='MemberExpression'][${slot}.computed=false][${slot}.property.name='insensitive'], [${slot}.type='MemberExpression'][${slot}.computed=true][${slot}.property.value='insensitive'])`
+const INSENSITIVE_MODE_PROP = `Property${keyOrTemplateIs("'mode'")}:matches(${insensitiveModeAt('value')}, [value.type=/^(TSAsExpression|TSSatisfiesExpression|TSTypeAssertion)$/]${insensitiveModeAt('value.expression')})`
+
 /** @type {KunInvariant[]} */
 export const KUN_INVARIANTS = [
   {
@@ -2937,6 +2943,47 @@ export const KUN_INVARIANTS = [
       file: 'lib/mdx/kunInvariantExample.ts',
       bad: ["import matter from 'gray-matter'"],
       good: ["import { loadKunPostIndex } from '~/lib/mdx/postIndex'"]
+    }
+  },
+  {
+    id: 'inv-db-01',
+    statement:
+      "不得在 server/db/insensitiveEquals.ts 之外裸写同时含 equals 与 mode: 'insensitive' 的过滤对象; 改用 server/db/insensitiveEquals.ts 的 insensitiveEquals(value) (有 lower() 索引的 user.name / email 走 server/identity/lookup.ts)",
+    reason:
+      "Prisma 把 { equals, mode: 'insensitive' } 编译成不带 ESCAPE 子句的 ILIKE, 参数里的 _ 与 % 是活通配符, 结尾反斜杠在部分数据下会让 PostgreSQL 抛 22025 变 500 (app/api/edit/duplicate 曾因此误报重复与 500)。统一走 insensitiveEquals 才能保证 \\、% 与 _ 被转义成字面量; 看不到的: 把 equals 与 mode 拆成两个对象再展开、或先存进变量再赋值",
+    removeWhen:
+      'Prisma 自己转义 equals + insensitive 的 LIKE 通配符 (prisma/__tests__/compile-contract.test.ts 会先红), insensitiveEquals 随之删除',
+    ignores: ['server/db/insensitiveEquals.ts', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        `ObjectExpression:has(> Property${keyOrTemplateIs("'equals'")}):has(> ${INSENSITIVE_MODE_PROP})`
+      ]
+    },
+    examples: {
+      file: 'app/api/kunInvariantExample.ts',
+      bad: [
+        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: 'insensitive' } } })",
+        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { mode: 'insensitive', equals: title } } })",
+        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: 'insensitive' as const } } })",
+        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: 'insensitive' satisfies string } } })",
+        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: <const>'insensitive' } } })",
+        'export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: `insensitive` } } })',
+        'export const q = (db: any, Prisma: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: Prisma.QueryMode.insensitive } } })',
+        "export const q = (db: any, Prisma: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: Prisma.QueryMode['insensitive'] } } })",
+        "export const q = (db: any, equals: string) => db.patch.findFirst({ where: { name: { equals, mode: 'insensitive' } } })",
+        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { 'equals': title, 'mode': 'insensitive' } } })",
+        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { [`equals`]: title, [`mode`]: 'insensitive' } } })"
+      ],
+      good: [
+        "import { insensitiveEquals } from '~/server/db/insensitiveEquals'\nexport const q = (db: any, title: string) => db.patch.findFirst({ where: { name: insensitiveEquals(title) } })",
+        "export const q = (db: any, q: string) => db.patch.findMany({ where: { name: { contains: q, mode: 'insensitive' } } })",
+        "export const q = (db: any, q: string) => db.patch.findMany({ where: { name: { startsWith: q, mode: 'insensitive' } } })",
+        "export const q = (db: any, q: string) => db.patch.findMany({ where: { name: { endsWith: q, mode: 'insensitive' } } })",
+        'export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title } } })',
+        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: 'default' } } })",
+        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title }, alias: { some: { name: { contains: title, mode: 'insensitive' } } } } })"
+      ]
     }
   }
 ]
