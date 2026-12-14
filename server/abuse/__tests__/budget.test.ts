@@ -111,7 +111,9 @@ describe('reserveAbuseBudget', () => {
 
   it('lets an anonymous caller be charged only on global windows', async () => {
     await reserveAbuseBudget([{ policy: 'upstream.moyu' }], 'anonymous')
-    expect(callOf().keys).toContain('abuse:upstream.moyu:global:all:60')
+    const { keys, args } = callOf()
+    expect(keys).toContain('abuse:upstream.moyu:global:all:60')
+    expect(args[5]).toBe(1)
 
     await expect(
       reserveAbuseBudget([{ policy: 'content.comment' }], 'anonymous')

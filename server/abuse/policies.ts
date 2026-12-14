@@ -130,11 +130,12 @@ export const KUN_ABUSE_POLICIES = {
     exempt: null,
     mode: 'observe'
   },
-  // 鲲补丁资源: 匿名可调, 整站共用一把每分钟 60 次的密钥; 只在缓存未命中、真要打上游时扣
+  // 鲲补丁资源: 匿名可调, 整站共用一把每分钟 60 次的密钥; 只在缓存未命中、真要打上游时扣。
+  // 生产观察统计 2026-12-07..12-14 共 27826 次 (日均约 3500~5100 次)、零超限, 12-14 改 enforce
   'upstream.moyu': {
     windows: [{ per: 'global', limit: 40, windowSeconds: MINUTE }],
     exempt: null,
-    mode: 'observe'
+    mode: 'enforce'
   }
 } as const satisfies Record<string, KunAbusePolicy>
 
