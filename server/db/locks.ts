@@ -68,7 +68,8 @@ import type { KunTx } from '~/prisma/index'
 //      user NKU」(KS 与计数触发器 / batchTag / 删号置空的 NKU 均相容), deleteBlockedTag 只取
 //      本人 user NKU。删号收尾 (user FU → patch_tag.user_id 置空 NKU) 与 deleteTag 只有在被删
 //      用户同时是该标签的创建者且屏蔽了该标签时才会在这一对行上反序, 两边均带 retry: 2
-//   A  通告锁: mailCampaign 是事务的第一条语句; ratingStat 排在评价行之后 (写完评价再重算
+//   A  通告锁: mailCampaign 与 favoriteFolderCreate 是事务的第一条语句 (后者只写收藏夹行,
+//      不碰内容行与 patch 行); ratingStat 排在评价行之后 (写完评价再重算
 //      统计), 一批补丁按 id 升序。点赞与收藏不取通告锁 (481003 / 481004 已退役, 见下面的
 //      RETIRED_ADVISORY_DOMAIN): 收藏与评论点赞的第一条语句是各自的钉锁 (P 的例外、K),
 //      评价与资源点赞直接写点赞行
@@ -231,7 +232,10 @@ export const ADVISORY_DOMAIN = {
   // 第二参: patch.id。同一补丁的评分统计重算串行 (server/patch/rating/stat.ts)
   ratingStat: 481002,
   // 第二参固定为 0: 全站同一时刻至多一个进行中的群发 (server/mail/campaign.ts)
-  mailCampaign: 481005
+  mailCampaign: 481005,
+  // 第二参: user.id。同一用户新建收藏夹串行, 让数量上限闸门在并发下成立
+  // (app/api/user/profile/favorite/folder/create.ts)
+  favoriteFolderCreate: 481006
 } as const
 
 export type AdvisoryDomain = keyof typeof ADVISORY_DOMAIN
