@@ -261,7 +261,7 @@ describe('POST /api/patch/resource 用户行、萌萌点与待审资源', () => 
   })
 
   it.each([1, 2, 3, 4])(
-    '有待审资源时 role %i 同样被拒 (无角色豁免), 不加锁',
+    '有待审资源时 role %i 同样在持锁下被拒 (无角色豁免), 不调用 service 并释放锁',
     async (role) => {
       verifyHeaderCookieMock.mockResolvedValue(asPayload(role))
       userFindUniqueMock.mockResolvedValue(asUserRow({ role }))
@@ -269,17 +269,25 @@ describe('POST /api/patch/resource 用户行、萌萌点与待审资源', () => 
       const res = await POST(jsonRequest('POST', createBody()))
 
       expect(await res.json()).toBe(PENDING_ERROR)
+      expect(acquireKvLockMock).toHaveBeenCalledWith(LOCK_KEY, 300)
       expect(resourceFindFirstMock).toHaveBeenCalledWith({
-        where: { user_id: UID, status: 2 }
+        where: { user_id: UID, status: 2 },
+        select: { id: true }
       })
-      expect(acquireKvLockMock).not.toHaveBeenCalled()
+      expect(acquireKvLockMock.mock.invocationCallOrder[0]).toBeLessThan(
+        resourceFindFirstMock.mock.invocationCallOrder[0]
+      )
+      expect(resourceFindFirstMock.mock.invocationCallOrder[0]).toBeLessThan(
+        releaseKvLockMock.mock.invocationCallOrder[0]
+      )
       expect(createPatchResourceMock).not.toHaveBeenCalled()
+      expect(releaseKvLockMock).toHaveBeenCalledWith(LOCK_KEY, LOCK_TOKEN)
     }
   )
 })
 
 describe('POST /api/patch/resource 提交锁', () => {
-  it('取锁抛错返回服务暂不可用, 不创建也不释放', async () => {
+  it('取锁抛错返回服务暂不可用, 不查待审、不创建也不释放', async () => {
     const error = new Error('redis down')
     acquireKvLockMock.mockRejectedValue(error)
     const res = await POST(jsonRequest('POST', createBody()))
@@ -290,20 +298,22 @@ describe('POST /api/patch/resource 提交锁', () => {
       { lock: 'patch.resource.create', op: 'acquire' },
       error
     )
+    expect(resourceFindFirstMock).not.toHaveBeenCalled()
     expect(createPatchResourceMock).not.toHaveBeenCalled()
     expect(releaseKvLockMock).not.toHaveBeenCalled()
   })
 
-  it('锁已被占用返回请勿重复点击, 不创建也不释放', async () => {
+  it('锁已被占用返回请勿重复点击, 不查待审、不创建也不释放', async () => {
     acquireKvLockMock.mockResolvedValue(null)
     const res = await POST(jsonRequest('POST', createBody()))
 
     expect(await res.json()).toBe('资源正在提交中, 请勿重复点击')
+    expect(resourceFindFirstMock).not.toHaveBeenCalled()
     expect(createPatchResourceMock).not.toHaveBeenCalled()
     expect(releaseKvLockMock).not.toHaveBeenCalled()
   })
 
-  it('成功时按用户加 300 秒锁, 把解析后的 input 交给 service 并释放同一把锁', async () => {
+  it('成功时按用户加 300 秒锁, 在锁内先查待审再调 service, 最后释放同一把锁', async () => {
     const res = await POST(jsonRequest('POST', createBody()))
 
     expect(await res.json()).toEqual({ id: 1, name: 'created' })
@@ -311,6 +321,93 @@ describe('POST /api/patch/resource 提交锁', () => {
     expect(createPatchResourceMock).toHaveBeenCalledTimes(1)
     expect(createPatchResourceMock.mock.calls[0][0]).toEqual(createBody())
     expect(releaseKvLockMock).toHaveBeenCalledWith(LOCK_KEY, LOCK_TOKEN)
+    expect(acquireKvLockMock.mock.invocationCallOrder[0]).toBeLessThan(
+      resourceFindFirstMock.mock.invocationCallOrder[0]
+    )
+    expect(resourceFindFirstMock.mock.invocationCallOrder[0]).toBeLessThan(
+      createPatchResourceMock.mock.invocationCallOrder[0]
+    )
+    expect(createPatchResourceMock.mock.invocationCallOrder[0]).toBeLessThan(
+      releaseKvLockMock.mock.invocationCallOrder[0]
+    )
+  })
+
+  it('锁内查待审抛错时异常向上冒泡, 但锁仍被释放', async () => {
+    resourceFindFirstMock.mockRejectedValue(new Error('db down'))
+
+    await expect(POST(jsonRequest('POST', createBody()))).rejects.toThrow(
+      'db down'
+    )
+    expect(createPatchResourceMock).not.toHaveBeenCalled()
+    expect(releaseKvLockMock).toHaveBeenCalledWith(LOCK_KEY, LOCK_TOKEN)
+  })
+
+  it('并发提交场景: 请求 B 在 A 落库前发起、在进入取锁前被延迟到 A 释放锁之后, 锁内查待审可见 A 的记录并拒绝', async () => {
+    let lockHolder: string | null = null
+    let awaitingApprovalRow: { id: number } | null = null
+    let seq = 0
+    let acquireCalls = 0
+
+    let bReachedAcquire!: () => void
+    const bAtAcquire = new Promise<void>((resolve) => {
+      bReachedAcquire = resolve
+    })
+    let releaseBIntoAcquire!: () => void
+
+    acquireKvLockMock.mockImplementation(async () => {
+      const callIndex = ++acquireCalls
+      // 模拟跨实例调度延迟: 请求 B 在 A 尚未落库时已发起, 直到 A 落库并释放锁后才到达 Redis SET NX
+      // 若 findFirst 在锁外, B 在此之前就已读到 null 并越过闸门
+      if (callIndex === 2) {
+        bReachedAcquire()
+        await new Promise<void>((resolve) => {
+          releaseBIntoAcquire = resolve
+        })
+      }
+      if (lockHolder) {
+        return null
+      }
+      lockHolder = `token-${++seq}`
+      return lockHolder
+    })
+    releaseKvLockMock.mockImplementation(async (_key, token) => {
+      if (lockHolder === token) {
+        lockHolder = null
+      }
+      return true
+    })
+    resourceFindFirstMock.mockImplementation(async () => awaitingApprovalRow)
+
+    let resolveCreateA!: () => void
+    const createAStarted = new Promise<void>((resolve) => {
+      createPatchResourceMock.mockImplementationOnce(async () => {
+        resolve()
+        await new Promise<void>((done) => {
+          resolveCreateA = done
+        })
+        awaitingApprovalRow = { id: 1 }
+        return { id: 1, status: 2 }
+      })
+    })
+
+    // 请求 A 拿锁并进入 createPatchResource (尚未落库)
+    const reqA = POST(jsonRequest('POST', createBody()))
+    await createAStarted
+
+    // 请求 B 在 A 尚未落库时并发发起, 到达 acquireKvLock 之前暂停
+    const reqB = POST(jsonRequest('POST', createBody()))
+    await bAtAcquire
+
+    // 此时 A 落库 status=2 并释放锁
+    resolveCreateA()
+    const resA = await reqA
+    expect(await resA.json()).toEqual({ id: 1, status: 2 })
+
+    // B 恢复并拿到锁: 查待审发生在拿锁之后, 可见 A 已提交的 status=2 行, 不进入 service
+    releaseBIntoAcquire()
+    const resB = await reqB
+    expect(await resB.json()).toBe(PENDING_ERROR)
+    expect(createPatchResourceMock).toHaveBeenCalledTimes(1)
   })
 
   it('service 返回错误串时原样返回并释放锁', async () => {

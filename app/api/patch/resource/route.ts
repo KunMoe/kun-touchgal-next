@@ -50,18 +50,6 @@ export const POST = kunRoute.post({
       return NextResponse.json(POINT_GATE_MESSAGE.publishResource)
     }
 
-    const resource = await prisma.patch_resource.findFirst({
-      where: {
-        user_id: payload.uid,
-        status: RESOURCE_STATUS.awaitingApproval
-      }
-    })
-    if (resource) {
-      return NextResponse.json(
-        '您有至少一个 Galgame 资源在待审核阶段, 请等待审核结束后再发布资源'
-      )
-    }
-
     const lockKey = `lock:patch:resource:create:${payload.uid}`
     let lockToken: string | null = null
 
@@ -81,6 +69,21 @@ export const POST = kunRoute.post({
     }
 
     try {
+      // 待初审检查必须在按用户的提交锁内执行: 与 createPatchResource 里的首次资源计数、
+      // 落库同处一个互斥域, 避免并发请求凭锁前旧快照在首资源 status=2 提交后越过初审闸门
+      const resource = await prisma.patch_resource.findFirst({
+        where: {
+          user_id: payload.uid,
+          status: RESOURCE_STATUS.awaitingApproval
+        },
+        select: { id: true }
+      })
+      if (resource) {
+        return NextResponse.json(
+          '您有至少一个 Galgame 资源在待审核阶段, 请等待审核结束后再发布资源'
+        )
+      }
+
       const response = await createPatchResource(input, payload)
       return NextResponse.json(response)
     } finally {
