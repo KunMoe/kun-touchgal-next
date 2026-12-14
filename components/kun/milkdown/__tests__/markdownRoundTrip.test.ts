@@ -1,10 +1,4 @@
-import {
-  Editor,
-  ParserReady,
-  SerializerReady,
-  parserCtx,
-  serializerCtx
-} from '@milkdown/core'
+import { Editor, parserCtx, serializerCtx } from '@milkdown/core'
 import { commonmark } from '@milkdown/preset-commonmark'
 import { gfm } from '@milkdown/preset-gfm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -15,12 +9,10 @@ import { configureKunWriteBack } from '../plugins/components/writeBack'
 import { kunDirectives } from '../plugins/components/kunDirectives'
 import { kunLinkNode } from '../plugins/components/link/linkPlugin'
 import { videoNode } from '../plugins/components/video/videoPlugin'
-import type { Ctx, MilkdownPlugin } from '@milkdown/ctx'
 
 // 可视化编辑器的 markdown 往返: 用编辑器真实的解析器、序列化器与节点定义, 把 markdown
-// 读成文档再写回 markdown。不需要浏览器 —— 这两步不碰视图, 只有 milkdown 的就绪信号
-// 借用了全局的事件方法, 下面给它一条事件总线即可。视图本身建不起来, create() 的失败
-// 在预期之内。
+// 读成文档再写回 markdown。不需要浏览器 —— 这两步不碰视图, 以 enableView(false) 启动
+// 无视图实例, 只有 milkdown 的就绪信号借用了全局的事件方法, 下面给它一条事件总线即可。
 //
 // 守的是简介编辑的三件事: 任何内容都能打开 (P24-01), 写回的 markdown 不改变发布结果
 // (P24-02), 再次打开、保存得到同样的 markdown
@@ -33,6 +25,7 @@ type Parser = (markdown: string) => {
 }
 type Serializer = (doc: ReturnType<Parser>) => string
 
+let editor: Editor
 let parse: Parser
 let serialize: Serializer
 
@@ -52,28 +45,21 @@ beforeAll(async () => {
     dispatchEvent: bus.dispatchEvent.bind(bus)
   })
 
-  await new Promise<void>((resolve) => {
-    const capture: MilkdownPlugin = (ctx: Ctx) => async () => {
-      await ctx.wait(ParserReady)
-      await ctx.wait(SerializerReady)
-      parse = ctx.get(parserCtx) as unknown as Parser
-      serialize = ctx.get(serializerCtx) as unknown as Serializer
-      resolve()
-    }
+  editor = await Editor.make()
+    .enableView(false)
+    .config(configureKunWriteBack)
+    .use(commonmark)
+    .use(gfm)
+    .use([kunDirectives].flat())
+    .use([videoNode, kunLinkNode].flat())
+    .create()
 
-    Editor.make()
-      .config(configureKunWriteBack)
-      .use(commonmark)
-      .use(gfm)
-      .use([kunDirectives].flat())
-      .use([videoNode, kunLinkNode].flat())
-      .use(capture)
-      .create()
-      .catch(() => {})
-  })
+  parse = editor.ctx.get(parserCtx) as unknown as Parser
+  serialize = editor.ctx.get(serializerCtx) as unknown as Serializer
 })
 
-afterAll(() => {
+afterAll(async () => {
+  await editor?.destroy()
   for (const name of GLOBAL_STUBS) {
     Reflect.deleteProperty(globalThis, name)
   }

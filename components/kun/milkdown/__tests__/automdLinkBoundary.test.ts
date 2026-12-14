@@ -1,6 +1,5 @@
 import {
   Editor,
-  EditorStateReady,
   editorStateCtx,
   editorViewCtx,
   parserCtx,
@@ -12,7 +11,7 @@ import { gfm } from '@milkdown/preset-gfm'
 import { EditorState, TextSelection } from '@milkdown/prose/state'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { configureKunWriteBack } from '../plugins/components/writeBack'
-import type { Ctx, MilkdownPlugin } from '@milkdown/ctx'
+import type { Ctx } from '@milkdown/ctx'
 import type { Node } from '@milkdown/prose/model'
 import type { Plugin, Transaction } from '@milkdown/prose/state'
 
@@ -20,12 +19,13 @@ import type { Plugin, Transaction } from '@milkdown/prose/state'
 // 换回去 (下一帧)。@milkdown/plugin-automd 7.23 重读时会把「链接 + 紧跟着的普通文字」并成
 // 一个链接 (为了让邮箱自动链接跟着输入变长, 却没有限定在邮箱上): 在含链接的段落里改一个字,
 // 链接后面的文字就进了链接, 写回表单、发布出去的内容随之改变。
-// patches/@milkdown__plugin-automd@7.23.1.patch 把合并限定在 mailto 链接上。
+// patches/@milkdown__plugin-automd@7.25.0.patch 把合并限定在 mailto 链接上。
 //
-// 这里用编辑器真实的 schema、解析器、序列化器与 automd 插件; 视图建不起来 (没有 DOM),
-// automd 只向视图要 hasFocus / editable / state / dispatch, 给它一个顶替的即可, 「下一帧」
-// 由下面的 flushFrames 代跑。升级 milkdown 时删补丁之前先看这里红不红
+// 这里用编辑器真实的 schema、解析器、序列化器与 automd 插件，以 enableView(false) 启动
+// 无视图实例；automd 只向视图要 hasFocus / editable / state / dispatch，给它一个顶替的
+// 即可，「下一帧」由下面的 flushFrames 代跑。升级 milkdown 时删补丁之前先看这里红不红
 
+let editor: Editor
 let ctx: Ctx
 let plugins: readonly Plugin[]
 let parse: (markdown: string) => Node
@@ -54,28 +54,22 @@ beforeAll(async () => {
     }
   })
 
-  await new Promise<void>((resolve) => {
-    const capture: MilkdownPlugin = (captured: Ctx) => async () => {
-      await captured.wait(EditorStateReady)
-      ctx = captured
-      plugins = captured.get(editorStateCtx).plugins
-      parse = captured.get(parserCtx) as unknown as typeof parse
-      serialize = captured.get(serializerCtx) as unknown as typeof serialize
-      resolve()
-    }
+  editor = await Editor.make()
+    .enableView(false)
+    .config(configureKunWriteBack)
+    .use(commonmark)
+    .use(gfm)
+    .use(automd)
+    .create()
 
-    Editor.make()
-      .config(configureKunWriteBack)
-      .use(commonmark)
-      .use(gfm)
-      .use(automd)
-      .use(capture)
-      .create()
-      .catch(() => {})
-  })
+  ctx = editor.ctx
+  plugins = ctx.get(editorStateCtx).plugins
+  parse = ctx.get(parserCtx) as unknown as typeof parse
+  serialize = ctx.get(serializerCtx) as unknown as typeof serialize
 })
 
-afterAll(() => {
+afterAll(async () => {
+  await editor?.destroy()
   for (const name of GLOBAL_STUBS) {
     Reflect.deleteProperty(globalThis, name)
   }
@@ -98,7 +92,11 @@ const typeAfter = (markdown: string, before: string, typed: string) => {
       view.state = view.state.apply(tr)
     }
   }
-  ctx.set(editorViewCtx, view as never)
+  if (ctx.isInjected(editorViewCtx)) {
+    ctx.set(editorViewCtx, view as never)
+  } else {
+    ctx.inject(editorViewCtx, view as never)
+  }
 
   const paragraph = view.state.doc.firstChild as Node
   const offset = paragraph.textContent.indexOf(before)

@@ -1,8 +1,8 @@
 diff --git a/lib/index.js b/lib/index.js
-index b6c9d50d34f41c94801f7b6c3df06011d5d79bc5..6d029362585385cd150c95012378934bf898c397 100644
+index 2473436cb006b853c8fd5c81ef014705162c2aa6..2ff3ac8299e692a1ae01bdfed8b7761b7c4d9ef1 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -161,7 +161,7 @@ function getContextByState(ctx, state) {
+@@ -172,7 +172,7 @@ function getContextByState(ctx, state) {
  		for (const curr of rawNodes) {
  			if (!curr) continue;
  			const prev = mergedNodes[mergedNodes.length - 1];

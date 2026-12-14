@@ -8,7 +8,7 @@ overrides:
   '@eslint/eslintrc>ajv': '6.14.0'
   fast-uri: '>=3.1.8 <4'
   fast-xml-parser: '>=5.7.0'
-  postcss: '>=8.5.18'
+  postcss: '>=8.5.35'
   fast-xml-builder: '>=1.1.7'
   '@rvf/set-get': '>=7.0.2'
   jws: '3.2.3'
@@ -65,4 +65,4 @@ allowBuilds:
   unrs-resolver: true
 
 patchedDependencies:
-  '@milkdown/plugin-automd@7.23.1': patches/@milkdown__plugin-automd@7.23.1.patch
+  '@milkdown/plugin-automd@7.25.0': patches/@milkdown__plugin-automd@7.25.0.patch
