@@ -6,7 +6,8 @@ export const verify2FA = (token: string) => {
   try {
     const payload = jwt.verify(
       token,
-      kunServerEnv.auth().jwtSecret
+      kunServerEnv.auth().jwtSecret,
+      { algorithms: ['HS256'] }
     ) as KunGalgameStatelessPayload
 
     if (
