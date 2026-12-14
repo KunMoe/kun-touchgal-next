@@ -2,6 +2,7 @@ import { createHash } from 'crypto'
 import { prisma } from '~/prisma/index'
 import { HOME_CACHE_DURATION } from '~/config/cache'
 import { GalgameCardSelectField, toGalgameCard } from '~/constants/api/select'
+import { toKunIsoDate } from '~/utils/isoDate'
 import { createKunJsonCache } from '~/server/cache/jsonCache'
 import { getListResourceStatusWhere } from '~/server/viewer/contentVisibility'
 import {
@@ -105,7 +106,7 @@ const queryHomeData = async (
     download: resource.download,
     patchId: resource.patch_id,
     patchName: resource.patch.name,
-    created: String(resource.created),
+    created: toKunIsoDate(resource.created),
     user: {
       id: resource.user.id,
       name: resource.user.name,

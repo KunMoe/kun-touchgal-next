@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminRatingPaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { AdminRating } from '~/types/api/admin'
 
 export const getRating = async (
@@ -68,7 +69,7 @@ export const getRating = async (
     patchId: rating.patch_id,
     like: rating._count.like,
     status: rating.status,
-    created: rating.created
+    created: toKunIsoDate(rating.created)
   }))
 
   return { ratings, total }

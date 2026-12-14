@@ -174,7 +174,8 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     'inv-search-02',
     'inv-audit-01',
     'inv-points-02',
-    'inv-db-01'
+    'inv-db-01',
+    'inv-date-01'
   ])('%s 不管 __tests__ 下的文件', async (id) => {
     const inv = KUN_INVARIANTS.find((item) => item.id === id)
     expect(inv?.examples.file).not.toContain('__tests__')

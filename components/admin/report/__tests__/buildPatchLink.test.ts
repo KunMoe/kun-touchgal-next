@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildPatchLink } from '~/components/admin/report/buildPatchLink'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { AdminReport } from '~/types/api/admin'
 
 const user = (id: number): KunUser => ({ id, name: `u${id}`, avatar: '' })
@@ -13,7 +14,7 @@ const report = (overrides: Partial<AdminReport>): AdminReport => ({
   reason: 'r',
   handlerReply: '',
   handledAt: null,
-  created: '',
+  created: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
   sender: user(1),
   reportedUser: user(9),
   handler: null,

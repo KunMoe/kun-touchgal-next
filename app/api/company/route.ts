@@ -11,7 +11,7 @@ import {
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { companyTerms, findTermConflict } from '~/server/term/identity'
 import { normalizeAliasList } from '~/utils/term/normalize'
-import { getCompanyById } from './service'
+import { companyDetailSelect, getCompanyById, toCompanyDetail } from './service'
 import { invalidateCompanyListCache } from '~/server/company/cache'
 import {
   enqueueSearchOutboxBatch,
@@ -71,15 +71,7 @@ const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
           official_website,
           parent_brand
         },
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              avatar: true
-            }
-          }
-        }
+        select: companyDetailSelect
       })
       const patchIds = shouldSyncSearch
         ? (
@@ -109,7 +101,7 @@ const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
     kickSearchOutboxDrain()
   }
 
-  return newCompany
+  return toCompanyDetail(newCompany)
 }
 
 export const PUT = kunRoute.put({

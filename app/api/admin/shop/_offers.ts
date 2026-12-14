@@ -1,5 +1,6 @@
 import { prisma } from '~/prisma/index'
 import { toShopLimitPeriod } from '~/constants/shop'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { KunTx } from '~/prisma/index'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { AdminShopCodeCounts, AdminShopOffer } from '~/types/api/shop'
@@ -46,8 +47,8 @@ export const toAdminShopOffer = (
   limitPeriod: toShopLimitPeriod(row.limit_period),
   onSale: row.on_sale,
   codes,
-  created: row.created.toISOString(),
-  updated: row.updated.toISOString()
+  created: toKunIsoDate(row.created),
+  updated: toKunIsoDate(row.updated)
 })
 
 // 四个数出自同一条语句 (同一个快照), 总数恒等于另外三项之和: 分几条查的话, 两条之间插进来的

@@ -8,6 +8,7 @@ import {
 import { invalidateUserSession } from '~/server/auth/sessionCache'
 import { kunTx } from '~/server/db/tx'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 import { spendOnConversation } from '~/server/points/account'
 import { can } from '~/constants/permission'
 import {
@@ -69,7 +70,7 @@ export const getConversations = async (
     id: conv.id,
     otherUser: conv.user_a_id === uid ? conv.user_b : conv.user_a,
     lastMessage: conv.messages[0]?.content || '',
-    lastMessageTime: conv.last_message_time,
+    lastMessageTime: toKunIsoDate(conv.last_message_time),
     unreadCount:
       conv.user_a_id === uid
         ? conv.user_a_unread_count

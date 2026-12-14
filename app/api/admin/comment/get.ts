@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminCommentPaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 import { commentExcerpt } from '~/server/patch/comment/html'
 import type { AdminComment } from '~/types/api/admin'
 import { PatchRefSelectField } from '~/constants/api/select'
@@ -66,7 +67,7 @@ export const getComment = async (
     patchId: comment.patch_id,
     like: comment._count.like_by,
     status: comment.status,
-    created: comment.created
+    created: toKunIsoDate(comment.created)
   }))
 
   return { comments, total }

@@ -9,6 +9,7 @@ import {
 } from '~/components/patch/comment/replyPagination'
 import type { PatchComment } from '~/types/api/patch'
 import type { KunSafeHtml } from '~/types/content'
+import { toKunIsoDate } from '~/utils/isoDate'
 
 const comment = (id: number, parentId: number | null): PatchComment => ({
   id,
@@ -21,8 +22,8 @@ const comment = (id: number, parentId: number | null): PatchComment => ({
   parentId,
   userId: 1,
   patchId: 1,
-  created: '',
-  updated: '',
+  created: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
+  updated: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
   reply: [],
   user: { id: 1, name: 'a', avatar: '' }
 })

@@ -7,6 +7,7 @@ import {
 } from '~/server/moderation/submit'
 import { ratingSubject } from '~/server/moderation/subject'
 import { kunTx } from '~/server/db/tx'
+import { toKunIsoDate } from '~/utils/isoDate'
 import { editRating } from '~/server/content/rating/edit'
 import type { KunPatchRating } from '~/types/api/galgame'
 import type { KunActor } from '~/constants/role'
@@ -116,8 +117,8 @@ export const updatePatchRating = async (
     likeCount: data._count.like,
     userId: data.user_id,
     patchId: data.patch_id,
-    created: data.created,
-    updated: data.updated,
+    created: toKunIsoDate(data.created),
+    updated: toKunIsoDate(data.updated),
     user: data.user
   } satisfies KunPatchRating
 }

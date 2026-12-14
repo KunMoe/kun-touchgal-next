@@ -8,6 +8,7 @@ import type { UserComment } from '~/types/api/user'
 import { isContentVisible } from '~/utils/content/policy'
 import { commentContainerWhere } from '~/server/content/visibility'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 
 export const getUserComment = async (
   input: z.infer<typeof getUserInfoSchema>,
@@ -64,7 +65,7 @@ export const getUserComment = async (
       patchId: comment.patch_id,
       resourceId: comment.resource_id,
       patchName: comment.patch.name,
-      created: String(comment.created),
+      created: toKunIsoDate(comment.created),
       quotedUserUid: parentVisible ? comment.parent?.user_id : undefined,
       quotedUsername: parentVisible ? comment.parent?.user.name : undefined
     }

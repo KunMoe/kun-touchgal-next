@@ -19,6 +19,7 @@ import {
 } from '~/constants/contentStatus'
 import { statusSql } from '~/server/content/visibility'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate, toKunIsoDateOrNull } from '~/utils/isoDate'
 
 interface ContentInfo {
   hidden: boolean
@@ -206,7 +207,7 @@ export const getUserAppeals = async (
       contentType: task.content_type,
       contentId: task.content_id ?? 0,
       rejectCode: task.reject_code,
-      rejectedAt: task.reviewed,
+      rejectedAt: toKunIsoDateOrNull(task.reviewed),
       patchName: content?.patchName ?? null,
       original: content?.original ?? null,
       state,
@@ -215,7 +216,7 @@ export const getUserAppeals = async (
             id: task.appeal.id,
             status: task.appeal.status,
             payload: task.appeal.payload as AppealPayload,
-            updated: task.appeal.updated
+            updated: toKunIsoDate(task.appeal.updated)
           }
         : null
     }

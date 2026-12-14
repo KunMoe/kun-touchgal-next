@@ -1,3 +1,5 @@
+import type { KunIsoDate } from '~/types/date'
+
 export interface UserInfo {
   id: number
   requestUserUid: number
@@ -7,7 +9,7 @@ export interface UserInfo {
   bio: string
   role: number
   status: number
-  registerTime: string
+  registerTime: KunIsoDate
   moemoepoint: number
   follower: number
   following: number
@@ -42,7 +44,7 @@ export interface UserResource {
   platform: string[]
   emulatorType: string[]
   modelName: string
-  created: string
+  created: KunIsoDate
 }
 
 export interface UserContribute {
@@ -50,7 +52,7 @@ export interface UserContribute {
   patchUniqueId: string
   patchId: number
   patchName: string
-  created: string
+  created: KunIsoDate
 }
 
 export interface UserComment {
@@ -62,7 +64,7 @@ export interface UserComment {
   patchId: number
   resourceId?: number | null
   patchName: string
-  created: string
+  created: KunIsoDate
   quotedUserUid?: number | null
   quotedUsername?: string | null
 }
@@ -77,7 +79,7 @@ export interface UserRating {
   shortSummary: string
   spoilerLevel: string
   like: number
-  created: string
+  created: KunIsoDate
 }
 
 export interface FloatingCardUser {

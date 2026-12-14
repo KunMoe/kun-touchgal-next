@@ -5,6 +5,7 @@ import { Textarea } from '~/components/ui/Textarea'
 import { Send } from 'lucide-react'
 import { kunFetchPost } from '~/utils/kunFetch'
 import type { KunApiOut } from '~/types/api/contract'
+import type { KunIsoDate } from '~/types/date'
 import { isKunEnterKey, isKunImeEnter } from '~/utils/kunKeyboard'
 import toast from 'react-hot-toast'
 import { KunButton } from '~/components/ui/Button'
@@ -14,7 +15,7 @@ interface Props {
   onMessageSent: (message: {
     id: number
     content: string
-    created: string
+    created: KunIsoDate
   }) => void
 }
 

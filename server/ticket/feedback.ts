@@ -1,5 +1,6 @@
 import { prisma } from '~/prisma/index'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { FeedbackStatus } from '~/constants/ticket'
 import type { AdminFeedback } from '~/types/api/admin'
 
@@ -55,7 +56,7 @@ export const listFeedback = async (input: { page: number; limit: number }) => {
     patch: row.patch
       ? { uniqueId: row.patch.unique_id, name: row.patch.name }
       : null,
-    created: row.created
+    created: toKunIsoDate(row.created)
   }))
   return { feedbacks, total }
 }

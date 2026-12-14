@@ -120,7 +120,7 @@ describe('listFeedback', () => {
           reply: '已更换链接',
           user,
           patch: { uniqueId: 'abcd1234', name: '测试游戏' },
-          created
+          created: created.toISOString()
         },
         {
           id: 1,
@@ -129,7 +129,7 @@ describe('listFeedback', () => {
           reply: '',
           user,
           patch: null,
-          created
+          created: created.toISOString()
         }
       ],
       total: 2

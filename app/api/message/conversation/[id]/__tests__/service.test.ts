@@ -96,7 +96,7 @@ describe('sendMessage', () => {
     expect(result).toEqual({
       id: messageId,
       content: messageContent,
-      created: messageCreated
+      created: messageCreated.toISOString()
     })
 
     expect(invalidateUnreadMock).toHaveBeenCalledWith(recipientId)
@@ -170,7 +170,7 @@ describe('sendMessage', () => {
     expect(result).toEqual({
       id: messageId,
       content: messageContent,
-      created: messageCreated
+      created: messageCreated.toISOString()
     })
 
     expect(invalidateUnreadMock).toHaveBeenCalledWith(recipientId)
@@ -315,6 +315,10 @@ describe('updateMessage', () => {
 
     const written = privateMessageUpdateMock.mock.calls[0][0].data.edited_at
     expect(written).toBeInstanceOf(Date)
-    expect(result).toEqual({ id: 7, content: 'edited', editedAt: written })
+    expect(result).toEqual({
+      id: 7,
+      content: 'edited',
+      editedAt: written.toISOString()
+    })
   })
 })

@@ -1,4 +1,5 @@
 import type { ShopLimitPeriod } from '~/constants/shop'
+import type { KunIsoDate } from '~/types/date'
 
 // 萌萌点商店的 DTO。只由 app/api/shop/_dto.ts 与 app/api/admin/shop/_offers.ts 的映射产出;
 // 时间一律是 ISO 字符串
@@ -26,8 +27,8 @@ export interface ShopOrderView {
   // 成交价
   price: number
   code: string
-  codeExpiresAt: string | null
-  created: string
+  codeExpiresAt: KunIsoDate | null
+  created: KunIsoDate
 }
 
 export interface ShopPurchaseResult {
@@ -65,8 +66,8 @@ export interface AdminShopOffer {
   limitPeriod: ShopLimitPeriod
   onSale: boolean
   codes: AdminShopCodeCounts
-  created: string
-  updated: string
+  created: KunIsoDate
+  updated: KunIsoDate
 }
 
 export interface AdminShopImportResult {

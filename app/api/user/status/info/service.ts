@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { getUserProfileSchema } from '~/validations/user'
 import { getFavoriteFolderVisibilityWhere } from '~/server/viewer/contentVisibility'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { KunViewer } from '~/server/viewer/contentVisibility'
 import type { UserInfo } from '~/types/api/user'
 
@@ -63,7 +64,7 @@ export const getUserProfile = async (
     bio: data.bio,
     role: data.role,
     status: data.status,
-    registerTime: String(data.register_time),
+    registerTime: toKunIsoDate(data.register_time),
     moemoepoint: data.moemoepoint,
     follower: followed_by,
     following: follows,

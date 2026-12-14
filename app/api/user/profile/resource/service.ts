@@ -10,6 +10,7 @@ import {
   type PatchVisibility
 } from '~/server/viewer/patchVisibility'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { UserResource } from '~/types/api/user'
 
 export const getUserPatchResource = async (
@@ -54,7 +55,7 @@ export const getUserPatchResource = async (
     platform: res.platform,
     emulatorType: res.emulator_type,
     modelName: res.model_name,
-    created: String(res.created)
+    created: toKunIsoDate(res.created)
   }))
 
   return { resources, total }

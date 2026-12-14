@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminModerationPaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate, toKunIsoDateOrNull } from '~/utils/isoDate'
 import { decodeModerationTask } from '~/server/moderation/taskCodec'
 import type { AdminModerationTask } from '~/types/api/admin'
 
@@ -130,8 +131,8 @@ export const getModerationTasks = async (
         ? (commentResourceMap.get(task.content_id) ?? null)
         : null,
     patch: resolvePatch(task),
-    created: task.created,
-    reviewed: task.reviewed
+    created: toKunIsoDate(task.created),
+    reviewed: toKunIsoDateOrNull(task.reviewed)
   }))
 
   return { tasks, total }

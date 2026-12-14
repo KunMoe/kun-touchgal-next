@@ -10,6 +10,7 @@ import {
   toRequest
 } from '../linkDraft'
 import { resourceFormResolver } from '../resolver'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type {
   ExternalLinkDraft,
   ResourceFormValues,
@@ -61,7 +62,7 @@ const resource: PatchResource = {
   status: 0,
   userId: 2,
   patchId: 10,
-  created: '2026-01-01',
+  created: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
   user: { id: 2, name: 'kun', avatar: '', patchCount: 1, role: 2 }
 }
 

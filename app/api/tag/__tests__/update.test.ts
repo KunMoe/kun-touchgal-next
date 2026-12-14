@@ -59,14 +59,24 @@ import { Prisma } from '~/prisma/generated/prisma/client'
 import { updateTag } from '~/app/api/tag/update'
 
 const INPUT = { tagId: 1, name: 'ADV', introduction: '', alias: ['AVG'] }
-const TAG = { id: 1, name: 'ADV', count: 0, alias: ['AVG'] }
+const TAG_CREATED = new Date('2026-01-01T00:00:00.000Z')
+const TAG_ROW = {
+  id: 1,
+  name: 'ADV',
+  count: 0,
+  alias: ['AVG'],
+  introduction: '',
+  created: TAG_CREATED,
+  user: null
+}
+const TAG = { ...TAG_ROW, created: TAG_CREATED.toISOString() }
 
 describe('updateTag 搜索索引同步', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     findFirstMock.mockResolvedValue(null)
     findUniqueMock.mockResolvedValue({ name: 'AVG-old' })
-    updateMock.mockResolvedValue(TAG)
+    updateMock.mockResolvedValue(TAG_ROW)
     relationFindManyMock.mockResolvedValue([{ patch_id: 11 }, { patch_id: 12 }])
     transactionMock.mockImplementation(async (fn) => fn(tx))
     invalidateMock.mockResolvedValue(undefined)

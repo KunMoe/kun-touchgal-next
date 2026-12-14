@@ -1,5 +1,6 @@
 import { docDirectoryLabelMap } from '~/constants/doc'
 import { loadKunPostIndex } from './postIndex'
+import type { KunIsoDate } from '~/types/date'
 import type { KunPostEntry } from './postIndex'
 import type { KunTreeNode } from './types'
 
@@ -12,7 +13,7 @@ export const buildKunDocTree = (
   // 目录路径 → 它的 children ('' 是根)
   const childrenOf = new Map<string, KunTreeNode[]>([['', rootChildren]])
 
-  const childrenOfDirectory = (directory: string, date: string) => {
+  const childrenOfDirectory = (directory: string, date: KunIsoDate) => {
     const known = childrenOf.get(directory)
     if (known) {
       return known

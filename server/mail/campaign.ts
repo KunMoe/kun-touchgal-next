@@ -14,6 +14,7 @@ import {
   MAIL_CAMPAIGN_PAUSE_FAILURE_RATIO
 } from '~/constants/admin'
 import { sliceCodePoints } from '~/utils/text/unicode'
+import { toKunIsoDate, toKunIsoDateOrNull } from '~/utils/isoDate'
 import { createUnsubscribeUrl } from './unsubscribeToken'
 import type { CampaignTemplateId } from '~/constants/email/campaign'
 import type { KunActor } from '~/constants/role'
@@ -167,8 +168,8 @@ export const listCampaigns = async (
     failed: campaign.failed,
     lastError: campaign.last_error,
     creator: campaign.creator,
-    created: campaign.created,
-    finished: campaign.finished
+    created: toKunIsoDate(campaign.created),
+    finished: toKunIsoDateOrNull(campaign.finished)
   }))
 }
 

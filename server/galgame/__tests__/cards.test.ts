@@ -54,7 +54,7 @@ describe('fetchGalgameCardsByIds', () => {
       type: ['pc'],
       language: ['zh-Hans'],
       platform: ['windows'],
-      created: new Date('2026-11-21T00:00:00Z'),
+      created: '2026-11-21T00:00:00.000Z',
       _count: { favorite_folder: 1, resource: 2, comment: 3 },
       averageRating: 8.6
     })

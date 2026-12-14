@@ -61,12 +61,18 @@ export type KunJson<T> = 0 extends 1 & T
             ? KunJson<U>[]
             : { [K in keyof T]: KunJson<T[K]> }
 
+// handler 成功体的原始形状 (经 JSON 往返之前), 供契约测试核对服务端没有直接吐出裸 Date
+export type KunApiRawOut<
+  M extends KunApiMethod,
+  P extends KunApiRoutePath
+> = Exclude<KunRouteBody<KunApiHandler<M, P>>, string>
+
 // 成功时的应答体。失败一律是字符串, kunFetch 的返回类型自己补上 (成功体是 {} 时, 推导出来的
 // 联合里的 string 已经被 {} 吸收, 看不出来)
 export type KunApiOut<
   M extends KunApiMethod,
   P extends KunApiRoutePath
-> = KunJson<Exclude<KunRouteBody<KunApiHandler<M, P>>, string>>
+> = KunJson<KunApiRawOut<M, P>>
 
 export type KunApiInput<M extends KunApiMethod, P extends KunApiRoutePath> =
   KunApiHandler<M, P> extends { readonly __kunInput?: infer I } ? I : unknown

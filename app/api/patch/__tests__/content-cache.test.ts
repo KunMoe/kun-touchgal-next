@@ -119,9 +119,9 @@ const patchRow = {
   platform: ['windows'],
   content_limit: 'sfw',
   released: '2026-01-01',
-  resource_update_time: '2026-01-02T00:00:00.000Z',
-  created: '2026-01-01T00:00:00.000Z',
-  updated: '2026-01-03T00:00:00.000Z',
+  resource_update_time: new Date('2026-01-02T00:00:00.000Z'),
+  created: new Date('2026-01-01T00:00:00.000Z'),
+  updated: new Date('2026-01-03T00:00:00.000Z'),
   rating_stat: null,
   user: { id: 1, name: 'kun', avatar: '' },
   alias: [{ name: 'alias-1' }],
@@ -388,18 +388,23 @@ describe('详情计数读触发器计数列', () => {
   })
 })
 
-// 作品页 og 的 article 时间原样取这两个字段 (P01-03); Prisma 给的是 Date
-describe('详情的 created / updated 是 ISO 8601', () => {
+// 作品页 og 的 article 时间原样取这两个字段 (P01-03), 简介也产出同一 ISO 形态; Prisma 给的是 Date
+describe('详情与简介的时间字段是 ISO 8601', () => {
   const iso = {
     created: '2026-01-01T00:00:00.123Z',
     updated: '2026-01-03T00:00:00.456Z'
+  }
+  const introIso = {
+    ...iso,
+    resourceUpdateTime: '2026-01-02T00:00:00.789Z'
   }
 
   beforeEach(() => {
     findUniqueMock.mockResolvedValue({
       ...patchRow,
       created: new Date(iso.created),
-      updated: new Date(iso.updated)
+      updated: new Date(iso.updated),
+      resource_update_time: new Date(introIso.resourceUpdateTime)
     })
   })
 
@@ -412,13 +417,16 @@ describe('详情的 created / updated 是 ISO 8601', () => {
     expect(hit).toMatchObject(iso)
   })
 
-  it('getPatchPageData 回源与命中缓存都是 ISO', async () => {
+  it('getPatchPageData 回源与命中缓存的详情与简介都是 ISO 且形态一致', async () => {
     const miss = await getPatchPageData(input, null)
     const hit = await getPatchPageData(input, null)
 
     expect(findUniqueMock).toHaveBeenCalledTimes(1)
     expect(miss?.patch).toMatchObject(iso)
     expect(hit?.patch).toMatchObject(iso)
+    expect(miss?.intro).toMatchObject(introIso)
+    expect(hit?.intro).toMatchObject(introIso)
+    expect(miss).toEqual(hit)
   })
 })
 

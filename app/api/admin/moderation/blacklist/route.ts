@@ -3,6 +3,7 @@ import { formatModerationContentTypeLabel } from '~/constants/moderation'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
+import { toKunIsoDate } from '~/utils/isoDate'
 import {
   adminModerationBlacklistCreateSchema,
   adminModerationBlacklistDeleteSchema
@@ -27,7 +28,7 @@ export const GET = kunRoute.get({
       pattern: item.pattern,
       contentTypes: item.content_types,
       user: item.user,
-      created: item.created
+      created: toKunIsoDate(item.created)
     }))
 
     return { items }

@@ -135,7 +135,11 @@ describe('updateOidcClient', () => {
       admin
     )
 
-    expect(result).toEqual(updated)
+    expect(result).toEqual({
+      ...updated,
+      created: updated.created.toISOString(),
+      updated: updated.updated.toISOString()
+    })
     expect(rec.attempts[0].committed).toBe(true)
     expect(rec.labels()).toEqual([
       'oidc_client.findUnique',

@@ -1,3 +1,5 @@
+import type { KunIsoDate } from '~/types/date'
+
 export interface KunPatchRating {
   id: number
   uniqueId: string
@@ -11,8 +13,8 @@ export interface KunPatchRating {
   likeCount: number
   userId: number
   patchId: number
-  created: Date | string
-  updated: Date | string
+  created: KunIsoDate
+  updated: KunIsoDate
   user: KunUser
 }
 

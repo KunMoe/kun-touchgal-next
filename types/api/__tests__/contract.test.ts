@@ -12,8 +12,10 @@ import type {
   KunApiOut,
   KunApiPath,
   KunApiQuery,
+  KunApiRawOut,
   KunJson
 } from '~/types/api/contract'
+import type { KunIsoDate } from '~/types/date'
 
 // 出入参契约的金丝雀 (T73), 由 pnpm typecheck 执行; 运行时这里什么也不做。
 // 形状断言里的端点都是曾经被调用点写错过的: 推导一旦退化 (kunRoute 的返回类型被改宽、KunJson
@@ -61,6 +63,28 @@ type AnyInsideOf<M extends KunApiMethod> = {
     : never
 }[KunApiPath<M>]
 
+// 原始 handler 成功体里不能带着裸 Date (D08-R02 / P01-03): 日期必须经 toKunIsoDate 转成
+// KunIsoDate, 否则 RSC 与 JSON / Redis 缓存产出不同形态。只看前 6 层 (同 HasAny)
+type HasDate<T, D extends number = 6> = [D] extends [never]
+  ? false
+  : 0 extends 1 & T
+    ? false
+    : T extends Date
+      ? true
+      : T extends readonly (infer U)[]
+        ? HasDate<U, Depth[D]>
+        : T extends object
+          ? true extends { [K in keyof T]-?: HasDate<T[K], Depth[D]> }[keyof T]
+            ? true
+            : false
+          : false
+
+type DateInsideOf<M extends KunApiMethod> = {
+  [P in KunApiPath<M>]: true extends HasDate<KunApiRawOut<M, P>>
+    ? `${M} ${P}`
+    : never
+}[KunApiPath<M>]
+
 // 入参里推成 unknown 的键: 客户端交什么都编译得过。z.coerce.* 要带类型参数 (kunId 的写法),
 // z.preprocess 的回调参数要标注类型; 布尔开关不用 z.coerce.boolean (它把 'false' 当成 true)
 type UnknownKeys<T> = T extends object
@@ -102,6 +126,15 @@ describe('出参从 handler 推导', () => {
     >().toEqualTypeOf<never>()
   })
 
+  it('handler 原始出参的任何一层都没有裸 Date (由 tsc 检查)', () => {
+    expectTypeOf<
+      | DateInsideOf<'GET'>
+      | DateInsideOf<'POST'>
+      | DateInsideOf<'PUT'>
+      | DateInsideOf<'DELETE'>
+    >().toEqualTypeOf<never>()
+  })
+
   it('曾经写错过的端点按实际应答推出 (由 tsc 检查)', () => {
     // 成功体是 {}, 不是调用点曾经声明的整条评论
     expectTypeOf<
@@ -124,10 +157,10 @@ describe('出参从 handler 推导', () => {
       .exclude<{ require2FA: true }>()
       .toHaveProperty('dailyUploadMb')
       .toEqualTypeOf<{ used: number; limit: number }>()
-    // Date 经过 JSON 到客户端是字符串
+    // 服务端经 toKunIsoDate 产出 KunIsoDate, 经 JSON 往返后仍保留品牌
     expectTypeOf<
       KunApiOut<'GET', '/admin/oidc'>[number]['created']
-    >().toEqualTypeOf<string>()
+    >().toEqualTypeOf<KunIsoDate>()
     // 签到加的分曾经推成 number | undefined (randomNormalInt 循环之后隐式返回)
     expectTypeOf<KunApiOut<'POST', '/user/status/check-in'>>().toEqualTypeOf<{
       randomMoemoepoints: number
@@ -154,13 +187,15 @@ describe('出参从 handler 推导', () => {
         'GET',
         '/patch/comment'
       >['comments'][number]['reply'][number]['reply'][number]['created']
-    >().toEqualTypeOf<string>()
+    >().toEqualTypeOf<KunIsoDate>()
   })
 })
 
 describe('KunJson', () => {
   it('按 JSON 往返之后的形状换算 (由 tsc 检查)', () => {
     expectTypeOf<KunJson<Date>>().toEqualTypeOf<string>()
+    // KunIsoDate 品牌在 JSON 往返后原样保留
+    expectTypeOf<KunJson<KunIsoDate>>().toEqualTypeOf<KunIsoDate>()
     // undefined 留着: 值可能缺席的字段不能被收窄成必有
     expectTypeOf<KunJson<number | undefined>>().toEqualTypeOf<
       number | undefined

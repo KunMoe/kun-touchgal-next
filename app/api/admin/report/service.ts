@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminReportPaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate, toKunIsoDateOrNull } from '~/utils/isoDate'
 import { commentExcerpt } from '~/server/patch/comment/html'
 import type { AdminReport, AdminReportTargetType } from '~/types/api/admin'
 
@@ -61,8 +62,8 @@ export const getReport = async (
     status: report.status,
     reason: report.reason,
     handlerReply: report.handler_reply,
-    handledAt: report.handled_at,
-    created: report.created,
+    handledAt: toKunIsoDateOrNull(report.handled_at),
+    created: toKunIsoDate(report.created),
     sender: report.sender,
     reportedUser: report.reported_user,
     handler: report.handler,

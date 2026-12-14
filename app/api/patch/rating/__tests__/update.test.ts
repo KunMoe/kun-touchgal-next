@@ -130,8 +130,8 @@ describe('updatePatchRating', () => {
       likeCount: 3,
       userId: 7,
       patchId: 10,
-      created,
-      updated: created,
+      created: created.toISOString(),
+      updated: created.toISOString(),
       user: { id: 7, name: 'user', avatar: 'avatar' }
     })
   })

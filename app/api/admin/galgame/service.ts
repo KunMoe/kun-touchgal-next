@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminGalgamePaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { AdminGalgame } from '~/types/api/admin'
 
 export const getGalgame = async (
@@ -46,7 +47,7 @@ export const getGalgame = async (
     name: galgame.name,
     banner: galgame.banner,
     user: galgame.user,
-    created: galgame.created
+    created: toKunIsoDate(galgame.created)
   }))
 
   return { galgames, total }

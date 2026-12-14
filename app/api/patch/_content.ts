@@ -7,6 +7,7 @@ import { getKv, setKv, setKvIfAbsent } from '~/lib/redis'
 import { kunLog } from '~/lib/log.server'
 import { prisma } from '~/prisma/index'
 import { roundOneDecimal } from '~/utils/rating/average'
+import { toKunIsoDate } from '~/utils/isoDate'
 import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
 import { kunRecordCacheOutcome } from '~/server/cache/stats'
 import {
@@ -119,8 +120,8 @@ export const buildCachedPatch = (patch: CachedPatchSource): CachedPatch => ({
     avatar: patch.user.avatar
   },
   // ISO 8601: 作品页 og 的 article 时间原样取它们, 公开的 GET /api/patch 也回它们
-  created: new Date(patch.created).toISOString(),
-  updated: new Date(patch.updated).toISOString(),
+  created: toKunIsoDate(patch.created),
+  updated: toKunIsoDate(patch.updated),
   // 读触发器维护的计数列 (db/migrations/0002_patch_counters.sql); 关系 _count 会被
   // Prisma 编译成子表整表 GROUP BY, 每次未命中多耗 ~75ms
   _count: toGalgameCardCount(patch)
@@ -140,9 +141,9 @@ export const buildPatchIntroduction = async (
   alias: patch.alias.map((a) => a.name),
   tag: patch.tag.map((tag) => tag.tag),
   company: patch.company.map((company) => company.company),
-  created: patch.created,
-  updated: patch.updated,
-  resourceUpdateTime: patch.resource_update_time
+  created: toKunIsoDate(patch.created),
+  updated: toKunIsoDate(patch.updated),
+  resourceUpdateTime: toKunIsoDate(patch.resource_update_time)
 })
 
 // Redis 读失败时降级为直连数据库 (canWrite=false 表示本次不参与单飞、不写缓存),

@@ -1,4 +1,5 @@
 import { MESSAGE_TYPE } from '~/constants/message'
+import type { KunIsoDate } from '~/types/date'
 
 export interface Message {
   id: number
@@ -6,7 +7,7 @@ export interface Message {
   content: string
   status: number
   link: string
-  created: string | Date
+  created: KunIsoDate
   sender: KunUser | null
 }
 

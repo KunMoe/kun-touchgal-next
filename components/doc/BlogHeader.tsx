@@ -84,7 +84,7 @@ export const BlogHeader = ({ frontmatter }: BlogHeaderProps) => {
             className="inline-flex h-7 w-fit shrink-0 items-center gap-1.5 rounded-full bg-secondary-500/10 px-3 text-sm font-medium leading-none text-secondary-600 dark:text-secondary-400"
           >
             <CalendarDays className="size-4 shrink-0" aria-hidden="true" />
-            <time dateTime={new Date(frontmatter.date).toISOString()}>
+            <time dateTime={frontmatter.date}>
               {formatDate(frontmatter.date, {
                 isShowYear: true
               })}

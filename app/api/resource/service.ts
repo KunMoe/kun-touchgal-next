@@ -6,6 +6,7 @@ import {
   getResourceListCacheKey
 } from '~/server/resource/cache'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 import { getListResourceStatusWhere } from '~/server/viewer/contentVisibility'
 import {
   toCacheVariant,
@@ -89,7 +90,7 @@ const queryPatchResource = async (
     download: resource.download,
     patchId: resource.patch_id,
     patchName: resource.patch.name,
-    created: String(resource.created),
+    created: toKunIsoDate(resource.created),
     user: {
       id: resource.user.id,
       name: resource.user.name,

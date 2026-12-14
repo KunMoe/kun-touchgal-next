@@ -1,8 +1,10 @@
+import type { KunIsoDate } from '~/types/date'
+
 export interface Conversation {
   id: number
   otherUser: KunUser
   lastMessage: string
-  lastMessageTime: string | Date
+  lastMessageTime: KunIsoDate
   unreadCount: number
 }
 
@@ -10,11 +12,11 @@ export interface PrivateMessage {
   id: number
   content: string
   isDeleted: boolean
-  editedAt: string | Date | null
-  created: string | Date
+  editedAt: KunIsoDate | null
+  created: KunIsoDate
   sender: KunUser
 }
 
 export type MessageUpdateData =
   | { action: 'delete' }
-  | { action: 'edit'; content: string; editedAt: string | Date }
+  | { action: 'edit'; content: string; editedAt: KunIsoDate }

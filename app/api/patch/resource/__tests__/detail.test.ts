@@ -182,7 +182,7 @@ describe('getPatchResourceDetail', () => {
         id: 6,
         name: 'other',
         section: 'galgame',
-        created: String(created),
+        created: created.toISOString(),
         user: { name: 'uploader', avatar: '' }
       }
     ])

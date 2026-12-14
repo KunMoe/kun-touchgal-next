@@ -4,6 +4,7 @@ import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { encryptClientSecret } from '~/lib/oidc/secret'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { KunActor } from '~/constants/role'
 import type {
   oidcClientCreateSchema,
@@ -14,9 +15,43 @@ import type {
   AdminOidcClientWithSecret
 } from '~/types/api/oidc'
 
+type AdminOidcAuditSource = Pick<
+  AdminOidcClient,
+  | 'client_id'
+  | 'client_name'
+  | 'redirect_uris'
+  | 'post_logout_redirect_uris'
+  | 'scopes'
+  | 'grant_types'
+  | 'token_endpoint_auth_method'
+  | 'is_first_party'
+  | 'disabled'
+>
+
+type AdminOidcClientRow = Omit<AdminOidcClient, 'created' | 'updated'> & {
+  created: Date
+  updated: Date
+}
+
+const toAdminOidcClient = (row: AdminOidcClientRow): AdminOidcClient => ({
+  id: row.id,
+  client_id: row.client_id,
+  client_name: row.client_name,
+  redirect_uris: row.redirect_uris,
+  post_logout_redirect_uris: row.post_logout_redirect_uris,
+  grant_types: row.grant_types,
+  response_types: row.response_types,
+  scopes: row.scopes,
+  token_endpoint_auth_method: row.token_endpoint_auth_method,
+  is_first_party: row.is_first_party,
+  disabled: row.disabled,
+  created: toKunIsoDate(row.created),
+  updated: toKunIsoDate(row.updated)
+})
+
 // 进审计日志的字段是白名单: 逐个点名的非机密配置。client_secret (明文与密文) 不在其中,
 // 以后给这张表加列也不会自动带进日志
-const auditView = (client: AdminOidcClient) => ({
+const auditView = (client: AdminOidcAuditSource) => ({
   client_id: client.client_id,
   client_name: client.client_name,
   redirect_uris: client.redirect_uris,
@@ -29,10 +64,11 @@ const auditView = (client: AdminOidcClient) => ({
 })
 
 export const getOidcClients = async (): Promise<AdminOidcClient[]> => {
-  return prisma.oidc_client.findMany({
+  const rows = await prisma.oidc_client.findMany({
     orderBy: { created: 'desc' },
     omit: { client_secret: true }
   })
+  return rows.map(toAdminOidcClient)
 }
 
 // 三个写入口都与审计日志同一个事务: first-party 客户端会跳过同意页、自动建 Grant, 谁在什么
@@ -63,7 +99,7 @@ export const createOidcClient = (
       action: 'oidc_client.create',
       summary: `管理员 ${actor.name} 创建了 OIDC 客户端 (ID: ${row.id})\n\n${JSON.stringify(auditView(row))}`
     })
-    return { ...row, client_secret: clientSecret }
+    return { ...toAdminOidcClient(row), client_secret: clientSecret }
   })
 }
 
@@ -98,7 +134,7 @@ export const updateOidcClient = (
       action: 'oidc_client.update',
       summary: `管理员 ${actor.name} 更新了 OIDC 客户端 (ID: ${row.id})\n\n更新前:\n${JSON.stringify(before && auditView(before))}\n\n更新后:\n${JSON.stringify(auditView(row))}`
     })
-    return row
+    return toAdminOidcClient(row)
   })
 }
 

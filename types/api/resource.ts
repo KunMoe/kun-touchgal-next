@@ -1,3 +1,5 @@
+import type { KunIsoDate } from '~/types/date'
+
 export interface PatchResourceLinkSummary {
   size: string
 }
@@ -16,7 +18,7 @@ export interface PatchResource {
   download: number
   patchId: number
   patchName: string
-  created: string
+  created: KunIsoDate
   user: KunUser & {
     patchCount: number
     role: number

@@ -5,8 +5,6 @@ import type { CompanyDetail } from '~/types/api/company'
 export const generateKunMetadataTemplate = (
   company: CompanyDetail
 ): Metadata => {
-  const created = new Date(company.created).toISOString()
-
   return kunPageMetadata({
     title: `所属会社为 ${company.name} 的 Galgame`,
     description: company.introduction,
@@ -14,8 +12,8 @@ export const generateKunMetadataTemplate = (
     canonicalPath: `/company/${company.id}`,
     social: {
       article: {
-        publishedTime: created,
-        modifiedTime: created,
+        publishedTime: company.created,
+        modifiedTime: company.created,
         tags: company.alias
       },
       card: 'summary'

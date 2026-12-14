@@ -1018,7 +1018,7 @@ describe('listCampaigns', () => {
         failed: 0,
         lastError: '中继不可用',
         creator: null,
-        created: new Date('2026-11-22T00:00:00Z'),
+        created: '2026-11-22T00:00:00.000Z',
         finished: null
       }
     ])

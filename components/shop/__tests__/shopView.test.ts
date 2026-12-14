@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SHOP_MESSAGE } from '~/constants/shop'
 import { parseKunSiteDayEnd } from '~/utils/time'
+import { toKunIsoDate, toKunIsoDateOrNull } from '~/utils/isoDate'
 import {
   formatShopCodeExpiry,
   formatShopPoints,
@@ -117,8 +118,10 @@ describe('toShopOrderItems', () => {
       offerTitle: '商品 1',
       price: 10,
       code: `C${id}`,
-      codeExpiresAt,
-      created: '2026-12-01T00:00:00.000Z'
+      codeExpiresAt: toKunIsoDateOrNull(
+        codeExpiresAt ? new Date(codeExpiresAt) : null
+      ),
+      created: toKunIsoDate(new Date('2026-12-01T00:00:00.000Z'))
     })
     const now = Date.parse('2026-12-12T00:00:00Z')
     expect(

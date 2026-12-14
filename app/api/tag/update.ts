@@ -10,6 +10,7 @@ import {
   enqueueSearchOutboxBatch,
   kickSearchOutboxDrain
 } from '~/server/search/sync'
+import { tagDetailSelect, toTagDetail } from './get'
 import type { TagDetail } from '~/types/api/tag'
 
 export const updateTag = async (input: z.infer<typeof updateTagSchema>) => {
@@ -39,23 +40,16 @@ export const updateTag = async (input: z.infer<typeof updateTagSchema>) => {
     'tag.update',
     async (ctx) => {
       const { tx } = ctx
-      const newTag: TagDetail = await tx.patch_tag.update({
+      const updatedRow = await tx.patch_tag.update({
         where: { id: tagId },
         data: {
           name,
           introduction,
           alias
         },
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              avatar: true
-            }
-          }
-        }
+        select: tagDetailSelect
       })
+      const newTag: TagDetail = toTagDetail(updatedRow)
       const patchIds = shouldSyncSearch
         ? (
             await tx.patch_tag_relation.findMany({

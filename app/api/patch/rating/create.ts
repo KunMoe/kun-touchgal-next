@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
+import { toKunIsoDate } from '~/utils/isoDate'
 import { patchRatingCreateSchema } from '~/validations/patch'
 import { recomputePatchRatingStat } from '~/server/patch/rating/stat'
 import { invalidatePatchContentCache } from '~/server/patch/cache'
@@ -118,8 +119,8 @@ export const createPatchRating = async (
     likeCount: 0,
     userId: data.user_id,
     patchId: data.patch_id,
-    created: data.created,
-    updated: data.updated,
+    created: toKunIsoDate(data.created),
+    updated: toKunIsoDate(data.updated),
     user: data.user
   } satisfies KunPatchRating
 }

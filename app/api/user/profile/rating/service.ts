@@ -6,6 +6,7 @@ import type { UserRating } from '~/types/api/user'
 import { PatchRefSelectField } from '~/constants/api/select'
 import { visibleWhere } from '~/server/content/visibility'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 
 export const getUserPatchRating = async (
   input: z.infer<typeof getUserInfoSchema>,
@@ -42,7 +43,7 @@ export const getUserPatchRating = async (
     shortSummary: rating.short_summary,
     spoilerLevel: rating.spoiler_level,
     like: rating._count.like,
-    created: String(rating.created)
+    created: toKunIsoDate(rating.created)
   }))
 
   return { ratings, total }

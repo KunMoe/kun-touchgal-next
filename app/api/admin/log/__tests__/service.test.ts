@@ -65,7 +65,7 @@ describe('getLog', () => {
           id: 3,
           type: 'update',
           content: '在任管理员的操作',
-          created,
+          created: created.toISOString(),
           actorName: 'root',
           user: { id: 1, name: 'root-改名之后', avatar: 'a.avif' }
         },
@@ -73,7 +73,7 @@ describe('getLog', () => {
           id: 2,
           type: 'delete',
           content: '已离任管理员的操作',
-          created,
+          created: created.toISOString(),
           actorName: 'former-admin',
           user: null
         },
@@ -81,7 +81,7 @@ describe('getLog', () => {
           id: 1,
           type: 'create',
           content: '很早的一行',
-          created,
+          created: created.toISOString(),
           actorName: null,
           user: null
         }

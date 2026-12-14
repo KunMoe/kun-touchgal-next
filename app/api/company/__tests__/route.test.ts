@@ -82,7 +82,8 @@ vi.mock('~/server/search/sync', () => ({
   kickSearchOutboxDrain: kickDrainMock
 }))
 
-vi.mock('~/app/api/company/service', () => ({
+vi.mock('~/app/api/company/service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/app/api/company/service')>()),
   getCompanyById: vi.fn()
 }))
 
@@ -107,6 +108,15 @@ const CREATE_INPUT = {
   parent_brand: []
 }
 const COMPANY = { id: 1, name: 'Key', count: 0, alias: [] }
+const COMPANY_DETAIL_ROW = {
+  ...COMPANY,
+  introduction: '',
+  primary_language: ['ja'],
+  official_website: [],
+  parent_brand: [],
+  created: new Date('2026-01-01T00:00:00.000Z'),
+  user: null
+}
 const request = new Request('http://localhost') as unknown as Parameters<
   typeof POST
 >[0]
@@ -117,7 +127,7 @@ beforeEach(() => {
   findFirstMock.mockResolvedValue(null)
   findUniqueMock.mockResolvedValue({ name: 'Key-old' })
   createMock.mockResolvedValue(COMPANY)
-  updateMock.mockResolvedValue(COMPANY)
+  updateMock.mockResolvedValue(COMPANY_DETAIL_ROW)
   deleteMock.mockResolvedValue(COMPANY)
   relationFindManyMock.mockResolvedValue([{ patch_id: 11 }, { patch_id: 12 }])
   transactionMock.mockImplementation(async (fn) => fn(tx))

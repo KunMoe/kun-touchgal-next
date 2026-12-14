@@ -42,7 +42,8 @@ vi.mock('~/server/search/sync', () => ({
   kickSearchOutboxDrain: kickDrainMock
 }))
 
-vi.mock('~/app/api/company/service', () => ({
+vi.mock('~/app/api/company/service', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/app/api/company/service')>()),
   getCompanyById: vi.fn()
 }))
 
@@ -55,7 +56,23 @@ import { DELETE, POST, PUT } from '~/app/api/company/route'
 const ADMIN_ONLY = '本页面仅管理员可访问'
 const COMPANY_ID = 8
 const CREATED = { id: COMPANY_ID, name: 'Key', count: 0, alias: [] }
-const UPDATED = { id: COMPANY_ID, name: 'Key' }
+const UPDATED_AT = new Date('2026-01-01T00:00:00.000Z')
+const UPDATED_ROW = {
+  id: COMPANY_ID,
+  name: 'Key',
+  count: 0,
+  alias: [],
+  introduction: '',
+  primary_language: ['ja'],
+  official_website: [],
+  parent_brand: [],
+  created: UPDATED_AT,
+  user: null
+}
+const UPDATED = {
+  ...UPDATED_ROW,
+  created: UPDATED_AT.toISOString()
+}
 
 const asPayload = (role: number) => ({ uid: 7, name: 'kun', role })
 
@@ -133,7 +150,7 @@ describe('POST /api/company 闸门 (company.manage)', () => {
 
 describe('PUT /api/company 闸门 (company.manage)', () => {
   beforeEach(() => {
-    transactionMock.mockResolvedValue({ newCompany: UPDATED, patchIds: [] })
+    transactionMock.mockResolvedValue({ newCompany: UPDATED_ROW, patchIds: [] })
   })
 
   it('请求体非法时返回校验消息, 且解析先于鉴权不读会话', async () => {

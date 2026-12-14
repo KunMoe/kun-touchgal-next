@@ -8,6 +8,7 @@ import {
   newShopRequestKey,
   reduceShopDialog
 } from '../purchaseFlow'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { ShopPurchaseBody, ShopPurchaseOutcome } from '../purchaseFlow'
 import type { ShopOfferView, ShopPurchaseResult } from '~/types/api/shop'
 
@@ -34,7 +35,7 @@ const result = (
     price,
     code: `CODE-${offerId}`,
     codeExpiresAt: null,
-    created: '2026-12-12T06:00:00.000Z'
+    created: toKunIsoDate(new Date('2026-12-12T06:00:00.000Z'))
   },
   offer: { ...offer(offerId, price), stock: 4, viewerUsed: 1 },
   replayed

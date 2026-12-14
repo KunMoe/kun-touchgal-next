@@ -3,6 +3,7 @@ import type { ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { KunNowProvider } from '~/components/kun/KunNowProvider'
+import { toKunIsoDate } from '~/utils/isoDate'
 import { KunAboutCard } from '../Card'
 
 // /doc 是 force-static, 根布局下发的服务端 now 在这里是构建时刻: 卡片若显示相对时间,
@@ -17,7 +18,7 @@ const renderCardAt = (now: number) =>
         post: {
           title: 'kun-doc',
           banner: '/kun-doc.webp',
-          date: '2026-05-11T00:00:00.000Z',
+          date: toKunIsoDate(new Date('2026-05-11T00:00:00.000Z')),
           description: '',
           textCount: 1,
           slug: 'notice/kun-doc',

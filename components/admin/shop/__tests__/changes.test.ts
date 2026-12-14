@@ -23,6 +23,7 @@ import {
   adminShopOfferCreateSchema,
   adminShopOfferUpdateSchema
 } from '~/validations/shop'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { ShopOfferDraft } from '~/components/admin/shop/changes'
 import type { AdminShopOffer } from '~/types/api/shop'
 
@@ -35,8 +36,8 @@ const offer: AdminShopOffer = {
   limitPeriod: 'month',
   onSale: true,
   codes: { total: 10, claimed: 3, available: 5, expired: 2 },
-  created: '2026-12-01T00:00:00.000Z',
-  updated: '2026-12-02T00:00:00.000Z'
+  created: toKunIsoDate(new Date('2026-12-01T00:00:00.000Z')),
+  updated: toKunIsoDate(new Date('2026-12-02T00:00:00.000Z'))
 }
 
 const draft = (patch: Partial<ShopOfferDraft> = {}): ShopOfferDraft => ({

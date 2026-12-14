@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { ShopPurchaseResult } from '~/types/api/shop'
 
 // 走真实的 kunRoute 与解析器: 游客与坏入参在 handler 之前被拦下, 不碰 service
@@ -50,7 +51,7 @@ const result: ShopPurchaseResult = {
     price: 100,
     code: 'CODE-77',
     codeExpiresAt: null,
-    created: '2026-11-20T01:02:03.004Z'
+    created: toKunIsoDate(new Date('2026-11-20T01:02:03.004Z'))
   },
   offer: {
     id: 5,

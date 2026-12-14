@@ -2985,6 +2985,39 @@ export const KUN_INVARIANTS = [
         "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title }, alias: { some: { name: { contains: title, mode: 'insensitive' } } } } })"
       ]
     }
+  },
+  {
+    id: 'inv-date-01',
+    statement:
+      '断言目标类型里出现 KunIsoDate 的 as / <> 断言只许出现在 utils/isoDate.ts 里',
+    reason:
+      'KunIsoDate 的品牌只存在于编译期, 代表由 Date 经 toKunIsoDate 转出的标准 UTC ISO 8601 字符串; 随手断言会把 String(date) 等本地格式字符串放行到 DTO 与 OG 元数据汇点 (P01-03 / D08-R02)',
+    removeWhen: 'KunIsoDate 品牌被移除',
+    ignores: ['utils/isoDate.ts', '**/__tests__/**'],
+    enforce: {
+      kind: 'syntax',
+      selectors: [
+        ":matches(TSAsExpression, TSTypeAssertion) > .typeAnnotation Identifier[name='KunIsoDate']"
+      ]
+    },
+    examples: {
+      file: 'app/api/kunInvariantExample.ts',
+      bad: [
+        'export const d = (v: Date) => String(v) as KunIsoDate',
+        'export const d = (v: string) => v as unknown as KunIsoDate',
+        'export const d = (v: string) => <KunIsoDate>v',
+        'export const d = (v: string | null) => v as KunIsoDate | null',
+        'export const d = (v: string[]) => v as KunIsoDate[]',
+        'export const d = (v: string) => v as DateTypes.KunIsoDate',
+        "export const d = (v: string) => v as import('~/types/date').KunIsoDate"
+      ],
+      good: [
+        "import { toKunIsoDate } from '~/utils/isoDate'\nexport const d = (v: Date) => toKunIsoDate(v)",
+        'export const len = (v: KunIsoDate) => v.length',
+        'export const keep = (v: KunIsoDate): KunIsoDate => v',
+        'export const pick = (x: unknown) => fn<KunIsoDate>(x) as Other'
+      ]
+    }
   }
 ]
 

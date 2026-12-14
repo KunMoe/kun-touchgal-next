@@ -1,6 +1,7 @@
 import { Prisma } from '~/prisma/generated/prisma/client'
 import { visibleSql } from '~/server/content/visibility'
 import { commentHtmlText } from '~/server/patch/comment/html'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { KunTx } from '~/prisma/index'
 import type { PatchComment } from '~/types/api/patch'
 import type { KunSafeHtml } from '~/types/content'
@@ -98,8 +99,8 @@ export const toPatchComment = (
   replyToId: row.parent_id,
   userId: row.user_id,
   patchId: row.patch_id,
-  created: String(row.created),
-  updated: String(row.updated),
+  created: toKunIsoDate(row.created),
+  updated: toKunIsoDate(row.updated),
   reply,
   user: toKunUser(row.user),
   quotedContent: null,

@@ -1,3 +1,5 @@
+import { toKunIsoDate } from '~/utils/isoDate'
+
 // TODO: type
 // type SelectFieldKey = Exclude<keyof GalgameCard, '_count'> & {
 //   select: {
@@ -79,7 +81,7 @@ export const toGalgameCard = (row: GalgameCardRow): GalgameCard => ({
   type: row.type,
   language: row.language,
   platform: row.platform,
-  created: row.created,
+  created: toKunIsoDate(row.created),
   _count: toGalgameCardCount(row),
   averageRating: row.rating_stat?.avg_overall
     ? Math.round(row.rating_stat.avg_overall * 10) / 10

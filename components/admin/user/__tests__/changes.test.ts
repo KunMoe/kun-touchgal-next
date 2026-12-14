@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { kunAdminUserChanges } from '~/components/admin/user/changes'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { AdminUser } from '~/types/api/admin'
 
 const baseline: AdminUser = {
@@ -13,7 +14,7 @@ const baseline: AdminUser = {
   status: 0,
   dailyImageCount: 51,
   moemoepoint: -5,
-  created: '2026-11-25T00:00:00.000Z',
+  created: toKunIsoDate(new Date('2026-11-25T00:00:00.000Z')),
   _count: { patch: 0, patch_resource: 0 }
 }
 

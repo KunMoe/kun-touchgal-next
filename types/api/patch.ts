@@ -1,5 +1,6 @@
 import { Tag } from './tag'
 import type { KunSafeHtml } from '~/types/content'
+import type { KunIsoDate } from '~/types/date'
 import { Company } from './company'
 
 export interface Patch {
@@ -30,8 +31,8 @@ export interface Patch {
     name: string
     avatar: string
   }
-  created: string
-  updated: string
+  created: KunIsoDate
+  updated: KunIsoDate
   _count: {
     favorite_folder: number
     resource: number
@@ -63,9 +64,9 @@ export interface PatchIntroduction {
   alias: string[]
   tag: Tag[]
   company: Company[]
-  resourceUpdateTime: Date | string
-  created: Date | string
-  updated: Date | string
+  resourceUpdateTime: KunIsoDate
+  created: KunIsoDate
+  updated: KunIsoDate
 }
 
 export interface PatchUpdate {
@@ -103,7 +104,7 @@ export interface PatchResourceCore {
   status: number
   userId: number
   patchId: number
-  created: string
+  created: KunIsoDate
   user: KunUser & {
     role: number
   }
@@ -130,8 +131,8 @@ export interface PatchComment {
   parentId: number | null
   userId: number
   patchId: number
-  created: string
-  updated: string
+  created: KunIsoDate
+  updated: KunIsoDate
   reply: PatchComment[]
   user: KunUser
   quotedContent?: string | null

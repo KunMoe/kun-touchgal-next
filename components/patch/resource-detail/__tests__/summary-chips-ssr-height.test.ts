@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { GalgameSummaryCard } from '../GalgameSummaryCard'
+import { toKunIsoDate } from '~/utils/isoDate'
 
 // 类型 chip 的两行截断由 layout effect 在水合时才算出, SSR 首帧显示层是全量 chip;
 // 显示层必须用 CSS 封顶到两行, 否则移动端水合时卡片变矮, 下方主列整体上移 32px/行
@@ -25,7 +26,7 @@ const galgame: GalgameCard = {
   ],
   language: ['zh-Hans'],
   platform: ['windows'],
-  created: '2026-01-01T00:00:00.000Z',
+  created: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
   _count: { favorite_folder: 0, resource: 0, comment: 0 }
 }
 

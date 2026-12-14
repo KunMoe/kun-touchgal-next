@@ -2,6 +2,7 @@ import { prisma } from '~/prisma/index'
 import type { KunTx } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 import { isCreatorRole } from '~/constants/permission'
 import { CREATOR_APPLY_MIN_RESOURCES } from '~/constants/ticket'
 import type { CreatorApplicationStatus } from '~/constants/ticket'
@@ -109,7 +110,7 @@ export const listCreatorApplications = async (input: {
     status: row.status as CreatorApplicationStatus,
     user: { id: row.user.id, name: row.user.name, avatar: row.user.avatar },
     patchResourceCount: row.user._count.patch_resource,
-    created: row.created
+    created: toKunIsoDate(row.created)
   }))
   return { creators, total }
 }

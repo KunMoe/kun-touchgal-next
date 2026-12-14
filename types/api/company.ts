@@ -1,3 +1,5 @@
+import type { KunIsoDate } from '~/types/date'
+
 export interface Company {
   id: number
   name: string
@@ -10,7 +12,7 @@ export interface CompanyDetail extends Company {
   primary_language: string[]
   official_website: string[]
   parent_brand: string[]
-  created: string | Date
+  created: KunIsoDate
   // 建会社的账号已删除时为 null
   user: KunUser | null
 }

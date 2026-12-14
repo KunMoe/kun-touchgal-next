@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminPaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { AdminLog } from '~/types/api/admin'
 
 export const getLog = async (input: z.infer<typeof adminPaginationSchema>) => {
@@ -28,7 +29,7 @@ export const getLog = async (input: z.infer<typeof adminPaginationSchema>) => {
     user: log.user,
     actorName: log.actor_name,
     content: log.content,
-    created: log.created
+    created: toKunIsoDate(log.created)
   }))
 
   return { logs, total }

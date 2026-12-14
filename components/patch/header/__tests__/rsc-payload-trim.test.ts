@@ -1,5 +1,6 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { Patch, PatchIntroduction } from '~/types/api/patch'
 import type { KunSafeHtml } from '~/types/content'
 
@@ -58,8 +59,8 @@ const createPatch = (): Patch => ({
     recommend: { strong_no: 0, no: 0, neutral: 0, yes: 0, strong_yes: 0 }
   },
   user: { id: 2, name: 'moe', avatar: '' },
-  created: '2026-01-01',
-  updated: '2026-01-01',
+  created: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
+  updated: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
   _count: { favorite_folder: 0, resource: 0, comment: 0 }
 })
 
@@ -73,9 +74,9 @@ const createIntro = (): PatchIntroduction => ({
     { id: 12, name: '标签乙', count: 4, alias: [] }
   ],
   company: [],
-  resourceUpdateTime: '2026-01-01',
-  created: '2026-01-01',
-  updated: '2026-01-01'
+  resourceUpdateTime: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
+  created: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
+  updated: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z'))
 })
 
 const PURCHASE_LINKS = [

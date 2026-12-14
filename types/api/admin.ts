@@ -5,6 +5,7 @@ import type {
 } from '~/constants/ticket'
 import type { PurgedUserReference } from '~/server/account/userReferences'
 import type { ModerationHealth } from '~/server/moderation/health'
+import type { KunIsoDate } from '~/types/date'
 
 export type AdminStatsName =
   'user' | 'active' | 'patch' | 'patch_resource' | 'patch_comment'
@@ -36,7 +37,7 @@ export interface AdminUser {
   status: number
   dailyImageCount: number
   moemoepoint: number
-  created: Date | string
+  created: KunIsoDate
   _count: {
     patch: number
     patch_resource: number
@@ -61,7 +62,7 @@ export interface AdminCreator {
   status: CreatorApplicationStatus
   user: KunUser
   patchResourceCount: number
-  created: Date | string
+  created: KunIsoDate
 }
 
 export interface AdminGalgame {
@@ -70,7 +71,7 @@ export interface AdminGalgame {
   name: string
   banner: string
   user: KunUser
-  created: Date | string
+  created: KunIsoDate
 }
 
 // 后台资源列表 (app/api/patch/resource/_dto.ts 的 toAdminResource): 不带点赞与上传者资源数
@@ -88,7 +89,7 @@ export interface AdminComment {
   patchName: string
   patchId: number
   like: number
-  created: Date | string
+  created: KunIsoDate
   // 0 - 正常, 1 - 待审核, 2 - 隐藏 (/admin only)
   status: number
 }
@@ -107,7 +108,7 @@ export interface AdminRating {
   like: number
   // 0 - 正常, 1 - 待审核, 2 - 隐藏 (/admin only)
   status: number
-  created: Date | string
+  created: KunIsoDate
 }
 
 export interface AdminFeedback {
@@ -119,7 +120,7 @@ export interface AdminFeedback {
   user: KunUser
   // 游戏已删除 (或搬迁之前就反查不到) 时为 null
   patch: { uniqueId: string; name: string } | null
-  created: Date | string
+  created: KunIsoDate
 }
 
 export type AdminReportTargetType = 'comment' | 'rating'
@@ -151,8 +152,8 @@ export interface AdminReport {
   status: number
   reason: string
   handlerReply: string
-  handledAt: Date | string | null
-  created: Date | string
+  handledAt: KunIsoDate | null
+  created: KunIsoDate
   sender: KunUser
   reportedUser: KunUser | null
   handler: KunUser | null
@@ -170,7 +171,7 @@ export interface AdminLog {
   // 以及此后 cron 写的行 (群发任务收尾) 没有
   actorName: string | null
   content: string
-  created: Date | string
+  created: KunIsoDate
 }
 
 // 一次群发邮件任务的进度 (server/mail/campaign.ts)。total 是创建时估计的收件人数,
@@ -191,8 +192,8 @@ export interface AdminMailCampaign {
   lastError: string
   // 发起的管理员账号已删除时为 null
   creator: KunUser | null
-  created: Date | string
-  finished: Date | string | null
+  created: KunIsoDate
+  finished: KunIsoDate | null
 }
 
 // 删号一次请求的结果 (server/account/deleteAccount.ts)。内容多的账号要分几次请求才能清完:
@@ -256,8 +257,8 @@ export interface AdminModerationTask {
     uniqueId: string
     name: string
   } | null
-  created: Date | string
-  reviewed: Date | string | null
+  created: KunIsoDate
+  reviewed: KunIsoDate | null
 }
 
 export interface AdminModerationBlacklistItem {
@@ -267,7 +268,7 @@ export interface AdminModerationBlacklistItem {
   contentTypes: string[]
   // 添加规则的管理员账号已删除时为 null
   user: KunUser | null
-  created: Date | string
+  created: KunIsoDate
 }
 
 export interface AdminModerationStats {
@@ -278,7 +279,7 @@ export interface AdminModerationStats {
   // 审核 worker 上报的车道状态; null = 超过两分钟没有上报 (cron 进程可能没在运行)
   worker: ModerationHealth | null
   // 最早一条仍在待审核的任务的创建时间; 队列为空时为 null
-  oldestPendingAt: Date | string | null
+  oldestPendingAt: KunIsoDate | null
   // 转人工的任务按失败类别 (MODERATION_FAILURE_KIND) 计数
   manualKindCounts: Record<string, number>
   // 没有失败类别的转人工任务: AI 拿不准的 (有裁决), 与引入失败类别之前转人工的

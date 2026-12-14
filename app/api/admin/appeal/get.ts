@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminAppealPaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 import {
   APPEAL_LINK_SELECT,
   getAppealModelName
@@ -101,8 +102,8 @@ export const getAppeals = async (
     rejectReason: appeal.task.reject_reason,
     patch: patchMap.get(`${appeal.content_type}:${appeal.content_id}`) ?? null,
     user: appeal.user,
-    created: appeal.created,
-    updated: appeal.updated
+    created: toKunIsoDate(appeal.created),
+    updated: toKunIsoDate(appeal.updated)
   }))
 
   return { appeals, total }

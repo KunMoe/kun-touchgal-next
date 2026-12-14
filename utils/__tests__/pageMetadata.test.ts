@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { toKunIsoDate } from '~/utils/isoDate'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import { kunDocumentTitle, kunPageMetadata } from '~/utils/pageMetadata'
 
@@ -140,8 +141,8 @@ describe('kunPageMetadata', () => {
         title: '某会社',
         social: {
           article: {
-            publishedTime: '2026-01-01T00:00:00.000Z',
-            modifiedTime: '2026-01-02T00:00:00.000Z',
+            publishedTime: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
+            modifiedTime: toKunIsoDate(new Date('2026-01-02T00:00:00.000Z')),
             tags: ['别名']
           }
         }

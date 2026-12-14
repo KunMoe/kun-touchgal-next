@@ -3,6 +3,7 @@ import { prisma } from '~/prisma/index'
 import { INT4_MAX } from '~/constants/db-limits'
 import { adminUserPaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { AdminUser } from '~/types/api/admin'
 
 export const getUserInfo = async (
@@ -69,7 +70,7 @@ export const getUserInfo = async (
     bio: user.bio,
     avatar: user.avatar,
     role: user.role,
-    created: user.created,
+    created: toKunIsoDate(user.created),
     status: user.status,
     dailyImageCount: user.daily_image_count,
     moemoepoint: user.moemoepoint,

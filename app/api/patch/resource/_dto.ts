@@ -1,3 +1,4 @@
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { PatchResource, PatchResourceCore } from '~/types/api/patch'
 import type { AdminResource } from '~/types/api/admin'
@@ -93,7 +94,7 @@ export const toResourceCore = (row: ResourceCoreRow): PatchResourceCore => ({
   status: row.status,
   userId: row.user_id,
   patchId: row.patch_id,
-  created: String(row.created),
+  created: toKunIsoDate(row.created),
   user: {
     id: row.user.id,
     name: row.user.name,

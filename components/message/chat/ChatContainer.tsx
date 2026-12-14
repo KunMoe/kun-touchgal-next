@@ -20,6 +20,7 @@ import type {
   MessageUpdateData,
   PrivateMessage
 } from '~/types/api/conversation'
+import type { KunIsoDate } from '~/types/date'
 
 interface Props {
   conversationId: number
@@ -99,7 +100,7 @@ export const ChatContainer = ({
   }, [list.loadedPage])
 
   const handleMessageSent = useCallback(
-    (newMessage: { id: number; content: string; created: string }) => {
+    (newMessage: { id: number; content: string; created: KunIsoDate }) => {
       const message: PrivateMessage = {
         id: newMessage.id,
         content: newMessage.content,

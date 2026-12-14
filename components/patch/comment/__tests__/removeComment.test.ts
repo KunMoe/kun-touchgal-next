@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { removeComment } from '~/components/patch/comment/removeComment'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { PatchComment } from '~/types/api/patch'
 import type { KunSafeHtml } from '~/types/content'
 
@@ -19,8 +20,8 @@ const comment = (
   ...(replyToId === undefined ? {} : { replyToId }),
   userId: 1,
   patchId: 1,
-  created: '',
-  updated: '',
+  created: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
+  updated: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
   reply: [],
   user: { id: 1, name: 'a', avatar: '' }
 })

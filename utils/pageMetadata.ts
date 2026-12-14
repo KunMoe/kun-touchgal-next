@@ -1,6 +1,7 @@
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import type { Metadata } from 'next'
 import type { KunSiteImage } from '~/config/config'
+import type { KunIsoDate } from '~/types/date'
 
 // Next 对 openGraph / twitter 是整块替换, 不逐字段合并: 页面只要自己写了其中一块,
 // 根布局给的 siteName、locale、url 就全没了。所以根布局与页面都从这两份基线展开。
@@ -26,8 +27,12 @@ export interface KunPageSocial {
   description?: string
   // 换掉站点的分享图
   images?: KunSiteImage[]
-  // 详情页按文章输出: og:type 为 article, 并带上给出的时间与标签
-  article?: { publishedTime?: string; modifiedTime?: string; tags?: string[] }
+  // 详情页按文章输出: og:type 为 article, 并带上给出的时间与标签 (时间一律由 KunIsoDate 保证为 ISO 8601)
+  article?: {
+    publishedTime?: KunIsoDate
+    modifiedTime?: KunIsoDate
+    tags?: string[]
+  }
   // twitter 卡片的版式, 不写是大图
   card?: 'summary'
 }

@@ -1,4 +1,5 @@
 import { toShopLimitPeriod } from '~/constants/shop'
+import { toKunIsoDate, toKunIsoDateOrNull } from '~/utils/isoDate'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { ShopOfferView, ShopOrderView } from '~/types/api/shop'
 
@@ -56,6 +57,6 @@ export const toShopOrderView = (row: ShopOrderRow): ShopOrderView => ({
   offerTitle: row.offer.title,
   price: row.price,
   code: row.code.code,
-  codeExpiresAt: row.code.expires_at?.toISOString() ?? null,
-  created: row.created.toISOString()
+  codeExpiresAt: toKunIsoDateOrNull(row.code.expires_at),
+  created: toKunIsoDate(row.created)
 })

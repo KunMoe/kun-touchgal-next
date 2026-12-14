@@ -3,6 +3,7 @@ import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { invalidateUnread } from '~/server/message/unread/cache'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate, toKunIsoDateOrNull } from '~/utils/isoDate'
 import {
   getConversationMessagesSchema,
   sendPrivateMessageSchema,
@@ -63,8 +64,8 @@ export const getConversationMessages = async (
     id: msg.id,
     content: msg.is_deleted ? '' : msg.content,
     isDeleted: msg.is_deleted,
-    editedAt: msg.edited_at,
-    created: msg.created,
+    editedAt: toKunIsoDateOrNull(msg.edited_at),
+    created: toKunIsoDate(msg.created),
     sender: msg.sender
   }))
 
@@ -123,7 +124,7 @@ export const sendMessage = async (
   return {
     id: message.id,
     content: message.content,
-    created: message.created
+    created: toKunIsoDate(message.created)
   }
 }
 
@@ -172,7 +173,7 @@ export const updateMessage = async (
   return {
     id: updated.id,
     content: updated.content,
-    editedAt
+    editedAt: toKunIsoDate(editedAt)
   }
 }
 

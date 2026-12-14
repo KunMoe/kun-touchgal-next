@@ -1,9 +1,10 @@
+import type { KunIsoDate } from '~/types/date'
 import type { KunPostFrontmatter } from './postIndex'
 
 export interface KunPostMetadata {
   title: string
   banner: string
-  date: string
+  date: KunIsoDate
   description: string
   textCount: number
   slug: string
@@ -14,7 +15,7 @@ export interface KunTreeNode {
   name: string
   label: string
   path: string
-  date: string
+  date: KunIsoDate | ''
   children?: KunTreeNode[]
   type: 'file' | 'directory'
 }

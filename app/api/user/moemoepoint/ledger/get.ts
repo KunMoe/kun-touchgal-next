@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 import { getPointLedgerSchema } from '~/validations/user'
 
 // 收支明细: 访客自己的萌萌点流水 (point_ledger, 写者只有 server/points/account.ts)。
@@ -26,7 +27,7 @@ export const getPointLedger = async (
       id: row.id,
       delta: row.delta,
       reason: row.reason,
-      created: row.created.toISOString()
+      created: toKunIsoDate(row.created)
     })),
     total
   }

@@ -8,6 +8,7 @@ import path from 'path'
 import matter from 'gray-matter'
 import * as z from 'zod'
 import { kunIsDev } from '~/config/env.public'
+import { toKunIsoDate } from '~/utils/isoDate'
 import { markdownToText } from '~/utils/markdownToText'
 
 const POST_EXTENSION = '.mdx'
@@ -66,7 +67,7 @@ export const kunPostFrontmatterSchema = z.strictObject({
       })
       return z.NEVER
     }
-    return new Date(time).toISOString()
+    return toKunIsoDate(new Date(time))
   }),
   pin: z
     .boolean()

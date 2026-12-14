@@ -3,6 +3,7 @@ import { prisma } from '~/prisma/index'
 import { Prisma } from '~/prisma/generated/prisma/client'
 import { readModerationHealth } from '~/server/moderation/health'
 import { getKunSiteDayStart } from '~/utils/time'
+import { toKunIsoDateOrNull } from '~/utils/isoDate'
 import type { AdminModerationStats } from '~/types/api/admin'
 
 export const GET = kunRoute.get({
@@ -67,7 +68,7 @@ export const GET = kunRoute.get({
       tokensIn: tokenAgg._sum.tokens_in ?? 0,
       tokensOut: tokenAgg._sum.tokens_out ?? 0,
       worker,
-      oldestPendingAt: oldestPending._min.created,
+      oldestPendingAt: toKunIsoDateOrNull(oldestPending._min.created),
       manualKindCounts: Object.fromEntries(
         manualKindGroups
           .filter((group) => group.failure_kind)

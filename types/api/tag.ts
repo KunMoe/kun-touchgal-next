@@ -1,3 +1,5 @@
+import type { KunIsoDate } from '~/types/date'
+
 export interface Tag {
   id: number
   name: string
@@ -7,7 +9,7 @@ export interface Tag {
 
 export interface TagDetail extends Tag {
   introduction: string
-  created: string | Date
+  created: KunIsoDate
   // 建标签的账号已删除时为 null
   user: KunUser | null
 }

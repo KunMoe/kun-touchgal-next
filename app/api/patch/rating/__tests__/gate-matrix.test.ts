@@ -205,6 +205,8 @@ describe('评价编辑 / 删除的锁下复检逐格对照期望表', () => {
         patch: { unique_id: 'kun123' },
         like: [],
         _count: { like: 0 },
+        created: new Date('2026-01-01T00:00:00.000Z'),
+        updated: new Date('2026-01-01T00:00:00.000Z'),
         user: { id: GATE_OWNER_UID, name: 'owner', avatar: '' }
       })
       const lockedRows = c.locked ? [{ id: RATING_ID, ...c.locked }] : []

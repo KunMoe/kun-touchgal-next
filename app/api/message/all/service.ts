@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { getMessageSchema } from '~/validations/message'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 import type { Message } from '~/types/api/message'
 
 export const getMessage = async (
@@ -40,7 +41,7 @@ export const getMessage = async (
     content: msg.content,
     status: msg.status,
     link: msg.link,
-    created: msg.created,
+    created: toKunIsoDate(msg.created),
     sender: msg.sender
   }))
 

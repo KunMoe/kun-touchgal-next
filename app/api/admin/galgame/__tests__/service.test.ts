@@ -88,7 +88,7 @@ describe('getGalgame 查询形状', () => {
           name: 'kun',
           banner: 'https://example.com/b.webp',
           user,
-          created
+          created: created.toISOString()
         }
       ],
       total: 1

@@ -112,7 +112,7 @@ const DYNAMIC_LAYERS: Record<string, Metadata> = {
     frontmatter: {
       title: '某文档',
       description: '文档描述',
-      date: '2026-01-01',
+      date: '2026-01-01T00:00:00.000Z',
       banner: 'https://img.example/doc.avif'
     }
   } as KunBlog),

@@ -2,6 +2,7 @@ import type {
   ResourceLinkSubjectFields,
   ResourceSubjectFields
 } from '~/server/moderation/subject'
+import type { KunIsoDate } from '~/types/date'
 
 // 资源申诉里的一条链接: 可改的就是这条链接上送审的字段 (随 RESOURCE_LINK_FIELD_POLICY
 // 增减), 送审字段新增而申诉不提供它时编译失败。id 对应资源已有的链接行; storage 只读,
@@ -33,7 +34,7 @@ export interface UserAppealItem {
   // 类别码原文, 由前端经 MODERATION_REJECT_CODE_MAP 映射为类别名展示;
   // 具体命中点 (reject_reason) 不下发给用户
   rejectCode: string
-  rejectedAt: Date | string | null
+  rejectedAt: KunIsoDate | null
   patchName: string | null
   original: AppealPayload | null
   state: UserAppealState
@@ -41,7 +42,7 @@ export interface UserAppealItem {
     id: number
     status: string
     payload: AppealPayload
-    updated: Date | string
+    updated: KunIsoDate
   } | null
 }
 
@@ -59,6 +60,6 @@ export interface AdminAppealItem {
     uniqueId: string
     name: string
   } | null
-  created: Date | string
-  updated: Date | string
+  created: KunIsoDate
+  updated: KunIsoDate
 }

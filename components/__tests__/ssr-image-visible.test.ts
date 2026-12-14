@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
+import { toKunIsoDate } from '~/utils/isoDate'
 import { GalgameCard } from '~/components/galgame/Card'
 import { KunAboutCard } from '~/components/doc/Card'
 import { BlogHeader } from '~/components/doc/BlogHeader'
@@ -38,7 +39,7 @@ const galgame: GalgameCard = {
   type: ['pc'],
   language: ['zh-Hans'],
   platform: ['windows'],
-  created: '2026-01-01T00:00:00.000Z',
+  created: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
   _count: { favorite_folder: 0, resource: 0, comment: 0 }
 }
 
@@ -55,7 +56,7 @@ const cases: [string, ReactElement, string, string][] = [
       post: {
         title: 'kun-doc',
         banner,
-        date: '2026-01-01',
+        date: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
         description: '',
         textCount: 1,
         slug: 'notice/kun-doc',
@@ -72,7 +73,7 @@ const cases: [string, ReactElement, string, string][] = [
         title: 'kun-blog',
         banner,
         description: '',
-        date: '2026-01-01',
+        date: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
         authorUid: 1,
         authorName: 'kun',
         authorAvatar: 'https://example.com/avatar.avif',
@@ -109,7 +110,7 @@ const cases: [string, ReactElement, string, string][] = [
         platform: [],
         emulatorType: [],
         modelName: '',
-        created: '2026-01-01T00:00:00.000Z'
+        created: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z'))
       }
     }),
     'kun-resource',

@@ -8,15 +8,17 @@ import {
   type KunViewer
 } from '~/server/viewer/contentVisibility'
 import { GalgameCardSelectField, toGalgameCard } from '~/constants/api/select'
+import { toKunIsoDate } from '~/utils/isoDate'
 import { resourceInclude, toViewerResource } from './_dto'
 import type { PatchResource } from '~/types/api/patch'
 import type { KunSafeHtml } from '~/types/content'
+import type { KunIsoDate } from '~/types/date'
 
 export interface ResourceDetailOther {
   id: number
   name: string
   section: string
-  created: string
+  created: KunIsoDate
   user: {
     name: string
     avatar: string
@@ -104,7 +106,7 @@ export const getPatchResourceDetail = async (
       id: item.id,
       name: item.name,
       section: item.section,
-      created: String(item.created),
+      created: toKunIsoDate(item.created),
       user: item.user
     })),
     isFollowingUploader: Boolean(followRelation)

@@ -6,6 +6,7 @@ import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { KunPatchRating } from '~/types/api/galgame'
 import { visibleWhere } from '~/server/content/visibility'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { toKunIsoDate } from '~/utils/isoDate'
 
 export const getPatchRatingSchema = z.object({
   patchId: kunId('游戏 ID'),
@@ -84,8 +85,8 @@ export const getPatchRating = async (
     likeCount: rating._count.like,
     userId: rating.user_id,
     patchId: rating.patch_id,
-    created: rating.created,
-    updated: rating.updated,
+    created: toKunIsoDate(rating.created),
+    updated: toKunIsoDate(rating.updated),
     user: {
       id: rating.user.id,
       name: rating.user.name,
