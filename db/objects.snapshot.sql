@@ -179,6 +179,42 @@ BEGIN
 END;
 $function$;
 
+-- function: patch_tag_blocked_ids_trg_del()
+CREATE OR REPLACE FUNCTION public.patch_tag_blocked_ids_trg_del()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+DECLARE
+  deleted_ids integer[];
+  r RECORD;
+BEGIN
+  SELECT array_agg(id) INTO deleted_ids FROM old_rows;
+  IF deleted_ids IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  FOR r IN
+    SELECT id
+    FROM "user"
+    WHERE cardinality("blocked_tag_ids") > 0
+      AND "blocked_tag_ids" && deleted_ids
+    ORDER BY id
+  LOOP
+    UPDATE "user"
+    SET "blocked_tag_ids" = ARRAY(
+      SELECT t.tag_id
+      FROM unnest("blocked_tag_ids") WITH ORDINALITY AS t(tag_id, ord)
+      WHERE NOT (t.tag_id = ANY(deleted_ids))
+      ORDER BY t.ord
+    )
+    WHERE id = r.id
+      AND "blocked_tag_ids" && deleted_ids;
+  END LOOP;
+
+  RETURN NULL;
+END;
+$function$;
+
 -- function: patch_tag_count_trg_del()
 CREATE OR REPLACE FUNCTION public.patch_tag_count_trg_del()
  RETURNS trigger
@@ -260,6 +296,9 @@ CREATE TRIGGER patch_company_count_trg_upd AFTER UPDATE ON public.patch_company_
 -- trigger: patch_resource.patch_resource_count_trg
 CREATE TRIGGER patch_resource_count_trg AFTER INSERT OR DELETE OR UPDATE OF patch_id, status ON public.patch_resource FOR EACH ROW EXECUTE FUNCTION public.patch_resource_count_trg();
 
+-- trigger: patch_tag.patch_tag_blocked_ids_trg_del
+CREATE TRIGGER patch_tag_blocked_ids_trg_del AFTER DELETE ON public.patch_tag REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION public.patch_tag_blocked_ids_trg_del();
+
 -- trigger: patch_tag_relation.patch_tag_count_trg_del
 CREATE TRIGGER patch_tag_count_trg_del AFTER DELETE ON public.patch_tag_relation REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION public.patch_tag_count_trg_del();
 
@@ -277,6 +316,9 @@ CREATE UNIQUE INDEX patch_vndb_id_solo_key ON public.patch USING btree (vndb_id)
 
 -- index: patch_vndb_relation_id_solo_key
 CREATE UNIQUE INDEX patch_vndb_relation_id_solo_key ON public.patch USING btree (vndb_relation_id) WHERE (vndb_id IS NULL);
+
+-- index: user_blocked_tag_ids_gin_idx
+CREATE INDEX user_blocked_tag_ids_gin_idx ON public."user" USING gin (blocked_tag_ids) WHERE (cardinality(blocked_tag_ids) > 0);
 
 -- index: user_email_lower_key
 CREATE UNIQUE INDEX user_email_lower_key ON public."user" USING btree (lower((email)::text));

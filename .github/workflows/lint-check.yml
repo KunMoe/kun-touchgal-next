@@ -176,6 +176,7 @@ jobs:
           server/db/__tests__/lockOrder.db.test.ts
           app/api/edit/__tests__/manualTag.db.test.ts
           app/api/edit/__tests__/update.db.test.ts
+          app/api/tag/__tests__/blockedTagCleanup.db.test.ts
           prisma/__tests__/pgErrorFixtures.db.test.ts
           app/api/user/status/check-in/__tests__/route.db.test.ts
           app/api/patch/favorite/__tests__/route.db.test.ts

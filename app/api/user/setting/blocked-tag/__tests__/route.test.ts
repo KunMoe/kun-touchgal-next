@@ -3,17 +3,28 @@ import { MAX_BLOCKED_TAG_IDS } from '~/utils/blockedTag'
 
 const {
   verifyHeaderCookieMock,
-  userFindUniqueMock,
   userUpdateMock,
-  patchTagFindUniqueMock,
-  invalidateUserSessionMock
-} = vi.hoisted(() => ({
-  verifyHeaderCookieMock: vi.fn(),
-  userFindUniqueMock: vi.fn(),
-  userUpdateMock: vi.fn(),
-  patchTagFindUniqueMock: vi.fn(),
-  invalidateUserSessionMock: vi.fn()
-}))
+  queryRawMock,
+  transactionMock,
+  invalidateUserSessionMock,
+  tx
+} = vi.hoisted(() => {
+  const userUpdateMock = vi.fn()
+  const queryRawMock = vi.fn()
+  return {
+    verifyHeaderCookieMock: vi.fn(),
+    userUpdateMock,
+    queryRawMock,
+    transactionMock: vi.fn(),
+    invalidateUserSessionMock: vi.fn(),
+    tx: {
+      user: {
+        update: userUpdateMock
+      },
+      $queryRaw: queryRawMock
+    }
+  }
+})
 
 vi.mock('next/server', () => ({
   NextResponse: {
@@ -30,13 +41,7 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    user: {
-      findUnique: userFindUniqueMock,
-      update: userUpdateMock
-    },
-    patch_tag: {
-      findUnique: patchTagFindUniqueMock
-    }
+    $transaction: transactionMock
   }
 }))
 
@@ -61,21 +66,37 @@ const createDeleteRequest = (tagId: number) =>
     method: 'DELETE'
   }) as unknown as Parameters<typeof DELETE>[0]
 
+let currentBlockedTagIds: number[] = []
+let tagExists = true
+
 const givenBlockedTagIds = (ids: number[]) => {
-  userFindUniqueMock.mockResolvedValue({ blocked_tag_ids: ids })
+  currentBlockedTagIds = ids
 }
 
 beforeEach(() => {
   verifyHeaderCookieMock.mockReset()
-  userFindUniqueMock.mockReset()
   userUpdateMock.mockReset()
-  patchTagFindUniqueMock.mockReset()
+  queryRawMock.mockReset()
+  transactionMock.mockReset()
   invalidateUserSessionMock.mockReset()
 
+  currentBlockedTagIds = []
+  tagExists = true
+
   verifyHeaderCookieMock.mockResolvedValue({ uid: 7 })
-  patchTagFindUniqueMock.mockImplementation(async ({ where }) => ({
-    id: where.id
-  }))
+  transactionMock.mockImplementation(async (fn) => fn(tx))
+  queryRawMock.mockImplementation(
+    async (strings: TemplateStringsArray, id: number) => {
+      const sql = strings.join('?')
+      if (sql.includes('FROM "patch_tag"')) {
+        return tagExists ? [{ id }] : []
+      }
+      if (sql.includes('FROM "user"')) {
+        return [{ blocked_tag_ids: currentBlockedTagIds }]
+      }
+      return []
+    }
+  )
   userUpdateMock.mockImplementation(async ({ data }) => ({
     blocked_tag_ids: data.blocked_tag_ids.set
   }))
@@ -83,6 +104,18 @@ beforeEach(() => {
 })
 
 describe('POST /api/user/setting/blocked-tag', () => {
+  it('标签不存在时拒绝且不写库、不失效缓存', async () => {
+    tagExists = false
+    givenBlockedTagIds([1])
+
+    const response = await POST(createRequest(999))
+    const body = await response.json()
+
+    expect(body).toBe('未找到标签')
+    expect(userUpdateMock).not.toHaveBeenCalled()
+    expect(invalidateUserSessionMock).not.toHaveBeenCalled()
+  })
+
   // 上限缺席时 DB 数组可无界增长, 与镜像 cookie 的截断上限分叉
   it('屏蔽数已达上限时拒绝新标签且不写库', async () => {
     givenBlockedTagIds(range(MAX_BLOCKED_TAG_IDS))

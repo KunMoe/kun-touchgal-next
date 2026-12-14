@@ -168,8 +168,22 @@ export const setCachedAuthUser = async (
   )
 }
 
+// 单次批量失效超过该阈值时改为整体翻代: 一次写入 O(1), 避免写入大量不带 TTL 的按 uid 版本键
+export const BULK_SESSION_INVALIDATION_THRESHOLD = 50
+
 export const invalidateUserSession = (uid: number) =>
   bumpKunVersions([userSessionVersion(uid)])
+
+export const invalidateUserSessions = (uids: readonly number[]) => {
+  const unique = [...new Set(uids)]
+  if (!unique.length) {
+    return Promise.resolve()
+  }
+  if (unique.length > BULK_SESSION_INVALIDATION_THRESHOLD) {
+    return invalidateAllUserSessions()
+  }
+  return bumpKunVersions(unique.map(userSessionVersion))
+}
 
 export const invalidateAllUserSessions = () =>
   bumpKunVersions([USER_SESSION_GENERATION])

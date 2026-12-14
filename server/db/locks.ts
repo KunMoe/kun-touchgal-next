@@ -61,7 +61,13 @@ import type { KunTx } from '~/prisma/index'
 //      与它还是自动提交的单条语句时相同: 与同时拿着不止一个 user 行的事务可能互等 (读代码),
 //      被回滚的若是它, 日戳跟着回滚, 下一分钟重来。提交创作者申请 (server/ticket/creatorApplication.ts)
 //      的第一条语句是对申请人自己的 user 行取 FU, 让同一个人的提交排队; 之后只读计数、插入申请
-//      行 (外键检查对同一行取 KS, 已被 FU 覆盖), 不碰内容行与 patch 行
+//      行 (外键检查对同一行取 KS, 已被 FU 覆盖), 不碰内容行与 patch 行。
+//      屏蔽标签与删标签: deleteTag (app/api/tag/delete.ts) 先对 patch_tag 取 FU, DELETE 之后由
+//      patch_tag_blocked_ids_trg_del (迁移 0034) 按 user.id 升序对屏蔽了该标签的 user 行取 NKU;
+//      addBlockedTag (app/api/user/setting/blocked-tag/route.ts) 同向取「patch_tag KS → 本人
+//      user NKU」(KS 与计数触发器 / batchTag / 删号置空的 NKU 均相容), deleteBlockedTag 只取
+//      本人 user NKU。删号收尾 (user FU → patch_tag.user_id 置空 NKU) 与 deleteTag 只有在被删
+//      用户同时是该标签的创建者且屏蔽了该标签时才会在这一对行上反序, 两边均带 retry: 2
 //   A  通告锁: mailCampaign 是事务的第一条语句; ratingStat 排在评价行之后 (写完评价再重算
 //      统计), 一批补丁按 id 升序。点赞与收藏不取通告锁 (481003 / 481004 已退役, 见下面的
 //      RETIRED_ADVISORY_DOMAIN): 收藏与评论点赞的第一条语句是各自的钉锁 (P 的例外、K),

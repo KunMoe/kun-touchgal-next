@@ -17,10 +17,12 @@ vi.mock('~/lib/redis', () => ({
 }))
 
 import {
+  BULK_SESSION_INVALIDATION_THRESHOLD,
   getCachedAuthUser,
   getCachedUserSession,
   getUserSessionCacheScope,
   invalidateUserSession,
+  invalidateUserSessions,
   setCachedAuthUser,
   setCachedUserSession,
   type AuthUserCache
@@ -82,6 +84,45 @@ describe('auth-user 缓存', () => {
 
     const currentScope = await getUserSessionCacheScope(uid)
     await expect(getCachedAuthUser(uid, currentScope)).resolves.toBeNull()
+  })
+
+  it('invalidateUserSessions 空数组不写 Redis, 小批次按去重 uid 各自失效', async () => {
+    await invalidateUserSessions([])
+    expect(setKvMock).not.toHaveBeenCalled()
+
+    const scopeA = await getUserSessionCacheScope(11)
+    const scopeB = await getUserSessionCacheScope(22)
+    const scopeUnrelated = await getUserSessionCacheScope(33)
+
+    await invalidateUserSessions([11, 22, 11])
+
+    expect(setKvMock).toHaveBeenCalledTimes(2)
+    expect((await getUserSessionCacheScope(11)).version).not.toBe(
+      scopeA.version
+    )
+    expect((await getUserSessionCacheScope(22)).version).not.toBe(
+      scopeB.version
+    )
+    expect(await getUserSessionCacheScope(33)).toEqual(scopeUnrelated)
+  })
+
+  it('invalidateUserSessions 超过阈值时改为单次整体翻代', async () => {
+    const scope = await getUserSessionCacheScope(999)
+    const many = Array.from(
+      { length: BULK_SESSION_INVALIDATION_THRESHOLD + 1 },
+      (_, index) => index + 1
+    )
+
+    await invalidateUserSessions(many)
+
+    expect(setKvMock).toHaveBeenCalledTimes(1)
+    expect(setKvMock).toHaveBeenCalledWith(
+      'session:user:generation',
+      expect.any(String)
+    )
+    expect((await getUserSessionCacheScope(999)).generation).not.toBe(
+      scope.generation
+    )
   })
 })
 
