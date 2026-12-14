@@ -23,9 +23,15 @@ const getCommentMarkdown = async (
     }
   })
 
+  // 已删除与对查看者不可见同一文案, 与 PUT 一致, 不泄露存在性;
+  // 不能回成功形状的空对象: 客户端会打开空编辑器、剧透开关为关
+  if (!comment) {
+    return '未找到该评论'
+  }
+
   return {
-    content: comment?.content ?? '',
-    isSpoiler: comment?.is_spoiler ?? false
+    content: comment.content,
+    isSpoiler: comment.is_spoiler
   }
 }
 

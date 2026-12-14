@@ -118,12 +118,14 @@ describe('comment markdown endpoint visibility gating', () => {
     }
   )
 
-  it('returns empty content when the visibility filter excludes the comment', async () => {
+  // F03-01: 已删除或不可见时回业务错误串, 不回成功形状的空对象
+  it('reports the comment as missing when the visibility filter excludes it', async () => {
     findFirstMock.mockResolvedValue(null)
 
     const response = await GET(request)
 
-    expect(await response.json()).toEqual({ content: '', isSpoiler: false })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toBe('未找到该评论')
   })
 
   it('returns the markdown source when the comment is visible', async () => {
