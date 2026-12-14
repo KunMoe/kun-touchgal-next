@@ -25,10 +25,11 @@ export const getPatchRating = async (
 ) => {
   const { patchId, targetRatingId, onlyWithShortSummary } = input
   const uid = viewer.uid
+  const visibilityWhere = visibleWhere('rating', viewer)
   const where: Prisma.patch_ratingWhereInput = {
     patch_id: patchId,
     AND: [
-      visibleWhere('rating', viewer),
+      visibilityWhere,
       ...(onlyWithShortSummary
         ? [
             {
@@ -41,38 +42,60 @@ export const getPatchRating = async (
         : [])
     ]
   }
+  const include = {
+    patch: { select: { unique_id: true } },
+    user: {
+      select: {
+        id: true,
+        name: true,
+        avatar: true
+      }
+    },
+    // patch_id 过滤对返回行恒真, 勿删: 无外层条件时 Prisma 把 _count
+    // 编译成点赞表整表 GROUP BY, 有它才下推成按本 patch 聚合
+    _count: {
+      select: { like: { where: { patch_rating: { patch_id: patchId } } } }
+    },
+    like: {
+      where: {
+        user_id: uid
+      }
+    }
+  } satisfies Prisma.patch_ratingInclude
 
   const [data, total] = await Promise.all([
     prisma.patch_rating.findMany({
       where,
       ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
-      include: {
-        patch: { select: { unique_id: true } },
-        user: {
-          select: {
-            id: true,
-            name: true,
-            avatar: true
-          }
-        },
-        // patch_id 过滤对返回行恒真, 勿删: 无外层条件时 Prisma 把 _count
-        // 编译成点赞表整表 GROUP BY, 有它才下推成按本 patch 聚合
-        _count: {
-          select: { like: { where: { patch_rating: { patch_id: patchId } } } }
-        },
-        like: {
-          where: {
-            user_id: uid
-          }
-        }
-      }
+      include
     }),
     prisma.patch_rating.count({
       where
     })
   ])
 
-  const ratings: KunPatchRating[] = data.map((rating) => ({
+  // 深链目标不在第 1 页时单独按同一可见性口径补取并置顶;
+  // 客户端追加分页已按 id 去重, 翻到目标的自然页时不会重复, total 亦已包含目标
+  let rows = data
+  if (
+    input.page === 1 &&
+    targetRatingId &&
+    !data.some((rating) => rating.id === targetRatingId)
+  ) {
+    const target = await prisma.patch_rating.findFirst({
+      where: {
+        id: targetRatingId,
+        patch_id: patchId,
+        AND: [visibilityWhere]
+      },
+      include
+    })
+    if (target) {
+      rows = [target, ...data]
+    }
+  }
+
+  const ratings: KunPatchRating[] = rows.map((rating) => ({
     id: rating.id,
     uniqueId: rating.patch.unique_id,
     recommend: rating.recommend,

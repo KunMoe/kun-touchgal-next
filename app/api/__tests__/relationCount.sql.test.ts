@@ -127,6 +127,22 @@ const pushdownCases = [
     wholeTable: []
   },
   {
+    site: '评价列表 (深链补取)',
+    file: 'app/api/patch/rating/get.ts',
+    run: () =>
+      getPatchRating(
+        {
+          patchId: PATCH_ID,
+          ...page,
+          targetRatingId: 99,
+          onlyWithShortSummary: true
+        },
+        guest
+      ),
+    pushdown: { ...ratingLikes, predicateColumn: 'patch_id' },
+    wholeTable: []
+  },
+  {
     // 上传者的资源总数没有可下推的条件, C15 裁定保留
     site: '资源 tab (公开视角)',
     file: 'app/api/patch/resource/_dto.ts',
