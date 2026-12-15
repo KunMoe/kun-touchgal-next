@@ -251,6 +251,7 @@ export const ResourceLinksInput = ({
                         <Input
                           {...field}
                           isRequired
+                          autoComplete="off"
                           label="资源链接"
                           placeholder={`请输入${SUPPORTED_RESOURCE_LINK_MAP[link.storage]}`}
                           isInvalid={!!linkErrors?.content}
@@ -287,6 +288,7 @@ export const ResourceLinksInput = ({
                         <Input
                           {...field}
                           isRequired
+                          autoComplete="off"
                           label="大小 (MB 或 GB)"
                           placeholder="请输入资源大小，例如 1.024 GB"
                           isInvalid={!!linkErrors?.size}
@@ -305,6 +307,7 @@ export const ResourceLinksInput = ({
                   render={({ field }) => (
                     <Input
                       {...field}
+                      autoComplete="off"
                       label="提取码"
                       placeholder="如果资源需要提取码，请填写"
                       isInvalid={!!linkErrors?.code}
@@ -319,6 +322,7 @@ export const ResourceLinksInput = ({
                   render={({ field }) => (
                     <Input
                       {...field}
+                      autoComplete="off"
                       label="解压码"
                       placeholder="如果资源需要解压码，请填写"
                       isInvalid={!!linkErrors?.password}
