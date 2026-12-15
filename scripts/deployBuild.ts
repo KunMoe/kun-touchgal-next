@@ -17,6 +17,7 @@ import {
 } from './release/canaryInputs'
 import { KUN_DEFAULT_SMOKE, runCanary } from './release/smoke'
 import { kunReleaseGuardPath } from './release/verify'
+import { removeStaleNextTypegen } from './release/staleNextTypes'
 import { activateRelease, kunFetchHealth } from './release/activate'
 import { createKunPm2, kunEcosystemApps } from './release/pm2'
 import { assertShellNodeVersion, kunDeclaredNodeVersion } from './release/node'
@@ -116,6 +117,7 @@ try {
       },
       build: () => {
         rmSync(stagedDistDir, { recursive: true, force: true })
+        removeStaleNextTypegen(repoDir)
         runCommand('nice -n 10 pnpm build', {
           ...process.env,
           NODE_ENV: 'production',
