@@ -47,6 +47,7 @@ overrides:
   prosemirror-model: '>=1.25.8'
   prosemirror-view: '>=1.42.3'
   source-map-js: '>=1.2.2 <2'
+  'semver@6': '>=6.3.2 <7'
   # markdown 解析里两处平方级耗时, 上游已在这两个版本修掉: 整理列表时反复挪动全文的事件数组
   # (from-markdown), 以及全文表格共用一张线性查找的编辑表 (gfm-table)。10 万字符的简介
   # 分别要 8 秒与 27 秒。渲染输出不变 (profileLock.test.ts 守着)
