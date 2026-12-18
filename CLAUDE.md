@@ -16,7 +16,8 @@ pnpm dev:webpack      # 切回 webpack dev server
 pnpm build            # 生产构建 (Next standalone)
 pnpm test             # Vitest 全量 (vitest run)
 pnpm test -- app/api/user/follow/__tests__/route.test.ts   # 运行单个测试文件
-pnpm typecheck        # tsc --noEmit
+pnpm typecheck        # tsc --noEmit (tsc 是 TypeScript 7)
+pnpm typecheck:ts6    # 用 TypeScript 6 再查一遍 (拦只有 TypeScript 7 认识的 lib API)
 pnpm lint             # eslint . 全仓 (lint:fix 可自动修复)
 pnpm format           # prettier --write
 pnpm db:new <slug>    # 改了 schema 后生成迁移草稿 → 手改 → pnpm db:snapshot (详见 AGENTS.md)
@@ -29,7 +30,7 @@ pnpm start / pnpm stop  # PM2 (ecosystem.config.cjs)
 pnpm deploy:build [ref] / deploy:rollback [id] / deploy:list  # 生产发布 (只在生产检出里跑)
 ```
 
-测试框架为 **Vitest**（`vitest.config.ts`），只发现 `**/__tests__/**/*.test.ts`——测试与实现同目录放在 `__tests__/` 下，不要用 `.spec.ts`。改动后的验证基线等同 CI（`.github/workflows/lint-check.yml`，Node 26）：`pnpm prisma:generate` → `pnpm lint` → `pnpm typecheck` → `pnpm test`；涉及路由 / 配置 / Prisma / standalone 时再加跑 `pnpm build`。
+测试框架为 **Vitest**（`vitest.config.ts`），只发现 `**/__tests__/**/*.test.ts`——测试与实现同目录放在 `__tests__/` 下，不要用 `.spec.ts`。改动后的验证基线等同 CI（`.github/workflows/lint-check.yml`，Node 26）：`pnpm prisma:generate` → `pnpm lint` → `pnpm typecheck` → `pnpm typecheck:ts6` → `pnpm test`；涉及路由 / 配置 / Prisma / standalone 时再加跑 `pnpm build`。
 
 ## 请求与数据流（核心）
 
@@ -114,5 +115,6 @@ pnpm deploy:build [ref] / deploy:rollback [id] / deploy:list  # 生产发布 (�
 - 读缓存的命中 / 回源度量在 `server/cache/stats.ts`（`kunRecordCacheOutcome`，每进程每 5 分钟一行 `kun.cache.stats`，`pnpm cache:stats` 汇总）；补丁详情的直读开关 `KUN_PATCH_DETAIL_CACHE=off` 关掉期间失效调用点照常执行，对照结论出来之前不要删失效点或改成空实现（详见 `AGENTS.md`）。
 - 服务端日志只走 `lib/log.server.ts` 的 `kunLog(事件, 字段, err)`：事件先在 `KUN_LOG_EVENTS` 登记（级别、节流、允许写出的字段由登记表定，没登记的字段运行时丢弃），不往字段里写请求头、cookie、整行 user、邮箱、令牌、中继原始响应体；best-effort 写 `.catch((error) => kunLog(...))`。没接住的请求错误由 `instrumentation.ts` 的 `onRequestError` 记 `request.unhandled`（`kunRoute` 对未知异常原样重抛、不自己记）。`no-console` 是 error，只放行 `scripts/**`、`migration/**`、`validations/dotenv-check.ts` 与测试；客户端 4 处与 `kun.cache.stats` 度量行是写明原因的显式 disable。测试 `vi.mock('~/lib/log.server')` 后断言事件（详见 `AGENTS.md`）。
 - 不等结果的 Promise 要明说：`await` 它，或者写 `void fn()`（会 reject 的再接 `.catch`）；async 函数不交给不等它的位置（`forEach(async …)`、返回 `void` 的回调参数），Promise 不当条件。Prisma 调用例外，不能用 `void` 打发：查询是惰性的，漏写 `await` 或只写 `void prisma.…` 都根本不执行，而 mock 掉 prisma 的单测照样通过——要么 `await`，要么接 `.catch(…)`，事务里只能 `await`。lint 的 `@typescript-eslint/no-floating-promises` / `no-misused-promises` / `kun-typed/no-void-prisma` 执法；这三条要类型信息，登记在 `lint/kunTypeAware.mjs`，跑 lint 之前先 `pnpm prisma:generate`，对虚构路径做 `lintText` 要追加 `kunWithoutTypeInfo`（详见 `AGENTS.md`）。
+- TypeScript 装了两份（官方的并存装法）：`tsc` 是 TypeScript 7（别名 `@typescript/native`，`pnpm typecheck` 用它），`typescript` 这个包名别名到 `@typescript/typescript6`（TypeScript 6 的编译器 API，命令行 `tsc6`），给 typescript-eslint、`import ts from 'typescript'` 的测试、eslint-plugin-import 与 Next（读 tsconfig）用。不要把 `typescript` 直接写成 7.x（typescript-eslint 的解析器加载时就抛错，lint 起不来）。类型检查以 TypeScript 7 为准：`pnpm typecheck`，以及 `pnpm build` 在 `next build` 之前跑的 `scripts/buildTypecheck.ts`（`next typegen` 再 `tsc`；`next build` 自带的那一遍按包名只找得到 `tsc6`，在 `next.config.ts` 里关着）。构建只经 `pnpm build`，不要直接调 `next build`，也不要把这一步从 `build` 脚本里拿掉（构建就不做任何类型检查）。CI 的 `lint` job 还跑 `pnpm typecheck:ts6`，是一道约束、不要删：只有 TypeScript 7 认识的 lib API（如 `Promise.allKeyed`）在带类型的 lint 规则眼里没有类型（规则读的仍是 TypeScript 6 的类型，在那里不报），其中几个在 Node 26.13.0 上还不存在，而构建的类型检查放得过它们（`deploy:build` 不看 CI：没过 CI 的版本不要发布）。两个编译器结论不同的情形与并回一份的前提见 `AGENTS.md`。
 - 代码风格（Prettier）：单引号、无分号、2 空格缩进、无尾逗号。
 - 环境变量的声明只在 `validations/env-schema.ts`（按生效时机分 public / build / server 三类，server 再按功能分组），读取只在两个读取口：构建期内联的公开值（`NEXT_PUBLIC_*`、`NODE_ENV`）经 `config/env.public.ts`（`kunSiteOrigin()` 是本实例的部署源，拼回本站的链接与请求本站 API 都用它，不抄 `NODE_ENV` 三元式、不拿 `req.url` 当基址，它也不是品牌规范域 `kunMoyuMoe.domain.main`；这个文件会进客户端的包，只写字面的 `process.env.X`，不导入 zod 与 `env-schema`），服务端运行期的配置经 `config/env.server.ts` 的 `kunServerEnv.<组>()`（现有 redis / auth / oidc / email / imageBed / bangumi / dbPool 七组，类型转换与回落写在 schema 的 transform 里，每次调用现读、不缓存，原来在 `try` 里的读取仍放在 `try` 里）。别处不读 `process.env`、不导入 `process` 模块（lint 的 `kun/inv-config-01` 执法，存量只减不增；读取点原样用值的功能组留在基线里，要加回落或类型转换时再迁）。校验两道：构建期 `validations/dotenv-check.ts`，进程启动时 `instrumentation.ts` 的 `register()` 最先调的 `assertServerEnv()`（不过就记 `config.invalid` 并自己以退出码 1 退出，不把错误抛给 Next——它的生产服务器不会因此退出、只会让每个请求回 500；部署链的金丝雀会先撞上它；手改发布的 `.env` 后 `pm2 reload` 与 `deploy:rollback` 没有金丝雀，写错一个键进程就起不来，先用 `pnpm exec esno validations/dotenv-check.ts` 校验检出里同样改过的那份）；运行期的规则必须是构建期规则的子集，不要给某一组加只在运行期生效的规则。测试的基线环境在 `vitest.config.ts` 的 `test.env`（详见 `AGENTS.md`）。

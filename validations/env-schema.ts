@@ -22,7 +22,9 @@ export const publicEnvShape = {
 }
 
 export const buildEnvShape = {
-  // 本地 A/B 用的两个开关 (next.config.ts), 部署链不注入
+  // 本地 A/B 用的两个开关, 部署链不注入: 构建目录 (next.config.ts) 与跳过构建的类型检查
+  // (scripts/buildTypecheck.ts)。后者的脚本自己不读 .env (与 scripts/postbuild.ts 读构建目录一样),
+  // 本地写在命令行前缀上; deploy:build 会把检出 .env 里的值带进构建, 生产的 .env 不要写它
   KUN_NEXT_DIST_DIR: z.string().optional(),
   KUN_DEPLOY_BUILD_SKIP_CHECKS: z.string().optional()
 }

@@ -10,16 +10,16 @@ import type { NextConfig } from 'next'
 // const __filename = fileURLToPath(import.meta.url)
 // const __dirname = path.dirname(__filename)
 
-const skipDeployBuildChecks =
-  process.env.KUN_DEPLOY_BUILD_SKIP_CHECKS === 'true'
-
 const nextConfig: NextConfig = {
   distDir: process.env.KUN_NEXT_DIST_DIR ?? '.next',
   devIndicators: false,
   pageExtensions: ['ts', 'tsx', 'js', 'jsx'],
   transpilePackages: ['next-mdx-remote'],
+  // next build 自带的类型检查关着: 它按 typescript 这个包名找命令行, 拿到的是 TypeScript 6 的 tsc6。
+  // 构建的类型检查由 scripts/buildTypecheck.ts 在 next build 之前用 TypeScript 7 做 (package.json 的 build):
+  // 构建只经 pnpm build, 不要直接调 next build
   typescript: {
-    ignoreBuildErrors: skipDeployBuildChecks
+    ignoreBuildErrors: true
   },
   // 图片优化端点 /_next/image 是关着的: 理由与重新打开的前提在 config/image-optimizer.ts, 这里不另加条目
   images: kunImagesConfig,

@@ -51,6 +51,13 @@ jobs:
       - name: Run Type Checking
         run: pnpm run typecheck
 
+      # 这一步是约束, 不是第二份结论: 不许用只有 TypeScript 7 认识的 lib API (7.1 的 lib 多出来的声明)。
+      # 带类型的 lint 规则 (lint/kunTypeAware.mjs) 读的是 TypeScript 6 的类型, 这类代码在它眼里没有类型,
+      # no-floating-promises 等规则在那里不报; 其中几个 API 在 .node-version 的 Node 上还不存在, 而构建的
+      # 类型检查 (TypeScript 7) 放得过它们 (见 AGENTS.md「Runtime/Tooling Preferences」)
+      - name: Run Type Checking (TypeScript 6, rejects lib APIs only TypeScript 7 knows)
+        run: pnpm run typecheck:ts6
+
       - name: Run Unit Tests
         run: pnpm run test
 
