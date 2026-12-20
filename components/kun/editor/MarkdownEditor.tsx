@@ -371,6 +371,13 @@ export const KunMarkdownEditor = ({
         return
       }
 
+      // Tab 不拦截, 照常移动焦点 (拦下来插空格会把键盘用户困在输入框里)。提及下拉要先关掉:
+      // 否则焦点先落进下拉, 随后的 blur 又把下拉卸载, 焦点就丢了
+      if (mention && e.key === 'Tab') {
+        closeMention()
+        return
+      }
+
       const isMod = e.metaKey || e.ctrlKey
 
       if (isMod && e.key === 'b') {
@@ -383,22 +390,8 @@ export const KunMarkdownEditor = ({
         e.preventDefault()
         insertFormatting(TOOLBAR_ACTIONS[4])
       }
-
-      if (e.key === 'Tab') {
-        e.preventDefault()
-        const textarea = textareaRef.current
-        if (!textarea) return
-        const start = textarea.selectionStart
-        const end = textarea.selectionEnd
-        const newText = value.substring(0, start) + '  ' + value.substring(end)
-        onChange(newText)
-        requestAnimationFrame(() => {
-          textarea.focus()
-          textarea.setSelectionRange(start + 2, start + 2)
-        })
-      }
     },
-    [value, onChange, insertFormatting, mention, closeMention]
+    [insertFormatting, mention, closeMention]
   )
 
   const autoResize = useCallback(() => {
