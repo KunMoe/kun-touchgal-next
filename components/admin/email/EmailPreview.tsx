@@ -9,15 +9,21 @@ interface Props {
   previewOnly?: boolean
 }
 
+// 没有 sandbox 的 srcdoc 文档与本站同源, 粘贴进正文的脚本会以超级管理员的身份执行。
+// 不给 allow-scripts 与 allow-same-origin (邮件客户端本来也不执行脚本); 放开的两项只为让邮件里
+// target="_blank" 的链接点得开, 打开的页面不继承这里的限制
+const EmailFrame = ({ content }: { content: string }) => (
+  <iframe
+    sandbox="allow-popups allow-popups-to-escape-sandbox"
+    srcDoc={content}
+    style={{ width: '100%', height: '500px', border: 'none' }}
+    title="Email preview"
+  />
+)
+
 export const EmailPreview = ({ content, previewOnly = false }: Props) => {
   if (previewOnly) {
-    return (
-      <iframe
-        srcDoc={content}
-        style={{ width: '100%', height: '500px', border: 'none' }}
-        title="Email preview"
-      />
-    )
+    return <EmailFrame content={content} />
   }
 
   return (
@@ -39,11 +45,7 @@ export const EmailPreview = ({ content, previewOnly = false }: Props) => {
             }
           >
             <div className="mt-4">
-              <iframe
-                srcDoc={content}
-                style={{ width: '100%', height: '500px', border: 'none' }}
-                title="Email preview"
-              />
+              <EmailFrame content={content} />
             </div>
           </Tab>
           <Tab
