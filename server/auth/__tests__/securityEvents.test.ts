@@ -279,7 +279,7 @@ describe('finishKunSecurityEvent', () => {
     expect(deleteOthersMock).not.toHaveBeenCalled()
   })
 
-  it('删键失败照常往外抛: 影子模式下删键仍是唯一生效的吊销', async () => {
+  it('删键失败照常往外抛: 不刷新安全戳的事件只靠删键吊销', async () => {
     deleteKunTokenMock.mockRejectedValue(new Error('redis down'))
 
     await expect(finishKunSecurityEvent(7, 'password-reset')).rejects.toThrow(

@@ -256,8 +256,8 @@ describe('POST /api/forgot/reset', () => {
   )
 
   it(
-    // 安全戳以影子模式发布: 删 Redis 键失败时旧会话还认 (切到强制模式后由安全戳拒绝, 那次提交翻转这一条)
-    '[shadow mode] rejects after the password write when deleting sessions fails, and the old session still resolves',
+    // 安全戳与新密码在同一条语句里写入: 删 Redis 键失败, 旧会话也已经失效
+    'rejects after the password write when deleting sessions fails, and the old session no longer resolves',
     async () => {
       const session = await login()
       const token = seedResetLink('kun@example.com')
@@ -270,7 +270,7 @@ describe('POST /api/forgot/reset', () => {
       await expect(
         verifyPassword(NEW_PASSWORD, db.users.get(UID)!.password)
       ).resolves.toBe(true)
-      expect(await verifyKunTokenPayload(session)).not.toBeNull()
+      expect(await verifyKunTokenPayload(session)).toBeNull()
     },
     ARGON2_TIMEOUT
   )

@@ -5,9 +5,10 @@ import type { KunLogFields } from '~/lib/log.server'
 // 站点令牌带签发时读到的戳 (cs, 毫秒), 解析时必须与库里的值相等; OIDC 令牌没法带自定义版本,
 // 签发得比戳早 (秒) 就失效。库里的 null 与不带 cs 的存量令牌都按 0 处理, 上线不会把人踢下线
 
-// 上线后先以影子模式跑: 不一致只记一行日志、照常放行。看过 24 小时日志确认站点与 2FA
-// 两类不一致为 0 之后, 改成 'enforce' 单独发布 (OIDC 一类在改密之后出现是预期的)
-export const KUN_SECURITY_STAMP_MODE = 'shadow' as 'shadow' | 'enforce'
+// 不一致就拒绝, 并记一行日志 (OIDC 一类在改密之后出现是预期的)。影子模式 ('shadow') 只记日志、
+// 照常放行: 2026-12-20 看过生产日志、站点与 2FA 两类不一致为 0 之后切到强制。出现误登出时改回
+// 'shadow' 单独发布就能退回, 库里的戳与已签发的令牌不受影响
+export const KUN_SECURITY_STAMP_MODE = 'enforce' as 'shadow' | 'enforce'
 
 export const stampValueOf = (stamp: Date | null | undefined) =>
   stamp ? stamp.getTime() : 0

@@ -30,13 +30,13 @@ describe('安全戳的读法', () => {
 })
 
 describe('rejectOnStampMismatch', () => {
-  // 上线先跑影子模式; 切强制是单独的一次发布, 那次提交连这条一起改
-  it('当前以影子模式发布: 记一行可 grep 的日志, 不拒绝', () => {
-    expect(KUN_SECURITY_STAMP_MODE).toBe('shadow')
-    expect(rejectOnStampMismatch('site', { uid: 7, tokenStamp: 1 })).toBe(false)
+  // 退回影子模式是单独的一次发布, 那次提交连这条一起改
+  it('当前以强制模式发布: 记一行可 grep 的日志, 并拒绝', () => {
+    expect(KUN_SECURITY_STAMP_MODE).toBe('enforce')
+    expect(rejectOnStampMismatch('site', { uid: 7, tokenStamp: 1 })).toBe(true)
     expect(kunLog).toHaveBeenCalledExactlyOnceWith(
       'auth.security_stamp_mismatch',
-      { mode: 'shadow', source: 'site', uid: 7, tokenStamp: 1 }
+      { mode: 'enforce', source: 'site', uid: 7, tokenStamp: 1 }
     )
   })
 })
