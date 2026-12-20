@@ -127,7 +127,7 @@ const keywordExclude = (keyword: string) => ({
 })
 
 // 无 id 的标签 / 会社建议项: 放在 some 里的按名匹配。名字原样比较; 别名与母品牌按
-// aliasLookupForms 的形态比较 (trim 后的原串, 带大写时另加小写规范形), forms 写成字面量
+// aliasLookupForms 的形态比较 (小写规范形), forms 写成字面量
 const tagByName = (name: string, forms: string[]) => ({
   tag: { OR: [{ name }, { alias: { hasSome: forms } }] }
 })
@@ -387,8 +387,8 @@ describe('/api/search POST Prisma 降级路径: 标签与会社', () => {
               company: {
                 OR: [
                   { name: 'Key' },
-                  { alias: { hasSome: ['Key', 'key'] } },
-                  { parent_brand: { hasSome: ['Key', 'key'] } }
+                  { alias: { hasSome: ['key'] } },
+                  { parent_brand: { hasSome: ['key'] } }
                 ]
               }
             }
@@ -432,8 +432,8 @@ describe('/api/search POST Prisma 降级路径: 标签与会社', () => {
                 company: {
                   OR: [
                     { name: 'Leaf' },
-                    { alias: { hasSome: ['Leaf', 'leaf'] } },
-                    { parent_brand: { hasSome: ['Leaf', 'leaf'] } }
+                    { alias: { hasSome: ['leaf'] } },
+                    { parent_brand: { hasSome: ['leaf'] } }
                   ]
                 }
               }
@@ -469,7 +469,7 @@ describe('/api/search POST Prisma 降级路径: 标签与会社', () => {
         { company: { some: { company_id: 5 } } },
         keywordExclude('nsfw'),
         { NOT: { tag: { some: { tag_id: 9 } } } },
-        { NOT: { company: { some: companyByName('Leaf', ['Leaf', 'leaf']) } } }
+        { NOT: { company: { some: companyByName('Leaf', ['leaf']) } } }
       ],
       ...SFW
     })

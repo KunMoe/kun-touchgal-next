@@ -246,7 +246,7 @@ describe('applyManualTagChange 的新增名解析', () => {
   it('输入同时是 A 的别名与 B 的名字时按名字优先', async () => {
     const db = seed(
       [
-        { id: 30, name: 'other', alias: ['X'] },
+        { id: 30, name: 'other', alias: ['x'] },
         { id: 31, name: 'X', alias: [] }
       ],
       []
@@ -263,7 +263,7 @@ describe('applyManualTagChange 的新增名解析', () => {
   })
 
   it('输入别名时只关联规范标签, 不新建同名标签', async () => {
-    const db = seed([{ id: 20, name: '寝取られ', alias: ['NTR'] }], [])
+    const db = seed([{ id: 20, name: '寝取られ', alias: ['ntr'] }], [])
 
     await saveManualTagChange(
       PATCH_ID,
@@ -280,7 +280,7 @@ describe('applyManualTagChange 的新增名解析', () => {
   })
 
   it('名字与它的别名一起输入时只关联一次', async () => {
-    const db = seed([{ id: 20, name: '寝取られ', alias: ['NTR'] }], [])
+    const db = seed([{ id: 20, name: '寝取られ', alias: ['ntr'] }], [])
 
     await saveManualTagChange(
       PATCH_ID,
@@ -306,7 +306,7 @@ describe('applyManualTagChange 的新增名解析', () => {
 
     expect(rec.argsOf('patch_tag.findMany')[0]).toMatchObject({
       where: {
-        OR: [{ name: { in: ['NTR'] } }, { alias: { hasSome: ['NTR', 'ntr'] } }]
+        OR: [{ name: { in: ['NTR'] } }, { alias: { hasSome: ['ntr'] } }]
       }
     })
     expect(rec.argsOf('patch_tag.createMany')).toEqual([])
@@ -337,7 +337,7 @@ describe('applyManualTagChange 的删除集', () => {
   // 事务内先 INSERT 后 DELETE: 规范标签若留在删除集里, skipDuplicates 跳过插入之后
   // DELETE 会把它删掉
   it('用别名把正要移除的标签加回来时, 规范标签不进删除集', async () => {
-    const db = seed([{ id: 10, name: '寝取られ', alias: ['NTR'] }], [10])
+    const db = seed([{ id: 10, name: '寝取られ', alias: ['ntr'] }], [10])
 
     await saveManualTagChange(
       PATCH_ID,
@@ -430,7 +430,7 @@ describe('applyManualTagChange 的加锁与写入顺序', () => {
   it('解析时没用上的候选标签不进锁集', async () => {
     seed(
       [
-        { id: 30, name: 'other', alias: ['X'] },
+        { id: 30, name: 'other', alias: ['x'] },
         { id: 31, name: 'X', alias: [] }
       ],
       []

@@ -8,14 +8,9 @@ export const normalizeAliasList = (raw: readonly string[]): string[] => [
   ...new Set(raw.map(aliasKey).filter(Boolean))
 ]
 
-// 按别名比较时拿去比的形态。存量别名里还有没规范化的大小写混合写法, 过渡期同时比 trim 后的
-// 原串与规范形。存量由 post 迁移 0020 回填; 它在生产执行完之后的下一个版本才收紧为只返回规范形
-// (同一个版本里收紧, 切换到 post 迁移执行完之间会有一段按原大小写搜不到存量别名)
-export const aliasLookupForms = (raw: string): string[] => {
-  const trimmed = raw.trim()
-  const key = trimmed.toLowerCase()
-  return trimmed === key ? [key] : [trimmed, key]
-}
+// 按别名比较时拿去比的形态: 只有规范形。库里的别名全是规范形 (入库前由 zod 规范化, 存量由
+// 迁移 0020 回填), 绕过 zod 写进去的大小写混合写法按别名找不到
+export const aliasLookupForms = (raw: string): string[] => [aliasKey(raw)]
 
 // 一组输入的全部比较形态, 去重后交给 Prisma 的 hasSome
 export const aliasLookupFormsOf = (inputs: readonly string[]): string[] => [

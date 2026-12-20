@@ -332,7 +332,7 @@ describe('processSubmittedExternalData term identity', () => {
     )
 
     expect(companyFindManyMock.mock.calls[0][0].where).toEqual({
-      OR: [{ name: { in: ['Key'] } }, { alias: { hasSome: ['Key', 'key'] } }]
+      OR: [{ name: { in: ['Key'] } }, { alias: { hasSome: ['key'] } }]
     })
     expect(companyCreateManyMock).not.toHaveBeenCalled()
     expect(companyFindManyMock).toHaveBeenCalledTimes(1)
@@ -344,7 +344,7 @@ describe('processSubmittedExternalData term identity', () => {
 
   it('prefers the company whose name matches over one that only has it as an alias', async () => {
     companyFindManyMock.mockResolvedValueOnce([
-      { id: 3, name: 'Other', alias: ['Key'] },
+      { id: 3, name: 'Other', alias: ['key'] },
       { id: 8, name: 'Key', alias: [] }
     ])
 

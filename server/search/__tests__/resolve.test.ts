@@ -72,22 +72,18 @@ describe('resolveTagIdsByNames', () => {
     })
   })
 
-  // 别名的规范形是小写; 存量里没规范化的别名过渡期按原串仍能命中
+  // 别名的规范形是小写, 查询与回填都只按规范形比
   it('maps a lowercase alias back to the mixed-case input that asked for it', async () => {
     tagFindManyMock.mockResolvedValue([
-      { id: 3, name: '寝取られ', alias: ['ntr'] },
-      { id: 4, name: 'legacy', alias: ['NTR'] }
+      { id: 3, name: '寝取られ', alias: ['ntr'] }
     ])
 
     const map = await resolveTagIdsByNames(['NTR', 'ntr'])
 
     expect(tagFindManyMock.mock.calls[0][0].where).toEqual({
-      OR: [
-        { name: { in: ['NTR', 'ntr'] } },
-        { alias: { hasSome: ['NTR', 'ntr'] } }
-      ]
+      OR: [{ name: { in: ['NTR', 'ntr'] } }, { alias: { hasSome: ['ntr'] } }]
     })
-    expect(map.get('NTR')).toEqual([3, 4])
+    expect(map.get('NTR')).toEqual([3])
     expect(map.get('ntr')).toEqual([3])
   })
 
@@ -114,7 +110,7 @@ describe('resolveCompanyIdsByNames', () => {
   it('matches name, alias and parent_brand', async () => {
     companyFindManyMock.mockResolvedValue([
       { id: 10, name: 'Key', alias: [], parent_brand: [] },
-      { id: 11, name: 'VisualArts', alias: [], parent_brand: ['Key'] }
+      { id: 11, name: 'VisualArts', alias: [], parent_brand: ['key'] }
     ])
 
     const map = await resolveCompanyIdsByNames(['Key'])
@@ -133,8 +129,8 @@ describe('resolveCompanyIdsByNames', () => {
     expect(companyFindManyMock.mock.calls[0][0].where).toEqual({
       OR: [
         { name: { in: ['Key'] } },
-        { alias: { hasSome: ['Key', 'key'] } },
-        { parent_brand: { hasSome: ['Key', 'key'] } }
+        { alias: { hasSome: ['key'] } },
+        { parent_brand: { hasSome: ['key'] } }
       ]
     })
     expect(map.get('Key')).toEqual([12, 13])

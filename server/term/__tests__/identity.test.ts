@@ -29,7 +29,7 @@ describe('pickTermForName', () => {
     ).toBeUndefined()
   })
 
-  it('带大写的输入命中规范形别名, 存量的大小写混合别名按原串仍能命中', () => {
+  it('带大写的输入只按规范形比别名: 命中小写别名, 不命中没规范化的写法', () => {
     expect(
       pickTermForName(' NTR ', [term(3, '寝取られ', ['ntr'])], {
         matchAlias: true
@@ -38,8 +38,8 @@ describe('pickTermForName', () => {
     expect(
       pickTermForName('NTR', [term(4, '寝取られ', ['NTR'])], {
         matchAlias: true
-      })?.id
-    ).toBe(4)
+      })
+    ).toBeUndefined()
   })
 
   it('多条按别名命中时取 id 最小的一条, 与候选的顺序无关', () => {
@@ -134,7 +134,7 @@ describe('findTermConflict', () => {
     expect(db.patch_tag.findFirst.mock.calls[0][0]).toMatchObject({
       where: {
         id: { not: 1 },
-        OR: [{ name: { in: ['ADV'] } }, { alias: { hasSome: ['ADV', 'adv'] } }]
+        OR: [{ name: { in: ['ADV'] } }, { alias: { hasSome: ['adv'] } }]
       }
     })
   })

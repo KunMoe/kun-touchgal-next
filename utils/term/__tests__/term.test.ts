@@ -31,21 +31,13 @@ describe('normalizeAliasList', () => {
 })
 
 describe('aliasLookupForms', () => {
-  it('已是规范形时只有一种形态', () => {
+  it('只给规范形, 不带原串', () => {
     expect(aliasLookupForms(' key ')).toEqual(['key'])
-  })
-
-  it('带大写时同时给出原串与规范形, 原串在前', () => {
-    expect(aliasLookupForms(' Key ')).toEqual(['Key', 'key'])
+    expect(aliasLookupForms(' Key ')).toEqual(['key'])
   })
 
   it('一组输入的形态合并去重', () => {
-    expect(aliasLookupFormsOf(['Key', 'key', 'ABC'])).toEqual([
-      'Key',
-      'key',
-      'ABC',
-      'abc'
-    ])
+    expect(aliasLookupFormsOf(['Key', 'key', 'ABC'])).toEqual(['key', 'abc'])
   })
 })
 
