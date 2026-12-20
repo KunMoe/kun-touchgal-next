@@ -28,7 +28,11 @@ import { transitionResources } from '~/server/content/resource/transition'
 import { getAppealEditableLinkFields } from '~/utils/appealPayload'
 import { APPEAL_APPROVED_LINK, APPEAL_RESULT_NOTICE } from '~/constants/appeal'
 import { MODERATION_CONTENT_TYPE_MAP } from '~/constants/moderation'
-import type { AppealLink, AppealPayload } from '~/types/api/appeal'
+import type {
+  AppealLink,
+  AppealPayload,
+  AppealRejectOutcome
+} from '~/types/api/appeal'
 import type { KunTxContext } from '~/server/db/tx'
 import type { KunActor } from '~/constants/role'
 import {
@@ -98,6 +102,12 @@ const applyAppealLinks = async (
       data: Object.fromEntries(editable.map((field) => [field, link[field]]))
     })
   }
+}
+
+const REJECT_AUDIT_NOTE: Record<AppealRejectOutcome, string> = {
+  deleted: '内容已删除',
+  kept: '内容已被其他操作恢复, 未执行删除',
+  gone: '内容已被其他操作删除, 未重复执行'
 }
 
 const approveAppeal = async (
@@ -205,7 +215,8 @@ const approveAppeal = async (
 
   await invalidateUnread(appeal.user_id).catch(() => undefined)
 
-  return {}
+  // 通过也要写明结果: 返回 {} 时, 路由推导出的出参会把拒绝分支的 outcome 合并掉
+  return { outcome: 'restored' as const }
 }
 
 const rejectAppeal = async (
@@ -222,8 +233,9 @@ const rejectAppeal = async (
   //   - 失败整体回滚自动还原认领, 不会留下孤儿 pending 申诉 (R2)
   // 守卫没过时分两种: 内容已被恢复 (仍存在 → 保留, 它的通知、任务、申诉、举报都不
   // 动), 或已被别处删除 (不存在 → 已达到拒绝的目的)。
-  // 删除的清理、出箱与缓存失效都在命令里, 这里不再有提交后的分支
-  const outcome = await kunTx(
+  // 删除的清理、出箱与缓存失效都在命令里, 这里不再有提交后的分支。
+  // 内容的去向随成功体回给管理端: 只能取行锁下判定的这一份, 不在提交后重查
+  const result = await kunTx(
     'admin.appeal.reject',
     async (ctx) => {
       const { tx } = ctx
@@ -268,17 +280,23 @@ const rejectAppeal = async (
         }
         skipped = plan.skipped
       }
-      const contentDeleted =
-        didDelete || skipped.some((item) => item.reason === 'gone')
+      const outcome: AppealRejectOutcome = didDelete
+        ? 'deleted'
+        : skipped.some((item) => item.reason === 'gone')
+          ? 'gone'
+          : 'kept'
 
       await createMessage(
         {
           type: 'system',
-          content: contentDeleted
-            ? APPEAL_RESULT_NOTICE.rejected(MODERATION_CONTENT_TYPE_MAP[type])
-            : APPEAL_RESULT_NOTICE.rejectedKept(
-                MODERATION_CONTENT_TYPE_MAP[type]
-              ),
+          content:
+            outcome === 'kept'
+              ? APPEAL_RESULT_NOTICE.rejectedKept(
+                  MODERATION_CONTENT_TYPE_MAP[type]
+                )
+              : APPEAL_RESULT_NOTICE.rejected(
+                  MODERATION_CONTENT_TYPE_MAP[type]
+                ),
           link: '',
           recipient_id: appeal.user_id
         },
@@ -287,24 +305,20 @@ const rejectAppeal = async (
 
       await recordAdminAudit(tx, actor, {
         action: 'appeal.decline',
-        summary: `管理员 ${actor.name} 拒绝了申诉 (ID: ${appeal.id}, 类型: ${type}, 内容 ID: ${contentId}, 用户 ID: ${appeal.user_id})${
-          didDelete
-            ? ', 内容已删除'
-            : contentDeleted
-              ? ', 内容已被其他操作删除, 未重复执行'
-              : ', 内容已被其他操作恢复, 未执行删除'
-        }`
+        summary: `管理员 ${actor.name} 拒绝了申诉 (ID: ${appeal.id}, 类型: ${type}, 内容 ID: ${contentId}, 用户 ID: ${appeal.user_id}), ${REJECT_AUDIT_NOTE[outcome]}`
       })
+
+      return { outcome }
     },
     { retry: 2 }
   )
-  if (typeof outcome === 'string') {
-    return outcome
+  if (typeof result === 'string') {
+    return result
   }
 
   await invalidateUnread(appeal.user_id).catch(() => undefined)
 
-  return {}
+  return result
 }
 
 export const handleAppeal = async (

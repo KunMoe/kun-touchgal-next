@@ -134,7 +134,7 @@ export const Appeal = ({ initialAppeals, initialTotal }: Props) => {
 
       <p className="text-sm text-default-500">
         用户对被 AI
-        审核拒绝并隐藏的内容提交的申诉。通过申诉将应用用户修改后的内容并恢复展示；拒绝申诉将直接删除该内容（不可恢复）。
+        审核拒绝并隐藏的内容提交的申诉。通过申诉将应用用户修改后的内容并恢复展示；拒绝申诉将直接删除仍处于隐藏状态的内容（不可恢复）。
       </p>
 
       <KunSelect

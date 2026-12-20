@@ -18,7 +18,7 @@ import { kunFetchPut } from '~/utils/kunFetch'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunAppealPayload } from '~/components/kun/AppealPayload'
 import { withUnchangedFields } from '~/utils/appealPayload'
-import { APPEAL_STATUS_MAP } from '~/constants/appeal'
+import { APPEAL_OUTCOME_MESSAGE, APPEAL_STATUS_MAP } from '~/constants/appeal'
 import { MODERATION_CONTENT_TYPE_MAP } from '~/constants/moderation'
 import type { AdminAppealItem } from '~/types/api/appeal'
 import { KunButton } from '~/components/ui/Button'
@@ -50,15 +50,18 @@ export const AppealCard = ({ appeal, onHandled }: Props) => {
         toast.error(res)
         return
       }
-      toast.success(
-        approve ? '申诉已通过, 内容已恢复' : '申诉已拒绝, 内容已删除'
-      )
+      toast.success(APPEAL_OUTCOME_MESSAGE[res.outcome])
       onClose()
       onHandled(appeal.id, approve ? 'approved' : 'rejected')
     } finally {
       setHandling(false)
     }
   }
+
+  const contentLabel = MODERATION_CONTENT_TYPE_MAP[appeal.contentType] ?? '内容'
+  // 内容还在但已被恢复: 通过必然失败, 拒绝只关闭申诉。已处理的申诉不看内容现在的状态
+  const isRestored =
+    appeal.status === 'pending' && !!appeal.original && !appeal.contentHidden
 
   // 只跳游戏条目, 不带内容深链
   const contentLink = appeal.patch ? `/${appeal.patch.uniqueId}` : null
@@ -81,6 +84,11 @@ export const AppealCard = ({ appeal, onHandled }: Props) => {
           {!appeal.original && (
             <Chip color="default" variant="flat" size="sm">
               内容已被删除
+            </Chip>
+          )}
+          {isRestored && (
+            <Chip color="success" variant="flat" size="sm">
+              内容已被恢复
             </Chip>
           )}
           <span className="text-sm text-default-500">
@@ -152,7 +160,7 @@ export const AppealCard = ({ appeal, onHandled }: Props) => {
               color="success"
               variant="flat"
               isPending={handling}
-              isDisabled={!appeal.original}
+              isDisabled={!appeal.contentHidden}
               onPress={() => handle(true)}
             >
               通过
@@ -173,11 +181,24 @@ export const AppealCard = ({ appeal, onHandled }: Props) => {
           <ModalContent>
             <ModalHeader>拒绝申诉</ModalHeader>
             <ModalBody>
-              <p>
-                拒绝申诉将<b>硬删除</b>该
-                {MODERATION_CONTENT_TYPE_MAP[appeal.contentType] ?? '内容'}
-                （评论会连同其回复一并删除），此操作不可恢复，确定继续吗？
-              </p>
+              {appeal.contentHidden ? (
+                <p>
+                  拒绝申诉将<b>硬删除</b>该{contentLabel}
+                  （评论会连同其回复一并删除），此操作不可恢复，确定继续吗？
+                </p>
+              ) : appeal.original ? (
+                // 列表是读取时的快照, 删不删以处理那一刻的状态为准
+                <p>
+                  该{contentLabel}
+                  已被恢复，拒绝申诉只会关闭这条申诉，不会删除它。若它在此期间又被隐藏，则仍会被
+                  <b>硬删除</b>，确定继续吗？
+                </p>
+              ) : (
+                <p>
+                  该{contentLabel}
+                  已被删除，拒绝申诉只会关闭这条申诉，确定继续吗？
+                </p>
+              )}
             </ModalBody>
             <ModalFooter>
               <KunButton variant="light" onPress={onClose}>
@@ -188,7 +209,7 @@ export const AppealCard = ({ appeal, onHandled }: Props) => {
                 isPending={handling}
                 onPress={() => handle(false)}
               >
-                拒绝并删除
+                {appeal.contentHidden ? '拒绝并删除' : '拒绝申诉'}
               </KunButton>
             </ModalFooter>
           </ModalContent>

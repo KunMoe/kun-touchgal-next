@@ -46,6 +46,13 @@ export interface UserAppealItem {
   } | null
 }
 
+// 拒绝申诉之后内容的去向, 由行锁下的判定得出: deleted - 仍是隐藏的, 已删除;
+// kept - 已被恢复, 保留; gone - 此前已被别处删除
+export type AppealRejectOutcome = 'deleted' | 'kept' | 'gone'
+
+// 处理申诉的结果; restored - 申诉通过, 内容已恢复展示
+export type AppealOutcome = 'restored' | AppealRejectOutcome
+
 export interface AdminAppealItem {
   id: number
   contentType: string
@@ -53,6 +60,9 @@ export interface AdminAppealItem {
   status: string
   payload: AppealPayload
   original: AppealPayload | null
+  // 读取列表时内容是否仍是隐藏的: 只有隐藏的内容会被通过恢复、被拒绝删除。
+  // 内容已删除时为 false
+  contentHidden: boolean
   rejectReason: string
   user: KunUser
   // 内容所属的游戏; 内容已删除时为 null
