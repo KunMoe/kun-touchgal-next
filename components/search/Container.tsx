@@ -7,9 +7,19 @@ import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { KunHeader } from '~/components/kun/Header'
 import { GalgameCard } from '~/components/galgame/Card'
 import { useSearchStore } from '~/store/searchStore'
-import { SearchHistory } from './SearchHistory'
+import {
+  SEARCH_HISTORY_HINT_ID,
+  SEARCH_HISTORY_LISTBOX_ID,
+  SearchHistory,
+  getSearchHistoryOptionId
+} from './SearchHistory'
 import { KunPagination } from '~/components/kun/Pagination'
-import { SearchSuggestion, getSearchSuggestionOptionId } from './Suggestion'
+import {
+  SEARCH_SUGGESTION_HINT_ID,
+  SEARCH_SUGGESTION_LISTBOX_ID,
+  SearchSuggestion,
+  getSearchSuggestionOptionId
+} from './Suggestion'
 import { SearchOption } from './Option'
 import { useDebounce } from 'use-debounce'
 import { SearchInput } from './Input'
@@ -26,7 +36,7 @@ import {
   type GalgameSortOrder
 } from '~/utils/galgameFilter'
 import type { FocusEvent } from 'react'
-import type { SearchSuggestionNav } from './Suggestion'
+import type { SearchPopupBinding, SearchPopupNav } from './popup'
 import type {
   GalgameSearchEngine,
   SearchSuggestionType
@@ -49,7 +59,9 @@ export const SearchPage = ({ filterEndYear }: Props) => {
   const [loading, setLoading] = useState(false)
   const [showSuggestions, setShowSuggestions] = useState(false)
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1)
-  const suggestionNavRef = useRef<SearchSuggestionNav | null>(null)
+  const suggestionNavRef = useRef<SearchPopupNav | null>(null)
+  const [activeHistoryIndex, setActiveHistoryIndex] = useState(-1)
+  const historyNavRef = useRef<SearchPopupNav | null>(null)
   const [selectedSuggestions, setSelectedSuggestions] = useState<
     SearchSuggestionType[]
   >([])
@@ -225,11 +237,21 @@ export const SearchPage = ({ filterEndYear }: Props) => {
     }
   }, [])
 
+  // 历史弹层只在 store 水合之后、且有历史时才真正画出来
+  const isHistoryOpen =
+    isSearchStoreHydrated && showHistory && searchData.searchHistory.length > 0
+
   useEffect(() => {
     if (!showSuggestions) {
       setActiveSuggestionIndex(-1)
     }
   }, [showSuggestions])
+
+  useEffect(() => {
+    if (!isHistoryOpen) {
+      setActiveHistoryIndex(-1)
+    }
+  }, [isHistoryOpen])
 
   const handleSearchAreaBlur = (event: FocusEvent<HTMLDivElement>) => {
     const next = event.relatedTarget as Node | null
@@ -240,10 +262,29 @@ export const SearchPage = ({ filterEndYear }: Props) => {
     setShowHistory(false)
   }
 
-  const activeDescendantId =
-    activeSuggestionIndex >= 0
-      ? getSearchSuggestionOptionId(activeSuggestionIndex)
-      : undefined
+  // 两个弹层互斥 (Input 的 syncDropdownVisibility); 输入框的方向键、回车、Delete 与
+  // combobox 的 aria-* 只交给当前打开的那一个
+  const popup: SearchPopupBinding | null = showSuggestions
+    ? {
+        listboxId: SEARCH_SUGGESTION_LISTBOX_ID,
+        hintId: SEARCH_SUGGESTION_HINT_ID,
+        activeDescendantId:
+          activeSuggestionIndex >= 0
+            ? getSearchSuggestionOptionId(activeSuggestionIndex)
+            : undefined,
+        navRef: suggestionNavRef
+      }
+    : isHistoryOpen
+      ? {
+          listboxId: SEARCH_HISTORY_LISTBOX_ID,
+          hintId: SEARCH_HISTORY_HINT_ID,
+          activeDescendantId:
+            activeHistoryIndex >= 0
+              ? getSearchHistoryOptionId(activeHistoryIndex)
+              : undefined,
+          navRef: historyNavRef
+        }
+      : null
 
   useEffect(() => {
     if (selectedSuggestions.length) {
@@ -292,13 +333,11 @@ export const SearchPage = ({ filterEndYear }: Props) => {
           inputRef={inputRef}
           query={query}
           setQuery={setQuery}
-          showSuggestions={showSuggestions}
           setShowSuggestions={setShowSuggestions}
           selectedSuggestions={selectedSuggestions}
           setSelectedSuggestions={withPageReset(setSelectedSuggestions)}
           setShowHistory={setShowHistory}
-          activeDescendantId={activeDescendantId}
-          suggestionNavRef={suggestionNavRef}
+          popup={popup}
         />
 
         {showSuggestions && (
@@ -314,11 +353,14 @@ export const SearchPage = ({ filterEndYear }: Props) => {
           />
         )}
 
-        {isSearchStoreHydrated && (
+        {isHistoryOpen && (
           <SearchHistory
-            showHistory={showHistory}
+            inputRef={inputRef}
             setSelectedSuggestions={withPageReset(setSelectedSuggestions)}
             setShowHistory={setShowHistory}
+            activeIndex={activeHistoryIndex}
+            setActiveIndex={setActiveHistoryIndex}
+            navRef={historyNavRef}
           />
         )}
       </div>

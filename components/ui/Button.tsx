@@ -41,6 +41,10 @@ interface KunButtonBaseProps
       | 'id'
       | 'onKeyDown'
       | 'onKeyUp'
+      // aria-activedescendant 式列表的选项里的鼠标快捷按钮 (components/search/SearchHistory.tsx):
+      // 焦点留在输入框里, 键盘有等价的按键
+      | 'excludeFromTabOrder'
+      | 'preventFocusOnPress'
     > {
   isPending?: boolean
   startContent?: ReactNode

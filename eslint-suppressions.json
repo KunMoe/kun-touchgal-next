@@ -334,22 +334,12 @@
       "count": 1
     }
   },
-  "components/search/SearchHistory.tsx": {
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
-    }
-  },
   "components/search/Suggestion.tsx": {
     "jsx-a11y/click-events-have-key-events": {
       "count": 3
     },
     "jsx-a11y/no-static-element-interactions": {
       "count": 1
-    }
-  },
-  "components/settings/user/BlockedTags.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 2
     }
   },
   "components/settings/user/LoginSessions.tsx": {

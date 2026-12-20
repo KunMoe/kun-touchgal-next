@@ -8,13 +8,10 @@ import { Chip } from '~/components/ui/Chip'
 import { House, Key, Tag } from 'lucide-react'
 import { KunLoading } from '~/components/kun/Loading'
 import { cn } from '~/utils/cn'
+import { stepSearchPopupIndex } from './popup'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { SearchSuggestionType } from '~/types/api/search'
-
-export interface SearchSuggestionNav {
-  move: (delta: number) => void
-  activate: (mode: SearchSuggestionType['mode']) => boolean
-}
+import type { SearchPopupNav } from './popup'
 
 export const SEARCH_SUGGESTION_LISTBOX_ID = 'search-suggestion-listbox'
 export const SEARCH_SUGGESTION_HINT_ID = 'search-suggestion-hint'
@@ -54,7 +51,7 @@ interface Props {
   setSelectedSuggestions: Dispatch<SetStateAction<SearchSuggestionType[]>>
   activeIndex: number
   setActiveIndex: Dispatch<SetStateAction<number>>
-  navRef: RefObject<SearchSuggestionNav | null>
+  navRef: RefObject<SearchPopupNav | null>
 }
 
 export const SearchSuggestion = ({
@@ -176,16 +173,7 @@ export const SearchSuggestion = ({
         if (!optionCount) {
           return
         }
-        setActiveIndex((prev) => {
-          const next = prev + delta
-          if (next < 0) {
-            return optionCount - 1
-          }
-          if (next >= optionCount) {
-            return 0
-          }
-          return next
-        })
+        setActiveIndex((prev) => stepSearchPopupIndex(prev, delta, optionCount))
       },
       activate: (mode) => {
         const option = flatOptions[activeIndex]

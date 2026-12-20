@@ -6,11 +6,7 @@ import { Chip } from '~/components/ui/Chip'
 import { Tooltip } from '~/components/ui/Tooltip'
 import { cn } from '~/utils/cn'
 import { isKunEnterKey, isKunImeEnter } from '~/utils/kunKeyboard'
-import {
-  SEARCH_SUGGESTION_HINT_ID,
-  SEARCH_SUGGESTION_LISTBOX_ID
-} from './Suggestion'
-import type { SearchSuggestionNav } from './Suggestion'
+import type { SearchPopupBinding } from './popup'
 import type { SearchSuggestionType } from '~/types/api/search'
 import type {
   ChangeEvent,
@@ -25,13 +21,12 @@ interface Props {
   inputRef: RefObject<HTMLInputElement | null>
   query: string
   setQuery: Dispatch<SetStateAction<string>>
-  showSuggestions: boolean
   setShowSuggestions: Dispatch<SetStateAction<boolean>>
   selectedSuggestions: SearchSuggestionType[]
   setSelectedSuggestions: Dispatch<SetStateAction<SearchSuggestionType[]>>
   setShowHistory: Dispatch<SetStateAction<boolean>>
-  activeDescendantId?: string
-  suggestionNavRef: RefObject<SearchSuggestionNav | null>
+  // 当前打开的弹层 (建议或历史), 都没打开时为 null
+  popup: SearchPopupBinding | null
 }
 
 const KEYWORD_CHIP_CLASS_NAMES = {
@@ -42,13 +37,11 @@ export const SearchInput = ({
   inputRef,
   query,
   setQuery,
-  showSuggestions,
   setShowSuggestions,
   selectedSuggestions,
   setSelectedSuggestions,
   setShowHistory,
-  activeDescendantId,
-  suggestionNavRef
+  popup
 }: Props) => {
   const [isFocused, setIsFocused] = useState(false)
 
@@ -186,10 +179,12 @@ export const SearchInput = ({
       return
     }
 
+    const nav = popup?.navRef.current ?? null
+
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      if (suggestionNavRef.current) {
+      if (nav) {
         event.preventDefault()
-        suggestionNavRef.current.move(event.key === 'ArrowDown' ? 1 : -1)
+        nav.move(event.key === 'ArrowDown' ? 1 : -1)
       }
       return
     }
@@ -207,11 +202,17 @@ export const SearchInput = ({
         return
       }
       const mode = event.shiftKey ? 'exclude' : 'include'
-      if (suggestionNavRef.current?.activate(mode)) {
+      if (nav?.activate(mode)) {
         event.preventDefault()
         return
       }
       handleExecuteSearch(mode)
+      return
+    }
+
+    // 只在历史弹层有高亮项时生效: 历史只在输入为空时显示, Delete 在空输入框里本来就什么也不做
+    if (event.key === 'Delete' && nav?.remove?.()) {
+      event.preventDefault()
       return
     }
 
@@ -298,15 +299,11 @@ export const SearchInput = ({
         <input
           ref={inputRef}
           role="combobox"
-          aria-expanded={showSuggestions}
-          aria-controls={
-            showSuggestions ? SEARCH_SUGGESTION_LISTBOX_ID : undefined
-          }
-          aria-activedescendant={activeDescendantId}
+          aria-expanded={popup !== null}
+          aria-controls={popup?.listboxId}
+          aria-activedescendant={popup?.activeDescendantId}
           aria-autocomplete="list"
-          aria-describedby={
-            showSuggestions ? SEARCH_SUGGESTION_HINT_ID : undefined
-          }
+          aria-describedby={popup?.hintId}
           aria-label="搜索 Galgame"
           className="placeholder-default-500 text-default-700 min-w-[120px] flex-grow bg-transparent outline-none"
           value={query}
