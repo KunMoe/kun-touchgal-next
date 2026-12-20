@@ -13,8 +13,9 @@ import {
   ModalHeader
 } from '~/components/ui/Modal'
 import { useDisclosure } from '~/components/ui/useDisclosure'
-import { Eye, EyeOff, Pencil, Star, Trash2, TriangleAlert } from 'lucide-react'
+import { Pencil, Star, Trash2, TriangleAlert } from 'lucide-react'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
+import { KunSpoilerGate } from '~/components/kun/SpoilerGate'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { RatingLikeButton } from './RatingLike'
 import { useUserStore } from '~/store/userStore'
@@ -202,42 +203,20 @@ export const RatingCard = memo(function RatingCard({
         className={rating.shortSummary ? 'py-2 space-y-2' : 'pt-0 pb-1'}
       >
         {rating.shortSummary && (
-          <>
-            {rating.spoilerLevel !== 'none' && !isShowSummary ? (
-              <div
-                className="relative p-2 rounded-lg bg-warning-50 dark:bg-warning-100/10 border border-warning-200 dark:border-warning-500/20 cursor-pointer hover:bg-warning-100 dark:hover:bg-warning-100/20 transition-colors"
-                onClick={() => setIsShowSummary(true)}
-              >
-                <div className="flex items-center gap-1.5 text-warning-600 dark:text-warning-500">
-                  <EyeOff className="size-3.5" />
-                  <span className="text-xs font-medium">
-                    {KUN_GALGAME_RATING_SPOILER_MAP[rating.spoilerLevel]}
-                    {' — '}点击显示
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                {rating.spoilerLevel !== 'none' && (
-                  <div
-                    className="relative p-2 rounded-lg bg-warning-50 dark:bg-warning-100/10 border border-warning-200 dark:border-warning-500/20 cursor-pointer hover:bg-warning-100 dark:hover:bg-warning-100/20 transition-colors"
-                    onClick={() => setIsShowSummary(false)}
-                  >
-                    <div className="flex items-center gap-1.5 text-warning-600 dark:text-warning-500">
-                      <Eye className="size-3.5" />
-                      <span className="text-xs font-medium">
-                        {KUN_GALGAME_RATING_SPOILER_MAP[rating.spoilerLevel]}
-                        {' — '}点击隐藏
-                      </span>
-                    </div>
-                  </div>
-                )}
-                <p className="text-sm text-default-800 whitespace-pre-wrap leading-relaxed ml-1">
-                  {rating.shortSummary}
-                </p>
-              </div>
-            )}
-          </>
+          <KunSpoilerGate
+            isSpoiler={rating.spoilerLevel !== 'none'}
+            isRevealed={isShowSummary}
+            onRevealedChange={setIsShowSummary}
+            labels={{
+              reveal: `${KUN_GALGAME_RATING_SPOILER_MAP[rating.spoilerLevel]} — 点击显示`,
+              hide: `${KUN_GALGAME_RATING_SPOILER_MAP[rating.spoilerLevel]} — 点击隐藏`
+            }}
+            className="space-y-1.5"
+          >
+            <p className="text-sm text-default-800 whitespace-pre-wrap leading-relaxed ml-1">
+              {rating.shortSummary}
+            </p>
+          </KunSpoilerGate>
         )}
         <div className="flex items-center justify-between">
           <RatingLikeButton rating={rating} isDisabled={isPending} />

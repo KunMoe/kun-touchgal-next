@@ -204,6 +204,19 @@
       "count": 1
     }
   },
+  "components/kun/Rating.tsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "components/kun/editor/MentionListDropdown.tsx": {
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
   "components/kun/floating-card/KunUserCard.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
@@ -216,6 +229,12 @@
   },
   "components/kun/milkdown/EditorProvider.tsx": {
     "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/no-static-element-interactions": {
       "count": 1
     }
   },
@@ -246,6 +265,14 @@
   },
   "components/message/chat/ChatInput.tsx": {
     "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "components/message/chat/ChatMessage.tsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/no-static-element-interactions": {
       "count": 1
     }
   },
@@ -283,6 +310,12 @@
   "components/patch/resource/Tabs.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
+    },
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
     }
   },
   "components/resource/Container.tsx": {
@@ -298,6 +331,19 @@
       "count": 1
     },
     "kun/inv-list-01": {
+      "count": 1
+    }
+  },
+  "components/search/SearchHistory.tsx": {
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "components/search/Suggestion.tsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 3
+    },
+    "jsx-a11y/no-static-element-interactions": {
       "count": 1
     }
   },
@@ -334,6 +380,11 @@
       "count": 1
     }
   },
+  "components/ui/Autocomplete.tsx": {
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
   "components/user/Profile.tsx": {
     "kun/inv-status-01": {
       "count": 1
@@ -348,6 +399,9 @@
     }
   },
   "components/user/follow/UserList.tsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
     "kun/inv-list-01": {
       "count": 1
     }

@@ -2,8 +2,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { KunButton } from '~/components/ui/Button'
-import { ChevronDown, ChevronUp, Eye, EyeOff } from 'lucide-react'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { KunRichText } from '~/components/kun/rich-text/KunRichText'
+import { KunSpoilerGate } from '~/components/kun/SpoilerGate'
 import type { PatchComment } from '~/types/api/patch'
 
 interface Props {
@@ -14,6 +15,11 @@ const COMMENT_IMAGE_MAX_HEIGHT_REM = 24
 const DEFAULT_LINE_HEIGHT_PX = 28
 const DEFAULT_COLLAPSED_MAX_HEIGHT =
   COMMENT_IMAGE_MAX_HEIGHT_REM * 16 + DEFAULT_LINE_HEIGHT_PX
+
+const SPOILER_LABELS = {
+  reveal: '此评论包含剧透 — 点击显示',
+  hide: '剧透评论 — 点击隐藏'
+}
 
 export const CommentContent = ({ comment }: Props) => {
   const contentRef = useRef<HTMLDivElement>(null)
@@ -92,71 +98,50 @@ export const CommentContent = ({ comment }: Props) => {
     }
   }, [isOverflowing])
 
-  const isHidden = comment.isSpoiler && !isSpoilerRevealed
-
-  if (isHidden) {
-    return (
-      <div
-        className="relative p-2 rounded-lg bg-warning-50 dark:bg-warning-100/10 border border-warning-200 dark:border-warning-500/20 cursor-pointer hover:bg-warning-100 dark:hover:bg-warning-100/20 transition-colors"
-        onClick={() => setIsSpoilerRevealed(true)}
-      >
-        <div className="flex items-center gap-1.5 text-warning-600 dark:text-warning-500">
-          <EyeOff className="size-3.5" />
-          <span className="text-xs font-medium">此评论包含剧透 — 点击显示</span>
-        </div>
-      </div>
-    )
-  }
-
   return (
-    <div className="space-y-2">
-      {comment.isSpoiler && (
-        <div
-          className="relative p-2 rounded-lg bg-warning-50 dark:bg-warning-100/10 border border-warning-200 dark:border-warning-500/20 cursor-pointer hover:bg-warning-100 dark:hover:bg-warning-100/20 transition-colors"
-          onClick={() => setIsSpoilerRevealed(false)}
-        >
-          <div className="flex items-center gap-1.5 text-warning-600 dark:text-warning-500">
-            <Eye className="size-3.5" />
-            <span className="text-xs font-medium">剧透评论 — 点击隐藏</span>
-          </div>
+    <KunSpoilerGate
+      isSpoiler={comment.isSpoiler}
+      isRevealed={isSpoilerRevealed}
+      onRevealedChange={setIsSpoilerRevealed}
+      labels={SPOILER_LABELS}
+    >
+      <div className="space-y-2">
+        <div className="relative">
+          <KunRichText
+            ref={contentRef}
+            html={sanitizedContent}
+            className="kun-comment-content max-w-none overflow-hidden transition-all duration-300 ease-in-out"
+            style={
+              isExpanded ? undefined : { maxHeight: `${collapsedMaxHeight}px` }
+            }
+          />
+
+          {isOverflowing && !isExpanded && (
+            <div className="pointer-events-none absolute bottom-0 left-0 h-12 w-full bg-gradient-to-t from-content1 to-transparent" />
+          )}
         </div>
-      )}
 
-      <div className="relative">
-        <KunRichText
-          ref={contentRef}
-          html={sanitizedContent}
-          className="kun-comment-content max-w-none overflow-hidden transition-all duration-300 ease-in-out"
-          style={
-            isExpanded ? undefined : { maxHeight: `${collapsedMaxHeight}px` }
-          }
-        />
-
-        {isOverflowing && !isExpanded && (
-          <div className="pointer-events-none absolute bottom-0 left-0 h-12 w-full bg-gradient-to-t from-content1 to-transparent" />
+        {isOverflowing && (
+          <KunButton
+            variant="light"
+            color="primary"
+            className="mt-1 px-2 py-1 text-sm"
+            onPress={() => setIsExpanded((prev) => !prev)}
+          >
+            {isExpanded ? (
+              <>
+                <ChevronUp className="mr-1 size-4" />
+                收起评论
+              </>
+            ) : (
+              <>
+                <ChevronDown className="mr-1 size-4" />
+                展开评论
+              </>
+            )}
+          </KunButton>
         )}
       </div>
-
-      {isOverflowing && (
-        <KunButton
-          variant="light"
-          color="primary"
-          className="mt-1 px-2 py-1 text-sm"
-          onPress={() => setIsExpanded((prev) => !prev)}
-        >
-          {isExpanded ? (
-            <>
-              <ChevronUp className="mr-1 size-4" />
-              收起评论
-            </>
-          ) : (
-            <>
-              <ChevronDown className="mr-1 size-4" />
-              展开评论
-            </>
-          )}
-        </KunButton>
-      )}
-    </div>
+    </KunSpoilerGate>
   )
 }

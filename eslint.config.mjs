@@ -8,6 +8,11 @@ import react from 'eslint-plugin-react'
 import { kunInvariantConfigs } from './lint/kunInvariants.mjs'
 import { kunTypeAwareConfigs } from './lint/kunTypeAware.mjs'
 
+// 仓库根不直接依赖 eslint-plugin-jsx-a11y (import 不到), 从 next 的配置里已注册的那一份读推荐表
+const jsxA11yRecommended = nextCoreWebVitals.find(
+  (config) => config.plugins?.['jsx-a11y']
+).plugins['jsx-a11y'].flatConfigs.recommended.rules
+
 const kunConfigs = defineConfig([
   globalIgnores([
     '.next/',
@@ -31,6 +36,20 @@ const kunConfigs = defineConfig([
   ]),
   // eslint-plugin-react / import / jsx-a11y 仍用 ESLint 10 已移除的旧 context API, 须经 fixup 桥接
   ...fixupConfigRules(nextCoreWebVitals),
+  {
+    // 只挂 onClick 的 div / span 不进 Tab 序列、回车与空格按不动: 剧透开关曾这样写, 纯键盘用户读不到
+    // 剧透评论与剧透短评 (F05-02); 揭示开关现在只有 components/kun/SpoilerGate.tsx 一种写法。
+    // jsx-a11y 由上面 next 的配置注册, 这里只开规则、不写 plugins 键 (重复注册会报 Cannot redefine
+    // plugin), 选项取插件 recommended 表里的那一份。规则按 JSX 元素名判断, 只看得见原生元素;
+    // 存量记在 eslint-suppressions.json 基线里, 只减不增
+    files: ['**/*.{jsx,tsx}'],
+    rules: {
+      'jsx-a11y/no-static-element-interactions':
+        jsxA11yRecommended['jsx-a11y/no-static-element-interactions'],
+      'jsx-a11y/click-events-have-key-events':
+        jsxA11yRecommended['jsx-a11y/click-events-have-key-events']
+    }
+  },
   js.configs.recommended,
   ...fixupConfigRules([react.configs.flat.recommended]),
   ...fixupConfigRules(nextTypescript),
