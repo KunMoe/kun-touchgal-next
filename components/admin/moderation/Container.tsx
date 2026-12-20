@@ -440,7 +440,15 @@ export const Moderation = ({ initialTasks, initialTotal }: Props) => {
         />
       </div>
 
-      <Modal isOpen={isOpenBatch} onClose={onCloseBatch} placement="center">
+      {/* 批量进行中不可关闭: 中途切走的话, 结束时会清掉或换掉在别处新勾选的项 */}
+      <Modal
+        isOpen={isOpenBatch}
+        onClose={onCloseBatch}
+        placement="center"
+        isDismissable={!batching}
+        isKeyboardDismissDisabled={batching}
+        hideCloseButton={batching}
+      >
         <ModalContent>
           <ModalHeader>{batchActionConfig[batchAction].title}</ModalHeader>
           <ModalBody>

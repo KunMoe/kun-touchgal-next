@@ -263,11 +263,15 @@ export const Report = ({ initialReports, total, title, targetType }: Props) => {
         <span>条，共 {list.total} 条</span>
       </div>
 
+      {/* 批量进行中不可关闭: 中途切走的话, 结束时会清掉或换掉在别处新勾选的项 */}
       <Modal
         isOpen={isOpenBatch}
         onClose={onCloseBatch}
         placement="center"
         scrollBehavior="inside"
+        isDismissable={!batching}
+        isKeyboardDismissDisabled={batching}
+        hideCloseButton={batching}
       >
         <ModalContent>
           <ModalHeader className="flex flex-col gap-1">
