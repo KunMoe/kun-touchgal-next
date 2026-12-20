@@ -26,8 +26,8 @@ import type { ListState, Node } from 'react-stately'
 //   记的 v2 怪行为, 浮层批的准绳是修掉)。给 ul 之后焦点进列表、方向键可用
 // - 列表项超过 50 时 v2 改用虚拟滚动, 这里不做 (年份列表 2026 年是 50 项, 2027 年起 v2 会换成虚拟
 //   滚动的另一种 DOM; 这里一直是普通列表)
-// - 空列表的文字没有缺省值: Listbox 的两个调用点都到不了空列表 (提及列表空时自己渲染一个禁用项,
-//   屏蔽标签的列表空时不渲染 Listbox), 只有 Autocomplete 传「没有结果」
+// - 空列表的文字没有缺省值: Listbox 唯一的调用点到不了空列表 (提及列表空时自己渲染一个禁用项),
+//   只有 Autocomplete 传「没有结果」
 // - base 上不再写 aria-label (v2 把它同时写在 base 与 ul 上; base 是没有角色的 div, ARIA 不许给它命名)
 
 // 列表项上调用点能写的属性 (Listbox 的 ListboxItem 与 Select 由选项表生成的项共用)

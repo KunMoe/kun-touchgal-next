@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { chain, useComboBox } from 'react-aria'
 import { Button as RacButton } from 'react-aria-components'
 import { useComboBoxState } from 'react-stately'
 import { cn } from '~/utils/cn'
-import { isKunEnterKey, isKunImeKey } from '~/utils/kunKeyboard'
+import { kunAutocompleteKeyRoute } from './autocompleteKey'
 import { kunButtonRacClass } from './buttonClass'
 import { ChevronDownIcon, CloseIcon } from './icons'
 import { KunListItem, KunListView } from './listView'
@@ -43,24 +43,44 @@ import type { KunListItemProps } from './listView'
 // - 输入法选字时的回车与 Esc 归输入法, 不提交、不还原 (react-aria 不看选字状态, react-spectrum#11025)
 // - 关着且没有结果时 v2 多画一个空的 div.hidden 只为让浮层的 ref 有着落, 这里不画 (useComboBox 读这个
 //   ref 的地方都容许它为空)
+//
+// 两种用法, 看调用点写的是 onSelectionChange 还是 onAction (二选一):
+// - 取值 (onSelectionChange, 后台按用户名筛选): 选中的项就是框的值, 以上照 v2
+// - 动作 (onAction, 设置页的屏蔽标签): 选一项就执行一次动作 (写库), 框里不留选中项。v2 没有这种用法,
+//   与取值不同处:
+//   - 选中值受控为空: 每选一次都报 onAction (同一项解除屏蔽之后还能再选), 框里的字不换成项名, 清不清空
+//     由调用点决定; 失焦与 Esc 只关列表、留下输入的字 (allowsCustomValue)
+//   - Tab 只移走焦点, 不提交虚拟焦点所在的项; 列表开着而没有虚拟焦点项时回车什么也不做 (见 autocompleteKey.ts)
+//   - 打字才打开 (不是获得焦点), 只在有项可选时打开、列表空了就关: 搜索中、没有结果由调用点在框外播报。
+//     结果晚于打字才到时补开一次 (react-stately 只重开「因为空才关上」的列表, 从没开过的不管)
+//   - 清除钮清空之后不打开列表
 
 export const AutocompleteItem = KunListItem
 
-interface KunAutocompleteProps<T> {
+interface KunAutocompleteCommonProps<T> {
   placeholder: string
-  // 由调用点按输入取数, 不再按输入过滤 (react-stately 对受控的 items 本来就不过滤)
+  // 由调用点按输入取数, 不再按输入过滤 (react-stately 对受控的 items 本来就不过滤)。集合按 items 与
+  // children 的引用重建, 重建一次虚拟焦点就回到第一项: 动作模式的调用点让两者的引用只随结果变
   items: Iterable<T>
   inputValue: string
   onInputChange: (value: string) => void
-  onSelectionChange: (key: Key | null) => void
   children: (item: T) => ReactElement<KunListItemProps>
   startContent?: ReactNode
   // 展开钮换成转圈并禁用 (v2 Button 的 isLoading)
   isLoading?: boolean
+  // 不可选的项 (集合的 key 是元素 key 的字符串形式)。引用同样只随内容变, 理由同 items
+  disabledKeys?: Iterable<Key>
   // 调用点只写裸的 fullWidth / isClearable (两者也是 v2 的缺省)
   fullWidth?: true
   isClearable?: true
 }
+
+// 取值与动作二选一 (见文件头)
+type KunAutocompleteProps<T> = KunAutocompleteCommonProps<T> &
+  (
+    | { onSelectionChange: (key: Key | null) => void; onAction?: never }
+    | { onAction: (key: Key) => void; onSelectionChange?: never }
+  )
 
 const LISTBOX_MAX_HEIGHT = 256
 
@@ -72,9 +92,11 @@ export const Autocomplete = <T extends object>({
   inputValue,
   onInputChange,
   onSelectionChange,
+  onAction,
   children,
   startContent,
   isLoading = false,
+  disabledKeys: disabledKeysProp,
   fullWidth,
   isClearable
 }: KunAutocompleteProps<T>) => {
@@ -90,24 +112,71 @@ export const Autocomplete = <T extends object>({
     placeholder,
     validationBehavior: 'native' as const
   }
+  const isAction = onAction !== undefined
   const state = useComboBoxState<T>({
     ...ariaProps,
     items,
     children: children as ComboBoxStateOptions<T>['children'],
     inputValue,
     onInputChange,
-    onSelectionChange,
-    menuTrigger: 'focus',
-    allowsEmptyCollection: true
+    disabledKeys: disabledKeysProp,
+    ...(isAction
+      ? {
+          // 受控为空: react-stately 每次都当成换了选中项报出来, 也不拿项名改写受控的输入
+          selectedKey: null,
+          onSelectionChange: (key: Key | null) => {
+            if (key !== null) {
+              onAction(key)
+            }
+          },
+          allowsCustomValue: true,
+          menuTrigger: 'input' as const,
+          allowsEmptyCollection: false
+        }
+      : {
+          onSelectionChange,
+          menuTrigger: 'focus' as const,
+          allowsEmptyCollection: true
+        })
   })
   const { inputProps, buttonProps, listBoxProps } = useComboBox(
-    { ...ariaProps, inputRef, buttonRef, listBoxRef, popoverRef },
+    {
+      ...ariaProps,
+      // useComboBox 自己也读它: 开着它时 Esc 放行给外层
+      allowsCustomValue: isAction,
+      inputRef,
+      buttonRef,
+      listBoxRef,
+      popoverRef
+    },
     state
   )
 
   const { collection, disabledKeys, value } = state
   const hasSelection = state.selectedItems.length > 0
   const canClear = hasSelection || state.inputValue.length > 0
+  // 动作模式只在有项可选时画浮层。受控的 items 为空时 react-stately 照样打开 (按 ↓、按展开钮),
+  // 随后的 effect 才因为空而关上: 不拦的话空浮层会画出来, 再放一遍退场动画
+  const isShown = state.isOpen && (!isAction || collection.size > 0)
+
+  // 调用点交来的列表有没有项。列表关着时 state.collection 是关上那一刻冻结的那份, 看不出新到的结果
+  const hasItems = useMemo(() => !items[Symbol.iterator]().next().done, [items])
+  // 动作模式: 用户打了字、列表还没因此打开过。结果晚于打字才到时 react-stately 不会打开 (它只重开
+  // 「因为空才关上」的列表), 由下面的 effect 补开一次; 开过、失焦或按了 Esc 就作废
+  const awaitingItems = useRef(false)
+  useEffect(() => {
+    if (!isAction) {
+      return
+    }
+    if (state.isOpen || !state.isFocused) {
+      awaitingItems.current = false
+      return
+    }
+    if (awaitingItems.current && hasItems) {
+      awaitingItems.current = false
+      state.open(null, 'input')
+    }
+  })
 
   // v2: react-aria 只在列表打开那一刻定虚拟焦点 (没有选中项时不落在任何项上), 结果是打开之后才到的,
   // 回车 / Tab 就提交不了。所以列表、禁用项或选中值一变, 就把它放到已选项, 没有时放到第一个可选项
@@ -139,14 +208,23 @@ export const Autocomplete = <T extends object>({
 
   const comboInputProps = {
     ...inputProps,
-    // 选字时的回车 (确认候选) 与 Esc (撤销候选) 不交给 useComboBox: 否则回车提交了没输完的字,
-    // Esc 把整框还原。判定见 utils/kunKeyboard.ts
+    // 输入法选字时的回车与 Esc、动作模式的 Tab 与没有虚拟焦点项时的回车不交给 useComboBox
+    // (见 autocompleteKey.ts)
     onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
-      if (
-        isKunImeKey(event) &&
-        (isKunEnterKey(event) || event.key === 'Escape')
-      ) {
+      const route = kunAutocompleteKeyRoute(event, {
+        isAction,
+        isOpen: state.isOpen,
+        hasFocusedItem: state.selectionManager.focusedKey !== null
+      })
+      if (route === 'native') {
         return
+      }
+      if (route === 'swallow') {
+        event.preventDefault()
+        return
+      }
+      if (event.key === 'Escape') {
+        awaitingItems.current = false
       }
       const closesList = event.key === 'Escape' && state.isOpen
       inputProps.onKeyDown?.(event)
@@ -157,6 +235,11 @@ export const Autocomplete = <T extends object>({
         event.stopPropagation()
       }
     },
+    onChange: chain(inputProps.onChange, () => {
+      if (isAction) {
+        awaitingItems.current = true
+      }
+    }),
     // v2: 选过之后焦点还在框里时, 点一下重新打开 (获得焦点那一下本来就会打开)
     onClick: chain(inputProps.onClick, () => {
       if (!state.isOpen && hasSelection) {
@@ -206,7 +289,10 @@ export const Autocomplete = <T extends object>({
             state.setValue(null)
           }
           state.setInputValue('')
-          state.open()
+          // 动作模式打字才打开, 清空之后也没有可选的项
+          if (!isAction) {
+            state.open()
+          }
         }}
       >
         <CloseIcon />
@@ -215,7 +301,7 @@ export const Autocomplete = <T extends object>({
         {...buttonProps}
         ref={buttonRef}
         isDisabled={buttonProps.isDisabled || isLoading}
-        data-open={state.isOpen ? 'true' : undefined}
+        data-open={isShown ? 'true' : undefined}
         className={kunButtonRacClass({
           ...iconButton,
           isIconOnly: true,
@@ -259,7 +345,7 @@ export const Autocomplete = <T extends object>({
   useKunScrollOverflow(scrollRef, listView, 15, collection.size > 5)
 
   return (
-    <div className={slots.base} data-open={state.isOpen ? 'true' : undefined}>
+    <div className={slots.base} data-open={isShown ? 'true' : undefined}>
       <div {...field.baseProps}>
         <div data-slot="main-wrapper" className={field.slots.mainWrapper}>
           <div ref={wrapperRef} {...field.inputWrapperProps}>
@@ -272,7 +358,7 @@ export const Autocomplete = <T extends object>({
         </div>
       </div>
       <KunPositionedOverlay
-        state={state}
+        state={isShown === state.isOpen ? state : { ...state, isOpen: isShown }}
         triggerRef={wrapperRef}
         popoverRef={popoverRef}
         scrollRef={listBoxRef}

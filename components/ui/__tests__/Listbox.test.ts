@@ -150,7 +150,7 @@ describe('Listbox 的服务端标记', () => {
 
   it('空列表只有一个空的 ul: 没有缺省的空列表文字', () => {
     const html = renderToStaticMarkup(
-      withChildren(Listbox<object>, { 'aria-label': '屏蔽标签', items: [] })
+      withChildren(Listbox<object>, { 'aria-label': '提及', items: [] })
     )
 
     expect(html).toMatch(/<ul [^>]*><\/ul>/)

@@ -25,7 +25,6 @@ interface KunListboxProps<T> {
   variant?: 'flat'
   disabledKeys?: Iterable<Key>
   onSelectionChange?: (keys: Selection) => void
-  onAction?: (key: Key) => void
   children: KunListboxChild | KunListboxChild[] | ((item: T) => KunListboxChild)
 }
 
@@ -37,7 +36,6 @@ export const Listbox = <T extends object>({
   variant,
   disabledKeys,
   onSelectionChange,
-  onAction,
   children
 }: KunListboxProps<T>) => {
   const listRef = useRef<HTMLUListElement>(null)
@@ -51,7 +49,7 @@ export const Listbox = <T extends object>({
   return (
     <KunListView
       state={state}
-      options={{ 'aria-label': ariaLabel, onAction }}
+      options={{ 'aria-label': ariaLabel }}
       listRef={listRef}
       variant={variant}
       classNames={classNames}

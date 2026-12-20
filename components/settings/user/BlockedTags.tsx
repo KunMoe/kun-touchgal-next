@@ -1,25 +1,19 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useMemo, useState } from 'react'
 import { useDebounce } from 'use-debounce'
-import { Listbox, ListboxItem } from '~/components/ui/Listbox'
+import { Autocomplete, AutocompleteItem } from '~/components/ui/Autocomplete'
 import { Card, CardBody, CardHeader } from '~/components/ui/Card'
 import { Chip } from '~/components/ui/Chip'
-import { Input } from '~/components/ui/Input'
 import { Search } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { kunFetchDelete, kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
+import { useKunKeyedQuery } from '~/hooks/useKunKeyedQuery'
+import { KUN_MAX_SEARCH_TERMS } from '~/utils/term/parseSearchTerms'
 import { useUserStore } from '~/store/userStore'
 import { patchKunUser } from '~/store/session'
 import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import type { Tag } from '~/types/api/tag'
-
-interface DropdownRect {
-  top: number
-  left: number
-  width: number
-}
 
 interface BlockedTagsProps {
   isActive?: boolean
@@ -27,6 +21,31 @@ interface BlockedTagsProps {
 
 // 屏蔽名单读到了没有。没读到 (failed) 不是「没有屏蔽」: 不落到空态, 失败块写这次读取得到的原因
 type BlockedTagsLoad = 'loading' | 'ready' | 'failed'
+
+// 搜索键: 按空白拆成的词以单个空格相连 (只差空白的输入不重取), 多于上限的词丢掉 (服务端逐词匹配)
+const toSearchKey = (query: string) =>
+  query
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, KUN_MAX_SEARCH_TERMS)
+    .join(' ')
+
+// 自动完成的集合按 items 与渲染函数的引用重建, 重建一次虚拟焦点就回到第一项: 渲染函数放在模块级,
+// 没有结果时也交同一个空数组
+const NO_TAGS: Tag[] = []
+const renderTagOption = (tag: Tag) => (
+  <AutocompleteItem
+    key={tag.id}
+    textValue={tag.name}
+    className="min-h-11"
+    endContent={
+      <span className="text-xs text-default-400">{tag.count} 个游戏</span>
+    }
+  >
+    {tag.name}
+  </AutocompleteItem>
+)
 
 export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
   const user = useUserStore((state) => state.user)
@@ -38,13 +57,15 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
 
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedQuery] = useDebounce(searchQuery, 300)
-  const [searchResults, setSearchResults] = useState<Tag[]>([])
-  const [searching, setSearching] = useState(false)
-  const [dropdownOpen, setDropdownOpen] = useState(false)
-  const [dropdownRect, setDropdownRect] = useState<DropdownRect | null>(null)
-
-  const inputWrapperRef = useRef<HTMLDivElement>(null)
-  const dropdownRef = useRef<HTMLDivElement>(null)
+  const searchKey = toSearchKey(debouncedQuery)
+  const hasQuery = searchQuery.trim() !== ''
+  // 隐藏的页签里不取数, 列表也交空的 (自动完成随之关上)
+  const tagSearch = useKunKeyedQuery({
+    key: searchKey,
+    enabled: isActive && searchKey !== '',
+    fetch: (key) => kunFetchPost('/tag/search', { query: key.split(' ') }),
+    onFailure: (message) => toast.error(message)
+  })
 
   const syncBlockedTags = async () => {
     if (!user.uid) {
@@ -69,93 +90,8 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
   }
 
   useEffect(() => {
-    syncBlockedTags()
+    void syncBlockedTags()
   }, [user.uid])
-
-  const updateDropdownRect = () => {
-    if (!inputWrapperRef.current) return
-    const rect = inputWrapperRef.current.getBoundingClientRect()
-    setDropdownRect({
-      top: rect.bottom,
-      left: rect.left,
-      width: rect.width
-    })
-  }
-
-  useEffect(() => {
-    if (!isActive) {
-      setDropdownOpen(false)
-    }
-  }, [isActive])
-
-  useEffect(() => {
-    if (!isActive) {
-      setDropdownOpen(false)
-      return
-    }
-    if (!debouncedQuery.trim()) {
-      setSearchResults([])
-      setDropdownOpen(false)
-      return
-    }
-    const query = debouncedQuery
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 10)
-    setSearching(true)
-    updateDropdownRect()
-    setDropdownOpen(true)
-    kunFetchPost('/tag/search', { query })
-      .then((res) => {
-        if (typeof res === 'string') {
-          toast.error(res)
-        } else {
-          setSearchResults(res)
-        }
-      })
-      .catch(() => toast.error('搜索标签失败, 请稍后重试'))
-      .finally(() => setSearching(false))
-  }, [debouncedQuery, isActive])
-
-  useEffect(() => {
-    if (!dropdownOpen) return
-
-    let frame = 0
-    const handlePositionChange = () => {
-      if (frame) return
-
-      frame = window.requestAnimationFrame(() => {
-        frame = 0
-        updateDropdownRect()
-      })
-    }
-
-    window.addEventListener('scroll', handlePositionChange, { passive: true })
-    window.addEventListener('resize', handlePositionChange)
-    return () => {
-      window.removeEventListener('scroll', handlePositionChange)
-      window.removeEventListener('resize', handlePositionChange)
-      if (frame) {
-        window.cancelAnimationFrame(frame)
-      }
-    }
-  }, [dropdownOpen])
-
-  useEffect(() => {
-    if (!dropdownOpen) return
-    const handleClickOutside = (e: MouseEvent) => {
-      const target = e.target as Node
-      const isInsideInput = inputWrapperRef.current?.contains(target)
-      const isInsideDropdown = dropdownRef.current?.contains(target)
-
-      if (!isInsideInput && !isInsideDropdown) {
-        setDropdownOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [dropdownOpen])
 
   const handleBlockTag = async (tag: Tag) => {
     if (!user.uid || updatingId) return
@@ -172,9 +108,8 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
 
       patchKunUser({ blockedTagIds: response.blockedTagIds })
       setBlockedTags((prev) => [...prev, tag])
+      // 清空输入, 列表随之变空、关上; 焦点留在输入框里, 接着打字就是下一次搜索
       setSearchQuery('')
-      setSearchResults([])
-      setDropdownOpen(false)
       toast.success(`已屏蔽标签「${tag.name}」`)
     } catch {
       toast.error('屏蔽标签失败, 请稍后重试')
@@ -213,62 +148,38 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
       ? 'loading'
       : 'ready'
 
-  const filteredResults = searchResults.filter(
-    (tag) => !user.blockedTagIds.includes(tag.id)
+  // 只用属于当前键的结果 (同 PatchTermEditor / Suggestion): 换键的那一帧状态机还停在旧键上, 当前键
+  // 取数失败时也不沿用别的键的结果。已屏蔽的不列 (服务端按会话里的名单排除, 刚屏蔽的要靠这里)
+  const isFresh = tagSearch.dataKey === searchKey
+  const options = useMemo(
+    () =>
+      isActive && hasQuery && isFresh && tagSearch.data
+        ? tagSearch.data.filter((tag) => !user.blockedTagIds.includes(tag.id))
+        : NO_TAGS,
+    [isActive, hasQuery, isFresh, tagSearch.data, user.blockedTagIds]
   )
-
-  const dropdown =
-    dropdownOpen && dropdownRect
-      ? createPortal(
-          <div
-            ref={dropdownRef}
-            style={{
-              position: 'fixed',
-              top: dropdownRect.top + 4,
-              left: dropdownRect.left,
-              width: dropdownRect.width,
-              zIndex: 9999
-            }}
-            className="rounded-xl border border-default-200 bg-content1 shadow-medium dark:border-default-100"
-          >
-            {searching ? (
-              <p className="px-3 py-2 text-xs text-default-400">正在搜索...</p>
-            ) : filteredResults.length ? (
-              <Listbox
-                aria-label="标签搜索结果"
-                classNames={{
-                  list: 'max-h-60 overflow-y-auto scrollbar-hide'
-                }}
-                onAction={(key) => {
-                  const tag = filteredResults.find((t) => String(t.id) === key)
-                  if (tag) handleBlockTag(tag)
-                }}
-              >
-                {filteredResults.map((tag) => (
-                  <ListboxItem
-                    key={String(tag.id)}
-                    textValue={tag.name}
-                    className="min-h-11"
-                    isDisabled={!!updatingId}
-                    endContent={
-                      <span className="text-xs text-default-400">
-                        {tag.count} 个游戏
-                      </span>
-                    }
-                  >
-                    {tag.name}
-                  </ListboxItem>
-                ))}
-              </Listbox>
-            ) : (
-              <p className="px-3 py-2 text-xs text-default-400">
-                未找到可添加的相关标签
-              </p>
-            )}
-          </div>,
-          document.body
-        )
-      : null
+  // 屏蔽 / 取消屏蔽在途时整表不可选 (集合的 key 是元素 key 的字符串形式)
+  const disabledKeys = useMemo(
+    () => (updatingId ? options.map((tag) => String(tag.id)) : undefined),
+    [updatingId, options]
+  )
+  const isSearching =
+    isActive &&
+    hasQuery &&
+    (toSearchKey(searchQuery) !== searchKey ||
+      tagSearch.status === 'loading' ||
+      (tagSearch.status === 'ready' && !isFresh))
+  // 列表只在有项可选时打开, 搜索中与没有结果写在框下面的状态区里 (读屏照样念出来); 有结果时的条数由
+  // 自动完成自己播报
+  const searchStatus = isSearching
+    ? '正在搜索...'
+    : isActive &&
+        hasQuery &&
+        isFresh &&
+        tagSearch.status === 'ready' &&
+        !options.length
+      ? '未找到可添加的相关标签'
+      : ''
 
   return (
     <Card className="w-full overflow-hidden rounded-[22px] border border-default-200/60 bg-background text-sm shadow-[0_12px_32px_rgba(15,23,42,0.05)] dark:bg-content1 dark:shadow-[0_12px_32px_rgba(0,0,0,0.15)]">
@@ -284,39 +195,31 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
           <div>
             <p className="font-medium text-foreground">添加屏蔽标签</p>
             <p className="mt-1 leading-6 text-default-500">
-              搜索标签名称，点按搜索结果即可加入屏蔽名单。
+              搜索标签名称，从结果中选择即可加入屏蔽名单。
             </p>
           </div>
-          <div ref={inputWrapperRef}>
-            <Input
-              value={searchQuery}
-              onValueChange={(v) => {
-                setSearchQuery(v)
-                if (v.trim()) {
-                  updateDropdownRect()
-                  setDropdownOpen(true)
-                } else {
-                  setDropdownOpen(false)
-                }
-              }}
-              onFocus={() => {
-                if (searchQuery.trim() && filteredResults.length) {
-                  updateDropdownRect()
-                  setDropdownOpen(true)
-                }
-              }}
-              aria-label="搜索标签"
-              placeholder="输入标签名称"
-              startContent={<Search className="size-4 text-default-400" />}
-              isClearable
-              onClear={() => {
-                setSearchQuery('')
-                setSearchResults([])
-                setDropdownOpen(false)
-              }}
-            />
-          </div>
-          {dropdown}
+          <Autocomplete
+            fullWidth
+            isClearable
+            placeholder="输入标签名称"
+            startContent={<Search className="size-4 text-default-400" />}
+            inputValue={searchQuery}
+            onInputChange={setSearchQuery}
+            isLoading={isSearching}
+            items={options}
+            disabledKeys={disabledKeys}
+            onAction={(key) => {
+              const tag = options.find((item) => String(item.id) === key)
+              if (tag) {
+                void handleBlockTag(tag)
+              }
+            }}
+          >
+            {renderTagOption}
+          </Autocomplete>
+          <p role="status" className="min-h-4 text-xs text-default-400">
+            {searchStatus}
+          </p>
         </div>
 
         <KunListRegion className="space-y-3 rounded-2xl border border-default-200 bg-default-50/70 p-4 dark:bg-default-100/10">
