@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { ChevronRight, FileText, FolderOpen } from 'lucide-react'
@@ -28,6 +28,7 @@ export const TreeItem = ({ node, level }: TreeItemProps) => {
   const isActive = isFile && pathname === getNodeHref(node)
   const isInActiveTree = !isFile && hasActiveNode(node, pathname)
   const [isOpen, setIsOpen] = useState(isInActiveTree)
+  const childrenId = useId()
 
   useEffect(() => {
     if (isInActiveTree) {
@@ -66,7 +67,7 @@ export const TreeItem = ({ node, level }: TreeItemProps) => {
   )
 
   return (
-    <nav className="select-none">
+    <li>
       {isFile ? (
         <Link
           href={getNodeHref(node)}
@@ -82,6 +83,7 @@ export const TreeItem = ({ node, level }: TreeItemProps) => {
           className={itemClassName}
           style={itemStyle}
           aria-expanded={isOpen}
+          aria-controls={childrenId}
           onClick={() => setIsOpen((current) => !current)}
         >
           {content}
@@ -89,19 +91,21 @@ export const TreeItem = ({ node, level }: TreeItemProps) => {
       )}
 
       {node.type === 'directory' && (
+        // 折叠只是把高度压到 0, 链接还在 DOM 里: inert 让它们退出 Tab 序列与可访问性树
         <div
+          inert={!isOpen}
           className={cn(
             'grid overflow-hidden transition-[grid-template-rows,opacity] duration-200 motion-reduce:transition-none',
             isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
           )}
         >
-          <div className="min-h-0 overflow-hidden">
+          <ul id={childrenId} className="min-h-0 overflow-hidden">
             {node.children?.map((child, index) => (
               <TreeItem key={index} node={child} level={level + 1} />
             ))}
-          </div>
+          </ul>
         </div>
       )}
-    </nav>
+    </li>
   )
 }
