@@ -8,6 +8,8 @@ import { KunRichText } from '~/components/kun/rich-text/KunRichText'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunResourceDownloadCard } from './KunDownloadCard'
 import Link from 'next/link'
+import { cn } from '~/utils/cn'
+import { kunCjkIndentClass } from '~/utils/kunCjkIndent'
 import type { KunMoyuRenderedResource } from '~/types/api/kun/moyu-moe'
 
 interface Props {
@@ -36,13 +38,15 @@ export const KunResourceDownload = ({ resource }: Props) => {
   return (
     <div className="space-y-3">
       {resource.name && !resource.noteHtml && (
-        <p className="mt-2 whitespace-pre-wrap">{resource.name}</p>
+        <h3 className={cn('font-medium', kunCjkIndentClass(resource.name))}>
+          {resource.name}
+        </h3>
       )}
 
       {resource.noteHtml ? (
         <div className="w-full">
           <div className="flex flex-col gap-1">
-            <h3 className="font-medium">
+            <h3 className={cn('font-medium', kunCjkIndentClass(resource.name))}>
               {resource.name ? resource.name : '资源备注'}
             </h3>
             <p className="text-sm text-default-500">
@@ -86,9 +90,7 @@ export const KunResourceDownload = ({ resource }: Props) => {
             </KunButton>
           )}
         </div>
-      ) : (
-        <p>{resource.name}</p>
-      )}
+      ) : null}
 
       <div className="flex justify-between">
         <Link target="_blank" href={resource.publisher.web_url}>
