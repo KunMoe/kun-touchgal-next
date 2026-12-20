@@ -434,6 +434,7 @@ export const KunMarkdownEditor = ({
               variant="light"
               size="sm"
               isIconOnly
+              aria-label={action.title}
               className="text-default-500 hover:text-default-700 hover:bg-default-200 h-8 w-8 min-w-0 rounded-lg transition-colors"
               onPress={() => insertFormatting(action)}
             >

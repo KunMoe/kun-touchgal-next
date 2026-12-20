@@ -2,7 +2,9 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { KunButton } from '../Button'
+import { KunLinkButton } from '../LinkButton'
 import { kunSpinnerSlots } from '../Spinner'
+import type { KunSubmitButtonProps } from '~/components/kun/form/KunForm'
 import type { KunButtonProps } from '../Button'
 
 // isPending 的契约: 在途可聚焦 (aria-disabled, 不落原生 disabled)、状态禁用落原生 disabled、
@@ -147,5 +149,39 @@ describe('KunButton 的 isPending 契约', () => {
     // @ts-expect-error 没有水波纹
     const ripple: KunButtonProps = { disableRipple: true }
     expect([loading, disabled, click, as, ripple]).toHaveLength(5)
+  })
+
+  it('类型上图标按钮必须带 aria-label (链接式按钮与提交按钮同样)', () => {
+    type LinkButtonProps = Parameters<typeof KunLinkButton>[0]
+    const iconOnly = true as boolean
+
+    // @ts-expect-error 图标按钮要写 aria-label
+    const unnamed: KunButtonProps = { isIconOnly: true }
+    // @ts-expect-error 按条件只画图标的也要写
+    const conditional: KunButtonProps = { isIconOnly: iconOnly }
+    // @ts-expect-error 按条件给的名字可能是 undefined
+    const maybe: KunButtonProps = {
+      isIconOnly: true,
+      'aria-label': iconOnly ? '搜索' : undefined
+    }
+    // @ts-expect-error title 不顶替 aria-label
+    const titled: KunButtonProps = { isIconOnly: true, title: '搜索' }
+    // @ts-expect-error 链接式图标按钮要写 aria-label
+    const link: LinkButtonProps = { href: '/', isIconOnly: true }
+    // @ts-expect-error 提交按钮的类型经过 Omit, 绑定不能丢
+    const submit: KunSubmitButtonProps = { isIconOnly: true }
+    expect([unnamed, conditional, maybe, titled, link, submit]).toHaveLength(6)
+
+    const named: KunButtonProps[] = [
+      {},
+      { isIconOnly: false },
+      { isIconOnly: true, 'aria-label': '搜索' },
+      { isIconOnly: iconOnly, 'aria-label': '搜索' }
+    ]
+    const namedLinks: LinkButtonProps[] = [
+      { href: '/' },
+      { href: '/', isIconOnly: true, 'aria-label': '返回' }
+    ]
+    expect([...named, ...namedLinks]).toHaveLength(6)
   })
 })

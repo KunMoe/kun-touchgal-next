@@ -274,8 +274,13 @@ export const ResourceTabs = ({
             }}
           >
             <DropdownTrigger>
-              <KunButton variant="light" isIconOnly size="sm">
-                <MoreHorizontal aria-label="资源操作" className="size-4" />
+              <KunButton
+                variant="light"
+                isIconOnly
+                aria-label="资源操作"
+                size="sm"
+              >
+                <MoreHorizontal className="size-4" />
               </KunButton>
             </DropdownTrigger>
             <DropdownMenu

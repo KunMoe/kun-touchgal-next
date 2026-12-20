@@ -147,8 +147,13 @@ export const CommentDropdown = ({ comment, setComments, onDeleted }: Props) => {
     <>
       <Dropdown>
         <DropdownTrigger>
-          <KunButton variant="light" isIconOnly className="text-default-400">
-            <MoreHorizontal aria-label="Galgame 评论操作" className="size-4" />
+          <KunButton
+            variant="light"
+            isIconOnly
+            aria-label="Galgame 评论操作"
+            className="text-default-400"
+          >
+            <MoreHorizontal className="size-4" />
           </KunButton>
         </DropdownTrigger>
         <DropdownMenu

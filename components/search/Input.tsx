@@ -321,6 +321,7 @@ export const SearchInput = ({
           <Tooltip content="清除搜索内容">
             <KunButton
               isIconOnly
+              aria-label="清除搜索内容"
               key="delete_button"
               variant="light"
               onPress={handleClearInput}

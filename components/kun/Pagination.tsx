@@ -84,6 +84,7 @@ export const KunPagination = ({
     <div className="inline-flex items-center gap-2 p-2 rounded-2xl">
       <KunButton
         isIconOnly
+        aria-label="上一页"
         variant="light"
         color="primary"
         onPress={(e) => handleStep(page - 1, e.target)}
@@ -125,6 +126,7 @@ export const KunPagination = ({
 
       <KunButton
         isIconOnly
+        aria-label="下一页"
         variant="light"
         color="primary"
         onPress={(e) => handleStep(page + 1, e.target)}

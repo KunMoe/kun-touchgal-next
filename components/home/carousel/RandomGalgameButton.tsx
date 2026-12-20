@@ -8,7 +8,10 @@ import { kunFetchGet } from '~/utils/kunFetch'
 import { KunButton } from '~/components/ui/Button'
 import type { KunButtonProps } from '~/components/ui/Button'
 
-type Props = Omit<KunButtonProps, 'startContent' | 'onPress' | 'isPending'>
+type Props = Omit<
+  KunButtonProps,
+  'startContent' | 'onPress' | 'isPending' | 'aria-label'
+>
 
 export const RandomGalgameButton = (props: Props) => {
   const router = useRouter()
@@ -46,7 +49,7 @@ export const RandomGalgameButton = (props: Props) => {
       isPending={isLoading}
       onPress={handleRandomJump}
       startContent={props.isIconOnly || isLoading ? '' : <Dices size={18} />}
-      aria-label={props.isIconOnly ? '随机一部游戏' : undefined}
+      aria-label="随机一部游戏"
     >
       {props.isIconOnly ? (
         <Dices className="text-default-500 size-6" />

@@ -248,6 +248,7 @@ export const RatingCard = memo(function RatingCard({
                 <KunButton
                   variant="light"
                   isIconOnly
+                  aria-label="举报"
                   size="sm"
                   isDisabled={isPending}
                   onPress={onOpenReport}
@@ -263,6 +264,7 @@ export const RatingCard = memo(function RatingCard({
                   <KunButton
                     variant="light"
                     isIconOnly
+                    aria-label="编辑"
                     size="sm"
                     isDisabled={isPending}
                     onPress={onOpen}
@@ -275,6 +277,7 @@ export const RatingCard = memo(function RatingCard({
                   <KunButton
                     variant="light"
                     isIconOnly
+                    aria-label="删除"
                     size="sm"
                     isDisabled={isPending}
                     onPress={onOpenDelete}

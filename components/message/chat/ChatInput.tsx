@@ -94,6 +94,7 @@ export const ChatInput = ({ conversationId, onMessageSent }: Props) => {
       <KunButton
         color="primary"
         isIconOnly
+        aria-label="发送"
         isPending={sending}
         isDisabled={!content.trim()}
         onPress={handleSend}

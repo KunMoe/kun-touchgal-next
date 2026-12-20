@@ -7,6 +7,7 @@ import { isKunImeEnter } from '~/utils/kunKeyboard'
 import { createKunSubmitGate, runKunSubmit } from '~/utils/kunSubmitGate'
 import type { ComponentPropsWithoutRef, FormEvent, KeyboardEvent } from 'react'
 import type { KunButtonProps } from '~/components/ui/Button'
+import type { KunIconOnlyName } from '~/components/ui/buttonClass'
 
 // 表单提交的唯一入口 (T63)。页面上不直接写 <form> (lint 的 kun/inv-form-01 执法; 带 action 的
 // 原生提交除外): 没有 onSubmit 的 <form> 在只有一个文本字段时, 回车走浏览器的隐式提交, 整页
@@ -94,11 +95,13 @@ export const KunForm = ({
 
 // 表单的提交按钮。固定 type="submit", 类型上不收 onPress: 同一个按钮既是 submit 又挂 onPress
 // 时, 点击与回车都会先跑 onPress 再提交, 一次提交有了两个入口, onPress 那个不经表单的单飞与
-// 校验 (登录按钮曾这样写)。在途显示取自表单
+// 校验 (登录按钮曾这样写)。在途显示取自表单。Omit 会把联合摊平, 丢掉「图标按钮必须带 aria-label」
+// 的绑定, 所以再并回 KunIconOnlyName
 export type KunSubmitButtonProps = Omit<
   KunButtonProps,
   'type' | 'onPress' | 'isPending'
->
+> &
+  KunIconOnlyName
 
 export const KunSubmitButton = (props: KunSubmitButtonProps) => {
   const { isPending } = useKunFormStatus()

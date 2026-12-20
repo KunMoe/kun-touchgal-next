@@ -57,7 +57,7 @@ export const EmojiPicker = ({ editorInfo }: Props) => {
       offset={10}
     >
       <PopoverTrigger>
-        <KunButton isIconOnly variant="light">
+        <KunButton isIconOnly variant="light" aria-label="插入表情">
           <Tooltip content="插入表情" offset={16}>
             <SmilePlus className="size-6" />
           </Tooltip>
@@ -79,6 +79,7 @@ export const EmojiPicker = ({ editorInfo }: Props) => {
         <div className="flex justify-center gap-2">
           <KunButton
             isIconOnly
+            aria-label="上一页"
             size="sm"
             variant="light"
             onPress={prevPage}
@@ -88,6 +89,7 @@ export const EmojiPicker = ({ editorInfo }: Props) => {
           </KunButton>
           <KunButton
             isIconOnly
+            aria-label="下一页"
             size="sm"
             variant="light"
             onPress={nextPage}

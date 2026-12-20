@@ -5,7 +5,7 @@ import { kunButtonIcon, kunButtonRacClass } from './buttonClass'
 import { KunSpinnerRings, kunSpinnerSlots } from './Spinner'
 import type { ReactNode, Ref } from 'react'
 import type { ButtonProps as RacButtonProps } from 'react-aria-components'
-import type { KunButtonLook } from './buttonClass'
+import type { KunButtonLook, KunIconOnlyName } from './buttonClass'
 
 // 在途 (这个按钮自己发起的请求还没回来) 用 isPending, 状态禁用 (倒计时、到了边界、没选东西) 用
 // isDisabled。元素与交互是 react-aria-components 的 Button, 外观是冻结的 HeroUI 2.8.1 类名表
@@ -20,7 +20,7 @@ import type { KunButtonLook } from './buttonClass'
 // 与禁用挡住的通道; isLoading 是 v2 的名字; disabled 会被 RAC 丢掉), 没有水波纹 (所有者裁定)。
 // Tooltip 克隆这个按钮时塞进来的触发器属性 (指针、键盘、焦点事件与 aria-describedby) 不在
 // 类型里, 经剩余属性原样交给 RAC
-export interface KunButtonProps
+interface KunButtonBaseProps
   extends
     KunButtonLook,
     Pick<
@@ -52,6 +52,8 @@ export interface KunButtonProps
   'aria-busy'?: boolean
   ref?: Ref<HTMLButtonElement>
 }
+
+export type KunButtonProps = KunButtonBaseProps & KunIconOnlyName
 
 // 与 v2 use-button 里按钮尺寸到 spinner 尺寸的映射相同
 const SPINNER_SIZE = { sm: 'sm', md: 'sm', lg: 'md' } as const

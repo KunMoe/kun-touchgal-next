@@ -66,6 +66,7 @@ const KunPaginationStandIn = ({
     <div className="inline-flex items-center gap-2 p-2 rounded-2xl">
       <KunButton
         isIconOnly
+        aria-label="上一页"
         variant="light"
         color="primary"
         onPress={noop}
@@ -83,6 +84,7 @@ const KunPaginationStandIn = ({
 
       <KunButton
         isIconOnly
+        aria-label="下一页"
         variant="light"
         color="primary"
         onPress={noop}

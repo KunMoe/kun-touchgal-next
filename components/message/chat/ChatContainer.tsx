@@ -166,6 +166,7 @@ export const ChatContainer = ({
             href="/message/chat"
             variant="light"
             isIconOnly
+            aria-label="返回私聊列表"
             size="sm"
           >
             <ArrowLeft className="size-4" />

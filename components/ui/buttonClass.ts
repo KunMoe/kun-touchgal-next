@@ -26,6 +26,11 @@ export interface KunButtonLook {
   className?: string
 }
 
+// 图标按钮里只有一个对读屏隐藏的图标, 写了 isIconOnly 就必须写 aria-label, 漏了编译不过。外面包着
+// Tooltip 也要写 (它只在打开时给按钮挂描述, 不给名字); 名字写在按钮上, 不写在里面的图标上
+export type KunIconOnlyName =
+  { isIconOnly?: false } | { isIconOnly: true; 'aria-label': string }
+
 // 与 HeroUI 2.8.1 的 use-button 交给主题函数的取值一致 (缺省值相同; 不在按钮组里, 站点没有关动画):
 // 布尔轴传 false 而不是不传, 结果才与 v2 逐字相同
 const variantsOf = ({

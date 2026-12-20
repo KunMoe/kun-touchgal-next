@@ -56,7 +56,7 @@ const linkInsert = (
   <div className="flex justify-center">
     <Popover placement="bottom" offset={10}>
       <PopoverTrigger>
-        <KunButton isIconOnly variant="light">
+        <KunButton isIconOnly variant="light" aria-label="插入链接">
           <Tooltip content="插入链接" offset={16}>
             <Link2 className="size-6" />
           </Tooltip>
