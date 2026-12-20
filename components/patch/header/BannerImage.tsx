@@ -43,18 +43,25 @@ export const BannerImage = ({ banner, name }: Props) => {
 
   return (
     <>
-      <Image
-        src={banner}
-        alt={name}
-        className="object-cover cursor-pointer"
-        fill
-        sizes="(max-width: 768px) 100vw, 33vw"
-        preload
-        fetchPriority="high"
-        unoptimized
-        data-no-lightbox
+      <button
+        type="button"
+        aria-label="查看封面大图"
+        className="group absolute inset-0 size-full cursor-pointer"
         onClick={openLightbox}
-      />
+      >
+        {/* 焦点环画在图片上: 图片铺满按钮, 会盖住按钮自己的 outline; 往里收是因为外层裁切溢出 */}
+        <Image
+          src={banner}
+          alt={name}
+          className="object-cover group-focus-visible:outline-2 group-focus-visible:-outline-offset-2 group-focus-visible:outline-focus"
+          fill
+          sizes="(max-width: 768px) 100vw, 33vw"
+          preload
+          fetchPriority="high"
+          unoptimized
+          data-no-lightbox
+        />
+      </button>
 
       {isOpen && (
         <KunImageLightbox

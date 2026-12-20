@@ -148,6 +148,11 @@
   @apply rounded-xl shadow-lg border border-default-200;
 }
 
+/* 灯箱接管的图片可以用键盘聚焦 (components/kun/image-viewer/AutoImageViewer.tsx) */
+.kun-prose img:focus-visible {
+  @apply outline-2 outline-offset-2 outline-focus;
+}
+
 .kun-comment-content img {
   display: block;
   width: auto;

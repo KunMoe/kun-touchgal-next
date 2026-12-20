@@ -31,3 +31,12 @@ describe('BannerImage LCP 图优先级', () => {
     expect(link).toContain('fetchPriority="high"')
   })
 })
+
+// 灯箱入口挂在按钮上才进得了 Tab 序列、回车与空格才按得动; 挂在 img 上只有鼠标点得开
+describe('BannerImage 灯箱入口', () => {
+  it('横幅 img 包在带名字的原生按钮里', () => {
+    const button = findTag(render(), /<button\b[^>]*>(?=<img\b)/)
+    expect(button).toContain('type="button"')
+    expect(button).toContain('aria-label="查看封面大图"')
+  })
+})
