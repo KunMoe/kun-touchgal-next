@@ -28,4 +28,20 @@ describe('extractMentionUserIds', () => {
       )
     ).toEqual([])
   })
+
+  // 2147483647 是 int4 上界; 400 位的数字串经 Number() 得到 Infinity
+  it('丢掉不在用户 id 取值范围内的数字, 保留其余提及', () => {
+    expect(
+      extractMentionUserIds(
+        [
+          '[@zero](/user/0/comment)',
+          '[@a](/user/5/comment)',
+          '[@max](/user/2147483647/comment)',
+          '[@over](/user/2147483648/comment)',
+          `[@huge](/user/${'9'.repeat(400)}/resource)`,
+          '[@b](/user/6/resource)'
+        ].join(' ')
+      )
+    ).toEqual([5, 2147483647, 6])
+  })
 })

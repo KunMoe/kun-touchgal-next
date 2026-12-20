@@ -391,6 +391,34 @@ describe('onCommentPublished', () => {
     ])
   })
 
+  // 越界的 uid 进了查询, 库会以 22003 拒绝 (P2020), 整个通知步骤随之落空:
+  // 回复者在正文里写一个就能让父评论作者收不到回复通知
+  it('提及了越界的 uid 时不带进任何查询, 其余通知照发', async () => {
+    rec.on(
+      'patch_comment.findUnique',
+      row({
+        content: '[@x](/user/2147483648/comment) [@a](/user/5/comment)',
+        parent: { user_id: 9, content: 'parent' }
+      })
+    )
+
+    await onCommentPublished(11)
+
+    expect(
+      rec.outside.find((item) => item.label === 'user.findMany')?.args
+    ).toMatchObject({ where: { id: { in: [5] } } })
+    expect(
+      rec.outside.find((item) => item.label === 'user_message.findMany')?.args
+    ).toMatchObject({ where: { recipient_id: { in: [9, 5] } } })
+    expect(created()).toEqual([
+      [
+        expect.objectContaining({ type: 'comment', recipient_id: 9 }),
+        expect.objectContaining({ type: 'mention', recipient_id: 5 })
+      ]
+    ])
+    expect(kunLog).not.toHaveBeenCalled()
+  })
+
   // 提及跨评论无界: 每一轮 (即时发布、审核通过后的补发、编辑后重审) 按真正新增的收件人计费
   it('只按去重、剔除不存在的用户之后新增的提及收件人向评论者计费', async () => {
     rec.on(
