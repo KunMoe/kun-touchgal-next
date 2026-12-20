@@ -359,38 +359,24 @@ describe('资源链接按存储类型判别', () => {
     ])
   })
 
-  it('对象存储的地址与大小归服务端: 请求里带了也不取', () => {
+  it('对象存储的地址、大小与校验码归服务端: 请求里带了也不取', () => {
     expect(
       parsedLink({
         ...s3,
         id: 5,
         content: 'https://evil.example/file.zip',
         size: '999 GB',
+        hash: 'b3'.repeat(32),
         s3_key: 'patch/1/resource/x/y.zip'
       })
     ).toEqual({ ...s3, id: 5 })
   })
 
-  // 过渡守卫: 发布前打开的旧页面把上传 token 或库里的校验码放在 hash 里
-  it.each([
-    ['上传 token', 'q83vEjRWeJBqrCfx9Mz0tQ8k2LmN4pYa'],
-    ['库里的 BLAKE3 校验码', 'b3'.repeat(32)]
-  ])('旧页面在对象存储链接的 hash 里回传%s: 提示刷新', (_label, hash) => {
-    expect(
-      issuesOf([{ ...s3, id: 5, hash, content: '', size: '1 MB' }])
-    ).toEqual([['links.0.hash', '页面版本已更新, 请刷新后重试']])
-  })
-
-  it('旧页面新上传 (token 在 hash 里、没有 id): 只提示刷新, 不再多报一条「请先上传」', () => {
+  // hash 不是上传凭证: 只带它、不带 id 与 uploadToken 的链接仍是没传文件
+  it('对象存储链接只在 hash 里放了值: 请先上传', () => {
     expect(
       issuesOf([{ ...s3, hash: 'q83vEjRWeJBqrCfx9Mz0tQ8k2LmN4pYa' }])
-    ).toEqual([['links.0.hash', '页面版本已更新, 请刷新后重试']])
-  })
-
-  it('旧页面沿用新式对象存储链接 (hash 为空) 照常通过', () => {
-    expect(
-      issuesOf([{ ...s3, id: 5, hash: '', content: 'x', size: '1 MB' }])
-    ).toEqual([])
+    ).toEqual([['links.0.uploadToken', '请先上传资源文件']])
   })
 
   it('外链: 地址与大小由用户填, 不属于它的 hash / uploadToken 不取', () => {

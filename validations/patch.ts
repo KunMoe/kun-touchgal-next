@@ -136,30 +136,19 @@ const s3LinkSchema = z
       .trim()
       .max(107, { message: '上传凭证不正确, 请重新上传文件' })
       .optional(),
-    // 过渡守卫 (一个发布周期后删除): 发布前打开的旧页面仍把上传 token 或库里的校验码放在
-    // hash 里回传。不拦的话 hash 会被当作多余的键丢掉, 换文件的请求就成了「沿用原文件」,
-    // 页面却提示更新成功
-    hash: z
-      .string()
-      .max(0, { message: '页面版本已更新, 请刷新后重试' })
-      .optional(),
     code: resourceLinkFields.code,
     password: resourceLinkFields.password
   })
-  // 旧页面把 token 放在 hash 里: 上面的守卫已经让它刷新, 这里不再多报一条「请先上传」
-  .refine(
-    (link) => link.id !== undefined || !!link.uploadToken || !!link.hash,
-    {
-      message: RESOURCE_UPLOAD_REQUIRED,
-      path: ['uploadToken']
-    }
-  )
+  .refine((link) => link.id !== undefined || !!link.uploadToken, {
+    message: RESOURCE_UPLOAD_REQUIRED,
+    path: ['uploadToken']
+  })
 
 const EXTERNAL_LINK_STORAGES = KUN_LINK_STORAGES.filter(
   (storage) => storage !== 's3'
 )
 
-// 外链: 地址与大小由用户填。对象存储的字段 (uploadToken、hash) 不在这个形态里, 带了也不取
+// 外链: 地址与大小由用户填。对象存储的字段 (uploadToken) 不在这个形态里, 带了也不取
 const externalLinkSchema = z.object({
   storage: z.enum(EXTERNAL_LINK_STORAGES),
   id: linkId,
