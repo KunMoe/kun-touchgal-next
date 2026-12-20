@@ -27,7 +27,7 @@ vi.mock('~/prisma/index', () => ({
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
-import { invalidateTagListCache } from '~/server/tag/cache'
+import { getTagListCacheKey, invalidateTagListCache } from '~/server/tag/cache'
 import { getTag } from '~/app/api/tag/all/service'
 import { PUBLIC_VISIBILITY } from '~/server/viewer/patchVisibility'
 
@@ -100,14 +100,37 @@ describe('getTag', () => {
   })
 
   it('isolates the cache key by page and limit', async () => {
-    await getTag({ page: 1, limit: 100 }, PUBLIC_VISIBILITY)
-    await getTag({ page: 2, limit: 100 }, PUBLIC_VISIBILITY)
-    await getTag({ page: 1, limit: 50 }, PUBLIC_VISIBILITY)
+    const keys = await Promise.all([
+      getTagListCacheKey({ page: 1, limit: 100 }),
+      getTagListCacheKey({ page: 2, limit: 100 }),
+      getTagListCacheKey({ page: 1, limit: 50 })
+    ])
 
-    const cacheKeys = [1, 3, 5].map(
-      (callIndex) => getKvMock.mock.calls[callIndex][0] as string
-    )
-    expect(new Set(cacheKeys).size).toBe(3)
+    expect(new Set(keys).size).toBe(3)
+  })
+
+  // P03-03: 页码与每页条数由客户端任取, 界面不会发的值直连回源, 连版本键都不读
+  it.each([
+    { page: 201, limit: 100 },
+    { page: 9999999, limit: 100 },
+    { page: 1, limit: 99 }
+  ])('does not touch redis for page $page × limit $limit', async (input) => {
+    const response = await getTag(input, PUBLIC_VISIBILITY)
+
+    expect(response).toEqual(RESPONSE)
+    expect(findManyMock).toHaveBeenCalledTimes(1)
+    expect(getKvMock).not.toHaveBeenCalled()
+    expect(setKvMock).not.toHaveBeenCalled()
+  })
+
+  it('bounds the shared keys to the first 200 pages', async () => {
+    for (let page = 1; page <= 250; page++) {
+      for (const limit of [1, 50, 99, 100]) {
+        await getTag({ page, limit }, PUBLIC_VISIBILITY)
+      }
+    }
+
+    expect(new Set(setKvMock.mock.calls.map(([key]) => key)).size).toBe(200)
   })
 
   it('queries directly and skips cache writes when the version read fails', async () => {

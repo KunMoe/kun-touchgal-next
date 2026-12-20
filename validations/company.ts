@@ -1,7 +1,10 @@
 import * as z from 'zod'
 import { kunId, kunLimit, kunPage } from './primitives'
 import { galgameSchema, minRatingCountSchema } from './galgame'
-import { DEFAULT_TAG_COMPANY_MIN_RATING_COUNT } from '~/utils/galgameFilter'
+import {
+  DEFAULT_TAG_COMPANY_MIN_RATING_COUNT,
+  TAG_COMPANY_LIST_PAGE_SIZE
+} from '~/utils/galgameFilter'
 import { normalizeAliasList } from '~/utils/term/normalize'
 
 export const createCompanySchema = z.object({
@@ -60,7 +63,7 @@ export const updateCompanySchema = createCompanySchema.merge(
 
 export const getCompanySchema = z.object({
   page: kunPage(),
-  limit: kunLimit(100)
+  limit: kunLimit(TAG_COMPANY_LIST_PAGE_SIZE)
 })
 
 export const getCompanyByIdSchema = z.object({

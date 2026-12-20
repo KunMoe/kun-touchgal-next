@@ -4,6 +4,9 @@ export const PATCH_FAVORITE_CACHE_DURATION = 60
 export const HOME_CACHE_DURATION = 60
 export const GALGAME_LIST_CACHE_DURATION = 60
 export const RESOURCE_LIST_CACHE_DURATION = 60
+// 作品列表与资源列表只有前几页进共享缓存: 页码由客户端任取 (上限 9999999), 每一页各占一个键,
+// 而深页几乎不会在一个 TTL 内被第二个人请求 (P03-03)
+export const SHARED_LIST_CACHE_MAX_PAGE = 10
 export const PATCH_RESOURCE_DETAIL_CACHE_DURATION = 60
 // 鲲补丁资源 (NextMoe /v2/moyu): 上游按应用限流 60 次/分, 与其 s-maxage=1800 对齐
 export const MOYU_PATCH_RESOURCE_CACHE_DURATION = 30 * 60
@@ -25,6 +28,9 @@ export const ADMIN_DLSITE_CONFIG_CACHE_DURATION = 24 * 60 * 60
 export const KUN_PUBLIC_SITE_CONFIG_CACHE_CONTROL = 'public, max-age=60'
 export const TAG_LIST_CACHE_DURATION = 300
 export const COMPANY_LIST_CACHE_DURATION = 300
+// 标签列表与会社列表进共享缓存的页数上限。它们的深页也常被翻到 (命中率 81%～88%), 所以取得比现有
+// 总页数宽 (生产约 1.3 万个标签 / 129 页, 0.5 万个会社 / 48 页), 只挡住客户端任取的越界页码
+export const TAG_COMPANY_LIST_CACHE_MAX_PAGE = 200
 // 关键词搜索的精确 totalHits：与页码无关，翻页/热词重复查询共享，短 TTL 兜住索引更新
 export const SEARCH_TOTAL_HITS_CACHE_DURATION = 60
 export const COMMENT_CACHE_DURATION = 60

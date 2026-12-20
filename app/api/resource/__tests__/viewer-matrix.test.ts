@@ -66,11 +66,11 @@ const VERSION_SEED = {
 
 // 键 = 'resource:list:' + sha1(<content>|<sortField>|<sortOrder>|<page>|<limit>|<视角>).hex.slice(0, 16)
 // 各种排序都只读内容版本; 按 download / like 排序的那一类不再带全站的统计版本, 只靠 TTL
-const CREATED_SFW_KEY = 'resource:list:e7821f6be11dd2b4' // sha1('rc1|created|desc|1|24|sfw:')
-const CREATED_ALL_KEY = 'resource:list:401cea8746681e54' // sha1('rc1|created|desc|1|24|all:')
-const CREATED_NSFW_KEY = 'resource:list:a9ae1cbb4f02b297' // sha1('rc1|created|desc|1|24|nsfw:')
-const DOWNLOAD_SFW_KEY = 'resource:list:b78a8146fca63b34' // sha1('rc1|download|desc|1|24|sfw:')
-const DOWNLOAD_ALL_KEY = 'resource:list:1d574aa22fe16d29' // sha1('rc1|download|desc|1|24|all:')
+const CREATED_SFW_KEY = 'resource:list:531f19bd4563461c' // sha1('rc1|created|desc|1|50|sfw:')
+const CREATED_ALL_KEY = 'resource:list:dc7e6d551e6775bd' // sha1('rc1|created|desc|1|50|all:')
+const CREATED_NSFW_KEY = 'resource:list:e307c97f6d91e262' // sha1('rc1|created|desc|1|50|nsfw:')
+const DOWNLOAD_SFW_KEY = 'resource:list:f5d0e2fb164438db' // sha1('rc1|download|desc|1|50|sfw:')
+const DOWNLOAD_ALL_KEY = 'resource:list:f73f86ddd6a92471' // sha1('rc1|download|desc|1|50|all:')
 const RESOURCE_TTL = 60
 
 type SortField = 'created' | 'download'
@@ -241,14 +241,14 @@ const downloadRows: ResourceRow[] = [
 ]
 
 const params = (sortField: SortField) =>
-  ({ sortField, sortOrder: 'desc', page: 1, limit: 24 }) as const
+  ({ sortField, sortOrder: 'desc', page: 1, limit: 50 }) as const
 
 const viaRoute = (viewer: MatrixViewer, sortField: SortField) =>
   record(viewer, async () =>
     readJson(
       await GET(
         getRequest(
-          `/api/resource?sortField=${sortField}&sortOrder=desc&page=1&limit=24`,
+          `/api/resource?sortField=${sortField}&sortOrder=desc&page=1&limit=50`,
           viewer
         )
       )

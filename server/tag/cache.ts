@@ -1,5 +1,9 @@
 import { createHash } from 'crypto'
-import { TAG_LIST_CACHE_DURATION } from '~/config/cache'
+import {
+  TAG_COMPANY_LIST_CACHE_MAX_PAGE,
+  TAG_LIST_CACHE_DURATION
+} from '~/config/cache'
+import { TAG_COMPANY_LIST_PAGE_SIZE } from '~/utils/galgameFilter'
 import { createKunJsonCache } from '~/server/cache/jsonCache'
 import {
   bumpKunVersions,
@@ -30,6 +34,11 @@ export const tagListCache = createKunJsonCache<TagListResponse>({
   ttlSeconds: TAG_LIST_CACHE_DURATION,
   singleflight: false
 })
+
+// 页码与每页条数由客户端任取, 只有界面会发的查询进共享缓存, 其余直连回源 (P03-03)
+export const isSharedTagListQuery = ({ page, limit }: TagListCacheInput) =>
+  page <= TAG_COMPANY_LIST_CACHE_MAX_PAGE &&
+  limit === TAG_COMPANY_LIST_PAGE_SIZE
 
 export const invalidateTagListCache = () => bumpKunVersions([TAG_LIST_VERSION])
 

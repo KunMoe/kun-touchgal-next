@@ -43,6 +43,12 @@ export const DEFAULT_GALGAME_MIN_RATING_COUNT = 10
 export const DEFAULT_TAG_COMPANY_MIN_RATING_COUNT = 0
 export const MAX_GALGAME_MIN_RATING_COUNT = 999999
 
+// 作品列表一页的条数, 也是 schema 收的上限。界面只发这个值, 只有它进共享缓存
+// (app/api/utils/galgameListCache.ts): 界面改用别的条数要连这里一起改, 否则列表一律回源
+export const GALGAME_LIST_PAGE_SIZE = 24
+// 标签列表与会社列表一页的条数, 约束同上 (准入在 server/tag/cache.ts 与 server/company/cache.ts)
+export const TAG_COMPANY_LIST_PAGE_SIZE = 100
+
 // 评分人数门槛只在按评分排序时生效, 其余排序一律不筛 (/api/galgame 恒生效, 不经这里)
 export const effectiveMinRatingCount = (
   sortField: GalgameSortField,

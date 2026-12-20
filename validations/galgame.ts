@@ -10,6 +10,7 @@ import {
   DEFAULT_GALGAME_MIN_RATING_COUNT,
   DEFAULT_GALGAME_MONTH_STRING,
   DEFAULT_GALGAME_YEAR_STRING,
+  GALGAME_LIST_PAGE_SIZE,
   GALGAME_SORT_FIELDS,
   GALGAME_SORT_ORDERS,
   MAX_GALGAME_FILTER_VALUES,
@@ -61,7 +62,7 @@ export const galgameSchema = z.object({
   sortField: galgameSortFieldSchema,
   sortOrder: galgameSortOrderSchema,
   page: kunPage(),
-  limit: kunLimit(24),
+  limit: kunLimit(GALGAME_LIST_PAGE_SIZE),
   yearString: getBoundedFilterStringSchema(
     `您最多选择 ${MAX_GALGAME_FILTER_VALUES} 组年份`
   ).default(DEFAULT_GALGAME_YEAR_STRING),

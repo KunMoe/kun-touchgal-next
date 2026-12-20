@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { RESOURCE_LIST_PAGE_SIZE } from '~/constants/resource'
 import { kunLimit, kunPage } from './primitives'
 
 export const resourceSchema = z.object({
@@ -9,5 +10,5 @@ export const resourceSchema = z.object({
   ]),
   sortOrder: z.union([z.literal('asc'), z.literal('desc')]),
   page: kunPage(),
-  limit: kunLimit(50)
+  limit: kunLimit(RESOURCE_LIST_PAGE_SIZE)
 })

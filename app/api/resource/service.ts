@@ -3,7 +3,8 @@ import { prisma } from '~/prisma/index'
 import { resourceSchema } from '~/validations/resource'
 import {
   getResourceListCache,
-  getResourceListCacheKey
+  getResourceListCacheKey,
+  isSharedResourceListQuery
 } from '~/server/resource/cache'
 import { kunPageSlice } from '~/server/db/offsetPage'
 import { toKunIsoDate } from '~/utils/isoDate'
@@ -113,8 +114,8 @@ export const getPatchResource = async (
   const cache = getResourceListCache(input)
   const load = () => queryPatchResource(input, visibilityWhere, statusWhere)
 
-  // 只有 shared 视角读写共享缓存 (各视角的含义见 ListView), 其余视角按设计直读
-  if (view.kind !== 'shared') {
+  // 只有 shared 视角的前几页读写共享缓存 (各视角的含义见 ListView), 其余按设计直读
+  if (view.kind !== 'shared' || !isSharedResourceListQuery(input)) {
     return cache.bypass(load)
   }
 

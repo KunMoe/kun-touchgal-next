@@ -1,5 +1,9 @@
 import type { KunLinkStorage } from './permission'
 
+// 资源列表一页的条数, 也是 schema 收的上限。界面只发这个值, 只有它进共享缓存
+// (server/resource/cache.ts): 界面改用别的条数要连这里一起改, 否则列表一律回源
+export const RESOURCE_LIST_PAGE_SIZE = 50
+
 export const resourceTypes = [
   {
     value: 'game',

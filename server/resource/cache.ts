@@ -1,6 +1,10 @@
 import { createHash } from 'crypto'
 import * as z from 'zod'
-import { RESOURCE_LIST_CACHE_DURATION } from '~/config/cache'
+import {
+  RESOURCE_LIST_CACHE_DURATION,
+  SHARED_LIST_CACHE_MAX_PAGE
+} from '~/config/cache'
+import { RESOURCE_LIST_PAGE_SIZE } from '~/constants/resource'
 import { createKunJsonCache } from '~/server/cache/jsonCache'
 import {
   bumpKunVersions,
@@ -40,6 +44,14 @@ const resourceStatsListCache = createKunJsonCache<ResourceListResponse>({
 
 export const getResourceListCache = (input: z.infer<typeof resourceSchema>) =>
   isStatsSort(input) ? resourceStatsListCache : resourceListCache
+
+// 页码与每页条数由客户端任取, 只有界面会发的前几页进共享缓存, 其余直连回源:
+// 键数以 排序 6 × 页数 × 视角为上界, 匿名请求铸不出更多的键 (P03-03)
+export const isSharedResourceListQuery = ({
+  page,
+  limit
+}: z.infer<typeof resourceSchema>) =>
+  page <= SHARED_LIST_CACHE_MAX_PAGE && limit === RESOURCE_LIST_PAGE_SIZE
 
 export const invalidateResourceListCache = () =>
   bumpKunVersions([RESOURCE_LIST_CONTENT_VERSION])

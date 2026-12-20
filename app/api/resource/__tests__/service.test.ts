@@ -65,7 +65,7 @@ const INPUT = {
   sortField: 'created',
   sortOrder: 'desc',
   page: 1,
-  limit: 20
+  limit: 50
 } as const
 
 const EMPTY_RESPONSE = { resources: [], total: 0 }
@@ -108,6 +108,44 @@ describe('getPatchResource', () => {
     expect(getKvsMock).not.toHaveBeenCalled()
     expect(getKvMock).not.toHaveBeenCalled()
     expect(setKvMock).not.toHaveBeenCalled()
+  })
+
+  // P03-03: 页码与每页条数由客户端任取, 界面不会发的值直连回源, 连版本键都不读
+  it.each([
+    ['第 11 页', { page: 11 }],
+    ['最大页码', { page: 9999999 }],
+    ['非界面的每页条数', { limit: 49 }]
+  ])('does not touch redis for %s', async (_name, patch) => {
+    const response = await getPatchResource({ ...INPUT, ...patch }, ALL_VIEW)
+
+    expect(response).toEqual(EMPTY_RESPONSE)
+    expect(resourceFindManyMock).toHaveBeenCalledTimes(1)
+    expect(getKvsMock).not.toHaveBeenCalled()
+    expect(getKvMock).not.toHaveBeenCalled()
+    expect(acquireKvLockMock).not.toHaveBeenCalled()
+    expect(setKvMock).not.toHaveBeenCalled()
+    expect(recordedOutcomes()).toEqual([['resource:list', 'direct']])
+  })
+
+  it('bounds the shared keys of one viewer to sort × first 10 pages', async () => {
+    getKvMock.mockResolvedValue(JSON.stringify(CACHED_RESPONSE))
+
+    for (const sortField of ['created', 'download', 'like'] as const) {
+      for (const sortOrder of ['asc', 'desc'] as const) {
+        for (let page = 1; page <= 20; page++) {
+          for (let limit = 1; limit <= 50; limit++) {
+            await getPatchResource(
+              { sortField, sortOrder, page, limit },
+              ALL_VIEW
+            )
+          }
+        }
+      }
+    }
+
+    expect(new Set(getKvMock.mock.calls.map(([key]) => key)).size).toBe(
+      3 * 2 * 10
+    )
   })
 
   it('returns cached response without querying or locking', async () => {
