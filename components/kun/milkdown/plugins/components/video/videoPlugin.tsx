@@ -103,24 +103,33 @@ export const insertKunVideoCommand = $command(
     }
 )
 
+// 打完 {{kun-video="地址"}} 的最后一个字时换成视频块。驱动输入规则的是 milkdown core 的
+// customInputRules (@milkdown/prose), 不是 prosemirror-inputrules 的 run(): 它拿光标前最多
+// 500 字加上刚打的字去匹配, 交给 handler 的 start 是「光标 - (匹配长度 - 刚打的字长)」, 即
+// 默认匹配串在光标处结束; 回车时还以 "\n" 再跑一遍全部规则。所以:
+// - 正则末尾的 `$` 不能少: 少了它, 光标前任何一处字面的写法 (行内代码里、转义过的、在代码
+//   编辑里手写的) 都会让之后的每次按键与回车从光标往前删掉一段字, 换成一个块
+// - 替换的起点就是 start, 不减 1 (减了就吞掉写法前的一个字); replaceRangeWith 在整段只有
+//   这一串时连段落一起换掉 (不留空段), 在段中时拆成前后两段
+// - inCodeMark: false: 刚打的字在行内代码里、或匹配到的那一串带行内代码, 就不转换
+// 行为由 components/kun/milkdown/__tests__/blockShortcutInputRule.test.ts 钉住
 export const videoInputRule = $inputRule(
   (ctx) =>
     new InputRule(
-      // Matches format: {{kun-video="video url"}}
       // eg: {{kun-video="https://cloud.touchgaloss.com/2023/05/f15179024920231109233759.mp4"}}
-      /{{kun-video="(?<src>[^"]+)?"?\}}/,
+      /{{kun-video="(?<src>[^"]+)?"?\}}$/,
       (state, match, start, end) => {
         const [matched, src = ''] = match
-        const { tr } = state
         const attrs = matched ? parseKunVideoAttrs({ src }) : null
-        if (attrs) {
-          return tr.replaceWith(
-            start - 1,
-            end,
-            videoNode.type(ctx).create(attrs)
-          )
+        if (!attrs) {
+          return null
         }
-        return null
-      }
+        return state.tr.replaceRangeWith(
+          start,
+          end,
+          videoNode.type(ctx).create(attrs)
+        )
+      },
+      { inCodeMark: false }
     )
 )

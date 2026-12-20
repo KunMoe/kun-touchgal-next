@@ -97,24 +97,24 @@ export const insertKunLinkCommand = $command(
     }
 )
 
+// 打完 [[文字]](地址) 的最后一个字时换成链接卡片。正则末尾的 `$`、替换起点取 start、
+// inCodeMark: false, 理由同 videoPlugin.tsx 的 videoInputRule
 export const kunLinkInputRule = $inputRule(
   (ctx) =>
     new InputRule(
-      // Matches format: [[text]](url)
-      /\[\[(?<text>[^\]]+)\]\]\((?<href>[^)]+)\)/,
+      /\[\[(?<text>[^\]]+)\]\]\((?<href>[^)]+)\)$/,
       (state, match, start, end) => {
         const [matched, text = '', href = ''] = match
-        const { tr } = state
         const attrs = matched ? parseKunLinkAttrs({ href, text }) : null
-
-        if (attrs) {
-          return tr.replaceWith(
-            start - 1,
-            end,
-            kunLinkNode.type(ctx).create(attrs)
-          )
+        if (!attrs) {
+          return null
         }
-        return null
-      }
+        return state.tr.replaceRangeWith(
+          start,
+          end,
+          kunLinkNode.type(ctx).create(attrs)
+        )
+      },
+      { inCodeMark: false }
     )
 )
