@@ -14,7 +14,7 @@ import type { ReactNode } from 'react'
 import type { GalleryCase, GalleryGroup } from '../_gallery/Cells'
 
 // 每格一种调用点, src 换成三种之一: 加载完成 (GALLERY_BANNER_SRC)、加载中 (GALLERY_HOLD_SRC, 只给
-// 带外层容器的, 那一层画骨架; 以及收藏卡片, 它加载完成前后的不透明度不同)、加载失败 (GALLERY_BROKEN_SRC,
+// 带外层容器的, 那一层画骨架; 以及收藏卡片, 它加载完成前后的不透明度不同, 和资源卡片, 它先露出占位的底色)、加载失败 (GALLERY_BROKEN_SRC,
 // 只给写了 onError 的: 调用点在失败后换成默认图, 这里照样换成 GALLERY_FALLBACK_SRC)。只截静态
 
 // 后台 Galgame 列表 (components/admin/galgame/RenderCell.tsx): 表格单元格里, 没有外层盒子
@@ -124,8 +124,10 @@ const ResourceImage = ({ src }: { src: string }) => {
       <KunImage
         src={!bannerFailed ? src : GALLERY_FALLBACK_SRC}
         alt="千恋＊万花"
-        className="object-cover rounded-lg size-full max-h-52"
+        className="object-cover w-full rounded-lg max-h-52 bg-default-100"
         radius="lg"
+        removeWrapper
+        style={{ aspectRatio: '16/9' }}
         onError={() => setBannerFailed(true)}
       />
     </div>

@@ -34,8 +34,10 @@ export const UserResourceCard = ({ resource }: Props) => {
             <KunImage
               src={bannerImageSrc}
               alt={resource.patchName}
-              className="object-cover rounded-lg size-full max-h-52"
+              className="object-cover w-full rounded-lg max-h-52 bg-default-100"
               radius="lg"
+              removeWrapper
+              style={{ aspectRatio: '16/9' }}
               onError={() => setBannerFailed(true)}
             />
           </div>
