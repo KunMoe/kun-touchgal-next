@@ -1,3 +1,8 @@
+/* 简介编辑器 (milkdown) 的样式, 只由它的懒加载块 components/kun/milkdown/EditorImpl.tsx 导入, 不进全站的
+   样式表。客户端导航后它不会卸载, 所以选择器一律以 .milkdown 开头, 别的页面才不受影响
+   (styles/__tests__/no-local-stylesheet-import.test.ts 守着)。单独编译, 主题与变体经 @reference 取用 */
+@reference './tailwind.css';
+
 .milkdown {
   @apply text-default-800 leading-7 whitespace-pre-line;
 }

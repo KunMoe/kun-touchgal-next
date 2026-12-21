@@ -1,19 +1,17 @@
 'use client'
 
-import axios, { AxiosError } from 'axios'
 import toast from 'react-hot-toast'
 import { useEffect, useRef, useState } from 'react'
 import { attachUpload } from './linkDraft'
+import { KUN_FETCH_NETWORK_MESSAGE, kunFetchPost } from '~/utils/kunFetch'
+import { kunPutWithProgress } from '~/utils/kunPutWithProgress'
 import type {
   UseFormGetValues,
   UseFormSetValue,
   UseFormTrigger
 } from 'react-hook-form'
 import type { ResourceFormValues } from './linkDraft'
-import type {
-  KunUploadCompleteResponse,
-  KunUploadInitResponse
-} from '~/types/api/upload'
+import type { KunPutFailure } from '~/utils/kunPutWithProgress'
 
 export interface ResourceUploadProgress {
   fileName: string
@@ -27,11 +25,18 @@ interface UploadForm {
   trigger: UseFormTrigger<ResourceFormValues>
 }
 
-const KUN_FETCH_HEADERS = { 'X-Requested-With': 'kun-fetch' }
-
 const withoutKey = <T>(record: Record<string, T>, key: string) => {
   const { [key]: _removed, ...rest } = record
   return rest
+}
+
+const reportPutFailure = ({ status, body }: KunPutFailure) => {
+  // eslint-disable-next-line no-console -- 客户端没有日志出口 (上报暂缓, T38 S5), 只留在浏览器控制台
+  console.error('[upload] failed', { status, body })
+  const detail = body || (status ? `HTTP ${status}` : KUN_FETCH_NETWORK_MESSAGE)
+  toast.error(
+    `上传失败: ${detail.length > 200 ? `${detail.slice(0, 200)}…` : detail}`
+  )
 }
 
 // 进行中的上传, 按链接草稿的 key 索引 (不按数组下标: 上传期间链接可以增删)。一条链接
@@ -88,80 +93,59 @@ export const useResourceUploads = ({
       [key]: { fileName: file.name, bytes: file.size, progress: 0 }
     }))
 
+    // 被中止的上传不是失败: 链接已经不在了, 没有可提示的对象, 每一步之后先看 signal
     try {
-      const initRes = await axios.post<KunUploadInitResponse | string>(
-        '/api/upload/init',
-        { fileName: file.name, fileSize: file.size, captcha },
-        { headers: KUN_FETCH_HEADERS, signal }
-      )
-      if (typeof initRes.data === 'string') {
-        toast.error(initRes.data)
+      const staged = await kunFetchPost('/upload/init', {
+        fileName: file.name,
+        fileSize: file.size,
+        captcha
+      })
+      if (signal.aborted) {
+        return
+      }
+      if (typeof staged === 'string') {
+        toast.error(staged)
         return
       }
 
-      const { uploadUrl, token } = initRes.data
-
-      await axios.put(uploadUrl, file, {
-        headers: { 'Content-Type': 'application/octet-stream' },
+      const failure = await kunPutWithProgress(staged.uploadUrl, file, {
         signal,
-        onUploadProgress: (progressEvent) => {
-          const progress = Math.round(
-            (progressEvent.loaded * 100) / (progressEvent.total || file.size)
-          )
+        // 进度事件约 50ms 一次, 百分比没变就不重渲染
+        onProgress: (progress) =>
           setUploads((prev) =>
-            prev[key] ? { ...prev, [key]: { ...prev[key], progress } } : prev
+            prev[key] && prev[key].progress !== progress
+              ? { ...prev, [key]: { ...prev[key], progress } }
+              : prev
           )
-        }
       })
+      if (signal.aborted) {
+        return
+      }
+      if (failure) {
+        reportPutFailure(failure)
+        return
+      }
 
-      const completeRes = await axios.post<KunUploadCompleteResponse | string>(
-        '/api/upload/complete',
-        { token },
-        { headers: KUN_FETCH_HEADERS, signal }
-      )
-      if (typeof completeRes.data === 'string') {
-        toast.error(completeRes.data)
+      const completed = await kunFetchPost('/upload/complete', {
+        token: staged.token
+      })
+      if (signal.aborted) {
+        return
+      }
+      if (typeof completed === 'string') {
+        toast.error(completed)
         return
       }
 
       const links = getValues('links')
       const next = attachUpload(links, key, {
-        token: completeRes.data.fileToken,
+        token: completed.fileToken,
         fileName: file.name,
-        size: completeRes.data.fileSize
+        size: completed.fileSize
       })
       const index = next.findIndex((link) => link.key === key)
       if (next !== links && index !== -1) {
         setValue(`links.${index}`, next[index])
-      }
-    } catch (err) {
-      // 被中止的上传不是失败: 链接已经不在了, 没有可提示的对象
-      if (axios.isCancel(err)) {
-        return
-      }
-      if (err instanceof AxiosError) {
-        const status = err.response?.status
-        const data = err.response?.data
-        // eslint-disable-next-line no-console -- 客户端没有日志出口 (上报暂缓, T38 S5), 只留在浏览器控制台
-        console.error('[upload] failed', {
-          status,
-          data,
-          message: err.message,
-          code: err.code
-        })
-        const rawDetail =
-          typeof data === 'string' && data
-            ? data
-            : status
-              ? `HTTP ${status}`
-              : err.message
-        const detail =
-          rawDetail.length > 200 ? `${rawDetail.slice(0, 200)}…` : rawDetail
-        toast.error(`上传失败: ${detail}`)
-      } else {
-        // eslint-disable-next-line no-console -- 客户端没有日志出口 (上报暂缓, T38 S5), 只留在浏览器控制台
-        console.error('[upload] failed', err)
-        toast.error('上传失败, 请重试')
       }
     } finally {
       // 被 cancel 的上传已经由 cancel 清掉自己的条目; 同一个 key 上可能已经开始了下一次上传

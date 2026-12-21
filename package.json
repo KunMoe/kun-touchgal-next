@@ -74,7 +74,6 @@
     "@prisma/client": "^7.10.1",
     "@react-aria/live-announcer": "3.5.1",
     "@tailwindcss/postcss": "^4.3.5",
-    "axios": "^1.22.0",
     "canvas-confetti": "^1.9.4",
     "cap-widget": "0.1.68",
     "capjs-core": "^0.1.25",
