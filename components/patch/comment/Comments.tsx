@@ -1,35 +1,31 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 import { Pagination } from '~/components/ui/Pagination'
 import { KunButton } from '~/components/ui/Button'
-import { Card, CardBody } from '~/components/ui/Card'
-import { Divider } from '~/components/ui/Divider'
-import { Chip } from '~/components/ui/Chip'
-import { Tooltip } from '~/components/ui/Tooltip'
-import { KunUser } from '~/components/kun/floating-card/KunUser'
-import { MessageCircle, PenLine } from 'lucide-react'
+import { PenLine } from 'lucide-react'
 import { kunFetchGet } from '~/utils/kunFetch'
 import { kunScrollBehavior } from '~/utils/kunMotion'
-import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { PublishComment } from './PublishComment'
-import { CommentLikeButton } from './CommentLike'
-import { CommentDropdown } from './CommentDropdown'
+import { CommentItem, type CommentReplyTarget } from './CommentItem'
 import { removeComment } from './removeComment'
 import { upsertComment } from './upsertComment'
-import { CommentContent } from './CommentContent'
-import { CommentReplyPager } from './CommentReplyPager'
 import {
   REPLY_LAST_PAGE,
-  getVisibleReplies,
   locateReplyViews,
-  type ReplyViewMap
+  type ReplyViewMap,
+  type ReplyViewState
 } from './replyPagination'
 import { useUserStore } from '~/store/userStore'
 import { KunNull } from '~/components/kun/Null'
 import toast from 'react-hot-toast'
 import type { PatchComment } from '~/types/api/patch'
-import { isPendingStatus } from '~/constants/contentStatus'
 import { PATCH_COMMENT_PAGE_SIZE } from '~/constants/comment'
 
 interface Props {
@@ -39,14 +35,15 @@ interface Props {
   targetCommentId: number | null
 }
 
+// 高亮与回复框都按评论 id 记。只交给它所在的那一楼, 别的楼拿到 null, CommentItem 的 memo 才拦得住
+const isInThread = (root: PatchComment, commentId: number) =>
+  root.id === commentId || root.reply.some((reply) => reply.id === commentId)
+
 export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
   const [comments, setComments] = useState<PatchComment[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
-  const [replyTo, setReplyTo] = useState<{
-    commentId: number
-    username: string
-  } | null>(null)
+  const [replyTo, setReplyTo] = useState<CommentReplyTarget | null>(null)
   const [loading, setLoading] = useState(false)
   const [showEditor, setShowEditor] = useState(false)
   const [highlightedCommentId, setHighlightedCommentId] = useState<
@@ -65,6 +62,12 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
   const scrolledCommentIdRef = useRef<number | null>(null)
   // 自己刚发出的回复: 等它随 comments 提交进 DOM 后滚到可见
   const postedReplyIdRef = useRef<number | null>(null)
+  // 给 handleDeletedComment 读当前值用: 它要跨渲染不变, 不能从闭包里取
+  const latestRef = useRef({ page, comments, loading })
+
+  useLayoutEffect(() => {
+    latestRef.current = { page, comments, loading }
+  }, [page, comments, loading])
 
   const fetchComments = async (
     pageNum: number,
@@ -176,8 +179,10 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
       ?.scrollIntoView({ block: 'nearest' })
   }, [comments])
 
+  // 下面三个回调交给 memo 过的 CommentItem, 引用要跨渲染不变: 只用 setter 与 ref, 不读 state
+
   // 发布的响应与评论分页同形 (作者、所在根评论、回复了谁都由服务端给), 整条写进树里
-  const handleNewComment = async (newComment: PatchComment) => {
+  const handleNewComment = useCallback((newComment: PatchComment) => {
     if (newComment.parentId === null) {
       setTotal((prev) => prev + 1)
     } else {
@@ -192,20 +197,32 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
     }
     setComments((prev) => upsertComment(prev, newComment))
     setReplyTo(null)
-  }
+  }, [])
 
-  const handleDeletedComment = (deleted: PatchComment) => {
+  const handleDeletedComment = useCallback((deleted: PatchComment) => {
     setComments((prev) => removeComment(prev, deleted.id))
     if (deleted.parentId !== null) {
       return
     }
     setTotal((prev) => Math.max(0, prev - 1))
-    // 删掉的是本页最后一条根评论且不在首页: 退回上一页由 page effect 重新拉取,
-    // 否则 totalPages 降到 1 后分页控件整体隐藏, 用户困在空页
-    if (page > 1 && comments.length === 1) {
+    // 本页的根评论删空了且不在首页: 退回上一页由 page effect 重新拉取,
+    // 否则 totalPages 降到 1 后分页控件整体隐藏, 用户困在空页。
+    // 正在拉取说明用户已经翻走: 手里的列表还是旧页的, 不能拿它判断新页空了没有
+    const { page, comments, loading } = latestRef.current
+    if (
+      !loading &&
+      page > 1 &&
+      comments.every((comment) => comment.id === deleted.id)
+    ) {
       setPage(page - 1)
     }
-  }
+  }, [])
+
+  const handleReplyViewChange = useCallback(
+    (rootId: number, view: ReplyViewState) =>
+      setReplyViews((prev) => ({ ...prev, [rootId]: view })),
+    []
+  )
 
   const handlePageChange = (newPage: number) => {
     setPage(newPage)
@@ -248,210 +265,27 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
 
       {!loading &&
         comments.map((comment) => (
-          <Card
+          <CommentItem
             key={comment.id}
-            id={`comment-${comment.id}`}
-            className={
-              highlightedCommentId === comment.id
-                ? 'ring-2 ring-primary ring-offset-2 ring-offset-background'
-                : undefined
+            patchId={id}
+            resourceId={resourceId}
+            comment={comment}
+            highlightedCommentId={
+              highlightedCommentId !== null &&
+              isInThread(comment, highlightedCommentId)
+                ? highlightedCommentId
+                : null
             }
-          >
-            <CardBody className="space-y-3">
-              <div className="space-y-2">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-2">
-                    <KunUser
-                      user={comment.user}
-                      userProps={{
-                        name: comment.user.name,
-                        description: <KunTimeAgo date={comment.created} />,
-                        avatarProps: {
-                          showFallback: true,
-                          name: comment.user.name,
-                          src: comment.user.avatar
-                        }
-                      }}
-                    />
-                    {isPendingStatus('comment', comment.status) && (
-                      <Tooltip content="审核中，仅你和管理员可见">
-                        <Chip color="warning" variant="flat" size="sm">
-                          待审核
-                        </Chip>
-                      </Tooltip>
-                    )}
-                  </div>
-                  <CommentDropdown
-                    comment={comment}
-                    setComments={setComments}
-                    onDeleted={handleDeletedComment}
-                  />
-                </div>
-
-                <CommentContent comment={comment} />
-
-                <div className="flex gap-2">
-                  <CommentLikeButton
-                    comment={comment}
-                    setComments={setComments}
-                    isDisabled={isPendingStatus('comment', comment.status)}
-                  />
-                  <KunButton
-                    variant="ghost"
-                    size="sm"
-                    className="gap-2"
-                    isDisabled={isPendingStatus('comment', comment.status)}
-                    onPress={() =>
-                      setReplyTo(
-                        replyTo?.commentId === comment.id
-                          ? null
-                          : {
-                              commentId: comment.id,
-                              username: comment.user.name
-                            }
-                      )
-                    }
-                  >
-                    <MessageCircle className="size-4" />
-                    回复
-                  </KunButton>
-                </div>
-              </div>
-
-              {comment.reply.length > 0 && (
-                <>
-                  <Divider />
-                  <div
-                    id={`comment-replies-${comment.id}`}
-                    className="space-y-4 pl-4 scroll-mt-20"
-                  >
-                    {getVisibleReplies(
-                      comment.reply,
-                      replyViews[comment.id],
-                      replyTo?.commentId
-                    ).map((reply) => (
-                      <div
-                        key={reply.id}
-                        id={`comment-${reply.id}`}
-                        className={
-                          highlightedCommentId === reply.id
-                            ? 'space-y-2 scroll-mt-20 rounded-large ring-2 ring-primary ring-offset-2 ring-offset-background'
-                            : 'space-y-2 scroll-mt-20'
-                        }
-                      >
-                        <div className="flex items-start justify-between">
-                          <div className="flex items-center gap-2">
-                            <KunUser
-                              user={reply.user}
-                              userProps={{
-                                name: reply.user.name,
-                                description: reply.replyToUser ? (
-                                  <>
-                                    回复了 @{reply.replyToUser.name} ·{' '}
-                                    <KunTimeAgo date={reply.created} />
-                                  </>
-                                ) : (
-                                  <KunTimeAgo date={reply.created} />
-                                ),
-                                avatarProps: {
-                                  showFallback: true,
-                                  name: reply.user.name,
-                                  src: reply.user.avatar,
-                                  size: 'sm'
-                                }
-                              }}
-                            />
-                            {isPendingStatus('comment', reply.status) && (
-                              <Tooltip content="审核中，仅你和管理员可见">
-                                <Chip color="warning" variant="flat" size="sm">
-                                  待审核
-                                </Chip>
-                              </Tooltip>
-                            )}
-                          </div>
-                          <CommentDropdown
-                            comment={reply}
-                            setComments={setComments}
-                            onDeleted={handleDeletedComment}
-                          />
-                        </div>
-
-                        <CommentContent comment={reply} />
-
-                        <div className="flex gap-2">
-                          <CommentLikeButton
-                            comment={reply}
-                            setComments={setComments}
-                            isDisabled={isPendingStatus(
-                              'comment',
-                              reply.status
-                            )}
-                          />
-                          <KunButton
-                            variant="ghost"
-                            size="sm"
-                            className="gap-2"
-                            isDisabled={isPendingStatus(
-                              'comment',
-                              reply.status
-                            )}
-                            onPress={() =>
-                              setReplyTo(
-                                replyTo?.commentId === reply.id
-                                  ? null
-                                  : {
-                                      commentId: reply.id,
-                                      username: reply.user.name
-                                    }
-                              )
-                            }
-                          >
-                            <MessageCircle className="size-4" />
-                            回复
-                          </KunButton>
-                        </div>
-
-                        {replyTo?.commentId === reply.id && (
-                          <div className="mt-2">
-                            <PublishComment
-                              patchId={id}
-                              resourceId={resourceId}
-                              parentId={reply.id}
-                              receiverUsername={replyTo.username}
-                              onSuccess={() => setReplyTo(null)}
-                              setNewComment={handleNewComment}
-                            />
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  <CommentReplyPager
-                    listId={`comment-replies-${comment.id}`}
-                    label={`${comment.user.name} 的评论的回复分页`}
-                    replyCount={comment.reply.length}
-                    view={replyViews[comment.id]}
-                    onChange={(view) =>
-                      setReplyViews((prev) => ({ ...prev, [comment.id]: view }))
-                    }
-                  />
-                </>
-              )}
-
-              {replyTo?.commentId === comment.id && (
-                <div className="mt-2 pl-4">
-                  <PublishComment
-                    patchId={id}
-                    resourceId={resourceId}
-                    parentId={comment.id}
-                    receiverUsername={replyTo.username}
-                    onSuccess={() => setReplyTo(null)}
-                    setNewComment={handleNewComment}
-                  />
-                </div>
-              )}
-            </CardBody>
-          </Card>
+            replyTo={
+              replyTo && isInThread(comment, replyTo.commentId) ? replyTo : null
+            }
+            replyView={replyViews[comment.id]}
+            setComments={setComments}
+            setReplyTo={setReplyTo}
+            onReplyViewChange={handleReplyViewChange}
+            onCreated={handleNewComment}
+            onDeleted={handleDeletedComment}
+          />
         ))}
 
       {!loading && comments.length === 0 && (
