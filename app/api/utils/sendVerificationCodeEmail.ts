@@ -26,8 +26,7 @@ export const sendVerificationCodeEmail = async (
   // 冷却各是一次 SET NX: 并发的请求只有一个占得到 (先查后写的话会一起通过)。先占 IP 再占
   // 邮箱: 自己还在冷却里的 IP 碰不到别人邮箱的冷却; 邮箱还在冷却时这个 IP 的名额照样用掉。
   // 邮箱的键取小写 (大小写不同是同一个信箱), 验证码自己的键仍是原样的邮箱。
-  // 键名与找回密码那两处的冷却相同: IP 的那条互相认; 邮箱的那条那边用的是库里存的原样
-  // 大小写, 只有地址本身全小写时才是同一个键
+  // 两个键与找回密码 (app/api/forgot/request/route.ts、sendResetPasswordLinkEmail.ts) 共用, 互相认
   if (
     !(await setKvIfAbsent(`limit:ip:${ip}`, '1', 60)) ||
     !(await setKvIfAbsent(`limit:email:${email.toLowerCase()}`, '1', 60))

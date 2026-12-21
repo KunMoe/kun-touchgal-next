@@ -1,7 +1,6 @@
 import { randomUUID } from 'crypto'
-import { getRemoteIp } from '~/lib/http/getRemoteIp'
 import { sendKunEmail } from '~/server/mail/sendKunEmail'
-import { getKv, setKv } from '~/lib/redis'
+import { setKv, setKvIfAbsent } from '~/lib/redis'
 import { kunSiteOrigin } from '~/config/env.public'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import { createKunResetPasswordEmailTemplate } from '~/constants/email/verify-templates'
@@ -16,16 +15,14 @@ export type ForgotPasswordResetPayload = {
   email: string
 }
 
+// 只占邮箱的冷却; IP 的那条由路由在查人之前占 (app/api/forgot/request/route.ts)。
+// 一次 SET NX, 不要改回先查后写: 并发的请求会一起通过, 一人收到好几封。
+// 键与验证码邮件 (sendVerificationCodeEmail.ts) 的是同一个: 库里存的是注册时的大小写, 这里取小写
 export const sendResetPasswordLinkEmail = async (
-  headers: Headers,
   uid: number,
   email: string
 ) => {
-  const ip = getRemoteIp(headers)
-
-  const limitEmail = await getKv(`limit:email:${email}`)
-  const limitIP = await getKv(`limit:ip:${ip}`)
-  if (limitEmail || limitIP) {
+  if (!(await setKvIfAbsent(`limit:email:${email.toLowerCase()}`, '1', 60))) {
     return '您发送邮件的频率太快了, 请 60 秒后重试'
   }
 
@@ -37,8 +34,6 @@ export const sendResetPasswordLinkEmail = async (
     JSON.stringify(payload),
     FORGOT_PASSWORD_RESET_TTL_SECONDS
   )
-  await setKv(`limit:email:${email}`, '1', 60)
-  await setKv(`limit:ip:${ip}`, '1', 60)
 
   const resetLink = `${kunSiteOrigin()}/auth/forgot/reset?token=${encodeURIComponent(token)}`
 
