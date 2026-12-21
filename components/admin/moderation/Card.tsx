@@ -131,11 +131,10 @@ export const ModerationTaskCard = ({
         status: pendingApprove ? 'approved' : 'rejected',
         rejectCode: '',
         failureKind: '',
-        // 与服务端落库一致: 改判拒绝写入固定原因, model 记为 admin, Token 清零
+        // 与服务端落库一致: 改判拒绝写入固定原因, model 记为 admin; Token 用量不动
+        // (保留 AI 阶段记下的用量)
         rejectReason: pendingApprove ? '' : '经人工复核为违规内容',
-        model: 'admin',
-        tokensIn: 0,
-        tokensOut: 0
+        model: 'admin'
       })
     } finally {
       setReviewing(false)

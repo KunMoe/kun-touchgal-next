@@ -767,6 +767,56 @@ describe('失败记账留下的痕迹', () => {
     )
   })
 
+  // P06-05: 用量只在 AI 那次调用时记下, 任务行这两列是唯一的记录
+  it('worker 带来的用量随认领写入', async () => {
+    await applyModerationVerdict({
+      task: ratingTask(),
+      approved: true,
+      manual: true,
+      verdict: { pass: true, manual: true },
+      model: 'gpt',
+      tokensIn: 120,
+      tokensOut: 8
+    })
+
+    expect(claimMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ tokens_in: 120, tokens_out: 8 })
+      })
+    )
+  })
+
+  it.each([
+    ['通过', true],
+    ['拒绝', false]
+  ])(
+    '人工改判 (%s) AI 转人工的任务时不动 AI 阶段记下的用量',
+    async (_name, approved) => {
+      await applyModerationVerdict({
+        task: ratingTask({
+          status: 'manual',
+          verdict: { pass: true, manual: true },
+          model: 'gpt',
+          tokens_in: 120,
+          tokens_out: 8
+        }),
+        approved,
+        rejectReason: approved ? undefined : '经人工复核为违规内容',
+        model: 'admin',
+        fromStatus: 'manual'
+      })
+
+      expect(claimMock).toHaveBeenCalledTimes(1)
+      const [{ data }] = claimMock.mock.calls[0] as [
+        { data: Record<string, unknown> }
+      ]
+      expect(data).not.toHaveProperty('tokens_in')
+      expect(data).not.toHaveProperty('tokens_out')
+      // verdict 同样不传就不写
+      expect(data).not.toHaveProperty('verdict')
+    }
+  )
+
   it('转人工时写下失败类别与原因, 只动仍在待处理的任务', async () => {
     taskUpdateMock.mockResolvedValue({ count: 1 })
 

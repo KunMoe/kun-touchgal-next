@@ -195,8 +195,10 @@ export const applyModerationVerdict = async (
         reject_reason: approved ? '' : reason,
         ...(verdict !== undefined ? { verdict } : {}),
         model: model ?? '',
-        tokens_in: tokensIn ?? 0,
-        tokens_out: tokensOut ?? 0,
+        // 用量与 verdict 一样「传了才写」: 人工改判 AI 拿不准 (m=1) 转人工的任务时不带
+        // 用量, 无条件写 0 会抹掉 AI 阶段那次调用记下的唯一一份用量 (统计与卡片都读这两列)
+        ...(tokensIn !== undefined ? { tokens_in: tokensIn } : {}),
+        ...(tokensOut !== undefined ? { tokens_out: tokensOut } : {}),
         reviewed: taskStatus === 'manual' ? null : new Date()
       }
     })
