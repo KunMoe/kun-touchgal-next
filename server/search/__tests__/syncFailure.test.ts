@@ -3,7 +3,8 @@ import { Meilisearch, MeilisearchTaskTimeOutError } from 'meilisearch'
 
 // 真实的 SDK + 桩掉的 fetch: 钉住 drain 写一份文档失败时 SDK 抛成什么样, 又被归为「引擎整体
 // 收不了写入」(不计次数) 还是「这一份文档被拒」(计次数、退避、隔离)。应答体的形状取自 v1.15
-// 的实测 (failure.test.ts 同款), 升级 SDK 或引擎后变红先看新的错误形状, 不要机械改断言
+// 的实测、v1.60.2 上复测相同 (failure.test.ts 同款), 升级 SDK 或引擎后变红先看新的错误形状,
+// 不要机械改断言
 
 vi.mock('~/lib/meilisearch', () => ({
   getMeiliClient: () =>

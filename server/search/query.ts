@@ -9,9 +9,12 @@ import { MeiliProtocolError, summarizeMeiliError } from './failure'
 // 超时即中止请求, 由 withMeiliEngine 归为 Meilisearch 不可用并换到 basic 引擎
 export const SEARCH_QUERY_TIMEOUT_MS = 800
 
-// 相关性下限（_rankingScore 0..1）：仅在有查询词时生效，剔除勉强命中的长尾。
-// 上线后按零结果/噪声查询校准，调高更严、调低更全
-export const SEARCH_RANKING_SCORE_THRESHOLD = 0.4
+// 相关性下限（_rankingScore 0..1）：仅在有查询词时生效，剔除勉强命中的长尾。调高更严、调低更全。
+// 分数是一档一档的，档位随引擎版本变：v1.60.2 的档比 v1.15 整体低约 0.005，原来的 0.4 正好把
+// 「在最靠前的字段里错一个字母」那一档 (0.403 → 0.399) 切到线下。0.395 在本地 1.5 万条数据上
+// 复现了 v1.15 在 0.4 时的过阈集合 (校准方法与数据见 docs/tasks/carpet-defect-167-search-ranking-rules.md)。
+// 换引擎版本要按同样的方法重新校准; 排序规则的先后不影响分数 (v1.60.2 实测)
+export const SEARCH_RANKING_SCORE_THRESHOLD = 0.395
 
 export interface GalgameIndexQuery {
   q?: string
@@ -90,8 +93,8 @@ export const queryGalgameIds = async (
 
   // 主查询与计数查询共享的检索条件。sort 必须一并共享：Meili 的 rankingRules 含 "sort"
   // 阶段，传入 sort 会改变 _rankingScore，从而改变 rankingScoreThreshold 的过阈值集合
-  //（实测同一 q 带 sort 过 47 条、不带过 36 条）。两查询同 sort，total 才与主查询实际可翻的
-  // 分页条数一致，否则计数偏小会把末页结果吃掉。
+  //（v1.15 实测同一 q 带 sort 过 47 条、不带过 36 条；v1.60.2 上两者已相同，照旧共享，不依赖
+  // 引擎版本）。两查询同 sort，total 才与主查询实际可翻的分页条数一致，否则计数偏小会把末页结果吃掉。
   const baseOptions = {
     filter: query.filter || undefined,
     sort: query.sort && query.sort.length > 0 ? query.sort : undefined,
@@ -149,6 +152,8 @@ export const queryGalgameIds = async (
   // 浅页返回"阈值过滤前"的候选数（偏大），翻到阈值截断处才崩塌 —— 页数会随翻页缩水。
   // 需一个 hitsPerPage=maxTotalHits 的计数查询强制其对全部候选打分，拿到阈值之上的精确总数。
   // 该总数与页码无关：优先读缓存，命中即跳过这条昂贵查询，只发主查询。
+  // 以上是 v1.15 的行为：v1.60.2 实测浅页的 totalHits 已是阈值之上的精确数，这条计数查询
+  // 可以去掉，没有在换引擎的那次改动里做 (见上面阈值注释里的任务记录)
   const cacheKey = buildTotalHitsCacheKey(query)
   const cachedTotal = await readTotalHitsCache(cacheKey)
   if (cachedTotal !== null) {

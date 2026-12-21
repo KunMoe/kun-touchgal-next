@@ -2,6 +2,26 @@ import type { Settings } from 'meilisearch'
 
 export const GALGAME_INDEX = 'galgame'
 
+// 下面的 rankingRules 用到的 attributeRank / wordPosition 自 v1.36.0 起才有。indexAdmin.ts
+// 下发与核对之前查这个版本; 实际跑的版本钉在 compose.yaml (__tests__/engineVersion.test.ts 核对)
+export const MEILI_MIN_ENGINE_VERSION = '1.36.0'
+
+// 'x.y.z' 或 'x.y.z-rc.n' 取前三段; 认不出返回 null
+const parseEngineVersion = (version: string): number[] | null => {
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(version)
+  return match ? match.slice(1).map(Number) : null
+}
+
+export const isSupportedEngineVersion = (version: string) => {
+  const actual = parseEngineVersion(version)
+  const minimum = parseEngineVersion(MEILI_MIN_ENGINE_VERSION)
+  if (!actual || !minimum) {
+    return false
+  }
+  const differs = actual.findIndex((part, i) => part !== minimum[i])
+  return differs === -1 || actual[differs] > minimum[differs]
+}
+
 // 精确总数 / 深分页上限，须大于全库 patch 条数并随增长调整。
 // 同时用作相关性阈值下计数查询的 hitsPerPage：强制 Meili 对全部候选打分，
 // 拿到阈值之上的精确 totalHits（见 query.ts）。
@@ -60,12 +80,19 @@ export const GALGAME_INDEX_SETTINGS: Settings = {
     'id'
   ],
 
+  // 有关键词时排序控件的语义: 先按命中了哪个字段分档 (attributeRank, 先后即上面
+  // searchableAttributes 的顺序), 档内严格按用户所选排序。sort 的末位恒有 id 兜底
+  // (buildGalgameSearchSort), 所以词在字段里的位置 (wordPosition) 与 exactness 只在不带 sort
+  // 的查询里起作用。合在一起的旧规则 attribute 把词位排在 sort 之前: 选了「发售时间」也是标题
+  // 以关键词开头的旧作排在前面 (X10-01)。两条新规则不能与 attribute 同列, 最低引擎版本见上面的
+  // MEILI_MIN_ENGINE_VERSION。v1.60.2 新建索引的默认值就是这一串
   rankingRules: [
     'words',
     'typo',
     'proximity',
-    'attribute',
+    'attributeRank',
     'sort',
+    'wordPosition',
     'exactness'
   ],
 

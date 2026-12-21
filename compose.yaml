@@ -1,21 +1,27 @@
-# Meilisearch 搜索引擎（可选服务）。仅内网监听，数据持久化到命名卷 meili_data。
+# Meilisearch 搜索引擎（可选服务）。仅内网监听，数据持久化到命名卷 meili_data_v<版本>。
 # 起停统一走 pnpm：pnpm search:engine（起，含健康等待）/ pnpm search:setup（首次全流程）。
 # 停止（保留数据卷）：docker compose down；彻底清空：docker compose down -v。
 # MEILI_MASTER_KEY 由 scripts/search/engine.ts 从项目根 .env 读出后经进程环境注入，
 # 不依赖 compose 自身对 .env 的解析，避免 `KEY = "value"` 这类格式差异导致密钥为空。
+#
+# 镜像钉精确版本，卷名带同一个版本号（server/search/__tests__/engineVersion.test.ts 核对）：
+# 引擎拒绝打开别的版本写下的数据目录（patch 版本不同也一样，启动即退出），所以换版本就是换一个
+# 空卷、从 PG 重建索引，旧卷原样留着用于回滚。步骤见 AGENTS.md「换 Meilisearch 版本」。
+# 索引定义要求的最低版本在 server/search/indexAdmin.ts，相关性阈值按这里的版本校准（server/search/query.ts）
 services:
   meilisearch:
-    image: getmeili/meilisearch:v1.15
+    image: getmeili/meilisearch:v1.60.2
     container_name: kun-meilisearch
     restart: unless-stopped
     ports:
-      - '127.0.0.1:7700:7700'
+      # 换版本重建索引期间用 KUN_MEILI_HOST_PORT 临时换一个端口：站点连不上 Meilisearch 就用 basic 引擎
+      - '127.0.0.1:${KUN_MEILI_HOST_PORT:-7700}:7700'
     environment:
       MEILI_MASTER_KEY: '${MEILISEARCH_ADMIN_API_KEY:?需在 .env 配置或用 pnpm search:engine 启动}'
       MEILI_ENV: production
       MEILI_NO_ANALYTICS: 'true'
     volumes:
-      - meili_data:/meili_data
+      - meili_data_v1_60_2:/meili_data
 
 volumes:
-  meili_data:
+  meili_data_v1_60_2:

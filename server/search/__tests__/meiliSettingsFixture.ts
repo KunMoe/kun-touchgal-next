@@ -1,11 +1,12 @@
-// 测试夹具 (不是测试文件): Meilisearch v1.15.2 的 getSettings() 原样输出, 含引擎补的默认值。
+// 测试夹具 (不是测试文件): Meilisearch v1.60.2 的 getSettings() 原样输出, 含引擎补的默认值。
 // 返回时 sortableAttributes / stopWords / typoTolerance.disableOnAttributes 已排序,
-// filterableAttributes 保持写入顺序
+// filterableAttributes 保持写入顺序 (与 v1.15.2 相同; v1.60.2 多出 wordPosition 键)。
+// 换引擎版本时从新引擎重新取一遍 (compose.yaml 的版本)
 
 import type { Settings } from 'meilisearch'
 
-// 本地常驻容器里下发过 GALGAME_INDEX_SETTINGS 的 galgame 索引
-export const LOCAL_V1_15_2_SETTINGS: Settings = {
+// 下发过 GALGAME_INDEX_SETTINGS 并写入了全部文档的 galgame 索引
+export const LOCAL_V1_60_2_SETTINGS: Settings = {
   displayedAttributes: ['*'],
   searchableAttributes: [
     'name',
@@ -45,8 +46,9 @@ export const LOCAL_V1_15_2_SETTINGS: Settings = {
     'words',
     'typo',
     'proximity',
-    'attribute',
+    'attributeRank',
     'sort',
+    'wordPosition',
     'exactness'
   ],
   stopWords: ['与', '之', '了', '及', '或', '的', '而', '與'],
@@ -63,6 +65,7 @@ export const LOCAL_V1_15_2_SETTINGS: Settings = {
     disableOnAttributes: ['dlsiteCode', 'vndbId', 'vndbRelationId'],
     disableOnNumbers: false
   },
+  wordPosition: { enabled: true },
   faceting: { maxValuesPerFacet: 100, sortFacetValuesBy: { '*': 'alpha' } },
   pagination: { maxTotalHits: 20000 },
   embedders: {},
@@ -78,7 +81,7 @@ export const LOCAL_V1_15_2_SETTINGS: Settings = {
 }
 
 // createIndex 之后、下发任何 settings 之前的新索引
-export const FRESH_V1_15_2_SETTINGS: Settings = {
+export const FRESH_V1_60_2_SETTINGS: Settings = {
   displayedAttributes: ['*'],
   searchableAttributes: ['*'],
   filterableAttributes: [],
@@ -87,8 +90,9 @@ export const FRESH_V1_15_2_SETTINGS: Settings = {
     'words',
     'typo',
     'proximity',
-    'attribute',
+    'attributeRank',
     'sort',
+    'wordPosition',
     'exactness'
   ],
   stopWords: [],
@@ -105,6 +109,7 @@ export const FRESH_V1_15_2_SETTINGS: Settings = {
     disableOnAttributes: [],
     disableOnNumbers: false
   },
+  wordPosition: { enabled: true },
   faceting: { maxValuesPerFacet: 100, sortFacetValuesBy: { '*': 'alpha' } },
   pagination: { maxTotalHits: 1000 },
   embedders: {},

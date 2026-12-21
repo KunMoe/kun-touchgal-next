@@ -1,14 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Settings } from 'meilisearch'
-import { GALGAME_INDEX_SETTINGS } from '~/server/search/settings'
 import {
-  FRESH_V1_15_2_SETTINGS,
-  LOCAL_V1_15_2_SETTINGS
+  GALGAME_INDEX_SETTINGS,
+  isSupportedEngineVersion
+} from '~/server/search/settings'
+import {
+  FRESH_V1_60_2_SETTINGS,
+  LOCAL_V1_60_2_SETTINGS
 } from './meiliSettingsFixture'
 import { meiliApiError, meiliDown } from './meiliErrors'
 
 const {
   getMeiliClientMock,
+  getVersionMock,
   patchCountMock,
   getRawInfoMock,
   getSettingsMock,
@@ -17,6 +21,7 @@ const {
   updateIndexMock
 } = vi.hoisted(() => ({
   getMeiliClientMock: vi.fn(),
+  getVersionMock: vi.fn(),
   patchCountMock: vi.fn(),
   getRawInfoMock: vi.fn(),
   getSettingsMock: vi.fn(),
@@ -42,7 +47,7 @@ import {
 
 // 在真实输出上改一处, 其余保持引擎返回的原样
 const actualWith = (patch: Settings): Settings => ({
-  ...structuredClone(LOCAL_V1_15_2_SETTINGS),
+  ...structuredClone(LOCAL_V1_60_2_SETTINGS),
   ...patch
 })
 
@@ -55,10 +60,40 @@ const SORTABLE_BEFORE_AF42C4AD = [
   'view'
 ]
 
+describe('rankingRules (X10-01)', () => {
+  it('有关键词时: 先按命中的字段分档, 档内按所选排序, 词在字段里的位置排在所选排序之后', () => {
+    const rules = GALGAME_INDEX_SETTINGS.rankingRules ?? []
+    const at = (rule: string) => rules.indexOf(rule)
+
+    expect(at('attributeRank')).toBeGreaterThan(-1)
+    expect(at('sort')).toBeGreaterThan(at('attributeRank'))
+    expect(at('wordPosition')).toBeGreaterThan(at('sort'))
+    // 旧规则 attribute = attributeRank + wordPosition, 引擎拒绝两者同列
+    expect(rules).not.toContain('attribute')
+  })
+
+  it('旧顺序 (attribute 在 sort 之前) 的索引: change, pre 阶段下发', () => {
+    const actual = actualWith({
+      rankingRules: [
+        'words',
+        'typo',
+        'proximity',
+        'attribute',
+        'sort',
+        'exactness'
+      ]
+    })
+
+    expect(diffIndexSettings(GALGAME_INDEX_SETTINGS, actual)).toMatchObject([
+      { key: 'rankingRules', kind: 'change' }
+    ])
+  })
+})
+
 describe('diffIndexSettings 只比较声明了的键', () => {
-  it('本地 v1.15.2 的真实输出与代码定义没有差异 (排序、去重与默认值都不算)', () => {
+  it('v1.60.2 的真实输出与代码定义没有差异 (排序、去重与默认值都不算)', () => {
     expect(
-      diffIndexSettings(GALGAME_INDEX_SETTINGS, LOCAL_V1_15_2_SETTINGS)
+      diffIndexSettings(GALGAME_INDEX_SETTINGS, LOCAL_V1_60_2_SETTINGS)
     ).toEqual([])
   })
 
@@ -78,7 +113,7 @@ describe('diffIndexSettings 只比较声明了的键', () => {
   it('线上多出代码已删除的字段: contract', () => {
     const actual = actualWith({
       filterableAttributes: [
-        ...(LOCAL_V1_15_2_SETTINGS.filterableAttributes ?? []),
+        ...(LOCAL_V1_60_2_SETTINGS.filterableAttributes ?? []),
         'banner'
       ]
     })
@@ -106,7 +141,7 @@ describe('diffIndexSettings 只比较声明了的键', () => {
         filter: { equality: true, comparison: false }
       }
     }
-    const filterable = (LOCAL_V1_15_2_SETTINGS.filterableAttributes ?? []).map(
+    const filterable = (LOCAL_V1_60_2_SETTINGS.filterableAttributes ?? []).map(
       (attribute) => (attribute === 'type' ? granular : attribute)
     )
 
@@ -132,7 +167,7 @@ describe('diffIndexSettings 只比较声明了的键', () => {
         filter: { equality: true, comparison: false }
       }
     }
-    const declared = LOCAL_V1_15_2_SETTINGS.filterableAttributes ?? []
+    const declared = LOCAL_V1_60_2_SETTINGS.filterableAttributes ?? []
 
     expect(
       diffIndexSettings(
@@ -195,7 +230,7 @@ describe('diffIndexSettings 只比较声明了的键', () => {
       dictionary: ['kun'],
       searchCutoffMs: 150,
       typoTolerance: {
-        ...LOCAL_V1_15_2_SETTINGS.typoTolerance,
+        ...LOCAL_V1_60_2_SETTINGS.typoTolerance,
         disableOnWords: ['atri'],
         disableOnNumbers: true
       }
@@ -207,7 +242,7 @@ describe('diffIndexSettings 只比较声明了的键', () => {
   it('嵌套的 typoTolerance.minWordSizeForTypos 变了: change', () => {
     const actual = actualWith({
       typoTolerance: {
-        ...LOCAL_V1_15_2_SETTINGS.typoTolerance,
+        ...LOCAL_V1_60_2_SETTINGS.typoTolerance,
         minWordSizeForTypos: { oneTypo: 5, twoTypos: 8 }
       }
     })
@@ -232,7 +267,7 @@ describe('diffIndexSettings 只比较声明了的键', () => {
   it('新建的空索引: 默认值与代码一致的键 (rankingRules、synonyms) 不下发, 没有 contract', () => {
     const diffs = diffIndexSettings(
       GALGAME_INDEX_SETTINGS,
-      FRESH_V1_15_2_SETTINGS
+      FRESH_V1_60_2_SETTINGS
     )
 
     expect(
@@ -246,6 +281,22 @@ describe('diffIndexSettings 只比较声明了的键', () => {
       pagination: 'change',
       localizedAttributes: 'change'
     })
+  })
+})
+
+describe('isSupportedEngineVersion', () => {
+  it.each([
+    ['1.36.0', true],
+    ['1.60.2', true],
+    ['1.61.0-rc.1', true],
+    ['2.0.0', true],
+    ['1.35.9', false],
+    ['1.15.2', false],
+    ['0.99.0', false],
+    ['unknown', false],
+    ['', false]
+  ])('%s → %s', (version, supported) => {
+    expect(isSupportedEngineVersion(version)).toBe(supported)
   })
 })
 
@@ -263,6 +314,7 @@ describe('ensureSearchIndex', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     getMeiliClientMock.mockReturnValue({
+      getVersion: getVersionMock,
       index: () => ({
         getRawInfo: getRawInfoMock,
         getSettings: getSettingsMock,
@@ -271,9 +323,14 @@ describe('ensureSearchIndex', () => {
       createIndex: createIndexMock,
       updateIndex: updateIndexMock
     })
+    getVersionMock.mockResolvedValue({
+      commitSha: 'd53dc89c573471dacbc6e4d4d95cdac19b47507e',
+      commitDate: 'unknown',
+      pkgVersion: '1.60.2'
+    })
     patchCountMock.mockResolvedValue(14360)
     getRawInfoMock.mockResolvedValue({ uid: 'galgame', primaryKey: 'id' })
-    getSettingsMock.mockResolvedValue(structuredClone(LOCAL_V1_15_2_SETTINGS))
+    getSettingsMock.mockResolvedValue(structuredClone(LOCAL_V1_60_2_SETTINGS))
     updateSettingsMock.mockImplementation(() => enqueued())
     createIndexMock.mockImplementation(() => enqueued())
     updateIndexMock.mockImplementation(() => enqueued())
@@ -289,6 +346,25 @@ describe('ensureSearchIndex', () => {
     await expect(ensureSearchIndex({ mode: 'check' })).resolves.toBeNull()
     expect(patchCountMock).not.toHaveBeenCalled()
   })
+
+  it.each(['check', 'apply'] as const)(
+    '引擎低于 v1.36.0 (%s): 读线上定义之前就抛错, 说明要换引擎',
+    async (mode) => {
+      getVersionMock.mockResolvedValue({
+        commitSha: '6b4d69996ce9c1e0d0b8d52af2fcea4a5750bfa7',
+        commitDate: '2025-06-12T16:41:47.000000000Z',
+        pkgVersion: '1.15.2'
+      })
+
+      await expect(ensureSearchIndex({ mode })).rejects.toThrow(
+        'Meilisearch 引擎是 1.15.2, 索引定义要求 v1.36.0 以上'
+      )
+      expect(getRawInfoMock).not.toHaveBeenCalled()
+      expect(getSettingsMock).not.toHaveBeenCalled()
+      expect(createIndexMock).not.toHaveBeenCalled()
+      expect(updateSettingsMock).not.toHaveBeenCalled()
+    }
+  )
 
   it('线上与代码一致: 两种模式都不写', async () => {
     const report = await ensureSearchIndex({ mode: 'apply' })
@@ -318,7 +394,7 @@ describe('ensureSearchIndex', () => {
     getRawInfoMock
       .mockRejectedValueOnce(meiliApiError(404, 'index_not_found'))
       .mockResolvedValueOnce({ uid: 'galgame', primaryKey: 'id' })
-    getSettingsMock.mockResolvedValue(structuredClone(FRESH_V1_15_2_SETTINGS))
+    getSettingsMock.mockResolvedValue(structuredClone(FRESH_V1_60_2_SETTINGS))
 
     const report = await ensureSearchIndex({ mode: 'apply' })
 
@@ -365,11 +441,11 @@ describe('ensureSearchIndex', () => {
         actualWith({
           sortableAttributes: SORTABLE_BEFORE_AF42C4AD,
           typoTolerance: {
-            ...LOCAL_V1_15_2_SETTINGS.typoTolerance,
+            ...LOCAL_V1_60_2_SETTINGS.typoTolerance,
             minWordSizeForTypos: { oneTypo: 5, twoTypos: 9 }
           },
           filterableAttributes: [
-            ...(LOCAL_V1_15_2_SETTINGS.filterableAttributes ?? []),
+            ...(LOCAL_V1_60_2_SETTINGS.filterableAttributes ?? []),
             'banner'
           ]
         })
@@ -412,7 +488,7 @@ describe('ensureSearchIndex', () => {
       getSettingsMock.mockResolvedValue(
         actualWith({
           filterableAttributes: [
-            ...(LOCAL_V1_15_2_SETTINGS.filterableAttributes ?? []),
+            ...(LOCAL_V1_60_2_SETTINGS.filterableAttributes ?? []),
             'banner'
           ]
         })
@@ -472,7 +548,7 @@ describe('ensureSearchIndex', () => {
   })
 
   it('空索引 (刚建的、刚补上主键的) 不分阶段: --phase post 也下发全部差异', async () => {
-    getSettingsMock.mockResolvedValue(structuredClone(FRESH_V1_15_2_SETTINGS))
+    getSettingsMock.mockResolvedValue(structuredClone(FRESH_V1_60_2_SETTINGS))
     getRawInfoMock
       .mockRejectedValueOnce(meiliApiError(404, 'index_not_found'))
       .mockResolvedValueOnce({ uid: 'galgame', primaryKey: 'id' })

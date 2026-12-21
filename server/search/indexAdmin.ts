@@ -1,12 +1,14 @@
 import { isDeepStrictEqual } from 'util'
-import type { EnqueuedTaskPromise, Settings } from 'meilisearch'
+import type { EnqueuedTaskPromise, Meilisearch, Settings } from 'meilisearch'
 import { kunLog } from '~/lib/log.server'
 import { getMeiliClient } from '~/lib/meilisearch'
 import { prisma } from '~/prisma/index'
 import {
   GALGAME_INDEX,
   GALGAME_INDEX_SETTINGS,
-  GALGAME_MAX_TOTAL_HITS
+  GALGAME_MAX_TOTAL_HITS,
+  MEILI_MIN_ENGINE_VERSION,
+  isSupportedEngineVersion
 } from './settings'
 
 // 索引定义 (主键与 settings) 只在这里下发: createIndex / updateIndex / updateSettings /
@@ -22,9 +24,9 @@ export interface SettingsDiff {
   actual: unknown
 }
 
-// v1.15 把这些列表存成集合, getSettings() 返回排序、去重后的值, 只能按集合比较;
-// 嵌套的子键用 . 连接。filterableAttributes 返回时保持写入顺序 (可以混有对象形态),
-// 顺序同样没有含义
+// 引擎把这些列表存成集合 (v1.15.2 与 v1.60.2 实测), getSettings() 返回排序、去重后的值,
+// 只能按集合比较; 嵌套的子键用 . 连接。filterableAttributes 返回时保持写入顺序 (可以混有
+// 对象形态), 顺序同样没有含义
 const SET_PATHS = new Set<string>([
   'filterableAttributes',
   'sortableAttributes',
@@ -192,6 +194,17 @@ const warnTotalHitsHeadroom = (patchCount: number) => {
   }
 }
 
+// 版本不够的引擎会拒掉整次 settings 下发 (同一次下发里的其他键一起失败), cron 启动时的核对也
+// 只会报 rankingRules 有差异。所以在读线上定义之前先核对版本, 不够就停下并说明怎么办
+const assertSupportedEngine = async (client: Meilisearch) => {
+  const { pkgVersion } = await client.getVersion()
+  if (!isSupportedEngineVersion(pkgVersion)) {
+    throw new Error(
+      `Meilisearch 引擎是 ${pkgVersion}, 索引定义要求 v${MEILI_MIN_ENGINE_VERSION} 以上 (rankingRules 的 attributeRank / wordPosition): 按 AGENTS.md「换 Meilisearch 版本」换引擎并重建索引`
+    )
+  }
+}
+
 const isIndexNotFound = (error: unknown) => {
   const { name, cause } = (
     typeof error === 'object' && error !== null ? error : {}
@@ -225,6 +238,7 @@ export const ensureSearchIndex = async (opts: {
   if (!client) {
     return null
   }
+  await assertSupportedEngine(client)
   const index = client.index(GALGAME_INDEX)
 
   const patchCount = await prisma.patch.count()

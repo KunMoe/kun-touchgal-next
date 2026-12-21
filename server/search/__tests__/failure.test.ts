@@ -25,8 +25,8 @@ import { queryGalgameIds } from '~/server/search/query'
 import { meiliApiError, meiliDown, meiliRefused } from './meiliErrors'
 
 // 真实的 SDK + 桩掉的 fetch: 钉住的是「SDK 把各种失败抛成什么样, 我们又怎么归类」。
-// 应答体取自对本机 Meilisearch v1.15 的实测 (meilisearch-js 0.63), 升级 SDK 或引擎后
-// 变红时先看新的错误形状, 不要机械改断言
+// 应答体取自对本机 Meilisearch v1.15 的实测 (meilisearch-js 0.63), 换到 v1.60.2 时逐条复测过
+// (状态码、code、type 都没变)。升级 SDK 或引擎后变红时先看新的错误形状, 不要机械改断言
 const meiliError = (code: string, type = 'invalid_request') =>
   JSON.stringify({ message: `stub ${code}`, code, type, link: '' })
 
