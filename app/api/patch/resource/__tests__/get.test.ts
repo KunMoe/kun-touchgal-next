@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
+  patchFindUniqueMock,
   findManyMock,
   countMock,
   likeFindManyMock,
@@ -13,6 +14,7 @@ const {
   acquireKvLockMock,
   releaseKvLockMock
 } = vi.hoisted(() => ({
+  patchFindUniqueMock: vi.fn(),
   findManyMock: vi.fn(),
   countMock: vi.fn(),
   likeFindManyMock: vi.fn(),
@@ -28,6 +30,7 @@ const {
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
+    patch: { findUnique: patchFindUniqueMock },
     patch_resource: {
       findMany: findManyMock,
       count: countMock
@@ -97,6 +100,7 @@ describe('getPatchResource', () => {
     getKvsMock.mockResolvedValue(['v1', 'v1'])
     getKvMock.mockResolvedValue(null)
     countMock.mockResolvedValue(0)
+    patchFindUniqueMock.mockResolvedValue({ id: 123 })
     likeFindManyMock.mockResolvedValue([])
     findManyMock.mockResolvedValue([buildRow()])
     setKvMock.mockResolvedValue(undefined)
@@ -213,6 +217,58 @@ describe('getPatchResource', () => {
       where: { user_id: 9 },
       select: { user_id: true }
     })
+  })
+
+  // patchId 由客户端任取: 匿名请求带编造的 id 不能铸出 24 小时的版本键与 60 秒的空列表键
+  it.each([
+    ['anonymous', null],
+    ['logged-in', { uid: 7, role: 1 }]
+  ])(
+    'returns an empty list without touching the patch cache keys when the patch does not exist (%s)',
+    async (_label, viewer) => {
+      patchFindUniqueMock.mockResolvedValue(null)
+      findManyMock.mockResolvedValue([])
+
+      const resources = await getPatchResource({ patchId: 2147483647 }, viewer)
+
+      expect(resources).toEqual([])
+      expect(patchFindUniqueMock).toHaveBeenCalledWith({
+        where: { id: 2147483647 },
+        select: { id: true }
+      })
+      const touchedKeys = [
+        getKvMock,
+        setKvMock,
+        setKvIfAbsentMock,
+        acquireKvLockMock
+      ].flatMap((mock) => mock.mock.calls.map(([key]) => String(key)))
+      expect(
+        touchedKeys.filter((key) => key.includes('patch:resource:detail'))
+      ).toEqual([])
+    }
+  )
+
+  // 版本键缺失时读侧会铸新值, 所以存在性要排在它之前查完, 不能并行
+  it('checks that the patch exists before reading or minting the version key', async () => {
+    let resolvePatch!: (patch: { id: number }) => void
+    patchFindUniqueMock.mockReturnValue(
+      new Promise((resolve) => {
+        resolvePatch = resolve
+      })
+    )
+
+    const pending = getPatchResource({ patchId: 123 }, null)
+    await vi.waitFor(() => expect(patchFindUniqueMock).toHaveBeenCalled())
+    expect(getKvMock).not.toHaveBeenCalled()
+    expect(setKvIfAbsentMock).not.toHaveBeenCalled()
+
+    resolvePatch({ id: 123 })
+    await pending
+    expect(setKvIfAbsentMock).toHaveBeenCalledWith(
+      'patch:resource:detail:version:123',
+      expect.any(String),
+      expect.any(Number)
+    )
   })
 
   // C15: patch_id 过滤对返回行恒真, 看似冗余但勿删——无外层条件时 Prisma 7 把

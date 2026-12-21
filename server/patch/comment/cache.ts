@@ -1,4 +1,8 @@
-import { COMMENT_CACHE_DURATION } from '~/config/cache'
+import {
+  COMMENT_CACHE_DURATION,
+  SHARED_LIST_CACHE_MAX_PAGE
+} from '~/config/cache'
+import { PATCH_COMMENT_PAGE_SIZE } from '~/constants/comment'
 import { createKunJsonCache } from '~/server/cache/jsonCache'
 import {
   bumpKunVersions,
@@ -42,6 +46,12 @@ const getCommentCacheKey = async (
   return `${COMMENT_CACHE_KEY}:${patchId}:r${resourceId ?? 0}:v${version}:p${page}:l${limit}`
 }
 
+// 页码与每页条数由客户端任取, 只有界面会发的前几页进共享缓存, 其余直连回源 (口径同 P03-03):
+// 每个评论区至多 SHARED_LIST_CACHE_MAX_PAGE 个键。评论区本身 (patchId / resourceId) 存不存在
+// 由调用方先确认, 不存在的不要传进来
+const isSharedCommentPage = (page: number, limit: number) =>
+  page <= SHARED_LIST_CACHE_MAX_PAGE && limit === PATCH_COMMENT_PAGE_SIZE
+
 export const withPatchCommentPageCache = (
   patchId: number,
   resourceId: number | null,
@@ -49,10 +59,12 @@ export const withPatchCommentPageCache = (
   limit: number,
   query: () => Promise<PatchCommentPage>
 ): Promise<PatchCommentPage> =>
-  commentPageCache.getOrLoad(
-    getCommentCacheKey(patchId, resourceId, page, limit),
-    query
-  )
+  isSharedCommentPage(page, limit)
+    ? commentPageCache.getOrLoad(
+        getCommentCacheKey(patchId, resourceId, page, limit),
+        query
+      )
+    : commentPageCache.bypass(query)
 
 // 版本号自增使旧分页键一次性全部失效, 陈旧键随 TTL 自然过期
 export const invalidatePatchCommentCache = (patchId: number) =>

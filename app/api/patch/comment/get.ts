@@ -13,6 +13,7 @@ import { can } from '~/constants/permission'
 import type { PatchComment } from '~/types/api/patch'
 import { COMMENT_STATUS } from '~/constants/contentStatus'
 import { visibleSql, visibleWhere } from '~/server/content/visibility'
+import { isExistingPatch } from '../_queries'
 import { commentDtoSelect, findCommentRoot, toPatchComment } from './_dto'
 import { KUN_EMPTY_SAFE_HTML } from '~/server/render/renderKunMarkdown'
 import { kunPageSlice } from '~/server/db/offsetPage'
@@ -291,15 +292,19 @@ export const getPatchComment = async (
   const buildPage = () =>
     buildCommentPage(patchId, resourceId, limit, currentPage, effectiveViewer)
 
-  const { comments, total } = bypass
-    ? await buildPage()
-    : await withPatchCommentPageCache(
+  // 评论区确实存在才进共享缓存: 资源评论区在入口已按 (id, patch_id) 查到过, 作品评论区在这里查
+  const shared =
+    !bypass && (resourceId !== null || (await isExistingPatch(patchId)))
+
+  const { comments, total } = shared
+    ? await withPatchCommentPageCache(
         patchId,
         resourceId,
         currentPage,
         limit,
         buildPage
       )
+    : await buildPage()
 
   await applyCommentLikes(comments, viewer.uid)
 

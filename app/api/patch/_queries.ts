@@ -40,6 +40,15 @@ const patchCompanyDetailSelect = {
   }
 } as const
 
+// 共享缓存的准入: patchId 由客户端任取, 不存在的作品不进缓存, 否则每个编造的 id 都铸出新键
+export const isExistingPatch = async (patchId: number) => {
+  const patch = await prisma.patch.findUnique({
+    where: { id: patchId },
+    select: { id: true }
+  })
+  return patch !== null
+}
+
 export const getPatchSummaryByUniqueId = async (uniqueId: string) =>
   prisma.patch.findUnique({
     where: { unique_id: uniqueId },

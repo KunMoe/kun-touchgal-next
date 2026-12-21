@@ -10,6 +10,7 @@ import {
   getPatchResourceDetailCacheKey,
   patchResourceDetailCache
 } from '~/server/patch/resource/cache'
+import { isExistingPatch } from '../_queries'
 import {
   resourceListInclude,
   resourceViewerInclude,
@@ -83,9 +84,14 @@ export const getPatchResource = async (
     })
   }
 
-  const publicResources = await patchResourceDetailCache.getOrLoad(
-    getPatchResourceDetailCacheKey(patchId),
-    () => queryPublicResources(patchId)
-  )
+  // 先确认作品存在再碰版本键: 版本键缺失时读侧会铸一个 24 小时的新值, 匿名请求带编造的
+  // patchId 就能一次铸出版本键与空列表两个键
+  const loadPublic = () => queryPublicResources(patchId)
+  const publicResources = (await isExistingPatch(patchId))
+    ? await patchResourceDetailCache.getOrLoad(
+        getPatchResourceDetailCacheKey(patchId),
+        loadPublic
+      )
+    : await patchResourceDetailCache.bypass(loadPublic)
   return applyIsLike(publicResources, uid)
 }

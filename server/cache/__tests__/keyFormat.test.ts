@@ -86,15 +86,15 @@ describe('列表与分片缓存的键', () => {
 
   it('评论分页: patch、资源、版本、页、每页明文拼接', async () => {
     versions.set('patch:comment:version:10', 'cm1')
-    await withPatchCommentPageCache(10, null, 1, 20, unreachable)
+    await withPatchCommentPageCache(10, null, 1, 30, unreachable)
     await withPatchCommentPageCache(10, 5, 2, 30, unreachable)
     versions.clear()
-    await withPatchCommentPageCache(11, null, 1, 20, unreachable)
+    await withPatchCommentPageCache(11, null, 1, 30, unreachable)
 
     expect(readKeys).toEqual([
-      'patch:comment:10:r0:vcm1:p1:l20',
+      'patch:comment:10:r0:vcm1:p1:l30',
       'patch:comment:10:r5:vcm1:p2:l30',
-      'patch:comment:11:r0:v0:p1:l20'
+      'patch:comment:11:r0:v0:p1:l30'
     ])
   })
 })

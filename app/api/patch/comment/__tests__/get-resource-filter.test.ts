@@ -16,6 +16,7 @@ const {
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
+    patch: { findUnique: async () => ({ id: 10 }) },
     patch_comment: {
       count: countMock,
       findMany: rootFindManyMock,

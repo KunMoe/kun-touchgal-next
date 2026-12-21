@@ -30,6 +30,7 @@ import { KunNull } from '~/components/kun/Null'
 import toast from 'react-hot-toast'
 import type { PatchComment } from '~/types/api/patch'
 import { isPendingStatus } from '~/constants/contentStatus'
+import { PATCH_COMMENT_PAGE_SIZE } from '~/constants/comment'
 
 interface Props {
   id: number
@@ -37,8 +38,6 @@ interface Props {
   // 深链 ?commentId=, 由页面解析后传入; 本组件不订阅 URL, 以免随 ?tab= 等变化重渲染
   targetCommentId: number | null
 }
-
-const COMMENTS_PER_PAGE = 30
 
 export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
   const [comments, setComments] = useState<PatchComment[]>([])
@@ -78,7 +77,7 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
         patchId: Number(id),
         ...(resourceId ? { resourceId } : {}),
         page: pageNum,
-        limit: COMMENTS_PER_PAGE,
+        limit: PATCH_COMMENT_PAGE_SIZE,
         ...(locateCommentId ? { commentId: locateCommentId } : {})
       })
       if (requestId !== requestIdRef.current) {
@@ -217,7 +216,7 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
     return <KunNull message="请登录后查看评论" />
   }
 
-  const totalPages = Math.ceil(total / COMMENTS_PER_PAGE)
+  const totalPages = Math.ceil(total / PATCH_COMMENT_PAGE_SIZE)
 
   return (
     <div className="space-y-4">
