@@ -151,6 +151,10 @@ const requestChatCompletion = async (
         // 走 SSE 流式: Cloudflare 免费版 ~100s 无数据即 504, 非流式下慢推理模型必超;
         // 流式响应持续推 delta (网关注入的心跳同理), 只要流不断就不会触发该超时
         stream: true,
+        // 按 OpenAI 规范, 流式下只有请求了 include_usage 才会在 [DONE] 之前多发一个
+        // choices 为空、带 usage 的 chunk; 不带它, 严格照规范的上游与网关不回 usage,
+        // tokens_in / tokens_out 就恒为 0 (DeepSeek 不论带不带都在末 chunk 给 usage)
+        stream_options: { include_usage: true },
         // 见 MODERATION_AI_MAX_TOKENS: 这是上限而非实际消耗, 非推理模型仍只输出几个 token
         max_tokens: MODERATION_AI_MAX_TOKENS,
         // 思考强度: 仅在配置时透传 OpenAI 兼容的 reasoning_effort, 合法取值由

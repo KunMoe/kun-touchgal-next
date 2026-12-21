@@ -33,10 +33,17 @@ beforeAll(async () => {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache'
       })
-      const dl = (o: unknown) => 'data: ' + JSON.stringify(o) + '\n\n'
+      // 严格照 OpenAI 规范: 只有请求带 stream_options.include_usage 才回 usage ——
+      // 此时每个 chunk 都带 usage: null, [DONE] 之前多一个 choices 为空、带 usage
+      // 的 chunk; 不带就一个 chunk 都没有 usage 字段
+      const includeUsage = parsed.stream_options?.include_usage === true
+      const dl = (o: object) =>
+        'data: ' +
+        JSON.stringify(includeUsage ? { usage: null, ...o } : o) +
+        '\n\n'
       // 模拟慢推理上游: reasoning_content 应被忽略, 心跳/event/空行穿插,
-      // 中文 verdict 分两个 delta, 末 chunk 带 usage. 整段预切为 7 字节小
-      // 块连续写, 让 TCP/undici 自然分片合包 —— 不依赖定时器制造截断
+      // 中文 verdict 分两个 delta. 整段预切为 7 字节小块连续写, 让 TCP/undici
+      // 自然分片合包 —— 不依赖定时器制造截断
       const payload =
         dl({
           model: 'test-r1',
@@ -63,10 +70,13 @@ beforeAll(async () => {
             { delta: { content: '"reason":"露点"}' }, finish_reason: null }
           ]
         }) +
-        dl({
-          choices: [{ delta: {}, finish_reason: 'stop' }],
-          usage: { prompt_tokens: 320, completion_tokens: 640 }
-        }) +
+        dl({ choices: [{ delta: {}, finish_reason: 'stop' }] }) +
+        (includeUsage
+          ? dl({
+              choices: [],
+              usage: { prompt_tokens: 320, completion_tokens: 640 }
+            })
+          : '') +
         'data: [DONE]\n\n'
       for (let i = 0; i < payload.length; i += 7) {
         res.write(payload.slice(i, i + 7))
@@ -97,6 +107,7 @@ describe('AI 审核流式请求 (stream:true 对抗 Cloudflare 超时)', () => {
     expect(result.tokensIn).toBe(320)
     expect(result.tokensOut).toBe(640)
     expect(result.model).toBe('test-r1')
+    expect(lastRequestBody.stream_options).toEqual({ include_usage: true })
     expect('reasoning_effort' in lastRequestBody).toBe(false)
   })
 
