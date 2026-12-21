@@ -1,10 +1,12 @@
-import { argon2idAsync, type ArgonOpts } from '@noble/hashes/argon2.js'
 import crypto from 'crypto'
+import { promisify } from 'util'
 
-type PasswordHashOptions = Pick<
-  ArgonOpts,
-  't' | 'm' | 'p' | 'dkLen' | 'version'
->
+type PasswordHashOptions = {
+  t: number
+  m: number
+  p: number
+  dkLen: number
+}
 
 type ParsedPasswordHash = {
   salt: string
@@ -13,6 +15,10 @@ type ParsedPasswordHash = {
   legacy: boolean
 }
 
+// 原生实现在 libuv 线程池里算, 不占主线程; 与 sharp、文件读写共用 UV_THREADPOOL_SIZE 个线程
+const argon2 = promisify(crypto.argon2)
+
+// crypto.argon2 只实现 0x13 这一版, 没有版本参数; 解析时只认这一版
 const ARGON2ID_VERSION = 0x13
 const DERIVED_KEY_BYTES = 32
 const SALT_BYTES = 16
@@ -21,16 +27,14 @@ const CURRENT_OPTIONS: PasswordHashOptions = {
   t: 2,
   m: 19456,
   p: 1,
-  dkLen: DERIVED_KEY_BYTES,
-  version: ARGON2ID_VERSION
+  dkLen: DERIVED_KEY_BYTES
 }
 
 const LEGACY_OPTIONS: PasswordHashOptions = {
   t: 2,
   m: 8192,
   p: 3,
-  dkLen: DERIVED_KEY_BYTES,
-  version: ARGON2ID_VERSION
+  dkLen: DERIVED_KEY_BYTES
 }
 
 const MAX_MEMORY_KIB = 65536
@@ -77,7 +81,7 @@ const parseArgon2idParams = (params: string) => {
     return
   }
 
-  return { m, t, p, dkLen: DERIVED_KEY_BYTES, version: ARGON2ID_VERSION }
+  return { m, t, p, dkLen: DERIVED_KEY_BYTES }
 }
 
 const parseCurrentHash = (
@@ -127,8 +131,17 @@ const derivePasswordHash = async (
   salt: string,
   options: PasswordHashOptions
 ) => {
-  const derivedKey = await argon2idAsync(password, salt, options)
-  return Buffer.from(derivedKey).toString('hex')
+  // nonce 是盐的 hex 字符串本身 (32 个 ASCII 字节), 不要先解码成 16 字节: 存量哈希都是这样算的,
+  // 解码之后全站的旧密码都验不过
+  const derivedKey = await argon2('argon2id', {
+    message: password,
+    nonce: salt,
+    passes: options.t,
+    memory: options.m,
+    parallelism: options.p,
+    tagLength: options.dkLen
+  })
+  return derivedKey.toString('hex')
 }
 
 const timingSafeEqualHex = (actual: string, expected: string) => {
@@ -145,8 +158,7 @@ const isCurrentOptions = (options: PasswordHashOptions) => {
     options.t === CURRENT_OPTIONS.t &&
     options.m === CURRENT_OPTIONS.m &&
     options.p === CURRENT_OPTIONS.p &&
-    options.dkLen === CURRENT_OPTIONS.dkLen &&
-    options.version === CURRENT_OPTIONS.version
+    options.dkLen === CURRENT_OPTIONS.dkLen
   )
 }
 

@@ -37,7 +37,7 @@ import { createSecretBox } from '~/lib/crypto/secretBox'
 const { db, session } = fakes
 const UID = 7
 const PASSWORD = 'oldpass123'
-// 慢机器上 argon2 (纯 JS) 单次可达数百毫秒, 多次校验的用例放宽时限
+// 慢机器上 argon2 单次可达数百毫秒, 多次校验的用例放宽时限
 const ARGON2_HEAVY_TIMEOUT = 60_000
 
 let passwordHash = ''

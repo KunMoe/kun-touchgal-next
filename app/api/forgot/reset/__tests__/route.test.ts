@@ -68,7 +68,7 @@ const OTHER_UID = 8
 const OLD_HASH = 'old-hash'
 const NEW_PASSWORD = 'newpass456'
 const INVALID_LINK = '重置链接无效或已过期, 请重新发起重置密码请求'
-// argon2 (pure JS) can take hundreds of ms on a slow machine
+// argon2 can take hundreds of ms on a slow machine
 const ARGON2_TIMEOUT = 60_000
 
 const resetKey = (token: string) => `forgot:reset:${token}`

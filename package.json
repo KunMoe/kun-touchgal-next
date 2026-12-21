@@ -70,7 +70,6 @@
     "@internationalized/date": "^3.12.4",
     "@lezer/highlight": "^1.2.5",
     "@milkdown/plugin-automd": "7.25.0",
-    "@noble/hashes": "^2.5.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@react-aria/live-announcer": "3.5.1",
