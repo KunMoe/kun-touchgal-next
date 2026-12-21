@@ -6,6 +6,7 @@ const {
   outboxUpdateManyMock,
   executeRawMock,
   deleteFileFromS3Mock,
+  deleteFilesFromS3Mock,
   isS3ObjectReferencedMock,
   withJobLeaseMock
 } = vi.hoisted(() => ({
@@ -14,6 +15,7 @@ const {
   outboxUpdateManyMock: vi.fn(),
   executeRawMock: vi.fn(),
   deleteFileFromS3Mock: vi.fn(),
+  deleteFilesFromS3Mock: vi.fn(),
   isS3ObjectReferencedMock: vi.fn(),
   withJobLeaseMock: vi.fn()
 }))
@@ -36,7 +38,8 @@ vi.mock('~/server/storage/references', () => ({
 }))
 
 vi.mock('~/lib/s3', () => ({
-  deleteFileFromS3: deleteFileFromS3Mock
+  deleteFileFromS3: deleteFileFromS3Mock,
+  deleteFilesFromS3: deleteFilesFromS3Mock
 }))
 
 // 租约直接执行传入的任务体，聚焦 drain 逻辑本身; 用例可以中止 lease 模拟租约丢失
@@ -66,6 +69,12 @@ beforeEach(() => {
   outboxUpdateManyMock.mockReset().mockResolvedValue({ count: 1 })
   executeRawMock.mockReset().mockResolvedValue(0)
   deleteFileFromS3Mock.mockReset().mockResolvedValue(undefined)
+  deleteFilesFromS3Mock
+    .mockReset()
+    .mockImplementation(async (keys: string[]) => ({
+      deleted: new Set(keys),
+      errorCodes: []
+    }))
   isS3ObjectReferencedMock.mockReset().mockResolvedValue(false)
   lease = new AbortController()
   withJobLeaseMock
@@ -216,11 +225,13 @@ describe('drainS3DeletionOutbox 单消费者 + 引用判定 + CAS 删行', () =>
       { s3_key: 'k1', seq: 0 },
       { s3_key: 'k2', seq: 1 }
     ])
+    deleteFilesFromS3Mock.mockRejectedValue(new Error('S3 down'))
     deleteFileFromS3Mock.mockRejectedValueOnce(new Error('S3 down'))
 
     await drainS3DeletionOutbox()
 
-    expect(progressMock).toHaveBeenCalledTimes(2)
+    // 合并请求一次, 逐行两次
+    expect(progressMock).toHaveBeenCalledTimes(3)
   })
 
   it('一行失败不阻断其余行处理', async () => {
@@ -228,6 +239,7 @@ describe('drainS3DeletionOutbox 单消费者 + 引用判定 + CAS 删行', () =>
       { s3_key: 'k1', seq: 0 },
       { s3_key: 'k2', seq: 1 }
     ])
+    deleteFilesFromS3Mock.mockRejectedValue(new Error('S3 down'))
     deleteFileFromS3Mock
       .mockRejectedValueOnce(new Error('S3 down'))
       .mockResolvedValueOnce(undefined)
@@ -245,6 +257,7 @@ describe('drainS3DeletionOutbox 单消费者 + 引用判定 + CAS 删行', () =>
       { s3_key: 'k1', seq: 0 },
       { s3_key: 'k2', seq: 1 }
     ])
+    deleteFilesFromS3Mock.mockRejectedValue(new Error('refused'))
     deleteFileFromS3Mock.mockImplementationOnce(async () => {
       lease.abort(new Error('lease lost'))
     })
@@ -273,6 +286,202 @@ describe('drainS3DeletionOutbox 单消费者 + 引用判定 + CAS 删行', () =>
       expect.any(Function)
     )
     expect(outboxFindManyMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('drainS3DeletionOutbox 合并删除', () => {
+  const rowsOf = (...keys: string[]) =>
+    keys.map((s3_key, seq) => ({ s3_key, seq }))
+  const removedRows = () =>
+    outboxDeleteManyMock.mock.calls.map(([{ where }]) => where)
+
+  it('几行合成一个请求, 每行仍按自己的 (s3_key, seq) 单独删', async () => {
+    outboxFindManyMock.mockResolvedValue(rowsOf('k1', 'k2', 'k3'))
+
+    const result = await drainS3DeletionOutbox()
+
+    expect(deleteFilesFromS3Mock).toHaveBeenCalledExactlyOnceWith([
+      'k1',
+      'k2',
+      'k3'
+    ])
+    expect(deleteFileFromS3Mock).not.toHaveBeenCalled()
+    expect(removedRows()).toEqual(rowsOf('k1', 'k2', 'k3'))
+    expect(kunLog).not.toHaveBeenCalled()
+    expect(result).toEqual({ deleted: 3, skippedReferenced: 0 })
+  })
+
+  it('仍被引用的不进请求, 只移除出箱行', async () => {
+    outboxFindManyMock.mockResolvedValue(rowsOf('k1', 'shared', 'k2'))
+    isS3ObjectReferencedMock.mockImplementation(
+      async (_db: unknown, key: string) => key === 'shared'
+    )
+
+    const result = await drainS3DeletionOutbox()
+
+    expect(deleteFilesFromS3Mock).toHaveBeenCalledExactlyOnceWith(['k1', 'k2'])
+    expect(deleteFileFromS3Mock).not.toHaveBeenCalled()
+    expect(removedRows()).toContainEqual({ s3_key: 'shared', seq: 1 })
+    expect(kunLog).toHaveBeenCalledExactlyOnceWith('s3.outbox_row_skipped', {
+      key: 'shared'
+    })
+    expect(result).toEqual({ deleted: 2, skippedReferenced: 1 })
+  })
+
+  it('应答没确认的 key 逐个再删, 仍失败的只记它自己的次数', async () => {
+    const error = new Error('locked')
+    outboxFindManyMock.mockResolvedValue(rowsOf('k1', 'bad', 'k2'))
+    deleteFilesFromS3Mock.mockResolvedValue({
+      deleted: new Set(['k1', 'k2']),
+      errorCodes: ['InternalError']
+    })
+    deleteFileFromS3Mock.mockRejectedValue(error)
+
+    const result = await drainS3DeletionOutbox()
+
+    expect(deleteFileFromS3Mock).toHaveBeenCalledExactlyOnceWith('bad')
+    expect(removedRows().map((row) => row.s3_key)).toEqual(['k1', 'k2'])
+    expect(outboxUpdateManyMock).toHaveBeenCalledExactlyOnceWith({
+      where: { s3_key: 'bad' },
+      data: { attempts: { increment: 1 } }
+    })
+    expect(vi.mocked(kunLog).mock.calls).toEqual([
+      ['s3.outbox_batch_fallback', { rows: 1, codes: 'InternalError' }],
+      ['s3.outbox_row_failed', { key: 'bad' }, error]
+    ])
+    expect(result).toEqual({ deleted: 2, skippedReferenced: 0 })
+  })
+
+  it('整个请求失败 (存储不收 DeleteObjects) 时逐个删, 不记到行上', async () => {
+    const error = new Error('NotImplemented')
+    outboxFindManyMock.mockResolvedValue(rowsOf('k1', 'k2'))
+    deleteFilesFromS3Mock.mockRejectedValue(error)
+
+    const result = await drainS3DeletionOutbox()
+
+    expect(deleteFileFromS3Mock.mock.calls).toEqual([['k1'], ['k2']])
+    expect(outboxUpdateManyMock).not.toHaveBeenCalled()
+    expect(kunLog).toHaveBeenCalledExactlyOnceWith(
+      's3.outbox_batch_fallback',
+      { rows: 2 },
+      error
+    )
+    expect(result).toEqual({ deleted: 2, skippedReferenced: 0 })
+  })
+
+  it('有一行判定失败时不发合并请求: 那一行不删对象, 其余照常', async () => {
+    outboxFindManyMock.mockResolvedValue(rowsOf('k1', 'bad', 'k2'))
+    isS3ObjectReferencedMock.mockImplementation(
+      async (_db: unknown, key: string) => {
+        if (key === 'bad') {
+          throw new Error('db down')
+        }
+        return false
+      }
+    )
+
+    await drainS3DeletionOutbox()
+
+    expect(deleteFilesFromS3Mock).not.toHaveBeenCalled()
+    expect(deleteFileFromS3Mock.mock.calls).toEqual([['k1'], ['k2']])
+    expect(outboxUpdateManyMock).toHaveBeenCalledExactlyOnceWith({
+      where: { s3_key: 'bad' },
+      data: { attempts: { increment: 1 } }
+    })
+  })
+
+  it('对象删了而出箱行没删掉: 这一行逐行重做, 只算一次', async () => {
+    outboxFindManyMock.mockResolvedValue(rowsOf('k1', 'k2'))
+    outboxDeleteManyMock.mockRejectedValueOnce(new Error('db down'))
+
+    const result = await drainS3DeletionOutbox()
+
+    expect(deleteFileFromS3Mock).toHaveBeenCalledExactlyOnceWith('k1')
+    expect(result).toEqual({ deleted: 2, skippedReferenced: 0 })
+  })
+
+  it('判定途中中止: 什么都不删', async () => {
+    outboxFindManyMock.mockResolvedValue(rowsOf('k1', 'k2'))
+    isS3ObjectReferencedMock.mockImplementationOnce(async () => {
+      lease.abort(new Error('lease lost'))
+      return false
+    })
+
+    const result = await drainS3DeletionOutbox()
+
+    expect(deleteFilesFromS3Mock).not.toHaveBeenCalled()
+    expect(deleteFileFromS3Mock).not.toHaveBeenCalled()
+    expect(outboxDeleteManyMock).not.toHaveBeenCalled()
+    expect(result).toEqual({ deleted: 0, skippedReferenced: 0 })
+  })
+
+  it('请求途中中止: 已删对象的行照样移除, 没确认的留在出箱', async () => {
+    outboxFindManyMock.mockResolvedValue(rowsOf('k1', 'k2'))
+    deleteFilesFromS3Mock.mockImplementationOnce(async () => {
+      lease.abort(new Error('lease lost'))
+      return { deleted: new Set(['k1']), errorCodes: ['SlowDown'] }
+    })
+
+    const result = await drainS3DeletionOutbox()
+
+    expect(removedRows()).toEqual([{ s3_key: 'k1', seq: 0 }])
+    expect(deleteFileFromS3Mock).not.toHaveBeenCalled()
+    expect(outboxUpdateManyMock).not.toHaveBeenCalled()
+    expect(result).toEqual({ deleted: 1, skippedReferenced: 0 })
+  })
+})
+
+describe('drainS3DeletionOutbox 连续取批', () => {
+  const fullBatch = (label: string) =>
+    Array.from({ length: 200 }, (_, seq) => ({
+      s3_key: `${label}/${seq}`,
+      seq
+    }))
+
+  it('不传 budgetMs (请求进程里的 kick) 只跑一批', async () => {
+    outboxFindManyMock.mockResolvedValueOnce(fullBatch('a'))
+
+    const result = await drainS3DeletionOutbox()
+
+    expect(outboxFindManyMock).toHaveBeenCalledTimes(1)
+    expect(result).toEqual({ deleted: 200, skippedReferenced: 0 })
+  })
+
+  it('有预算时取到不满一批为止', async () => {
+    outboxFindManyMock
+      .mockResolvedValueOnce(fullBatch('a'))
+      .mockResolvedValueOnce(fullBatch('b'))
+      .mockResolvedValueOnce([{ s3_key: 'last', seq: 0 }])
+
+    const result = await drainS3DeletionOutbox({ budgetMs: 50_000 })
+
+    expect(outboxFindManyMock).toHaveBeenCalledTimes(3)
+    expect(result).toEqual({ deleted: 401, skippedReferenced: 0 })
+  })
+
+  it('有行失败的那一批之后不再取, 免得同一轮里反复重试它', async () => {
+    outboxFindManyMock.mockResolvedValueOnce(fullBatch('a'))
+    deleteFilesFromS3Mock.mockImplementation(async (keys: string[]) => ({
+      deleted: new Set(keys.slice(1)),
+      errorCodes: ['InternalError']
+    }))
+    deleteFileFromS3Mock.mockRejectedValue(new Error('S3 down'))
+
+    await drainS3DeletionOutbox({ budgetMs: 50_000 })
+
+    expect(outboxFindManyMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('中止之后不再取下一批', async () => {
+    outboxFindManyMock.mockResolvedValueOnce(fullBatch('a'))
+    deleteFilesFromS3Mock.mockImplementationOnce(async (keys: string[]) => {
+      lease.abort(new Error('shutdown'))
+      return { deleted: new Set(keys), errorCodes: [] }
+    })
+
+    await drainS3DeletionOutbox({ budgetMs: 50_000 })
+
+    expect(outboxFindManyMock).toHaveBeenCalledTimes(1)
   })
 })
 

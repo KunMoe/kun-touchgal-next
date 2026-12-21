@@ -10,12 +10,15 @@
 // 5. key 的末段能有多长 (只报告): 命名策略把主名截到 100 个码点, 100 个汉字是 304 字节,
 //    有的存储按段限制字节数 (MinIO 实测 255; B2 官方 SDK 按 250 校验, 现行文档页没有写),
 //    超限的文件名在 PUT 时会被拒
+// 6. 一个请求删一批对象 (DeleteObjects, 删除写出箱用) 收不收 (只报告): 不收时出箱自己退回逐个删,
+//    只是积压时慢
 // lib/s3 在导入时就用环境变量建客户端, .env 必须先于它加载
 import 'dotenv/config'
 import { randomBytes } from 'node:crypto'
 import { PutObjectCommand } from '@aws-sdk/client-s3'
 import {
   deleteFileFromS3,
+  deleteFilesFromS3,
   headObject,
   presignPutObject,
   promoteObject,
@@ -124,6 +127,19 @@ const main = async () => {
       )
       const bytes = Buffer.byteLength(key.slice(prefix.length + 1))
       console.log(`  末段 ${bytes} 字节: HTTP ${status}`)
+    }
+
+    console.log('6 合并删除 (只报告):')
+    try {
+      const { deleted, errorCodes } = await deleteFilesFromS3([
+        htmlKey,
+        promotedKey
+      ])
+      console.log(
+        `  请求 2 个, 应答确认已删 ${deleted.size} 个${errorCodes.length > 0 ? `, 错误码 ${errorCodes.join(', ')}` : ''}`
+      )
+    } catch (error) {
+      console.log(`  请求失败, 出箱会退回逐个删 (${String(error)})`)
     }
   } finally {
     for (const key of [stagedKey, htmlKey, promotedKey, ...longKeys]) {

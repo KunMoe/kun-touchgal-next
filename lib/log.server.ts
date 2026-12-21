@@ -231,6 +231,13 @@ export const KUN_LOG_EVENTS = {
   // —— 对象存储 ——
   's3.delete_failed': { level: 'warn', fields: ['via', 'key'] },
   's3.outbox_row_skipped': { level: 'warn', fields: ['key'] },
+  // 一批的合并删除没删成 (rows 是没删成的个数; 整个请求失败时带错误, 否则 codes 是应答里的错误码),
+  // 退回逐个删。一直出现而逐个都删得掉, 说明存储不收 DeleteObjects, 出箱已退化成逐个的速度
+  's3.outbox_batch_fallback': {
+    level: 'warn',
+    fields: ['rows', 'codes'],
+    throttleMs: 10 * MINUTE
+  },
   's3.outbox_row_failed': { level: 'error', fields: ['key'] },
   's3.drain_failed': { level: 'error', fields: [] },
   // 即时删除与入删除写出箱都失败: 对象没有任何引用, 也没人会再删它

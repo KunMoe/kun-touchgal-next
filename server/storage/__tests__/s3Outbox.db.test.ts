@@ -15,11 +15,15 @@ import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 // 引用谓词的整段相等、upsert 换发 seq、判定之后的 (s3_key, seq) 删行撞上未提交的重新入队:
 // 这三件事 mock 测不出来
 
-const { deleteFileFromS3Mock } = vi.hoisted(() => ({
-  deleteFileFromS3Mock: vi.fn()
+const { deleteFileFromS3Mock, deleteFilesFromS3Mock } = vi.hoisted(() => ({
+  deleteFileFromS3Mock: vi.fn(),
+  deleteFilesFromS3Mock: vi.fn()
 }))
 
-vi.mock('~/lib/s3', () => ({ deleteFileFromS3: deleteFileFromS3Mock }))
+vi.mock('~/lib/s3', () => ({
+  deleteFileFromS3: deleteFileFromS3Mock,
+  deleteFilesFromS3: deleteFilesFromS3Mock
+}))
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 // 单消费者锁在 Redis 上, 与这里测的库语义无关: 直接执行任务体
@@ -73,6 +77,12 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
 
   beforeEach(() => {
     deleteFileFromS3Mock.mockReset().mockResolvedValue(undefined)
+    deleteFilesFromS3Mock
+      .mockReset()
+      .mockImplementation(async (keys: string[]) => ({
+        deleted: new Set(keys),
+        errorCodes: []
+      }))
   })
 
   afterEach(async () => {
@@ -127,6 +137,24 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
 
   const isReferenced = (key: string) =>
     references.isS3ObjectReferenced(prisma, key)
+
+  // 一批两个以上无引用的对象合成一个请求
+  const batchDeletedKeys = () =>
+    deleteFilesFromS3Mock.mock.calls.flatMap(([keys]) => keys).sort()
+
+  // drain 的删行正在等别的事务的行锁
+  const waitForBlockedRemoval = () =>
+    vi.waitFor(
+      async () => {
+        const [{ waiting }] = await prisma.$queryRaw<{ waiting: bigint }[]>`
+          SELECT count(*) AS waiting FROM pg_stat_activity
+          WHERE pid <> pg_backend_pid()
+            AND wait_event_type = 'Lock'
+            AND query ILIKE 'DELETE%s3_deletion_outbox%'`
+        expect(waiting).toBe(1n)
+      },
+      { timeout: 10_000, interval: 50 }
+    )
 
   const outboxRow = (key: string) =>
     prisma.s3_deletion_outbox.findUnique({ where: { s3_key: key } })
@@ -247,9 +275,7 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
         deleted: 3,
         skippedReferenced: 3
       })
-      expect(
-        deleteFileFromS3Mock.mock.calls.map(([key]) => key).sort()
-      ).toEqual([...replacedKeys].sort())
+      expect(batchDeletedKeys()).toEqual([...replacedKeys].sort())
     })
   })
 
@@ -347,9 +373,7 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
         deleted: 2,
         skippedReferenced: 0
       })
-      expect(
-        deleteFileFromS3Mock.mock.calls.map(([key]) => key).sort()
-      ).toEqual([immediate, due].sort())
+      expect(batchDeletedKeys()).toEqual([immediate, due].sort())
       expect(await outboxRow(waiting)).not.toBeNull()
       expect(await outboxRow(immediate)).toBeNull()
       expect(await outboxRow(due)).toBeNull()
@@ -439,17 +463,7 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
 
       // 未提交的删除对 drain 不可见: 判为仍被引用, 删行撞上那个事务在出箱行上的行锁
       const drain = outbox.drainS3DeletionOutbox()
-      await vi.waitFor(
-        async () => {
-          const [{ waiting }] = await prisma.$queryRaw<{ waiting: bigint }[]>`
-            SELECT count(*) AS waiting FROM pg_stat_activity
-            WHERE pid <> pg_backend_pid()
-              AND wait_event_type = 'Lock'
-              AND query ILIKE 'DELETE%s3_deletion_outbox%'`
-          expect(waiting).toBe(1n)
-        },
-        { timeout: 10_000, interval: 50 }
-      )
+      await waitForBlockedRemoval()
       commit()
       await removal
 
@@ -465,6 +479,32 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       })
       expect(deleteFileFromS3Mock).toHaveBeenCalledWith(key)
       expect(await outboxRow(key)).toBeNull()
+    })
+
+    // 一批的删行若合成一条 DELETE, 会先锁住 last、再等 first, 与按 key 升序入队的事务互锁 (40P01)
+    it('一批删行途中撞上分两次入队的事务: 不互锁, 重新入队的行留到下一轮', async () => {
+      const [first, last] = [newKey(), newKey()].sort()
+      // 行在堆里的先后与 key 的先后相反
+      await outbox.enqueueS3Deletion(prisma, [last])
+      await outbox.enqueueS3Deletion(prisma, [first])
+      const queued = await outboxRow(first)
+
+      let drain!: ReturnType<typeof outbox.drainS3DeletionOutbox>
+      await prisma.$transaction(
+        async (tx) => {
+          await outbox.enqueueS3Deletion(tx, [first])
+          drain = outbox.drainS3DeletionOutbox()
+          await waitForBlockedRemoval()
+          await outbox.enqueueS3Deletion(tx, [last])
+        },
+        { timeout: 20_000 }
+      )
+
+      expect(await drain).toEqual({ deleted: 2, skippedReferenced: 0 })
+      expect(batchDeletedKeys()).toEqual([first, last])
+      expect(deleteFileFromS3Mock).not.toHaveBeenCalled()
+      expect((await outboxRow(first))!.seq).not.toBe(queued!.seq)
+      expect(await outboxRow(last)).not.toBeNull()
     })
   })
 })

@@ -1,10 +1,11 @@
 import { prisma } from '~/prisma/index'
 import type { KunTx } from '~/prisma/index'
-import { deleteFileFromS3 } from '~/lib/s3'
+import { deleteFileFromS3, deleteFilesFromS3 } from '~/lib/s3'
 import { kunLog } from '~/lib/log.server'
-import { withJobLease } from '~/server/jobs/lease'
+import { withJobLease, type JobLease } from '~/server/jobs/lease'
 import { isS3ObjectReferenced } from './references'
 
+// 一批合成一个 DeleteObjects 请求 (协议上限 1000 个 key)
 const OUTBOX_DRAIN_BATCH_SIZE = 200
 const OUTBOX_LOCK_KEY = 's3:deletion:outbox:lock'
 
@@ -44,68 +45,167 @@ export const enqueueS3Deletion = async (
         updated = now() AT TIME ZONE 'UTC'`
 }
 
+interface OutboxRow {
+  s3_key: string
+  seq: bigint
+}
+
+type RowOutcome = 'deleted' | 'referenced' | 'failed'
+
+const removeOutboxRow = (row: OutboxRow) =>
+  prisma.s3_deletion_outbox.deleteMany({
+    where: { s3_key: row.s3_key, seq: row.seq }
+  })
+
+const applyOutboxRow = async (row: OutboxRow): Promise<RowOutcome> => {
+  try {
+    const referenced = await isS3ObjectReferenced(prisma, row.s3_key)
+    if (referenced) {
+      // 历史共享对象 (重复提交留下的同 key 资源)、重复提交的同一 link id、提交响应
+      // 丢失后的 abandon、commit 结果不确定时回收的封面新版本都会走到这里
+      kunLog('s3.outbox_row_skipped', { key: row.s3_key })
+    } else {
+      await deleteFileFromS3(row.s3_key)
+    }
+    await removeOutboxRow(row)
+    return referenced ? 'referenced' : 'deleted'
+  } catch (error) {
+    // 失败不删行、累加 attempts 待下一轮重试。updateMany 会隐式刷新 @updatedAt，
+    // 使失败行在 orderBy(updated asc) 中沉到队尾——反复失败的行不会卡队头阻塞新
+    // 入队行 (search_outbox 被拒时同样记 attempts 并顺带沉底，另有退避与隔离；此处
+    // 只累加次数，得到「最久未重试优先」的沉底调度，无饥饿)
+    await prisma.s3_deletion_outbox
+      .updateMany({
+        where: { s3_key: row.s3_key },
+        data: { attempts: { increment: 1 } }
+      })
+      .catch(() => undefined)
+    kunLog('s3.outbox_row_failed', { key: row.s3_key }, error)
+    return 'failed'
+  }
+}
+
+// 把一批里已无引用的对象合成一个 DeleteObjects 请求，返回没有了结的行，交给 applyOutboxRow
+// 逐行处理。这里只了结「应答写明已删、出箱行也删掉了」的行：仍被引用的、判定抛错的、单个 key 没
+// 删成的、整个请求失败 (含存储不收 DeleteObjects) 的都原样返回，跳过、归因与记账只在逐行那一处做；
+// 重复判定与重复删除都是幂等的。
+// 只合并对存储的请求 (一次往返几十到上百毫秒)，判定与删行仍逐行 (库内每条不到 1 毫秒)。删行尤其
+// 不要合成一条语句：enqueueS3Deletion 在业务事务里按 key 升序锁出箱行，一条 DELETE 锁多行的先后
+// 不受控，两边会互锁 (40P01)，被选中的可能是业务事务；逐行删任一时刻只持有一个行锁
+const deleteBatch = async (
+  rows: OutboxRow[],
+  lease: JobLease
+): Promise<OutboxRow[]> => {
+  const candidates: OutboxRow[] = []
+  try {
+    for (const row of rows) {
+      if (lease.signal.aborted) {
+        return rows
+      }
+      if (!(await isS3ObjectReferenced(prisma, row.s3_key))) {
+        candidates.push(row)
+      }
+    }
+  } catch {
+    return rows
+  }
+  if (candidates.length < 2) {
+    return rows
+  }
+
+  let deleted: Set<string>
+  try {
+    const result = await deleteFilesFromS3(candidates.map((row) => row.s3_key))
+    deleted = result.deleted
+    const missed = candidates.filter((row) => !deleted.has(row.s3_key)).length
+    if (missed > 0) {
+      kunLog('s3.outbox_batch_fallback', {
+        rows: missed,
+        codes: result.errorCodes.join(',')
+      })
+    }
+  } catch (error) {
+    kunLog('s3.outbox_batch_fallback', { rows: candidates.length }, error)
+    return rows
+  } finally {
+    lease.progress()
+  }
+
+  // 对象已经删掉，不看 signal：把这几行删完，免得下一轮重做。删不掉的行留给逐行处理
+  const settled = new Set<OutboxRow>()
+  for (const row of candidates) {
+    if (deleted.has(row.s3_key)) {
+      await removeOutboxRow(row).then(
+        () => settled.add(row),
+        () => undefined
+      )
+    }
+  }
+  return rows.filter((row) => !settled.has(row))
+}
+
 // 单一消费者：加锁保证任意时刻只有一个 drain 在跑（即时 kick 与定时任务共用同锁）。
-// 出箱的一行是删除候选：先向数据库确认对象已无引用 (isS3ObjectReferenced) 才 DeleteObject
+// 出箱的一行是删除候选：先向数据库确认对象已无引用 (isS3ObjectReferenced) 才删对象
 // （幂等）；仍被引用就不删对象，只删这一行。两种情况都按 (s3_key, seq) 删行：判定之后若有
 // 事务删掉最后一个持有者并重新入队，seq 已变，这一行留到下一轮重判；只按 s3_key 删的话，
 // 那次入队被合并吞掉，对象再无引用也再无出箱行，成为永久孤儿。删行若撞上那个事务未提交的
 // 行锁，会等它提交后按新 seq 重新判定，同样不命中。
-// 点查不加锁：引用集合只会原子地「非空 → 非空」或「非空 → 空」(写入不变量见 references.ts)。
+// 点查不加锁：引用集合只会原子地「非空 → 非空」或「非空 → 空」(写入不变量见 references.ts)，
+// 所以一批先判完再一起删，与逐行判一个删一个等价。
 // 两个 drain 并发 (锁键被逐出、心跳发现之前) 时各自点查、幂等删除、CAS 删行：seq 取自全局序列、
 // 永不重复，一个 drain 删掉行之后重新插入的行不会被另一个按旧读数删掉。
 // 删除失败累加 attempts 并滞留，等下一轮重试——至少一次投递。
-// 租约丢失或 signal 中止 (cron 进程关停) 时在下一行之前停下，剩下的行等下一轮。
+// 不传 budgetMs 只跑一批；传了就在预算内连续取批直到取完，预算在每批之后检查。有行失败的那一批
+// 之后不再取：失败的行没有退避时刻，接着取会在同一轮里反复重试它们。
+// 租约丢失或 signal 中止 (cron 进程关停) 时在下一批、下一行之前停下，剩下的行等下一轮。
 // 抢不到锁 (另一个 drain 正在跑) 返回 undefined
 export const drainS3DeletionOutbox = async ({
+  budgetMs = 0,
   signal
-}: { signal?: AbortSignal } = {}) => {
+}: { budgetMs?: number; signal?: AbortSignal } = {}) => {
+  const deadline = Date.now() + budgetMs
   const result = await withJobLease(
     { name: 's3DeletionOutboxDrain', key: OUTBOX_LOCK_KEY, signal },
     async (lease) => {
-      // 还没到时刻的行 (宽限期里的旧封面版本) 留在出箱里, 不占这一轮的名额
-      const now = new Date()
-      const rows = await prisma.s3_deletion_outbox.findMany({
-        where: { OR: [{ not_before: null }, { not_before: { lte: now } }] },
-        orderBy: { updated: 'asc' },
-        take: OUTBOX_DRAIN_BATCH_SIZE,
-        select: { s3_key: true, seq: true }
-      })
-
       let deleted = 0
       let skippedReferenced = 0
-      for (const row of rows) {
-        if (lease.signal.aborted) {
-          break
-        }
-        try {
-          if (await isS3ObjectReferenced(prisma, row.s3_key)) {
-            // 历史共享对象 (重复提交留下的同 key 资源)、重复提交的同一 link id、提交响应
-            // 丢失后的 abandon、commit 结果不确定时回收的封面新版本都会走到这里
-            kunLog('s3.outbox_row_skipped', { key: row.s3_key })
+      for (;;) {
+        // 还没到时刻的行 (宽限期里的旧封面版本) 留在出箱里, 不占这一轮的名额
+        const now = new Date()
+        const rows = await prisma.s3_deletion_outbox.findMany({
+          where: { OR: [{ not_before: null }, { not_before: { lte: now } }] },
+          orderBy: { updated: 'asc' },
+          take: OUTBOX_DRAIN_BATCH_SIZE,
+          select: { s3_key: true, seq: true }
+        })
+
+        const pending = rows.length > 1 ? await deleteBatch(rows, lease) : rows
+        deleted += rows.length - pending.length
+        let failed = false
+        for (const row of pending) {
+          if (lease.signal.aborted) {
+            break
+          }
+          const outcome = await applyOutboxRow(row)
+          lease.progress()
+          if (outcome === 'deleted') {
+            deleted++
+          } else if (outcome === 'referenced') {
             skippedReferenced++
           } else {
-            await deleteFileFromS3(row.s3_key)
-            deleted++
+            failed = true
           }
-          await prisma.s3_deletion_outbox.deleteMany({
-            where: { s3_key: row.s3_key, seq: row.seq }
-          })
-        } catch (error) {
-          // 失败不删行、累加 attempts 待下一轮重试。updateMany 会隐式刷新 @updatedAt，
-          // 使失败行在 orderBy(updated asc) 中沉到队尾——反复失败的行不会卡队头阻塞新
-          // 入队行 (search_outbox 被拒时同样记 attempts 并顺带沉底，另有退避与隔离；此处
-          // 只累加次数，得到「最久未重试优先」的沉底调度，无饥饿)
-          await prisma.s3_deletion_outbox
-            .updateMany({
-              where: { s3_key: row.s3_key },
-              data: { attempts: { increment: 1 } }
-            })
-            .catch(() => undefined)
-          kunLog('s3.outbox_row_failed', { key: row.s3_key }, error)
         }
-        lease.progress()
+
+        if (
+          failed ||
+          lease.signal.aborted ||
+          rows.length < OUTBOX_DRAIN_BATCH_SIZE ||
+          Date.now() >= deadline
+        ) {
+          return { deleted, skippedReferenced }
+        }
       }
-      return { deleted, skippedReferenced }
     }
   )
   return result.ran ? result.value : undefined

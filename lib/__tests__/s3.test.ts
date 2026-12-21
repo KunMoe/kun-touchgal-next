@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { Readable } from 'node:stream'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CopyObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3'
 
@@ -13,6 +15,7 @@ vi.hoisted(() => {
 
 import {
   copyObject,
+  deleteFilesFromS3,
   headObject,
   presignPutObject,
   promoteObject,
@@ -102,5 +105,56 @@ describe('headObject', () => {
     expect(command).toBeInstanceOf(HeadObjectCommand)
     expect(command.input).toEqual({ Bucket: 'kun-test', Key: FINAL_KEY })
     expect(options).toEqual({ abortSignal: signal })
+  })
+})
+
+// 校验头是 SDK 的中间件加的, 只看命令的入参看不出来: 换掉传输层, 看真正发出去的请求
+describe('deleteFilesFromS3', () => {
+  const respond = (body: string) => {
+    const requests: { headers: Record<string, string>; body: string }[] = []
+    vi.spyOn(s3.config.requestHandler, 'handle').mockImplementation((async (
+      request: (typeof requests)[number]
+    ) => {
+      requests.push(request)
+      return {
+        response: { statusCode: 200, headers: {}, body: Readable.from([body]) }
+      }
+    }) as never)
+    return requests
+  }
+
+  it('一个请求带上全部 key, 校验头是进了签名的 Content-MD5, 不带 SDK 的 CRC32', async () => {
+    const requests = respond('<DeleteResult></DeleteResult>')
+
+    await deleteFilesFromS3([STAGING_KEY, FINAL_KEY])
+
+    expect(requests).toHaveLength(1)
+    const [{ headers, body }] = requests
+    expect(body).toContain(`<Key>${STAGING_KEY}</Key>`)
+    expect(body).toContain(`<Key>${FINAL_KEY}</Key>`)
+    // 不要安静模式: 要靠应答逐个确认
+    expect(body).not.toContain('Quiet')
+    expect(headers['content-md5']).toBe(
+      createHash('md5').update(body).digest('base64')
+    )
+    expect(headers.authorization).toMatch(/SignedHeaders=[^,]*content-md5/)
+    expect(
+      Object.keys(headers).filter((name) => name.includes('checksum'))
+    ).toEqual([])
+  })
+
+  it('只把应答写明已删的算作已删, 单个 key 的错误码去重带出', async () => {
+    respond(
+      `<DeleteResult>
+        <Deleted><Key>a</Key></Deleted>
+        <Error><Key>b</Key><Code>InternalError</Code></Error>
+        <Error><Key>c</Key><Code>InternalError</Code></Error>
+      </DeleteResult>`
+    )
+
+    expect(await deleteFilesFromS3(['a', 'b', 'c', 'd'])).toEqual({
+      deleted: new Set(['a']),
+      errorCodes: ['InternalError']
+    })
   })
 })

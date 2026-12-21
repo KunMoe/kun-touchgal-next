@@ -21,7 +21,8 @@ const redis = await vi.hoisted(async () =>
 )
 const s3 = vi.hoisted(() => ({
   uploadImageToS3: vi.fn(),
-  deleteFileFromS3: vi.fn()
+  deleteFileFromS3: vi.fn(),
+  deleteFilesFromS3: vi.fn()
 }))
 
 vi.mock('~/lib/redis', () => redis.module)
@@ -72,6 +73,12 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
   beforeEach(async () => {
     s3.uploadImageToS3.mockReset().mockResolvedValue(undefined)
     s3.deleteFileFromS3.mockReset().mockResolvedValue(undefined)
+    s3.deleteFilesFromS3
+      .mockReset()
+      .mockImplementation(async (keys: string[]) => ({
+        deleted: new Set(keys),
+        errorCodes: []
+      }))
     const user = await prisma.user.create({
       data: {
         name: randomUUID().slice(0, 17),
@@ -199,9 +206,11 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
     // 入队之后立即踢一次消费, 不等它
     await vi.waitFor(async () => {
       expect(await prisma.s3_deletion_outbox.count()).toBe(0)
-      expect(s3.deleteFileFromS3).toHaveBeenCalledTimes(3)
     })
-    const deleted = s3.deleteFileFromS3.mock.calls.map(([key]) => key)
+    const deleted: string[] = s3.deleteFilesFromS3.mock.calls.flatMap(
+      ([keys]) => keys
+    )
+    expect(deleted).toHaveLength(3)
     expect(deleted).toEqual(expect.arrayContaining(loserKeys))
     expect(
       deleted.some((key) => key.startsWith(`patch/${patches[0].id}/`))

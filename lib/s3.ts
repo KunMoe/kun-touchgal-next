@@ -1,9 +1,11 @@
+import { createHash } from 'crypto'
 import { dirname } from 'path'
 import { S3Client } from '@aws-sdk/client-s3'
 import { readFile, rm } from 'fs/promises'
 import {
   CopyObjectCommand,
   DeleteObjectCommand,
+  DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand
@@ -73,6 +75,42 @@ export const deleteFileFromS3 = async (key: string) => {
     Key: key
   })
   await s3.send(deleteCommand)
+}
+
+// 一次请求删一批对象 (协议上限 1000 个)。deleted 只含应答里写明已删的 key: 单个 key 失败、应答漏了它
+// 的都不在里面, 由调用方另行处理; errorCodes 是应答里单个 key 的错误码 (去重)。整个请求失败照常抛出。
+// 这个操作必须带请求体的校验头, SDK 只会发 x-amz-checksum-crc32 (requestChecksumCalculation 管不到
+// 必须带的操作), 而 S3 兼容存储不一定认得; 这里换成 2025 年之前的 SDK 一直在发的
+// Content-MD5, 做法照 SDK 仓库的 supplemental-docs/MD5_FALLBACK.md。中间件只挂在这一条命令上
+export const deleteFilesFromS3 = async (keys: string[]) => {
+  const command = new DeleteObjectsCommand({
+    Bucket,
+    Delete: { Objects: keys.map((key) => ({ Key: key })) }
+  })
+  command.middlewareStack.add(
+    (next) => (args) => {
+      const outgoing = args.request as {
+        headers: Record<string, string>
+        body: string
+      }
+      for (const name of Object.keys(outgoing.headers)) {
+        if (/^x-amz-(sdk-)?checksum-/i.test(name)) {
+          delete outgoing.headers[name]
+        }
+      }
+      outgoing.headers['content-md5'] = createHash('md5')
+        .update(outgoing.body)
+        .digest('base64')
+      return next(args)
+    },
+    // SDK 的校验中间件在 build 步、默认优先级: 同一步里 low 排在它之后, 签名在下一步
+    { name: 'kunContentMd5Middleware', step: 'build', priority: 'low' }
+  )
+  const { Deleted = [], Errors = [] } = await s3.send(command)
+  return {
+    deleted: new Set(Deleted.flatMap(({ Key }) => Key ?? [])),
+    errorCodes: [...new Set(Errors.map(({ Code }) => Code ?? 'Unknown'))]
+  }
 }
 
 // 资源直传的写入端。Content-Type 进签名: 核验签名的存储会拒绝换了类型的 PUT, 暂存对象的类型
