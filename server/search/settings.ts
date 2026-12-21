@@ -22,9 +22,7 @@ export const isSupportedEngineVersion = (version: string) => {
   return differs === -1 || actual[differs] > minimum[differs]
 }
 
-// 精确总数 / 深分页上限，须大于全库 patch 条数并随增长调整。
-// 同时用作相关性阈值下计数查询的 hitsPerPage：强制 Meili 对全部候选打分，
-// 拿到阈值之上的精确 totalHits（见 query.ts）。
+// 精确总数 / 深分页上限，须大于全库 patch 条数并随增长调整
 export const GALGAME_MAX_TOTAL_HITS = 20000
 
 export const GALGAME_STOP_WORD: Record<string, true> = {

@@ -278,11 +278,6 @@ export const KUN_LOG_EVENTS = {
     fields: ['name', 'status', 'code', 'message', 'cause'],
     throttleMs: MINUTE
   },
-  'search.count_query_failed': {
-    level: 'warn',
-    fields: ['name', 'status', 'code', 'message', 'cause'],
-    throttleMs: MINUTE
-  },
   'search.hits_dropped': {
     level: 'warn',
     fields: ['requested', 'dropped', 'ids']

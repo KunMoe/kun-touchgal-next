@@ -172,7 +172,7 @@ const PHASE_KINDS: Record<'pre' | 'post', readonly SettingsDiffKind[]> = {
   post: ['contract']
 }
 
-// 精确总数、深分页与相关性阈值下的计数查询 (query.ts) 都以 maxTotalHits 为上限,
+// 精确总数与深分页 (query.ts) 都以 maxTotalHits 为上限,
 // patch 条数达到它之后总数与翻页会被静默截断。只告警不抛错 (settings 照常下发), 由
 // scripts/search/ensure.ts 据报告里的条数非零退出
 const TOTAL_HITS_WARN_RATIO = 0.9

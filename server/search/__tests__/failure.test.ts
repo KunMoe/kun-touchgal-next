@@ -11,7 +11,6 @@ vi.mock('~/lib/meilisearch', () => ({
   getMeiliClient: () =>
     new Meilisearch({ host: 'http://meili.invalid', apiKey: 'k' })
 }))
-vi.mock('~/lib/redis', () => ({ getKv: vi.fn(), setKv: vi.fn() }))
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { kunLog } from '~/lib/log.server'

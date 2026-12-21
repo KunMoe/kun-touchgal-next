@@ -87,8 +87,8 @@ const scalar = (value: unknown) =>
 // 日志只记摘要, 不整份打印错误对象 (MeilisearchApiError 挂着整个 Response)。
 // 有应答时 cause 是 Meilisearch 的错误体; 没拿到应答时 cause 是 fetch 抛的原始错误
 // (TimeoutError / TypeError), 系统错误码 (ECONNREFUSED / ENOTFOUND …) 在它的 cause 上。
-// 四个 search.* 事件 (请求被拒、没配好、不可用、计数查询失败) 的字段都是这份摘要
-export const summarizeMeiliError = (
+// 三个 search.* 事件 (请求被拒、没配好、不可用) 的字段都是这份摘要
+const summarizeMeiliError = (
   error: unknown
 ): KunLogFields<'search.engine_unavailable'> => {
   const { name, message, response, cause } = shapeOf(error)

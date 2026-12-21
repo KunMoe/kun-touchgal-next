@@ -31,8 +31,6 @@ export const COMPANY_LIST_CACHE_DURATION = 300
 // 标签列表与会社列表进共享缓存的页数上限。它们的深页也常被翻到 (命中率 81%～88%), 所以取得比现有
 // 总页数宽 (生产约 1.3 万个标签 / 129 页, 0.5 万个会社 / 48 页), 只挡住客户端任取的越界页码
 export const TAG_COMPANY_LIST_CACHE_MAX_PAGE = 200
-// 关键词搜索的精确 totalHits：与页码无关，翻页/热词重复查询共享，短 TTL 兜住索引更新
-export const SEARCH_TOTAL_HITS_CACHE_DURATION = 60
 export const COMMENT_CACHE_DURATION = 60
 // 下载计数去重窗口: 同一 (用户或 IP, 链接) 在此时间内只计一次, 防脚本刷量与缓存抖动
 export const DOWNLOAD_DEDUP_CACHE_DURATION = 60 * 60
