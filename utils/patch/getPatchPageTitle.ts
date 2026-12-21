@@ -20,9 +20,9 @@ const getPlatformDescription = (platform: string[]) => {
 export const getPatchPageTitle = (
   patch: Pick<Patch, 'alias' | 'name' | 'platform'>
 ) => {
-  const patchType = getPlatformDescription(patch.platform)
-
-  return patch.alias.length
-    ? `${patch.name} | ${patch.alias[0]} | ${patchType}`
-    : `${patch.name} | ${patchType}`
+  // 没有别名、或平台里既没有 windows 也没有 apk 时对应的段是空的, 不拼进去
+  // (否则标题以悬空的「 | 」结尾)
+  return [patch.name, patch.alias[0], getPlatformDescription(patch.platform)]
+    .filter(Boolean)
+    .join(' | ')
 }
