@@ -15,11 +15,12 @@ const { recorder, meili } = await vi.hoisted(async () => ({
 
 vi.mock('~/prisma/index', () => recorder.module)
 
-// 夹具的 patch 不存在 (findUnique 默认读回空), drain 走删除分支
+// 夹具的 patch 不存在 (findUnique / findMany 默认读回空), drain 走删除分支
 vi.mock('~/lib/meilisearch', () => ({
   getMeiliClient: () => ({
     index: () => ({
-      deleteDocument: () => ({ waitTask: async () => meili.task })
+      deleteDocument: () => ({ waitTask: async () => meili.task }),
+      deleteDocuments: () => ({ waitTask: async () => meili.task })
     })
   })
 }))
@@ -52,6 +53,9 @@ const claimOne = () =>
     rows: [{ patch_id: 5, seq: 41, attempts: 2 }]
   })
 
+const whereOf = (sql: string) =>
+  sql.replace(/\s+/g, ' ').split(' WHERE ').slice(1).join(' WHERE ')
+
 beforeEach(() => {
   recorder.reset()
   meili.task = { status: 'succeeded' }
@@ -67,15 +71,35 @@ describe('drainSearchOutbox 发出的 SQL', () => {
       .take()
       .filter(({ sql }) => DELETE_OUTBOX.test(sql.replace(/\s+/g, ' ')))
     expect(deletes).toHaveLength(1)
-    const where = deletes[0].sql
-      .replace(/\s+/g, ' ')
-      .split(' WHERE ')
-      .slice(1)
-      .join(' WHERE ')
+    const where = whereOf(deletes[0].sql)
     expect(where).not.toMatch(/\b(SELECT|EXISTS|JOIN|WITH|FROM)\b/i)
     expect(where).toMatch(/"search_outbox"\."patch_id" = \$\d+/)
     expect(where).toMatch(/"search_outbox"\."seq" = \$\d+/)
     expect(deletes[0].values).toEqual(expect.arrayContaining([5, 41]))
+  })
+
+  it('一批写成之后的删行是一条 DELETE, 每行的 (patch_id, seq) 成对平铺在它自己的 WHERE 里', async () => {
+    recorder.reply(CLAIM, {
+      rows: [
+        { patch_id: 5, seq: 41, attempts: 2 },
+        { patch_id: 6, seq: 42, attempts: 0 }
+      ]
+    })
+
+    await drainSearchOutbox()
+
+    const deletes = recorder
+      .take()
+      .filter(({ sql }) => DELETE_OUTBOX.test(sql.replace(/\s+/g, ' ')))
+    expect(deletes).toHaveLength(1)
+    const where = whereOf(deletes[0].sql)
+    expect(where).not.toMatch(/\b(SELECT|EXISTS|JOIN|WITH|FROM|IN)\b/i)
+    // 每一对是一个 AND, 对与对之间 OR: 不能拆成 patch_id IN (...) AND seq IN (...)
+    const pair =
+      /\((?:"public"\.)?"search_outbox"\."patch_id" = \$\d+ AND (?:"public"\.)?"search_outbox"\."seq" = \$\d+\)/g
+    expect(where.match(pair)).toHaveLength(2)
+    expect(where).toMatch(/\) OR \(/)
+    expect(deletes[0].values).toEqual(expect.arrayContaining([5, 41, 6, 42]))
   })
 
   it('被拒时的记账是一条平铺 WHERE 的条件 UPDATE, 不删行', async () => {

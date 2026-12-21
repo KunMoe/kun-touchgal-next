@@ -1,3 +1,4 @@
+import type { EnqueuedTaskPromise, Index } from 'meilisearch'
 import { prisma } from '~/prisma/index'
 import type { KunTx } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
@@ -10,18 +11,26 @@ import { GALGAME_INDEX } from './settings'
 import {
   PATCH_SEARCH_SELECT,
   patchToSearchDoc,
-  type GalgameSearchCountsDoc
+  type GalgameSearchCountsDoc,
+  type GalgameSearchDoc
 } from './document'
 
-// 活索引只有这一个写者: 文档的增删改只经 drainSearchOutbox (逐行读最新状态后写入), 计数只经
+// 活索引只有这一个写者: 文档的增删改只经 drainSearchOutbox (按批读最新状态后写入), 计数只经
 // 写锁内的 applyCounts。两者共用一把锁, 任意时刻至多一方在写; 对账 (reconcile.ts) 只读、
 // 只入箱。Meilisearch 的文档写 API 只许出现在这个文件里 (lint kun/inv-search-03)
 
-// 单文档实时同步的任务等待上限；超时按引擎不可用处理，该行留在出箱等下一轮
+// 写入任务 (单文档、一批合并的文档) 的等待上限；超时按引擎不可用处理，该行留在出箱等下一轮
 const SEARCH_SYNC_TASK_TIMEOUT_MS = 30_000
 // 计数批次的任务等待上限
 const SEARCH_COUNTS_TASK_TIMEOUT_MS = 60_000
+// drain 每次取这么多行, 合成一个写入任务 (见 applyOutboxBatch)。Meilisearch 每个任务的固定开销
+// (提交一次 LMDB 事务、更新各个倒排) 远大于每份文档的增量: 在 1.5 万份的索引上, 单文档任务每份
+// 约 35 ms, 200 份一个任务每份约 0.3 ms
 const OUTBOX_DRAIN_BATCH_SIZE = 200
+// 请求进程里的即时 kick 一次取这么多行: 积压时一批文档的构建 (同步 CPU) 不落在请求进程里
+const KICK_DRAIN_BATCH_SIZE = 20
+// 一批里每构建这么多份文档让出一次事件循环 (同 reconcile.ts): markdown 转换是同步 CPU
+const DOC_BUILD_YIELD_EVERY = 50
 // 沿用旧的键名：发布期间新旧进程并存时仍然只有一把锁
 const SEARCH_WRITER_LOCK_KEY = 'search:outbox:lock'
 // 同一版内容被拒绝这么多次之后不再取 (隔离)，等应用写入再次入队或人工重试
@@ -176,7 +185,7 @@ export interface SearchWriter {
   // 一段先看它: 租约丢了还接着写, 另一个写者可能已经开始, 两边按 Meilisearch 任务入队的先后
   // 写乱 (旧文档覆盖新文档)
   signal: AbortSignal
-  // 做完一段 (出箱的一行、计数的一批): 写锁的停滞看门狗重新计时 (server/jobs/lease.ts)
+  // 做完一段 (出箱的一批或逐行处理的一行、计数的一批): 写锁的停滞看门狗重新计时 (server/jobs/lease.ts)
   progress: () => void
   // 把计数 partial 文档写进索引，返回实际写入的那些。出箱里还挂着行 (待同步或已隔离) 的 id
   // 先剔除：它们可能还不在索引里 (新建的 patch、写入一直失败的)，PUT 会为不存在的 id 建出
@@ -294,47 +303,55 @@ interface OutboxRow {
 
 type RowOutcome = 'synced' | 'failed' | 'engine-unavailable'
 
+// 一行的失败记账 (单文档写入失败, 或构建这一行的文档时抛错)
+const recordOutboxFailure = async (
+  row: OutboxRow,
+  error: unknown
+): Promise<Exclude<RowOutcome, 'synced'>> => {
+  // 两种记账都按 (patch_id, seq) 条件更新：处理期间有新的入队时 seq 已变，这次失败不算在
+  // 新内容头上。updateMany 会顺带刷新 @updatedAt，这一行于是排到队尾
+  const cas = { patch_id: row.patch_id, seq: row.seq }
+  if (isEngineWideWriteFailure(error)) {
+    // 不计次数，但把这一行往后挪：引擎真的不可用时每轮只碰一行；若失败其实只属于这份文档
+    // (引擎处理它时崩溃、处理它超过 30 秒)，它也不会一直顶在队头挡住后面的行
+    await prisma.search_outbox.updateMany({
+      where: cas,
+      data: {
+        next_attempt_at: new Date(Date.now() + OUTBOX_ENGINE_RETRY_DELAY_MS)
+      }
+    })
+    // 本轮出箱消费在这一行处提前结束。总是同一个 patch 时多半是这份文档自己的问题
+    kunLog('search.outbox_deferred', { patchId: row.patch_id }, error)
+    return 'engine-unavailable'
+  }
+  const attempts = row.attempts + 1
+  const { count } = await prisma.search_outbox.updateMany({
+    where: cas,
+    data: {
+      attempts,
+      next_attempt_at: new Date(Date.now() + backoffMs(attempts)),
+      last_error: describeError(error)
+    }
+  })
+  const accounting =
+    count === 0
+      ? '处理期间又有新的入队, 这次不计'
+      : attempts >= SEARCH_OUTBOX_MAX_ATTEMPTS
+        ? `第 ${attempts} 次, 已隔离, 应用写入再次入队或 pnpm search:reconcile --retry-failed 才会重试`
+        : `第 ${attempts} 次`
+  kunLog(
+    'search.outbox_row_failed',
+    { patchId: row.patch_id, attempts, accounting },
+    error
+  )
+  return 'failed'
+}
+
 const applyOutboxRow = async (row: OutboxRow): Promise<RowOutcome> => {
   try {
     await syncPatchToSearch(row.patch_id)
   } catch (error) {
-    // 两种记账都按 (patch_id, seq) 条件更新：处理期间有新的入队时 seq 已变，这次失败不算在
-    // 新内容头上。updateMany 会顺带刷新 @updatedAt，这一行于是排到队尾
-    const cas = { patch_id: row.patch_id, seq: row.seq }
-    if (isEngineWideWriteFailure(error)) {
-      // 不计次数，但把这一行往后挪：引擎真的不可用时每轮只碰一行；若失败其实只属于这份文档
-      // (引擎处理它时崩溃、处理它超过 30 秒)，它也不会一直顶在队头挡住后面的行
-      await prisma.search_outbox.updateMany({
-        where: cas,
-        data: {
-          next_attempt_at: new Date(Date.now() + OUTBOX_ENGINE_RETRY_DELAY_MS)
-        }
-      })
-      // 本轮出箱消费在这一行处提前结束。总是同一个 patch 时多半是这份文档自己的问题
-      kunLog('search.outbox_deferred', { patchId: row.patch_id }, error)
-      return 'engine-unavailable'
-    }
-    const attempts = row.attempts + 1
-    const { count } = await prisma.search_outbox.updateMany({
-      where: cas,
-      data: {
-        attempts,
-        next_attempt_at: new Date(Date.now() + backoffMs(attempts)),
-        last_error: describeError(error)
-      }
-    })
-    const accounting =
-      count === 0
-        ? '处理期间又有新的入队, 这次不计'
-        : attempts >= SEARCH_OUTBOX_MAX_ATTEMPTS
-          ? `第 ${attempts} 次, 已隔离, 应用写入再次入队或 pnpm search:reconcile --retry-failed 才会重试`
-          : `第 ${attempts} 次`
-    kunLog(
-      'search.outbox_row_failed',
-      { patchId: row.patch_id, attempts, accounting },
-      error
-    )
-    return 'failed'
+    return recordOutboxFailure(row, error)
   }
   // 成功才按 (patch_id, seq) 条件删除：处理期间有并发入队使 seq 变化，则条件不命中、该行
   // 滞留等待下一轮，不丢失新变更
@@ -342,6 +359,117 @@ const applyOutboxRow = async (row: OutboxRow): Promise<RowOutcome> => {
     where: { patch_id: row.patch_id, seq: row.seq }
   })
   return 'synced'
+}
+
+// 写一个合并任务并等到终态: 写成返回 null, 否则返回失败的原因 (抛出的错误, 或终态不是 succeeded
+// 的任务)。原因只进日志、不归因: 一份文档被拒就让整个任务失败, 说不清是谁, 由调用方把这个任务
+// 里的行交给逐行处理, 归因与记账在那里重新得出
+const runBatchTask = async (
+  enqueue: () => EnqueuedTaskPromise,
+  rows: number
+): Promise<{ cause: unknown } | null> => {
+  try {
+    const task = await enqueue().waitTask({
+      timeout: SEARCH_SYNC_TASK_TIMEOUT_MS
+    })
+    return task.status === 'succeeded'
+      ? null
+      : {
+          cause: new SearchTaskFailedError(
+            `搜索索引合并写入 ${rows} 份文档失败`,
+            task
+          )
+        }
+  } catch (error) {
+    return { cause: error }
+  }
+}
+
+interface BatchOutcome {
+  synced: number
+  failed: number
+  // 合并任务没写成的行, 交给逐行处理 (applyOutboxRow)
+  retry: OutboxRow[]
+}
+
+// 把一批出箱行合成两个写入任务: 一条 findMany 读这些 patch 的最新状态, 存在的构建成文档、
+// 一个 addDocuments, 读不到的 (已删除) 一个 deleteDocuments, 都等到终态, 写成的按 (patch_id, seq)
+// 条件删行 (与逐行时同一个 CAS: 处理期间有新的入队, 这一行留到下一轮)。构建文档抛错的那一行
+// 当场按它自己的失败记账。合并任务失败时, 它的行退回逐行处理: 一份文档被拒, 逐行才分得清是谁,
+// 其余照常写入; 引擎整体收不了写入时, 逐行的第一行照旧挪后并结束本轮。读 PG 抛错同样退回逐行,
+// 读不出来的那一行在逐行时记它自己的失败, 不让它卡住整批
+const applyOutboxBatch = async (
+  index: Index,
+  rows: OutboxRow[]
+): Promise<BatchOutcome> => {
+  let patches
+  try {
+    patches = await prisma.patch.findMany({
+      where: { id: { in: rows.map((row) => row.patch_id) } },
+      select: PATCH_SEARCH_SELECT
+    })
+  } catch (error) {
+    kunLog('search.outbox_batch_fallback', { rows: rows.length }, error)
+    return { synced: 0, failed: 0, retry: rows }
+  }
+  const patchById = new Map(patches.map((patch) => [patch.id, patch]))
+
+  const upserts: OutboxRow[] = []
+  const docs: GalgameSearchDoc[] = []
+  const removals: OutboxRow[] = []
+  let failed = 0
+  for (const [i, row] of rows.entries()) {
+    if (i > 0 && i % DOC_BUILD_YIELD_EVERY === 0) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    const patch = patchById.get(row.patch_id)
+    if (!patch) {
+      removals.push(row)
+      continue
+    }
+    try {
+      docs.push(await patchToSearchDoc(patch))
+      upserts.push(row)
+    } catch (error) {
+      if ((await recordOutboxFailure(row, error)) === 'failed') {
+        failed++
+      }
+    }
+  }
+
+  const written: OutboxRow[] = []
+  const retry: OutboxRow[] = []
+  const write = async (
+    group: OutboxRow[],
+    enqueue: () => EnqueuedTaskPromise
+  ) => {
+    if (group.length === 0) {
+      return
+    }
+    const failure = await runBatchTask(enqueue, group.length)
+    if (failure) {
+      kunLog(
+        'search.outbox_batch_fallback',
+        { rows: group.length },
+        failure.cause
+      )
+      retry.push(...group)
+    } else {
+      written.push(...group)
+    }
+  }
+  await write(upserts, () => index.addDocuments(docs))
+  await write(removals, () =>
+    index.deleteDocuments(removals.map((row) => row.patch_id))
+  )
+  if (written.length > 0) {
+    await prisma.search_outbox.deleteMany({
+      where: {
+        OR: written.map((row) => ({ patch_id: row.patch_id, seq: row.seq }))
+      }
+    })
+  }
+  return { synced: written.length, failed, retry }
 }
 
 export interface SearchDrainResult {
@@ -352,21 +480,26 @@ export interface SearchDrainResult {
   failed: number
 }
 
-// 单一消费者：持写锁逐行读取最新状态后应用，成功才删行，被拒的行退避、到上限后隔离。
+// 单一消费者：持写锁按批读取最新状态后应用 (一批合成一个写入任务, 见 applyOutboxBatch; 只取到
+// 一行、或合并任务没写成的行逐行处理)，成功才删行，被拒的行退避、到上限后隔离。
 // 不传 budgetMs 只跑一批；传了就在预算内连续取批直到取完 (cron 约 50 秒，请求进程里的 kick
-// 2 秒)，预算在每行之后检查。取行只取没隔离、退避已到期的，按最后一次入队或记账的先后。
-// 写锁丢失或 signal 中止 (cron 进程关停) 时在下一行之前停下 (paused)：单行的写入有上界
-// (lib/meilisearch.ts 的请求超时与 waitTask 的 30 秒)，停下之前至多再写完手上这一行
+// 2 秒)，预算在每批与逐行的每行之后检查。取行只取没隔离、退避已到期的，按最后一次入队或记账的
+// 先后。写锁丢失或 signal 中止 (cron 进程关停) 时在下一批、下一行之前停下 (paused)：一次写入有
+// 上界 (lib/meilisearch.ts 的请求超时与 waitTask 的 30 秒)，停下之前至多再写完手上这一批
 export const drainSearchOutbox = async ({
   budgetMs,
-  signal
+  signal,
+  batchSize = OUTBOX_DRAIN_BATCH_SIZE
 }: {
   budgetMs?: number
   signal?: AbortSignal
+  batchSize?: number
 } = {}): Promise<SearchDrainResult> => {
-  if (!getMeiliClient()) {
+  const client = getMeiliClient()
+  if (!client) {
     return { outcome: 'disabled', synced: 0, failed: 0 }
   }
+  const index = client.index(GALGAME_INDEX)
   const deadline = budgetMs === undefined ? null : Date.now() + budgetMs
 
   const result = await withSearchWriter(
@@ -384,11 +517,23 @@ export const drainSearchOutbox = async ({
             ]
           },
           orderBy: { updated: 'asc' },
-          take: OUTBOX_DRAIN_BATCH_SIZE,
+          take: batchSize,
           select: { patch_id: true, seq: true, attempts: true }
         })
 
-        for (const row of rows) {
+        let pending = rows
+        if (rows.length > 1) {
+          if (writer.signal.aborted) {
+            return { outcome: 'paused', synced, failed }
+          }
+          const batch = await applyOutboxBatch(index, rows)
+          writer.progress()
+          synced += batch.synced
+          failed += batch.failed
+          pending = batch.retry
+        }
+
+        for (const row of pending) {
           if (writer.signal.aborted) {
             return { outcome: 'paused', synced, failed }
           }
@@ -407,10 +552,10 @@ export const drainSearchOutbox = async ({
           }
         }
 
-        if (rows.length < OUTBOX_DRAIN_BATCH_SIZE) {
+        if (rows.length < batchSize) {
           return { outcome: 'drained', synced, failed }
         }
-        if (deadline === null) {
+        if (deadline === null || Date.now() >= deadline) {
           return { outcome: 'paused', synced, failed }
         }
       }
@@ -491,7 +636,10 @@ export const drainSearchOutboxUntilEmpty = async ({
 
 // 即时消费：入队后立刻尝试 drain 一次，保持近实时同步；抢不到锁则由定时任务兜底。
 const kickDrain = () => {
-  void drainSearchOutbox({ budgetMs: KICK_DRAIN_BUDGET_MS }).catch((error) => {
+  void drainSearchOutbox({
+    budgetMs: KICK_DRAIN_BUDGET_MS,
+    batchSize: KICK_DRAIN_BATCH_SIZE
+  }).catch((error) => {
     kunLog('search.drain_failed', {}, error)
   })
 }

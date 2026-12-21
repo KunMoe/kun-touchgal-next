@@ -10,7 +10,7 @@ import {
 } from '~/server/search/sync'
 
 // 对账：检测索引与 PG 的漂移并入箱 (只读检测，写入只经出箱)。空索引上跑一次就是全量同步。
-//   pnpm search:reconcile                  入箱后在本进程里排空出箱 (逐行写入，1.4 万份约 15–30 分钟)
+//   pnpm search:reconcile                  入箱后在本进程里排空出箱 (按批写入，1.5 万份约 1 分钟)
 //   pnpm search:reconcile --enqueue-only   只入箱，交给 cron 进程每分钟的 drain
 //   pnpm search:reconcile --retry-failed   先把退避中与已隔离的行复位 (修好被拒的原因之后用)
 // 本进程排空时与 cron 的 drain 靠 Redis 里的写锁互斥：根目录 .env 的 Redis 地址与前缀要与运行中

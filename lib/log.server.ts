@@ -303,6 +303,14 @@ export const KUN_LOG_EVENTS = {
   'search.drain_failed': { level: 'error', fields: [] },
   // 引擎整体收不了写入: 这一行挪后, 本轮停, 不计失败次数
   'search.outbox_deferred': { level: 'warn', fields: ['patchId'] },
+  // 一批的合并写入 (或读这批 patch) 没成, 这批的行退回逐行, 归因与记账在逐行时做。偶尔一条是
+  // 有文档被拒; 一直出现而逐行都写得进去, 说明合并任务本身有问题 (例如请求体过大), drain 已
+  // 退化成逐行的速度
+  'search.outbox_batch_fallback': {
+    level: 'warn',
+    fields: ['rows'],
+    throttleMs: 10 * MINUTE
+  },
   'search.outbox_row_failed': {
     level: 'error',
     fields: ['patchId', 'attempts', 'accounting']

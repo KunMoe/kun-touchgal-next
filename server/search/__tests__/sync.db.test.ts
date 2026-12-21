@@ -15,16 +15,28 @@ import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 // 退避到期的判定 (无时区列里的 UTC 墙钟) 都要在真库上看: 这些 mock 测不出来
 
 const { meili } = vi.hoisted(() => ({
-  meili: { enabled: false, deleteTask: { status: 'succeeded' } as object }
+  meili: {
+    enabled: false,
+    deleteTask: { status: 'succeeded' } as object,
+    // 合并的删除任务等终态期间要做的事 (模拟这时有应用写入入队)
+    duringBatchWrite: null as (() => Promise<void>) | null
+  }
 }))
 
-// drain 用例里 Meilisearch 只答「删掉了」(夹具的 patch 都不存在, drain 走删除分支)
+// drain 用例里 Meilisearch 只答「删掉了」(夹具的 patch 都不存在, drain 走删除分支: 取到一行
+// 时逐行删, 取到多行时合成一个 deleteDocuments)
 vi.mock('~/lib/meilisearch', () => ({
   getMeiliClient: () =>
     meili.enabled
       ? {
           index: () => ({
-            deleteDocument: () => ({ waitTask: async () => meili.deleteTask })
+            deleteDocument: () => ({ waitTask: async () => meili.deleteTask }),
+            deleteDocuments: () => ({
+              waitTask: async () => {
+                await meili.duringBatchWrite?.()
+                return meili.deleteTask
+              }
+            })
           })
         }
       : null
@@ -63,6 +75,7 @@ describe.skipIf(!dbContractUrl)('search outbox on real PostgreSQL', () => {
     vi.restoreAllMocks()
     meili.enabled = false
     meili.deleteTask = { status: 'succeeded' }
+    meili.duringBatchWrite = null
     await prisma.search_outbox.deleteMany({
       where: { patch_id: { in: patchIds } }
     })
@@ -198,5 +211,22 @@ describe.skipIf(!dbContractUrl)('search outbox on real PostgreSQL', () => {
     const next = await sync.drainSearchOutbox()
     expect(next.failed).toBe(0)
     expect(await row(rejected)).toMatchObject({ attempts: 1 })
+  })
+
+  it('一批写成之后按 (patch_id, seq) 删行: 写入期间又入队的那一行留到下一轮', async () => {
+    meili.enabled = true
+    const settled = newPatchId()
+    const rewritten = newPatchId()
+    await sync.enqueueSearchOutboxBatch(prisma, [settled, rewritten])
+    const before = await row(rewritten)
+    meili.duringBatchWrite = () => sync.enqueueSearchOutbox(prisma, rewritten)
+
+    const result = await sync.drainSearchOutbox()
+
+    expect(result).toMatchObject({ outcome: 'drained', synced: 2 })
+    expect(await row(settled)).toBeNull()
+    const after = await row(rewritten)
+    expect(after).not.toBeNull()
+    expect(after!.seq).not.toBe(before!.seq)
   })
 })

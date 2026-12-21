@@ -13,8 +13,8 @@ import { acquireKvLock, releaseKvLock, renewKvLock } from '~/lib/redis'
 // progress 的持有者从拿到锁算起, stallMs 就是它能持有的最长时间
 
 export const DEFAULT_LEASE_TTL_SECONDS = 60
-// 默认的停滞上限: 远大于任何一个工作单元 (出箱的一行、计数的一批、审核池的一圈循环都在一分钟
-// 以内), 也大于不报进度的作业 (浏览量落库、群发的一拍) 的总耗时
+// 默认的停滞上限: 远大于任何一个工作单元 (搜索出箱的一批、删除出箱的一行、计数的一批、审核池的
+// 一圈循环都在一分钟以内), 也大于不报进度的作业 (浏览量落库、群发的一拍) 的总耗时
 export const DEFAULT_LEASE_STALL_MS = 10 * 60 * 1000
 // 连续这么多次续租出错 (不是「续租时发现锁已不是自己的」) 就当租约已丢: 两次即 2/3 个 TTL,
 // 在锁键自然过期之前停下

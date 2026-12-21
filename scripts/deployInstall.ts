@@ -22,7 +22,7 @@ runCommand('pnpm db:migrate')
 runCommand('pnpm db:verify --prisma')
 
 // 配了搜索引擎密钥才拉起 Meilisearch（幂等），再建索引、下发 settings、对账并在本进程里排空
-// (库里有数据时 1.4 万份约 15–30 分钟)。不能只入箱交给 cron：那样索引先以空的样子存在，
+// (库里有数据时 1.5 万份约 1 分钟)。不能只入箱交给 cron：那样索引先以空的样子存在，
 // KUN_MEILISEARCH_ENABLED 已打开时查询会从半空的索引召回，也不会降级；未配则保持旧的 Prisma 回退，跳过。
 // 搜索为可选特性，任何一步失败仅告警、不阻断安装（runCommand 会 exit(1)，故此处直接用 execSync）
 if (process.env.MEILISEARCH_ADMIN_API_KEY) {

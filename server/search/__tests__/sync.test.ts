@@ -4,12 +4,14 @@ import { meiliApiError, meiliDown } from './meiliErrors'
 const {
   getMeiliClientMock,
   patchFindUniqueMock,
+  patchFindManyMock,
   executeRawMock,
   outboxFindManyMock,
   outboxDeleteManyMock,
   outboxUpdateManyMock,
   addDocumentsMock,
   deleteDocumentMock,
+  deleteDocumentsMock,
   updateDocumentsMock,
   waitTaskMock,
   patchToSearchDocMock,
@@ -18,12 +20,14 @@ const {
 } = vi.hoisted(() => ({
   getMeiliClientMock: vi.fn(),
   patchFindUniqueMock: vi.fn(),
+  patchFindManyMock: vi.fn(),
   executeRawMock: vi.fn(),
   outboxFindManyMock: vi.fn(),
   outboxDeleteManyMock: vi.fn(),
   outboxUpdateManyMock: vi.fn(),
   addDocumentsMock: vi.fn(),
   deleteDocumentMock: vi.fn(),
+  deleteDocumentsMock: vi.fn(),
   updateDocumentsMock: vi.fn(),
   waitTaskMock: vi.fn(),
   patchToSearchDocMock: vi.fn(),
@@ -34,7 +38,7 @@ const {
 vi.mock('~/prisma/index', () => ({
   prisma: {
     $executeRaw: executeRawMock,
-    patch: { findUnique: patchFindUniqueMock },
+    patch: { findUnique: patchFindUniqueMock, findMany: patchFindManyMock },
     search_outbox: {
       findMany: outboxFindManyMock,
       deleteMany: outboxDeleteManyMock,
@@ -87,6 +91,10 @@ const row = (patchId: number, seq = 1, attempts = 0) => ({
   attempts
 })
 
+// 出箱里待取的连续 n 行, id 从 from 起
+const rows = (n: number, from = 1) =>
+  Array.from({ length: n }, (_, i) => row(from + i))
+
 // 一行的 waitTask 终态: 文档本身被拒
 const rejectedTask = {
   status: 'failed',
@@ -101,19 +109,30 @@ beforeEach(() => {
     index: () => ({
       addDocuments: addDocumentsMock,
       deleteDocument: deleteDocumentMock,
+      deleteDocuments: deleteDocumentsMock,
       updateDocuments: updateDocumentsMock
     })
   })
   patchFindUniqueMock.mockReset().mockResolvedValue({ id: 1 })
+  // 一批的 patch 默认都还在
+  patchFindManyMock
+    .mockReset()
+    .mockImplementation(
+      async ({ where }: { where: { id: { in: number[] } } }) =>
+        where.id.in.map((id) => ({ id }))
+    )
   executeRawMock.mockReset().mockResolvedValue(1)
   outboxFindManyMock.mockReset().mockResolvedValue([])
   outboxDeleteManyMock.mockReset().mockResolvedValue({ count: 1 })
   outboxUpdateManyMock.mockReset().mockResolvedValue({ count: 1 })
   addDocumentsMock.mockReset().mockReturnValue({ waitTask: waitTaskMock })
   deleteDocumentMock.mockReset().mockReturnValue({ waitTask: waitTaskMock })
+  deleteDocumentsMock.mockReset().mockReturnValue({ waitTask: waitTaskMock })
   updateDocumentsMock.mockReset().mockReturnValue({ waitTask: waitTaskMock })
   waitTaskMock.mockReset().mockResolvedValue({ status: 'succeeded' })
-  patchToSearchDocMock.mockReset().mockResolvedValue({ id: 1 })
+  patchToSearchDocMock
+    .mockReset()
+    .mockImplementation(async (patch: { id: number }) => ({ id: patch.id }))
   outboxCountMock.mockReset().mockResolvedValue(0)
   lease = new AbortController()
   withJobLeaseMock
@@ -201,36 +220,112 @@ describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
     expect(orderBy).toEqual({ updated: 'asc' })
   })
 
-  it('每处理完一行报一次进度 (写锁的停滞看门狗), 被拒的行也算', async () => {
+  it('每写完一批、逐行处理的每一行报一次进度 (写锁的停滞看门狗), 被拒的行也算', async () => {
     progressMock.mockClear()
     outboxFindManyMock.mockResolvedValueOnce([row(5), row(6)])
     waitTaskMock
-      .mockResolvedValueOnce(rejectedTask)
-      .mockResolvedValueOnce({ status: 'succeeded' })
+      .mockResolvedValueOnce(rejectedTask) // 合并任务
+      .mockResolvedValueOnce(rejectedTask) // 逐行: 5
+      .mockResolvedValueOnce({ status: 'succeeded' }) // 逐行: 6
 
     await drainSearchOutbox()
 
-    expect(progressMock).toHaveBeenCalledTimes(2)
+    expect(progressMock).toHaveBeenCalledTimes(3)
   })
 
-  it('一行被拒不阻断其余行处理', async () => {
-    outboxFindManyMock.mockResolvedValueOnce([row(5), row(6)])
-    waitTaskMock
-      .mockResolvedValueOnce(rejectedTask)
-      .mockResolvedValueOnce({ status: 'succeeded' })
+  it('取到多行时合成写入任务: 存在的一个 addDocuments, 读不到的一个 deleteDocuments, 写成后一条 deleteMany 按 (patch_id, seq) 删行', async () => {
+    outboxFindManyMock.mockResolvedValueOnce([
+      row(1, 11),
+      row(2, 12),
+      row(3, 13)
+    ])
+    patchFindManyMock.mockResolvedValueOnce([{ id: 1 }, { id: 3 }])
 
     const result = await drainSearchOutbox()
 
-    expect(outboxDeleteManyMock).toHaveBeenCalledTimes(1)
-    expect(outboxDeleteManyMock).toHaveBeenCalledWith({
+    expect(patchFindManyMock).toHaveBeenCalledExactlyOnceWith({
+      where: { id: { in: [1, 2, 3] } },
+      select: {}
+    })
+    expect(addDocumentsMock).toHaveBeenCalledExactlyOnceWith([
+      { id: 1 },
+      { id: 3 }
+    ])
+    expect(deleteDocumentsMock).toHaveBeenCalledExactlyOnceWith([2])
+    expect(outboxDeleteManyMock).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        OR: [
+          { patch_id: 1, seq: 11 },
+          { patch_id: 3, seq: 13 },
+          { patch_id: 2, seq: 12 }
+        ]
+      }
+    })
+    // 不再逐行读、逐行写
+    expect(patchFindUniqueMock).not.toHaveBeenCalled()
+    expect(deleteDocumentMock).not.toHaveBeenCalled()
+    expect(result).toEqual({ outcome: 'drained', synced: 3, failed: 0 })
+  })
+
+  it('合并任务被拒时退回逐行: 分得清是哪一份被拒, 其余照常写入', async () => {
+    outboxFindManyMock.mockResolvedValueOnce([row(5), row(6)])
+    waitTaskMock
+      .mockResolvedValueOnce(rejectedTask) // 合并任务
+      .mockResolvedValueOnce(rejectedTask) // 逐行: 5
+      .mockResolvedValueOnce({ status: 'succeeded' }) // 逐行: 6
+
+    const result = await drainSearchOutbox()
+
+    expect(addDocumentsMock).toHaveBeenCalledTimes(3)
+    expect(outboxUpdateManyMock).toHaveBeenCalledTimes(1)
+    expect(outboxUpdateManyMock.mock.calls[0][0].where).toEqual({
+      patch_id: 5,
+      seq: 1
+    })
+    expect(outboxDeleteManyMock).toHaveBeenCalledExactlyOnceWith({
+      where: { patch_id: 6, seq: 1 }
+    })
+    expect(result).toEqual({ outcome: 'drained', synced: 1, failed: 1 })
+  })
+
+  it('只有删除任务没写成时, 已写成的照常删行, 读不到的那几行退回逐行', async () => {
+    outboxFindManyMock.mockResolvedValueOnce([row(1), row(2)])
+    patchFindManyMock.mockResolvedValueOnce([{ id: 1 }])
+    patchFindUniqueMock.mockResolvedValue(null)
+    deleteDocumentsMock.mockImplementationOnce(() => {
+      throw meiliDown()
+    })
+
+    const result = await drainSearchOutbox()
+
+    expect(outboxDeleteManyMock.mock.calls.map(([args]) => args)).toEqual([
+      { where: { OR: [{ patch_id: 1, seq: 1 }] } },
+      { where: { patch_id: 2, seq: 1 } }
+    ])
+    expect(deleteDocumentMock).toHaveBeenCalledExactlyOnceWith(2)
+    expect(result).toEqual({ outcome: 'drained', synced: 2, failed: 0 })
+  })
+
+  it('一批的 PG 读取抛错时整批退回逐行, 读不出来的那一行记它自己的失败', async () => {
+    outboxFindManyMock.mockResolvedValueOnce([row(5), row(6)])
+    patchFindManyMock.mockRejectedValueOnce(new Error('pg'))
+    patchFindUniqueMock
+      .mockRejectedValueOnce(new Error('bad row'))
+      .mockResolvedValueOnce({ id: 6 })
+
+    const result = await drainSearchOutbox()
+
+    expect(outboxUpdateManyMock).toHaveBeenCalledTimes(1)
+    expect(outboxUpdateManyMock.mock.calls[0][0].where.patch_id).toBe(5)
+    expect(outboxDeleteManyMock).toHaveBeenCalledExactlyOnceWith({
       where: { patch_id: 6, seq: 1 }
     })
     expect(result).toEqual({ outcome: 'drained', synced: 1, failed: 1 })
   })
 
   // 租约丢了还接着写, 另一个写者可能已经开始, 两边按任务入队的先后写乱
-  it('写锁丢失 (租约 signal 中止) 时在下一行之前停下, 手上这一行写完', async () => {
-    outboxFindManyMock.mockResolvedValueOnce([row(1), row(2), row(3)])
+  it('写锁丢失 (租约 signal 中止) 时在下一批之前停下, 手上这一批写完', async () => {
+    outboxFindManyMock.mockResolvedValue(rows(200))
     waitTaskMock.mockImplementationOnce(async () => {
       lease.abort(new Error('lease lost'))
       return { status: 'succeeded' }
@@ -238,8 +333,24 @@ describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
 
     const result = await drainSearchOutbox({ budgetMs: 50_000 })
 
-    expect(result).toEqual({ outcome: 'paused', synced: 1, failed: 0 })
+    expect(result).toEqual({ outcome: 'paused', synced: 200, failed: 0 })
     expect(addDocumentsMock).toHaveBeenCalledTimes(1)
+    expect(outboxDeleteManyMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('逐行处理时写锁丢失, 停在下一行之前, 手上这一行写完', async () => {
+    outboxFindManyMock.mockResolvedValueOnce([row(1), row(2), row(3)])
+    waitTaskMock
+      .mockResolvedValueOnce(rejectedTask) // 合并任务
+      .mockImplementationOnce(async () => {
+        lease.abort(new Error('lease lost'))
+        return { status: 'succeeded' }
+      })
+
+    const result = await drainSearchOutbox({ budgetMs: 50_000 })
+
+    expect(result).toEqual({ outcome: 'paused', synced: 1, failed: 0 })
+    expect(addDocumentsMock).toHaveBeenCalledTimes(2)
     expect(outboxDeleteManyMock).toHaveBeenCalledExactlyOnceWith({
       where: { patch_id: 1, seq: 1 }
     })
@@ -260,19 +371,19 @@ describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
   })
 
   it('不传预算只跑一批: 满批之后不再取下一批', async () => {
-    outboxFindManyMock.mockResolvedValue(
-      Array.from({ length: 200 }, (_, i) => row(i + 1))
-    )
+    outboxFindManyMock.mockResolvedValue(rows(200))
 
     const result = await drainSearchOutbox()
 
     expect(outboxFindManyMock).toHaveBeenCalledTimes(1)
+    expect(outboxFindManyMock.mock.calls[0][0].take).toBe(200)
+    expect(addDocumentsMock).toHaveBeenCalledTimes(1)
     expect(result).toEqual({ outcome: 'paused', synced: 200, failed: 0 })
   })
 
   it('带预算时连续取批，直到取到不满一批', async () => {
     outboxFindManyMock
-      .mockResolvedValueOnce(Array.from({ length: 200 }, (_, i) => row(i + 1)))
+      .mockResolvedValueOnce(rows(200))
       .mockResolvedValueOnce([row(201)])
 
     const result = await drainSearchOutbox({ budgetMs: 50_000 })
@@ -281,10 +392,28 @@ describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
     expect(result).toEqual({ outcome: 'drained', synced: 201, failed: 0 })
   })
 
-  it('预算用完时在行与行之间停下，剩下的留给下一轮', async () => {
+  it('预算用完时在批与批之间停下，剩下的留给下一轮', async () => {
+    let now = 1_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    outboxFindManyMock.mockResolvedValue(rows(200))
+    waitTaskMock.mockImplementation(async () => {
+      now += 30_000
+      return { status: 'succeeded' }
+    })
+
+    const result = await drainSearchOutbox({ budgetMs: 50_000 })
+
+    expect(result).toEqual({ outcome: 'paused', synced: 400, failed: 0 })
+    expect(outboxDeleteManyMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('逐行处理时预算在行与行之间检查', async () => {
     let now = 1_000_000
     vi.spyOn(Date, 'now').mockImplementation(() => now)
     outboxFindManyMock.mockResolvedValueOnce([row(1), row(2), row(3)])
+    addDocumentsMock.mockImplementationOnce(() => {
+      throw meiliApiError(400, 'malformed_payload')
+    })
     waitTaskMock.mockImplementation(async () => {
       now += 30_000
       return { status: 'succeeded' }
@@ -375,7 +504,13 @@ describe('drainSearchOutbox 失败记账', () => {
     const result = await drainSearchOutbox()
 
     expect(outboxUpdateManyMock).toHaveBeenCalledTimes(1)
-    expect(outboxUpdateManyMock.mock.calls[0][0].where.patch_id).toBe(5)
+    const { where, data } = outboxUpdateManyMock.mock.calls[0][0]
+    expect(where).toEqual({ patch_id: 5, seq: 1 })
+    expect(data.attempts).toBe(1)
+    expect(data.last_error).toContain('boom')
+    // 其余的照常合成一个任务写入, 构建失败的那一行不进任务、不逐行重做
+    expect(addDocumentsMock).toHaveBeenCalledExactlyOnceWith([{ id: 6 }])
+    expect(patchFindUniqueMock).not.toHaveBeenCalled()
     expect(result).toEqual({ outcome: 'drained', synced: 1, failed: 1 })
   })
 
@@ -400,7 +535,8 @@ describe('drainSearchOutbox 失败记账', () => {
     async (_name, makeError) => {
       vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
       outboxFindManyMock.mockResolvedValueOnce([row(5, 3, 2), row(6)])
-      addDocumentsMock.mockImplementationOnce(() => {
+      // 合并任务与逐行的第一行都撞上它
+      addDocumentsMock.mockImplementation(() => {
         throw makeError()
       })
 
@@ -418,13 +554,13 @@ describe('drainSearchOutbox 失败记账', () => {
         data: { next_attempt_at: new Date(1_000_000 + MINUTE) }
       })
       expect(outboxDeleteManyMock).not.toHaveBeenCalled()
-      expect(addDocumentsMock).toHaveBeenCalledTimes(1)
+      expect(addDocumentsMock).toHaveBeenCalledTimes(2)
       expect(outboxFindManyMock).toHaveBeenCalledTimes(1)
-      expect(kunLog).toHaveBeenCalledExactlyOnceWith(
-        'search.outbox_deferred',
-        { patchId: 5 },
-        expect.anything()
-      )
+      // 合并任务的失败只记一条退回逐行, 归因在逐行时做
+      expect(vi.mocked(kunLog).mock.calls).toEqual([
+        ['search.outbox_batch_fallback', { rows: 2 }, expect.anything()],
+        ['search.outbox_deferred', { patchId: 5 }, expect.anything()]
+      ])
     }
   )
 
@@ -482,20 +618,25 @@ describe('queueSearchSync/Remove 入写出箱并即时消费', () => {
     expect(withJobLeaseMock).toHaveBeenCalledTimes(1)
   })
 
-  it('即时 kick 只连续消费约 2 秒: 积压时不在请求进程里跑整批', async () => {
+  it('即时 kick 只连续消费约 2 秒、一次只取 20 行: 积压时不在请求进程里跑整批', async () => {
     let now = 1_000_000
     vi.spyOn(Date, 'now').mockImplementation(() => now)
-    outboxFindManyMock.mockResolvedValueOnce([row(1), row(2), row(3)])
+    outboxFindManyMock.mockResolvedValue(rows(20))
     waitTaskMock.mockImplementation(async () => {
       now += 1500
       return { status: 'succeeded' }
     })
 
     queueSearchSync(9)
-    await vi.waitFor(() => expect(outboxDeleteManyMock).toHaveBeenCalled())
+    await vi.waitFor(() =>
+      expect(outboxDeleteManyMock).toHaveBeenCalledTimes(2)
+    )
     await flush()
 
     expect(outboxDeleteManyMock).toHaveBeenCalledTimes(2)
+    expect(outboxFindManyMock.mock.calls.map(([args]) => args.take)).toEqual([
+      20, 20
+    ])
   })
 
   it('删除路径同样只入队，由消费者据 DB 现状执行删除', async () => {
@@ -645,12 +786,17 @@ describe('withSearchWriter 的 applyCounts', () => {
 
   // 写锁丢失或关停时写者停在下一段之前: 手上这一段 (单文档、计数批次) 等任务终态的时间要有界
   it('等任务终态都带上限, 不超过一分钟', async () => {
-    outboxFindManyMock.mockResolvedValueOnce([row(1)])
+    // 单行写入、一批合并写入 (增与删)、计数批次
+    outboxFindManyMock
+      .mockResolvedValueOnce([row(1)])
+      .mockResolvedValueOnce([row(1), row(2)])
+    patchFindManyMock.mockResolvedValueOnce([{ id: 1 }])
+    await drainSearchOutbox()
     await drainSearchOutbox()
     await withSearchWriter('t', ({ applyCounts }) => applyCounts([counts(1)]))
 
     const timeouts = waitTaskMock.mock.calls.map(([opts]) => opts.timeout)
-    expect(timeouts).toHaveLength(2)
+    expect(timeouts).toHaveLength(4)
     for (const timeout of timeouts) {
       expect(timeout).toBeGreaterThan(0)
       expect(timeout).toBeLessThanOrEqual(60_000)
