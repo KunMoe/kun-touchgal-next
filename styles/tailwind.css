@@ -21,6 +21,15 @@
      勿因"与默认重复"删除 */
   --default-transition-duration: 150ms;
 
+  /* 站点字体栈: preflight 的 html, :host 经 --default-font-family 取它, 其余元素靠继承
+     (表单控件由 preflight 的 font: inherit 接上)。等宽字体照常由 preflight 的 code / kbd / samp / pre
+     与 font-mono 取 --font-mono。不要改回全局的 * { font-family } 规则: 不分层的普通 * 规则就压过
+     preflight 与 font-mono 工具类, 带上 !important 连 CodeMirror 注入的主题也压掉 (P19-02,
+     styles/__tests__/font-family.test.ts 守着) */
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial,
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+
   --animate-bell-shake: bell-shake 2.5s ease-in-out infinite;
   --animate-dot-in: dot-in 0.2s ease-out;
   /* 人机验证通过时对勾的描线: 时长与缓动取自 cap-widget 原来那张内嵌 SVG;

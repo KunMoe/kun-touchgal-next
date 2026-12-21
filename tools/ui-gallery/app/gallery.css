@@ -43,7 +43,7 @@
 }
 
 .gallery-caption {
-  font-family: ui-monospace, monospace !important;
+  font-family: ui-monospace, monospace;
   font-size: 11px;
   line-height: 14px;
   color: #71717a;

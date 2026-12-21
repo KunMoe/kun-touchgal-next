@@ -30,17 +30,3 @@ img {
   -webkit-user-drag: auto;
   user-drag: auto;
 }
-
-/** TODO: **/
-* {
-  font-family:
-    -apple-system,
-    BlinkMacSystemFont,
-    Helvetica Neue,
-    Helvetica,
-    Arial,
-    PingFang SC,
-    Hiragino Sans GB,
-    Microsoft YaHei,
-    sans-serif !important;
-}

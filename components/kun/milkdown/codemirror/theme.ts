@@ -44,6 +44,8 @@ export const kunCMTheme = () => {
 
     '.cm-scroller': {
       display: 'block !important',
+      // 与站内 code / font-mono 同一个等宽字体栈, 盖掉基础主题只写的 monospace
+      fontFamily: 'var(--font-mono)',
       lineHeight: '1.5',
       padding: '1rem 0.5rem',
       maxWidth: '100%',
@@ -117,7 +119,7 @@ export const kunCMTheme = () => {
       backgroundColor: 'transparent',
       border: 'none',
       borderRadius: '0.5rem',
-      fontFamily: 'var(--heroui-fonts-mono)',
+      fontFamily: 'var(--font-mono)',
       fontSize: '0.85em',
       padding: '0 0.5rem'
     },
@@ -141,7 +143,7 @@ export const kunCMTheme = () => {
 
     '.cm-tooltip-autocomplete': {
       '& > ul': {
-        fontFamily: 'var(--heroui-fonts-mono)',
+        fontFamily: 'var(--font-mono)',
         fontSize: '0.9rem',
         maxHeight: '20rem'
       },
