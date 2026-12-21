@@ -34,7 +34,8 @@ export const KunAutoImageViewer = () => {
       return
     }
 
-    const processedImages = new Set<HTMLImageElement>()
+    // 弱引用: 评论翻页、切 tab 卸载掉的图片不该被它留在内存里
+    const processedImages = new WeakSet<HTMLImageElement>()
     const controller = new AbortController()
     const { signal } = controller
 

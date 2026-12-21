@@ -34,3 +34,43 @@ export const isKunCommitEnter = (event: KunTextKeyEvent) =>
 // 自己当按钮用的非按钮元素 (role=button 的 label / div) 的激活键
 export const isKunActivationKey = (event: KunKeyEvent) =>
   isKunEnterKey(event) || event.key === ' '
+
+type KunShortcutEvent = Pick<
+  KeyboardEvent,
+  'code' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey' | 'target'
+>
+
+const FORM_FIELD_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
+
+// 焦点在这些角色上时按键归控件自己用 (菜单与选项的键入查找、滑块、自绘的输入框)
+const KEY_CONSUMING_ROLES = new Set([
+  'searchbox',
+  'slider',
+  'spinbutton',
+  'menuitem',
+  'menuitemcheckbox',
+  'menuitemradio',
+  'option',
+  'radio',
+  'textbox'
+])
+
+const isKeyConsumingTarget = (target: EventTarget | null) => {
+  // 事件也可能落在 document 上, 它没有 tagName 与 getAttribute
+  const element = target as Partial<HTMLElement> | null
+  return (
+    FORM_FIELD_TAGS.has(element?.tagName ?? '') ||
+    KEY_CONSUMING_ROLES.has(element?.getAttribute?.('role') ?? '') ||
+    element?.isContentEditable === true
+  )
+}
+
+// 全站的 Ctrl+K (去搜索页)。按物理键位认, 与键盘布局、大小写锁定无关; 多按了别的修饰键不算。
+// 焦点在输入框、编辑器里时不算: 那里的 Ctrl+K 是插入链接
+export const isKunSearchShortcut = (event: KunShortcutEvent) =>
+  event.code === 'KeyK' &&
+  event.ctrlKey &&
+  !event.metaKey &&
+  !event.shiftKey &&
+  !event.altKey &&
+  !isKeyConsumingTarget(event.target)

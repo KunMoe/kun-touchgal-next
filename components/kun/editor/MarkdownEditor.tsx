@@ -184,7 +184,11 @@ export const KunMarkdownEditor = ({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [activeTab, setActiveTab] = useState<'write' | 'preview'>('write')
   const [contentHeight, setContentHeight] = useState(minHeight)
-  const previewHtml = useMemo(() => markdownToPreviewHtml(value), [value])
+  // 只在预览标签页转换: 编辑时每按一个键都会换一次 value, 结果却没有地方显示
+  const previewHtml = useMemo(
+    () => (activeTab === 'preview' ? markdownToPreviewHtml(value) : null),
+    [activeTab, value]
+  )
 
   const [mention, setMention] = useState<{
     anchor: number
@@ -476,7 +480,7 @@ export const KunMarkdownEditor = ({
 
       {/* Content area */}
       <div className="relative">
-        {activeTab === 'write' ? (
+        {previewHtml === null ? (
           <>
             <textarea
               ref={textareaRef}

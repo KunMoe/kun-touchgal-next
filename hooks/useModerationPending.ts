@@ -1,6 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { kunFetchGet } from '~/utils/kunFetch'
 
+const requestModerationStatus = () =>
+  kunFetchGet('/user/setting/moderation-status')
+
+let inFlight: ReturnType<typeof requestModerationStatus> | null = null
+
+// 头像与签名两张卡片同时挂载, 各要同一份应答里的一个字段: 在途的请求共用一个。
+// 只共用在途的, 不留结果: 再次进入设置页要重新读
+export const loadModerationStatus = () => {
+  inFlight ??= requestModerationStatus().finally(() => {
+    inFlight = null
+  })
+  return inFlight
+}
+
 // 账户设置页读取自身头像 / 签名审核状态, 使「审核中」提示在刷新后持久展示
 export const useModerationPending = (field: 'avatarPending' | 'bioPending') => {
   const [pending, setPending] = useState(false)
@@ -9,22 +23,12 @@ export const useModerationPending = (field: 'avatarPending' | 'bioPending') => {
 
   useEffect(() => {
     let ignore = false
-    const fetchModerationStatus = async () => {
-      try {
-        const res = await kunFetchGet('/user/setting/moderation-status')
-        if (
-          !ignore &&
-          !submittedRef.current &&
-          res &&
-          typeof res !== 'string'
-        ) {
-          setPending(res[field])
-        }
-      } catch {
-        // 审核状态拉取失败不影响页面主功能, 忽略
+    // 审核状态拉取失败 (以字符串回报) 不影响页面主功能, 不提示
+    void loadModerationStatus().then((res) => {
+      if (!ignore && !submittedRef.current && res && typeof res !== 'string') {
+        setPending(res[field])
       }
-    }
-    fetchModerationStatus()
+    })
     return () => {
       ignore = true
     }

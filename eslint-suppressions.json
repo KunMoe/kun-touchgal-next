@@ -414,11 +414,6 @@
       "count": 1
     }
   },
-  "hooks/useModerationPending.ts": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
   "lib/crypto/secretBox.ts": {
     "kun/inv-config-01": {
       "count": 1

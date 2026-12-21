@@ -4,7 +4,8 @@ import {
   isKunCommitEnter,
   isKunEnterKey,
   isKunImeEnter,
-  isKunImeKey
+  isKunImeKey,
+  isKunSearchShortcut
 } from '../kunKeyboard'
 
 const key = (key: string, keyCode: number, isComposing: boolean) => ({
@@ -123,4 +124,74 @@ describe('激活键', () => {
     expect(isKunActivationKey({ key: 'Tab' })).toBe(false)
     expect(isKunActivationKey({ key: 'Escape' })).toBe(false)
   })
+})
+
+// 用 react-hotkeys-hook 时的行为照搬: 它的 'ctrl+k' 按物理键位认、别的修饰键一个都不许多,
+// 焦点在表单控件、可编辑区域或下面这些角色上时不触发
+describe('全站搜索的 Ctrl+K', () => {
+  const target = (
+    tagName: string,
+    {
+      role = null,
+      isContentEditable = false
+    }: { role?: string | null; isContentEditable?: boolean } = {}
+  ) =>
+    ({
+      tagName,
+      isContentEditable,
+      getAttribute: (name: string) => (name === 'role' ? role : null)
+    }) as unknown as EventTarget
+
+  const press = (
+    overrides: Partial<Parameters<typeof isKunSearchShortcut>[0]> = {}
+  ) =>
+    isKunSearchShortcut({
+      code: 'KeyK',
+      ctrlKey: true,
+      metaKey: false,
+      shiftKey: false,
+      altKey: false,
+      target: target('BODY'),
+      ...overrides
+    })
+
+  it('焦点在页面或普通按钮、链接上时触发', () => {
+    expect(press()).toBe(true)
+    expect(press({ target: target('BUTTON') })).toBe(true)
+    expect(press({ target: target('A', { role: 'button' }) })).toBe(true)
+  })
+
+  it('事件落在 document 上或没有目标时不抛错', () => {
+    expect(press({ target: {} as EventTarget })).toBe(true)
+    expect(press({ target: null })).toBe(true)
+  })
+
+  it.each([
+    ['单按 K', { ctrlKey: false }],
+    ['Cmd+K', { ctrlKey: false, metaKey: true }],
+    ['Ctrl+Cmd+K', { metaKey: true }],
+    ['Ctrl+Shift+K', { shiftKey: true }],
+    ['Ctrl+Alt+K', { altKey: true }],
+    ['Ctrl+J', { code: 'KeyJ' }],
+    ['只按下 Ctrl', { code: 'ControlLeft' }]
+  ])('%s 不触发', (_name, overrides) => {
+    expect(press(overrides)).toBe(false)
+  })
+
+  it.each(['INPUT', 'TEXTAREA', 'SELECT'])('焦点在 %s 里不触发', (tagName) => {
+    expect(press({ target: target(tagName) })).toBe(false)
+  })
+
+  it('焦点在可编辑区域 (简介编辑器) 里不触发', () => {
+    expect(press({ target: target('DIV', { isContentEditable: true }) })).toBe(
+      false
+    )
+  })
+
+  it.each(['menuitem', 'option', 'slider', 'textbox'])(
+    '焦点在 role=%s 上不触发',
+    (role) => {
+      expect(press({ target: target('DIV', { role }) })).toBe(false)
+    }
+  )
 })
