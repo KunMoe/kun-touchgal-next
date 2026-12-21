@@ -10,7 +10,7 @@ import { CircleOff, Pencil, Trash2 } from 'lucide-react'
 import { TagDetail } from '~/types/api/tag'
 import { KunLoading } from '~/components/kun/Loading'
 import { KunHeader } from '~/components/kun/Header'
-import { useMounted } from '~/hooks/useMounted'
+import { useKunPageReset } from '~/hooks/useKunPageReset'
 import { GalgameCard } from '~/components/galgame/Card'
 import { KunNull } from '~/components/kun/Null'
 import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
@@ -71,7 +71,7 @@ export const TagDetailContainer = ({
   total,
   filterEndYear
 }: Props) => {
-  const isMounted = useMounted()
+  const didSkipInitialFetch = useRef(false)
   const user = useUserStore((state) => state.user)
   // 筛选只活在组件里, 地址栏的查询串不读 (站内没有生产者); 初值与 SSR 取第 1 页的默认查询一致
   const [page, setPage] = useState(1)
@@ -116,12 +116,7 @@ export const TagDetailContainer = ({
   } = useDisclosure()
   const [hasOpenedDelete, setHasOpenedDelete] = useState(false)
   const isBlocked = user.blockedTagIds.includes(tag.id)
-  const withPageReset = <T,>(setter: (value: T) => void) => {
-    return (value: T) => {
-      setPage(1)
-      setter(value)
-    }
-  }
+  const withPageReset = useKunPageReset(setPage)
 
   const fetchPatches = async () => {
     const requestId = latestFetchRequestIdRef.current + 1
@@ -187,8 +182,9 @@ export const TagDetailContainer = ({
   }
 
   useEffect(() => {
-    if (!isMounted) {
+    if (!didSkipInitialFetch.current) {
       // 首屏用 SSR 数据, 不 fetch
+      didSkipInitialFetch.current = true
       return
     }
     fetchPatches()

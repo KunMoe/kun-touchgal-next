@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
+import { useKunPageReset } from '~/hooks/useKunPageReset'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { KunHeader } from '~/components/kun/Header'
@@ -81,12 +82,7 @@ export const SearchPage = ({ filterEndYear }: Props) => {
     DEFAULT_GALGAME_MIN_RATING_COUNT
   )
   const [debouncedMinRatingCount] = useDebounce(minRatingCount, 400)
-  const withPageReset = <T,>(setter: (value: T) => void) => {
-    return (value: T) => {
-      setPage(1)
-      setter(value)
-    }
-  }
+  const withPageReset = useKunPageReset(setPage)
 
   const [showHistory, setShowHistory] = useState(false)
   const searchData = useSearchStore((state) => state.data)

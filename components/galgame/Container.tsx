@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { useKunPageReset } from '~/hooks/useKunPageReset'
 import { kunFetchGet } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { GalgameCard } from './Card'
@@ -44,12 +45,7 @@ export const CardContainer = ({
   const [minRatingCount, setMinRatingCount] = useState(
     DEFAULT_GALGAME_MIN_RATING_COUNT
   )
-  const withPageReset = <T,>(setter: (value: T) => void) => {
-    return (value: T) => {
-      setPage(1)
-      setter(value)
-    }
-  }
+  const withPageReset = useKunPageReset(setPage)
 
   const fetchPatches = async () => {
     const requestId = latestFetchRequestIdRef.current + 1
