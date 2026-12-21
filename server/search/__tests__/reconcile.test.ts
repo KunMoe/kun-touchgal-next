@@ -229,6 +229,18 @@ describe('detectSearchDrift 只读检测', () => {
     )
   })
 
+  it('每读完索引的一页、PG 的一批报一次进度', async () => {
+    getDocumentsMock
+      .mockResolvedValueOnce({ results: [{ id: 1, docHash: 'x' }], total: 2 })
+      .mockResolvedValueOnce({ results: [{ id: 2, docHash: 'y' }], total: 2 })
+    pgBatches([payload(1)], [payload(2)], [payload(3)])
+    const progress = vi.fn()
+
+    await detectSearchDrift({ progress })
+
+    expect(progress).toHaveBeenCalledTimes(5)
+  })
+
   it('未配置 Meili 时抛错且不触碰数据库', async () => {
     getMeiliClientMock.mockReturnValue(null)
 
@@ -238,6 +250,40 @@ describe('detectSearchDrift 只读检测', () => {
 })
 
 describe('reconcileSearchIndex 检测 + 入箱', () => {
+  // 索引里的 9 不在 PG: 拿扫了一半的结果入箱, 没扫到的作品都会跟着它被当成多余
+  it('读 PG 途中被叫停: 手上这一批做完就抛出 signal 的 reason, 什么都不入箱', async () => {
+    const stop = new AbortController()
+    const reason = new Error('关停')
+    indexHas([{ id: 1 }, { id: 2 }, { id: 9 }])
+    patchFindManyMock.mockImplementationOnce(async () => {
+      stop.abort(reason)
+      return [payload(1)]
+    })
+    pgBatches([payload(2)])
+
+    await expect(reconcileSearchIndex({ signal: stop.signal })).rejects.toBe(
+      reason
+    )
+    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
+    expect(enqueueBatchMock).not.toHaveBeenCalled()
+  })
+
+  it('读索引途中被叫停: 不再读下一页, 也不读 PG', async () => {
+    const stop = new AbortController()
+    const reason = new Error('关停')
+    getDocumentsMock.mockImplementation(async () => {
+      stop.abort(reason)
+      return { results: [{ id: 1 }], total: 5000 }
+    })
+
+    await expect(reconcileSearchIndex({ signal: stop.signal })).rejects.toBe(
+      reason
+    )
+    expect(getDocumentsMock).toHaveBeenCalledTimes(1)
+    expect(patchFindManyMock).not.toHaveBeenCalled()
+    expect(enqueueBatchMock).not.toHaveBeenCalled()
+  })
+
   it('三类 id 一起按对账模式入箱, 多余的文档也只入箱、不直接删除', async () => {
     const stale = payload(2)
     indexHas([
