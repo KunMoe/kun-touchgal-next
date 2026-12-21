@@ -8,7 +8,7 @@ import { KunButton } from '~/components/ui/Button'
 import { Chip } from '~/components/ui/Chip'
 import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Link } from '~/components/ui/Link'
-import { Pencil } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { useMounted } from '~/hooks/useMounted'
 import { KunHeader } from '~/components/kun/Header'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
@@ -16,9 +16,10 @@ import { KunLoading } from '~/components/kun/Loading'
 import { GalgameCard } from '~/components/galgame/Card'
 import { KunNull } from '~/components/kun/Null'
 import { KunPagination } from '~/components/kun/Pagination'
-import { kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
+import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
+import { kunLazyDialogFailed } from '~/components/kun/lazy/kunLazyDialogFailed'
+import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'
 import { LazyCompanyFormModal } from '../form/LazyCompanyFormModal'
-import { DeleteCompanyModal } from './DeleteCompanyModal'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { kunFetchGet } from '~/utils/kunFetch'
 import { SUPPORTED_LANGUAGE_MAP } from '~/constants/resource'
@@ -41,6 +42,15 @@ import {
 } from '~/utils/galgameFilter'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 
+// 只有管理员用得到, 静态导入会让每位访客首屏多下约 2.7KB gz
+const DeleteCompanyModal = kunLazy(
+  () => import('./DeleteCompanyModal').then((m) => m.DeleteCompanyModal),
+  {
+    fallback: <LazyDialogFallback hint="正在加载弹窗..." />,
+    failed: kunLazyDialogFailed
+  }
+)
+
 interface Props {
   initialCompany: CompanyDetail
   initialPatches: GalgameCard[]
@@ -56,6 +66,12 @@ export const CompanyDetailContainer: FC<Props> = ({
 }) => {
   const { isOpen, onOpen, onClose } = useDisclosure()
   const [hasOpenedEdit, setHasOpenedEdit] = useState(false)
+  const {
+    isOpen: isDeleteOpen,
+    onOpen: onOpenDelete,
+    onClose: onCloseDelete
+  } = useDisclosure()
+  const [hasOpenedDelete, setHasOpenedDelete] = useState(false)
 
   const isMounted = useMounted()
   const user = useUserStore((state) => state.user)
@@ -228,10 +244,28 @@ export const CompanyDetailContainer: FC<Props> = ({
                 >
                   编辑会社信息
                 </KunButton>
-                <DeleteCompanyModal company={company} />
+                <KunButton
+                  variant="flat"
+                  color="danger"
+                  onPress={() => {
+                    setHasOpenedDelete(true)
+                    onOpenDelete()
+                  }}
+                  {...kunPreloadIntentProps(DeleteCompanyModal)}
+                  startContent={<Trash2 />}
+                >
+                  删除该会社
+                </KunButton>
               </div>
             )}
             {/* 首次打开后保持挂载, 保留关闭动画 */}
+            {hasOpenedDelete && (
+              <DeleteCompanyModal
+                company={company}
+                isOpen={isDeleteOpen}
+                onClose={onCloseDelete}
+              />
+            )}
             {hasOpenedEdit && (
               <LazyCompanyFormModal
                 type="edit"

@@ -228,9 +228,6 @@
     }
   },
   "components/kun/milkdown/EditorProvider.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "jsx-a11y/click-events-have-key-events": {
       "count": 1
     },

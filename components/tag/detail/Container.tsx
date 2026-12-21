@@ -6,7 +6,7 @@ import { kunFetchDelete, kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { User } from '~/components/ui/User'
 import { Chip } from '~/components/ui/Chip'
 import { useDisclosure } from '~/components/ui/useDisclosure'
-import { CircleOff, Pencil } from 'lucide-react'
+import { CircleOff, Pencil, Trash2 } from 'lucide-react'
 import { TagDetail } from '~/types/api/tag'
 import { KunLoading } from '~/components/kun/Loading'
 import { KunHeader } from '~/components/kun/Header'
@@ -16,7 +16,6 @@ import { KunNull } from '~/components/kun/Null'
 import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
 import { kunLazyDialogFailed } from '~/components/kun/lazy/kunLazyDialogFailed'
 import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'
-import { DeleteTagModal } from './DeleteTagModal'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { useUserStore } from '~/store/userStore'
@@ -46,6 +45,15 @@ const EditTagModal = kunLazy(
   () => import('./EditTagModal').then((m) => m.EditTagModal),
   {
     fallback: <LazyDialogFallback hint="正在加载编辑器..." />,
+    failed: kunLazyDialogFailed
+  }
+)
+
+// 同样只有管理员用得到, 静态导入会让每位访客首屏多下约 2.7KB gz
+const DeleteTagModal = kunLazy(
+  () => import('./DeleteTagModal').then((m) => m.DeleteTagModal),
+  {
+    fallback: <LazyDialogFallback hint="正在加载弹窗..." />,
     failed: kunLazyDialogFailed
   }
 )
@@ -101,6 +109,12 @@ export const TagDetailContainer = ({
   const [updatingBlockedTag, setUpdatingBlockedTag] = useState(false)
   const { isOpen, onOpen, onClose } = useDisclosure()
   const [hasOpenedEdit, setHasOpenedEdit] = useState(false)
+  const {
+    isOpen: isDeleteOpen,
+    onOpen: onOpenDelete,
+    onClose: onCloseDelete
+  } = useDisclosure()
+  const [hasOpenedDelete, setHasOpenedDelete] = useState(false)
   const isBlocked = user.blockedTagIds.includes(tag.id)
   const withPageReset = <T,>(setter: (value: T) => void) => {
     return (value: T) => {
@@ -265,7 +279,27 @@ export const TagDetailContainer = ({
                 {isBlocked ? '取消屏蔽' : '屏蔽该标签'}
               </KunButton>
 
-              <DeleteTagModal tag={tag} />
+              {can(user, 'tag.manage') && (
+                <KunButton
+                  variant="flat"
+                  color="danger"
+                  onPress={() => {
+                    setHasOpenedDelete(true)
+                    onOpenDelete()
+                  }}
+                  {...kunPreloadIntentProps(DeleteTagModal)}
+                  startContent={<Trash2 />}
+                >
+                  删除该标签
+                </KunButton>
+              )}
+              {hasOpenedDelete && (
+                <DeleteTagModal
+                  tag={tag}
+                  isOpen={isDeleteOpen}
+                  onClose={onCloseDelete}
+                />
+              )}
 
               {can(user, 'tag.manage') && (
                 <KunButton

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 // 标签 / 会社的创建与编辑弹窗只有管理员用得到, 却连带 zod 全量 / RHF / Select.
 // 静态导入时 Turbopack 把整组块挂进页面入口, 每位访客首屏多下 14-131KB gz
 // (/company -27%, /tag/[id] 与 /company/[id] -22%). 任何一处退回静态导入都会复发.
+// 两个删除弹窗没有表单, 各约 2.7KB gz
 // /[id] 的标签 / 会社关联编辑器同理 (Input / Checkbox / ScrollShadow, -18.9KB gz)
 const readSource = (file: string) =>
   readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf-8')
@@ -38,6 +39,13 @@ const modalCases = [
     null
   ],
   [
+    '../tag/detail/Container.tsx',
+    'DeleteTagModal',
+    '../tag/detail/Container.tsx',
+    './DeleteTagModal',
+    null
+  ],
+  [
     '../company/CompanyHeader.tsx',
     'CompanyFormModal',
     '../company/form/LazyCompanyFormModal.tsx',
@@ -50,6 +58,13 @@ const modalCases = [
     '../company/form/LazyCompanyFormModal.tsx',
     './CompanyFormModal',
     '../form/LazyCompanyFormModal'
+  ],
+  [
+    '../company/detail/Container.tsx',
+    'DeleteCompanyModal',
+    '../company/detail/Container.tsx',
+    './DeleteCompanyModal',
+    null
   ]
 ] as const
 
