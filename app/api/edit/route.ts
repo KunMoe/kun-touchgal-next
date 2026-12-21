@@ -54,9 +54,9 @@ export const POST = kunRoute.post({
     if (typeof tagResult === 'string') {
       return NextResponse.json(tagResult)
     }
-    const bannerArrayBuffer = await new Response(banner)?.arrayBuffer()
+    const bannerArrayBuffer = await banner.arrayBuffer()
     const bannerOriginalArrayBuffer = bannerOriginal
-      ? await new Response(bannerOriginal)?.arrayBuffer()
+      ? await bannerOriginal.arrayBuffer()
       : undefined
 
     const response = await createGalgame(

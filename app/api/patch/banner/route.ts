@@ -35,9 +35,9 @@ export const POST = kunRoute.post({
   maxBytes: KUN_BODY_BUDGET.imagePair,
   input: updatePatchBannerSchema,
   handler: async ({ input }) => {
-    const image = await new Response(input.image)?.arrayBuffer()
+    const image = await input.image.arrayBuffer()
     const originalImage = input.imageOriginal
-      ? await new Response(input.imageOriginal)?.arrayBuffer()
+      ? await input.imageOriginal.arrayBuffer()
       : undefined
 
     return updatePatchBanner(

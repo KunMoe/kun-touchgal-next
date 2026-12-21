@@ -171,7 +171,7 @@ export const POST = kunRoute.post({
   maxBytes: KUN_BODY_BUDGET.image,
   input: avatarSchema,
   handler: async ({ input, actor: payload }) => {
-    const avatar = await new Response(input.avatar)?.arrayBuffer()
+    const avatar = await input.avatar.arrayBuffer()
 
     return updateUserAvatar(payload, avatar)
   }
