@@ -9,9 +9,9 @@ const {
   kickS3DeletionDrainMock,
   patchFindFirstMock,
   patchFindUniqueMock,
+  reservePatchIdMock,
   transactionMock,
   patchCreateMock,
-  patchUpdateMock,
   ratingStatCreateMock,
   aliasCreateManyMock,
   userUpdateMock,
@@ -28,9 +28,9 @@ const {
   kickS3DeletionDrainMock: vi.fn(),
   patchFindFirstMock: vi.fn(),
   patchFindUniqueMock: vi.fn(),
+  reservePatchIdMock: vi.fn(),
   transactionMock: vi.fn(),
   patchCreateMock: vi.fn(),
-  patchUpdateMock: vi.fn(),
   ratingStatCreateMock: vi.fn(),
   aliasCreateManyMock: vi.fn(),
   userUpdateMock: vi.fn(),
@@ -43,7 +43,7 @@ const {
 }))
 
 const transactionClient = {
-  patch: { create: patchCreateMock, update: patchUpdateMock },
+  patch: { create: patchCreateMock },
   patch_rating_stat: { create: ratingStatCreateMock },
   patch_alias: { createMany: aliasCreateManyMock },
   user: { update: userUpdateMock },
@@ -63,6 +63,7 @@ vi.mock('~/server/storage/s3Outbox', () => ({
 vi.mock('~/prisma/index', () => ({
   prisma: {
     patch: { findFirst: patchFindFirstMock, findUnique: patchFindUniqueMock },
+    $queryRaw: reservePatchIdMock,
     $transaction: transactionMock
   }
 }))
@@ -84,6 +85,7 @@ vi.mock('~/app/api/edit/_postToIndexNow', () => ({
   postToIndexNow: postToIndexNowMock
 }))
 
+import { prisma } from '~/prisma/index'
 import { createGalgame } from '../create'
 
 const createPng = async (
@@ -143,6 +145,15 @@ const bannerKeys = () => [
   `${bannerDir()}/banner-full.avif`
 ]
 
+// 没建成时回收这个版本的三个 key (没写的 full 删了也成功): 经删除写出箱, 用事务外的 client
+// (事务已回滚或没开起来), 真正删之前还会按指针判一次在不在用
+const expectBannerRecycled = () => {
+  expect(bannerDir()).toMatch(VERSION_DIR)
+  expect(enqueueS3DeletionMock.mock.calls).toEqual([[prisma, bannerKeys()]])
+  expect(kickS3DeletionDrainMock).toHaveBeenCalledTimes(1)
+  expect(deleteFileFromS3Mock).not.toHaveBeenCalled()
+}
+
 // 忠实模拟 Prisma 交互式事务的提交语义: 回调 resolve 即提交(哪怕 resolve 的是表示
 // 业务错误的字符串), 只有抛出才回滚. 断言 committed 才能区分"回滚"与"提交了半成品",
 // 只断言返回值的话两者长得一模一样 —— 而那正是本文件守护的缺陷类
@@ -157,6 +168,7 @@ describe('createGalgame', () => {
     patchFindFirstMock.mockResolvedValue(null)
     // 补偿清理的守卫查询: 默认 null = 事务确已回滚
     patchFindUniqueMock.mockResolvedValue(null)
+    reservePatchIdMock.mockResolvedValue([{ id: 42 }])
     patchCreateMock.mockResolvedValue({ id: 42 })
     transactionMock.mockImplementation(
       async (callback: (tx: typeof transactionClient) => unknown) => {
@@ -167,30 +179,26 @@ describe('createGalgame', () => {
     )
   })
 
-  it('banner 编码失败时不开启事务, 不留下半成品 patch 行', async () => {
+  it('banner 编码失败时不取号、不上传、不开启事务', async () => {
     const bomb = await createPng(8000, 7000) // 56M > 50M 像素上限
 
     const res = await createGalgame(makeInput(bomb), 1)
 
     expect(res).toBe('图片尺寸过大')
+    expect(reservePatchIdMock).not.toHaveBeenCalled()
     expect(transactionMock).not.toHaveBeenCalled()
     expect(patchCreateMock).not.toHaveBeenCalled()
     expect(uploadImageToS3Mock).not.toHaveBeenCalled()
   }, 30000)
 
-  it('S3 上传失败时抛出而非返回, 使事务回滚', async () => {
+  it('S3 上传失败时抛出, 不开启事务, 回收已写的对象', async () => {
     const image = await createPng(400, 300)
     uploadImageToS3Mock.mockRejectedValue(new Error('S3 down'))
 
     await expect(createGalgame(makeInput(image), 1)).rejects.toThrow('S3 down')
-    expect(committed).toBe(false)
-    expect(patchUpdateMock).not.toHaveBeenCalled()
-    expect(enqueueSearchOutboxMock).not.toHaveBeenCalled()
-    // 清理登记早于上传: 部分写入成功也会被补偿清理; 三个 key 全删 (删除幂等)
-    expect(bannerDir()).toMatch(VERSION_DIR)
-    expect(deleteFileFromS3Mock.mock.calls.map(([key]) => key)).toEqual(
-      bannerKeys()
-    )
+    expect(transactionMock).not.toHaveBeenCalled()
+    // 部分写入成功也要回收: 三个 key 全部入队
+    expectBannerRecycled()
   }, 30000)
 
   it('bangumi_id 预检命中时返回重复提示, 不开启事务', async () => {
@@ -266,12 +274,11 @@ describe('createGalgame', () => {
     expect(committed).toBe(false)
     expect(invalidateUserSessionMock).not.toHaveBeenCalled()
     expect(kickSearchOutboxDrainMock).not.toHaveBeenCalled()
-    // P2002 抛自 patch.create, 早于上传, 不应触发 banner 补偿清理
-    expect(patchFindUniqueMock).not.toHaveBeenCalled()
-    expect(deleteFileFromS3Mock).not.toHaveBeenCalled()
+    // 撞上时封面已经传完
+    expectBannerRecycled()
   }, 30000)
 
-  it('上传成功后事务内步骤失败时, 补偿删除已上传的 banner 对象', async () => {
+  it('事务内步骤失败时回收已上传的封面', async () => {
     const image = await createPng(400, 300)
     ratingStatCreateMock.mockRejectedValueOnce(new Error('db glitch'))
 
@@ -279,37 +286,42 @@ describe('createGalgame', () => {
       'db glitch'
     )
     expect(committed).toBe(false)
-    expect(bannerDir()).toMatch(VERSION_DIR)
-    expect(deleteFileFromS3Mock.mock.calls.map(([key]) => key)).toEqual(
-      bannerKeys()
-    )
-    expect(enqueueS3DeletionMock).not.toHaveBeenCalled()
+    expectBannerRecycled()
   }, 30000)
 
-  it('补偿即时删除失败时, 失败的 key 落删除写出箱兜底', async () => {
+  // 封面在事务之前就已上传: 清理登记在回调里的话, 回调没有执行就没有人回收
+  it('事务没开起来 (拿不到连接) 时同样回收', async () => {
     const image = await createPng(400, 300)
-    ratingStatCreateMock.mockRejectedValueOnce(new Error('db glitch'))
-    deleteFileFromS3Mock.mockRejectedValue(new Error('S3 flaky'))
+    transactionMock.mockRejectedValue(new Error('pool timeout'))
 
     await expect(createGalgame(makeInput(image), 1)).rejects.toThrow(
-      'db glitch'
+      'pool timeout'
     )
-    const { prisma } = await import('~/prisma/index')
-    // 入箱必须用全局 client (事务已回滚, tx client 不可用)
-    expect(enqueueS3DeletionMock).toHaveBeenCalledWith(prisma, bannerKeys())
-    expect(kickS3DeletionDrainMock).toHaveBeenCalledTimes(1)
+    expect(patchCreateMock).not.toHaveBeenCalled()
+    expectBannerRecycled()
   }, 30000)
 
-  it('patch 行仍存在 (commit 响应丢失但实际已提交) 时不删 S3 对象', async () => {
+  it('commit 抛错而 patch 行已指向这个版本 (其实提交了) 时不回收', async () => {
     const image = await createPng(400, 300)
-    ratingStatCreateMock.mockRejectedValueOnce(new Error('connection reset'))
-    patchFindUniqueMock.mockResolvedValue({ id: 42 })
+    transactionMock.mockImplementation(
+      async (callback: (tx: typeof transactionClient) => unknown) => {
+        await callback(transactionClient)
+        throw new Error('connection reset')
+      }
+    )
+    patchFindUniqueMock.mockImplementation(async () => ({
+      banner: patchCreateMock.mock.calls[0][0].data.banner
+    }))
 
     await expect(createGalgame(makeInput(image), 1)).rejects.toThrow(
       'connection reset'
     )
-    expect(deleteFileFromS3Mock).not.toHaveBeenCalled()
+    expect(patchFindUniqueMock).toHaveBeenCalledWith({
+      where: { id: 42 },
+      select: { banner: true }
+    })
     expect(enqueueS3DeletionMock).not.toHaveBeenCalled()
+    expect(kickS3DeletionDrainMock).not.toHaveBeenCalled()
   }, 30000)
 
   it('非 P2002 的错误继续抛出', async () => {
@@ -328,10 +340,14 @@ describe('createGalgame', () => {
 
     expect(typeof res).toBe('object')
     expect(committed).toBe(true)
-    // 事务里有 banner 上传, 靠 60 秒超时撑住; 执行器自己的选项不能混进 Prisma 的事务选项
-    expect(transactionMock).toHaveBeenCalledWith(expect.any(Function), {
-      timeout: 60000
-    })
+    // 事务里只剩数据库写入, 用默认超时; 执行器自己的选项不能混进 Prisma 的事务选项
+    expect(transactionMock.mock.calls).toEqual([[expect.any(Function)]])
+    // 取号 → 上传 → 开事务: 上传期间不占着数据库连接
+    const [reserved] = reservePatchIdMock.mock.invocationCallOrder
+    const uploads = uploadImageToS3Mock.mock.invocationCallOrder
+    const [began] = transactionMock.mock.invocationCallOrder
+    expect(reserved).toBeLessThan(Math.min(...uploads))
+    expect(Math.max(...uploads)).toBeLessThan(began)
     expect(patchCreateMock).toHaveBeenCalledTimes(1)
     // 没填官方链接: 可空列存 NULL, 不存空串
     expect(patchCreateMock.mock.calls[0][0].data.official_link).toBeNull()
@@ -340,13 +356,12 @@ describe('createGalgame', () => {
     expect(uploadImageToS3Mock.mock.calls.map(([key]) => key)).toEqual(
       bannerKeys().slice(0, 2)
     )
-    // 指针就是写入的主图地址
-    expect(patchUpdateMock).toHaveBeenCalledWith({
-      where: { id: 42 },
-      data: {
-        banner: `${process.env.KUN_VISUAL_NOVEL_IMAGE_BED_URL}/${bannerDir()}/banner.avif`
-      }
+    // 行用预先取好的 id 建, 指针就是写入的主图地址, 不再回写一次
+    expect(patchCreateMock.mock.calls[0][0].data).toMatchObject({
+      id: 42,
+      banner: `${process.env.KUN_VISUAL_NOVEL_IMAGE_BED_URL}/${bannerDir()}/banner.avif`
     })
+    expect(enqueueS3DeletionMock).not.toHaveBeenCalled()
     expect(ratingStatCreateMock).toHaveBeenCalledTimes(1)
     expect(aliasCreateManyMock).toHaveBeenCalledTimes(1)
     // 发布奖励与封面占用的当日图片计数同一条 UPDATE, 奖励在同一个事务里记一行流水

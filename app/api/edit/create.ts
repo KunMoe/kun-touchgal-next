@@ -5,13 +5,10 @@ import { kunLog } from '~/lib/log.server'
 import { kunTx } from '~/server/db/tx'
 import { creditGalgamePublish } from '~/server/points/account'
 import { encodePatchBanner } from './_upload'
-import { putPatchBannerSet } from '~/server/storage/patchBanner'
-import { newPatchBannerSet } from '~/server/storage/imageObjects'
-import { deleteFileFromS3 } from '~/lib/s3'
 import {
-  enqueueS3Deletion,
-  kickS3DeletionDrain
-} from '~/server/storage/s3Outbox'
+  recycleUncommittedPatchBanner,
+  writePatchBannerVersion
+} from '~/server/storage/patchBanner'
 import { patchCreateSchema } from '~/validations/edit'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import { postToIndexNow } from './_postToIndexNow'
@@ -26,36 +23,12 @@ import {
   kickSearchOutboxDrain
 } from '~/server/search/sync'
 
-// 事务回滚后的 banner 孤儿补偿: S3 上传发生在事务内, 回滚使对象失去 DB 引用, 而自增
-// id 不随回滚回退、永不复用, patch/ 前缀又无 lifecycle 规则, 对象会永久滞留. 先查
-// patch 行是否存在 —— 存在说明是 commit 响应丢失但实际已提交的极端情形, 此时不删
-// (误删会砍掉活行的 banner); 不存在才即时删除, 删除失败的 key 落删除写出箱由 worker
-// 兜底重试 (与 patch/resource/_helper.ts 的 bind 补偿同款). 全程 best-effort 吞错:
-// 原始事务错误必须原样交回调用方分流, 孤儿残留是可接受的次级损失
-const cleanupRolledBackBanner = async (patchId: number, keys: string[]) => {
-  try {
-    const committed = await prisma.patch.findUnique({
-      where: { id: patchId },
-      select: { id: true }
-    })
-    if (committed) {
-      return
-    }
-    const failedKeys: string[] = []
-    await Promise.all(
-      keys.map((key) =>
-        deleteFileFromS3(key).catch(() => {
-          failedKeys.push(key)
-        })
-      )
-    )
-    if (failedKeys.length) {
-      await enqueueS3Deletion(prisma, failedKeys)
-      kickS3DeletionDrain()
-    }
-  } catch {
-    // 补偿链自身的失败不上抛
-  }
+// 事务之外先取好 patch 的 id: 封面的 S3 key 带着它, 上传就能排在事务之前。与 patch.create 走同一个
+// 序列, 不会与别的建档撞号; 之后没建成的话这个号作废 (回滚本来也不退号)
+const reservePatchId = async () => {
+  const [{ id }] = await prisma.$queryRaw<{ id: number }[]>`
+    SELECT nextval(pg_get_serial_sequence('patch', 'id'))::int AS id`
+  return id
 }
 
 type CreateGalgameInput = Omit<
@@ -153,18 +126,22 @@ export const createGalgame = async (input: CreateGalgameInput, uid: number) => {
     return `Galgame Steam ID 与游戏 ID 为 ${steamPatch.unique_id} 的游戏重复`
   }
 
-  // 编码与校验在事务外完成: 编码可达十几秒, 不占着事务与连接
+  // 编码、校验与上传都在事务外完成: 编码可达十几秒, 上传要等 S3, 不占着事务与连接
   const encodedBanner = await encodePatchBanner(banner, bannerOriginal)
   if (typeof encodedBanner === 'string') {
     return encodedBanner
   }
 
-  // 事务里有 S3 上传, 不能开 retry: 重放后提交的话, 上一轮上传的对象没有人清理
+  const newId = await reservePatchId()
+  // 封面的第一个版本, 与换封面写的是同一种版本目录
+  const bannerSet = await writePatchBannerVersion(newId, encodedBanner)
+
   const res = await kunTx(
     'edit.create',
-    async ({ tx: prisma, onRollback }) => {
-      const patch = await prisma.patch.create({
+    async ({ tx: prisma }) => {
+      await prisma.patch.create({
         data: {
+          id: newId,
           name,
           unique_id: galgameUniqueId,
           vndb_id: normalizedVndbId ? normalizedVndbId : null,
@@ -177,27 +154,10 @@ export const createGalgame = async (input: CreateGalgameInput, uid: number) => {
           official_link: normalizeOfficialLink(officialLink),
           introduction,
           user_id: uid,
-          banner: '',
+          banner: bannerSet.pointer,
           released,
           content_limit: contentLimit
         }
-      })
-
-      const newId = patch.id
-      // 封面的第一个版本, 目录与指针取自 newPatchBannerSet (换封面时写的也是这种版本目录)
-      const bannerSet = newPatchBannerSet(newId)
-
-      // 没有提交 (或 commit 结果不确定) 时补偿清理已上传的 banner 对象。登记在上传之前:
-      // putPatchBannerSet 部分成功后抛错时已有对象落盘; 三个 key 全删 (没写的 full 删了也成功),
-      // 宁多删不漏删
-      onRollback('banner', () =>
-        cleanupRolledBackBanner(newId, Object.values(bannerSet.keys))
-      )
-      await putPatchBannerSet(encodedBanner, bannerSet)
-
-      await prisma.patch.update({
-        where: { id: newId },
-        data: { banner: bannerSet.pointer }
       })
 
       // Ensure rating_stat row exists for this patch
@@ -222,16 +182,14 @@ export const createGalgame = async (input: CreateGalgameInput, uid: number) => {
       // 事务性入队：与 patch.create 原子提交，关闭崩溃丢失窗口；tags 由后续
       // processSubmittedExternalData 另行写入，它写完之后自己再入队一次
       await enqueueSearchOutbox(prisma, newId)
-
-      return { patchId: newId }
     },
     {
-      timeout: 60000,
+      // 封面在事务开始之前就已上传: 没有提交 (连事务没开起来也算) 时回收
+      onRollback: () => recycleUncommittedPatchBanner(newId, bannerSet),
       // bangumi_id / steam_id / dlsite_code / (vndb_id, vndb_relation_id) 组合及其
       // 单独形态部分唯一索引 (db/migrations/0007_patch_vndb_solo_unique.notx.sql) 兜底并发创建:
-      // 预检与 patch.create 之间隔着 encodePatchBanner, 实测可达十几秒,
-      // 两个填同一外部 ID 的请求会双双通过预检. P2002 发生在 patch.create, 早于上传,
-      // 彼时还没有登记 banner 的清理
+      // 预检与 patch.create 之间隔着编码 (实测可达十几秒) 与上传, 两个填同一外部 ID 的请求会
+      // 双双通过预检. 撞上时封面已经传完, 由上面的 onRollback 回收
       violations: {
         P2002: '您填写的外部 ID 已经被其它 Galgame 使用, 请检查后重试'
       }
@@ -245,7 +203,7 @@ export const createGalgame = async (input: CreateGalgameInput, uid: number) => {
   await invalidateUserSession(uid)
 
   await processSubmittedExternalData(
-    res.patchId,
+    newId,
     {
       vndbTags,
       vndbDevelopers,

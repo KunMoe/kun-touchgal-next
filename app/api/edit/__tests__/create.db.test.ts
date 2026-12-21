@@ -1,0 +1,217 @@
+import { randomUUID } from 'crypto'
+import sharp from 'sharp'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi
+} from 'vitest'
+import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+
+// 建档在真实 PostgreSQL 上的行为 (运行方式见 server/db/__tests__/dbContract.ts): 预取的 id 与
+// autoincrement 同一个序列、上传封面期间没有打开的事务、并发填同一个外部 ID 时输的一方回收自己的
+// 封面。这几件事 mock 都测不出来。库外副作用 (S3、Redis、搜索引擎) 换成假实现, 两个出箱照常写库
+
+const redis = await vi.hoisted(async () =>
+  (await import('~/server/auth/__tests__/_redisFake')).createRedisFake()
+)
+const s3 = vi.hoisted(() => ({
+  uploadImageToS3: vi.fn(),
+  deleteFileFromS3: vi.fn()
+}))
+
+vi.mock('~/lib/redis', () => redis.module)
+vi.mock('~/lib/meilisearch', () => ({ getMeiliClient: () => null }))
+vi.mock('~/lib/s3', () => s3)
+// 出箱的单消费者锁在 Redis 上, 与这里测的无关: 直接执行任务体
+vi.mock('~/server/jobs/lease', () => ({
+  withJobLease: async (
+    _spec: unknown,
+    fn: (lease: {
+      signal: AbortSignal
+      progress: () => void
+    }) => Promise<unknown>
+  ) => ({
+    ran: true,
+    value: await fn({
+      signal: new AbortController().signal,
+      progress: () => {}
+    })
+  })
+}))
+
+const TAKEN = '您填写的外部 ID 已经被其它 Galgame 使用, 请检查后重试'
+const BANNER_KEY = /^patch\/(\d+)\/banner\/[0-9a-f-]{36}\/banner(-mini)?\.avif$/
+
+describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
+  let prisma: Awaited<ReturnType<typeof openDbContract>>
+  let createGalgame: typeof import('~/app/api/edit/create').createGalgame
+  let banner: ArrayBuffer
+  let userId: number
+
+  beforeAll(async () => {
+    prisma = await openDbContract()
+    ;({ createGalgame } = await import('~/app/api/edit/create'))
+    const png = await sharp({
+      create: {
+        width: 400,
+        height: 300,
+        channels: 3,
+        background: { r: 100, g: 150, b: 200 }
+      }
+    })
+      .png()
+      .toBuffer()
+    banner = new Uint8Array(png).buffer
+  })
+
+  beforeEach(async () => {
+    s3.uploadImageToS3.mockReset().mockResolvedValue(undefined)
+    s3.deleteFileFromS3.mockReset().mockResolvedValue(undefined)
+    const user = await prisma.user.create({
+      data: {
+        name: randomUUID().slice(0, 17),
+        email: `${randomUUID()}@example.com`,
+        password: 'x'
+      }
+    })
+    userId = user.id
+  })
+
+  afterEach(async () => {
+    const patches = await prisma.patch.findMany({
+      where: { user_id: userId },
+      select: { id: true }
+    })
+    // patch、别名、统计行与萌萌点流水随用户级联
+    await prisma.user.deleteMany({ where: { id: userId } })
+    await prisma.search_outbox.deleteMany({
+      where: { patch_id: { in: patches.map(({ id }) => id) } }
+    })
+    await prisma.s3_deletion_outbox.deleteMany()
+    redis.reset()
+  })
+
+  afterAll(async () => {
+    await prisma?.$disconnect()
+  })
+
+  const input = (steamId = '') => ({
+    name: '建档契约',
+    vndbId: '',
+    vndbRelationId: '',
+    bangumiId: '',
+    steamId,
+    dlsiteCode: '',
+    officialLink: '',
+    dlsiteCircleName: '',
+    dlsiteCircleLink: '',
+    vndbTags: [],
+    vndbDevelopers: [],
+    bangumiTags: [],
+    bangumiDevelopers: [],
+    steamTags: [],
+    steamDevelopers: [],
+    dlsiteTags: [],
+    alias: ['别名一'],
+    tag: [],
+    banner,
+    introduction: '这是一段足够长的游戏介绍文本',
+    released: '2026-01-01',
+    contentLimit: 'nsfw'
+  })
+
+  const uploadedKeys = () =>
+    s3.uploadImageToS3.mock.calls.map(([key]) => key as string)
+  const patchIdOfKey = (key: string) => Number(BANNER_KEY.exec(key)?.[1])
+
+  it('行用预取的 id 建, 指针指向上传的主图; 之后按默认值建的行不会撞号', async () => {
+    const res = await createGalgame(input(), userId)
+
+    expect(res).toEqual({ uniqueId: expect.any(String) })
+    const patch = await prisma.patch.findUniqueOrThrow({
+      where: { unique_id: (res as { uniqueId: string }).uniqueId },
+      select: { id: true, banner: true }
+    })
+    const [mainKey] = uploadedKeys()
+    expect(patchIdOfKey(mainKey)).toBe(patch.id)
+    expect(patch.banner).toBe(
+      `${process.env.KUN_VISUAL_NOVEL_IMAGE_BED_URL}/${mainKey}`
+    )
+
+    const next = await prisma.patch.create({
+      data: {
+        unique_id: randomUUID().slice(0, 8),
+        name: '按默认值取号',
+        user_id: userId
+      },
+      select: { id: true }
+    })
+    expect(next.id).toBeGreaterThan(patch.id)
+  }, 30000)
+
+  it('上传封面期间没有打开的事务', async () => {
+    const openTransactions: number[] = []
+    s3.uploadImageToS3.mockImplementation(async () => {
+      const [row] = await prisma.$queryRaw<{ count: number }[]>`
+        SELECT count(*)::int AS count FROM pg_stat_activity
+        WHERE datname = current_database() AND pid <> pg_backend_pid()
+          AND state LIKE 'idle in transaction%'`
+      openTransactions.push(row.count)
+    })
+
+    await createGalgame(input(), userId)
+
+    expect(openTransactions).toEqual([0, 0])
+  }, 30000)
+
+  it('并发填同一个 Steam ID: 一方建成, 另一方得到文案且封面被回收', async () => {
+    // 两边都到了上传这一步才放行: 预检都已通过, 冲突只能由唯一索引发现
+    let release!: () => void
+    const bothUploading = new Promise<void>((resolve) => (release = resolve))
+    s3.uploadImageToS3.mockImplementation(async () => {
+      if (new Set(uploadedKeys().map(patchIdOfKey)).size === 2) {
+        release()
+      }
+      await bothUploading
+    })
+
+    const results = await Promise.all([
+      createGalgame(input('654321'), userId),
+      createGalgame(input('654321'), userId)
+    ])
+
+    expect(results.filter((res) => res === TAKEN)).toHaveLength(1)
+    const patches = await prisma.patch.findMany({
+      where: { user_id: userId },
+      select: { id: true }
+    })
+    expect(patches).toHaveLength(1)
+
+    const loserKeys = uploadedKeys().filter(
+      (key) => patchIdOfKey(key) !== patches[0].id
+    )
+    expect(loserKeys).toHaveLength(2)
+    // 入队之后立即踢一次消费, 不等它
+    await vi.waitFor(async () => {
+      expect(await prisma.s3_deletion_outbox.count()).toBe(0)
+      expect(s3.deleteFileFromS3).toHaveBeenCalledTimes(3)
+    })
+    const deleted = s3.deleteFileFromS3.mock.calls.map(([key]) => key)
+    expect(deleted).toEqual(expect.arrayContaining(loserKeys))
+    expect(
+      deleted.some((key) => key.startsWith(`patch/${patches[0].id}/`))
+    ).toBe(false)
+
+    // 奖励与当日图片计数只记建成的那一次
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { moemoepoint: true, daily_image_count: true }
+    })
+    expect(user).toEqual({ moemoepoint: 3, daily_image_count: 1 })
+  }, 30000)
+})

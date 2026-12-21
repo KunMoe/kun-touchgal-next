@@ -69,10 +69,48 @@ export const enqueuePatchBannerDeletion = async (
   await enqueueS3Deletion(client, keys, options)
 }
 
-// 没换上去的新版本立即回收。经出箱而不是直接删: drain 删之前还会按指针再判一次在不在用
+// 没被指针用上的新版本立即回收。经出箱而不是直接删: drain 删之前还会按指针再判一次在不在用
 const recycleSet = async (set: PatchBannerSet) => {
   await enqueueS3Deletion(prisma, Object.values(set.keys))
   kickS3DeletionDrain()
+}
+
+// 建档与换封面共用: 写一个新版本, 交回它的 key 与指针。在事务之外调用, 上传的几秒里不占着连接与
+// 行锁。写失败时还没有事务替它清理, 就地回收这一组再抛; 写成之后, 把指针写进 patch.banner 的那个
+// 事务要在 kunTx 选项的 onRollback 里调 recycleUncommittedPatchBanner
+export const writePatchBannerVersion = async (
+  patchId: number,
+  encoded: EncodedPatchBanner
+): Promise<PatchBannerSet> => {
+  const set = newPatchBannerSet(patchId)
+  try {
+    await putPatchBannerSet(encoded, set)
+  } catch (error) {
+    await recycleSet(set).catch((cleanupError) =>
+      kunLog(
+        'banner.recycle_enqueue_failed',
+        { patchId, keys: Object.values(set.keys).join(',') },
+        cleanupError
+      )
+    )
+    throw error
+  }
+  return set
+}
+
+// 换指针 / 建行的事务没有提交: 回收新版本。commit 抛错时结果不确定, 指针若已经是新版本就说明其实
+// 提交了, 不回收 (drain 删之前还会再按指针判一次)。建档没提交时读不到行, 同样回收
+export const recycleUncommittedPatchBanner = async (
+  patchId: number,
+  set: PatchBannerSet
+) => {
+  const current = await prisma.patch.findUnique({
+    where: { id: patchId },
+    select: { banner: true }
+  })
+  if (current?.banner !== set.pointer) {
+    await recycleSet(set)
+  }
 }
 
 // 撤图时要删的旧对象。指针认不出 (存量换过域名、不在配置的图床下) 时退回本游戏固定目录的三件套:
@@ -105,21 +143,7 @@ export const replacePatchBanner = async (
   encoded: EncodedPatchBanner,
   options: { discardOld?: boolean } = {}
 ): Promise<{ banner: string } | string> => {
-  const set = newPatchBannerSet(patchId)
-
-  // 新版本写在事务之外, 上传的几秒里不占着 patch 行锁
-  try {
-    await putPatchBannerSet(encoded, set)
-  } catch (error) {
-    await recycleSet(set).catch((cleanupError) =>
-      kunLog(
-        'banner.recycle_enqueue_failed',
-        { patchId, keys: Object.values(set.keys).join(',') },
-        cleanupError
-      )
-    )
-    throw error
-  }
+  const set = await writePatchBannerVersion(patchId, encoded)
 
   return kunTx(
     'patch.banner.replace',
@@ -158,18 +182,6 @@ export const replacePatchBanner = async (
       ctx.afterCommit('searchKick', () => kickSearchOutboxDrain())
       return { banner: set.pointer }
     },
-    {
-      // 没有提交: 回收新版本。commit 抛错时结果不确定, 指针若已经是新版本就说明其实提交了, 不回收
-      // (drain 删之前还会再按指针判一次)
-      onRollback: async () => {
-        const current = await prisma.patch.findUnique({
-          where: { id: patchId },
-          select: { banner: true }
-        })
-        if (current?.banner !== set.pointer) {
-          await recycleSet(set)
-        }
-      }
-    }
+    { onRollback: () => recycleUncommittedPatchBanner(patchId, set) }
   )
 }
