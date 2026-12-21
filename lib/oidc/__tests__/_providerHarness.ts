@@ -4,13 +4,16 @@ import { expect } from 'vitest'
 import Provider from 'oidc-provider'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
-import type { interactionPolicy, JWK, KoaContextWithOIDC } from 'oidc-provider'
+import type { interactionPolicy, JWK } from 'oidc-provider'
+import { loadKunExistingGrant } from '../existingGrant'
 
 // 用真实的 oidc-provider (内存 adapter) 跑授权与登出端点。站点会话由各测试文件 mock:
 // 站点 cookie 里的 token 写成 'site-<uid>'
 
 export const TOKEN_COOKIE = 'kun-galgame-patch-moe-token'
+// CLIENT_ID 是一方应用 (is_first_party, 免同意), THIRD_PARTY_CLIENT_ID 要用户点同意
 export const CLIENT_ID = 'rp'
+export const THIRD_PARTY_CLIENT_ID = 'rp-third'
 export const REDIRECT_URI = 'https://rp.example/cb'
 
 const signingKey = generateKeyPairSync('rsa', {
@@ -50,9 +53,19 @@ export const buildProvider = (
         client_secret: 'secret',
         redirect_uris: [REDIRECT_URI],
         grant_types: ['authorization_code'],
-        response_types: ['code']
+        response_types: ['code'],
+        is_first_party: true
+      },
+      {
+        client_id: THIRD_PARTY_CLIENT_ID,
+        client_secret: 'secret',
+        redirect_uris: [REDIRECT_URI],
+        grant_types: ['authorization_code'],
+        response_types: ['code'],
+        is_first_party: false
       }
     ],
+    extraClientMetadata: { properties: ['is_first_party'] },
     jwks: { keys: [signingKey] },
     cookies: { keys: ['test-cookie-key'] },
     pkce: { required: () => false },
@@ -65,39 +78,39 @@ export const buildProvider = (
       accounts.has(id)
         ? { accountId: id, claims: () => ({ sub: id }) }
         : undefined,
-    // 免同意 (同站内的一方应用): 无既有 grant 时直接授予请求的 scope
-    async loadExistingGrant(ctx: KoaContextWithOIDC) {
-      const { client, session } = ctx.oidc
-      if (!client || !session?.accountId) {
-        return undefined
-      }
-      const grantId =
-        ctx.oidc.result?.consent?.grantId ?? session.grantIdFor(client.clientId)
-      if (grantId) {
-        return ctx.oidc.provider.Grant.find(grantId)
-      }
-      const grant = new ctx.oidc.provider.Grant({
-        clientId: client.clientId,
-        accountId: session.accountId
-      })
-      grant.addOIDCScope('openid')
-      await grant.save()
-      return grant
-    }
+    loadExistingGrant: loadKunExistingGrant
   })
   setup(provider)
 
-  // 模拟站点的交互页与 confirm: GET 回交互详情, /login?as=<uid> 以该账号完成 login 交互
+  // 模拟站点的交互页与 confirm: GET 回交互详情, /login?as=<uid> 以该账号完成 login 交互,
+  // /consent 照 confirm 的 POST 授予缺的 scope 完成 consent 交互
   provider.use(async (ctx, next) => {
-    const match = /^\/interaction\/([^/]+)(\/login)?$/.exec(ctx.path)
+    const match = /^\/interaction\/([^/]+)(\/login|\/consent)?$/.exec(ctx.path)
     if (!match) {
       return next()
     }
-    if (match[2]) {
+    if (match[2] === '/login') {
       ctx.respond = false
       await provider.interactionFinished(ctx.req, ctx.res, {
         login: { accountId: String(ctx.query.as) }
       })
+      return
+    }
+    if (match[2] === '/consent') {
+      const details = await provider.interactionDetails(ctx.req, ctx.res)
+      const grant = new provider.Grant({
+        accountId: details.session?.accountId,
+        clientId: String(details.params.client_id)
+      })
+      grant.addOIDCScope(String(details.params.scope))
+      const grantId = await grant.save()
+      ctx.respond = false
+      await provider.interactionFinished(
+        ctx.req,
+        ctx.res,
+        { consent: { grantId } },
+        { mergeWithLastSubmission: true }
+      )
       return
     }
     const details = await provider.interactionDetails(ctx.req, ctx.res)
@@ -155,10 +168,12 @@ export const send = async (
   return res
 }
 
+// interaction 是 login 交互, consent 是同意屏
 export type Outcome =
   | { kind: 'code'; sub: string }
   | { kind: 'error'; error: string }
   | { kind: 'interaction'; uid: string; reasons: string[] }
+  | { kind: 'consent'; uid: string; reasons: string[] }
   | { kind: 'status'; status: number }
 
 // 读出授权码属于哪个账号 (内存 adapter 里存着它的 accountId)
@@ -203,9 +218,11 @@ export const follow = async (
       const { prompt } = (await res.json()) as {
         prompt: { name: string; reasons: string[] }
       }
-      expect(prompt.name).toBe('login')
+      if (prompt.name !== 'consent') {
+        expect(prompt.name).toBe('login')
+      }
       return {
-        kind: 'interaction',
+        kind: prompt.name === 'consent' ? 'consent' : 'interaction',
         uid: url.split('/')[2],
         reasons: prompt.reasons
       }
@@ -226,8 +243,8 @@ export const follow = async (
   throw new Error('跳转次数过多')
 }
 
-export const authorizeUrl = (extra = '') =>
-  `/auth?client_id=${CLIENT_ID}&response_type=code&scope=openid` +
+export const authorizeUrl = (extra = '', clientId = CLIENT_ID) =>
+  `/auth?client_id=${clientId}&response_type=code&scope=openid` +
   `&redirect_uri=${encodeURIComponent(REDIRECT_URI)}${extra}`
 
 // 以账号 uid 走完一次授权 (第一次需要 login 交互), 在浏览器里留下 provider 会话

@@ -10,6 +10,7 @@ import { kunServerEnv } from '~/config/env.server'
 import { kunProcessSingleton } from '~/lib/runtime/processSingleton'
 import { createOidcAdapter } from './adapter'
 import { findAccount } from './account'
+import { loadKunExistingGrant } from './existingGrant'
 import { buildKunInteractionPolicy } from './policy'
 import { registerKunSiteLogout } from './siteLogout'
 
@@ -72,36 +73,8 @@ const createProvider = () => {
         return `${OIDC_MOUNT_PATH}/interaction/${interaction.uid}`
       }
     },
-    // 可信一方应用登录后免同意：无既有 grant 时直接为请求的 scope 建授权并返回，
-    // provider 便跳过 consent 交互；第三方 client 仍走 ConsentCard。
-    // 限制：offline_access 被 oidc-provider 强制要求经 consent prompt 才保留，故本路径不覆盖
-    // 需要 refresh token 的场景——请求 offline_access 的一方应用仍会显示同意屏。
-    async loadExistingGrant(ctx) {
-      const { client, session } = ctx.oidc
-      if (!client || !session) {
-        return undefined
-      }
-      const grantId =
-        ctx.oidc.result?.consent?.grantId ?? session.grantIdFor(client.clientId)
-      if (grantId) {
-        return ctx.oidc.provider.Grant.find(grantId)
-      }
-      const isFirstParty = (client as { is_first_party?: boolean })
-        .is_first_party
-      if (!isFirstParty || !session.accountId) {
-        return undefined
-      }
-      const grant = new ctx.oidc.provider.Grant({
-        clientId: client.clientId,
-        accountId: session.accountId
-      })
-      const scope = ctx.oidc.params?.scope
-      if (typeof scope === 'string' && scope) {
-        grant.addOIDCScope(scope)
-      }
-      await grant.save()
-      return grant
-    }
+    // 可信一方应用登录后免同意 (见 existingGrant.ts)
+    loadExistingGrant: loadKunExistingGrant
   }
 
   const provider = new Provider(OIDC_ISSUER, configuration)
