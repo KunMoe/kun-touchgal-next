@@ -47,3 +47,30 @@ describe('getUserInfo 按 id 搜索', () => {
     }
   )
 })
+
+describe('getUserInfo 的排序', () => {
+  const orderByOf = () => findManyMock.mock.calls[0][0].orderBy
+
+  it.each([undefined, '', '   '])(
+    '没有搜索 (%j) 时只按主键, 不排序整张表',
+    async (search) => {
+      await getUserInfo({ page: 2, limit: 30, search, searchType: 'name' })
+
+      expect(orderByOf()).toEqual([{ id: 'desc' }])
+      expect(findManyMock.mock.calls[0][0]).toMatchObject({
+        skip: 30,
+        take: 30
+      })
+    }
+  )
+
+  // 只按主键时, 命中不到一页的搜索在通用计划下会沿主键倒扫整张表
+  it.each(['name', 'email'] as const)(
+    '按 %s 搜索时先按 created',
+    async (searchType) => {
+      await getUserInfo({ page: 1, limit: 30, search: 'kun', searchType })
+
+      expect(orderByOf()).toEqual([{ created: 'desc' }, { id: 'desc' }])
+    }
+  )
+})

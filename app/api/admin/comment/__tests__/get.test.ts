@@ -71,3 +71,17 @@ describe('后台评论列表的摘要', () => {
     )
   })
 })
+
+describe('后台评论列表的排序', () => {
+  it('只按主键, 不排序整张表', async () => {
+    findManyMock.mockResolvedValue([])
+
+    await getComment({ ...input, page: 2 })
+
+    expect(findManyMock.mock.calls[0][0]).toMatchObject({
+      orderBy: [{ id: 'desc' }],
+      skip: 30,
+      take: 30
+    })
+  })
+})

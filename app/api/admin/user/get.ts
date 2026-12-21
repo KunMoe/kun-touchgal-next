@@ -47,7 +47,14 @@ export const getUserInfo = async (
   const [data, total] = await Promise.all([
     prisma.user.findMany({
       where,
-      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
+      // 没有搜索时只按主键排: created 没有索引, 按它排每页都要顺扫并排序整张 user; id 自增, 与
+      // created 同序。带搜索的不跟着改: 命中不到一页时, 按主键走的通用计划会倒扫整张表, 比顺扫慢
+      ...kunPageSlice(
+        input,
+        normalizedSearch
+          ? [{ created: 'desc' }, { id: 'desc' }]
+          : [{ id: 'desc' }]
+      ),
       // 后台用户列表展示邮箱: 显式取回全局 omit 隐藏的列 (prisma/columnPolicy.ts)
       omit: { email: false },
       include: {

@@ -38,7 +38,8 @@ export const getComment = async (
   const [data, total] = await Promise.all([
     prisma.patch_comment.findMany({
       where,
-      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
+      // 只按主键排: created 没有单独的索引, 按它排每页都要排序整张 patch_comment; id 自增, 与 created 同序
+      ...kunPageSlice(input, [{ id: 'desc' }]),
       include: {
         patch: { select: PatchRefSelectField },
         user: {
