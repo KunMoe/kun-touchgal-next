@@ -302,10 +302,11 @@ export const SearchSuggestion = ({
 
   return (
     <div
-      className="absolute z-50 w-full p-3 space-y-2 overflow-auto border shadow-lg max-h-96 rounded-2xl bg-content1 border-default-200"
+      className="absolute z-50 w-full p-3 overflow-auto border shadow-lg max-h-96 rounded-2xl bg-content1 border-default-200"
       onMouseDown={(event) => event.preventDefault()}
     >
-      <p id={SEARCH_SUGGESTION_HINT_ID} className="text-sm text-default-500">
+      {/* 键盘说明只给辅助技术 (输入框的 aria-describedby), 界面上不显示 */}
+      <p id={SEARCH_SUGGESTION_HINT_ID} className="sr-only">
         回车或点击添加为包含条件 · Shift + 回车排除 · ↑↓ 选择 · Esc 关闭
       </p>
 

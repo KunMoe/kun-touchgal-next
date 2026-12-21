@@ -131,10 +131,8 @@ export const SearchHistory = ({
         </KunButton>
       </div>
 
-      <p
-        id={SEARCH_HISTORY_HINT_ID}
-        className="px-3 pt-2 text-sm text-default-500"
-      >
+      {/* 键盘说明只给辅助技术 (输入框的 aria-describedby), 界面上不显示 */}
+      <p id={SEARCH_HISTORY_HINT_ID} className="sr-only">
         ↑↓ 选择 · 回车或点击搜索 · Delete 删除 · Esc 关闭
       </p>
 
