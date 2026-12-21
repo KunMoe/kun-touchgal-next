@@ -456,6 +456,7 @@ export const decodeKunSessionToken = (token: string) => {
   try {
     const { jwtSecret, jwtIss, jwtAud } = kunServerEnv.auth()
     const payload = jwt.verify(token, jwtSecret, {
+      algorithms: ['HS256'],
       issuer: jwtIss,
       audience: jwtAud
     }) as KunGalgamePayload
