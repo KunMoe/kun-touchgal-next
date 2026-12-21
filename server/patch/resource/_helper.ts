@@ -27,7 +27,7 @@ import {
   RESOURCE_S3_HEAD_TIMEOUT_MS
 } from '~/constants/resource'
 import { RESOURCE_STATUS } from '~/constants/contentStatus'
-import { buildResourceCommentLinkPrefix } from '~/utils/patch/patchLink'
+import { cleanupCommentNotifications } from '~/server/patch/comment/notifications'
 
 // 锁要盖住锁内全部带墙钟上限的 S3 调用: 暂存对象的 HEAD、复制、转正后的 HEAD, 任何一个
 // 上限调大, 租期跟着变。另加的 15 秒是给 Redis 与额度更新的余量, 这两步自己没有墙钟上限
@@ -119,46 +119,31 @@ export const bindUploadedResource = async (
 }
 
 // 删除资源前调用 (评论行尚存时, 资源行已锁住): FK 级联只会删掉该资源评论的 patch_comment 行,
-// 评论区站内信 (评论/点赞/提及, link 均为资源页 ?commentId= 前缀) 不会随级联清理, 在这里删。
+// 评论区站内信 (评论/点赞/提及) 不会随级联清理, 在这里按评论 id 删: 与删评论同一个函数,
+// 走收件人 / 发件人的索引。不要改回按资源页链接前缀删, user_message.link 无索引, 那是在持有
+// patch 行锁期间顺扫全表。
 // 返回这些资源下的评论 id: 评论的待裁决审核任务与申诉由调用方在资源行删除之后按它清
 // (LOCK_PROTOCOL 规则 S: 评论行先于它的任务与申诉)。调用方 (planResourceRemoval) 已经锁住
 // 资源行与它下面的评论行: 新的资源评论插不进来, 这份 id 在删除之前不会变。
 // 评论举报外键是 SET NULL: 调用方须在资源行删除后 deleteOrphanReports('comment')
 // 清理级联置空的孤儿 (保持全站「内容行→举报行」锁序)
 // 接受 id 数组: 管理端批量删除在一个事务里清理整批, 取代逐资源 N+1
-// (user_message.link 无索引, 前缀删除是全表扫描, 合并成一条 OR 只扫一遍)
 export const cleanupResourceCommentNotifications = async (
   tx: KunTx,
   resourceId: number | number[]
 ): Promise<number[]> => {
   const resourceIds = Array.isArray(resourceId) ? resourceId : [resourceId]
-  const resources = await tx.patch_resource.findMany({
-    where: { id: { in: resourceIds }, comment: { some: {} } },
-    select: {
-      id: true,
-      patch: { select: { unique_id: true } },
-      comment: { select: { id: true } }
-    }
+  const comments = await tx.patch_comment.findMany({
+    where: { resource_id: { in: resourceIds } },
+    select: { id: true }
   })
-  if (resources.length === 0) {
+  if (comments.length === 0) {
     return []
   }
 
-  await tx.user_message.deleteMany({
-    where: {
-      OR: resources.map((resource) => ({
-        link: {
-          startsWith: buildResourceCommentLinkPrefix(
-            resource.patch.unique_id,
-            resource.id
-          )
-        }
-      }))
-    }
-  })
-  return resources.flatMap((resource) =>
-    resource.comment.map((comment) => comment.id)
-  )
+  const commentIds = comments.map((comment) => comment.id)
+  await cleanupCommentNotifications(tx, commentIds)
+  return commentIds
 }
 
 // 把一批对象存储链接的对象入删除写出箱。client 传业务删除所在事务的 tx，使删除意图与

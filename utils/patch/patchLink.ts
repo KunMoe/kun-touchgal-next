@@ -33,12 +33,6 @@ export const buildCommentLink = (
     ? `${buildResourceDetailPath(uniqueId, resourceId)}?commentId=${commentId}`
     : `/${uniqueId}?tab=comments&commentId=${commentId}`
 
-// 删资源时按这个前缀清掉它下面评论的站内信 (评论、点赞、提及), 与 buildCommentLink 同源
-export const buildResourceCommentLinkPrefix = (
-  uniqueId: string,
-  resourceId: number
-) => `${buildResourceDetailPath(uniqueId, resourceId)}?commentId=`
-
 export const buildRatingLink = (uniqueId: string, ratingId: number) =>
   `/${uniqueId}?tab=rating&ratingId=${ratingId}`
 

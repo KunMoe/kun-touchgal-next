@@ -132,7 +132,9 @@ describe('deleteResource 批量删除', () => {
       'lock patch',
       'patch.findMany',
       // 评论区站内信整批清一次, 在行删除之前 (评论行尚存时)
-      'patch_resource.findMany',
+      'patch_comment.findMany',
+      'patch_comment.findMany',
+      'user_message.deleteMany',
       'user_message.deleteMany',
       'patch_resource.deleteMany',
       // 评论的与资源自己的审核任务、申诉都在删除之后

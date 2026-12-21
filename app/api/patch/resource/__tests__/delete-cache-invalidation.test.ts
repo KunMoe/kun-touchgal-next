@@ -215,7 +215,9 @@ describe('资源删除的清理顺序', () => {
       // 资源下的评论行排在 patch 行之前 (LOCK_PROTOCOL 规则 C)
       'lock resource comments',
       'lock patch',
-      'patch_resource.findMany',
+      'patch_comment.findMany',
+      'patch_comment.findMany',
+      'user_message.deleteMany',
       'user_message.deleteMany',
       'patch_resource.deleteMany',
       'moderation_task.deleteMany',

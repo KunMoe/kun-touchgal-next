@@ -4,8 +4,8 @@ import { buildCommentLink } from '~/utils/patch/patchLink'
 // 删除评论 (及级联带走的整棵回复子树) 前, 清理指向这些评论的全部站内信。
 // 挂在评论 link 上的通知全仓只有三类: comment (回复 / 资源一级评论)、
 // like (评论点赞)、mention (正文提及)。评论行删除会级联带走点赞关系行, 此后
-// 取消点赞再也触发不到 like 通知的清理, 不在此显式删除即成永久死链通知——
-// 与 cleanupResourceCommentNotifications 按 link 整删三类是同一口径。
+// 取消点赞再也触发不到 like 通知的清理, 不在此显式删除即成永久死链通知。
+// 删资源级联带走的评论也走这里 (cleanupResourceCommentNotifications 收集 id 后调用)。
 //
 // user_message 的索引全部以 recipient_id 打头, 另有单列 sender_id, link/type 无索引
 // (不加 link 索引是刻意取舍: 热表每条通知插入的写放大 + 又一条 prod 迁移), 纯 type+link

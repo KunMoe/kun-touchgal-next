@@ -4,7 +4,6 @@ import {
   buildCommentLink,
   buildFavoriteNotificationLink,
   buildRatingLink,
-  buildResourceCommentLinkPrefix,
   buildResourceDetailPath,
   buildResourceLink,
   buildResourceSectionLink,
@@ -144,14 +143,6 @@ describe('资源详情页的深链形态', () => {
     expect(pathname).toBe(buildResourceDetailPath('kun123', 6))
     expect(pathname).toBe('/kun123/resource/6')
     expect(parseDeepLinkId(searchParams.get('commentId'))).toBe(11)
-  })
-
-  it('删资源时的清理前缀与资源评论的链接同源', () => {
-    const prefix = buildResourceCommentLinkPrefix('kun123', 6)
-    expect(prefix).toBe('/kun123/resource/6?commentId=')
-    expect(buildCommentLink('kun123', 11, 6).startsWith(prefix)).toBe(true)
-    // 资源 6 的前缀不误删资源 60 下面评论的通知
-    expect(buildCommentLink('kun123', 11, 60).startsWith(prefix)).toBe(false)
   })
 })
 

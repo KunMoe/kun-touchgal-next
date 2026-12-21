@@ -76,6 +76,7 @@ import type {
   ResourceRemovalPlan
 } from '~/server/content/resource/remove'
 import {
+  RESOURCE_COMMENT_AUTHOR,
   resourceRow,
   s3EnqueuedKeys,
   seedResourceRemoval
@@ -140,8 +141,10 @@ describe('资源删除的语句顺序', () => {
       COMMENT_LOCK,
       // 删除公开资源会让计数触发器去改 patch 行: 先把它锁住
       'patch.lock',
-      // cleanupResourceCommentNotifications: 评论区的站内信; 评论 id 留给删除之后
-      'patch_resource.findMany',
+      // cleanupResourceCommentNotifications: 收集评论 id (留给删除之后), 按它们清评论区的站内信
+      'patch_comment.findMany',
+      'patch_comment.findMany',
+      'user_message.deleteMany',
       'user_message.deleteMany',
       'patch_resource.deleteMany',
       // 评论行随级联删掉之后, 才清评论的与资源自己的审核任务、申诉 (LOCK_PROTOCOL 规则 S;
@@ -160,10 +163,21 @@ describe('资源删除的语句顺序', () => {
       's3_deletion_outbox.enqueue'
     ])
     expect(rec.argsOf(COMMENT_LOCK)).toEqual([[[1]]])
+    // 收件人 / 发件人锚点让两条语句走索引: link 无索引, 不能单独当条件
+    const link = { in: ['/patch-10/resource/1?commentId=100'] }
     expect(rec.argsOf('user_message.deleteMany')).toEqual([
       {
         where: {
-          OR: [{ link: { startsWith: '/patch-10/resource/1?commentId=' } }]
+          type: { in: ['comment', 'like'] },
+          recipient_id: { in: [RESOURCE_COMMENT_AUTHOR, 7] },
+          link
+        }
+      },
+      {
+        where: {
+          type: 'mention',
+          sender_id: { in: [RESOURCE_COMMENT_AUTHOR] },
+          link
         }
       }
     ])
