@@ -13,7 +13,7 @@ export const createTag = async (
 
   const conflict = await findTermConflict(prisma, tagTerms, {
     name,
-    addedAliases: alias
+    alias
   })
   if (conflict) {
     return conflict

@@ -75,7 +75,7 @@ describe('updateTag 搜索索引同步', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     findFirstMock.mockResolvedValue(null)
-    findUniqueMock.mockResolvedValue({ name: 'AVG-old' })
+    findUniqueMock.mockResolvedValue({ id: 1, name: 'AVG-old', alias: [] })
     updateMock.mockResolvedValue(TAG_ROW)
     relationFindManyMock.mockResolvedValue([{ patch_id: 11 }, { patch_id: 12 }])
     transactionMock.mockImplementation(async (fn) => fn(tx))
@@ -98,7 +98,7 @@ describe('updateTag 搜索索引同步', () => {
   })
 
   it('仅改简介/别名（name 未变）不查关系、入队空数组、不 kick', async () => {
-    findUniqueMock.mockResolvedValue({ name: 'ADV' })
+    findUniqueMock.mockResolvedValue({ id: 1, name: 'ADV', alias: [] })
 
     await expect(updateTag(INPUT)).resolves.toEqual(TAG)
 
@@ -120,16 +120,14 @@ describe('updateTag 搜索索引同步', () => {
   })
 
   it('新加的别名撞上别人的名字时拒绝, 查重排除自己', async () => {
-    findUniqueMock.mockResolvedValue({ name: 'ADV', alias: [] })
-    findFirstMock
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ id: 2, name: 'avg', alias: [] })
+    findUniqueMock.mockResolvedValue({ id: 1, name: 'ADV', alias: [] })
+    findFirstMock.mockResolvedValue({ id: 2, name: 'avg', alias: [] })
 
     await expect(updateTag({ ...INPUT, alias: ['avg'] })).resolves.toBe(
       '别名「avg」已是标签「avg」的名字或别名'
     )
 
-    expect(findFirstMock.mock.calls[1][0].where).toEqual({
+    expect(findFirstMock.mock.calls[0][0].where).toEqual({
       id: { not: 1 },
       OR: [{ name: { in: ['avg'] } }, { alias: { hasSome: ['avg'] } }]
     })
@@ -148,12 +146,13 @@ describe('updateTag 搜索索引同步', () => {
     expect(invalidateMock).not.toHaveBeenCalled()
   })
 
-  // 存量别名早已撞上别人时只改简介也要能存: 只查这次新加的别名
-  it('库里已有的别名不参与查重, 大小写不同也算已有', async () => {
-    findUniqueMock.mockResolvedValue({ name: 'ADV', alias: ['AVG'] })
+  // 存量的名字与别名早已撞上别人时只改简介也要能存: 只查这次改了的
+  it('没改的名字与库里已有的别名不参与查重, 大小写不同也算已有', async () => {
+    findUniqueMock.mockResolvedValue({ id: 1, name: 'ADV', alias: ['AVG'] })
+    findFirstMock.mockResolvedValue({ id: 2, name: 'avg', alias: ['adv'] })
 
     await expect(updateTag({ ...INPUT, alias: ['avg'] })).resolves.toEqual(TAG)
 
-    expect(findFirstMock).toHaveBeenCalledTimes(1)
+    expect(findFirstMock).not.toHaveBeenCalled()
   })
 })

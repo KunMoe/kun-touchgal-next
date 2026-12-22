@@ -10,7 +10,6 @@ import {
 } from '~/validations/company'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { companyTerms, findTermConflict } from '~/server/term/identity'
-import { normalizeAliasList } from '~/utils/term/normalize'
 import { companyDetailSelect, getCompanyById, toCompanyDetail } from './service'
 import { invalidateCompanyListCache } from '~/server/company/cache'
 import {
@@ -37,16 +36,12 @@ const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
 
   const currentCompany = await prisma.patch_company.findUnique({
     where: { id: companyId },
-    select: { name: true, alias: true }
+    select: { id: true, name: true, alias: true }
   })
-  // 只查这次新加的别名: 存量里已经撞上别人的不拦, 否则只改简介也存不了
-  const currentAliases = new Set(
-    normalizeAliasList(currentCompany?.alias ?? [])
-  )
   const conflict = await findTermConflict(prisma, companyTerms, {
     name,
-    addedAliases: alias.filter((item) => !currentAliases.has(item)),
-    selfId: companyId
+    alias,
+    self: currentCompany
   })
   if (conflict) {
     return conflict
@@ -126,7 +121,7 @@ const createCompany = async (
 
   const conflict = await findTermConflict(prisma, companyTerms, {
     name,
-    addedAliases: alias
+    alias
   })
   if (conflict) {
     return conflict

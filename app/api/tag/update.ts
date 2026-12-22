@@ -3,7 +3,6 @@ import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { recordKunChanges } from '~/server/cache/publish'
 import { findTermConflict, tagTerms } from '~/server/term/identity'
-import { normalizeAliasList } from '~/utils/term/normalize'
 import { updateTagSchema } from '~/validations/tag'
 import { invalidateTagListCache } from '~/server/tag/cache'
 import {
@@ -18,14 +17,12 @@ export const updateTag = async (input: z.infer<typeof updateTagSchema>) => {
 
   const currentTag = await prisma.patch_tag.findUnique({
     where: { id: tagId },
-    select: { name: true, alias: true }
+    select: { id: true, name: true, alias: true }
   })
-  // 只查这次新加的别名: 存量里已经撞上别人的不拦, 否则只改简介也存不了
-  const currentAliases = new Set(normalizeAliasList(currentTag?.alias ?? []))
   const conflict = await findTermConflict(prisma, tagTerms, {
     name,
-    addedAliases: alias.filter((item) => !currentAliases.has(item)),
-    selfId: tagId
+    alias,
+    self: currentTag
   })
   if (conflict) {
     return conflict

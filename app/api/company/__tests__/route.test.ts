@@ -125,7 +125,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   verifyHeaderCookieMock.mockResolvedValue({ uid: 7, role: 3 })
   findFirstMock.mockResolvedValue(null)
-  findUniqueMock.mockResolvedValue({ name: 'Key-old' })
+  findUniqueMock.mockResolvedValue({ id: 1, name: 'Key-old', alias: [] })
   createMock.mockResolvedValue(COMPANY)
   updateMock.mockResolvedValue(COMPANY_DETAIL_ROW)
   deleteMock.mockResolvedValue(COMPANY)
@@ -186,6 +186,37 @@ describe('company list cache invalidation', () => {
     expect(invalidateMock).not.toHaveBeenCalled()
   })
 
+  it('rejects a rename onto the name or alias of another company', async () => {
+    findFirstMock.mockResolvedValue({
+      id: 2,
+      name: 'VisualArts',
+      alias: ['key']
+    })
+
+    const response = await PUT(request)
+
+    expect(await response.json()).toBe('这个会社已经存在了')
+    expect(findFirstMock.mock.calls[0][0].where).toMatchObject({
+      id: { not: 1 }
+    })
+    expect(updateMock).not.toHaveBeenCalled()
+  })
+
+  // 存量里自己的名字就是别人的别名: 没改名就不拦
+  it('saves an unrenamed company whose name is an alias of another', async () => {
+    findUniqueMock.mockResolvedValue({ id: 1, name: 'Key', alias: [] })
+    findFirstMock.mockResolvedValue({
+      id: 2,
+      name: 'VisualArts',
+      alias: ['key']
+    })
+
+    const response = await PUT(request)
+
+    expect(await response.json()).toMatchObject({ id: 1, name: 'Key' })
+    expect(updateMock).toHaveBeenCalledTimes(1)
+  })
+
   it('invalidates after a company deletion succeeds', async () => {
     await DELETE(request)
 
@@ -216,7 +247,7 @@ describe('company search index sync', () => {
   })
 
   it('update without rename enqueues nothing and does not kick', async () => {
-    findUniqueMock.mockResolvedValue({ name: 'Key' })
+    findUniqueMock.mockResolvedValue({ id: 1, name: 'Key', alias: [] })
 
     await PUT(request)
 

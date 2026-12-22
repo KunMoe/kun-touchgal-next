@@ -1,4 +1,8 @@
-import { aliasLookupForms, aliasLookupFormsOf } from '~/utils/term/normalize'
+import {
+  aliasLookupForms,
+  aliasLookupFormsOf,
+  normalizeAliasList
+} from '~/utils/term/normalize'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { KunTx } from '~/prisma/index'
 
@@ -175,38 +179,43 @@ export const readTermIds = async <Row extends { name: string }>(
 
 // 管理端新建 / 编辑词条的查重, 返回业务错误消息。新名字不得是别人的名字或别名; 新加的别名
 // 不得是别人的名字或别名 (否则按别名解析时永远落到别人那里, 或与别人的别名互相争抢)。编辑时
-// 只传这次新加的别名: 存量里已有的撞名不拦, 不然只改简介也存不了
+// 把库里现在的这一行作为 self 传进来, 只查这次改了的名字与新加的别名: 存量里已有的撞名 (自己的
+// 名字是别人的别名, 或反过来) 不拦, 不然只改简介也存不了
 export const findTermConflict = async <Row extends { name: string }>(
   db: Db,
   store: TermStore<Row>,
   {
     name,
-    addedAliases,
-    selfId
-  }: { name: string; addedAliases: readonly string[]; selfId?: number }
+    alias,
+    self
+  }: { name: string; alias: readonly string[]; self?: TermRef | null }
 ): Promise<string | null> => {
-  const byName = await store.findFirst(db, {
-    names: [name],
-    aliasForms: aliasLookupForms(name),
-    excludeId: selfId
-  })
-  if (byName) {
-    return `这个${store.label}已经存在了`
+  if (name !== self?.name) {
+    const byName = await store.findFirst(db, {
+      names: [name],
+      aliasForms: aliasLookupForms(name),
+      excludeId: self?.id
+    })
+    if (byName) {
+      return `这个${store.label}已经存在了`
+    }
   }
+  const currentAliases = new Set(normalizeAliasList(self?.alias ?? []))
+  const addedAliases = alias.filter((item) => !currentAliases.has(item))
   if (!addedAliases.length) {
     return null
   }
   const byAlias = await store.findFirst(db, {
     names: addedAliases,
     aliasForms: addedAliases,
-    excludeId: selfId
+    excludeId: self?.id
   })
   if (!byAlias) {
     return null
   }
-  const alias =
+  const taken =
     addedAliases.find(
       (item) => item === byAlias.name || byAlias.alias.includes(item)
     ) ?? addedAliases[0]
-  return `别名「${alias}」已是${store.label}「${byAlias.name}」的名字或别名`
+  return `别名「${taken}」已是${store.label}「${byAlias.name}」的名字或别名`
 }
