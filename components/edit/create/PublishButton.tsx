@@ -4,10 +4,12 @@ import { useShallow } from 'zustand/react/shallow'
 import { useRef, useState } from 'react'
 import localforage from 'localforage'
 import { useCreatePatchStore } from '~/store/editStore'
+import { patchKunUser } from '~/store/session'
 import toast from 'react-hot-toast'
 import { kunFetchFormData } from '~/utils/kunFetch'
 import { kunErrorHandler, errorReporter } from '~/utils/kunErrorHandler'
 import { patchCreateSchema } from '~/validations/edit'
+import { POINT_RULES } from '~/constants/points'
 import { useRouter } from '@bprogress/next/app'
 import { cn } from '~/utils/cn'
 import { normalizeStringArray } from '~/utils/normalizeStringArray'
@@ -131,6 +133,7 @@ export const PublishButton = ({ setErrors, className }: Props) => {
         // finally 会先于 await 之后的语句解禁按钮. 提示与跳转必须排在清理之前 ——
         // 否则 localforage 失败(如 Safari 无痕)会让两者双双跳过, 用户停在原页无任何
         // 反馈, 再点一次即重复创建
+        patchKunUser({ moemoepointDelta: POINT_RULES.galgamePublish.credit })
         toast.success('发布完成, 正在为您跳转到资源介绍页面')
         router.push(`/${value.uniqueId}`)
         resetData()

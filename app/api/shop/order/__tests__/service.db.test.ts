@@ -242,7 +242,8 @@ describe.skipIf(!dbContractUrl)('shop purchase on real PostgreSQL', () => {
     await expect(buy(uid, onlyExpired)).resolves.toBe(SHOP_MESSAGE.soldOut)
     expect(await balanceOf(uid)).toBe(20)
 
-    const { offers } = await getShopPageData(uid)
+    const { offers, balance } = await getShopPageData(uid)
+    expect(balance).toMatchObject({ uid, moemoepoint: 20 })
     expect(
       offers
         .filter(({ id }) => id === offerId || id === onlyExpired)
@@ -421,10 +422,11 @@ describe.skipIf(!dbContractUrl)('shop purchase on real PostgreSQL', () => {
     const next = await newUser(10)
     await expect(buy(next, offerId)).resolves.toBe(SHOP_MESSAGE.soldOut)
     expect(await balanceOf(next)).toBe(10)
-    const { offers } = await getShopPageData(null)
+    const { offers, balance } = await getShopPageData(null)
     expect(offers.find(({ id }) => id === offerId)).toMatchObject({
       stock: 0,
       viewerUsed: null
     })
+    expect(balance).toBeNull()
   })
 })

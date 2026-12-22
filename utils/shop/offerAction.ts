@@ -19,7 +19,7 @@ export type ShopOfferAction =
 
 export interface ShopOfferViewer {
   status: KunSessionStatus
-  // 访客当前的萌萌点 (userStore 的 user.moemoepoint)
+  // 访客当前的萌萌点 (userStore 的 user.moemoepoint, 进商店时由服务端读到的余额校正)
   balance: number
 }
 

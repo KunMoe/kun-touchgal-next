@@ -164,7 +164,8 @@ const PurchaseConfirm = ({
           {isPending ? '关闭' : '取消'}
         </KunButton>
         {needsRefresh ? (
-          // 价格变了、商品下架或页面陈旧: 同一个请求再发只会再失败, 整页重新加载拿最新的商品
+          // 价格变了、商品下架、余额不足或页面陈旧: 同一个请求再发只会再失败, 整页重新加载拿
+          // 最新的商品与余额
           <KunButton color="primary" onPress={() => window.location.reload()}>
             刷新页面
           </KunButton>

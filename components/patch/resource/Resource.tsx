@@ -20,6 +20,8 @@ import { kunLazyDialogFailed } from '~/components/kun/lazy/kunLazyDialogFailed'
 import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'
 import { LazyEditResourceDialog } from './edit/LazyEditResourceDialog'
 import { useUserStore } from '~/store/userStore'
+import { patchKunUser } from '~/store/session'
+import { POINT_RULES } from '~/constants/points'
 import { enterResourceView, getResourceView } from './resourceView'
 import toast from 'react-hot-toast'
 import type { PatchResource } from '~/types/api/patch'
@@ -146,6 +148,8 @@ export const Resources = ({
   const [deleteResourceId, setDeleteResourceId] = useState(0)
   const [deleting, setDeleting] = useState(false)
   const handleDeleteResource = async () => {
+    const isOwn =
+      resources.find(({ id }) => id === deleteResourceId)?.userId === uid
     setDeleting(true)
     try {
       const res = await kunFetchDelete('/patch/resource', {
@@ -155,6 +159,12 @@ export const Resources = ({
         setResources((prev) =>
           prev.filter((resource) => resource.id !== deleteResourceId)
         )
+        // 发布奖励随删除从作者那里收回; 管理员删别人的不动自己的余额
+        if (isOwn) {
+          patchKunUser({
+            moemoepointDelta: -POINT_RULES.resourcePublish.credit
+          })
+        }
         setDeleteResourceId(0)
         onCloseDelete()
         toast.success('删除资源链接成功')

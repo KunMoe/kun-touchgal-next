@@ -341,8 +341,29 @@ describe('读', () => {
     expect(stock).toMatch(/GROUP BY "public"\."shop_code"\."offer_id"/)
     expect(onCodes[0].values.slice(0, 3)).toEqual([5, 6, NOW_WALL])
 
-    // 游客不查用量
+    // 游客不查用量, 也不查余额
     expect(statements.filter(touches('shop_order'))).toEqual([])
+    expect(statements.filter(touches('user'))).toEqual([])
+  })
+
+  it('访客余额: 按主键只读 moemoepoint 一列, 带上开始查询的时刻', async () => {
+    recorder.reply(OFFER_READ, { rows: offerRows })
+    recorder.reply(/FROM "public"\."user"/, {
+      rows: [{ id: UID, moemoepoint: 100 }]
+    })
+
+    await expect(getShopPageData(UID)).resolves.toMatchObject({
+      balance: { uid: UID, moemoepoint: 100, asOf: NOW.getTime() }
+    })
+
+    const onUser = dataStatements(recorder.take()).filter(({ sql }) =>
+      /FROM "public"\."user"/.test(sql)
+    )
+    expect(onUser).toHaveLength(1)
+    expect(collapse(onUser[0].sql)).toMatch(
+      /^SELECT (?:"public"\."user"\."id", )?"public"\."user"\."moemoepoint" FROM "public"\."user" WHERE \(?"public"\."user"\."id" = \$1/
+    )
+    expect(onUser[0].values[0]).toBe(UID)
   })
 
   it('访客用量: 一条按 offer_id 的 GROUP BY, 每月限购的那一支带站点月下界, 另一支不带', async () => {

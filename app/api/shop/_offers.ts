@@ -4,11 +4,12 @@ import { getKunSiteMonthStart } from '~/utils/time'
 import { shopOfferRowSelect, toShopOfferView } from './_dto'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { ShopLimitPeriod } from '~/constants/shop'
+import type { PointBalanceSnapshot } from '~/types/api/session'
 import type { ShopOfferView, ShopPageData } from '~/types/api/shop'
 import type { ShopOfferRow } from './_dto'
 
-// 商店的读: 在售商品、每个商品还能卖出的码数、访客本人在限购周期里的用量。商店页的读取器与
-// 购买应答 (app/api/shop/order/service.ts) 共用, 下单时的限购判定也从这里取「本周期」的口径。
+// 商店的读: 在售商品、每个商品还能卖出的码数、访客本人的余额与在限购周期里的用量。商店页的
+// 读取器与购买应答 (app/api/shop/order/service.ts) 共用, 下单时的限购判定也从这里取「本周期」的口径。
 // 不加锁、不开事务: 页面上的数字只是展示, 卖不卖得出、限购到没到由购买事务自己再判
 
 // 还能卖出的码: 没卖出、没过期。与购买认领那条原生 SQL 同一个口径 (expires_at > now 才卖)
@@ -98,14 +99,31 @@ export const getShopOfferView = async (
   return view
 }
 
-// 商店页的数据。按 id 升序: 商品没有排序字段, 先上架的在前, 新上架的排到后面, 顺序稳定
+// 时刻在查询之前取: 之后才提交的变动不算进这份快照
+const getPointBalance = async (
+  uid: number
+): Promise<PointBalanceSnapshot | null> => {
+  const asOf = Date.now()
+  const user = await prisma.user.findUnique({
+    where: { id: uid },
+    select: { moemoepoint: true }
+  })
+  return user && { uid, moemoepoint: user.moemoepoint, asOf }
+}
+
+// 商店页的数据。按 id 升序: 商品没有排序字段, 先上架的在前, 新上架的排到后面, 顺序稳定。
+// 余额随页面下传: 软导航里根布局不重渲染, 客户端镜像里的余额停在上次整页加载, 期间被点赞之类
+// 的变动它不知道
 export const getShopPageData = async (
   viewerUid: number | null
 ): Promise<ShopPageData> => {
-  const offers = await prisma.shop_offer.findMany({
-    where: { on_sale: true },
-    select: shopOfferRowSelect,
-    orderBy: { id: 'asc' }
-  })
-  return { offers: await buildShopOfferViews(offers, viewerUid) }
+  const [offers, balance] = await Promise.all([
+    prisma.shop_offer.findMany({
+      where: { on_sale: true },
+      select: shopOfferRowSelect,
+      orderBy: { id: 'asc' }
+    }),
+    viewerUid === null ? null : getPointBalance(viewerUid)
+  ])
+  return { offers: await buildShopOfferViews(offers, viewerUid), balance }
 }

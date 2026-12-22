@@ -12,6 +12,7 @@ import { useDisclosure } from '~/components/ui/useDisclosure'
 import { MessageSquare } from 'lucide-react'
 import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { errorReporter } from '~/utils/kunErrorHandler'
+import { patchKunUser } from '~/store/session'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { KunButton } from '~/components/ui/Button'
@@ -85,6 +86,7 @@ export const StartChatButton = ({ targetUserId }: Props) => {
       }
 
       if (response.isNew && checkResult?.needsPayment) {
+        patchKunUser({ moemoepointDelta: -(checkResult.cost ?? 0) })
         toast.success(`已创建新会话，消耗 ${checkResult.cost} 萌萌点`)
       } else if (response.isNew) {
         toast.success('已创建新会话')

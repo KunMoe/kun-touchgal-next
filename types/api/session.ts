@@ -31,6 +31,14 @@ export interface UserSession {
   unread: UnreadSnapshot
 }
 
+// 服务端读到的余额。asOf 是开始查询的时刻 (服务端毫秒时间戳), 客户端只让比上次落地的更新的
+// 写进镜像 (store/session.ts 的 applyPointBalanceSnapshot)
+export interface PointBalanceSnapshot {
+  uid: number
+  moemoepoint: number
+  asOf: number
+}
+
 export interface LoginSession {
   id: string
   userAgent: string

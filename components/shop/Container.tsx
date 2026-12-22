@@ -1,13 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Lollipop, ShoppingBag } from 'lucide-react'
 import { KunHeader } from '~/components/kun/Header'
 import { kunAnnounce } from '~/components/kun/toast/announcement'
 import { Skeleton } from '~/components/ui/Skeleton'
 import { Tab, Tabs } from '~/components/ui/Tabs'
-import { patchKunUser } from '~/store/session'
+import { applyPointBalanceSnapshot, patchKunUser } from '~/store/session'
 import { useUserStore } from '~/store/userStore'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { getShopOfferAction } from '~/utils/shop/offerAction'
@@ -87,6 +87,15 @@ export const ShopContainer = ({ data }: Props) => {
     createShopPurchaseRunner((body) => kunFetchPost('/shop/order', body))
   )
   const mountedRef = useRef(false)
+
+  // 镜像里的余额可能落后 (被点赞之类由别人触发的变动不写回): 以服务端随这一页读出的为准。
+  // 整页加载时要等会话判定之后才落得下去, 所以跟着 status 再试。用 layout effect: 不先画一帧旧余额
+  const { balance: pageBalance } = data
+  useLayoutEffect(() => {
+    if (status === 'authenticated' && pageBalance) {
+      applyPointBalanceSnapshot(pageBalance)
+    }
+  }, [status, pageBalance])
 
   useEffect(() => {
     mountedRef.current = true

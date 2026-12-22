@@ -18,9 +18,11 @@ export const getShopBalanceAfter = (balance: number, price: number) =>
   balance - price
 
 // 这几种失败拿同一个价格、同一把键重试只会再失败一次, 弹窗里换成「刷新页面」(整页重新加载)。
+// 余额不足也在内: 按钮点得下去说明这一页的余额已经过时 (在别处花掉了), 刷新之后才看得到还差多少。
 // 重新加载会丢掉这一页记着的幂等键: 服务端回这几句之前已经按键查过, 这把键没有成交过, 丢了不会
 // 让哪一单重复。不是 router.refresh(): 商品列表是从 props 播种的 state, 它不会被换掉
 const SHOP_REFRESH_FAILURES: ReadonlySet<string> = new Set([
+  SHOP_MESSAGE.insufficient,
   SHOP_MESSAGE.priceChanged,
   SHOP_MESSAGE.stale,
   SHOP_MESSAGE.unavailable

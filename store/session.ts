@@ -2,7 +2,11 @@ import { kunUserStore, KUN_GUEST_USER } from './userStore'
 import { kunUnreadStore, KUN_NO_UNREAD } from './messageStore'
 import { useSettingStore } from './settingStore'
 import { kunFetchGet } from '~/utils/kunFetch'
-import type { UserSession, UserState } from '~/types/api/session'
+import type {
+  PointBalanceSnapshot,
+  UserSession,
+  UserState
+} from '~/types/api/session'
 import type { UnreadSnapshot } from '~/types/api/message'
 
 // 客户端会话镜像 (userStore 的身份与用户、messageStore 的未读) 的唯一写者。组件只读两个
@@ -10,8 +14,9 @@ import type { UnreadSnapshot } from '~/types/api/message'
 // 不得盖掉新值」各只写一次, 在 node 下有行为测试 (store/__tests__/session.test.ts)
 
 // 改动只收这次改了的字段: 合并发生在 set 里, 基于当前状态, 两个在途请求先后落地互不覆盖。
-// uid / role 不由客户端改; 萌萌点只收增量 (增量可交换, 应答乱序也不丢)。三个 never 键让
-// patchKunUser({ ...user, x }) 这类整份快照的展开编译不过, 其余展开由 kun/inv-session-02 拦
+// uid / role 不由客户端改; 萌萌点只收增量 (增量可交换, 应答乱序也不丢), 服务端读到的绝对值走
+// applyPointBalanceSnapshot。三个 never 键让 patchKunUser({ ...user, x }) 这类整份快照的展开
+// 编译不过, 其余展开由 kun/inv-session-02 拦
 export type UserStatePatch = Partial<
   Omit<UserState, 'uid' | 'role' | 'moemoepoint'>
 > & {
@@ -131,4 +136,25 @@ export const patchKunUser = ({
       moemoepoint: state.user.moemoepoint + moemoepointDelta
     }
   }))
+}
+
+// 页面随数据下传的余额 (商店页): 以它为准, 之后的增量接着往上加。
+// 只收比上次落地的更新的: 浏览器后退会拿之前那份页面数据重新挂载, 其中的余额早于这期间的消费与
+// 奖励, 落地就把它们抹掉了。uid 不符是换号之前取的数据, 判定之前与登出之后同样不落地
+let kunPointBalanceAsOf = 0
+export const applyPointBalanceSnapshot = ({
+  uid,
+  moemoepoint,
+  asOf
+}: PointBalanceSnapshot) => {
+  const { status, user } = kunUserStore.getState()
+  if (
+    status !== 'authenticated' ||
+    user.uid !== uid ||
+    asOf <= kunPointBalanceAsOf
+  ) {
+    return
+  }
+  kunPointBalanceAsOf = asOf
+  kunUserStore.setState((state) => ({ user: { ...state.user, moemoepoint } }))
 }

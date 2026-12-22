@@ -49,15 +49,15 @@ describe('getShopBalanceAfter', () => {
 })
 
 describe('shopFailureNeedsRefresh', () => {
-  it('价格已变动、页面已更新、商品已下架要刷新页面', () => {
+  it('价格已变动、页面已更新、商品已下架、余额不足要刷新页面', () => {
     expect(shopFailureNeedsRefresh(SHOP_MESSAGE.priceChanged)).toBe(true)
     expect(shopFailureNeedsRefresh(SHOP_MESSAGE.stale)).toBe(true)
     expect(shopFailureNeedsRefresh(SHOP_MESSAGE.unavailable)).toBe(true)
+    expect(shopFailureNeedsRefresh(SHOP_MESSAGE.insufficient)).toBe(true)
   })
 
   it('其余失败 (含断网与 5xx) 留在原页用同一把键重试', () => {
     for (const message of [
-      SHOP_MESSAGE.insufficient,
       SHOP_MESSAGE.limitReached,
       SHOP_MESSAGE.soldOut,
       SHOP_MESSAGE.busy,

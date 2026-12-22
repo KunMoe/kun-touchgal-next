@@ -322,6 +322,65 @@ describe('patchKunUser 基于当前状态合并', () => {
   })
 })
 
+describe('applyPointBalanceSnapshot 以服务端读到的余额为准', () => {
+  const balance = (asOf: number, moemoepoint: number, uid = A.uid) => ({
+    uid,
+    moemoepoint,
+    asOf
+  })
+
+  // 余额 97 时整页加载, 之后被点赞到 100: 镜像不知道, 商店把标价 100 的按钮禁用成「还差 3 点」
+  it('盖掉落后的镜像, 别的字段不动; 之后的增量接着往上加', async () => {
+    const s = await load()
+    s.reconcileKunSession({
+      user: { ...A, moemoepoint: 97 },
+      unread: snapshot(1, false)
+    })
+
+    s.applyPointBalanceSnapshot(balance(100, 100))
+    expect(s.identity().user).toEqual({ ...A, moemoepoint: 100 })
+
+    s.patchKunUser({ moemoepointDelta: -100 })
+    expect(s.identity().user.moemoepoint).toBe(0)
+  })
+
+  // 浏览器后退复用离开前的页面数据, 商店带着同一份余额重新挂载
+  it('同一份或更旧的余额不再落地: 不抹掉这期间的消费与奖励', async () => {
+    const s = await load()
+    s.reconcileKunSession({ user: A, unread: snapshot(1, false) })
+    s.applyPointBalanceSnapshot(balance(200, 100))
+    s.patchKunUser({ moemoepointDelta: -60 })
+
+    s.applyPointBalanceSnapshot(balance(200, 100))
+    s.applyPointBalanceSnapshot(balance(150, 97))
+    expect(s.identity().user.moemoepoint).toBe(40)
+
+    s.applyPointBalanceSnapshot(balance(300, 41))
+    expect(s.identity().user.moemoepoint).toBe(41)
+  })
+
+  it('判定之前、登出之后与换号之后不落地; 没落地的不占时刻, 判定之后仍收得下', async () => {
+    const s = await load()
+    s.applyPointBalanceSnapshot(balance(100, 55))
+    expect(s.identity()).toMatchObject({
+      status: 'pending',
+      user: { uid: 0, moemoepoint: 0 }
+    })
+
+    s.reconcileKunSession({ user: A, unread: snapshot(1, false) })
+    s.applyPointBalanceSnapshot(balance(100, 55))
+    expect(s.identity().user.moemoepoint).toBe(55)
+
+    s.reconcileKunSession({ user: B, unread: snapshot(2, false) })
+    s.applyPointBalanceSnapshot(balance(200, 1, A.uid))
+    expect(s.identity().user).toEqual(B)
+
+    s.endKunClientSession()
+    s.applyPointBalanceSnapshot(balance(300, 1, 0))
+    expect(s.identity().user.moemoepoint).toBe(0)
+  })
+})
+
 describe('endKunClientSession', () => {
   // P31-02: 改密那份登出只清了 user, 上一账号的分级偏好与未读带进下一次登录
   it('一次复位 user、未读与分级设置', async () => {

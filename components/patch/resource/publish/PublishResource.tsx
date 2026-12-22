@@ -26,7 +26,9 @@ import {
 } from '~/constants/resource'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { useUserStore } from '~/store/userStore'
+import { patchKunUser } from '~/store/session'
 import { can, defaultLinkStorage } from '~/constants/permission'
+import { POINT_RULES } from '~/constants/points'
 import type { PatchResource } from '~/types/api/patch'
 import type { ResourceFormValues } from '../form/linkDraft'
 import { contentPhase } from '~/constants/contentStatus'
@@ -111,6 +113,8 @@ export const PublishResource = ({
       const res = await kunFetchPost('/patch/resource', toRequest(getValues()))
       kunErrorHandler(res, (value) => {
         reset()
+        // 奖励在落库时就发了, 与资源处在哪个阶段无关
+        patchKunUser({ moemoepointDelta: POINT_RULES.resourcePublish.credit })
         // 按阶段穷举: 新增阶段时这里编译不过, 不会再漏掉一种提示 (P26-04)
         const phase = contentPhase('resource', value.status)
         switch (phase) {
