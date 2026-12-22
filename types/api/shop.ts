@@ -36,6 +36,8 @@ export interface ShopPurchaseResult {
   order: ShopOrderView
   // 买完之后这个商品的最新状态 (库存、本人用量), 客户端整条换进列表
   offer: ShopOfferView
+  // 成交之后读到的余额 (重放也是现读的), 客户端以它为准, 不自己减价格; 账号刚被删掉时为 null
+  balance: PointBalanceSnapshot | null
   // 这把幂等键已经成交过: 返回的是原订单, 这一次没有再扣点
   replayed: boolean
 }

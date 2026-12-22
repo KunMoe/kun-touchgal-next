@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { shopPurchaseSchema } from '~/validations/shop'
 import {
   SHOP_DIALOG_CLOSED,
@@ -11,6 +11,8 @@ import {
 import { toKunIsoDate } from '~/utils/isoDate'
 import type { ShopPurchaseBody, ShopPurchaseOutcome } from '../purchaseFlow'
 import type { ShopOfferView, ShopPurchaseResult } from '~/types/api/shop'
+
+const UID = 7
 
 const offer = (id: number, price = 30): ShopOfferView => ({
   id,
@@ -38,6 +40,7 @@ const result = (
     created: toKunIsoDate(new Date('2026-12-12T06:00:00.000Z'))
   },
   offer: { ...offer(offerId, price), stock: 4, viewerUsed: 1 },
+  balance: { uid: UID, moemoepoint: 70, asOf: 1000 },
   replayed
 })
 
@@ -56,6 +59,27 @@ const deferred = <T>() => {
 }
 
 const NETWORK_FAILURE = '网络连接失败, 请检查网络后重试'
+
+// 一个标签页的 sessionStorage; 每个用例一份新的
+const stubSessionStorage = () => {
+  const entries = new Map<string, string>()
+  vi.stubGlobal('window', {
+    sessionStorage: {
+      getItem: (name: string) => entries.get(name) ?? null,
+      setItem: (name: string, value: string) => void entries.set(name, value),
+      removeItem: (name: string) => void entries.delete(name)
+    }
+  })
+  return entries
+}
+
+beforeEach(() => {
+  stubSessionStorage()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('newShopRequestKey', () => {
   it('浏览器给 randomUUID 时用它, 结果过得了购买接口的键格式', () => {
@@ -82,29 +106,93 @@ describe('createShopRequestKeys', () => {
     const newKey = vi.fn(sequentialKeys())
     const keys = createShopRequestKeys(newKey)
     expect(newKey).not.toHaveBeenCalled()
-    const first = keys.keyFor(1)
-    expect(keys.keyFor(1)).toBe(first)
-    expect(keys.keyFor(2)).not.toBe(first)
+    const first = keys.keyFor(UID, 1)
+    expect(keys.keyFor(UID, 1)).toBe(first)
+    expect(keys.keyFor(UID, 2)).not.toBe(first)
     expect(newKey).toHaveBeenCalledTimes(2)
   })
 
   it('成交之后换掉: 下一次拿到的是新键, 别的商品的键不动', () => {
     const keys = createShopRequestKeys(sequentialKeys())
-    const first = keys.keyFor(1)
-    const other = keys.keyFor(2)
-    keys.settle(1, first)
-    expect(keys.keyFor(1)).not.toBe(first)
-    expect(keys.keyFor(2)).toBe(other)
+    const first = keys.keyFor(UID, 1)
+    const other = keys.keyFor(UID, 2)
+    keys.settle(UID, 1, first)
+    expect(keys.keyFor(UID, 1)).not.toBe(first)
+    expect(keys.keyFor(UID, 2)).toBe(other)
   })
 
   it('只换成交时用的那一把: 拿着旧键来结算不会带走已经换上的新键', () => {
     const keys = createShopRequestKeys(sequentialKeys())
-    const first = keys.keyFor(1)
-    keys.settle(1, first)
-    const second = keys.keyFor(1)
-    keys.settle(1, first)
-    expect(keys.keyFor(1)).toBe(second)
+    const first = keys.keyFor(UID, 1)
+    keys.settle(UID, 1, first)
+    const second = keys.keyFor(UID, 1)
+    keys.settle(UID, 1, first)
+    expect(keys.keyFor(UID, 1)).toBe(second)
   })
+
+  it('键不跟着实例走: 重新挂载 (新建一份) 拿到的还是没确认的那一把, 结算之后存储里不留', () => {
+    const entries = stubSessionStorage()
+    const newKey = sequentialKeys()
+    const first = createShopRequestKeys(newKey).keyFor(UID, 1)
+
+    const remounted = createShopRequestKeys(newKey)
+    expect(remounted.keyFor(UID, 1)).toBe(first)
+
+    remounted.settle(UID, 1, first)
+    expect(entries.size).toBe(0)
+    expect(createShopRequestKeys(newKey).keyFor(UID, 1)).not.toBe(first)
+  })
+
+  it('按账号分开: 同一个标签页换了账号, 各用各的键, 结算不带走另一个账号的', () => {
+    const keys = createShopRequestKeys(sequentialKeys())
+    const mine = keys.keyFor(UID, 1)
+    const other = keys.keyFor(8, 1)
+    expect(other).not.toBe(mine)
+    keys.settle(8, 1, other)
+    expect(keys.keyFor(UID, 1)).toBe(mine)
+  })
+
+  it('构造时不碰存储: 服务端渲染也会建一份', () => {
+    vi.stubGlobal('window', undefined)
+    expect(() => createShopRequestKeys()).not.toThrow()
+  })
+
+  // 内存那一份是模块级的, 各用一个别的用例没用过的 uid
+  it.each([
+    {
+      name: '禁用了站点数据 (getter 抛错)',
+      uid: 101,
+      window: {
+        get sessionStorage(): Storage {
+          throw new Error('SecurityError')
+        }
+      }
+    },
+    {
+      name: '写满了 (setItem 抛错)',
+      uid: 102,
+      window: {
+        sessionStorage: {
+          getItem: () => null,
+          setItem: () => {
+            throw new Error('QuotaExceededError')
+          },
+          removeItem: () => {}
+        }
+      }
+    }
+  ])(
+    '存储用不了时退回内存, $name: 重新挂载仍是同一把, 成交之后照样换',
+    ({ uid, window }) => {
+      vi.stubGlobal('window', window)
+      const newKey = sequentialKeys()
+      const first = createShopRequestKeys(newKey).keyFor(uid, 1)
+      const remounted = createShopRequestKeys(newKey)
+      expect(remounted.keyFor(uid, 1)).toBe(first)
+      remounted.settle(uid, 1, first)
+      expect(remounted.keyFor(uid, 1)).not.toBe(first)
+    }
+  )
 })
 
 describe('createShopPurchaseRunner', () => {
@@ -114,7 +202,7 @@ describe('createShopPurchaseRunner', () => {
       send,
       createShopRequestKeys(sequentialKeys())
     )
-    await runner.start(offer(1, 30))
+    await runner.start(UID, offer(1, 30))
     expect(send).toHaveBeenCalledWith({
       offerId: 1,
       price: 30,
@@ -140,7 +228,7 @@ describe('createShopPurchaseRunner', () => {
 
     const outcomes: ShopPurchaseOutcome[] = []
     for (let i = 0; i < 5; i++) {
-      const pending = runner.start(offer(1))
+      const pending = runner.start(UID, offer(1))
       expect(pending).not.toBeNull()
       outcomes.push(await pending!)
     }
@@ -171,18 +259,18 @@ describe('createShopPurchaseRunner', () => {
     const send = vi.fn((_body: ShopPurchaseBody) => first.promise)
     const runner = createShopPurchaseRunner(send)
 
-    const pending = runner.start(offer(1))
+    const pending = runner.start(UID, offer(1))
     expect(pending).not.toBeNull()
     expect(runner.inFlight).toBe(1)
-    expect(runner.start(offer(1))).toBeNull()
-    expect(runner.start(offer(2))).toBeNull()
+    expect(runner.start(UID, offer(1))).toBeNull()
+    expect(runner.start(UID, offer(2))).toBeNull()
     expect(send).toHaveBeenCalledTimes(1)
 
     first.resolve(result(1))
     await pending
     expect(runner.inFlight).toBeNull()
     send.mockResolvedValueOnce(result(2))
-    expect(runner.start(offer(2))).not.toBeNull()
+    expect(runner.start(UID, offer(2))).not.toBeNull()
     expect(send).toHaveBeenCalledTimes(2)
   })
 
@@ -196,22 +284,66 @@ describe('createShopPurchaseRunner', () => {
       createShopRequestKeys(sequentialKeys())
     )
 
-    await expect(runner.start(offer(1))).resolves.toEqual({
+    await expect(runner.start(UID, offer(1))).resolves.toEqual({
       kind: 'failure',
       offerId: 1,
       message: SHOP_PURCHASE_UNKNOWN_FAILURE
     })
     expect(runner.inFlight).toBeNull()
-    await runner.start(offer(1))
+    await runner.start(UID, offer(1))
     expect(send.mock.calls[1][0].requestKey).toBe(
       send.mock.calls[0][0].requestKey
     )
   })
 
+  // 审查 A6: 服务端已成交而应答丢了, 用户离开商店页再回来买同一个商品。键跟着组件丢掉的话,
+  // 不限购的商品会成交第二单、多扣一次
+  it('应答丢失之后换一个 runner (离开再回来、整页刷新) 重试, 发的仍是同一把键', async () => {
+    const newKey = sequentialKeys()
+    const sent: string[] = []
+    const send = (response: ShopPurchaseResult | string) => {
+      return async (body: ShopPurchaseBody) => {
+        sent.push(body.requestKey)
+        return response
+      }
+    }
+    await createShopPurchaseRunner(
+      send(NETWORK_FAILURE),
+      createShopRequestKeys(newKey)
+    ).start(UID, offer(1))
+
+    const remounted = createShopPurchaseRunner(
+      send(result(1, true)),
+      createShopRequestKeys(newKey)
+    )
+    await remounted.start(UID, offer(1))
+    await remounted.start(UID, offer(1))
+
+    expect(sent).toEqual([
+      'key-0000000000000001',
+      'key-0000000000000001',
+      'key-0000000000000002'
+    ])
+  })
+
+  it('发请求之前键已经写进存储: 请求途中整页刷新也留得住', async () => {
+    const entries = stubSessionStorage()
+    const pending = deferred<ShopPurchaseResult | string>()
+    const send = vi.fn((body: ShopPurchaseBody) => {
+      expect([...entries.values()]).toEqual([body.requestKey])
+      return pending.promise
+    })
+    const purchase = createShopPurchaseRunner(send).start(UID, offer(1))
+    expect(send).toHaveBeenCalledTimes(1)
+    pending.resolve(result(1))
+    await expect(purchase).resolves.toMatchObject({ kind: 'success' })
+    expect(entries.size).toBe(0)
+  })
+
   it('每个成交应答只出一次成功: 一次请求一个结果', async () => {
     const send = vi.fn(async (_body: ShopPurchaseBody) => result(1))
     const runner = createShopPurchaseRunner(send)
-    const outcome = await runner.start(offer(1))
+    const outcome = await runner.start(UID, offer(1))
     expect(outcome).toEqual({ kind: 'success', result: result(1) })
   })
 })

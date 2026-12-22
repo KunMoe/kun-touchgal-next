@@ -16,6 +16,7 @@ import {
   formatShopCodeExpiry,
   formatShopPoints,
   getShopBalanceAfter,
+  getShopFailureHint,
   shopFailureNeedsRefresh
 } from './shopView'
 import type { ReactNode } from 'react'
@@ -113,6 +114,7 @@ const PurchaseConfirm = ({
   onClose
 }: ConfirmProps) => {
   const needsRefresh = error !== null && shopFailureNeedsRefresh(error)
+  const failureHint = error !== null ? getShopFailureHint(error) : null
 
   return (
     <>
@@ -149,7 +151,10 @@ const PurchaseConfirm = ({
         {error && (
           <p className="flex items-start gap-2 rounded-xl bg-danger-50 px-4 py-3 text-sm text-danger">
             <CircleAlert className="mt-0.5 size-4 shrink-0" />
-            <span className="wrap-break-word">{error}</span>
+            <span className="wrap-break-word">
+              {error}
+              {failureHint && <span className="mt-1 block">{failureHint}</span>}
+            </span>
           </p>
         )}
 
@@ -184,22 +189,26 @@ const PurchaseConfirm = ({
   )
 }
 
+const SHOP_REPLAYED_NOTICE =
+  '上一次购买当时已经成交, 这就是那一次的兑换码, 这次没有再扣点'
+
 interface SuccessProps {
   result: ShopPurchaseResult
   onClose: () => void
 }
 
-// 不自动关闭: 码要让人看见、复制下来。重放 (这把键早先已经成交, 应答没送到) 与首次成交一个样子
+// 不自动关闭: 码要让人看见、复制下来。重放 (这把键早先已经成交, 应答没送到) 多说一句: 键活过了
+// 离开页面与刷新, 重放可能隔了很久, 不说的话想再买一个的人会以为这是新的一单
 const PurchaseSuccess = ({ result, onClose }: SuccessProps) => {
-  const { order } = result
+  const { order, replayed } = result
   const copyRef = useRef<HTMLButtonElement>(null)
 
   // 持焦的「确认购买」随确认页一起卸载: 挂上之后把焦点交给「复制」并播报结果。在挂载后的
   // effect 里做, 焦点仍在弹窗之内 (同 components/auth/forgot/Forgot.tsx)
   useEffect(() => {
     copyRef.current?.focus()
-    kunAnnounce('购买成功, 兑换码已发出')
-  }, [])
+    kunAnnounce(replayed ? SHOP_REPLAYED_NOTICE : '购买成功, 兑换码已发出')
+  }, [replayed])
 
   return (
     <>
@@ -216,6 +225,12 @@ const PurchaseSuccess = ({ result, onClose }: SuccessProps) => {
         >
           {order.offerTitle}
         </p>
+
+        {replayed && (
+          <p className="rounded-xl bg-default-100 px-4 py-3 text-sm text-default-700">
+            {SHOP_REPLAYED_NOTICE}
+          </p>
+        )}
 
         <div className="space-y-2">
           <p className="text-sm text-default-500">兑换码</p>

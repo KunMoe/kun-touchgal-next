@@ -63,6 +63,7 @@ const result: ShopPurchaseResult = {
     limitPeriod: 'month',
     viewerUsed: 1
   },
+  balance: { uid: UID, moemoepoint: 20, asOf: 1000 },
   replayed: false
 }
 

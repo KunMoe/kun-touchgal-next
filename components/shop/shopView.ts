@@ -19,8 +19,7 @@ export const getShopBalanceAfter = (balance: number, price: number) =>
 
 // 这几种失败拿同一个价格、同一把键重试只会再失败一次, 弹窗里换成「刷新页面」(整页重新加载)。
 // 余额不足也在内: 按钮点得下去说明这一页的余额已经过时 (在别处花掉了), 刷新之后才看得到还差多少。
-// 重新加载会丢掉这一页记着的幂等键: 服务端回这几句之前已经按键查过, 这把键没有成交过, 丢了不会
-// 让哪一单重复。不是 router.refresh(): 商品列表是从 props 播种的 state, 它不会被换掉
+// 不是 router.refresh(): 商品列表是从 props 播种的 state, 它不会被换掉
 const SHOP_REFRESH_FAILURES: ReadonlySet<string> = new Set([
   SHOP_MESSAGE.insufficient,
   SHOP_MESSAGE.priceChanged,
@@ -30,6 +29,17 @@ const SHOP_REFRESH_FAILURES: ReadonlySet<string> = new Set([
 
 export const shopFailureNeedsRefresh = (message: string) =>
   SHOP_REFRESH_FAILURES.has(message)
+
+// 不在 SHOP_MESSAGE 里的失败 (断网、超时、5xx 等) 说明不了这一单成没成交, 带一句去哪里核对。
+// 同一个标签页里重试是安全的 (同一把键), 但关掉标签页或换一台设备再买就是新的一单
+const SHOP_REJECTIONS: ReadonlySet<string> = new Set(
+  Object.values(SHOP_MESSAGE)
+)
+
+export const getShopFailureHint = (message: string): string | null =>
+  SHOP_REJECTIONS.has(message)
+    ? null
+    : '可以先到「我的物品」核对有没有买成, 再决定要不要重试'
 
 // 与服务端「还能卖」的口径一致: expires_at > now 才算没过期
 export const isShopCodeExpired = (codeExpiresAt: string | null, now: number) =>

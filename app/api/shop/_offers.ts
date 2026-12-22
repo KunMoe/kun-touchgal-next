@@ -99,8 +99,8 @@ export const getShopOfferView = async (
   return view
 }
 
-// 时刻在查询之前取: 之后才提交的变动不算进这份快照
-const getPointBalance = async (
+// 商店页与购买应答下传的余额。时刻在查询之前取: 之后才提交的变动不算进这份快照
+export const getPointBalance = async (
   uid: number
 ): Promise<PointBalanceSnapshot | null> => {
   const asOf = Date.now()

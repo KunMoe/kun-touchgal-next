@@ -64,6 +64,9 @@ const orderView = {
   created: NOW.toISOString()
 }
 
+// 成交之后现读的余额
+const balanceView = { uid: UID, moemoepoint: 20, asOf: NOW.getTime() }
+
 const CLAIM = /FOR UPDATE SKIP LOCKED/
 
 // 一次成交的默认场景: 按键查不到订单, 商品在售、价格对得上, 扣点成功, 领到 77 号码。
@@ -84,6 +87,7 @@ const seed = ({
   rec.on('shop_order.create', orderRow())
   rec.on('shop_code.groupBy', [{ offer_id: 5, _count: { _all: 2 } }])
   rec.on('shop_order.groupBy', [{ offer_id: 5, _count: { _all: 1 } }])
+  rec.on('user.findUnique', { moemoepoint: 20 })
 }
 
 const attempt = () => {
@@ -116,7 +120,7 @@ afterEach(() => {
 })
 
 describe('purchaseShopOffer 成交', () => {
-  it('扣点是事务的第一条语句, 之后 读商品 → 认领码 → 写订单; 提交之后失效会话一次, 再读库存与用量', async () => {
+  it('扣点是事务的第一条语句, 之后 读商品 → 认领码 → 写订单; 提交之后失效会话一次, 再读库存、用量与余额', async () => {
     await expect(purchaseShopOffer(input, UID)).resolves.toEqual({
       order: orderView,
       offer: {
@@ -129,6 +133,7 @@ describe('purchaseShopOffer 成交', () => {
         limitPeriod: 'lifetime',
         viewerUsed: 1
       },
+      balance: balanceView,
       replayed: false
     })
 
@@ -146,12 +151,13 @@ describe('purchaseShopOffer 成交', () => {
     ])
     expect(timeline).toEqual(['spend@0', 'invalidate:committed'])
     expect(invalidateMock).toHaveBeenCalledWith(UID)
-    // 事务外: 快路径按键查一次、快速失败读一次商品, 提交之后读库存与用量; 成交了就不再按键回读
+    // 事务外: 快路径按键查一次、快速失败读一次商品, 提交之后读库存、用量与余额; 成交了就不再按键回读
     expect(outsideLabels()).toEqual([
       'shop_order.findUnique',
       'shop_offer.findUnique',
       'shop_code.groupBy',
-      'shop_order.groupBy'
+      'shop_order.groupBy',
+      'user.findUnique'
     ])
   })
 
@@ -220,6 +226,7 @@ describe('purchaseShopOffer 幂等键的快路径', () => {
     await expect(purchaseShopOffer(input, UID)).resolves.toEqual({
       order: orderView,
       offer: expect.objectContaining({ id: 5, stock: 2, viewerUsed: 1 }),
+      balance: balanceView,
       replayed: true
     })
     expect(rec.attempts).toEqual([])
@@ -443,6 +450,7 @@ describe('purchaseShopOffer 失败之后按键回读到订单: 作为重放返�
     await expect(purchaseShopOffer(input, UID)).resolves.toEqual({
       order: orderView,
       offer: expect.objectContaining({ id: 5 }),
+      balance: balanceView,
       replayed: true
     })
     expect(attempt().committed).toBe(false)

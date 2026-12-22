@@ -11,6 +11,7 @@ import {
   toShopOrderView
 } from '~/app/api/shop/_dto'
 import {
+  getPointBalance,
   getShopOfferView,
   sellableCodeWhere,
   shopLimitPeriodWhere
@@ -19,6 +20,7 @@ import type * as z from 'zod'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { KunTx } from '~/prisma/index'
 import type { ShopOrderPage, ShopPurchaseResult } from '~/types/api/shop'
+import type { ShopOfferRow } from '~/app/api/shop/_dto'
 import type {
   shopOrderListSchema,
   shopPurchaseSchema
@@ -40,6 +42,16 @@ const findOrderByKey = (uid: number, requestKey: string) =>
     select: replaySelect
   })
 
+// 成交之后这个商品与买家余额的最新状态, 首次成交与重放共用。余额给绝对值: 重放时客户端分不清
+// 自己的镜像减没减过那一单 (离开商店页再回来、整页刷新都会带回扣过的余额)
+const readAfterPurchase = async (offer: ShopOfferRow, uid: number) => {
+  const [view, balance] = await Promise.all([
+    getShopOfferView(offer, uid),
+    getPointBalance(uid)
+  ])
+  return { offer: view, balance }
+}
+
 // 这把幂等键已经成交过: 原样返回那一单, 这一次没有扣点。键对上了、商品却不是这一个, 是客户端
 // 拿用过的键下了别的单 (页面状态陈旧), 不成交也不返回别的商品的码。
 // 会话失效再做一次: 原订单提交之后那次失效可能没有做成 (失败以 500 逃逸, 客户端正是拿同一把
@@ -55,7 +67,7 @@ const replay = async (
   await invalidateUserSession(uid)
   return {
     order: toShopOrderView(order),
-    offer: await getShopOfferView(order.offer, uid),
+    ...(await readAfterPurchase(order.offer, uid)),
     replayed: true
   }
 }
@@ -192,7 +204,7 @@ export const purchaseShopOffer = async (
   await invalidateUserSession(uid)
   return {
     order: toShopOrderView(created.order),
-    offer: await getShopOfferView(created.offer, uid),
+    ...(await readAfterPurchase(created.offer, uid)),
     replayed: false
   }
 }

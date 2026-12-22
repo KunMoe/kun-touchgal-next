@@ -207,6 +207,32 @@ describe.skipIf(!dbContractUrl)('shop purchase on real PostgreSQL', () => {
     }
   )
 
+  // 客户端拿应答里的余额写回镜像, 不自己减价格: 应答丢失后隔一阵重放, 它必须是扣过一次的那个数
+  it('应答里的余额是成交之后现读的: 首次是扣过的, 隔着别的变动再重放是当下的, 不再扣一次', async () => {
+    const offerId = await newOffer({ price: 10 })
+    await addCodes(offerId, [{}, {}])
+    const uid = await newUser(100)
+    const key = randomUUID()
+
+    const first = await buy(uid, offerId, 10, key)
+    expect(isOrder(first) && first.balance).toMatchObject({
+      uid,
+      moemoepoint: 90
+    })
+    await expect(buy(uid, offerId)).resolves.toMatchObject({
+      replayed: false,
+      balance: { uid, moemoepoint: 80 }
+    })
+
+    const again = await buy(uid, offerId, 10, key)
+    expect(again).toMatchObject({
+      replayed: true,
+      balance: { uid, moemoepoint: 80 }
+    })
+    expect(await balanceOf(uid)).toBe(80)
+    expect(await ordersOf(offerId)).toHaveLength(2)
+  })
+
   it('过期的码不卖: id 更小的过期码被跳过; 只剩过期码的商品是已售罄 (不是库存紧张)', async () => {
     const past = new Date(Date.now() - 60_000)
     const future = new Date(Date.now() + 86_400_000)

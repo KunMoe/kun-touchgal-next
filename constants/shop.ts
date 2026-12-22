@@ -32,9 +32,9 @@ export const SHOP_LIMITS = {
   orderPageMax: 50
 } as const
 
-// 购买失败的文案, 服务端原样返回。客户端只拿其中三句 (商品已下架、价格已变动、页面已更新) 判断
-// 「要不要把主按钮换成刷新页面」(components/shop/shopView.ts 的 shopFailureNeedsRefresh, 按常量比,
-// 不写字面量), 其余的只显示
+// 购买失败的文案, 服务端原样返回。客户端按常量比 (不写字面量) 判断两件事, 都在
+// components/shop/shopView.ts: 要不要把主按钮换成刷新页面 (shopFailureNeedsRefresh), 以及这是不是
+// 服务端对这一单的明确答复 (getShopFailureHint: 不在这张表里的失败要提示去「我的物品」核对)
 export const SHOP_MESSAGE = {
   insufficient: '萌萌点不足',
   unavailable: '商品已下架',

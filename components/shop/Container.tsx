@@ -7,7 +7,7 @@ import { KunHeader } from '~/components/kun/Header'
 import { kunAnnounce } from '~/components/kun/toast/announcement'
 import { Skeleton } from '~/components/ui/Skeleton'
 import { Tab, Tabs } from '~/components/ui/Tabs'
-import { applyPointBalanceSnapshot, patchKunUser } from '~/store/session'
+import { applyPointBalanceSnapshot } from '~/store/session'
 import { useUserStore } from '~/store/userStore'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { getShopOfferAction } from '~/utils/shop/offerAction'
@@ -19,7 +19,11 @@ import {
   createShopPurchaseRunner,
   reduceShopDialog
 } from './purchaseFlow'
-import { formatShopPoints, replaceShopOffer } from './shopView'
+import {
+  formatShopPoints,
+  getShopFailureHint,
+  replaceShopOffer
+} from './shopView'
 import type { ReactElement } from 'react'
 import type { KunTabProps } from '~/components/ui/Tabs'
 import type { KunSessionStatus } from '~/store/userStore'
@@ -28,13 +32,19 @@ import type { ShopDialogEvent, ShopPurchaseOutcome } from './purchaseFlow'
 
 type ShopTab = 'shop' | 'orders'
 
+// 弹窗之外说一次失败 (播报与 toast): 原因之后接上去哪里核对的那一句
+const describeShopFailure = (message: string) => {
+  const hint = getShopFailureHint(message)
+  return hint ? `${message}。${hint}` : message
+}
+
 // 离开商店页之后才落地的结果: 弹窗已经不在了, 用 toast 说一声。成交的码在「我的物品」里,
 // 提示里不带码
 const noticeDetachedOutcome = (outcome: ShopPurchaseOutcome) => {
   if (outcome.kind === 'success') {
     toast.success('萌萌点商店的购买已完成, 兑换码可在「我的物品」中查看')
   } else {
-    toast.error(`萌萌点商店: ${outcome.message}`)
+    toast.error(`萌萌点商店: ${describeShopFailure(outcome.message)}`)
   }
 }
 
@@ -71,6 +81,7 @@ interface Props {
 
 export const ShopContainer = ({ data }: Props) => {
   const status = useUserStore((state) => state.status)
+  const uid = useUserStore((state) => state.user.uid)
   const balance = useUserStore((state) => state.user.moemoepoint)
   // 只从服务端的 props 播种一次; 之后只由购买应答里的 offer 整条替换 (库存与本人用量以服务端为准)
   const [offers, setOffers] = useState(data.offers)
@@ -82,7 +93,8 @@ export const ShopContainer = ({ data }: Props) => {
   )
   // 每成交一单加一: 「我的物品」以它为 key, 下一次看到时重新取
   const [ordersVersion, setOrdersVersion] = useState(0)
-  // 幂等键与单飞都在这里, 不在弹窗里: 弹窗关上时 ModalContent 卸载, 请求却可能还在路上
+  // 单飞在这里, 不在弹窗里: 弹窗关上时 ModalContent 卸载, 请求却可能还在路上。幂等键活得更久,
+  // 在 sessionStorage 里 (purchaseFlow.ts)
   const [runner] = useState(() =>
     createShopPurchaseRunner((body) => kunFetchPost('/shop/order', body))
   )
@@ -126,7 +138,7 @@ export const ShopContainer = ({ data }: Props) => {
     if (!dialogOffer) {
       return
     }
-    const pending = runner.start(dialogOffer)
+    const pending = runner.start(uid, dialogOffer)
     if (!pending) {
       return
     }
@@ -134,10 +146,10 @@ export const ShopContainer = ({ data }: Props) => {
     dispatchDialog({ type: 'submit' })
 
     const outcome = await pending
-    if (outcome.kind === 'success') {
-      // 每个成交应答恰好一次。重放也扣: 这把键第一次成交的应答没有到达这一页 (否则键已经换了),
-      // 这边的余额还没减过
-      patchKunUser({ moemoepointDelta: -outcome.result.order.price })
+    if (outcome.kind === 'success' && outcome.result.balance) {
+      // 用服务端成交之后读到的余额, 不自己减价格: 这把键可能是离开商店页之前用过的, 回来时页面
+      // 下传的余额已经扣过那一单, 再减就少算一次
+      applyPointBalanceSnapshot(outcome.result.balance)
     }
     if (!mountedRef.current) {
       noticeDetachedOutcome(outcome)
@@ -149,7 +161,7 @@ export const ShopContainer = ({ data }: Props) => {
       setOffers((current) => replaceShopOffer(current, outcome.result.offer))
       setOrdersVersion((version) => version + 1)
     } else {
-      kunAnnounce(outcome.message, 'assertive')
+      kunAnnounce(describeShopFailure(outcome.message), 'assertive')
     }
     dispatchDialog({ type: 'settle', outcome })
   }

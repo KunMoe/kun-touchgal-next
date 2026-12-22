@@ -29,35 +29,72 @@ export const newShopRequestKey = (
   ).join('')
 }
 
-// 每个商品一把键, 第一次要用时才生成。失败 (业务失败、断网、超时、5xx) 一律不换: 那一单可能
+// 键存在 sessionStorage 里, 不在组件里: 应答丢了之后离开商店页、整页刷新, 回来重试仍是同一把键。
+// 存储用不了时 (浏览器禁用站点数据则 getter 就抛错, 写满则 setItem 抛错) 退回这份模块级的内存,
+// 那时键只活到整页刷新
+const keysInMemory = new Map<string, string>()
+
+const readRequestKey = (name: string): string | null => {
+  const inMemory = keysInMemory.get(name)
+  if (inMemory !== undefined) {
+    return inMemory
+  }
+  try {
+    return window.sessionStorage.getItem(name)
+  } catch {
+    return null
+  }
+}
+
+const writeRequestKey = (name: string, key: string) => {
+  try {
+    window.sessionStorage.setItem(name, key)
+  } catch {
+    keysInMemory.set(name, key)
+  }
+}
+
+const removeRequestKey = (name: string) => {
+  keysInMemory.delete(name)
+  try {
+    window.sessionStorage.removeItem(name)
+  } catch {
+    // 存储用不了: 键只在内存里, 上面已经删掉
+  }
+}
+
+// 带上 uid: 同一个标签页里换了账号, 别把上一个账号还没确认的键结算掉
+const requestKeyName = (uid: number, offerId: number) =>
+  `kun-shop-request-key:${uid}:${offerId}`
+
+// 每个人每个商品一把键, 第一次要用时才生成。失败 (业务失败、断网、超时、5xx) 一律不换: 那一单可能
 // 其实已经成交 (应答丢在路上, 或成交之后的会话失效以 500 逃逸), 用同一把键重试拿回的是原订单
 // 而不是第二单。只有拿到成交应答 (含重放) 之后才换, 而且只换成交时用的那一把
 export interface ShopRequestKeys {
-  keyFor(offerId: number): string
-  settle(offerId: number, usedKey: string): void
+  keyFor(uid: number, offerId: number): string
+  settle(uid: number, offerId: number, usedKey: string): void
 }
 
 export const createShopRequestKeys = (
   newKey: () => string = newShopRequestKey
-): ShopRequestKeys => {
-  const keys = new Map<number, string>()
-  return {
-    keyFor(offerId) {
-      const current = keys.get(offerId)
-      if (current !== undefined) {
-        return current
-      }
-      const created = newKey()
-      keys.set(offerId, created)
-      return created
-    },
-    settle(offerId, usedKey) {
-      if (keys.get(offerId) === usedKey) {
-        keys.delete(offerId)
-      }
+): ShopRequestKeys => ({
+  keyFor(uid, offerId) {
+    const name = requestKeyName(uid, offerId)
+    const current = readRequestKey(name)
+    if (current !== null) {
+      return current
+    }
+    const created = newKey()
+    writeRequestKey(name, created)
+    return created
+  },
+  settle(uid, offerId, usedKey) {
+    const name = requestKeyName(uid, offerId)
+    if (readRequestKey(name) === usedKey) {
+      removeRequestKey(name)
     }
   }
-}
+})
 
 export type ShopPurchaseOutcome =
   | { kind: 'success'; result: ShopPurchaseResult }
@@ -72,6 +109,7 @@ export interface ShopPurchaseRunner {
   // 单飞: 已经有一次购买在途时返回 null、不发请求。置位在发请求之前同步完成 (同 utils/kunSubmitGate.ts:
   // 两次按压之间还没有重渲染, 拿 React state 当守卫挡不住), 应答落地 (成功、失败或抛错) 之后才放开
   start(
+    uid: number,
     offer: Pick<ShopOfferView, 'id' | 'price'>
   ): Promise<ShopPurchaseOutcome> | null
 }
@@ -83,16 +121,17 @@ export const createShopPurchaseRunner = (
   let inFlight: number | null = null
 
   const run = async (
+    uid: number,
     offerId: number,
     price: number
   ): Promise<ShopPurchaseOutcome> => {
-    const requestKey = keys.keyFor(offerId)
+    const requestKey = keys.keyFor(uid, offerId)
     try {
       const res = await send({ offerId, price, requestKey })
       if (typeof res === 'string') {
         return { kind: 'failure', offerId, message: res }
       }
-      keys.settle(offerId, requestKey)
+      keys.settle(uid, offerId, requestKey)
       return { kind: 'success', result: res }
     } catch {
       return {
@@ -109,12 +148,12 @@ export const createShopPurchaseRunner = (
     get inFlight() {
       return inFlight
     },
-    start(offer) {
+    start(uid, offer) {
       if (inFlight !== null) {
         return null
       }
       inFlight = offer.id
-      return run(offer.id, offer.price)
+      return run(uid, offer.id, offer.price)
     }
   }
 }

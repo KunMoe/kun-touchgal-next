@@ -6,11 +6,13 @@ import {
   formatShopCodeExpiry,
   formatShopPoints,
   getShopBalanceAfter,
+  getShopFailureHint,
   isShopCodeExpired,
   replaceShopOffer,
   shopFailureNeedsRefresh,
   toShopOrderItems
 } from '../shopView'
+import { SHOP_PURCHASE_UNKNOWN_FAILURE } from '../purchaseFlow'
 import type { ShopOfferView, ShopOrderView } from '~/types/api/shop'
 
 const offer = (id: number, patch: Partial<ShopOfferView> = {}) => ({
@@ -66,6 +68,24 @@ describe('shopFailureNeedsRefresh', () => {
       '用户未登录 (HTTP 401)'
     ]) {
       expect(shopFailureNeedsRefresh(message)).toBe(false)
+    }
+  })
+})
+
+describe('getShopFailureHint', () => {
+  it('服务端对这一单的明确答复不带提示', () => {
+    for (const message of Object.values(SHOP_MESSAGE)) {
+      expect(getShopFailureHint(message)).toBeNull()
+    }
+  })
+
+  it('断网、超时与 5xx 说明不了成没成交: 提示先到「我的物品」核对', () => {
+    for (const message of [
+      '网络连接失败, 请检查网络后重试',
+      '服务暂时不可用, 请稍后重试 (HTTP 500)',
+      SHOP_PURCHASE_UNKNOWN_FAILURE
+    ]) {
+      expect(getShopFailureHint(message)).toContain('我的物品')
     }
   })
 })
