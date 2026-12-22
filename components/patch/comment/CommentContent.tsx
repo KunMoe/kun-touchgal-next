@@ -65,6 +65,12 @@ export const CommentContent = ({ comment }: Props) => {
     setCollapsedMaxHeight(nextCollapsedMaxHeight)
 
     const updateOverflowState = () => {
+      // 祖先 display:none 时 (保活的 tab 面板被隐藏) 没有布局盒, 高度量出来是 0: 保留上次
+      // 结果, 否则会当成「没有超出」把已展开的评论收起. 不按高度为 0 判, 正文渲染成空时
+      // 高度也是 0, 那时该更新
+      if (element.getClientRects().length === 0) {
+        return
+      }
       setIsOverflowing(element.scrollHeight > nextCollapsedMaxHeight + 8)
     }
 
@@ -77,8 +83,8 @@ export const CommentContent = ({ comment }: Props) => {
     const mutationObserver = new MutationObserver(updateOverflowState)
     mutationObserver.observe(element, { childList: true, subtree: true })
 
-    // 祖先 display:none 时 (保活的隐藏 tab 面板) scrollHeight 量出来是 0; 面板重新显示后
-    // 元素尺寸从 0 变回来, 借此重测, 否则长评论只剩截断而没有展开按钮
+    // 在隐藏的面板里挂载的评论这时还没量过; 面板显示后元素尺寸从 0 变回来, 借此补量,
+    // 否则长评论只剩截断而没有展开按钮
     const resizeObserver = new ResizeObserver(updateOverflowState)
     resizeObserver.observe(element)
 
