@@ -14,6 +14,8 @@ const {
   messageDeleteManyMock,
   userUpdateMock,
   ledgerCreateManyMock,
+  ledgerFindFirstMock,
+  ledgerDeleteMock,
   executeRawMock,
   transactionMock,
   createDedupMessageMock,
@@ -33,6 +35,8 @@ const {
   messageDeleteManyMock: vi.fn(),
   userUpdateMock: vi.fn(),
   ledgerCreateManyMock: vi.fn(),
+  ledgerFindFirstMock: vi.fn(),
+  ledgerDeleteMock: vi.fn(),
   executeRawMock: vi.fn(),
   transactionMock: vi.fn(),
   createDedupMessageMock: vi.fn(),
@@ -57,7 +61,9 @@ const transactionClient = {
     update: userUpdateMock
   },
   point_ledger: {
-    createMany: ledgerCreateManyMock
+    createMany: ledgerCreateManyMock,
+    findFirst: ledgerFindFirstMock,
+    delete: ledgerDeleteMock
   }
 }
 
@@ -148,6 +154,7 @@ beforeEach(() => {
   messageDeleteManyMock.mockResolvedValue({ count: 1 })
   userUpdateMock.mockResolvedValue({})
   ledgerCreateManyMock.mockResolvedValue({ count: 1 })
+  ledgerFindFirstMock.mockResolvedValue({ id: 31, created: new Date() })
   createDedupMessageMock.mockResolvedValue(undefined)
   invalidateUserSessionMock.mockResolvedValue(undefined)
   invalidateUnreadMock.mockResolvedValue(undefined)
@@ -237,9 +244,9 @@ describe('PUT /api/patch/resource/like', () => {
       where: { id: 1 },
       data: { moemoepoint: { increment: -1 } }
     })
-    expect(ledgerCreateManyMock.mock.calls).toEqual([
-      [{ data: [{ user_id: 1, delta: -1, reason: 'like_revoked' }] }]
-    ])
+    // 近期那行「被点赞」被抵消, 不再另记一行 (规则见 server/points/__tests__/account.test.ts)
+    expect(ledgerDeleteMock).toHaveBeenCalledTimes(1)
+    expect(ledgerCreateManyMock).not.toHaveBeenCalled()
     // 取消点赞删除通知同样改变作者未读状态, 亦须失效
     expect(invalidateUnreadMock).toHaveBeenCalledWith(1)
   })

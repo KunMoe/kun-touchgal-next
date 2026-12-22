@@ -12,6 +12,8 @@ import type { KunTx } from '~/prisma/index'
 // - 有守卫的扣费与领取是一条平铺 WHERE 的条件 UPDATE (守卫不进子查询, 并发下由库在目标行上
 //   重新求值), 余额真的变了才在同一个事务里接一条流水 INSERT; UPDATE 影响 0 行时没有 INSERT
 // - 无守卫的发放与收回: 余额 UPDATE 之后, 同一个事务里一条流水 INSERT
+// - 取消点赞: 余额 UPDATE 之后才在同一个事务里找近期那行「被点赞」(按 id 倒序取一行, 走
+//   (user_id, id) 索引), 找到就按 id 删掉它, 没有才写流水 INSERT
 // - 在顶层客户端上调用时, 第一条语句发出之前就抛错 (余额与流水不在同一个事务里就对不上)
 // 库在并发下怎么执行这些语句由 ledger.db.test.ts 与签到的 route.db.test.ts 在真库上守护
 
@@ -38,6 +40,8 @@ import {
 const UID = 42
 const USER_UPDATE = /^UPDATE "public"\."user"/
 const LEDGER_INSERT = /^INSERT INTO "public"\."point_ledger"/
+const LEDGER_SELECT = /^SELECT .* FROM "public"\."point_ledger"/
+const LEDGER_DELETE = /^DELETE FROM "public"\."point_ledger"/
 
 const collapse = (sql: string) => sql.replace(/\s+/g, ' ').trim()
 
@@ -162,11 +166,6 @@ describe('无守卫的写者: 余额 UPDATE 之后同一个事务里一条流水
       rows: [{ user_id: UID, delta: 1, reason: 'like_received' }]
     },
     {
-      name: 'reverseCredit',
-      run: (tx: KunTx) => reverseCredit(tx, UID, 'like_received'),
-      rows: [{ user_id: UID, delta: -1, reason: 'like_revoked' }]
-    },
-    {
       name: 'creditGalgamePublish',
       run: (tx: KunTx) => creditGalgamePublish(tx, UID),
       rows: [{ user_id: UID, delta: 3, reason: 'galgame_publish' }]
@@ -209,6 +208,53 @@ describe('无守卫的写者: 余额 UPDATE 之后同一个事务里一条流水
     ])
     expectLedgerInsert(body, [
       { user_id: UID, delta: -24, reason: 'admin_adjust' }
+    ])
+  })
+})
+
+describe('取消点赞: 先扣余额, 再在同一个事务里抵消或记流水', () => {
+  const unlike = () =>
+    inTransaction((tx) => reverseCredit(tx, UID, 'like_received'))
+
+  beforeEach(() => {
+    recorder.reply(USER_UPDATE, { rows: [anyUserRow()] })
+  })
+
+  it('有近期的「被点赞」: 按 id 倒序取一行, 按主键删掉, 没有 INSERT', async () => {
+    recorder.reply(LEDGER_SELECT, { rows: [{ id: 31, created: new Date() }] })
+    recorder.reply(LEDGER_DELETE, { rows: [{ id: 31 }] })
+
+    await unlike()
+
+    const statements = recorder.take()
+    expect(dataStatements(statements)).toHaveLength(3)
+    const [, select, removal] = expectSameClientTransaction(statements, [
+      USER_UPDATE,
+      LEDGER_SELECT,
+      LEDGER_DELETE
+    ])
+    const sql = collapse(select.sql)
+    expect(sql).toMatch(/ ORDER BY "public"\."point_ledger"\."id" DESC LIMIT /)
+    expect(sql).not.toMatch(/"created" [<>]/)
+    expect(select.values.slice(0, 3)).toEqual([UID, 'like_received', 1])
+    expect(collapse(removal.sql)).toMatch(
+      /WHERE \("public"\."point_ledger"\."id" = \$1/
+    )
+    expect(removal.values[0]).toBe(31)
+  })
+
+  it('没有可抵消的: 记一行「被取消点赞」', async () => {
+    await unlike()
+
+    const statements = recorder.take()
+    expect(dataStatements(statements)).toHaveLength(3)
+    const body = expectSameClientTransaction(statements, [
+      USER_UPDATE,
+      LEDGER_SELECT,
+      LEDGER_INSERT
+    ])
+    expectLedgerInsert(body, [
+      { user_id: UID, delta: -1, reason: 'like_revoked' }
     ])
   })
 })

@@ -1,4 +1,4 @@
-import { POINT_RULES } from '~/constants/points'
+import { LIKE_OFFSET_WINDOW_MS, POINT_RULES } from '~/constants/points'
 import { assertInteractiveTx } from '~/server/db/locks'
 import { randomNormalInt } from '~/utils/random'
 import type { PointLedgerReason } from '~/constants/points'
@@ -7,7 +7,8 @@ import type { KunTx } from '~/prisma/index'
 
 // user.moemoepoint 与流水 point_ledger 的唯一写者 (lint kun/inv-points-01、kun/inv-points-02
 // 执法), 数值取自 constants/points.ts (商店的价格例外: 它是后台维护的运营数据, 由调用方传入)。
-// 每个函数先发一条固定形状的余额语句, 余额真的变了就紧接着在同一个事务里写一行流水:
+// 每个函数先发一条固定形状的余额语句, 余额真的变了就紧接着在同一个事务里写一行流水 (唯一的
+// 例外是取消点赞: 能抵消近期那行「被点赞」时改为删掉它, 见 reverseCredit):
 // - 改余额与记流水是两条语句, 必须发在事务客户端上 (assertInteractiveTx): 顶层 prisma 是
 //   自动提交, 余额改了而流水没写上时 moemoepoint = SUM(delta) 就对不上了
 // - 有守卫的扣费与领取是条件 updateMany, 守卫与写入在同一条 UPDATE 的平铺 WHERE 里 (CAS):
@@ -75,7 +76,39 @@ export const creditPoints = async (
   await journal(db, [{ uid, delta: CREDIT[reason], reason }])
 }
 
-// 取消点赞: 收回被赞奖励, 余额可以因此为负
+// 抵消最近的一行同类发放: 在时间窗内就删掉它并返回 true。删掉一行 +N 与补记一行 -N 对
+// moemoepoint = SUM(delta) 是一回事, 所以 delta 也在条件里 (奖励数值改过之后, 旧数值的行不能拿来
+// 抵)。流水不记来源对象, 认不出是哪一次点赞; 窗内的这些行除了时间没有区别, 抵哪一行合计都一样,
+// 取最近的: 反复切换时抵掉的就是刚写的那一行。
+// 必须排在余额语句之后: 那条 UPDATE 拿着作者的 user 行锁, 同一个作者的发放与收回在它上面排队,
+// 两个并发的取消不会选中同一行。时间窗在读出来之后比, 不写进 WHERE: created 没有索引, 窗内一行
+// 都没有时会把这个人的流水从头扫到尾
+const offsetRecentCredit = async (
+  db: PointDb,
+  uid: number,
+  reason: 'like_received'
+): Promise<boolean> => {
+  const latest = await db.point_ledger.findFirst({
+    where: { user_id: uid, reason, delta: CREDIT[reason] },
+    orderBy: { id: 'desc' },
+    select: { id: true, created: true }
+  })
+  if (
+    !latest ||
+    latest.created.getTime() <= Date.now() - LIKE_OFFSET_WINDOW_MS
+  ) {
+    return false
+  }
+  // 行不在了就抛 P2025、整个事务回滚: 不能当成抵消过
+  await db.point_ledger.delete({
+    where: { id: latest.id },
+    select: { id: true }
+  })
+  return true
+}
+
+// 取消点赞: 收回被赞奖励, 余额可以因此为负。近期那行「被点赞」还在就抵消它, 否则记一行
+// 「被取消点赞」: 每次都记的话, 一个人反复点赞、取消就能刷满作者的收支明细
 export const reverseCredit = async (
   db: PointDb,
   uid: number,
@@ -86,6 +119,9 @@ export const reverseCredit = async (
     where: { id: uid },
     data: { moemoepoint: { increment: -CREDIT[reason] } }
   })
+  if (await offsetRecentCredit(db, uid, reason)) {
+    return
+  }
   await journal(db, [{ uid, delta: -CREDIT[reason], reason: REVOKED[reason] }])
 }
 

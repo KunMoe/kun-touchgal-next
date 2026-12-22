@@ -1832,7 +1832,7 @@ export const KUN_INVARIANTS = [
     statement:
       '萌萌点流水 (point_ledger 表) 只由 server/points/account.ts 写: 别处不调它的写方法、不把 delegate 取出来另用、不经 user 的关系嵌套写它、不在原生 SQL 里写它; 改余额连同记流水一律调 server/points 的函数, 期初结转只出自迁移 0032',
     reason:
-      '流水靠「每次改 user.moemoepoint 都在同一个事务里记一行」才对得上余额 (moemoepoint = SUM(delta), 由 0032 的期初结转建立): 别处补记、改 delta 或删行, 核对就永久失配, 而且没有任何报错。inv-points-01 按写入体里的 moemoepoint 键认, 流水的写入里没有这个键, 拦不住, 所以照 inv-audit-01 按表归属。全仓执法 (components 下也有服务端组件, scripts 与 migration 下的一次性脚本同样连着库); db/migrations 下的 .sql 不经 ESLint。看不到的: 经函数参数传走之后再调的 delegate、写入体是变量或带展开的嵌套写、拼接出来的 SQL 字符串',
+      '流水靠「每次改 user.moemoepoint 都在同一个事务里记一行 (取消点赞可以改为删掉近期那行等值的加分)」才对得上余额 (moemoepoint = SUM(delta), 由 0032 的期初结转建立): 别处补记、改 delta 或删行, 核对就永久失配, 而且没有任何报错。inv-points-01 按写入体里的 moemoepoint 键认, 流水的写入里没有这个键, 拦不住, 所以照 inv-audit-01 按表归属。全仓执法 (components 下也有服务端组件, scripts 与 migration 下的一次性脚本同样连着库); db/migrations 下的 .sql 不经 ESLint。看不到的: 经函数参数传走之后再调的 delegate、写入体是变量或带展开的嵌套写、拼接出来的 SQL 字符串',
     removeWhen:
       '余额与流水的一致改由数据库保证 (例如触发器随余额写流水), 应用层写不写流水不再影响核对',
     // 测试要直接往表里摆数据、清数据, 也常断言 point_ledger.createMany 的入参; 本文件要在说明与样例里写出表名

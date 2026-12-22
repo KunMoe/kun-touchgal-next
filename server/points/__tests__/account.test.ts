@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { randomMock } = vi.hoisted(() => ({ randomMock: vi.fn() }))
 vi.mock('~/utils/random', () => ({ randomNormalInt: randomMock }))
 
+import { LIKE_OFFSET_WINDOW_MS } from '~/constants/points'
 import * as account from '~/server/points/account'
 import {
   adjustPoints,
@@ -18,10 +19,10 @@ import {
 import type { Prisma } from '~/prisma/generated/prisma/client'
 
 // 只记录发出的 Prisma 调用: 守卫与融合列必须在同一条语句的 where / data 里;
-// 余额真的变了才在同一个客户端上写流水, 排在余额语句之后
+// 余额真的变了才在同一个客户端上写流水 (取消点赞能抵消时是删一行), 排在余额语句之后
 const db = {
   user: { update: vi.fn(), updateMany: vi.fn() },
-  point_ledger: { createMany: vi.fn() },
+  point_ledger: { createMany: vi.fn(), findFirst: vi.fn(), delete: vi.fn() },
   $executeRaw: vi.fn()
 }
 const tx = db as unknown as Prisma.TransactionClient
@@ -31,6 +32,7 @@ beforeEach(() => {
   db.user.update.mockResolvedValue({ moemoepoint: 0 })
   db.user.updateMany.mockResolvedValue({ count: 1 })
   db.point_ledger.createMany.mockResolvedValue({ count: 1 })
+  db.point_ledger.findFirst.mockResolvedValue(null)
 })
 
 interface LedgerRow {
@@ -56,6 +58,8 @@ const expectNoStatements = () => {
   expect(db.user.update).not.toHaveBeenCalled()
   expect(db.user.updateMany).not.toHaveBeenCalled()
   expect(db.point_ledger.createMany).not.toHaveBeenCalled()
+  expect(db.point_ledger.findFirst).not.toHaveBeenCalled()
+  expect(db.point_ledger.delete).not.toHaveBeenCalled()
   expect(db.$executeRaw).not.toHaveBeenCalled()
 }
 
@@ -72,13 +76,14 @@ describe('无守卫的发放与收回', () => {
     expectLedger([{ user_id: 7, delta: credit, reason }])
   })
 
-  it('取消点赞收回 1, 不设下限', async () => {
+  it('取消点赞收回 1, 不设下限; 没有可抵消的「被点赞」时记一行「被取消点赞」', async () => {
     await reverseCredit(tx, 7, 'like_received')
 
     expect(db.user.update.mock.calls).toEqual([
       [{ where: { id: 7 }, data: { moemoepoint: { increment: -1 } } }]
     ])
     expectLedger([{ user_id: 7, delta: -1, reason: 'like_revoked' }])
+    expect(db.point_ledger.delete).not.toHaveBeenCalled()
   })
 
   it('发布 Galgame: 奖励与当日图片计数是同一条 UPDATE', async () => {
@@ -96,6 +101,87 @@ describe('无守卫的发放与收回', () => {
       ]
     ])
     expectLedger([{ user_id: 7, delta: 3, reason: 'galgame_publish' }])
+  })
+})
+
+describe('取消点赞抵消近期的那行「被点赞」', () => {
+  const NOW = new Date('2026-12-22T12:00:00.000Z')
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const latestCredit = (ageMs: number) =>
+    db.point_ledger.findFirst.mockResolvedValue({
+      id: 31,
+      created: new Date(NOW.getTime() - ageMs)
+    })
+
+  it('在时间窗内: 余额照扣, 删掉那一行, 不记「被取消点赞」', async () => {
+    latestCredit(LIKE_OFFSET_WINDOW_MS - 1)
+
+    await reverseCredit(tx, 7, 'like_received')
+
+    expect(db.user.update.mock.calls).toEqual([
+      [{ where: { id: 7 }, data: { moemoepoint: { increment: -1 } } }]
+    ])
+    // delta 在条件里: 只有与这次收回等值的行抵得掉, 否则余额与流水之和对不上
+    expect(db.point_ledger.findFirst.mock.calls).toEqual([
+      [
+        {
+          where: { user_id: 7, reason: 'like_received', delta: 1 },
+          orderBy: { id: 'desc' },
+          select: { id: true, created: true }
+        }
+      ]
+    ])
+    expect(db.point_ledger.delete.mock.calls).toEqual([
+      [{ where: { id: 31 }, select: { id: true } }]
+    ])
+    expect(db.point_ledger.createMany).not.toHaveBeenCalled()
+  })
+
+  it('刚好到时间窗的边界: 不抵消, 照常记一行', async () => {
+    latestCredit(LIKE_OFFSET_WINDOW_MS)
+
+    await reverseCredit(tx, 7, 'like_received')
+
+    expect(db.point_ledger.delete).not.toHaveBeenCalled()
+    expectLedger([{ user_id: 7, delta: -1, reason: 'like_revoked' }])
+  })
+
+  // 余额语句拿着作者的 user 行锁: 先找后扣的话, 两个并发的取消会选中同一行
+  it('余额语句完成之后才去找那一行; 删完之前不返回', async () => {
+    latestCredit(0)
+    const balance = deferred<{ moemoepoint: number }>()
+    const removal = deferred<{ id: number }>()
+    db.user.update.mockReturnValue(balance.promise)
+    db.point_ledger.delete.mockReturnValue(removal.promise)
+
+    const writer = track(reverseCredit(tx, 7, 'like_received'))
+    await drain()
+    expect(db.user.update).toHaveBeenCalledTimes(1)
+    expect(db.point_ledger.findFirst).not.toHaveBeenCalled()
+
+    balance.resolve({ moemoepoint: 0 })
+    await drain()
+    expect(db.point_ledger.delete).toHaveBeenCalledTimes(1)
+    expect(writer.state.settled).toBe(false)
+
+    removal.resolve({ id: 31 })
+    await writer.done
+  })
+
+  it('那一行已经不在 (P2025): 原样抛出, 不当成抵消过', async () => {
+    latestCredit(0)
+    db.point_ledger.delete.mockRejectedValue(new Error('P2025'))
+
+    await expect(reverseCredit(tx, 7, 'like_received')).rejects.toThrow('P2025')
+    expect(db.point_ledger.createMany).not.toHaveBeenCalled()
   })
 })
 

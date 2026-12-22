@@ -207,7 +207,7 @@ describe.skipIf(!dbContractUrl)('萌萌点流水 (真实 PostgreSQL)', () => {
         reason: 'like_received'
       },
       {
-        writer: 'reverseCredit (余额可以因此为负)',
+        writer: 'reverseCredit (没有可抵消的加分, 余额可以因此为负)',
         funded: 0,
         run: (tx, uid) => account.reverseCredit(tx, uid, 'like_received'),
         returns: undefined,
@@ -360,6 +360,79 @@ describe.skipIf(!dbContractUrl)('萌萌点流水 (真实 PostgreSQL)', () => {
 
       expect((await stateOf(user.id)).moemoepoint).toBe(0)
       await expect(ledgerSince(watermark)).resolves.toEqual([])
+    })
+  })
+
+  describe('取消点赞抵消近期的那行「被点赞」', () => {
+    const like = (uid: number) =>
+      inTx((tx) => account.creditPoints(tx, uid, 'like_received'))
+    const unlike = (uid: number) =>
+      inTx((tx) => account.reverseCredit(tx, uid, 'like_received'))
+
+    it('只删自己名下最近的一行「被点赞」: 别的原因、别人的流水不动', async () => {
+      const [author, other] = [await newUser(), await newUser()]
+      await like(author.id)
+      await like(author.id)
+      await like(other.id)
+      await inTx((tx) => account.claimCheckIn(tx, author.id))
+      const [first] = await prisma.point_ledger.findMany({
+        where: { user_id: author.id },
+        orderBy: { id: 'asc' },
+        select: { id: true }
+      })
+
+      await unlike(author.id)
+
+      expect((await stateOf(author.id)).moemoepoint).toBe(1 + CHECK_IN)
+      const left = await prisma.point_ledger.findMany({
+        where: { user_id: author.id },
+        orderBy: { id: 'asc' },
+        select: { id: true, reason: true }
+      })
+      expect(left).toEqual([
+        { id: first.id, reason: 'like_received' },
+        { id: expect.any(Number), reason: 'check_in' }
+      ])
+      await expect(ledgerOf(other.id)).resolves.toEqual([
+        { delta: 1, reason: 'like_received' }
+      ])
+    })
+
+    it('数值与现行奖励不同的旧行不拿来抵 (总账仍然对得上)', async () => {
+      const user = await newUser()
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { moemoepoint: 2 }
+      })
+      await prisma.point_ledger.create({
+        data: { user_id: user.id, delta: 2, reason: 'like_received' }
+      })
+
+      await unlike(user.id)
+
+      expect((await stateOf(user.id)).moemoepoint).toBe(1)
+      await expect(ledgerOf(user.id)).resolves.toEqual([
+        { delta: 2, reason: 'like_received' },
+        { delta: -1, reason: 'like_revoked' }
+      ])
+    })
+
+    // 查找排在余额语句之后: 后到的取消在 user 行锁上等, 拿到锁之后才找, 看得见先到者删掉的行
+    it(`${CONCURRENCY} 个并发的取消各抵一行, 不会选中同一行`, async () => {
+      const user = await newUser()
+      for (let i = 0; i < CONCURRENCY - 1; i++) {
+        await like(user.id)
+      }
+
+      await raceBehindRowLock(user.id, () =>
+        Array.from({ length: CONCURRENCY }, () => unlike(user.id))
+      )
+
+      // 只有 CONCURRENCY - 1 行可抵, 剩下的一个照常记一行
+      expect((await stateOf(user.id)).moemoepoint).toBe(-1)
+      await expect(ledgerOf(user.id)).resolves.toEqual([
+        { delta: -1, reason: 'like_revoked' }
+      ])
     })
   })
 

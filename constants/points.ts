@@ -50,6 +50,11 @@ export const POINT_LEDGER_REASON_LABEL = {
 
 export type PointLedgerReason = keyof typeof POINT_LEDGER_REASON_LABEL
 
+// 取消点赞时, 作者在这段时间内记过「被点赞」的, 抵消最近的那一行 (删掉它), 不再另记一行
+// 「被取消点赞」: 否则反复点赞、取消能往别人的收支明细里无限加行。超出这段时间的照常记一行。
+// 公示 posts/notice/moemoepoint.mdx 的「收支明细」写着这个时长, 改它要同步
+export const LIKE_OFFSET_WINDOW_MS = 24 * 60 * 60 * 1000
+
 // 库里读出来的 reason 是 string: 新构建写的原因旧页面不认识时显示「其他」。用 Object.hasOwn,
 // 'constructor' 这类原型上的键不算
 export const pointLedgerReasonLabel = (reason: string): string =>
