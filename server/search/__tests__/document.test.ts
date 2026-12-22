@@ -27,6 +27,8 @@ import {
   parseReleasedDate,
   patchToSearchDoc
 } from '~/server/search/document'
+import { GALGAME_INDEX_SETTINGS } from '~/server/search/settings'
+import { toSearchText } from '~/server/search/text'
 import type { PatchSearchPayload } from '~/server/search/document'
 
 describe('parseReleasedDate', () => {
@@ -164,7 +166,7 @@ describe('patchToSearchDoc', () => {
     expect(doc).toEqual({
       id: 1024,
       uniqueId: 'abcd1234',
-      name: 'サノバウィッチ',
+      name: 'さ の ば う ぃ っ ち',
       banner: 'sano-banner.avif',
       alias: ['魔女的夜宴', 'sanoba witch'],
       tag: ['恋爱', '魔女'],
@@ -195,6 +197,26 @@ describe('patchToSearchDoc', () => {
       avgRating: 8.6,
       docHash: expect.stringMatching(/^[0-9a-f]{40}$/)
     })
+  })
+
+  // 查询词由 buildSearchQuery 照 toSearchText 规整: 漏掉一个被检索的字段, 它里面的假名就搜不到
+  it('被检索的字段都是规整过的文本', async () => {
+    const raw = '恋×シンアイ♡彼女'
+    const doc = await patchToSearchDoc({
+      ...basePayload,
+      name: raw,
+      alias: [{ name: raw }],
+      tag: [{ tag: { id: 1, name: raw } }],
+      company: [{ company: { id: 3, name: raw } }],
+      introduction: raw,
+      vndb_relation_id: 'r123',
+      dlsite_code: 'RJ01234567'
+    })
+    for (const field of GALGAME_INDEX_SETTINGS.searchableAttributes ?? []) {
+      const texts = [doc[field as keyof typeof doc]].flat()
+      expect(texts, field).not.toEqual([])
+      expect(texts, field).toEqual(texts.map((t) => toSearchText(String(t))))
+    }
   })
 
   it('空关联与缺失评分统计取默认值', async () => {

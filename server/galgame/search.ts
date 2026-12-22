@@ -8,6 +8,7 @@ import {
   matchExactIdQuery
 } from '~/server/search/filter-builder'
 import { queryGalgameIds } from '~/server/search/query'
+import { toSearchText } from '~/server/search/text'
 import {
   resolveCompanyIdsByNames,
   resolveTagIdsByNames
@@ -121,12 +122,21 @@ const namesWithoutId = (...groups: GalgameSuggestionRef[][]) =>
     .map((ref) => ref.name)
 
 // 索引按 id 过滤: 不带 id 的标签 / 会社先按名称解析成 id 集合。每类合并为一条 PG 查询,
-// 建议项都带 id 时不查库。返回 null 表示条件不可能命中 (必含的标签 / 会社解析为空集)
+// 建议项都带 id 时不查库。返回 null 表示条件不可能命中 (必含的标签 / 会社解析为空集, 或关键词
+// 全是符号)
 const toIndexQuery = async (
   spec: GalgameKeywordSearchSpec,
   visibility: PatchVisibility
 ): Promise<GalgameIndexQuery | null> => {
   const { include, exclude, searchIn, filter, sort } = spec
+  // 索引里没有符号, 全是符号的关键词规整后什么都不剩: 空的 q 会变成浏览全部
+  if (
+    include.keywords.length > 0 &&
+    !include.keywords.some((keyword) => toSearchText(keyword))
+  ) {
+    return null
+  }
+
   const [tagNameToIds, companyNameToIds] = await Promise.all([
     resolveTagIdsByNames(namesWithoutId(include.tags, exclude.tags)),
     resolveCompanyIdsByNames(

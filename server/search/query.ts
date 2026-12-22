@@ -5,12 +5,20 @@ import { MeiliProtocolError } from './failure'
 // 超时即中止请求, 由 withMeiliEngine 归为 Meilisearch 不可用并换到 basic 引擎
 export const SEARCH_QUERY_TIMEOUT_MS = 800
 
-// 相关性下限（_rankingScore 0..1）：仅在有查询词时生效，剔除勉强命中的长尾。调高更严、调低更全。
+// 相关性下限（_rankingScore 0..1）：剔除错拼里勉强命中的长尾，什么时候带上见 hasTypoTolerantWord。
+// 调高更严、调低更全。
 // 分数是一档一档的，档位随引擎版本变：v1.60.2 的档比 v1.15 整体低约 0.005，原来的 0.4 正好把
 // 「在最靠前的字段里错一个字母」那一档 (0.403 → 0.399) 切到线下。0.395 在本地 1.5 万条数据上
 // 复现了 v1.15 在 0.4 时的过阈集合 (校准方法与数据见 docs/tasks/carpet-defect-167-search-ranking-rules.md)。
-// 换引擎版本要按同样的方法重新校准; 排序规则的先后不影响分数 (v1.60.2 实测)
+// 换引擎版本或改索引文本的规整 (text.ts) 要按同样的方法重新校准 (引入 text.ts 时复测过, 仍是
+// 0.395); 排序规则的先后不影响分数 (v1.60.2 实测)
 export const SEARCH_RANKING_SCORE_THRESHOLD = 0.395
+
+// 阈值滤的是错拼。引号里的短语 (假名连写段与排除词) 不容错拼, 只剩短语的查询没有东西可滤, 分数却
+// 从词距算起: 隔得远的两个短语都命中也只有 0.25 上下, 只出现在介绍里的只有 0.12, 带着阈值会被
+// 误滤。只要还有一个词在引号外, 没有错拼的命中就恒在 0.5 以上
+const hasTypoTolerantWord = (q: string) =>
+  q.replace(/-?"[^"]*"/g, '').trim() !== ''
 
 export interface GalgameIndexQuery {
   q?: string
@@ -62,8 +70,7 @@ export const queryGalgameIds = async (
         attributesToSearchOn: query.attributesToSearchOn,
         // 与 basic 引擎的多关键词 AND 语义对齐
         matchingStrategy: 'all',
-        // 纯筛选/浏览端点 q 为空、所有文档得分 1.0，阈值不生效；仅约束有文字搜索的场景
-        rankingScoreThreshold: query.q
+        rankingScoreThreshold: hasTypoTolerantWord(query.q ?? '')
           ? SEARCH_RANKING_SCORE_THRESHOLD
           : undefined,
         page: query.page,

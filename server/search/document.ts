@@ -1,6 +1,7 @@
 import { createHash } from 'crypto'
 import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
 import { kunExcerpt, kunHtmlToText, kunRawText } from '~/server/content/text'
+import { toSearchText } from './text'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 
 export const SEARCH_INTRODUCTION_MAX_LENGTH = 2000
@@ -150,15 +151,16 @@ export const patchToSearchDoc = async (
   patch: PatchSearchPayload
 ): Promise<GalgameSearchDoc> => {
   const { releasedYear, releasedMonth } = parseReleasedDate(patch.released)
+  // 被检索的文本字段都要过 toSearchText: 查询词是照它规整过的, 漏掉的字段搜不到假名
   const doc: Omit<GalgameSearchDoc, 'docHash'> = {
     id: patch.id,
     uniqueId: patch.unique_id,
-    name: patch.name,
+    name: toSearchText(patch.name),
     banner: patch.banner,
-    alias: patch.alias.map((a) => a.name),
-    tag: patch.tag.map((t) => t.tag.name),
-    company: patch.company.map((c) => c.company.name),
-    introduction: await markdownToSearchText(patch.introduction),
+    alias: patch.alias.map((a) => toSearchText(a.name)),
+    tag: patch.tag.map((t) => toSearchText(t.tag.name)),
+    company: patch.company.map((c) => toSearchText(c.company.name)),
+    introduction: toSearchText(await markdownToSearchText(patch.introduction)),
     vndbId: patch.vndb_id,
     vndbRelationId: patch.vndb_relation_id,
     dlsiteCode: patch.dlsite_code,

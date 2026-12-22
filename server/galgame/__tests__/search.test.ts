@@ -247,7 +247,7 @@ describe('searchGalgames', () => {
     expect(resolveCompanyIdsMock).toHaveBeenCalledWith(['Key', 'Leaf'])
     expect(queryGalgameIdsMock).toHaveBeenCalledTimes(1)
     expect(queryGalgameIdsMock).toHaveBeenCalledWith({
-      q: 'kun -"moe"',
+      q: '-"moe" kun',
       filter:
         'type = "pc" AND language = "zh-Hans" AND platform = "windows" AND ' +
         '(releasedYear IN ["future"] OR (releasedYear IN ["2024"] AND releasedMonth IN ["01", "02"])) AND ' +
@@ -305,7 +305,7 @@ describe('searchGalgames', () => {
     )
 
     expect(queryGalgameIdsMock.mock.calls[0][0]).toMatchObject({
-      q: 'V1965 -"foo"',
+      q: '-"foo" V1965',
       filter: 'contentLimit = "sfw"'
     })
   })
@@ -369,6 +369,22 @@ describe('searchGalgames', () => {
     expect(response).toEqual({ galgames: [], total: 0, engine: 'meili' })
     expect(queryGalgameIdsMock).not.toHaveBeenCalled()
     expect(patchFindManyMock).not.toHaveBeenCalled()
+  })
+
+  it('关键词全是符号时是空结果, 不变成浏览全部', async () => {
+    const response = await searchGalgames(
+      spec([keyword('☆'), keyword('！')]),
+      SFW
+    )
+
+    expect(response).toEqual({ galgames: [], total: 0, engine: 'meili' })
+    expect(queryGalgameIdsMock).not.toHaveBeenCalled()
+  })
+
+  it('符号夹在别的关键词中间时只略过它', async () => {
+    await searchGalgames(spec([keyword('天使'), keyword('☆')]), SFW)
+
+    expect(queryGalgameIdsMock.mock.calls[0][0].q).toBe('天使')
   })
 
   it('Meilisearch 未启用时只走 basic, 响应标明 basic', async () => {

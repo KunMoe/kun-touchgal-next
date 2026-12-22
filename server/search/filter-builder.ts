@@ -1,5 +1,6 @@
 import { canonicalizeGalgameDateQuery } from '~/server/galgame/galgameQuery'
 import { GALGAME_STOP_WORD, GALGAME_STOP_WORDS } from './settings'
+import { quoteKanaRuns, toSearchText } from './text'
 import type { GalgameSortField, GalgameSortOrder } from '~/utils/galgameFilter'
 
 // 将 zod 校验后的筛选参数翻译为 Meilisearch filter 表达式。
@@ -198,16 +199,6 @@ export const buildAttributesToSearchOn = (
   ...(searchOption.searchInIntroduction ? ['introduction'] : [])
 ]
 
-// 词首的 - 会触发 Meilisearch v1.8+ 负向关键词语法，把「包含」翻转成「排除」
-// （如标题 "ATRI -My Dear Moments-"）；- 是分词分隔符，剥离不损失召回。
-// " 换成空格：不成对的引号会把后续查询串吞进 phrase，
-// 甚至让排除词变成必含词；" 同为分隔符，替换不损失召回
-const sanitizeIncludedKeyword = (keyword: string) =>
-  keyword
-    .replace(/"/g, ' ')
-    .replace(/(^|\s)-+(?=\S)/g, '$1')
-    .trim()
-
 const searchSegmenter = new Intl.Segmenter('zh-CN', { granularity: 'word' })
 
 // Meilisearch 的 CJK 分词不会稳定地把配置的单字停用词从复合查询中移除：
@@ -226,32 +217,32 @@ const normalizeIncludedStopWords = (keyword: string) => {
   return normalized.replace(/\s+/g, ' ').trim()
 }
 
-// 排除关键词统一 quote 成负向 phrase（-"..."），避免词内 - 的负向范围歧义；
-// 查询串的 phrase 语法不支持转义，双引号换成空格防提前闭合
+// 排除关键词整个写成负向 phrase（-"..."）：排除的是这串字连着出现，不是其中每个词
 const formatNegativeKeyword = (keyword: string) => {
-  const stripped = keyword.replace(/"/g, ' ').trim()
-  return stripped ? `-"${stripped}"` : ''
+  const text = toSearchText(keyword)
+  return text ? `-"${text}"` : ''
 }
 
+// 输入里的 " 与词首的 - 不会漏进查询语法 (不成对的引号会吞掉后面的词，"ATRI -My Dear Moments-"
+// 的 - 会把包含翻转成排除)：toSearchText 已把符号都换成空格，q 里的引号与 - 只由这里写出
 export const buildSearchQuery = (
   includedKeywords: string[],
   excludedKeywords: string[]
 ): string => {
-  const sanitizedIncludes = includedKeywords
-    .map(sanitizeIncludedKeyword)
+  const searchTexts = includedKeywords
+    .map((keyword) => quoteKanaRuns(toSearchText(keyword)))
     .filter(Boolean)
-  const normalizedIncludes = sanitizedIncludes
+  const withoutStopWords = searchTexts
     .map(normalizeIncludedStopWords)
     .filter(Boolean)
 
   // 纯停用词仍保留原查询，避免 q 变为空字符串后退化为「浏览全部」。
-  const includes =
-    normalizedIncludes.length > 0 ? normalizedIncludes : sanitizedIncludes
+  const includes = withoutStopWords.length > 0 ? withoutStopWords : searchTexts
 
-  return [...includes, ...excludedKeywords.map(formatNegativeKeyword)]
+  // 排除在前：引擎数满 10 个包含词就不再往后读，排在后面的排除词会被丢掉；排除词自己不占名额
+  return [...excludedKeywords.map(formatNegativeKeyword), ...includes]
     .filter(Boolean)
     .join(' ')
-    .trim()
 }
 
 // 唯一 include 关键词且形如外部 ID、无 exclude 关键词 → 视为精确直查。

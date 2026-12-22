@@ -255,25 +255,44 @@ describe('buildSearchQuery', () => {
     expect(buildSearchQuery([], ['魔女的'])).toBe('-"魔女的"')
   })
 
-  it('词首 - 从包含关键词中剥离，避免翻转为排除', () => {
-    expect(buildSearchQuery(['ATRI -My Dear Moments-'], [])).toBe(
-      'ATRI My Dear Moments-'
+  it('连着的假名写成短语，停用词夹在两段假名中间时不把它们并成一段', () => {
+    expect(buildSearchQuery(['グリザイアの果実'], [])).toBe(
+      '"ぐ り ざ い あ の" 果実'
     )
+    expect(buildSearchQuery(['アリス与ボブ'], [])).toBe('"あ り す" "ぼ ぶ"')
   })
 
-  it('词中 - 不受影响', () => {
-    expect(buildSearchQuery(['9-nine-'], [])).toBe('9-nine-')
+  it('输入里的 - 不会把包含翻转成排除', () => {
+    expect(buildSearchQuery(['ATRI -My Dear Moments-'], [])).toBe(
+      'ATRI My Dear Moments'
+    )
+    expect(buildSearchQuery(['-9-nine-'], [])).toBe('9 nine')
   })
 
-  it('排除关键词统一 quote 成负向 phrase', () => {
-    expect(buildSearchQuery(['a'], ['b'])).toBe('a -"b"')
+  it('排除关键词统一 quote 成负向 phrase，与包含词同一套规整', () => {
     expect(buildSearchQuery([], ['c d'])).toBe('-"c d"')
+    expect(buildSearchQuery([], ['お兄ちゃん♡'])).toBe('-"お 兄 ち ゃ ん"')
   })
 
-  it('双引号替换为空格，防 phrase 提前闭合或吞并后续查询', () => {
-    expect(buildSearchQuery(['a"b'], ['c'])).toBe('a b -"c"')
+  // 引擎读到第 10 个包含词就停 (v1.60.2 与 v1.15 都是)，排在后面的排除词不生效
+  it('排除词排在包含词之前', () => {
+    expect(buildSearchQuery(['a'], ['b'])).toBe('-"b" a')
+    expect(
+      buildSearchQuery(
+        ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'],
+        ['x']
+      )
+    ).toBe('-"x" a b c d e f g h i j')
+  })
+
+  it('输入里的双引号不进查询语法，防 phrase 提前闭合或吞并后续查询', () => {
+    expect(buildSearchQuery(['a"b'], ['c'])).toBe('-"c" a b')
     expect(buildSearchQuery([], ['c"d'])).toBe('-"c d"')
     expect(buildSearchQuery(['"'], ['"'])).toBe('')
+  })
+
+  it('只有符号的关键词不参与匹配', () => {
+    expect(buildSearchQuery(['☆', '天使'], ['！'])).toBe('天使')
   })
 
   it('空输入返回空字符串', () => {

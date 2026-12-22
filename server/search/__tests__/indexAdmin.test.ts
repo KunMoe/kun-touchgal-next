@@ -90,6 +90,31 @@ describe('rankingRules (X10-01)', () => {
   })
 })
 
+// 并列几种语言时引擎对每段文本、每条查询各猜一种, 没写进规则的字段也由它猜: 两种情形都会让查询词
+// 与索引里的词切得不一样, 部分词静默搜不到
+describe('localizedAttributes', () => {
+  it('全部字段按同一种语言切词', () => {
+    expect(GALGAME_INDEX_SETTINGS.localizedAttributes).toEqual([
+      { attributePatterns: ['*'], locales: ['cmn'] }
+    ])
+  })
+
+  it('旧的三语言规则: change, pre 阶段下发', () => {
+    const actual = actualWith({
+      localizedAttributes: [
+        {
+          attributePatterns: ['name', 'alias', 'introduction'],
+          locales: ['cmn', 'jpn', 'eng']
+        }
+      ]
+    })
+
+    expect(diffIndexSettings(GALGAME_INDEX_SETTINGS, actual)).toMatchObject([
+      { key: 'localizedAttributes', kind: 'change' }
+    ])
+  })
+})
+
 describe('diffIndexSettings 只比较声明了的键', () => {
   it('v1.60.2 的真实输出与代码定义没有差异 (排序、去重与默认值都不算)', () => {
     expect(

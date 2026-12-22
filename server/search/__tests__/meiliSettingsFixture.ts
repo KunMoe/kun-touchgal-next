@@ -70,12 +70,7 @@ export const LOCAL_V1_60_2_SETTINGS: Settings = {
   pagination: { maxTotalHits: 20000 },
   embedders: {},
   searchCutoffMs: null,
-  localizedAttributes: [
-    {
-      attributePatterns: ['name', 'alias', 'introduction'],
-      locales: ['cmn', 'jpn', 'eng']
-    }
-  ],
+  localizedAttributes: [{ attributePatterns: ['*'], locales: ['cmn'] }],
   facetSearch: true,
   prefixSearch: 'indexingTime'
 }

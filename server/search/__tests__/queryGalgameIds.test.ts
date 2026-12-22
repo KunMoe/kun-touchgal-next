@@ -84,6 +84,22 @@ describe('queryGalgameIds', () => {
     )
   })
 
+  // 只剩短语的查询没有错拼可滤, 分数从词距算起: 带着阈值, 两个隔得远的短语 (0.25) 与只出现在
+  // 介绍里的命中 (0.12) 会被滤掉。有一个词在引号外就照常带阈值
+  it.each([
+    ['只有短语', '"ら ん す"', undefined],
+    ['两个短语', '"ら ん す" "さ く ら"', undefined],
+    ['只有排除', '-"お 兄 ち ゃ ん"', undefined],
+    ['短语 + 词', '戦国 "ら ん す"', SEARCH_RANKING_SCORE_THRESHOLD],
+    ['排除 + 词', '-"b" atri', SEARCH_RANKING_SCORE_THRESHOLD]
+  ])('相关性阈值: %s', async (_name, q, threshold) => {
+    searchMock.mockResolvedValue({ hits: [], totalHits: 0 })
+
+    await queryGalgameIds({ q, page: 1, hitsPerPage: 12 })
+
+    expect(searchMock.mock.calls[0][1].rankingScoreThreshold).toBe(threshold)
+  })
+
   it('越界页: 命中为空, 总数照样是引擎给的数', async () => {
     searchMock.mockResolvedValue({ hits: [], totalHits: 38 })
 
