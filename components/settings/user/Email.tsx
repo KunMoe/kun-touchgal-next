@@ -25,7 +25,12 @@ import { useKunZodForm } from '~/components/kun/form/useKunZodForm'
 
 type EmailFormData = z.infer<typeof resetEmailSchema>
 
-export const Email = () => {
+interface Props {
+  // 改邮箱成功, 服务端已登出其它设备: 宿主据此重读「登录会话」
+  onOthersSignedOut: () => void
+}
+
+export const Email = ({ onOthersSignedOut }: Props) => {
   const [loading, setLoading] = useState(false)
   // 启用了两步验证的账号, 除当前密码外还要第二因子 (验证码或一个备用验证码)
   const [needsSecondFactor, setNeedsSecondFactor] = useState(false)
@@ -79,6 +84,7 @@ export const Email = () => {
         setIsUsingBackupCode(false)
         onClose()
         toast.success('更新邮箱成功!')
+        onOthersSignedOut()
       })
     } catch {
       toast.error('更新邮箱失败, 请稍后重试')

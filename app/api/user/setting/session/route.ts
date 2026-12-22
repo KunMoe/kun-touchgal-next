@@ -50,10 +50,9 @@ export const DELETE = kunRoute.delete({
   auth: 'user',
   input: revokeLoginSessionSchema,
   handler: async ({ input, actor: payload }) => {
+    // 已经不在了 (过期, 或别处先登出了它) 不是失败: 要的结果已经达到。revoked 为 false 说明
+    // 页面手里的列表是旧的, 它据此重读
     const revoked = await deleteKunTokenSession(payload.uid, input.sessionId)
-    if (!revoked) {
-      return '登录会话不存在或已失效'
-    }
 
     const revokedCurrent = input.sessionId === payload.jti
     if (revokedCurrent) {
@@ -61,6 +60,6 @@ export const DELETE = kunRoute.delete({
       cookie.delete('kun-galgame-patch-moe-token')
     }
 
-    return { revokedCurrent }
+    return { revoked, revokedCurrent }
   }
 })

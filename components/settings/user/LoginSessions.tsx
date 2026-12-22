@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Card, CardBody, CardFooter, CardHeader } from '~/components/ui/Card'
 import { Chip } from '~/components/ui/Chip'
 import { Divider } from '~/components/ui/Divider'
@@ -29,6 +29,7 @@ import toast from 'react-hot-toast'
 import { kunFetchDelete, kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { formatDate } from '~/utils/time'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
+import { useKunKeyedQuery } from '~/hooks/useKunKeyedQuery'
 import { useKunSignOut } from '~/hooks/useKunSession'
 import { cn } from '~/utils/cn'
 import type { LoginSession } from '~/types/api/session'
@@ -269,12 +270,32 @@ const LoginSessionCard = ({
   )
 }
 
-export const LoginSessions = () => {
+interface Props {
+  // 刷新序号, 由 AccountSecuritySettings 持有: 变一次重读一次, 只有最新一次的应答落地
+  version: number
+  onRefresh: () => void
+}
+
+export const LoginSessions = ({ version, onRefresh }: Props) => {
   const signOut = useKunSignOut()
   const { isOpen, onOpen, onClose } = useDisclosure()
-  const [sessions, setSessions] = useState<LoginSession[]>([])
-  const [load, setLoad] = useState<SessionsLoad>('loading')
-  const [loadError, setLoadError] = useState('')
+  const list = useKunKeyedQuery({
+    key: version,
+    fetch: () => kunFetchGet('/user/setting/session'),
+    onFailure: (message) => toast.error(message)
+  })
+  // 换序号的那一帧 hook 还报着上一次的结果: 只认属于这一次的
+  const load: SessionsLoad =
+    list.status === 'error'
+      ? 'failed'
+      : list.status === 'ready' && list.dataKey === version
+        ? 'ready'
+        : 'loading'
+  // 本页刚撤销的先从手里的列表去掉, 不为它重读 (会话 id 不会复用)
+  const [revokedIds, setRevokedIds] = useState<string[]>([])
+  const sessions = (list.data ?? []).filter(
+    (session) => !revokedIds.includes(session.id)
+  )
   const refreshButtonRef = useRef<HTMLButtonElement>(null)
   const [revokingSessionId, setRevokingSessionId] = useState('')
   const [revokingOthers, setRevokingOthers] = useState(false)
@@ -283,40 +304,16 @@ export const LoginSessions = () => {
   )
   const [confirmMode, setConfirmMode] = useState<ConfirmMode | null>(null)
 
-  const refreshSessions = async () => {
-    setLoad('loading')
-    try {
-      const response = await kunFetchGet('/user/setting/session')
-      if (typeof response === 'string') {
-        toast.error(response)
-        setLoadError(response)
-        setLoad('failed')
-      } else {
-        setSessions(response)
-        setLoad('ready')
-      }
-    } catch {
-      toast.error('读取登录会话失败, 请稍后重试')
-      setLoadError('读取登录会话失败, 请稍后重试')
-      setLoad('failed')
-    }
-  }
-
   // 正文面板 (没读到、空态) 里的按钮随面板一起收起: 先把焦点交给右上角常驻的刷新按钮
   // (它接着显示在途), 免得焦点掉回 body
   const refreshFromPanel = () => {
     refreshButtonRef.current?.focus()
-    void refreshSessions()
+    onRefresh()
   }
 
-  useEffect(() => {
-    refreshSessions()
-  }, [])
-
   const isRevoking = !!revokingSessionId || revokingOthers
-  const otherSessionCount = sessions.filter(
-    (session) => !session.isCurrent
-  ).length
+  const otherSessions = sessions.filter((session) => !session.isCurrent)
+  const otherSessionCount = otherSessions.length
   const currentSession = sessions.find((session) => session.isCurrent)
 
   const closeRevokeModal = () => {
@@ -361,10 +358,14 @@ export const LoginSessions = () => {
         return
       }
 
-      setSessions((prev) =>
-        prev.filter((session) => session.id !== selectedSession.id)
-      )
-      toast.success('已撤销该登录会话')
+      if (response.revoked) {
+        setRevokedIds((prev) => [...prev, selectedSession.id])
+        toast.success('已撤销该登录会话')
+      } else {
+        // 它早就不在了, 手里的列表是旧的: 别的行也未必还在, 整份重读
+        toast.success('该登录会话此前已失效')
+        onRefresh()
+      }
       closeRevokeModal()
     } catch {
       toast.error('撤销登录会话失败, 请稍后重试')
@@ -382,7 +383,10 @@ export const LoginSessions = () => {
         return
       }
 
-      setSessions((prev) => prev.filter((session) => session.isCurrent))
+      setRevokedIds((prev) => [
+        ...prev,
+        ...otherSessions.map((session) => session.id)
+      ])
       toast.success(
         response.revokedCount
           ? `已撤销 ${response.revokedCount} 个其它登录会话`
@@ -398,9 +402,9 @@ export const LoginSessions = () => {
 
   const handleConfirmRevoke = () => {
     if (confirmMode === 'others') {
-      handleRevokeOtherSessions()
+      void handleRevokeOtherSessions()
     } else {
-      handleRevokeSession()
+      void handleRevokeSession()
     }
   }
 
@@ -454,7 +458,7 @@ export const LoginSessions = () => {
               variant="flat"
               isDisabled={isRevoking}
               isPending={load === 'loading'}
-              onPress={refreshSessions}
+              onPress={onRefresh}
               aria-label="刷新登录会话"
             >
               <RefreshCw className="size-4" />
@@ -489,7 +493,7 @@ export const LoginSessions = () => {
               <AlertTriangle className="size-6" />
             </div>
             <p className="mt-3 font-medium text-foreground">没能读取登录会话</p>
-            <p className="mt-1 break-words text-default-500">{loadError}</p>
+            <p className="mt-1 break-words text-default-500">{list.error}</p>
             <KunButton
               className="mt-4"
               variant="flat"
@@ -510,17 +514,15 @@ export const LoginSessions = () => {
                 onRevoke={openRevokeModal}
               />
             )}
-            {sessions
-              .filter((session) => !session.isCurrent)
-              .map((session) => (
-                <LoginSessionCard
-                  key={session.id}
-                  session={session}
-                  revokingSessionId={revokingSessionId}
-                  revokingOthers={revokingOthers}
-                  onRevoke={openRevokeModal}
-                />
-              ))}
+            {otherSessions.map((session) => (
+              <LoginSessionCard
+                key={session.id}
+                session={session}
+                revokingSessionId={revokingSessionId}
+                revokingOthers={revokingOthers}
+                onRevoke={openRevokeModal}
+              />
+            ))}
 
             {!otherSessionCount && (
               <div className="rounded-large border border-dashed border-divider bg-default-50/60 p-4 text-default-500 dark:bg-default-100/10">

@@ -339,11 +339,6 @@
       "count": 1
     }
   },
-  "components/settings/user/LoginSessions.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 3
-    }
-  },
   "components/settings/user/TwoFactorAuth.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 3

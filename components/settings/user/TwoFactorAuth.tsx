@@ -36,7 +36,12 @@ interface AuthStatus {
 // 状态没读到之前, 开关上的「关」不是答案: 读取中与读取失败都不让拨, 失败时可以重试
 type StatusLoad = 'loading' | 'ready' | 'failed' | 'retrying'
 
-export const TwoFactorAuth = () => {
+interface Props {
+  // 启用或关闭两步验证成功, 服务端已登出其它设备: 宿主据此重读「登录会话」
+  onOthersSignedOut: () => void
+}
+
+export const TwoFactorAuth = ({ onOthersSignedOut }: Props) => {
   const user = useUserStore((state) => state.user)
   const isMounted = useMounted()
   const [isPending, startTransition] = useTransition()
@@ -170,6 +175,7 @@ export const TwoFactorAuth = () => {
           onClose()
           onBackupOpen()
           toast.success('两步验证已启用')
+          onOthersSignedOut()
         })
       } catch {
         toast.error('启用 2FA 失败, 请稍后重试')
@@ -201,6 +207,7 @@ export const TwoFactorAuth = () => {
           setAuthStatus(initialStatus)
           closeDisableModal()
           toast.success('两步验证已禁用')
+          onOthersSignedOut()
         })
       } catch {
         toast.error('关闭 2FA 失败, 请稍后重试')

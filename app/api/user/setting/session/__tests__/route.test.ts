@@ -251,7 +251,10 @@ describe('DELETE /api/user/setting/session', () => {
       request('DELETE', current.token, `?sessionId=${other.jti}`)
     )
 
-    expect(await response.json()).toEqual({ revokedCurrent: false })
+    expect(await response.json()).toEqual({
+      revoked: true,
+      revokedCurrent: false
+    })
     await expect(verifyKunTokenPayload(other.token)).resolves.toBeNull()
     expect(await verifyKunTokenPayload(current.token)).not.toBeNull()
     expect(cookieDeletes).toEqual([])
@@ -264,19 +267,25 @@ describe('DELETE /api/user/setting/session', () => {
       request('DELETE', current.token, `?sessionId=${current.jti}`)
     )
 
-    expect(await response.json()).toEqual({ revokedCurrent: true })
+    expect(await response.json()).toEqual({
+      revoked: true,
+      revokedCurrent: true
+    })
     expect(cookieDeletes).toEqual([AUTH_COOKIE])
     await expect(verifyKunTokenPayload(current.token)).resolves.toBeNull()
   })
 
-  it('returns 登录会话不存在或已失效 for an unknown session id', async () => {
+  it('会话已经不在了不算失败: 回 revoked: false, 页面据此重读列表', async () => {
     const current = await login()
 
     const response = await DELETE(
       request('DELETE', current.token, `?sessionId=${randomUUID()}`)
     )
 
-    expect(await response.json()).toBe('登录会话不存在或已失效')
+    expect(await response.json()).toEqual({
+      revoked: false,
+      revokedCurrent: false
+    })
     expect(cookieDeletes).toEqual([])
   })
 
@@ -288,7 +297,10 @@ describe('DELETE /api/user/setting/session', () => {
       request('DELETE', current.token, `?sessionId=${foreign.jti}`)
     )
 
-    expect(await response.json()).toBe('登录会话不存在或已失效')
+    expect(await response.json()).toEqual({
+      revoked: false,
+      revokedCurrent: false
+    })
     expect(await verifyKunTokenPayload(foreign.token)).not.toBeNull()
   })
 
