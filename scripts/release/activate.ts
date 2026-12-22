@@ -341,13 +341,60 @@ const restore = async (
   return undefined
 }
 
-// 停 → 切 → 闸门, 不过就回到 fallback。成功之后的 save 与清理由调用方做
+const nowOf = (deps: ActivateDeps) => new Date((deps.now ?? Date.now)())
+
+// 标记写不进去不改变结局, 只提醒
+const recordActivated = (deps: ActivateDeps, id: ReleaseId) => {
+  try {
+    markReleaseActivated(deps.layout, id, nowOf(deps))
+  } catch (error) {
+    deps.log(
+      `⚠ 没能写 ${id} 的 ${KUN_RELEASE_ACTIVATED}: ${errorMessage(error)}。没有这个标记的发布换下来之后不会成为默认的回滚目标, 还会被清理`
+    )
+  }
+}
+
+const recordRolledBack = (deps: ActivateDeps, id: ReleaseId) => {
+  try {
+    markReleaseRolledBack(deps.layout, id, nowOf(deps))
+  } catch (error) {
+    deps.log(
+      `⚠ 没能写 ${id} 的 ${KUN_RELEASE_ROLLED_BACK}: ${errorMessage(error)}。它仍可能成为默认的回滚目标`
+    )
+  }
+}
+
+// 部署在闸门或观察期里被打断 (Ctrl-C、SSH 断开后手工 pnpm start) 的发布可能一直在线, 却没有标记: 不补上,
+// 换下来之后它就不是默认的回滚目标, 还会被当成没上线过的删掉。只有停应用之前看得出它在不在服务, 所以在
+// 这里查。不能见到它在线就补: 打断的原因可能正是它起不来, 补了就成了默认的回滚目标
+const confirmLive = async (deps: ActivateDeps, live: ReleaseId) => {
+  const { layout, apps, fetchHealth, log } = deps
+  if (isReleaseActivated(layout, live) || isReleaseRolledBack(layout, live)) {
+    return
+  }
+  for (const app of apps) {
+    const health = await fetchHealth(app.port)
+    if (health?.status !== 200 || health.release !== live) {
+      log(
+        `⚠ 在线的 ${live} 上线时没有走完观察期, 现在 ${app.name} (端口 ${app.port}) 的 /api/health 是 ${describeHealth(health)}: 不补记成上线过, 它不会成为默认的回滚目标`
+      )
+      return
+    }
+  }
+  log(`在线的 ${live} 上线时没有走完观察期, 现在应答正常, 补记成上线过`)
+  recordActivated(deps, live)
+}
+
+// 停 → 切 → 闸门, 不过就回到 fallback (原来在线的那一个)。成功之后的 save 与清理由调用方做
 const switchWithGate = async (
   deps: ActivateDeps,
   id: ReleaseId,
   fallback: ReleaseId | null
 ): Promise<FailedActivation | null> => {
   const { layout, pm2, log } = deps
+  if (fallback !== null) {
+    await confirmLive(deps, fallback)
+  }
   let reason: string | null
   let switched = false
   try {
@@ -378,29 +425,6 @@ const switchWithGate = async (
       }
 }
 
-const nowOf = (deps: ActivateDeps) => new Date((deps.now ?? Date.now)())
-
-// 标记写不进去不改变结局, 只提醒
-const recordActivated = (deps: ActivateDeps, id: ReleaseId) => {
-  try {
-    markReleaseActivated(deps.layout, id, nowOf(deps))
-  } catch (error) {
-    deps.log(
-      `⚠ 没能写 ${id} 的 ${KUN_RELEASE_ACTIVATED}: ${errorMessage(error)}。它不会成为默认的回滚目标, 下一次部署成功后会被清理`
-    )
-  }
-}
-
-const recordRolledBack = (deps: ActivateDeps, id: ReleaseId) => {
-  try {
-    markReleaseRolledBack(deps.layout, id, nowOf(deps))
-  } catch (error) {
-    deps.log(
-      `⚠ 没能写 ${id} 的 ${KUN_RELEASE_ROLLED_BACK}: ${errorMessage(error)}。它仍可能成为默认的回滚目标`
-    )
-  }
-}
-
 // 闸门已过, 线上已在新发布上: save 失败不改变结局, 只提醒
 const saveAfterSuccess = (deps: ActivateDeps) => {
   try {
@@ -413,14 +437,19 @@ const saveAfterSuccess = (deps: ActivateDeps) => {
 }
 
 // 清理失败不影响这次部署, 下次部署再删
-const pruneReleases = (deps: ActivateDeps, id: ReleaseId): ReleaseId[] => {
+const pruneReleases = (
+  deps: ActivateDeps,
+  id: ReleaseId,
+  previous: ReleaseId | null
+): ReleaseId[] => {
   const { layout, log } = deps
   let planned: ReleaseId[]
   try {
     planned = planReleasePrune(
       layout,
       listReleases(layout).map((manifest) => manifest.id),
-      id
+      id,
+      previous
     )
   } catch (error) {
     log(`⚠ 列不出旧发布, 这次不清理: ${errorMessage(error)}`)
@@ -453,7 +482,7 @@ export const activateRelease = async (
   }
   recordActivated(deps, id)
   saveAfterSuccess(deps)
-  return { ok: true, id, previous, pruned: pruneReleases(deps, id) }
+  return { ok: true, id, previous, pruned: pruneReleases(deps, id, previous) }
 }
 
 // 目标带着自己的配置回来 (见 releaseEnv.ts), 闸门只看 /api/health, 作废的库密码、密钥它看不出来。

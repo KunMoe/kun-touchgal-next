@@ -29,13 +29,16 @@ if (currentError !== null) {
 if (releases.length === 0) {
   console.log('(还没有发布)')
 }
-// 已上线 / 被回滚: deploy:rollback 不给 id 时只回到「上线过且没被回滚」的发布
+// 上线过 / 被回滚: deploy:rollback 不给 id 时只回到「上线过且没被回滚」的发布。在线却没有标记的是部署
+// 在观察期走完之前被打断的, 下一次部署或回滚会先确认它 (activate.ts 的 confirmLive)
 const verdictOf = (id: ReleaseId) =>
   isReleaseRolledBack(layout, id)
     ? '被回滚'
     : isReleaseActivated(layout, id)
       ? '上线过'
-      : '没上线'
+      : id === current
+        ? '上线未确认'
+        : '没上线'
 for (const manifest of releases) {
   const marker = manifest.id === current ? '  ← current' : ''
   console.log(

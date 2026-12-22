@@ -950,6 +950,125 @@ describe('release history', () => {
     expect(await rollbackTo(world.deps)).toMatchObject({ ok: true, id: R3 })
     expect(markerText(R4, KUN_RELEASE_ROLLED_BACK)).toMatch(/^\d{4}-/)
   })
+
+  it('keeps a live release whose deploy was interrupted before it was marked, as the default rollback target', async () => {
+    addReleases(R1)
+    // 部署 R2 时在观察期里被打断: 它在线并正常应答, 但没有标记
+    addBuilt(R2, R3)
+    switchCurrentRelease(layout, R2)
+    const world = createWorld()
+
+    expect(await activateRelease(world.deps, R3)).toMatchObject({
+      ok: true,
+      previous: R2,
+      pruned: []
+    })
+
+    expect(isReleaseActivated(layout, R2)).toBe(true)
+    expect(listedIds()).toEqual([R3, R2, R1])
+    expect(await rollbackTo(world.deps)).toMatchObject({ ok: true, id: R2 })
+    expect(world.violations).toEqual([])
+  })
+
+  it('remembers that the interrupted release was live even when the next deploy fails', async () => {
+    addReleases(R1)
+    addBuilt(R2, R3)
+    switchCurrentRelease(layout, R2)
+    const world = createWorld({ health: silent(R3) })
+
+    expect(await activateRelease(world.deps, R3)).toMatchObject({
+      ok: false,
+      rolledBackTo: R2
+    })
+
+    expect(isReleaseActivated(layout, R2)).toBe(true)
+    expect(isReleaseRolledBack(layout, R2)).toBe(false)
+  })
+
+  it.each([
+    ['nothing answers', () => null],
+    [
+      'only the web answers',
+      (release: ReleaseId | null, port: number) =>
+        port === 3001 ? null : { status: 200, release }
+    ],
+    [
+      'the answer comes from another release',
+      () => ({ status: 200, release: R1 })
+    ]
+  ])(
+    'keeps an interrupted release for one more deploy but never offers it when %s',
+    async (_, healthOfR2) => {
+      addReleases(R1)
+      // 部署 R2 时在闸门里被打断, 它本来就起不全
+      addBuilt(R2, R3)
+      switchCurrentRelease(layout, R2)
+      const world = createWorld({
+        health: (release, port) =>
+          release === R2 ? healthOfR2(release, port) : { status: 200, release }
+      })
+
+      expect(await activateRelease(world.deps, R3)).toMatchObject({
+        ok: true,
+        previous: R2,
+        pruned: []
+      })
+      expect(isReleaseActivated(layout, R2)).toBe(false)
+      expect(world.logs.some((line) => line.includes(`⚠ 在线的 ${R2}`))).toBe(
+        true
+      )
+
+      addBuilt(R4)
+      expect(await activateRelease(world.deps, R4)).toMatchObject({
+        ok: true,
+        pruned: [R2]
+      })
+      expect(await rollbackTo(world.deps)).toMatchObject({ ok: true, id: R3 })
+      expect(await rollbackTo(world.deps)).toMatchObject({ ok: true, id: R1 })
+    }
+  )
+
+  it('does not let an unconfirmed release push a good one out of the kept ones', async () => {
+    addReleases(R1, R2, R3)
+    addBuilt(R4, R5)
+    switchCurrentRelease(layout, R4)
+    // 停机时被打断: 应用没有起来
+    const world = createWorld({ running: false })
+
+    expect(await activateRelease(world.deps, R5)).toMatchObject({
+      ok: true,
+      previous: R4,
+      pruned: [R1]
+    })
+    expect(listedIds()).toEqual([R5, R4, R3, R2])
+  })
+
+  it('still prunes the release it switched away from when that one was rolled back from before', async () => {
+    addReleases(R1, R2)
+    addBuilt(R3)
+    markReleaseRolledBack(layout, R2, EARLIER)
+    switchCurrentRelease(layout, R2)
+    const world = createWorld()
+
+    expect(await activateRelease(world.deps, R3)).toMatchObject({
+      ok: true,
+      previous: R2,
+      pruned: [R2]
+    })
+    expect(await rollbackTo(world.deps)).toMatchObject({ ok: true, id: R1 })
+  })
+
+  it('marks an interrupted live release before an explicit switch to a newer one', async () => {
+    addReleases(R1)
+    addBuilt(R2, R3)
+    switchCurrentRelease(layout, R2)
+    const world = createWorld()
+
+    expect(await rollbackTo(world.deps, R3)).toMatchObject({ ok: true, id: R3 })
+
+    expect(isReleaseActivated(layout, R2)).toBe(true)
+    expect(isReleaseRolledBack(layout, R2)).toBe(false)
+  })
 })
 
 describe('kunFetchHealth', () => {
