@@ -459,6 +459,8 @@ export interface KunKeyedState<K, D> {
 
 export type KunKeyedEvent<K, D> =
   | { type: 'setKey'; key: K }
+  // 键没变也再取一次 (失败后重试、同一个词再搜)
+  | { type: 'refetch' }
   | { type: 'success'; seq: number; data: D }
   | { type: 'failure'; seq: number; message: string }
 
@@ -487,6 +489,20 @@ export const kunReduceKeyed = <K, D>(
         key: event.key,
         seq,
         request: { seq, key: event.key },
+        status: 'loading',
+        error: null
+      }
+    }
+    case 'refetch': {
+      // 当前键的请求还没落地 (或还没发出): 等它的结果, 不重复发
+      if (state.request) {
+        return state
+      }
+      const seq = state.seq + 1
+      return {
+        ...state,
+        seq,
+        request: { seq, key: state.key },
         status: 'loading',
         error: null
       }

@@ -702,4 +702,44 @@ describe('单键取数', () => {
     const state = kunInitKeyed<string, number>('a')
     expect(kunReduceKeyed(state, { type: 'setKey', key: 'a' })).toBe(state)
   })
+
+  it('失败后 refetch 用同一个键换新序号再取, 结果照常落地', () => {
+    const failed = kunReduceKeyed(kunInitKeyed<string, number>('a'), {
+      type: 'failure',
+      seq: 1,
+      message: '失败'
+    })
+    const retried = kunReduceKeyed(failed, { type: 'refetch' })
+    expect(retried).toMatchObject({
+      key: 'a',
+      request: { seq: 2, key: 'a' },
+      status: 'loading',
+      error: null
+    })
+    expect(
+      kunReduceKeyed(retried, { type: 'success', seq: 2, data: 5 })
+    ).toMatchObject({ data: 5, dataKey: 'a', status: 'ready', request: null })
+  })
+
+  it('已取到时 refetch 也再取一次, 落地之前保留手里的数据', () => {
+    const landed = kunReduceKeyed(kunInitKeyed<string, number>('a'), {
+      type: 'success',
+      seq: 1,
+      data: 5
+    })
+    expect(kunReduceKeyed(landed, { type: 'refetch' })).toMatchObject({
+      request: { seq: 2, key: 'a' },
+      status: 'loading',
+      data: 5,
+      dataKey: 'a'
+    })
+  })
+
+  it('当前键的请求还没落地时 refetch 什么都不做', () => {
+    const pending = kunReduceKeyed(kunInitKeyed<string, number>('a'), {
+      type: 'setKey',
+      key: 'b'
+    })
+    expect(kunReduceKeyed(pending, { type: 'refetch' })).toBe(pending)
+  })
 })

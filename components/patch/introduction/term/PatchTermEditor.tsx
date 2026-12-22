@@ -108,11 +108,22 @@ export const PatchTermEditor = ({
   // 草稿只在打开时用当前关联播种, 不随 items 变化重置 (#87: 跟着 items 重置会清空勾选)
   const handleOpen = () => {
     dispatch({ type: 'open', items })
+    // 已经取到的候选重新打开时不重取; 上次没取到的再取一次
+    if (candidates.error !== null) {
+      candidates.refetch()
+    }
     onOpen()
   }
 
   const handleSearch = () => {
-    debounceControl.flush()
+    if (query.trim() !== searchKey) {
+      debounceControl.flush()
+      return
+    }
+    // 词没变时换键不会触发取数, 由这里重取。搜索框为空时没有词可搜, 只在上次失败时重取
+    if (searchKey || candidates.error !== null) {
+      candidates.refetch()
+    }
   }
 
   const handleSubmit = async () => {
