@@ -188,6 +188,21 @@ describe('POST /api/user/setting/session', () => {
     expect(await verifyKunTokenPayload(b.token)).not.toBeNull()
   })
 
+  it('写戳之后、重签之前当前会话被别处吊销: 不报成功, 清掉 cookie', async () => {
+    const other = await login()
+    const current = await login()
+    // 另一台设备恰好在这时单独撤销了当前会话
+    redis.beforeNext('replaceKvIfExists', () =>
+      DELETE(request('DELETE', other.token, `?sessionId=${current.jti}`))
+    )
+
+    const response = await POST(request('POST', current.token))
+
+    expect(await response.json()).toBe('登录状态已变化, 请重新登录')
+    expect(cookieSets).toEqual([])
+    expect(cookieDeletes).toEqual([AUTH_COOKIE])
+  })
+
   it('revokes the other sessions, keeps the current one, returns { revokedCount }', async () => {
     const current = await login()
     const b = await login()

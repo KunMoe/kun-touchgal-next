@@ -472,9 +472,9 @@ describe('安全戳', () => {
     if (session.kind !== 'authenticated') {
       throw new Error('expected an authenticated session')
     }
-    // 与 finishKunSecurityEvent 的次序一致: 先失效鉴权缓存 (里面还是旧戳), 再重签
-    await invalidateUserSession(UID)
+    // 与 finishKunSecurityEvent 的次序一致: 先重签, 再失效鉴权缓存 (里面还是旧戳)
     await reissueKunSessionToken(session.payload, LATER)
+    await invalidateUserSession(UID)
 
     const reissued = cookieSetMock.mock.calls[0]?.[1] as string
     const after = jwt.decode(reissued) as Record<string, number | string>

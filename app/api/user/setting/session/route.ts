@@ -33,11 +33,15 @@ export const POST = kunRoute.post({
     if (!count) {
       return '登录状态已变化, 请重新登录'
     }
-    const { revokedOthers } = await finishKunSecurityEvent(
+    const { revokedOthers, currentLost } = await finishKunSecurityEvent(
       payload.uid,
       'other-sessions-revoked',
       { current: payload, stamp }
     )
+    // 写戳之后、重签之前这个会话被别处吊销了: 本机也已登出, 不报「已撤销其它会话」
+    if (currentLost) {
+      return '登录状态已变化, 请重新登录'
+    }
     return { revokedCount: revokedOthers }
   }
 })

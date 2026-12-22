@@ -57,6 +57,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW)
   updateManyMock.mockResolvedValue({ count: 1 })
   deleteOthersMock.mockResolvedValue(2)
+  reissueMock.mockResolvedValue(true)
 })
 
 afterEach(() => {
@@ -228,11 +229,37 @@ describe('finishKunSecurityEvent', () => {
     expect(deleteKunTokenMock).not.toHaveBeenCalled()
     expect(cookieDeleteMock).not.toHaveBeenCalled()
     expect(reissueMock).toHaveBeenCalledWith(current, NOW)
-    expect(result).toEqual({ revokedOthers: 2 })
-    // 先失效鉴权缓存 (里面还是旧戳) 再重签
-    expect(invalidateMock.mock.invocationCallOrder[0]).toBeLessThan(
-      reissueMock.mock.invocationCallOrder[0]
+    expect(result).toEqual({ revokedOthers: 2, currentLost: false })
+    // 先重签再失效鉴权缓存: 反过来的话, 夹在中间的并发请求会把当前会话删掉
+    // (交错的行为在 securityEvents.race.test.ts)
+    expect(reissueMock.mock.invocationCallOrder[0]).toBeLessThan(
+      invalidateMock.mock.invocationCallOrder[0]
     )
+  })
+
+  it('重签时当前会话已经不在了: 照常吊销其它会话, 并告诉调用方', async () => {
+    reissueMock.mockResolvedValue(false)
+
+    expect(
+      await finishKunSecurityEvent(7, 'other-sessions-revoked', {
+        current,
+        stamp: NOW
+      })
+    ).toEqual({ revokedOthers: 2, currentLost: true })
+    expect(invalidateMock).toHaveBeenCalledWith(7)
+  })
+
+  it('重签抛错: 仍然失效缓存、删掉其它会话, 再把错误抛出去', async () => {
+    reissueMock.mockRejectedValue(new Error('redis down'))
+
+    await expect(
+      finishKunSecurityEvent(7, 'other-sessions-revoked', {
+        current,
+        stamp: NOW
+      })
+    ).rejects.toThrow('redis down')
+    expect(invalidateMock).toHaveBeenCalledWith(7)
+    expect(deleteOthersMock).toHaveBeenCalledWith(7, 'current-jti')
   })
 
   it.each(['email-changed', '2fa-enabled', '2fa-disabled'] as const)(

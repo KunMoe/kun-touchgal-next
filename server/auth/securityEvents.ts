@@ -141,38 +141,47 @@ export const applyKunCredentialChange = async (
 
 const KUN_AUTH_TOKEN_COOKIE = 'kun-galgame-patch-moe-token'
 
-// 提交之后的收尾: 失效会话缓存, 按策略删会话键, 处理当前会话。current 是发起这次变更的会话
-// (路由里 verifyHeaderCookie 拿到的 payload), stamp 是 applyKunCredentialChange 刚写下的戳
+// 提交之后的收尾: 处理当前会话, 失效会话缓存, 按策略删会话键。current 是发起这次变更的会话
+// (路由里 verifyHeaderCookie 拿到的 payload), stamp 是 applyKunCredentialChange 刚写下的戳。
+// currentLost: 策略要保留当前会话, 但重签时它已经不在了 (别处吊销了它), cookie 已清掉
 export const finishKunSecurityEvent = async (
   uid: number,
   event: KunSecurityEvent,
   options: { current?: KunGalgamePayload; stamp?: Date | null } = {}
-): Promise<{ revokedOthers: number }> => {
+): Promise<{ revokedOthers: number; currentLost: boolean }> => {
   const policy: KunSecurityPolicy = KUN_SECURITY_POLICY[event]
   const { current, stamp } = options
   if ((policy.redis === 'others' || policy.current !== 'none') && !current) {
     throw new Error(`安全事件 ${event} 需要传入当前会话`)
   }
 
-  await invalidateUserSession(uid)
-
   let revokedOthers = 0
-  if (policy.redis === 'all') {
-    await deleteKunToken(uid)
-  } else if (policy.redis === 'others' && current) {
-    revokedOthers = await deleteOtherKunTokenSessions(uid, current.jti)
+  let currentLost = false
+  try {
+    // 戳已经变了, 当前会话手里的令牌带的是旧戳: 重签一张带新戳的 (同一个会话、同一个认证时刻)。
+    // 必须排在失效鉴权缓存之前: 缓存里还是旧戳时, 同一浏览器的并发请求照常放行; 缓存一失效它就
+    // 读到新戳, 而存储里若仍是旧令牌, resolveKunSiteSession 会把这个该保留的会话删掉。
+    // 新令牌随这次响应才到浏览器, 那时缓存已经失效, 不会拿新戳去比缓存里的旧戳
+    if (policy.current === 'keep' && policy.bumpStamp && current) {
+      if (!stamp) {
+        throw new Error(`安全事件 ${event} 刷新了安全戳, 重签需要传入新戳`)
+      }
+      currentLost = !(await reissueKunSessionToken(current, stamp))
+    }
+  } finally {
+    // 重签抛错 (Redis 故障) 也要做完吊销: 缓存不失效, 别的会话还能凭里面的旧戳用到它过期
+    await invalidateUserSession(uid)
+    if (policy.redis === 'all') {
+      await deleteKunToken(uid)
+    } else if (policy.redis === 'others' && current) {
+      revokedOthers = await deleteOtherKunTokenSessions(uid, current.jti)
+    }
   }
 
   if (policy.current === 'revoke') {
     const cookie = await cookies()
     cookie.delete(KUN_AUTH_TOKEN_COOKIE)
-  } else if (policy.current === 'keep' && policy.bumpStamp && current) {
-    // 戳已经变了, 当前会话手里的令牌带的是旧戳: 重签一张带新戳的 (同一个会话、同一个认证时刻)
-    if (!stamp) {
-      throw new Error(`安全事件 ${event} 刷新了安全戳, 重签需要传入新戳`)
-    }
-    await reissueKunSessionToken(current, stamp)
   }
 
-  return { revokedOthers }
+  return { revokedOthers, currentLost }
 }

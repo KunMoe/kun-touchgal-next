@@ -196,11 +196,13 @@ describe.each([
       expect(applied.count).toBe(1)
       vi.setSystemTime(T0 + 2000)
       await resetPassword()
-      await finishKunSecurityEvent(UID, 'other-sessions-revoked', {
-        current: stolen.payload,
-        stamp: applied.stamp
-      })
+      const { currentLost } = await finishKunSecurityEvent(
+        UID,
+        'other-sessions-revoked',
+        { current: stolen.payload, stamp: applied.stamp }
+      )
 
+      expect(currentLost).toBe(true)
       expect(cookieSets).toEqual([])
       expect(cookieDeletes).toContain('kun-galgame-patch-moe-token')
       expect(redis.has(`access:token:${UID}:${stolen.payload.jti}`)).toBe(false)
@@ -238,6 +240,41 @@ describe('重签与同一会话的并发请求 (复核 M2)', () => {
     )
     const reissued = cookieSets.at(-1)?.value ?? ''
     expect(await alive(reissued)).toBe(true)
+    expect(await alive(other.token)).toBe(false)
+  })
+
+  // 收尾的每一次 Redis 往返前后各插一个同一浏览器的并发请求 (带着重签之前的 cookie):
+  // 它自己可能被拒绝, 但不能把正要保留的会话删掉
+  it.each([
+    ['重签之前', 'beforeNext', 'replaceKvIfExists'],
+    ['重签之后', 'afterNext', 'replaceKvIfExists'],
+    ['失效鉴权缓存之前', 'beforeNext', 'setKv'],
+    ['失效鉴权缓存之后', 'afterNext', 'setKv'],
+    ['读会话集合之前', 'beforeNext', 'getKvSetMembers'],
+    ['读会话集合之后', 'afterNext', 'getKvSetMembers'],
+    ['删其它会话之后', 'afterNext', 'delKvsAndRemoveKvSetMembers']
+  ] as const)('收尾途中的并发请求不删当前会话: %s', async (_label, at, fn) => {
+    const other = await signIn()
+    const current = await signIn()
+    vi.setSystemTime(T0 + 1000)
+
+    const applied = await applyKunCredentialChange(writer, {
+      uid: UID,
+      event: 'other-sessions-revoked',
+      data: {},
+      currentStamp: tokenStampOf(current.payload)
+    })
+    const concurrent = vi.fn(() => resolveKunSiteSession(current.token))
+    redis[at](fn, concurrent)
+    const result = await finishKunSecurityEvent(UID, 'other-sessions-revoked', {
+      current: current.payload,
+      stamp: applied.stamp
+    })
+
+    expect(concurrent).toHaveBeenCalledTimes(1)
+    expect(result).toEqual({ revokedOthers: 1, currentLost: false })
+    expect(cookieDeletes).toEqual([])
+    expect(await alive(cookieSets.at(-1)?.value ?? '')).toBe(true)
     expect(await alive(other.token)).toBe(false)
   })
 })
