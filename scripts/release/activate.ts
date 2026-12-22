@@ -54,6 +54,8 @@ export type ActivationResult =
   | {
       ok: false
       id: ReleaseId
+      // current 有没有换到过 id。停应用就出错时是 false: id 没有跑过, 这次失败说明不了它的好坏
+      switched: boolean
       // null 是旧布局 (检出里的构建)
       rolledBackTo: ReleaseId | null
       reason: string
@@ -347,10 +349,12 @@ const switchWithGate = async (
 ): Promise<FailedActivation | null> => {
   const { layout, pm2, log } = deps
   let reason: string | null
+  let switched = false
   try {
     log('停止应用')
     pm2.stopAll()
     switchCurrentRelease(layout, id)
+    switched = true
     log(`current → ${id}`)
     reason = await runGate(deps, id)
   } catch (error) {
@@ -363,8 +367,15 @@ const switchWithGate = async (
   log(`回滚到 ${labelOf(fallback)}`)
   const rollbackFailed = await restore(deps, fallback)
   return rollbackFailed === undefined
-    ? { ok: false, id, rolledBackTo: fallback, reason }
-    : { ok: false, id, rolledBackTo: fallback, reason, rollbackFailed }
+    ? { ok: false, id, switched, rolledBackTo: fallback, reason }
+    : {
+        ok: false,
+        id,
+        switched,
+        rolledBackTo: fallback,
+        reason,
+        rollbackFailed
+      }
 }
 
 const nowOf = (deps: ActivateDeps) => new Date((deps.now ?? Date.now)())
@@ -468,8 +479,9 @@ const warnEnvChanges = (
   }
 }
 
-// 切回一个旧发布, 闸门与观察期与部署相同, 不过就切回原来的; 不清理。不给 target 时是比在线发布更早、
-// 上线过且没被回滚过的最新一个; 指定的 target 只要在发布列表里就照办, 不是这样的发布只提醒。
+// 切回一个旧发布, 闸门与观察期与部署相同, 不过就切回原来的, 并把目标标成被回滚过; 不清理。
+// 不给 target 时是比在线发布更早、上线过且没被回滚过的最新一个; 指定的 target 只要在发布列表里就照办,
+// 不是这样的发布只提醒。
 // 前提不满足 (旧布局在线、target 不存在) 时抛错, 这时还什么都没动
 export const rollbackTo = async (
   deps: ActivateDeps,
@@ -507,6 +519,12 @@ export const rollbackTo = async (
   const envChanged = warnEnvChanges(deps, current, to)
   const failed = await switchWithGate(deps, to, current)
   if (failed) {
+    // 不标的话, 不给 target 再回滚还是选中它, 更早的好发布永远轮不到, 下次部署成功后的清理还可能删掉
+    // 好的、留下它。切回 current 也没做成时照样标: 两个都坏的时候正要靠下一次选到更早的。没切过去的
+    // 不标: 标了会让清理删掉一个没有问题的发布
+    if (failed.switched) {
+      recordRolledBack(deps, to)
+    }
     return failed
   }
   recordActivated(deps, to)

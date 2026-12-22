@@ -827,6 +827,49 @@ describe('rollbackTo', () => {
     expect(world.calls.at(-1)).toBe(`save@${R2}`)
     expect(world.violations).toEqual([])
     expect(isReleaseRolledBack(layout, R2)).toBe(false)
+    // 目标标成被回滚过, 不再是默认的回滚目标
+    expect(isReleaseRolledBack(layout, R1)).toBe(true)
+  })
+
+  it('marks the failed target even when the live release cannot come back either, so the next try goes further back', async () => {
+    addReleases(R1, R2, R3)
+    switchCurrentRelease(layout, R3)
+    // 在线的 R3 本来就坏了, 默认目标 R2 也起不来
+    const world = createWorld({
+      health: (release) => (release === R1 ? { status: 200, release } : null)
+    })
+
+    const first = await rollbackTo(world.deps)
+
+    expect(first).toMatchObject({ ok: false, id: R2, rolledBackTo: R3 })
+    expect(first).toHaveProperty('rollbackFailed')
+    expect(isReleaseRolledBack(layout, R2)).toBe(true)
+    expect(await rollbackTo(world.deps)).toMatchObject({ ok: true, id: R1 })
+    expect(world.violations).toEqual([])
+  })
+
+  it('does not mark a target that was never switched to because stopping failed', async () => {
+    addReleases(R1, R2)
+    switchCurrentRelease(layout, R2)
+    const world = createWorld({ failStopAt: [1] })
+
+    const result = await rollbackTo(world.deps)
+
+    expect(result).toMatchObject({
+      ok: false,
+      id: R1,
+      switched: false,
+      rolledBackTo: R2,
+      reason: 'pnpm stop 失败'
+    })
+    expect(world.calls).toEqual([
+      `stopAll@${R2}`,
+      `startAll@${R2}`,
+      `save@${R2}`
+    ])
+    expect(isReleaseRolledBack(layout, R1)).toBe(false)
+    // PM2 好了之后它仍是默认目标
+    expect(await rollbackTo(world.deps)).toMatchObject({ ok: true, id: R1 })
   })
 
   it('refuses before touching PM2 when there is nothing to roll back to', async () => {
@@ -873,6 +916,22 @@ describe('release history', () => {
     })
     expect(listedIds()).toEqual([R5, R3, R2])
     expect(await rollbackTo(world.deps)).toMatchObject({ ok: true, id: R3 })
+    expect(world.violations).toEqual([])
+  })
+
+  it('prunes a rollback target that failed the gate instead of the older good release', async () => {
+    addReleases(R1, R2, R3)
+    addBuilt(R4)
+    switchCurrentRelease(layout, R3)
+    // R2 的 cron 起来之后反复退出
+    const world = createWorld({ crashLoop: (release) => release === R2 })
+    expect(await rollbackTo(world.deps)).toMatchObject({ ok: false, id: R2 })
+
+    expect(await activateRelease(world.deps, R4)).toMatchObject({
+      ok: true,
+      pruned: [R2]
+    })
+    expect(listedIds()).toEqual([R4, R3, R1])
     expect(world.violations).toEqual([])
   })
 
