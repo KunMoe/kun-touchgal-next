@@ -419,17 +419,6 @@ export const SearchPage = ({ filterEndYear }: Props) => {
             ))}
           </div>
 
-          {total > 12 && (
-            <div className="flex justify-center">
-              <KunPagination
-                total={Math.ceil(total / 12)}
-                page={page}
-                onPageChange={setPage}
-                isLoading={loading}
-              />
-            </div>
-          )}
-
           {hasSearched && patches.length === 0 && (
             <div className="flex flex-col items-center justify-center space-y-4 size-full">
               <Image
@@ -450,6 +439,18 @@ export const SearchPage = ({ filterEndYear }: Props) => {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {total > 12 && (
+        <div className="flex justify-center">
+          <KunPagination
+            total={Math.ceil(total / 12)}
+            page={page}
+            onPageChange={setPage}
+            isLoading={loading}
+            scrollOnPageTurnOnly
+          />
         </div>
       )}
     </div>

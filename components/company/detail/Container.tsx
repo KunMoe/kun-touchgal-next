@@ -354,8 +354,12 @@ export const CompanyDetailContainer: FC<Props> = ({
         </div>
       )}
 
+      {/* KunLoading 缺省占满整个主区域的高度, 会把后面的分页挤到页脚下面, 所以写 h-auto */}
       {loading ? (
-        <KunLoading hint="正在获取 Galgame 中..." className="min-h-[50vh]" />
+        <KunLoading
+          hint="正在获取 Galgame 中..."
+          className="h-auto min-h-[50vh]"
+        />
       ) : (
         <div>
           <div className="grid grid-cols-2 gap-2 mx-auto mb-8 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -364,20 +368,21 @@ export const CompanyDetailContainer: FC<Props> = ({
             ))}
           </div>
 
-          {totalCount > 24 && (
-            <div className="flex justify-center">
-              <KunPagination
-                total={Math.ceil(totalCount / 24)}
-                page={page}
-                onPageChange={setPage}
-                isLoading={loading}
-              />
-            </div>
-          )}
-
           {!totalCount && (
             <KunNull message="暂无 Galgame, 或您未开启网站 NSFW" />
           )}
+        </div>
+      )}
+
+      {totalCount > 24 && (
+        <div className="flex justify-center">
+          <KunPagination
+            total={Math.ceil(totalCount / 24)}
+            page={page}
+            onPageChange={setPage}
+            isLoading={loading}
+            scrollOnPageTurnOnly
+          />
         </div>
       )}
     </div>

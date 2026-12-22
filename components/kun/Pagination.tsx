@@ -14,6 +14,9 @@ interface Props {
   onPageChange: (page: number) => void
   isLoading?: boolean
   disableScrollToTop?: boolean
+  // 只有人在这里翻了页才滚回页顶 (缺省是每次加载结束都滚, 改筛选、换关键词也算)。筛选条在列表上方的
+  // 页面写这个: 页面一滚, 正开着的年份多选就被关掉, 一次只选得了一个
+  scrollOnPageTurnOnly?: boolean
 }
 
 export const KunPagination = ({
@@ -21,22 +24,32 @@ export const KunPagination = ({
   onPageChange,
   page,
   isLoading = false,
-  disableScrollToTop = false
+  disableScrollToTop = false,
+  scrollOnPageTurnOnly = false
 }: Props) => {
   const [isEditing, setIsEditing] = useState(false)
   const [inputValue, setInputValue] = useState(String(page))
   const previousLoadingRef = useRef(isLoading)
+  // 人翻了页, 那次加载还没结束
+  const pageTurnedRef = useRef(false)
   const pageButtonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     setInputValue(String(page))
   }, [page])
 
+  // 靠自己看到 isLoading 由真变假, 所以宿主在加载期间不能把它卸载 (不要写进「加载中 ? 骨架 : 列表」的
+  // 列表那一支): 换上来的新实例看不到这一下, 停在页底, 按下的按钮连同焦点也没了
   useEffect(() => {
     const finishedLoading = previousLoadingRef.current && !isLoading
     previousLoadingRef.current = isLoading
+    if (!finishedLoading) {
+      return
+    }
+    const isPageTurn = pageTurnedRef.current
+    pageTurnedRef.current = false
 
-    if (finishedLoading && !disableScrollToTop) {
+    if (!disableScrollToTop && (isPageTurn || !scrollOnPageTurnOnly)) {
       // Compatible FireFox Browser, because the render mechanism are difference
       setTimeout(() => {
         window.scrollTo({
@@ -45,10 +58,14 @@ export const KunPagination = ({
         })
       }, 0)
     }
-  }, [isLoading, disableScrollToTop])
+  }, [isLoading, disableScrollToTop, scrollOnPageTurnOnly])
 
   const handlePageChange = (newPage: number) => {
     if (newPage >= 1 && newPage <= total) {
+      // 输入的就是当前页时不会有加载, 不算翻页
+      if (newPage !== page) {
+        pageTurnedRef.current = true
+      }
       setInputValue(String(newPage))
       onPageChange(newPage)
     }
