@@ -2,7 +2,8 @@ import { kunShouldBackfillDeletedRow } from '~/utils/pagination'
 
 // 列表取数的生命周期规则只写在这里 (T17): 只让最新请求落地; 写后刷新取当前查询而不是点击时的闭包;
 // 越界页钳制且不卡骨架; 失败进入终态、页码不推进、无限列表停止自动加载; 追加按 id 去重、本地优先;
-// 删行后退页或补齐; 查询变了而请求失败时旧数据不留在新查询下。纯模块, 不 import React,
+// 删行后退页或补齐; 后台刷新的应答不盖掉它在途期间的本地写入; 查询变了而请求失败时旧数据不留在
+// 新查询下。纯模块, 不 import React,
 // hooks/useKunPagedList.ts、useKunInfiniteList.ts、useKunKeyedQuery.ts 只负责发请求和观察哨兵。
 // 每条规则在 __tests__/kunListMachine.test.ts 里有对应的用例 (多数转写自既往裁定)
 
@@ -89,7 +90,8 @@ const EMPTY_SELECTION: ReadonlySet<number> = new Set()
 export const kunInitList = <T, Q extends KunListQuery<Q>>(
   config: KunListConfig<T>,
   query: Q,
-  initial?: KunListPage<T>
+  initial?: KunListPage<T>,
+  isRestored = false
 ): KunListState<T, Q> => {
   const base: KunListState<T, Q> = {
     query,
@@ -105,8 +107,11 @@ export const kunInitList = <T, Q extends KunListQuery<Q>>(
     error: null,
     selected: EMPTY_SELECTION
   }
-  // 有 SSR 首屏数据时首屏不请求 (#85、C58)
-  return initial ? base : issue(base, 'replace', false)
+  if (!initial) {
+    return issue(base, 'replace', false)
+  }
+  // 有 SSR 首屏数据时首屏不请求 (#85、C58)。后退恢复出来的是离开前的那份: 先显示它, 同时在后台重取
+  return isRestored ? issue(base, 'replace', true) : base
 }
 
 const issue = <T, Q extends KunListQuery<Q>>(
@@ -121,6 +126,13 @@ const issue = <T, Q extends KunListQuery<Q>>(
     ? { ...state, seq, request }
     : { ...state, seq, request, status: 'loading', error: null }
 }
+
+// 本地写入之后调用。在途的后台刷新可能在这次写入之前就读过库, 落地会把刚写的盖回去:
+// 换一个序号重发, 旧应答不再落地
+const reissueBackground = <T, Q extends KunListQuery<Q>>(
+  state: KunListState<T, Q>
+): KunListState<T, Q> =>
+  state.request?.background ? issue(state, 'replace', true) : state
 
 const navigate = <T, Q extends KunListQuery<Q>>(
   state: KunListState<T, Q>,
@@ -376,7 +388,7 @@ export const kunReduceList = <T, Q extends KunListQuery<Q>>(
         }
         return plan === 'refill'
           ? reduce(next, { type: 'refresh', background: true })
-          : next
+          : reissueBackground(next)
       }
       case 'patchLocal': {
         const index = state.items.findIndex(
@@ -391,7 +403,7 @@ export const kunReduceList = <T, Q extends KunListQuery<Q>>(
         const selected = isSelectableOf(config)(items[index])
           ? state.selected
           : withoutIds(state.selected, new Set([event.id]))
-        return { ...state, items, selected }
+        return reissueBackground({ ...state, items, selected })
       }
       case 'insertLocal': {
         const id = config.getId(event.item)
@@ -399,14 +411,14 @@ export const kunReduceList = <T, Q extends KunListQuery<Q>>(
         const rest = exists
           ? state.items.filter((item) => config.getId(item) !== id)
           : state.items
-        return {
+        return reissueBackground({
           ...state,
           items:
             event.at === 'start'
               ? [event.item, ...rest]
               : [...rest, event.item],
           total: exists ? state.total : state.total + 1
-        }
+        })
       }
       case 'select': {
         switch (event.op) {

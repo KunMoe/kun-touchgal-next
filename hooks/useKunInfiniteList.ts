@@ -42,6 +42,8 @@ export const useKunInfiniteList = <T, Q extends KunListQuery<Q>>(
     }
   }, [sentinel])
 
+  // 后台刷新在途时哨兵的意图会被拒; 它失败时行与状态都不变, 只有请求归空, 也要重新观察一次
+  const hasRequest = state.request !== null
   useEffect(() => {
     const observer = observerRef.current
     if (!observer || !sentinel) {
@@ -49,7 +51,7 @@ export const useKunInfiniteList = <T, Q extends KunListQuery<Q>>(
     }
     observer.unobserve(sentinel)
     observer.observe(sentinel)
-  }, [state.items, state.status, sentinel])
+  }, [state.items, state.status, hasRequest, sentinel])
 
   return {
     ...list,

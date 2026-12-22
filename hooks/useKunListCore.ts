@@ -73,6 +73,10 @@ export const useKunFailureNotice = (
   }, [error])
 }
 
+// 挂载过的首屏载荷, 按 items 的引用认。后退 / 前进时 Next 从客户端的路由缓存里拿出离开前的那份载荷,
+// 原样再挂载一次宿主, 里面是同一个数组; 每次新进入页面都是新解析出来的
+const mountedItems = new WeakSet<object>()
+
 export interface KunListHookOptions<
   T,
   Q extends KunListQuery<Q>
@@ -81,6 +85,10 @@ export interface KunListHookOptions<
   query: Q
   // SSR 首屏数据: 给了就不在挂载时请求
   initial?: KunListPage<T>
+  // 后退 / 前进回来时 initial 是离开前的那份, 之后的改动都不在里面: 先显示它, 同时在后台重取一次。
+  // 给旧内容会误导人的列表开; 新进入页面照旧不请求。认的是 items 的引用, 页面下传的数组要原样
+  // 交进来, 不要先 map 或复制
+  refreshOnRestore?: boolean
   fetchPage: (query: Q) => Promise<KunListPage<T> | string>
   enabled?: boolean
   onFailure?: (message: string) => void
@@ -92,10 +100,24 @@ export const useKunListCore = <T, Q extends KunListQuery<Q>>(
   // 配置 (getId / isSelectable / 策略) 只取首次渲染的: 它们是纯函数, 不随渲染变化
   const [config] = useState<KunListConfig<T>>(() => options)
   const [reduce] = useState(() => kunReduceList<T, Q>(config))
+  const restorableItems = options.refreshOnRestore
+    ? options.initial?.items
+    : undefined
   const [state, dispatch] = useReducer(reduce, options, (initialOptions) =>
-    kunInitList(config, initialOptions.query, initialOptions.initial)
+    kunInitList(
+      config,
+      initialOptions.query,
+      initialOptions.initial,
+      restorableItems !== undefined && mountedItems.has(restorableItems)
+    )
   )
   const enabled = options.enabled ?? true
+
+  useEffect(() => {
+    if (restorableItems) {
+      mountedItems.add(restorableItems)
+    }
+  }, [restorableItems])
 
   useKunRequestRunner(
     state.request,

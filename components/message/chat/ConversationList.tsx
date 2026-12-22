@@ -40,6 +40,8 @@ export const ConversationList = ({
   const list = useKunPagedList<Conversation, KunListQuery>({
     query: { page: 1, limit: 30 },
     initial: { items: initialConversations, total },
+    // 从会话里后退回来: 最后一条消息与未读数都是进会话之前的
+    refreshOnRestore: true,
     getId: (conv) => conv.id,
     fetchPage: fetchConversationPage
   })

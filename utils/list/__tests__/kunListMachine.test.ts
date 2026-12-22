@@ -71,6 +71,34 @@ describe('首屏与请求的发出', () => {
     expect(state.status).toBe('ready')
   })
 
+  it('后退恢复出来的首屏先照旧显示, 同时在后台重取; 取不到就留着', () => {
+    const query = { page: 1, limit: 2, search: '' }
+    const restored = kunInitList(
+      admin,
+      query,
+      { items: rows(1, 2), total: 2 },
+      true
+    )
+    expect(restored.status).toBe('ready')
+    expect(ids(restored)).toEqual([1, 2])
+    expect(restored.request).toEqual({
+      seq: 1,
+      query,
+      mode: 'replace',
+      background: true
+    })
+    const failed = run(admin, restored, {
+      type: 'failure',
+      seq: 1,
+      message: '失败'
+    })
+    expect(failed.status).toBe('ready')
+    expect(ids(failed)).toEqual([1, 2])
+    const landed = land(admin, restored, rows(3, 1), 3)
+    expect(ids(landed)).toEqual([3, 1])
+    expect(landed.hasMore).toBe(true)
+  })
+
   it('没有首屏数据时初始即带一次前台请求', () => {
     const state = kunInitList(admin, { page: 1, limit: 2, search: '' })
     expect(state.status).toBe('loading')
@@ -211,6 +239,61 @@ describe('后台请求的三条语义 (admin-local-row-removal-silent-refill)', 
     const silent = run(admin, withError, { type: 'refresh', background: true })
     expect(silent.error?.message).toBe('失败')
     expect(silent.status).toBe('error')
+  })
+})
+
+// 应答可能在写入之前就读过库, 落地会把刚写的盖回去 (后退回到私聊, 补取还没回来就发了一条)
+describe('后台刷新在途时的本地写入', () => {
+  const start = seeded(admin, 1, rows(1, 2), 2)
+  const refreshing = run(admin, start, { type: 'refresh', background: true })
+  const writes: [KunListEvent<Row, Query>, Row[]][] = [
+    [
+      { type: 'patchLocal', id: 2, patch: { note: 'local' } },
+      [row(1), { ...row(2), note: 'local' }]
+    ],
+    [{ type: 'insertLocal', item: row(9), at: 'end' }, rows(1, 2, 9)],
+    [{ type: 'removeLocal', ids: [1] }, rows(2)]
+  ]
+
+  it.each(writes)(
+    '$type: 在途的应答作废, 在后台重取一次',
+    (write, expected) => {
+      const { request } = refreshing
+      const written = run(admin, refreshing, write)
+      const late = run(admin, written, {
+        type: 'success',
+        seq: request!.seq,
+        data: { items: rows(1, 2), total: 2 }
+      })
+      expect(late.items).toEqual(expected)
+      expect(late.status).toBe('ready')
+      expect(late.request).toEqual({ ...request, seq: request!.seq + 1 })
+    }
+  )
+
+  it.each(writes)('$type: 没有后台刷新在途时不发请求', (write, expected) => {
+    const written = run(admin, start, write)
+    expect(written.items).toEqual(expected)
+    expect(written.request).toBeNull()
+  })
+
+  it('没有这一行时不重发', () => {
+    const missed = { type: 'patchLocal', id: 7, patch: { note: 'x' } } as const
+    expect(run(admin, refreshing, missed)).toBe(refreshing)
+  })
+
+  it('在途的是加载下一页时不重发, 应答照常接上', () => {
+    const chat: KunListConfig<Row> = { getId: admin.getId, grow: 'prepend' }
+    const loading = run(chat, seeded(chat, 1, rows(3, 4), 4), {
+      type: 'loadMore'
+    })
+    const sent = run(chat, loading, {
+      type: 'insertLocal',
+      item: row(9),
+      at: 'end'
+    })
+    expect(sent.request).toBe(loading.request)
+    expect(ids(land(chat, sent, rows(1, 2), 5))).toEqual([1, 2, 3, 4, 9])
   })
 })
 

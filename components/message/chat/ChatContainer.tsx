@@ -63,6 +63,9 @@ export const ChatContainer = ({
   const list = useKunInfiniteList<PrivateMessage, HistoryQuery>({
     query: { page: 1, limit: 30, conversationId },
     initial: { items: initialMessages, total },
+    // 后退回来时载荷是离开前的: 自己发的、改的、删的与对方这期间的回复都不在里面,
+    // 而下面的已读请求照样把回复标成已读
+    refreshOnRestore: true,
     getId: (msg) => msg.id,
     grow: 'prepend',
     fetchPage: fetchHistoryPage,
@@ -73,7 +76,7 @@ export const ChatContainer = ({
   const loading = list.status === 'loading'
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const user = useUserStore((state) => state.user)
-  const isInitialMount = useRef(true)
+  const isAtBottomRef = useRef(true)
   // 加载更早的一页时记下滚动高度, 那一页落地后按增量把视口留在原来那条消息上
   const scrollAnchorRef = useRef<number | null>(null)
 
@@ -83,6 +86,16 @@ export const ChatContainer = ({
       container.scrollTop = container.scrollHeight
     }
   }, [])
+
+  // 最后一条下面有 32px 留白 (它的 mb-4 加容器的 p-4), 差在这以内也算停在底部
+  const handleScroll = () => {
+    const container = scrollContainerRef.current
+    if (container) {
+      isAtBottomRef.current =
+        container.scrollHeight - container.scrollTop - container.clientHeight <
+        40
+    }
+  }
 
   useLayoutEffect(() => {
     if (loading) {
@@ -98,6 +111,13 @@ export const ChatContainer = ({
       container.scrollTop = container.scrollHeight - previousScrollHeight
     }
   }, [list.loadedPage])
+
+  // 进入会话时停在底部; 之后消息变了 (后退回来补取到的), 原来停在底部的仍停在底部, 往上翻着的不动
+  useLayoutEffect(() => {
+    if (isAtBottomRef.current) {
+      scrollToBottom()
+    }
+  }, [messages, scrollToBottom])
 
   const handleMessageSent = useCallback(
     (newMessage: { id: number; content: string; created: KunIsoDate }) => {
@@ -151,13 +171,6 @@ export const ChatContainer = ({
     markAsRead()
   }, [conversationId])
 
-  useEffect(() => {
-    if (isInitialMount.current) {
-      isInitialMount.current = false
-      scrollToBottom()
-    }
-  }, [scrollToBottom])
-
   return (
     <Card className="h-[calc(100vh-200px)] min-h-[500px]">
       <CardHeader className="border-b border-default-200 flex items-center justify-between gap-3">
@@ -189,7 +202,11 @@ export const ChatContainer = ({
       </CardHeader>
 
       <CardBody className="flex flex-col p-0">
-        <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-4">
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="flex-1 overflow-y-auto p-4"
+        >
           {list.hasMore && (
             <div ref={list.sentinelRef} className="flex justify-center py-2">
               {loading && (
