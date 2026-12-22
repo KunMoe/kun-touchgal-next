@@ -17,7 +17,7 @@ import type { GalleryCase, GalleryGroup } from '../_gallery/Cells'
 const noop = () => {}
 
 // KunUserCard (components/kun/floating-card/KunUserCard.tsx) 的样子。名片在站点上是自己取数的动态模块,
-// 对照页取不到, 这里照它的结构写成静态的: 关注按钮是 UserFollow 里的那个 KunButton,
+// 对照页取不到, 这里照它的结构写成静态的: 关注按钮是 FollowButton 里的那个 KunButton,
 // 三格统计是 KunUserStatCard 的结构
 const STATS = [
   { value: 128, label: '关注者' },

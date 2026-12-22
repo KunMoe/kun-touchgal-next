@@ -6,14 +6,15 @@ import { kunFetchGet } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { KunUserStatCard } from './KunUserStatCard'
 import { KunUserCardSkeleton } from './KunUserCardSkeleton'
-import { UserFollow } from '~/components/user/follow/Follow'
+import { FollowButton } from '~/components/user/follow/FollowButton'
 import type { FloatingCardUser } from '~/types/api/user'
 
 interface UserCardProps {
   uid: number
+  onUnfollowPress: (name: string) => void
 }
 
-export const KunUserCard = ({ uid }: UserCardProps) => {
+export const KunUserCard = ({ uid, onUnfollowPress }: UserCardProps) => {
   const [user, setUser] = useState<FloatingCardUser | null>(null)
 
   useEffect(() => {
@@ -45,14 +46,14 @@ export const KunUserCard = ({ uid }: UserCardProps) => {
 
         {/* 浮动卡片可出现在任何页面上, 不刷新路由: 卡片数据是自己取的, 刷新
             更新不到它, 在 /[id] 上还会多计一次浏览量 */}
-        <UserFollow
+        <FollowButton
           uid={user.id}
-          name={user.name}
           isFollow={user.isFollow}
           fullWidth={false}
-          onChange={(isFollow) =>
-            setUser((prev) => (prev ? { ...prev, isFollow } : prev))
+          onFollowed={() =>
+            setUser((prev) => (prev ? { ...prev, isFollow: true } : prev))
           }
+          onUnfollowPress={() => onUnfollowPress(user.name)}
         />
       </div>
 

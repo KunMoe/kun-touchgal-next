@@ -3,6 +3,7 @@
 import {
   cloneElement,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState
@@ -91,11 +92,23 @@ export const Tooltip = ({
   onOpenChange,
   classNames
 }: TooltipProps) => {
+  const isReportedOpenRef = useRef(false)
   const state = useTooltipTriggerState({
     delay,
     closeDelay,
     isOpen: isOpenProp,
-    onOpenChange
+    onOpenChange: (isOpen) => {
+      isReportedOpenRef.current = isOpen
+      onOpenChange?.(isOpen)
+    }
+  })
+  // 受控时宿主直接关掉 (或不接受打开) 不经过 state.close, 而 react-aria 全站共用的「已预热」只在 close 里
+  // 冷却: 补调一次, 不然下一个提示不等 delay 就弹出来
+  useEffect(() => {
+    if (isOpenProp === false && isReportedOpenRef.current) {
+      isReportedOpenRef.current = false
+      state.close(true)
+    }
   })
   const triggerRef = useRef<HTMLElement>(null)
   const { triggerProps, tooltipProps } = useTooltipTrigger(
