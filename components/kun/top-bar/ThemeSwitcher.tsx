@@ -45,18 +45,16 @@ export const ThemeSwitcher = () => {
   const tooltipContent = ThemeLabel[displayTheme]
   return (
     <Tooltip disableAnimation showArrow closeDelay={0} content={tooltipContent}>
-      <div className="flex">
-        <KunButton
-          isIconOnly
-          variant="light"
-          aria-label={tooltipContent}
-          className="text-default-500"
-          isDisabled={!isMounted}
-          onPress={() => setTheme(nextTheme)}
-        >
-          {themeIcon}
-        </KunButton>
-      </div>
+      <KunButton
+        isIconOnly
+        variant="light"
+        aria-label={tooltipContent}
+        className="text-default-500"
+        isDisabled={!isMounted}
+        onPress={() => setTheme(nextTheme)}
+      >
+        {themeIcon}
+      </KunButton>
     </Tooltip>
   )
 }
