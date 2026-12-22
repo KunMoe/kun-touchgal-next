@@ -41,17 +41,15 @@ describe('upsertComment', () => {
     ])
   })
 
-  it('编辑过的根评论按 id 整条替换, 保留本地已有的回复', () => {
+  // 发布在途时重新拉过列表, 新列表里已经有这一条: 不插第二份
+  it('根评论已经在树里: 原位替换, 保留本地已有的回复', () => {
     const replies = [comment(11, 1)]
     const prev = [root(1, replies), root(2)]
-    const edited = comment(1, null, {
-      content: '改后' as KunSafeHtml,
-      status: 1
-    })
+    const published = comment(1, null, { content: '新' as KunSafeHtml })
 
-    const next = upsertComment(prev, edited)
+    const next = upsertComment(prev, published)
 
-    expect(next[0]).toEqual({ ...edited, reply: replies })
+    expect(next).toEqual([{ ...published, reply: replies }, prev[1]])
     expect(next[1]).toBe(prev[1])
   })
 
@@ -64,13 +62,13 @@ describe('upsertComment', () => {
     expect(next[1]).toBe(prev[1])
   })
 
-  it('编辑过的回复按 id 在原位替换', () => {
+  it('回复已经在树里: 原位替换', () => {
     const prev = [root(1, [comment(11, 1), comment(12, 1)])]
-    const edited = comment(11, 1, { content: '改后' as KunSafeHtml, status: 1 })
+    const published = comment(11, 1, { content: '新' as KunSafeHtml })
 
-    const next = upsertComment(prev, edited)
+    const next = upsertComment(prev, published)
 
-    expect(next[0].reply).toEqual([edited, prev[0].reply[1]])
+    expect(next[0].reply).toEqual([published, prev[0].reply[1]])
   })
 
   it('所在根评论不在这一页: 原样返回', () => {

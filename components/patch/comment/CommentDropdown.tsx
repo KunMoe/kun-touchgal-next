@@ -35,7 +35,7 @@ import toast from 'react-hot-toast'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { useUserStore } from '~/store/userStore'
 import { can } from '~/constants/permission'
-import { upsertComment } from './upsertComment'
+import { replaceComment } from './replaceComment'
 import type { PatchComment } from '~/types/api/patch'
 import { isPendingStatus } from '~/constants/contentStatus'
 import { KunButton } from '~/components/ui/Button'
@@ -85,8 +85,8 @@ export const CommentDropdown = ({ comment, setComments, onDeleted }: Props) => {
     })
     kunErrorHandler(res, (data) => {
       setEditContent('')
-      // 响应与评论分页同形 (含状态), 整条换进树里
-      setComments((prev) => upsertComment(prev, data))
+      // 响应与评论分页同形 (含状态), 整条换进树里; 在途时翻走了就不动现在这一页
+      setComments((prev) => replaceComment(prev, data))
       onCloseEdit()
       // 编辑被预审拦下时评论转为待审核、别人暂时看不到, 不能只说更新成功
       toast.success(

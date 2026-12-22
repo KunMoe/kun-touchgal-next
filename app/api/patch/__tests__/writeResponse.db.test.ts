@@ -14,9 +14,9 @@ import type { PatchComment, PatchResource } from '~/types/api/patch'
 
 // 发布 / 编辑的响应与随后那次 GET 里的同一条在真实 PostgreSQL 上逐字段相等 (运行方式见
 // server/db/__tests__/dbContract.ts)。前端把写接口的响应整条换进列表 (Resource.tsx、
-// upsertComment), 所以两者必须出自同一份投影与映射: 点赞数的过滤、访客自己的点赞关系、
-// 被拦截后的状态、评论在树里的位置 (所在根评论、回复了谁) 都要与读侧一致。单测 mock 掉
-// Prisma 之后只看得到传进去的参数, 看不到编译出的查询读回来的到底是什么。
+// upsertComment、replaceComment), 所以两者必须出自同一份投影与映射: 点赞数的过滤、访客
+// 自己的点赞关系、被拦截后的状态、评论在树里的位置 (所在根评论、回复了谁) 都要与读侧一致。
+// 单测 mock 掉 Prisma 之后只看得到传进去的参数, 看不到编译出的查询读回来的到底是什么。
 // Redis 用测试环境的死端口 (缓存全部回落到库, 频率预算放行); 搜索与 S3 的即时消费换成空实现
 
 const moderation = vi.hoisted(() => ({

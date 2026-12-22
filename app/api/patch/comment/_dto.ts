@@ -8,8 +8,9 @@ import type { KunSafeHtml } from '~/types/content'
 import type { ContentViewer } from '~/utils/content/policy'
 
 // 评论 DTO 只在这里产出: 评论分页, 以及发布与编辑的响应。前端拿发布 / 编辑的响应整条
-// 换进评论树 (components/patch/comment/upsertComment.ts), 所以写接口的响应必须与分页出自
-// 同一个投影、同一个映射, 树里的位置 (所在根评论、回复了谁) 也由服务端按分页的语义算
+// 换进评论树 (components/patch/comment/ 的 upsertComment / replaceComment), 所以写接口的
+// 响应必须与分页出自同一个投影、同一个映射, 树里的位置 (所在根评论、回复了谁) 也由服务端
+// 按分页的语义算
 
 export const commentDtoSelect = (patchId: number) =>
   ({
