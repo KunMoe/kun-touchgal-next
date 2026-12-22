@@ -14,6 +14,7 @@ const readSource = (file: string) =>
 
 const tabsSource = readSource('../Tabs.tsx')
 const actionsSource = readSource('../Actions.tsx')
+const navbarSource = readSource('../../../ui/NavbarClient.tsx')
 
 const RESOURCE_TAB_IMPORT = "import('~/components/patch/resource/ResourceTab')"
 
@@ -69,5 +70,19 @@ describe('资源 tab 预热命中 dynamic 且不出 fallback', () => {
       ) ?? []
     expect(mounts.length).toBeGreaterThan(0)
     expect(wrapped).toHaveLength(mounts.length)
+  })
+})
+
+// 换 tab 会把 #patch-detail-tabs 滚到视口顶端, 那里是吸顶的顶栏: 不留出它的高度,
+// 切完标签栏就被盖住, 再换 tab 得先往上滚
+describe('换 tab 滚动后标签栏不被顶栏盖住', () => {
+  it('滚动目标的 scroll-margin-top 不小于顶栏高度', () => {
+    const navbarRem = Number(
+      navbarSource.match(/'--navbar-height': '(\d+)rem'/)?.[1]
+    )
+    const marginRem =
+      Number(tabsSource.match(/ref=\{tabsRef\}[^>]*\bscroll-mt-(\d+)\b/)?.[1]) /
+      4
+    expect(marginRem).toBeGreaterThanOrEqual(navbarRem)
   })
 })

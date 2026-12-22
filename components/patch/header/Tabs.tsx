@@ -198,8 +198,9 @@ export const PatchHeaderTabs = ({
   // 草稿与滚动进度都在. 简介例外, 切走即卸载: 保活会让已播放的 PV 视频在隐藏后继续播放.
   // 各 tab 组件均为 memo 且不订阅 URL, 深链目标只经 props 传入, 否则每次点 tab 都会
   // 在点击事件里同步重渲染全部保活面板
+  // scroll-mt-16 是吸顶顶栏的高度 (4rem): 上面两处滚动都停在顶栏下方, 不会盖住标签栏
   return (
-    <div ref={tabsRef} id="patch-detail-tabs">
+    <div ref={tabsRef} id="patch-detail-tabs" className="scroll-mt-16">
       <Tabs
         className="w-full my-6 overflow-hidden shadow-medium rounded-large"
         fullWidth={true}
