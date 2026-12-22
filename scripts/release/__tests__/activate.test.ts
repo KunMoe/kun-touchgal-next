@@ -50,6 +50,14 @@ const APPS: KunAppSpec[] = [
 let root: string
 let layout: ReleaseLayout
 
+// 发布自己的 .env, 末尾带着组装写进去的发布 id
+const writeEnv = (releaseId: ReleaseId, content: string) => {
+  fs.writeFileSync(
+    `${releaseDirOf(layout, releaseId)}/.env`,
+    `${content}KUN_RELEASE_ID=${releaseId}\n`
+  )
+}
+
 // 组装好、还没上线过的发布
 const addBuilt = (...ids: ReleaseId[]) => {
   for (const releaseId of ids) {
@@ -63,6 +71,7 @@ const addBuilt = (...ids: ReleaseId[]) => {
       nextBuildId: 'build-id',
       distDir: '.next-deploy'
     })
+    writeEnv(releaseId, 'KUN_DATABASE_URL=postgresql://kun@db/kun\n')
   }
 }
 
@@ -695,7 +704,15 @@ describe('rollbackTo', () => {
 
     const result = await rollbackTo(world.deps)
 
-    expect(result).toEqual({ ok: true, id: R2, previous: R3, pruned: [] })
+    expect(result).toEqual({
+      ok: true,
+      id: R2,
+      previous: R3,
+      pruned: [],
+      envChanged: []
+    })
+    // 配置没有不同就不提
+    expect(world.logs.filter((line) => line.includes('⚠'))).toEqual([])
     expect(world.calls).toEqual([
       `stopAll@${R3}`,
       `startAll@${R2}`,
@@ -727,13 +744,20 @@ describe('rollbackTo', () => {
     addReleases(R1, R2)
     addBuilt(R3)
     markReleaseRolledBack(layout, R2, EARLIER)
+    writeEnv(R3, 'KUN_DATABASE_URL=postgresql://kun@db/kun\nKUN_FLAG=on\n')
     switchCurrentRelease(layout, R1)
     const world = createWorld()
 
     // 往前切到一个没上线过的发布
     const forward = await rollbackTo(world.deps, R3)
 
-    expect(forward).toEqual({ ok: true, id: R3, previous: R1, pruned: [] })
+    expect(forward).toEqual({
+      ok: true,
+      id: R3,
+      previous: R1,
+      pruned: [],
+      envChanged: ['KUN_FLAG']
+    })
     expect(readCurrentReleaseId(layout)).toBe(R3)
     expect(world.logs.some((line) => line.includes('没有上线过'))).toBe(true)
     expect(isReleaseActivated(layout, R3)).toBe(true)
@@ -746,6 +770,47 @@ describe('rollbackTo', () => {
     expect(world.logs.some((line) => line.includes('被回滚过'))).toBe(true)
     expect(isReleaseRolledBack(layout, R2)).toBe(false)
     expect(isReleaseRolledBack(layout, R3)).toBe(true)
+  })
+
+  it('names the config keys that go back to the old values before stopping anything, never the values', async () => {
+    addReleases(R1, R2)
+    // R1 之后轮换过库密码、加了一个开关
+    writeEnv(R1, 'KUN_DATABASE_URL=postgresql://kun:old-secret@db/kun\n')
+    writeEnv(
+      R2,
+      'KUN_DATABASE_URL=postgresql://kun:new-secret@db/kun\nKUN_FLAG=on\n'
+    )
+    switchCurrentRelease(layout, R2)
+    const world = createWorld()
+
+    const result = await rollbackTo(world.deps)
+
+    expect(result).toMatchObject({
+      ok: true,
+      id: R1,
+      envChanged: ['KUN_DATABASE_URL', 'KUN_FLAG']
+    })
+    const warned = world.logs.findIndex(
+      (line) =>
+        line.includes(`换成 ${R1} 自带的`) &&
+        line.includes('KUN_DATABASE_URL, KUN_FLAG')
+    )
+    expect(warned).toBeGreaterThanOrEqual(0)
+    expect(warned).toBeLessThan(world.logs.indexOf('停止应用'))
+    expect(JSON.stringify([result, world.logs])).not.toContain('secret')
+  })
+
+  it('still rolls back when the configs cannot be compared, and says so', async () => {
+    addReleases(R1, R2)
+    fs.rmSync(`${releaseDirOf(layout, R1)}/.env`)
+    switchCurrentRelease(layout, R2)
+    const world = createWorld()
+
+    const result = await rollbackTo(world.deps)
+
+    expect(result).toMatchObject({ ok: true, id: R1, envChanged: null })
+    expect(readCurrentReleaseId(layout)).toBe(R1)
+    expect(world.logs.some((line) => line.includes('没能'))).toBe(true)
   })
 
   it('switches back to the live release when the target fails the gate', async () => {

@@ -21,6 +21,7 @@ import {
   removeRelease,
   switchCurrentRelease
 } from './layout'
+import { diffReleaseEnv } from './releaseEnv'
 import type { ReleaseId, ReleaseLayout } from './layout'
 import type { KunAppSpec, KunPm2, KunPm2Process } from './pm2'
 
@@ -59,6 +60,13 @@ export type ActivationResult =
       // 回滚本身没做成, 或做完了但健康检查没过: 线上可能不在任何一个发布上, 要人看
       rollbackFailed?: string
     }
+
+type FailedActivation = Extract<ActivationResult, { ok: false }>
+
+// envChanged: 目标与原来在线的发布取值不同的配置键 (只有键名), 没能比较时是 null
+export type RollbackResult =
+  | (Extract<ActivationResult, { ok: true }> & { envChanged: string[] | null })
+  | FailedActivation
 
 interface GateWait {
   deps: ActivateDeps
@@ -336,7 +344,7 @@ const switchWithGate = async (
   deps: ActivateDeps,
   id: ReleaseId,
   fallback: ReleaseId | null
-): Promise<ActivationResult | null> => {
+): Promise<FailedActivation | null> => {
   const { layout, pm2, log } = deps
   let reason: string | null
   try {
@@ -437,13 +445,36 @@ export const activateRelease = async (
   return { ok: true, id, previous, pruned: pruneReleases(deps, id) }
 }
 
+// 目标带着自己的配置回来 (见 releaseEnv.ts), 闸门只看 /api/health, 作废的库密码、密钥它看不出来。
+// 所以停应用之前比一遍、列出不同的键名。只提醒不拦, 读不到也照常回滚: .env 坏了也要能回滚
+const warnEnvChanges = (
+  deps: ActivateDeps,
+  current: ReleaseId,
+  to: ReleaseId
+): string[] | null => {
+  try {
+    const keys = diffReleaseEnv(deps.layout, current, to)
+    if (keys.length > 0) {
+      deps.log(
+        `⚠ 配置会一起换成 ${to} 自带的 .env, 与在线的 ${current} 有 ${keys.length} 个键不同: ${keys.join(', ')}`
+      )
+    }
+    return keys
+  } catch (error) {
+    deps.log(
+      `⚠ 配置会一起换成 ${to} 自带的 .env, 没能与在线的 ${current} 比较: ${errorMessage(error)}`
+    )
+    return null
+  }
+}
+
 // 切回一个旧发布, 闸门与观察期与部署相同, 不过就切回原来的; 不清理。不给 target 时是比在线发布更早、
 // 上线过且没被回滚过的最新一个; 指定的 target 只要在发布列表里就照办, 不是这样的发布只提醒。
 // 前提不满足 (旧布局在线、target 不存在) 时抛错, 这时还什么都没动
 export const rollbackTo = async (
   deps: ActivateDeps,
   target?: ReleaseId
-): Promise<ActivationResult> => {
+): Promise<RollbackResult> => {
   const { layout } = deps
   const current = readCurrentReleaseId(layout)
   if (current === null) {
@@ -473,6 +504,7 @@ export const rollbackTo = async (
   if (isReleaseRolledBack(layout, to)) {
     deps.log(`⚠ ${to} 被回滚过 (有 ${KUN_RELEASE_ROLLED_BACK}), 按指定切过去`)
   }
+  const envChanged = warnEnvChanges(deps, current, to)
   const failed = await switchWithGate(deps, to, current)
   if (failed) {
     return failed
@@ -483,7 +515,7 @@ export const rollbackTo = async (
     recordRolledBack(deps, current)
   }
   saveAfterSuccess(deps)
-  return { ok: true, id: to, previous: current, pruned: [] }
+  return { ok: true, id: to, previous: current, pruned: [], envChanged }
 }
 
 // 闸门、回滚与部署链共用: 连不上、超时都是 null; 应答不是 JSON 或没有 release 时 release 为 null
