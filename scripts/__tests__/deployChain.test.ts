@@ -8,6 +8,7 @@ import {
 } from '../deployChain'
 
 const STATUS = 'git status --porcelain'
+const HEAD = 'git rev-parse HEAD'
 const PULL = 'git pull --ff-only'
 const INSTALL = 'pnpm install --frozen-lockfile'
 const PRE_MIGRATE = 'pnpm db:migrate --phase pre'
@@ -20,11 +21,16 @@ const SEARCH_PRE = 'pnpm search:ensure --apply --phase pre'
 const SEARCH_POST = 'pnpm search:ensure --apply --phase post'
 const SEARCH_RECONCILE = 'pnpm search:reconcile --enqueue-only --retry-failed'
 const RELEASE_ID = '20261126030405-fc8b626'
+const OLD_SHA = 'a'.repeat(40)
+const NEW_SHA = 'b'.repeat(40)
 
 // 构建之前的那次校验: 没有待执行的 post 时查全量, 有时只确认表与列都已建好
-const chainWith = (verifyBeforeBuild: string, checkout = [PULL]) => [
-  STATUS,
+const chainWith = (
+  verifyBeforeBuild: string,
+  checkout = [STATUS, HEAD, PULL, HEAD]
+) => [
   ...checkout,
+  'loadEnv',
   'preflight',
   INSTALL,
   PRE_MIGRATE,
@@ -46,13 +52,17 @@ const PENDING_POST_CHAIN = chainWith(PRE_ONLY_VERIFY)
 const upTo = (chain: string[], step: string) =>
   chain.slice(0, chain.indexOf(step) + 1)
 
-// 记录每一步的执行顺序。failing 里的步骤执行时抛错; 「名字#n」只让第 n 次执行失败
+// 记录每一步的执行顺序。failing 里的步骤执行时抛错; 「名字#n」只让第 n 次执行失败。
+// heads 是依次读到的 HEAD, 读完之后一直是最后一个
 const createChain = ({
   failing = [],
   pendingPost = 0,
   probeOutput = `共 ${pendingPost} 个 (--phase post)\n`,
   dirty = '',
   ref,
+  resumeSha,
+  heads = [NEW_SHA],
+  relaunchExitCode = 0,
   remoteBranches = []
 }: {
   failing?: string[]
@@ -60,6 +70,9 @@ const createChain = ({
   probeOutput?: string
   dirty?: string
   ref?: string
+  resumeSha?: string
+  heads?: string[]
+  relaunchExitCode?: number
   remoteBranches?: string[]
 } = {}) => {
   const steps: string[] = []
@@ -74,9 +87,14 @@ const createChain = ({
     steps,
     deps: {
       ref,
+      resumeSha,
       run: step,
       capture: (command: string) => {
         step(command)
+        if (command === HEAD) {
+          const nth = steps.filter((seen) => seen === HEAD).length
+          return `${heads[Math.min(nth, heads.length) - 1]}\n`
+        }
         const remote =
           /^git rev-parse --verify --quiet refs\/remotes\/origin\/(.+)$/.exec(
             command
@@ -89,7 +107,12 @@ const createChain = ({
         }
         return command === STATUS ? dirty : probeOutput
       },
+      loadEnv: async () => step('loadEnv'),
       preflight: () => step('preflight'),
+      relaunch: (sha: string) => {
+        step(`relaunch ${sha}`)
+        return relaunchExitCode
+      },
       build: () => step('build'),
       assemble: () => {
         step('assemble')
@@ -155,9 +178,12 @@ describe('kunRunDeployChain', () => {
     await expect(kunRunDeployChain(deps)).resolves.toBe('ok')
     expect(steps).toEqual(
       chainWith(FULL_VERIFY, [
+        STATUS,
+        HEAD,
         'git fetch origin --tags',
         'git rev-parse --verify --quiet refs/remotes/origin/v1.2.3',
-        'git checkout --detach v1.2.3'
+        'git checkout --detach v1.2.3',
+        HEAD
       ])
     )
   })
@@ -172,11 +198,91 @@ describe('kunRunDeployChain', () => {
     await expect(kunRunDeployChain(deps)).resolves.toBe('ok')
     expect(steps).toEqual(
       chainWith(FULL_VERIFY, [
+        STATUS,
+        HEAD,
         'git fetch origin --tags',
         'git rev-parse --verify --quiet refs/remotes/origin/main',
-        'git checkout --detach refs/remotes/origin/main'
+        'git checkout --detach refs/remotes/origin/main',
+        HEAD
       ])
     )
+  })
+
+  // 内存里的部署脚本是更新检出之前加载的: 拿它的金丝雀清单与 .env 规则去查新构建, 会把好的版本拦下
+  it.each([
+    [undefined, [PULL]],
+    [
+      'v1.2.3',
+      [
+        'git fetch origin --tags',
+        'git rev-parse --verify --quiet refs/remotes/origin/v1.2.3',
+        'git checkout --detach v1.2.3'
+      ]
+    ]
+  ])(
+    '检出变了 (ref 为 %j) 时装完依赖就交给新进程, 自己不校验 .env、不迁移、不构建',
+    async (ref, update) => {
+      const { steps, deps } = createChain({
+        ref,
+        heads: [OLD_SHA, NEW_SHA],
+        relaunchExitCode: 3
+      })
+
+      await expect(kunRunDeployChain(deps)).resolves.toEqual({
+        relaunchedExitCode: 3
+      })
+      expect(steps).toEqual([
+        STATUS,
+        HEAD,
+        ...update,
+        HEAD,
+        'preflight',
+        INSTALL,
+        `relaunch ${NEW_SHA}`
+      ])
+    }
+  )
+
+  it.each(['preflight', INSTALL])(
+    '检出变了但 %s 失败时不起新进程',
+    async (failingStep) => {
+      const { steps, deps } = createChain({
+        heads: [OLD_SHA, NEW_SHA],
+        failing: [failingStep]
+      })
+
+      await expect(kunRunDeployChain(deps)).rejects.toThrow(failingStep)
+      expect(steps.at(-1)).toBe(failingStep)
+      expect(printed()).toContain('部署在构建之前中止, 线上不变')
+    }
+  )
+
+  // 再更新一次的话, 期间又有新提交就会再换一次进程
+  it.each([undefined, 'main'])(
+    '新进程 (ref 为 %j) 从上一个进程停下的提交接着跑, 不再更新检出也不再换进程',
+    async (ref) => {
+      const { steps, deps } = createChain({ ref, resumeSha: NEW_SHA })
+
+      await expect(kunRunDeployChain(deps)).resolves.toBe('ok')
+      expect(steps).toEqual(chainWith(FULL_VERIFY, [HEAD]))
+    }
+  )
+
+  it('新进程发现检出不在交接时的提交上就中止', async () => {
+    const { steps, deps } = createChain({
+      resumeSha: NEW_SHA,
+      heads: [OLD_SHA]
+    })
+
+    await expect(kunRunDeployChain(deps)).rejects.toThrow('线上不变')
+    expect(steps).toEqual([HEAD])
+  })
+
+  it('.env 没过校验时在装依赖之前中止', async () => {
+    const { steps, deps } = createChain({ failing: ['loadEnv'] })
+
+    await expect(kunRunDeployChain(deps)).rejects.toThrow('loadEnv')
+    expect(steps).toEqual(upTo(NO_PENDING_POST_CHAIN, 'loadEnv'))
   })
 
   it.each(['-f', 'main; rm -rf /', 'a b', '$(id)', ''])(
@@ -206,7 +312,7 @@ describe('kunRunDeployChain', () => {
     const { steps, deps } = createChain({ failing: [PULL] })
 
     await expect(kunRunDeployChain(deps)).rejects.toThrow(PULL)
-    expect(steps).toEqual([STATUS, PULL])
+    expect(steps).toEqual([STATUS, HEAD, PULL])
     expect(printed()).toContain('git switch main')
   })
 
@@ -218,7 +324,7 @@ describe('kunRunDeployChain', () => {
     }
 
     await expect(kunRunDeployChain(deps)).rejects.toThrow('v26.3.1')
-    expect(steps).toEqual([STATUS, PULL, 'preflight'])
+    expect(steps).toEqual(upTo(NO_PENDING_POST_CHAIN, 'preflight'))
     expect(printed()).toContain('当前 shell 的 Node 是 v26.3.1')
   })
 
@@ -400,6 +506,16 @@ describe('kunReportDeployChain', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
+
+  it.each([0, 1, 2, 3])(
+    '新进程的退出码 %i 原样带出, 不重复报告',
+    (relaunchedExitCode) => {
+      expect(kunReportDeployChain({ relaunchedExitCode })).toBe(
+        relaunchedExitCode
+      )
+      expect(errorSpy).not.toHaveBeenCalled()
+    }
+  )
 
   it('全部通过时退出码为 0, 不打印报错', () => {
     expect(kunReportDeployChain('ok')).toBe(0)

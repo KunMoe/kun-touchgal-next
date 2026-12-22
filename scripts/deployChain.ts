@@ -6,6 +6,10 @@
 // 先在构建里自检 (postbuild 的 verifyRelease), 移进发布根之后在备用端口上整个跑起来冒烟 (金丝雀),
 // 都通过才停掉线上的进程; 切换之后再过健康闸门, 不过就自动换回上一版。
 //
+// 部署脚本自己也在检出里, 更新检出时内存里的仍是旧版本: 拿旧的金丝雀清单、旧的 .env 规则去查新构建,
+// 会把好的版本拦下。所以检出一变, 这个进程只再做装依赖之前的核对与装依赖 (新脚本可能要新的依赖),
+// 其余的交给用刚检出的脚本新起的进程 (release/relaunch.ts)。新进程不再更新检出, 所以至多换一次
+//
 // 库的结构只由 db/migrations 推进, 部署链不执行 prisma db push。漏写迁移、库被手工改过,
 // 不会再被悄悄抹平: 没有待执行的 post 迁移时由构建之前的全量校验挡下; 有的时候构建之前
 // 只挡得住缺表缺列, 其余差异要到 post 之后的收尾校验才报出来 (那时新构建已上线)
@@ -19,12 +23,18 @@
 export interface KunDeployChainDeps {
   // 要部署的版本 (分支、标签或提交号); 不给就是在当前分支上 git pull --ff-only
   ref?: string
+  // 上一个进程已经把检出更新到的提交号。给了就从那里接着跑, 不再更新检出
+  resumeSha?: string
   // 执行一条命令, 失败时抛错
   run: (command: string) => void
   // 执行一条命令并返回它的标准输出, 失败时抛错
   capture: (command: string) => string
+  // 按目标版本的规则校验并加载检出的 .env, 不通过时抛错
+  loadEnv: () => Promise<void>
   // 检出切到目标版本之后、装依赖之前的核对 (shell 的 Node 与 .node-version), 不通过时抛错
   preflight: () => void
+  // 用刚检出的部署脚本新起一个进程接着跑, 等它结束, 返回它的退出码
+  relaunch: (sha: string) => number
   build: () => void
   // 把构建好的 standalone 移进发布根, 返回发布 id
   assemble: () => string
@@ -41,6 +51,8 @@ export type KunDeployChainOutcome =
   | 'post-migration-failed'
   // 新构建已上线, post 迁移也执行完了, 但库的最终状态与迁移 / 快照 / schema 对不上
   | 'verify-failed'
+  // 检出变了, 整条链由新进程跑完 (结局它自己已经打印), 这里只有它的退出码
+  | { relaunchedExitCode: number }
 
 interface KunSearchDeployStep {
   command: string
@@ -99,6 +111,10 @@ const remoteBranchOrRef = (
   }
 }
 
+const readHead = (capture: (command: string) => string) =>
+  capture('git rev-parse HEAD').trim()
+
+// 返回检出更新到的提交号, 以及它是不是变了 (变了就说明正在跑的部署脚本已经过时)
 const checkoutTarget = (
   run: (command: string) => void,
   capture: (command: string) => string,
@@ -115,6 +131,7 @@ const checkoutTarget = (
     )
     throw new Error('检出里有未提交的改动')
   }
+  const before = readHead(capture)
   try {
     if (ref === undefined) {
       run('git pull --ff-only')
@@ -131,6 +148,22 @@ const checkoutTarget = (
     )
     throw error
   }
+  const sha = readHead(capture)
+  return { sha, changed: sha !== before }
+}
+
+// 新进程接手时检出必须还停在上一个进程更新到的提交上
+const resumeCheckout = (
+  capture: (command: string) => string,
+  resumeSha: string
+) => {
+  const sha = readHead(capture)
+  if (sha !== resumeSha) {
+    throw new Error(
+      `检出停在 ${sha}, 不是这次部署更新到的 ${resumeSha}: 部署期间检出被别的操作改过。部署在构建之前中止, 线上不变, 重新部署即可`
+    )
+  }
+  return { sha, changed: false }
 }
 
 // db:migrate --dry-run 的最后一行是「共 N 个 (--phase x)」
@@ -148,15 +181,25 @@ export const kunCountPlannedMigrations = (dryRunOutput: string) => {
 
 export const kunRunDeployChain = async ({
   ref,
+  resumeSha,
   run,
   capture,
+  loadEnv,
   preflight,
+  relaunch,
   build,
   assemble,
   canary,
   activate
 }: KunDeployChainDeps): Promise<KunDeployChainOutcome> => {
-  checkoutTarget(run, capture, ref)
+  const checkout =
+    resumeSha === undefined
+      ? checkoutTarget(run, capture, ref)
+      : resumeCheckout(capture, resumeSha)
+  // 检出变了就留给新进程: 目标版本的规则可能要用到还没装上的依赖
+  if (!checkout.changed) {
+    await loadEnv()
+  }
   try {
     preflight()
   } catch (error) {
@@ -174,6 +217,9 @@ export const kunRunDeployChain = async ({
       '\n✗ pnpm install --frozen-lockfile 失败: 部署在构建之前中止, 线上不变。锁文件与 package.json 对不上时在本地 pnpm install 后提交锁文件'
     )
     throw error
+  }
+  if (checkout.changed) {
+    return { relaunchedExitCode: relaunch(checkout.sha) }
   }
 
   // pre 迁移与线上旧代码兼容, 所以排在构建之前
@@ -252,6 +298,9 @@ export const kunRunDeployChain = async ({
 // 打印部署链的结局, 返回进程退出码。切换之前失败与切换没过闸门是抛错 (退出码 1, 线上的构建没变);
 // 这里的 2 专指「新构建已上线, 但数据库这边没有收尾」, 两者要能从退出码上分开
 export const kunReportDeployChain = (outcome: KunDeployChainOutcome) => {
+  if (typeof outcome === 'object') {
+    return outcome.relaunchedExitCode
+  }
   if (outcome === 'post-migration-failed') {
     console.error('\n✗ post 迁移失败: 新构建已上线并在运行, 没有回滚')
     console.error(

@@ -36,8 +36,8 @@ const globalJobState = globalThis as typeof globalThis & {
   __kunJobRuntime?: Promise<JobRuntime>
 }
 
-// 启动时只读比对一次线上索引定义：部署链的 search:ensure 没跑成、有人手改了线上 settings、
-// 或这次部署走的还是旧的部署链 (deployBuild.ts 在 git pull 之前就已加载) 时，在这里留一条 error。
+// 启动时只读比对一次线上索引定义：部署链的 search:ensure 没跑成、或有人手改了线上 settings 时，
+// 在这里留一条 error。
 // 只有收缩 (线上多出新代码不再用的字段) 时记 warn：切换时 cron 先重启，部署链的 post 阶段在
 // 几秒之后才下发收缩，每次带收缩的部署都会先看到它，而多出来的字段对新代码无害
 export const checkSearchIndexOnStartup = async () => {

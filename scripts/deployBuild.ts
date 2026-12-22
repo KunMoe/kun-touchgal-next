@@ -1,4 +1,3 @@
-import '../validations/dotenv-check'
 import { execSync } from 'child_process'
 import { readFileSync, rmSync, statSync } from 'fs'
 import path from 'path'
@@ -17,6 +16,7 @@ import {
 } from './release/canaryInputs'
 import { KUN_DEFAULT_SMOKE, runCanary } from './release/smoke'
 import { kunReleaseGuardPath } from './release/verify'
+import { kunRelaunchDeploy, kunTakeDeployResumeSha } from './release/relaunch'
 import { removeStaleNextTypegen } from './release/staleNextTypes'
 import { activateRelease, kunFetchHealth } from './release/activate'
 import { createKunPm2, kunEcosystemApps } from './release/pm2'
@@ -25,6 +25,7 @@ import type { ReleaseId } from './release/layout'
 
 // 用法: pnpm deploy:build [ref]。不给 ref 就在当前分支上 git pull --ff-only
 const [ref] = process.argv.slice(2).filter((arg) => arg !== '--')
+const resumeSha = kunTakeDeployResumeSha(process.env)
 const repoDir = process.cwd()
 const layout = kunRepoReleaseLayout(repoDir)
 const stagedDistDir = '.next-deploy'
@@ -51,11 +52,9 @@ const runCommand = (command: string, env: NodeJS.ProcessEnv = process.env) => {
 }
 
 // PM2 的命令不带检出 .env 加载进来的变量: 在线进程只从发布自己的 .env 取配置, 与金丝雀一致
-// (原因见 kunPm2Env)
-const pm2Env = kunPm2Env(
-  process.env,
-  parse(readFileSync(path.join(repoDir, '.env'), 'utf8'))
-)
+// (原因见 kunPm2Env)。由 loadEnv 在加载 .env 之后立刻算好, 不等到切换时: 那时重读 .env, 构建期间
+// 改过的键与加载进来的旧值对不上, 就剔除不掉了
+let pm2Env: NodeJS.ProcessEnv
 const runPm2Command = (command: string) => {
   execSync(command, { cwd: repoDir, stdio: 'inherit', env: pm2Env })
 }
@@ -94,26 +93,41 @@ const captureCommand = (command: string) => {
   return output
 }
 
-console.log('Environment variables are valid.')
-console.log('Executing the commands...')
-
-if (process.env.KUN_VISUAL_NOVEL_TEST_SITE_LABEL) {
-  console.log('DANGEROUS❗❗❗❗❗❗❗❗❗❗❗❗❗❗❗')
-  console.log(
-    'You website is running on a test environment now, it will be disable any search engine indexing!'
+// 动态导入, 不要改回静态导入: 那样会在更新检出之前执行, 用的是旧版本的规则, 新版本不再要的键
+// 从 .env 里删掉之后部署就一直停在这里, 重跑也没有用
+const loadEnv = async () => {
+  await import('../validations/dotenv-check')
+  pm2Env = kunPm2Env(
+    process.env,
+    parse(readFileSync(path.join(repoDir, '.env'), 'utf8'))
   )
+  console.log('Environment variables are valid.')
+  if (process.env.KUN_VISUAL_NOVEL_TEST_SITE_LABEL) {
+    console.log('DANGEROUS❗❗❗❗❗❗❗❗❗❗❗❗❗❗❗')
+    console.log(
+      'You website is running on a test environment now, it will be disable any search engine indexing!'
+    )
+  }
 }
 
 try {
   process.exitCode = kunReportDeployChain(
     await kunRunDeployChain({
       ref,
+      resumeSha,
       run: runCommand,
       capture: captureCommand,
+      loadEnv,
       // .node-version 取自刚切到的版本
       preflight: () => {
         assertShellNodeVersion(kunDeclaredNodeVersion(repoDir))
         assertReleaseRootOnCheckoutFilesystem()
+      },
+      relaunch: (sha) => {
+        console.log(
+          `\n检出已更新到 ${sha}, 换一个新进程用刚检出的部署脚本接着跑`
+        )
+        return kunRelaunchDeploy({ repoDir, sha, ref, env: process.env })
       },
       build: () => {
         rmSync(stagedDistDir, { recursive: true, force: true })
