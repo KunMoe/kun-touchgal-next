@@ -276,6 +276,35 @@ describe.each(
   })
 })
 
+// 在结尾多按几次回车 (或按两次回车退出列表), 编辑器写出来的结尾就带 `<br />`。这份原文
+// 再读进来写出去会少一个: 不能因此变成只读, 再说一句「发布出来会不一样」
+describe('编辑器自己写出的结尾空段落', () => {
+  it.each([
+    ['段落', '前面一段'],
+    ['标题', '## 标题'],
+    ['列表', '* 甲\n* 乙'],
+    ['引用', '> 引用'],
+    ['代码块', '```\ncode\n```'],
+    ['脚注', '正文[^a]\n\n[^a]: 甲'],
+    ['短代码', '::kun-link{href="https://a.example" text="正版"}']
+  ])('%s后面: 门禁不判有损, 发布结果不变', async (_name, content) => {
+    const published = withoutFootnoteScope(await publish(content))
+
+    for (const blanks of [1, 2, 3]) {
+      const source = `${content}\n${'\n<br />\n'.repeat(blanks)}`
+      const written = roundTrip(source)
+
+      // 反空转: 往返不再少一个的话, 这一组就什么也没测
+      expect(written).not.toBe(source)
+      expect(classifyKunRoundTrip(source, written)).toEqual({
+        kind: 'equivalent'
+      })
+      expect(withoutFootnoteScope(await publish(source))).toBe(published)
+      expect(withoutFootnoteScope(await publish(written))).toBe(published)
+    }
+  })
+})
+
 // 本机库里的全部简介过一遍, 编辑器写回后发布结果会变的只有两篇, 是下面两种写法。
 // 都是上游序列化器的缺陷; 哪天修好了这里会红, 把那一条删掉
 describe('门禁拦得住眼下真实存在的有损往返', () => {

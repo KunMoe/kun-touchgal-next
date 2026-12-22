@@ -80,6 +80,23 @@ const collectDefinitions = (node: MdNode, into: Definitions = new Map()) => {
 const visible = (node: MdNode) =>
   (node.children ?? []).filter((child) => child.type !== 'definition')
 
+// 编辑器把空段落写成单独成块的 `<br />`, 读的时候各种写法的 `<br>` 都认
+const isBlankLine = (node: MdNode) =>
+  node.type === 'html' && /^<br\s*(?:\/\s*)?>$/i.test(String(node.value).trim())
+
+// 文档最外层要比的节点, 不含结尾的空段落。编辑器不写文档的最后一个空段落 (那是留给
+// 光标的), 所以它自己写出的 `<br />` 结尾再读写一次就少一个; 原始 HTML 发布时不输出,
+// 少一个发布结果不变。只放过结尾: 夹在正文中间的空行与别的 HTML 编辑器都会留着, 少了
+// 就是别处出了问题
+const visibleRoot = (root: MdNode) => {
+  const nodes = visible(root)
+  let end = nodes.length
+  while (end > 0 && isBlankLine(nodes[end - 1])) {
+    end--
+  }
+  return nodes.slice(0, end)
+}
+
 // 一个节点里发布管线读得到的内容, 键按字典序排好以便直接比字符串。
 // 不读的有三样: 位置 (只在语法阶段内部用来还原指令的原文, 到这里已经用完)、label
 // (identifier 规范化之前的原样, 发布只认 identifier)、值为空的字段
@@ -215,8 +232,8 @@ export const classifyKunRoundTrip = (
   }
   const found: MdNode[] = []
   const changed = collectChanged(
-    { nodes: visible(before), definitions: collectDefinitions(before) },
-    { nodes: visible(after), definitions: collectDefinitions(after) },
+    { nodes: visibleRoot(before), definitions: collectDefinitions(before) },
+    { nodes: visibleRoot(after), definitions: collectDefinitions(after) },
     null,
     found
   )

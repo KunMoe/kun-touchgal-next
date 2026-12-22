@@ -91,6 +91,45 @@ describe('写法不同, 发布结果相同', () => {
   })
 })
 
+// 编辑器把空段落写成单独成块的 `<br />`, 文档结尾的最后一个空段落不写: 同一份原文
+// 读写一次, 结尾就少一个。发布端不输出原始 HTML, 多一个少一个都一样
+describe('文档结尾的空段落', () => {
+  it.each([
+    ['段落后面', '前文\n\n<br />\n', '前文\n'],
+    ['标题后面', '## 标题\n\n<br />\n', '## 标题\n'],
+    ['退出列表', '* 甲\n* 乙\n\n<br />\n', '* 甲\n* 乙\n'],
+    ['不止一个', '前文\n\n<br />\n\n<br />\n', '前文\n\n<br />\n'],
+    ['整篇只有空段落', '<br />\n', ''],
+    ['别的写法', '前文\n\n<BR>  \n\n<br/>\n', '前文\n'],
+    [
+      '后面只剩链接定义',
+      '[官网][r]\n\n<br />\n\n[r]: https://a.example',
+      '[官网](https://a.example)\n'
+    ],
+    ['CRLF', '前文\r\n\r\n<br />\r\n', '前文\n']
+  ])('%s: 少一个不算变', (_name, source, written) => {
+    expect(classifyKunRoundTrip(source, written)).toEqual({
+      kind: 'equivalent'
+    })
+  })
+
+  it('正文同时变了时, 只列出正文', () => {
+    expect(classifyKunRoundTrip('前文\n\n<br />\n', '别的\n')).toEqual({
+      kind: 'lossy',
+      excerpts: ['前文']
+    })
+  })
+
+  // 只放过结尾的占位: 作者自己写的 HTML、夹在正文中间的空行少了, 仍要问一句
+  it.each([
+    ['结尾是别的 HTML', '前文\n\n<div>甲</div>\n', '前文\n'],
+    ['结尾的 HTML 里不只有 br', '前文\n\n<br /><b>甲</b>\n', '前文\n'],
+    ['空行夹在正文中间', '前文\n\n<br />\n\n后文\n', '前文\n\n后文\n']
+  ])('%s: 仍算有损', (_name, source, written) => {
+    expect(classifyKunRoundTrip(source, written).kind).toBe('lossy')
+  })
+})
+
 // 上游序列化器出过的三次事, 每次都是整篇悄悄进库
 describe('发布结果会变', () => {
   it('没有标题的图片被吞掉', () => {
