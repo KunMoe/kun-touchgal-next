@@ -212,11 +212,6 @@
       "count": 1
     }
   },
-  "components/kun/editor/MentionListDropdown.tsx": {
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
-    }
-  },
   "components/kun/floating-card/KunUserCard.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1

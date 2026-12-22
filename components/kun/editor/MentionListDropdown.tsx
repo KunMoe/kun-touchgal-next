@@ -19,8 +19,9 @@ export const MentionListDropdown = ({
   return (
     <div
       style={style}
-      // 阻止点击下拉时 textarea 失焦, 否则 blur 会先关闭下拉导致选择失效
-      onMouseDown={(event) => event.preventDefault()}
+      // 按在下拉里不让 textarea 失焦: 触摸与手写笔要等 click 才选中 (鼠标按下就选中), 失焦会先把
+      // 下拉关掉, 这次点击就落空了。要用捕获阶段: 选项 (react-aria) 的 mousedown 会停止冒泡
+      onMouseDownCapture={(event) => event.preventDefault()}
       className={cn(
         'fixed z-50',
         'w-full px-1 py-2 shadow max-w-64 bg-background border rounded-lg border-default-200 dark:border-default-100'
