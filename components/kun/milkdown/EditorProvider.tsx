@@ -26,6 +26,7 @@ import {
   usePluginViewFactory
 } from '@prosemirror-adapter/react'
 
+import { configureKunInlineSync } from './plugins/components/inlineSync'
 import { kunDirectives } from './plugins/components/kunDirectives'
 import { configureKunWriteBack } from './plugins/components/writeBack'
 import { KunMilkdownPluginsMenu } from './plugins/Menu'
@@ -96,6 +97,7 @@ export const EditorProvider = ({
   const editor = useEditor((root) =>
     Editor.make()
       .config(configureKunWriteBack)
+      .config(configureKunInlineSync)
       .config((ctx) => {
         ctx.set(rootCtx, root)
         ctx.set(defaultValueCtx, value)
