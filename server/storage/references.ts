@@ -1,3 +1,4 @@
+import { GAME_OBJECT_DIR } from './gameObjectDir'
 import { isGameBannerPointerIn, parseGameBannerKey } from './imageObjects'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 
@@ -44,7 +45,9 @@ export const isS3ObjectReferenced = async (
   return row.referenced
 }
 
-const LEGACY_RESOURCE_KEY = /\/(patch\/\d+\/resource\/.+)$/
+const LEGACY_RESOURCE_KEY = new RegExp(
+  `/(${GAME_OBJECT_DIR}/\\d+/resource/.+)$`
+)
 
 // 历史行的对象 key: content 里第一个「/patch/<数字>/resource/」之后 (含) 的尾段 (content 以
 // '/' + 返回值结尾)。回填 s3_key 以它为主公式。

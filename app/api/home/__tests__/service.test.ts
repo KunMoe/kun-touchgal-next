@@ -44,7 +44,7 @@ import { toPublicListView } from '~/server/viewer/gameVisibility'
 // 分级不限、无屏蔽标签的共享视角
 const ALL_VIEW = toPublicListView({ contentLimit: null, blockedTagIds: [] })
 // sha1('all:') 前 16 位
-const CACHE_KEY = 'home:v2:69fdeab2a1c8368d'
+const CACHE_KEY = 'home:v3:69fdeab2a1c8368d'
 const LOCK_KEY = `${CACHE_KEY}:lock`
 const CACHED_RESPONSE = { galgames: [], resources: [{ id: 1 }] }
 
@@ -215,8 +215,8 @@ describe('getHomeData', () => {
   })
 
   it.each([
-    ['sfw', 'home:v2:c01ede773657b5e2'],
-    ['nsfw', 'home:v2:1f035bb8804256f0']
+    ['sfw', 'home:v3:c01ede773657b5e2'],
+    ['nsfw', 'home:v3:1f035bb8804256f0']
   ] as const)(
     'keys the %s shared view separately and queries the public baseline',
     async (contentLimit, cacheKey) => {

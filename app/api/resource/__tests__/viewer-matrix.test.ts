@@ -64,13 +64,13 @@ const VERSION_SEED = {
   [CONTENT_VERSION_KEY]: 'rc1'
 }
 
-// 键 = 'resource:list:' + sha1(<content>|<sortField>|<sortOrder>|<page>|<limit>|<视角>).hex.slice(0, 16)
+// 键 = 'resource:list:v2:' + sha1(<content>|<sortField>|<sortOrder>|<page>|<limit>|<视角>).hex.slice(0, 16)
 // 各种排序都只读内容版本; 按 download / like 排序的那一类不再带全站的统计版本, 只靠 TTL
-const CREATED_SFW_KEY = 'resource:list:531f19bd4563461c' // sha1('rc1|created|desc|1|50|sfw:')
-const CREATED_ALL_KEY = 'resource:list:dc7e6d551e6775bd' // sha1('rc1|created|desc|1|50|all:')
-const CREATED_NSFW_KEY = 'resource:list:e307c97f6d91e262' // sha1('rc1|created|desc|1|50|nsfw:')
-const DOWNLOAD_SFW_KEY = 'resource:list:f5d0e2fb164438db' // sha1('rc1|download|desc|1|50|sfw:')
-const DOWNLOAD_ALL_KEY = 'resource:list:f73f86ddd6a92471' // sha1('rc1|download|desc|1|50|all:')
+const CREATED_SFW_KEY = 'resource:list:v2:531f19bd4563461c' // sha1('rc1|created|desc|1|50|sfw:')
+const CREATED_ALL_KEY = 'resource:list:v2:dc7e6d551e6775bd' // sha1('rc1|created|desc|1|50|all:')
+const CREATED_NSFW_KEY = 'resource:list:v2:e307c97f6d91e262' // sha1('rc1|created|desc|1|50|nsfw:')
+const DOWNLOAD_SFW_KEY = 'resource:list:v2:f5d0e2fb164438db' // sha1('rc1|download|desc|1|50|sfw:')
+const DOWNLOAD_ALL_KEY = 'resource:list:v2:f73f86ddd6a92471' // sha1('rc1|download|desc|1|50|all:')
 const RESOURCE_TTL = 60
 
 type SortField = 'created' | 'download'

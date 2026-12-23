@@ -58,10 +58,10 @@ vi.mock('react', async (importOriginal) => ({
 import { GET } from '~/app/api/home/route'
 import { kunGetActions } from '~/app/actions'
 
-// 键 = 'home:v2:' + sha1(<contentLimit ?? 'all'>:<屏蔽标签>).hex.slice(0, 16)
-const HOME_SFW_KEY = 'home:v2:c01ede773657b5e2' // sha1('sfw:')
-const HOME_ALL_KEY = 'home:v2:69fdeab2a1c8368d' // sha1('all:')
-const HOME_NSFW_KEY = 'home:v2:1f035bb8804256f0' // sha1('nsfw:')
+// 键 = 'home:v3:' + sha1(<contentLimit ?? 'all'>:<屏蔽标签>).hex.slice(0, 16)
+const HOME_SFW_KEY = 'home:v3:c01ede773657b5e2' // sha1('sfw:')
+const HOME_ALL_KEY = 'home:v3:69fdeab2a1c8368d' // sha1('all:')
+const HOME_NSFW_KEY = 'home:v3:1f035bb8804256f0' // sha1('nsfw:')
 const HOME_TTL = 60
 
 const homeQueries = (game: object, status: object) => [

@@ -24,6 +24,7 @@ import {
   promoteObject,
   s3
 } from '~/lib/s3'
+import { GAME_OBJECT_DIR } from '~/server/storage/gameObjectDir'
 
 const BODY = Buffer.from('kun-probe-16byte')
 const PUBLIC_HEADERS = [
@@ -62,7 +63,7 @@ const main = async () => {
     return
   }
 
-  const prefix = `patch/tmp/0/probe-${randomBytes(8).toString('hex')}`
+  const prefix = `${GAME_OBJECT_DIR}/tmp/0/probe-${randomBytes(8).toString('hex')}`
   const stagedKey = `${prefix}/staged.zip`
   const htmlKey = `${prefix}/source.zip`
   const promotedKey = `${prefix}/promoted.zip`

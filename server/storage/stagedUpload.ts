@@ -8,6 +8,7 @@ import {
   promoteObject
 } from '~/lib/s3'
 import { kunLog } from '~/lib/log.server'
+import { GAME_OBJECT_DIR } from '~/server/storage/gameObjectDir'
 import {
   OBJECT_STORAGE_MAX_FILE_SIZE_BYTES,
   OBJECT_STORAGE_MAX_FILE_SIZE_ERROR,
@@ -24,9 +25,9 @@ import {
 // 拼 (游戏 id 与随机段是它的), 末段的名字只取这里读回的 fileName。init / complete 路由与
 // bindUploadedResource 是仅有的三个调用方; 上传会话仍是 Redis 里的一枚令牌, 没有持久化状态
 
-const STAGING_PREFIX = 'patch/tmp/'
+const STAGING_PREFIX = `${GAME_OBJECT_DIR}/tmp/`
 // createStagedUpload 拼出来的形状: 前缀 / uid / 64 位随机段 / 单段名字。令牌里的 key 只认这个形状
-const STAGING_KEY = /^patch\/tmp\/\d+\/[0-9a-f]{64}\/[^/]+$/
+const STAGING_KEY = new RegExp(`^${STAGING_PREFIX}\\d+/[0-9a-f]{64}/[^/]+$`)
 const UPLOAD_TOKEN_TTL_SECONDS = 24 * 60 * 60
 const PRESIGN_TTL_SECONDS = 2 * 60 * 60
 

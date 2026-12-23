@@ -11,6 +11,7 @@ import {
   enqueueS3Deletion,
   kickS3DeletionDrain
 } from '~/server/storage/s3Outbox'
+import { GAME_OBJECT_DIR } from '~/server/storage/gameObjectDir'
 import {
   consumeStagedUpload,
   discardStagedUpload,
@@ -75,7 +76,7 @@ export const bindUploadedResource = async (
     }
 
     const segment = randomBytes(32).toString('hex')
-    const finalKey = `patch/${gameId}/resource/${segment}/${meta.fileName}`
+    const finalKey = `${GAME_OBJECT_DIR}/${gameId}/resource/${segment}/${meta.fileName}`
     try {
       await promoteStagedObject(meta, finalKey)
       await consumeStagedUpload(token, meta)

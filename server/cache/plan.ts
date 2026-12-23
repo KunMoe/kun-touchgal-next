@@ -228,7 +228,7 @@ export const KUN_TTL_TOLERATED: readonly KunTtlTolerance[] = [
       '没有界面消费方 (资源卡片只渲染 likeCount, 列表按 sort_order 排序); 卡片若开始渲染下载数, 要在上面的 resourceReaction 规则里改成两者都失效'
   },
   {
-    caches: ['resource:list:*'],
+    caches: ['resource:list:v2:*'],
     field: 'download (资源的下载数), 以及按下载数 / 点赞数排序时的行序',
     ttl: RESOURCE_LIST_CACHE_DURATION,
     accepted: 60,
@@ -256,8 +256,8 @@ export const KUN_TTL_TOLERATED: readonly KunTtlTolerance[] = [
       'game:<uniqueId>',
       'game:comment:*',
       'game:resource:detail:*',
-      'resource:list:*',
-      'home:v2:*'
+      'resource:list:v2:*',
+      'home:v3:*'
     ],
     field: '作者 / 评论者的 name 与 avatar',
     ttl: Math.max(
@@ -280,7 +280,7 @@ export const KUN_TTL_TOLERATED: readonly KunTtlTolerance[] = [
       '只在管理员授予或撤销管理员角色时变化, 极少发生; 影响的只是分栏, 不涉及可见性'
   },
   {
-    caches: ['game:resource:detail:*', 'resource:list:*', 'home:v2:*'],
+    caches: ['game:resource:detail:*', 'resource:list:v2:*', 'home:v3:*'],
     field: 'user.resourceCount 与 gameName (发布者的资源数、游戏名)',
     ttl: Math.max(
       GAME_RESOURCE_DETAIL_CACHE_DURATION,
@@ -292,7 +292,7 @@ export const KUN_TTL_TOLERATED: readonly KunTtlTolerance[] = [
       '资源数按用户跨游戏计, 在任一游戏下发资源都会改它; 游戏名由编辑改写。两者都只用于展示, 列表与首页的 60 秒 TTL 足够短'
   },
   {
-    caches: ['galgame:list:*', 'home:v2:*'],
+    caches: ['galgame:list:*', 'home:v3:*'],
     field: '作品卡片的全部字段 (计数、评分、浏览数、标签与会社的成员资格)',
     ttl: Math.max(GALGAME_LIST_CACHE_DURATION, HOME_CACHE_DURATION),
     accepted: 60,

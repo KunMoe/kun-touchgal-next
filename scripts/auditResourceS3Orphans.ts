@@ -14,10 +14,11 @@ import { fileURLToPath } from 'node:url'
 import { ListObjectsV2Command } from '@aws-sdk/client-s3'
 import { s3 } from '~/lib/s3'
 import { prisma } from '~/prisma/index'
+import { GAME_OBJECT_DIR } from '~/server/storage/gameObjectDir'
 import { isS3ObjectReferenced } from '~/server/storage/references'
 
 const MIN_AGE_MS = 48 * 60 * 60 * 1000
-const RESOURCE_OBJECT_KEY = /^patch\/\d+\/resource\//
+const RESOURCE_OBJECT_KEY = new RegExp(`^${GAME_OBJECT_DIR}/\\d+/resource/`)
 
 const csvField = (value: unknown) =>
   `"${String(value ?? '').replace(/"/g, '""')}"`
@@ -45,7 +46,7 @@ export const auditResourceS3Orphans = async ({
     const page = await s3.send(
       new ListObjectsV2Command({
         Bucket: process.env.KUN_VISUAL_NOVEL_S3_STORAGE_BUCKET_NAME!,
-        Prefix: 'patch/',
+        Prefix: `${GAME_OBJECT_DIR}/`,
         ContinuationToken: continuationToken
       })
     )

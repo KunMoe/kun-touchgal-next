@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'crypto'
 import { kunServerEnv } from '~/config/env.server'
+import { GAME_OBJECT_DIR } from '~/server/storage/gameObjectDir'
 
 // 图片对象 (头像、封面、编辑器图床) 的 S3 key 布局只在这里定义。资源文件不归这里: 它的 key 落在
 // game_resource_link.s3_key, 由 server/storage/stagedUpload.ts 生成
@@ -54,13 +55,15 @@ export const newContentImageKey = (uid: number) => {
 // 地址, 是「当前是哪个版本」的唯一指针。存量指针没有版本段 (patch/{id}/banner/banner.avif), 下一次
 // 替换时自然迁走, 不回填
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const GAME_BANNER_DIR = `patch/(\\d+)/banner(?:/${UUID})?`
+const GAME_BANNER_DIR = `${GAME_OBJECT_DIR}/(\\d+)/banner(?:/${UUID})?`
 const GAME_BANNER_POINTER_PATH = new RegExp(
   `^(${GAME_BANNER_DIR})/banner\\.avif$`
 )
 const GAME_BANNER_KEY = new RegExp(
   `^(${GAME_BANNER_DIR})/banner(?:-mini|-full)?\\.avif$`
 )
+
+const gameBannerDir = (gameId: number) => `${GAME_OBJECT_DIR}/${gameId}/banner`
 
 const gameBannerKeysIn = (dir: string) => [
   `${dir}/banner.avif`,
@@ -72,7 +75,7 @@ const gameBannerKeysIn = (dir: string) => [
 // (server/storage/references.ts 的写入不变量)
 export const newGameBannerSet = (gameId: number) => {
   const [main, mini, full] = gameBannerKeysIn(
-    `patch/${gameId}/banner/${randomUUID()}`
+    `${gameBannerDir(gameId)}/${randomUUID()}`
   )
   return {
     keys: { main, mini, full },
@@ -84,7 +87,7 @@ export type GameBannerSet = ReturnType<typeof newGameBannerSet>
 
 // 改成版本目录之前的固定目录 (存量指针都指向这里)
 export const gameBannerLegacyKeys = (gameId: number) =>
-  gameBannerKeysIn(`patch/${gameId}/banner`)
+  gameBannerKeysIn(gameBannerDir(gameId))
 
 // 换下来的封面版本留多久再删。共享读缓存里内嵌着封面地址的条目 (详情、列表卡片、资源页, TTL 见
 // config/cache.ts) 在过期之前还会把旧地址发给页面, 已经打开的页面也还拿着它; 宽限期必须不短于这些

@@ -13,7 +13,7 @@ import {
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { HomeResource } from '~/types/api/home'
 
-const HOME_CACHE_KEY_PREFIX = 'home:v2'
+const HOME_CACHE_KEY_PREFIX = 'home:v3'
 
 // 与 galgame / resource 列表缓存一致: 键里的视角段取哈希
 const getHomeCacheKey = (cacheVariant: string) => {
