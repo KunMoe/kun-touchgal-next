@@ -116,7 +116,7 @@ export const Resources = ({
 
   // 资源的服务端字段 (点赞状态 / 计数等) 只由这份列表持有, 卡片里的交互组件受控,
   // 结果经这里回写; 切分区卸载卡片后再挂载才不会按列表里的旧值重新初始化
-  const patchResource = (
+  const updateResourceLocal = (
     resourceId: number,
     partial: Partial<PatchResource>
   ) => {
@@ -211,7 +211,7 @@ export const Resources = ({
               onOpenEdit={onOpenEdit}
               onOpenDelete={onOpenDelete}
               setDeleteResourceId={setDeleteResourceId}
-              patchResource={patchResource}
+              updateResourceLocal={updateResourceLocal}
             />
           )}
         </div>

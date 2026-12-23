@@ -63,7 +63,7 @@ const resource: PatchResource = {
   userId: 2,
   patchId: 10,
   created: toKunIsoDate(new Date('2026-01-01T00:00:00.000Z')),
-  user: { id: 2, name: 'kun', avatar: '', patchCount: 1, role: 2 }
+  user: { id: 2, name: 'kun', avatar: '', resourceCount: 1, role: 2 }
 }
 
 const UPLOAD = { token: 'tok-1', fileName: 'new.zip', size: '5.000 MB' }

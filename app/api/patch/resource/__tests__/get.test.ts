@@ -119,7 +119,7 @@ describe('getPatchResource', () => {
       id: 7,
       name: 'Alice',
       avatar: 'alice.webp',
-      patchCount: 4,
+      resourceCount: 4,
       role: 1
     })
 

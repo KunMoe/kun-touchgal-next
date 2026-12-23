@@ -2,7 +2,7 @@
 
 import { KunCardLink, CardBody } from '~/components/ui/Card'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
-import { KunPatchAttribute } from '~/components/kun/PatchAttribute'
+import { KunResourceAttribute } from '~/components/kun/ResourceAttribute'
 import { KunStaticChip } from '~/components/kun/StaticChip'
 import { KunUser } from '../kun/floating-card/KunUser'
 import { cn } from '~/utils/cn'
@@ -52,7 +52,7 @@ export const ResourceCard = ({ resource, openOnNewTab = false }: Props) => {
           )}
         </div>
 
-        <KunPatchAttribute
+        <KunResourceAttribute
           types={resource.type}
           languages={resource.language}
           platforms={resource.platform}
@@ -70,7 +70,7 @@ export const ResourceCard = ({ resource, openOnNewTab = false }: Props) => {
                 description: (
                   <>
                     <KunTimeAgo date={resource.created} /> • 已发布资源{' '}
-                    {resource.user.patchCount} 个
+                    {resource.user.resourceCount} 个
                   </>
                 ),
                 avatarProps: {

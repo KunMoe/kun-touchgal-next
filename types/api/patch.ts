@@ -115,7 +115,7 @@ export interface PatchResource extends PatchResourceCore {
   likeCount: number
   isLike: boolean
   user: PatchResourceCore['user'] & {
-    patchCount: number
+    resourceCount: number
   }
 }
 

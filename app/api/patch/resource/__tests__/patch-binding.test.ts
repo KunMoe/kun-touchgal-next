@@ -389,7 +389,7 @@ describe('发布与编辑的响应与资源 tab 列表同一份投影', () => {
     expect(result).toMatchObject({
       likeCount: 5,
       isLike: true,
-      user: { id: 7, patchCount: 1 }
+      user: { id: 7, resourceCount: 1 }
     })
     // 计数按资源自己的 patch 过滤, 点赞关系取操作者的
     expect(transactionResourceUpdateMock.mock.calls[0][0].include).toEqual(
@@ -414,7 +414,7 @@ describe('发布与编辑的响应与资源 tab 列表同一份投影', () => {
       likeCount: 0,
       isLike: false,
       uniqueId: 'patch-10',
-      user: { id: 7, patchCount: 1 }
+      user: { id: 7, resourceCount: 1 }
     })
     expect(transactionResourceCreateMock.mock.calls[0][0].include).toEqual(
       resourceViewerInclude(10, 7)

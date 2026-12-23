@@ -259,7 +259,7 @@ describe('listCreatorApplications', () => {
           id: 3,
           status: 'declined',
           user: { id: UID, name: 'kun', avatar: 'avatar.webp' },
-          patchResourceCount: 4,
+          resourceCount: 4,
           created: created.toISOString()
         }
       ],

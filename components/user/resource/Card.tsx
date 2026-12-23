@@ -5,7 +5,7 @@ import { Chip } from '~/components/ui/Chip'
 import { KunCardLink, CardBody } from '~/components/ui/Card'
 import { KunImage } from '~/components/ui/Image'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
-import { KunPatchAttribute } from '~/components/kun/PatchAttribute'
+import { KunResourceAttribute } from '~/components/kun/ResourceAttribute'
 import { bannerVariantUrl } from '~/utils/imageVariant'
 import { buildResourceLink } from '~/utils/patch/patchLink'
 
@@ -51,7 +51,7 @@ export const UserResourceCard = ({ resource }: Props) => {
               </Chip>
             </div>
 
-            <KunPatchAttribute
+            <KunResourceAttribute
               types={resource.type}
               languages={resource.language}
               platforms={resource.platform}

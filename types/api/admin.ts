@@ -61,7 +61,7 @@ export interface AdminCreator {
   id: number
   status: CreatorApplicationStatus
   user: KunUser
-  patchResourceCount: number
+  resourceCount: number
   created: KunIsoDate
 }
 

@@ -114,7 +114,7 @@ export const toPatchResource = (
     ...core,
     likeCount: row._count.like_by,
     isLike: viewer.isLike,
-    user: { ...core.user, patchCount: row.user._count.patch_resource }
+    user: { ...core.user, resourceCount: row.user._count.patch_resource }
   }
 }
 

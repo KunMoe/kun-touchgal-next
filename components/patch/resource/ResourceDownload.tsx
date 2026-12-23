@@ -13,11 +13,14 @@ import { isPendingStatus } from '~/constants/contentStatus'
 
 interface Props {
   resource: PatchResource
-  patchResource: (resourceId: number, partial: Partial<PatchResource>) => void
+  updateResourceLocal: (
+    resourceId: number,
+    partial: Partial<PatchResource>
+  ) => void
 }
 
 // 资源备注不在卡片上展示, 点击资源名进入资源详情页查看简介与评论
-export const ResourceDownload = ({ resource, patchResource }: Props) => {
+export const ResourceDownload = ({ resource, updateResourceLocal }: Props) => {
   const isPending = isPendingStatus('resource', resource.status)
   const [showLinks, setShowLinks] = useState(() =>
     getResourceView().expandedIds.has(resource.id)
@@ -61,7 +64,7 @@ export const ResourceDownload = ({ resource, patchResource }: Props) => {
             isLike={resource.isLike}
             likeCount={resource.likeCount}
             isDisabled={isPending}
-            onChange={(next) => patchResource(resource.id, next)}
+            onChange={(next) => updateResourceLocal(resource.id, next)}
           />
           <KunButton
             color="primary"

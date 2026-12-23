@@ -24,10 +24,12 @@ import {
 } from '~/server/search/sync'
 
 // 事务之外先取好 patch 的 id: 封面的 S3 key 带着它, 上传就能排在事务之前。与 patch.create 走同一个
-// 序列, 不会与别的建档撞号; 之后没建成的话这个号作废 (回滚本来也不退号)
+// 序列, 不会与别的建档撞号; 之后没建成的话这个号作废 (回滚本来也不退号)。
+// 两个序列名都认: 表从 patch 改名为 game 之后, 旧表名只剩一个兼容视图, 视图上的
+// pg_get_serial_sequence 返回 NULL, 回滚到这一版时会取到空号
 const reservePatchId = async () => {
   const [{ id }] = await prisma.$queryRaw<{ id: number }[]>`
-    SELECT nextval(pg_get_serial_sequence('patch', 'id'))::int AS id`
+    SELECT nextval(COALESCE(to_regclass('game_id_seq'), to_regclass('patch_id_seq')))::int AS id`
   return id
 }
 

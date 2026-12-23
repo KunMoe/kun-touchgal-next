@@ -57,7 +57,10 @@ interface Props {
   onOpenEdit: () => void
   onOpenDelete: () => void
   setDeleteResourceId: (resourceId: number) => void
-  patchResource: (resourceId: number, partial: Partial<PatchResource>) => void
+  updateResourceLocal: (
+    resourceId: number,
+    partial: Partial<PatchResource>
+  ) => void
   targetResourceId: number | null
   targetResourceSection: ResourceSection | null
   isViewRestored: boolean
@@ -70,7 +73,7 @@ export const ResourceTabs = ({
   onOpenEdit,
   onOpenDelete,
   setDeleteResourceId,
-  patchResource,
+  updateResourceLocal,
   targetResourceId,
   targetResourceSection,
   isViewRestored
@@ -319,7 +322,10 @@ export const ResourceTabs = ({
             </DropdownMenu>
           </Dropdown>
         </div>
-        <ResourceDownload resource={resource} patchResource={patchResource} />
+        <ResourceDownload
+          resource={resource}
+          updateResourceLocal={updateResourceLocal}
+        />
       </div>
     </div>
   )

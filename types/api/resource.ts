@@ -20,7 +20,7 @@ export interface PatchResource {
   patchName: string
   created: KunIsoDate
   user: KunUser & {
-    patchCount: number
+    resourceCount: number
     role: number
   }
 }

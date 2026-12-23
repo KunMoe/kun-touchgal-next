@@ -157,7 +157,7 @@ export const Ratings = ({ id, targetRatingId }: Props) => {
     [hideNoContent, insertLocal]
   )
 
-  const handlePatchUpdated = useCallback(
+  const handleRatingUpdated = useCallback(
     (rating: KunPatchRating) => {
       if (
         hideNoContent &&
@@ -218,7 +218,7 @@ export const Ratings = ({ id, targetRatingId }: Props) => {
               <RatingCard
                 rating={rating}
                 patchId={id}
-                onRatingUpdated={handlePatchUpdated}
+                onRatingUpdated={handleRatingUpdated}
                 onDeleted={handleDeleted}
               />
             </div>

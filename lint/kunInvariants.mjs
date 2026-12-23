@@ -2694,13 +2694,13 @@ export const KUN_INVARIANTS = [
     id: 'inv-ui-04',
     aliases: ['C34'],
     statement:
-      '列表卡片上的徽章 (PatchAttribute、ResourceCard、company/Card) 不用 components/ui/Chip, 用 components/kun/StaticChip.tsx 的 KunStaticChip',
+      '列表卡片上的徽章 (ResourceAttribute、ResourceCard、company/Card) 不用 components/ui/Chip, 用 components/kun/StaticChip.tsx 的 KunStaticChip',
     reason:
       '/resource 首屏 225 个、/company 300 个徽章, 每个的成本都乘上这个数。components/ui/Chip 没有每个实例的 hook (只有关闭钮带), 但每个 chip 仍比 KunStaticChip 多渲染一层包裹的 span 与更多类名: Node 下的 SSR 微基准 (每次渲染 300 个 sm flat chip) 约 2 倍耗时、HTML 约多 40% (2026-12-11); C34 的浏览器水合口径没有重跑。本条起于 C34: 当时的 HeroUI Chip 每个实例都要跑 usePress / useFocusRing 与 3 次 tailwind-variants 类名计算 (50 张卡的水合任务 144ms → 88ms, SSR 8.0ms → 2.2ms)。纯展示的徽章不需要多出来的这些; 带关闭、头像或可点击的 Chip 不在这三个文件里, 照旧用 components/ui/Chip',
     removeWhen:
       '这三处的徽章需要 components/ui/Chip 才有的交互 (届时先重新量渲染成本), 或 KunStaticChip 并回 components/ui/Chip',
     files: [
-      'components/kun/PatchAttribute.tsx',
+      'components/kun/ResourceAttribute.tsx',
       'components/resource/ResourceCard.tsx',
       'components/company/Card.tsx'
     ],

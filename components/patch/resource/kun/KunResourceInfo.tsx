@@ -1,4 +1,4 @@
-import { KunPatchAttribute } from './KunPatchAttribute'
+import { KunMoyuResourceAttribute } from './KunMoyuResourceAttribute'
 import type { KunMoyuRenderedResource } from '~/types/api/kun/moyu-moe'
 
 interface Props {
@@ -7,7 +7,7 @@ interface Props {
 
 export const KunResourceInfo = ({ resource }: Props) => {
   return (
-    <KunPatchAttribute
+    <KunMoyuResourceAttribute
       types={resource.type}
       languages={resource.language}
       platforms={resource.platform}

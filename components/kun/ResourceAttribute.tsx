@@ -17,7 +17,7 @@ interface Props {
   size?: 'lg' | 'md' | 'sm'
 }
 
-export const KunPatchAttribute = ({
+export const KunResourceAttribute = ({
   types,
   languages = [],
   platforms = [],

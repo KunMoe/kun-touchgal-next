@@ -11,7 +11,7 @@ import { Modal } from '~/components/ui/Modal'
 import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Tooltip } from '~/components/ui/Tooltip'
 import { Clock, Download, Edit2 } from 'lucide-react'
-import { KunPatchAttribute } from '~/components/kun/PatchAttribute'
+import { KunResourceAttribute } from '~/components/kun/ResourceAttribute'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunAutoImageViewer } from '~/components/kun/image-viewer/AutoImageViewer'
@@ -132,7 +132,7 @@ export const ResourceDetail = ({ detail, isLoggedIn }: Props) => {
                   </div>
                 </div>
 
-                <KunPatchAttribute
+                <KunResourceAttribute
                   types={resource.type}
                   languages={resource.language}
                   platforms={resource.platform}
@@ -223,7 +223,7 @@ export const ResourceDetail = ({ detail, isLoggedIn }: Props) => {
                 user={resource.user}
                 userProps={{
                   name: resource.user.name,
-                  description: `已发布资源 ${resource.user.patchCount} 个`,
+                  description: `已发布资源 ${resource.user.resourceCount} 个`,
                   avatarProps: {
                     showFallback: true,
                     src: resource.user.avatar,

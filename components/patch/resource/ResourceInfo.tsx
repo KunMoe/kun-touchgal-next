@@ -1,6 +1,6 @@
 'use client'
 
-import { KunPatchAttribute } from '~/components/kun/PatchAttribute'
+import { KunResourceAttribute } from '~/components/kun/ResourceAttribute'
 import type { PatchResource } from '~/types/api/patch'
 
 interface Props {
@@ -10,7 +10,7 @@ interface Props {
 export const ResourceInfo = ({ resource }: Props) => {
   return (
     <div className="space-y-2">
-      <KunPatchAttribute
+      <KunResourceAttribute
         types={resource.type}
         languages={resource.language}
         platforms={resource.platform}

@@ -2,7 +2,7 @@ import { Card, CardBody } from '~/components/ui/Card'
 import { Chip } from '~/components/ui/Chip'
 import Link from 'next/link'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
-import { KunPatchAttribute } from '~/components/kun/PatchAttribute'
+import { KunResourceAttribute } from '~/components/kun/ResourceAttribute'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
 import { SUPPORTED_RESOURCE_LINK_MAP } from '~/constants/resource'
 import type { AdminResource } from '~/types/api/admin'
@@ -57,7 +57,7 @@ export const AdminResourceApplyCard = ({ resource, actions }: Props) => {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <KunPatchAttribute
+          <KunResourceAttribute
             types={resource.type}
             languages={resource.language}
             platforms={resource.platform}

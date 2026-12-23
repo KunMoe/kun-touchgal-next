@@ -32,7 +32,7 @@ export const RenderCell = ({
           user={creator.user}
           userProps={{
             name: creator.user.name,
-            description: `已发布 ${creator.patchResourceCount} 个资源`,
+            description: `已发布 ${creator.resourceCount} 个资源`,
             avatarProps: {
               src: creator.user.avatar
             }

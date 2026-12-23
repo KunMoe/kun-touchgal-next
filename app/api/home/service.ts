@@ -111,7 +111,7 @@ const queryHomeData = async (
       id: resource.user.id,
       name: resource.user.name,
       avatar: resource.user.avatar,
-      patchCount: resource.user._count.patch_resource,
+      resourceCount: resource.user._count.patch_resource,
       role: resource.user.role
     }
   }))

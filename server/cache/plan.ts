@@ -281,7 +281,7 @@ export const KUN_TTL_TOLERATED: readonly KunTtlTolerance[] = [
   },
   {
     caches: ['patch:resource:detail:*', 'resource:list:*', 'home:v2:*'],
-    field: 'user.patchCount 与 patchName (发布者的资源数、补丁名)',
+    field: 'user.resourceCount 与 patchName (发布者的资源数、补丁名)',
     ttl: Math.max(
       PATCH_RESOURCE_DETAIL_CACHE_DURATION,
       RESOURCE_LIST_CACHE_DURATION,

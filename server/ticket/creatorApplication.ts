@@ -109,7 +109,7 @@ export const listCreatorApplications = async (input: {
     id: row.id,
     status: row.status as CreatorApplicationStatus,
     user: { id: row.user.id, name: row.user.name, avatar: row.user.avatar },
-    patchResourceCount: row.user._count.patch_resource,
+    resourceCount: row.user._count.patch_resource,
     created: toKunIsoDate(row.created)
   }))
   return { creators, total }
