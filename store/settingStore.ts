@@ -26,7 +26,7 @@ export const useSettingStore = create<StoreState>()(
       resetData: () => set({ data: initialState })
     }),
     {
-      name: 'kun-patch-setting-store',
+      name: 'kun-touchgal-setting-store',
       storage: createJSONStorage(() => cookieStorage),
       skipHydration: true,
       // 只持久化分级设置。旧版本会把屏蔽标签也写成 cookie (服务端曾采信它), 水合是浅合并,

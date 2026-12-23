@@ -13,7 +13,7 @@ import {
 } from '~/constants/galgame'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunSpoilerGate } from '~/components/kun/SpoilerGate'
-import { buildRatingLink } from '~/utils/patch/patchLink'
+import { buildRatingLink } from '~/utils/game/gameLink'
 import type { UserRating } from '~/types/api/user'
 
 interface Props {
@@ -129,9 +129,9 @@ export const UserRatingCard = ({ rating }: Props) => {
           <Link
             size="sm"
             underline="always"
-            href={buildRatingLink(rating.patchUniqueId, rating.id)}
+            href={buildRatingLink(rating.gameUniqueId, rating.id)}
           >
-            {rating.patchName}
+            {rating.gameName}
           </Link>
         </div>
       </CardBody>

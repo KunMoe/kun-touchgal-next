@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
   officialLinkSchema,
-  patchCreateSchema,
-  patchUpdateSchema
+  gameCreateSchema,
+  gameUpdateSchema
 } from '~/validations/edit'
 
-// patch.bangumi_id / steam_id 是 int4 列。仅 max(10) 会放行 2147483648 ~ 9999999999，
+// game.bangumi_id / steam_id 是 int4 列。仅 max(10) 会放行 2147483648 ~ 9999999999，
 // 这些值进入 Prisma 后抛 P2020 而非业务错误字符串，冒泡成 500
 describe('外部 ID 的 int4 范围校验', () => {
   const cases = [
-    { schema: patchCreateSchema, schemaName: 'create', field: 'bangumiId' },
-    { schema: patchCreateSchema, schemaName: 'create', field: 'steamId' },
-    { schema: patchUpdateSchema, schemaName: 'update', field: 'bangumiId' },
-    { schema: patchUpdateSchema, schemaName: 'update', field: 'steamId' }
+    { schema: gameCreateSchema, schemaName: 'create', field: 'bangumiId' },
+    { schema: gameCreateSchema, schemaName: 'create', field: 'steamId' },
+    { schema: gameUpdateSchema, schemaName: 'update', field: 'bangumiId' },
+    { schema: gameUpdateSchema, schemaName: 'update', field: 'steamId' }
   ] as const
 
   cases.forEach(({ schema, schemaName, field }) => {
@@ -38,36 +38,36 @@ describe('外部 ID 的 int4 范围校验', () => {
   })
 })
 
-// patch_tag.name 是 VarChar(107) 而 patch_alias.name 是 VarChar(1007)。标签上限
-// 若放行 108+ 字符, 会在 patch 主事务提交后的 batchTag 才抛 22001 冒泡成 500
+// game_tag.name 是 VarChar(107) 而 game_alias.name 是 VarChar(1007)。标签上限
+// 若放行 108+ 字符, 会在 game 主事务提交后的 batchTag 才抛 22001 冒泡成 500
 describe('update 标签与别名的长度上限', () => {
   it('addTagNames 拒绝超过 107 字符的元素', () => {
     expect(
-      patchUpdateSchema.shape.addTagNames.safeParse(['x'.repeat(108)]).success
+      gameUpdateSchema.shape.addTagNames.safeParse(['x'.repeat(108)]).success
     ).toBe(false)
   })
 
   it('addTagNames 接受 107 字符边界值', () => {
     expect(
-      patchUpdateSchema.shape.addTagNames.safeParse(['x'.repeat(107)]).success
+      gameUpdateSchema.shape.addTagNames.safeParse(['x'.repeat(107)]).success
     ).toBe(true)
   })
 
   it('addTagNames 的元素先 trim, 只剩空白的拒绝', () => {
-    expect(patchUpdateSchema.shape.addTagNames.parse([' 纯爱 '])).toEqual([
+    expect(gameUpdateSchema.shape.addTagNames.parse([' 纯爱 '])).toEqual([
       '纯爱'
     ])
-    expect(patchUpdateSchema.shape.addTagNames.safeParse(['  ']).success).toBe(
+    expect(gameUpdateSchema.shape.addTagNames.safeParse(['  ']).success).toBe(
       false
     )
   })
 
   it('alias 保持 500 上限不随标签一并收紧', () => {
     expect(
-      patchUpdateSchema.shape.alias.safeParse(['x'.repeat(500)]).success
+      gameUpdateSchema.shape.alias.safeParse(['x'.repeat(500)]).success
     ).toBe(true)
     expect(
-      patchUpdateSchema.shape.alias.safeParse(['x'.repeat(501)]).success
+      gameUpdateSchema.shape.alias.safeParse(['x'.repeat(501)]).success
     ).toBe(false)
   })
 })
@@ -77,7 +77,7 @@ describe('update 标签与别名的长度上限', () => {
 describe('update 标签差量与别名的条数上限', () => {
   it('removeTagIds 接受 165 个元素 (清空标签最多的那个 Galgame)', () => {
     const ids = Array.from({ length: 165 }, (_, i) => i + 1)
-    expect(patchUpdateSchema.shape.removeTagIds.safeParse(ids).success).toBe(
+    expect(gameUpdateSchema.shape.removeTagIds.safeParse(ids).success).toBe(
       true
     )
   })
@@ -85,45 +85,43 @@ describe('update 标签差量与别名的条数上限', () => {
   it('removeTagIds 接受 1000 个元素并拒绝 1001 个', () => {
     const build = (n: number) => Array.from({ length: n }, (_, i) => i + 1)
     expect(
-      patchUpdateSchema.shape.removeTagIds.safeParse(build(1000)).success
+      gameUpdateSchema.shape.removeTagIds.safeParse(build(1000)).success
     ).toBe(true)
     expect(
-      patchUpdateSchema.shape.removeTagIds.safeParse(build(1001)).success
+      gameUpdateSchema.shape.removeTagIds.safeParse(build(1001)).success
     ).toBe(false)
   })
 
   it('addTagNames 接受 100 个元素并拒绝 101 个 (与 POST 口径一致)', () => {
     const build = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`)
     expect(
-      patchUpdateSchema.shape.addTagNames.safeParse(build(100)).success
+      gameUpdateSchema.shape.addTagNames.safeParse(build(100)).success
     ).toBe(true)
     expect(
-      patchUpdateSchema.shape.addTagNames.safeParse(build(101)).success
+      gameUpdateSchema.shape.addTagNames.safeParse(build(101)).success
     ).toBe(false)
   })
 
   it('两项都可以是空数组: 空差量即不动', () => {
-    expect(patchUpdateSchema.shape.removeTagIds.safeParse([]).success).toBe(
-      true
-    )
-    expect(patchUpdateSchema.shape.addTagNames.safeParse([]).success).toBe(true)
+    expect(gameUpdateSchema.shape.removeTagIds.safeParse([]).success).toBe(true)
+    expect(gameUpdateSchema.shape.addTagNames.safeParse([]).success).toBe(true)
   })
 
   it('alias 接受 100 个元素并拒绝 101 个 (与 POST 口径一致)', () => {
     const build = (n: number) => Array.from({ length: n }, (_, i) => `a${i}`)
-    expect(patchUpdateSchema.shape.alias.safeParse(build(100)).success).toBe(
+    expect(gameUpdateSchema.shape.alias.safeParse(build(100)).success).toBe(
       true
     )
-    expect(patchUpdateSchema.shape.alias.safeParse(build(101)).success).toBe(
+    expect(gameUpdateSchema.shape.alias.safeParse(build(101)).success).toBe(
       false
     )
   })
 })
 
-// patch_tag.id 是 int4: 越界的值进了查询抛 P2020, 冒泡成 500
+// game_tag.id 是 int4: 越界的值进了查询抛 P2020, 冒泡成 500
 describe('update removeTagIds 的元素', () => {
   const parse = (value: unknown) =>
-    patchUpdateSchema.shape.removeTagIds.safeParse([value])
+    gameUpdateSchema.shape.removeTagIds.safeParse([value])
 
   it('接受正整数直到 int4 上界', () => {
     expect(parse(1).success).toBe(true)
@@ -142,7 +140,7 @@ describe('update removeTagIds 的元素', () => {
 // 指纹是 sha256 的十六进制小写; 形状不对的直接拒绝, 不拿去和库里的值比
 describe('update baseFingerprint', () => {
   const parse = (value: unknown) =>
-    patchUpdateSchema.shape.baseFingerprint.safeParse(value)
+    gameUpdateSchema.shape.baseFingerprint.safeParse(value)
 
   it('接受 64 位十六进制小写', () => {
     expect(parse('0123456789abcdef'.repeat(4)).success).toBe(true)
@@ -160,7 +158,7 @@ describe('update baseFingerprint', () => {
   })
 
   it('旧页面按旧协议发来的请求校验失败, 不会被当成无条件覆盖', () => {
-    const result = patchUpdateSchema.safeParse({
+    const result = gameUpdateSchema.safeParse({
       id: 5,
       name: '测试 Galgame',
       vndbId: '',
@@ -186,7 +184,7 @@ describe('update baseFingerprint', () => {
 // 且数值写成 3000, 与 max(2333) 不符
 describe('create 标签与别名字符串总长度的错误消息', () => {
   it('tag 超过 2333 字符时消息指向标签且数值为 2333', () => {
-    const result = patchCreateSchema.shape.tag.safeParse('x'.repeat(2334))
+    const result = gameCreateSchema.shape.tag.safeParse('x'.repeat(2334))
     expect(result.success).toBe(false)
     expect(result.error?.issues[0]?.message).toBe(
       '标签字符串总长度不可超过 2333 个字符'
@@ -194,7 +192,7 @@ describe('create 标签与别名字符串总长度的错误消息', () => {
   })
 
   it('alias 超过 2333 字符时消息数值为 2333', () => {
-    const result = patchCreateSchema.shape.alias.safeParse('x'.repeat(2334))
+    const result = gameCreateSchema.shape.alias.safeParse('x'.repeat(2334))
     expect(result.success).toBe(false)
     expect(result.error?.issues[0]?.message).toBe(
       '别名字符串总长度不可超过 2333 个字符'
@@ -202,12 +200,12 @@ describe('create 标签与别名字符串总长度的错误消息', () => {
   })
 })
 
-// patch.name 是 VarChar(1007)、patch.released 是 VarChar(107)。schema 若不设上限,
-// 超长值会在 patch.create/update 抛 22001 冒泡成 500 而非本地化错误消息
+// game.name 是 VarChar(1007)、game.released 是 VarChar(107)。schema 若不设上限,
+// 超长值会在 game.create/update 抛 22001 冒泡成 500 而非本地化错误消息
 describe('name 与 released 的长度上限', () => {
   const cases = [
-    { schema: patchCreateSchema, schemaName: 'create' },
-    { schema: patchUpdateSchema, schemaName: 'update' }
+    { schema: gameCreateSchema, schemaName: 'create' },
+    { schema: gameUpdateSchema, schemaName: 'update' }
   ] as const
 
   cases.forEach(({ schema, schemaName }) => {
@@ -227,7 +225,7 @@ describe('name 与 released 的长度上限', () => {
   })
 
   it('update.released 保持可选', () => {
-    expect(patchUpdateSchema.shape.released.safeParse(undefined).success).toBe(
+    expect(gameUpdateSchema.shape.released.safeParse(undefined).success).toBe(
       true
     )
   })
@@ -236,18 +234,18 @@ describe('name 与 released 的长度上限', () => {
 // schema 未声明的键会被 zod 静默剥掉, 服务端就收不到 DLsite 标签
 describe('dlsiteTags 字段', () => {
   it('create 把 FormData 里的 JSON 字符串解析为数组', () => {
-    expect(patchCreateSchema.shape.dlsiteTags.parse('["純愛"]')).toEqual([
+    expect(gameCreateSchema.shape.dlsiteTags.parse('["純愛"]')).toEqual([
       '純愛'
     ])
   })
 
   it('update 接受数组, 缺省时回落为空数组', () => {
-    expect(patchUpdateSchema.shape.dlsiteTags.parse(['純愛'])).toEqual(['純愛'])
-    expect(patchUpdateSchema.shape.dlsiteTags.parse(undefined)).toEqual([])
+    expect(gameUpdateSchema.shape.dlsiteTags.parse(['純愛'])).toEqual(['純愛'])
+    expect(gameUpdateSchema.shape.dlsiteTags.parse(undefined)).toEqual([])
   })
 })
 
-// patch.official_link 是 VarChar(1007), 页头的「购买」菜单把它当外链打开: 填了就必须是带主机的
+// game.official_link 是 VarChar(1007), 页头的「购买」菜单把它当外链打开: 填了就必须是带主机的
 // http(s) 地址。没写协议头的值落库之后会被浏览器当成站内相对路径
 describe('officialLink 字段', () => {
   const MESSAGE = '官方购买链接须为 http(s) 开头的完整网址'
@@ -300,18 +298,16 @@ describe('officialLink 字段', () => {
 
   // 发布之前打开的页面不带这个字段: 建档当成没填, 重写则是「不动」(update.ts 拿库里的值补)
   it('create 缺省回落为空串, update 缺省保持 undefined', () => {
-    expect(patchCreateSchema.shape.officialLink.parse(undefined)).toBe('')
-    expect(patchUpdateSchema.shape.officialLink.parse(undefined)).toBe(
-      undefined
-    )
+    expect(gameCreateSchema.shape.officialLink.parse(undefined)).toBe('')
+    expect(gameUpdateSchema.shape.officialLink.parse(undefined)).toBe(undefined)
   })
 
   it('create 与 update 都按同一条规则拒绝没有协议头的值', () => {
     expect(
-      patchCreateSchema.shape.officialLink.safeParse('example.com').success
+      gameCreateSchema.shape.officialLink.safeParse('example.com').success
     ).toBe(false)
     expect(
-      patchUpdateSchema.shape.officialLink.safeParse('example.com').success
+      gameUpdateSchema.shape.officialLink.safeParse('example.com').success
     ).toBe(false)
   })
 })
@@ -333,7 +329,7 @@ describe('steamAliases 不再是提交字段', () => {
   }
 
   it('create 剥掉遗留的 steamAliases 键', () => {
-    const parsed = patchCreateSchema.parse({
+    const parsed = gameCreateSchema.parse({
       ...externalIds,
       banner: new Blob(['x']),
       alias: '["保留的别名"]',
@@ -344,7 +340,7 @@ describe('steamAliases 不再是提交字段', () => {
   })
 
   it('update 剥掉遗留的 steamAliases 键', () => {
-    const parsed = patchUpdateSchema.parse({
+    const parsed = gameUpdateSchema.parse({
       ...externalIds,
       id: 5,
       alias: ['保留的别名'],

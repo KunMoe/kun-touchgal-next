@@ -49,9 +49,9 @@ import { getViewerContext } from '~/server/viewer/fromHeaders'
 import { verifyHeaderCookie as verifyRequestCookie } from '~/middleware/_verifyHeaderCookie'
 import { verifyHeaderCookie as verifyRenderCookie } from '~/utils/actions/verifyHeaderCookie'
 
-const TOKEN = 'kun-galgame-patch-moe-token'
-const NSFW = 'kun-patch-setting-store|state|data|kunNsfwEnable'
-const MIRROR = 'kun-patch-setting-store|state|data|kunBlockedTagIds'
+const TOKEN = 'kun-touchgal-token'
+const NSFW = 'kun-touchgal-setting-store|state|data|kunNsfwEnable'
+const MIRROR = 'kun-touchgal-setting-store|state|data|kunBlockedTagIds'
 
 const DB_BLOCKED = [10, 20]
 

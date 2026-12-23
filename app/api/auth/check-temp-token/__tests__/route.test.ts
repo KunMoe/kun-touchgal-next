@@ -13,7 +13,7 @@ import { GET } from '~/app/api/auth/check-temp-token/route'
 import { kunLog } from '~/lib/log.server'
 
 const SECRET = 'jwt-test-secret'
-const TEMP_COOKIE = 'kun-galgame-patch-moe-2fa-token'
+const TEMP_COOKIE = 'kun-touchgal-2fa-token'
 
 const tempToken = (claims: Record<string, unknown> = {}) =>
   jwt.sign({ id: 7, jti: 'challenge-1', require2FA: true, ...claims }, SECRET, {

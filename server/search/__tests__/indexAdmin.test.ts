@@ -13,7 +13,7 @@ import { meiliApiError, meiliDown } from './meiliErrors'
 const {
   getMeiliClientMock,
   getVersionMock,
-  patchCountMock,
+  gameCountMock,
   getRawInfoMock,
   getSettingsMock,
   updateSettingsMock,
@@ -22,7 +22,7 @@ const {
 } = vi.hoisted(() => ({
   getMeiliClientMock: vi.fn(),
   getVersionMock: vi.fn(),
-  patchCountMock: vi.fn(),
+  gameCountMock: vi.fn(),
   getRawInfoMock: vi.fn(),
   getSettingsMock: vi.fn(),
   updateSettingsMock: vi.fn(),
@@ -35,7 +35,7 @@ vi.mock('~/lib/meilisearch', () => ({
 }))
 
 vi.mock('~/prisma/index', () => ({
-  prisma: { patch: { count: patchCountMock } }
+  prisma: { game: { count: gameCountMock } }
 }))
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
@@ -353,7 +353,7 @@ describe('ensureSearchIndex', () => {
       commitDate: 'unknown',
       pkgVersion: '1.60.2'
     })
-    patchCountMock.mockResolvedValue(14360)
+    gameCountMock.mockResolvedValue(14360)
     getRawInfoMock.mockResolvedValue({ uid: 'galgame', primaryKey: 'id' })
     getSettingsMock.mockResolvedValue(structuredClone(LOCAL_V1_60_2_SETTINGS))
     updateSettingsMock.mockImplementation(() => enqueued())
@@ -369,7 +369,7 @@ describe('ensureSearchIndex', () => {
     getMeiliClientMock.mockReturnValue(null)
 
     await expect(ensureSearchIndex({ mode: 'check' })).resolves.toBeNull()
-    expect(patchCountMock).not.toHaveBeenCalled()
+    expect(gameCountMock).not.toHaveBeenCalled()
   })
 
   it.each(['check', 'apply'] as const)(
@@ -399,7 +399,7 @@ describe('ensureSearchIndex', () => {
       missing: false,
       diffs: [],
       applied: [],
-      patchCount: 14360,
+      gameCount: 14360,
       maxTotalHits: 20000
     })
     expect(updateSettingsMock).not.toHaveBeenCalled()
@@ -602,7 +602,7 @@ describe('ensureSearchIndex', () => {
     expect(createIndexMock).not.toHaveBeenCalled()
   })
 
-  it('patch 条数逼近 maxTotalHits: 90% 起 warn, 达到上限 error, 都不抛错', async () => {
+  it('game 条数逼近 maxTotalHits: 90% 起 warn, 达到上限 error, 都不抛错', async () => {
     const { KUN_LOG_EVENTS } =
       await vi.importActual<typeof import('~/lib/log.server')>(
         '~/lib/log.server'
@@ -610,27 +610,27 @@ describe('ensureSearchIndex', () => {
     expect(KUN_LOG_EVENTS['search.total_hits_near_limit'].level).toBe('warn')
     expect(KUN_LOG_EVENTS['search.total_hits_exceeded'].level).toBe('error')
 
-    patchCountMock.mockResolvedValue(17999)
+    gameCountMock.mockResolvedValue(17999)
     await ensureSearchIndex({ mode: 'check' })
     expect(kunLog).not.toHaveBeenCalled()
 
-    patchCountMock.mockResolvedValue(18000)
+    gameCountMock.mockResolvedValue(18000)
     await expect(ensureSearchIndex({ mode: 'check' })).resolves.toMatchObject({
-      patchCount: 18000
+      gameCount: 18000
     })
     expect(kunLog).toHaveBeenCalledExactlyOnceWith(
       'search.total_hits_near_limit',
-      { patchCount: 18000, maxTotalHits: 20000 }
+      { gameCount: 18000, maxTotalHits: 20000 }
     )
 
     vi.mocked(kunLog).mockClear()
-    patchCountMock.mockResolvedValue(20000)
+    gameCountMock.mockResolvedValue(20000)
     await expect(ensureSearchIndex({ mode: 'check' })).resolves.toMatchObject({
-      patchCount: 20000
+      gameCount: 20000
     })
     expect(kunLog).toHaveBeenCalledExactlyOnceWith(
       'search.total_hits_exceeded',
-      { patchCount: 20000, maxTotalHits: 20000 }
+      { gameCount: 20000, maxTotalHits: 20000 }
     )
   })
 })

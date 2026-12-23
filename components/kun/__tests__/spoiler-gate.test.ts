@@ -2,8 +2,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { KunSpoilerGate } from '~/components/kun/SpoilerGate'
-import { CommentContent } from '~/components/patch/comment/CommentContent'
-import { RatingCard } from '~/components/patch/rating/RatingCard'
+import { CommentContent } from '~/components/game/comment/CommentContent'
+import { RatingCard } from '~/components/game/rating/RatingCard'
 import { UserRatingCard } from '~/components/user/rating/Card'
 import { withChildren } from '~/components/ui/__tests__/markup'
 import type { KunSafeHtml } from '~/types/content'
@@ -97,7 +97,7 @@ describe('剧透揭示的宿主', () => {
     isLike: false,
     likeCount: 0,
     userId: 7,
-    patchId: 1,
+    gameId: 1,
     created,
     updated: created,
     user
@@ -126,7 +126,7 @@ describe('剧透揭示的宿主', () => {
           likeCount: 0,
           parentId: null,
           userId: 7,
-          patchId: 1,
+          gameId: 1,
           created,
           updated: created,
           reply: [],
@@ -142,7 +142,7 @@ describe('剧透揭示的宿主', () => {
     const html = renderToStaticMarkup(
       createElement(RatingCard, {
         rating,
-        patchId: 1,
+        gameId: 1,
         onRatingUpdated: () => {},
         onDeleted: () => {}
       })
@@ -156,8 +156,8 @@ describe('剧透揭示的宿主', () => {
       createElement(UserRatingCard, {
         rating: {
           ...rating,
-          patchUniqueId: 'patch001',
-          patchName: '作品',
+          gameUniqueId: 'game001',
+          gameName: '作品',
           like: 0
         }
       })

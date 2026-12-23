@@ -12,45 +12,45 @@ model user {
   moemoepoint   Int      @default(0)
   bio           String   @default("") @db.VarChar(107)
 
-  enable_email_notice    Boolean @default(true)
-  allow_private_message  Boolean @default(true)
+  enable_email_notice   Boolean @default(true)
+  allow_private_message Boolean @default(true)
   // 头像/签名审核状态: 0 - 正常, 1 - 待审核 (新值暂存待通过, 通过前其他人看已批准的旧值)
-  avatar_status          Int     @default(0)
-  bio_status             Int     @default(0)
-  blocked_tag_ids        Int[]   @default([])
-  daily_image_count   Int     @default(0)
-  daily_check_in      Int     @default(0)
-  daily_upload_size   Float   @default(0)
-  last_login_time     String  @default("")
+  avatar_status         Int     @default(0)
+  bio_status            Int     @default(0)
+  blocked_tag_ids       Int[]   @default([])
+  daily_image_count     Int     @default(0)
+  daily_check_in        Int     @default(0)
+  daily_upload_size     Float   @default(0)
+  last_login_time       String  @default("")
 
-  enable_2fa        Boolean  @default(false)
-  two_factor_secret String   @default("")
-  two_factor_backup String[] @default([])
+  enable_2fa        Boolean   @default(false)
+  two_factor_secret String    @default("")
+  two_factor_backup String[]  @default([])
   // 安全戳: 凭据或安全属性变更时与凭据写在同一条语句里 (server/auth/securityEvents.ts)。
   // 站点令牌的 cs 必须与它相等, OIDC 令牌签发得比它早就失效; null 视为 0
   security_stamp    DateTime?
 
   admin_log admin_log[]
-  patch_tag patch_tag[]
+  game_tag  game_tag[]
 
   mail_campaign mail_campaign[]
 
-  patch_comment_like    user_patch_comment_like_relation[]
-  patch_resource_like   user_patch_resource_like_relation[]
-  patch_favorite_folder user_patch_favorite_folder[]
+  game_comment_like    user_game_comment_like_relation[]
+  game_resource_like   user_game_resource_like_relation[]
+  game_favorite_folder user_game_favorite_folder[]
 
-  patch_company     patch_company[]
-  patch_rating      patch_rating[]
-  patch_rating_like patch_rating_like[]
+  game_company     game_company[]
+  game_rating      game_rating[]
+  game_rating_like game_rating_like[]
 
   // 关注关系的两个反向字段按 user 视角命名: followed_by 是关注此用户的关系行 (粉丝),
   // follows 是此用户关注别人的关系行。不与关系模型一侧的 follower / following 同名:
   // 同名时从 user 读过去, 两个词的意思正好相反
   followed_by     user_follow_relation[] @relation("user_following")
   follows         user_follow_relation[] @relation("user_follower")
-  patch           patch[]                @relation("user_patch")
-  patch_comment   patch_comment[]        @relation("user_patch_comment")
-  patch_resource  patch_resource[]       @relation("user_patch_resource")
+  game            game[]                 @relation("user_game")
+  game_comment    game_comment[]         @relation("user_game_comment")
+  game_resource   game_resource[]        @relation("user_game_resource")
   send_message    user_message[]         @relation("user_send_message")
   receive_message user_message[]         @relation("user_receive_message")
 
@@ -58,9 +58,9 @@ model user {
   conversation_b  user_conversation[]    @relation("conversation_user_b")
   private_message user_private_message[] @relation("pm_sender")
 
-  patch_report_sent     patch_report[] @relation("patch_report_sender")
-  patch_report_received patch_report[] @relation("patch_report_reported_user")
-  patch_report_handled  patch_report[] @relation("patch_report_handler")
+  game_report_sent     game_report[] @relation("game_report_sender")
+  game_report_received game_report[] @relation("game_report_reported_user")
+  game_report_handled  game_report[] @relation("game_report_handler")
 
   moderation_task      moderation_task[]      @relation("user_moderation_task")
   moderation_blacklist moderation_blacklist[] @relation("user_moderation_blacklist")
@@ -140,30 +140,32 @@ model user_message {
   @@index([sender_id])
 }
 
-model user_patch_favorite_folder {
-  id          Int                                   @id @default(autoincrement())
-  name        String                                @db.VarChar(100)
-  description String                                @default("") @db.VarChar(500)
-  is_public   Boolean                               @default(false)
+model user_game_favorite_folder {
+  id          Int                                  @id @default(autoincrement())
+  name        String                               @db.VarChar(100)
+  description String                               @default("") @db.VarChar(500)
+  is_public   Boolean                              @default(false)
   user_id     Int
-  user        user                                  @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  patch       user_patch_favorite_folder_relation[]
-  created     DateTime                              @default(now())
-  updated     DateTime                              @updatedAt
+  user        user                                 @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  game        user_game_favorite_folder_relation[]
+  created     DateTime                             @default(now())
+  updated     DateTime                             @updatedAt
 
   @@unique([user_id, name])
+  @@map("user_patch_favorite_folder")
 }
 
-model user_patch_favorite_folder_relation {
-  id        Int                        @id @default(autoincrement())
+model user_game_favorite_folder_relation {
+  id        Int                       @id @default(autoincrement())
   folder_id Int
-  patch_id  Int
-  folder    user_patch_favorite_folder @relation(fields: [folder_id], references: [id], onDelete: Cascade)
-  patch     patch                      @relation(fields: [patch_id], references: [id], onDelete: Cascade)
-  created   DateTime                   @default(now())
-  updated   DateTime                   @updatedAt
+  game_id   Int                       @map("patch_id")
+  folder    user_game_favorite_folder @relation(fields: [folder_id], references: [id], onDelete: Cascade)
+  game      game                      @relation(fields: [game_id], references: [id], onDelete: Cascade)
+  created   DateTime                  @default(now())
+  updated   DateTime                  @updatedAt
 
-  @@unique([folder_id, patch_id])
-  @@index([patch_id], map: "upffr_patch_id_idx")
+  @@unique([folder_id, game_id])
+  @@index([game_id], map: "upffr_patch_id_idx")
   @@index([folder_id, created(sort: Desc), id], map: "upffr_folder_created_id_idx")
+  @@map("user_patch_favorite_folder_relation")
 }

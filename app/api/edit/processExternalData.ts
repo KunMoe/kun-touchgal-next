@@ -30,7 +30,7 @@ interface ExternalDataMutationState {
 
 // tags 已由 collectExternalTerms 按导入优先级去重, 每个名字记着先给出它的来源
 const ensureTagsWithSources = async (
-  patchId: number,
+  gameId: number,
   tags: CollectedExternalTerms['tags'],
   uid: number,
   mutationState: ExternalDataMutationState
@@ -62,16 +62,16 @@ const ensureTagsWithSources = async (
 
   if (!tagIds.length) return tagsToCreate.length > 0
 
-  const existingRelations = await prisma.patch_tag_relation.findMany({
-    where: { patch_id: patchId, tag_id: { in: tagIds } },
+  const existingRelations = await prisma.game_tag_relation.findMany({
+    where: { game_id: gameId, tag_id: { in: tagIds } },
     select: { tag_id: true }
   })
   const existingRelationIds = new Set(existingRelations.map((r) => r.tag_id))
   const newTagIds = tagIds.filter((id) => !existingRelationIds.has(id))
 
   if (newTagIds.length) {
-    await prisma.patch_tag_relation.createMany({
-      data: newTagIds.map((tagId) => ({ patch_id: patchId, tag_id: tagId })),
+    await prisma.game_tag_relation.createMany({
+      data: newTagIds.map((tagId) => ({ game_id: gameId, tag_id: tagId })),
       skipDuplicates: true
     })
     mutationState.tagChanged = true
@@ -81,7 +81,7 @@ const ensureTagsWithSources = async (
 }
 
 export const ensureCompanies = async (
-  patchId: number,
+  gameId: number,
   names: string[],
   uid: number,
   mutationState: ExternalDataMutationState,
@@ -128,9 +128,9 @@ export const ensureCompanies = async (
 
   if (!companyIds.length) return createdCount > 0
 
-  const insertedRelations = await prisma.patch_company_relation.createMany({
+  const insertedRelations = await prisma.game_company_relation.createMany({
     data: companyIds.map((companyId) => ({
-      patch_id: patchId,
+      game_id: gameId,
       company_id: companyId
     })),
     skipDuplicates: true
@@ -144,13 +144,13 @@ export const ensureCompanies = async (
 }
 
 export const processSubmittedExternalData = async (
-  patchId: number,
+  gameId: number,
   data: ExternalFieldsShape,
   tagChange: ManualTagChange,
   uid: number
 ) => {
   // 空差量就是不动 (不开事务), 不再靠「数组为空」猜调用方是想清空还是没有意图
-  const manualTags = await saveManualTagChange(patchId, tagChange, uid)
+  const manualTags = await saveManualTagChange(gameId, tagChange, uid)
   const mutationState: ExternalDataMutationState = {
     tagChanged: manualTags.changed,
     companyChanged: false
@@ -161,12 +161,12 @@ export const processSubmittedExternalData = async (
     externalTermsFromFields(data)
   )
 
-  const tagTask = ensureTagsWithSources(patchId, tags, uid, mutationState)
+  const tagTask = ensureTagsWithSources(gameId, tags, uid, mutationState)
 
   // 跨来源合并去重后单次处理,避免多来源同名会社并发重复创建
   const companyTask = companies.length
     ? ensureCompanies(
-        patchId,
+        gameId,
         companies.map((company) => company.name),
         uid,
         mutationState,
@@ -174,7 +174,7 @@ export const processSubmittedExternalData = async (
       )
     : null
 
-  // best-effort: patch 主事务已提交, 上抛只会让用户重试撞 P2002; 但 rejected 必须留痕,
+  // best-effort: game 主事务已提交, 上抛只会让用户重试撞 P2002; 但 rejected 必须留痕,
   // 否则外部标签/会社静默缺失、排障无迹 (82aab687 曾为消 lint 告警删掉此日志)
   const tasks = [
     ['tag', tagTask],
@@ -185,7 +185,7 @@ export const processSubmittedExternalData = async (
     if (result.status === 'rejected') {
       kunLog(
         'edit.external_data_failed',
-        { source: tasks[index][0], patchId },
+        { source: tasks[index][0], gameId },
         result.reason
       )
     }
@@ -195,8 +195,8 @@ export const processSubmittedExternalData = async (
   // 之前的 (drain 恰在两者之间消费, 之后写入的标签与会社就进不了索引, 对账只比 updated)。
   // 无条件入队, 顺带收尾调用方在此之前写的别名与字段; 调用方返回之后只需 kick 一次消费。
   // 与上面同理不上抛, 失败留痕
-  await enqueueSearchOutbox(prisma, patchId).catch((error: unknown) => {
-    kunLog('search.enqueue_failed', { patchId }, error)
+  await enqueueSearchOutbox(prisma, gameId).catch((error: unknown) => {
+    kunLog('search.enqueue_failed', { gameId }, error)
   })
 
   await Promise.all([

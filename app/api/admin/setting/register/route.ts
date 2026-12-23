@@ -3,7 +3,7 @@ import { adminUpdateDisableRegisterSchema } from '~/validations/admin'
 import { delKv, setKv } from '~/lib/redis'
 import { prisma } from '~/prisma/index'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
-import { KUN_PATCH_DISABLE_REGISTER_KEY } from '~/config/redis'
+import { KUN_DISABLE_REGISTER_KEY } from '~/config/redis'
 import { getDisableRegisterStatus } from './service'
 
 export const GET = kunRoute.get({
@@ -19,9 +19,9 @@ export const PUT = kunRoute.put({
   input: adminUpdateDisableRegisterSchema,
   handler: async ({ input, actor }) => {
     if (input.disableRegister) {
-      await setKv(KUN_PATCH_DISABLE_REGISTER_KEY, 'true')
+      await setKv(KUN_DISABLE_REGISTER_KEY, 'true')
     } else {
-      await delKv(KUN_PATCH_DISABLE_REGISTER_KEY)
+      await delKv(KUN_DISABLE_REGISTER_KEY)
     }
 
     // 开关只存在 Redis 里, 没有可以同事务的库写入: 生效之后用顶层客户端记

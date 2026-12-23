@@ -66,7 +66,7 @@ export default async function Kun({ params }: Props) {
       />
       <CompanyDetailContainer
         initialCompany={company}
-        initialPatches={response.galgames}
+        initialGames={response.galgames}
         total={response.total}
         filterEndYear={getCurrentSiteYear()}
       />

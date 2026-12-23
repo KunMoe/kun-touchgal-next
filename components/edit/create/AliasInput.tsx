@@ -1,7 +1,7 @@
 'use client'
 
 import { useShallow } from 'zustand/react/shallow'
-import { useCreatePatchStore } from '~/store/editStore'
+import { useCreateGameStore } from '~/store/editStore'
 import { KunListInput } from '~/components/kun/form/KunListInput'
 
 interface Props {
@@ -9,7 +9,7 @@ interface Props {
 }
 
 export const AliasInput = ({ errors }: Props) => {
-  const { data, update } = useCreatePatchStore(
+  const { data, update } = useCreateGameStore(
     useShallow((state) => ({ data: state.data, update: state.update }))
   )
 

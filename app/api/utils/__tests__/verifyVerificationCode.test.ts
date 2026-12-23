@@ -33,7 +33,7 @@ import {
 const EMAIL = 'someone@example.com'
 const CODE = '012345'
 const WRONG = '999999'
-const COOKIE = 'kun-galgame-patch-moe-email-code-token'
+const COOKIE = 'kun-touchgal-email-code-token'
 const TOKEN = 'this-browser-token'
 const INVALID = { ok: false, message: '您的验证码无效, 请重新输入' }
 const GONE = {

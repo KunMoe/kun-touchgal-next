@@ -1,17 +1,17 @@
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import { kunExcerpt, kunHtmlToText } from '~/server/content/text'
-import { getPatchPageTitle } from '~/utils/patch/getPatchPageTitle'
+import { getGamePageTitle } from '~/utils/game/getGamePageTitle'
 import { generateNullMetadata } from '~/utils/noIndex'
 import { kunPageMetadata } from '~/utils/pageMetadata'
 import type { Metadata } from 'next'
-import type { Patch, PatchIntroduction } from '~/types/api/patch'
+import type { Game, GameIntroduction } from '~/types/api/game'
 
 export const generateKunMetadataTemplate = (
-  patch: Patch,
-  intro: PatchIntroduction,
+  game: Game,
+  intro: GameIntroduction,
   nsfwAllowed: boolean
 ): Metadata => {
-  if (patch.contentLimit === 'nsfw' && !nsfwAllowed) {
+  if (game.contentLimit === 'nsfw' && !nsfwAllowed) {
     return generateNullMetadata('')
   }
 
@@ -19,27 +19,27 @@ export const generateKunMetadataTemplate = (
 
   return {
     ...kunPageMetadata({
-      title: getPatchPageTitle(patch),
+      title: getGamePageTitle(game),
       description,
-      keywords: [patch.name, ...patch.alias],
-      canonicalPath: `/${patch.uniqueId}`,
+      keywords: [game.name, ...game.alias],
+      canonicalPath: `/${game.uniqueId}`,
       social: {
-        title: patch.alias.length
-          ? `${patch.name} | ${patch.alias[0]}`
-          : `${patch.name}`,
+        title: game.alias.length
+          ? `${game.name} | ${game.alias[0]}`
+          : `${game.name}`,
         description,
         images: [
-          { url: patch.banner, width: 1920, height: 1080, alt: patch.name }
+          { url: game.banner, width: 1920, height: 1080, alt: game.name }
         ],
         article: {
-          publishedTime: patch.created,
-          modifiedTime: patch.updated
+          publishedTime: game.created,
+          modifiedTime: game.updated
         },
         card: 'summary'
       }
     }),
     authors: kunMoyuMoe.author,
-    creator: patch.user.name,
-    publisher: patch.user.name
+    creator: game.user.name,
+    publisher: game.user.name
   }
 }

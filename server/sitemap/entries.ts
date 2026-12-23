@@ -4,7 +4,7 @@ import type { MetadataRoute } from 'next'
 import type { KunListedRoute } from '~/config/routePolicy'
 
 export interface KunSitemapSource {
-  patches: { uniqueId: string; resourceUpdateTime: Date }[]
+  games: { uniqueId: string; resourceUpdateTime: Date }[]
   companyIds: number[]
   posts: { slug: string; date: string }[]
 }
@@ -17,9 +17,9 @@ const origin = kunMoyuMoe.domain.main
 // satisfies 报缺键或多余的键, 编译不过
 const DYNAMIC_EXPANDERS = {
   '/[id]': (source) =>
-    source.patches.map((patch) => ({
-      url: `${origin}/${patch.uniqueId}`,
-      lastModified: patch.resourceUpdateTime
+    source.games.map((game) => ({
+      url: `${origin}/${game.uniqueId}`,
+      lastModified: game.resourceUpdateTime
     })),
   '/company/[id]': (source) =>
     source.companyIds.map((id) => ({ url: `${origin}/company/${id}` })),

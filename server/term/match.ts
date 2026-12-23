@@ -12,14 +12,14 @@ export const termAliasFilter = (inputs: string | readonly string[]) => ({
 // 按名字筛选标签: 名字精确相同, 或别名相同
 export const tagNameMatchWhere = (
   input: string
-): Prisma.patch_tagWhereInput => ({
+): Prisma.game_tagWhereInput => ({
   OR: [{ name: input }, { alias: termAliasFilter(input) }]
 })
 
 // 按名字筛选会社: 另认母品牌。这是检索的召回语义, 写侧把名字解析到会社时不认母品牌
 export const companyNameMatchWhere = (
   input: string
-): Prisma.patch_companyWhereInput => ({
+): Prisma.game_companyWhereInput => ({
   OR: [
     { name: input },
     { alias: termAliasFilter(input) },

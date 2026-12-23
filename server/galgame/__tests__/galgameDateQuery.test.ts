@@ -268,7 +268,7 @@ const matchesPrismaWhere = (where: unknown, released: string): boolean => {
   throw new Error(`认不出的 Prisma 条件: ${JSON.stringify(where)}`)
 }
 
-const prismaSemantics = (where: Prisma.patchWhereInput) =>
+const prismaSemantics = (where: Prisma.gameWhereInput) =>
   RELEASED_UNIVERSE.map((released) =>
     matchesPrismaWhere(where, released) ? '1' : '0'
   ).join('')
@@ -453,12 +453,12 @@ describe('语义求值器', () => {
 const legacyBuildGalgameDateFilter = (
   years: string[],
   months: string[]
-): Prisma.patchWhereInput => {
+): Prisma.gameWhereInput => {
   if (years.includes('all')) {
     return {}
   }
 
-  const dateConditions: Prisma.patchWhereInput[] = []
+  const dateConditions: Prisma.gameWhereInput[] = []
 
   if (years.includes('future')) {
     dateConditions.push({ released: 'future' })

@@ -16,7 +16,7 @@ describe('列表项使用稳定的 router 实例', () => {
   it.each([
     ['../floating-card/KunUser.tsx', 'useKunRouter()'],
     ['../floating-card/KunAvatar.tsx', 'useKunRouter()'],
-    ['../../patch/resource/Tabs.tsx', 'useKunNextRouter()']
+    ['../../game/resource/Tabs.tsx', 'useKunNextRouter()']
   ])('%s', (file, hook) => {
     const source = readSource(file)
     expect(source).not.toMatch(ROUTER_IMPORT)

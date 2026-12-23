@@ -64,7 +64,7 @@ export const AppealCard = ({ appeal, onHandled }: Props) => {
     appeal.status === 'pending' && !!appeal.original && !appeal.contentHidden
 
   // 只跳游戏条目, 不带内容深链
-  const contentLink = appeal.patch ? `/${appeal.patch.uniqueId}` : null
+  const contentLink = appeal.game ? `/${appeal.game.uniqueId}` : null
 
   return (
     <Card>

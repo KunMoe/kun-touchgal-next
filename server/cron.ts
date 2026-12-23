@@ -1,7 +1,7 @@
 import { kunLog } from '~/lib/log.server'
 import { startJobRuntime } from './jobs/registry'
 import type { JobRuntime } from './jobs/registry'
-import { flushPatchViewsJob } from './tasks/flushPatchViewsTask'
+import { flushGameViewsJob } from './tasks/flushGameViewsTask'
 import { mailCampaignJob } from './tasks/mailCampaignTask'
 import { moderationJob } from './tasks/moderationTask'
 import { resetDailyJob } from './tasks/resetDailyTask'
@@ -13,7 +13,7 @@ import { searchReconcileJob } from './tasks/searchReconcileTask'
 // cron 进程里的全部定时作业 (只在 KUN_ENABLE_CRON=true 的进程里启动, 见 instrumentation.ts)
 export const KUN_JOBS = [
   resetDailyJob,
-  flushPatchViewsJob,
+  flushGameViewsJob,
   moderationJob,
   searchOutboxJob,
   searchCountsRefreshJob,

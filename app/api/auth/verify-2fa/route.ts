@@ -56,7 +56,7 @@ const verifyLogin2FA = async (
     })
   ) {
     const cookie = await cookies()
-    cookie.delete('kun-galgame-patch-moe-2fa-token')
+    cookie.delete('kun-touchgal-2fa-token')
     return '2FA 临时令牌已失效, 请重新登录'
   }
 
@@ -78,10 +78,10 @@ const verifyLogin2FA = async (
     context.ip
   )
   if (!challengeConsumed) {
-    cookie.delete('kun-galgame-patch-moe-2fa-token')
+    cookie.delete('kun-touchgal-2fa-token')
     return '2FA 临时令牌已失效, 请重新登录'
   }
-  cookie.delete('kun-galgame-patch-moe-2fa-token')
+  cookie.delete('kun-touchgal-2fa-token')
 
   const established = await establishKunSession(user, context)
   if (!established.ok) {
@@ -97,7 +97,7 @@ export const POST = kunRoute.post({
   input: verifyLogin2FASchema,
   handler: async ({ req, input }) => {
     const tempToken = parseCookies(req.headers.get('cookie') ?? '')[
-      'kun-galgame-patch-moe-2fa-token'
+      'kun-touchgal-2fa-token'
     ]
     if (!tempToken) {
       return '未找到临时令牌'
@@ -118,7 +118,7 @@ export const POST = kunRoute.post({
 
     if (!reservation.allowed) {
       const cookie = await cookies()
-      cookie.delete('kun-galgame-patch-moe-2fa-token')
+      cookie.delete('kun-touchgal-2fa-token')
       if (
         reservation.reason === 'expired' ||
         reservation.reason === 'invalid'
@@ -141,7 +141,7 @@ export const POST = kunRoute.post({
 
     if (typeof response === 'string' && reservation.remainingAttempts === 0) {
       const cookie = await cookies()
-      cookie.delete('kun-galgame-patch-moe-2fa-token')
+      cookie.delete('kun-touchgal-2fa-token')
       return '2FA 尝试次数过多, 请重新登录'
     }
     return response

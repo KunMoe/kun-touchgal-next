@@ -54,10 +54,10 @@ const main = async () => {
   }
 
   console.log(
-    `patch 条数 ${report.patchCount} / maxTotalHits ${report.maxTotalHits}`
+    `game 条数 ${report.gameCount} / maxTotalHits ${report.maxTotalHits}`
   )
   // 条数达到上限时搜索总数与深分页已被截断: 两种模式都非零退出, 部署链因此打出 ⚠
-  const overLimit = report.patchCount >= report.maxTotalHits
+  const overLimit = report.gameCount >= report.maxTotalHits
   if (report.missing) {
     console.log(`索引 ${GALGAME_INDEX} 不存在, 运行 --apply 创建`)
     return 1

@@ -9,14 +9,14 @@ import type { KunCacheTarget } from '~/server/cache/plan'
 import type { ResourceStatus } from '~/constants/contentStatus'
 
 // 规划器的黄金表: 每行是一个写路径场景报告的变更, 与它提交后应失效的缓存。
-// 目标写成 种类[:patchId][@uniqueId][#uid], 按字典序比较
+// 目标写成 种类[:gameId][@uniqueId][#uid], 按字典序比较
 const fmt = (target: KunCacheTarget) => {
   switch (target.cache) {
     case 'commentPage':
     case 'resourceDetail':
-      return `${target.cache}:${target.patchId}`
-    case 'patchContent':
-      return `${target.cache}:${target.patchId}${target.uniqueId ? `@${target.uniqueId}` : ''}`
+      return `${target.cache}:${target.gameId}`
+    case 'gameContent':
+      return `${target.cache}:${target.gameId}${target.uniqueId ? `@${target.uniqueId}` : ''}`
     case 'pendingResource':
       return `${target.cache}#${target.uid}`
     default:
@@ -38,18 +38,18 @@ const state = (
 const resource = (
   before: KunResourceState | null,
   after: KunResourceState | null,
-  patchId = P
+  gameId = P
 ): KunChange => ({
   kind: 'resource',
   id: 1,
-  patchId,
+  gameId,
   ownerId: OWNER,
   before,
   after
 })
-const recalc: KunChange = { kind: 'patch', patchId: P, uniqueId: 'u10' }
+const recalc: KunChange = { kind: 'game', gameId: P, uniqueId: 'u10' }
 
-const CONTENT = `patchContent:${P}@u10`
+const CONTENT = `gameContent:${P}@u10`
 const DETAIL = `resourceDetail:${P}`
 const LIST = 'resourceList'
 const PENDING = `pendingResource#${OWNER}`
@@ -58,7 +58,7 @@ describe('资源的写入场景 (资源闸门)', () => {
   it.each<[string, KunChange[], string[]]>([
     // 前台新建: 公开 / 待初审 / 被审核拦截, 两个 section
     [
-      '新建公开 patch 资源',
+      '新建公开 game 资源',
       [recalc, resource(null, state(0))],
       [CONTENT, DETAIL, LIST]
     ],
@@ -97,7 +97,7 @@ describe('资源的写入场景 (资源闸门)', () => {
     ['管理员编辑待初审资源', [recalc, resource(state(2), state(2))], [CONTENT]],
     // 删除 (前台与后台), 以及守卫删除: 初审拒绝只匹配 2, 申诉驳回只匹配 1
     [
-      '删除公开 patch 资源',
+      '删除公开 game 资源',
       [recalc, resource(state(0), null)],
       [CONTENT, DETAIL, LIST]
     ],
@@ -153,7 +153,7 @@ describe('资源的写入场景 (资源闸门)', () => {
 describe('资源计数', () => {
   it('点赞只失效资源详情', () => {
     expect(
-      plan([{ kind: 'resourceReaction', patchId: P, reaction: 'like' }])
+      plan([{ kind: 'resourceReaction', gameId: P, reaction: 'like' }])
     ).toEqual([DETAIL])
   })
 
@@ -161,15 +161,15 @@ describe('资源计数', () => {
   // (KUN_TTL_TOLERATED)。下载是全站最高频的写入, 不失效任何共享缓存
   it('下载不失效任何缓存', () => {
     expect(
-      plan([{ kind: 'resourceReaction', patchId: P, reaction: 'download' }])
+      plan([{ kind: 'resourceReaction', gameId: P, reaction: 'download' }])
     ).toEqual([])
   })
 })
 
-describe('补丁删除', () => {
+describe('游戏删除', () => {
   const deleted: KunChange = {
-    kind: 'patchDeleted',
-    patchId: P,
+    kind: 'gameDeleted',
+    gameId: P,
     uniqueId: 'u10'
   }
 
@@ -184,14 +184,14 @@ describe('补丁删除', () => {
     ).toEqual([CONTENT, 'companyList', PENDING, LIST, 'tagList'].sort())
   })
 
-  it('没有公开的 patch 资源时不失效资源列表', () => {
+  it('没有公开的 game 资源时不失效资源列表', () => {
     expect(plan([deleted, resource(state(1), null)])).toEqual(
       [CONTENT, 'companyList', 'tagList'].sort()
     )
   })
 
-  // 被删 patch 的资源详情版本键已不可达; 同一批里别的 patch 照常失效
-  it('跳过被删 patch 的资源详情, 不影响别的 patch', () => {
+  // 被删 game 的资源详情版本键已不可达; 同一批里别的 game 照常失效
+  it('跳过被删 game 的资源详情, 不影响别的 game', () => {
     expect(
       plan([
         deleted,
@@ -206,44 +206,44 @@ describe('标签 / 会社与收藏', () => {
   it.each<[string, KunChange]>([
     [
       '标签改名',
-      { kind: 'taxonomyRenamed', taxonomy: 'tag', patchIds: [12, P] }
+      { kind: 'taxonomyRenamed', taxonomy: 'tag', gameIds: [12, P] }
     ],
     [
       '会社删除',
-      { kind: 'taxonomyDeleted', taxonomy: 'company', patchIds: [12, P] }
+      { kind: 'taxonomyDeleted', taxonomy: 'company', gameIds: [12, P] }
     ],
-    ['删收藏夹', { kind: 'favoritesRemoved', patchIds: [12, P] }]
-  ])('%s: 失效全部关联补丁的详情两键, 按 id 回库查', (_name, change) => {
-    expect(plan([change])).toEqual([`patchContent:${P}`, 'patchContent:12'])
+    ['删收藏夹', { kind: 'favoritesRemoved', gameIds: [12, P] }]
+  ])('%s: 失效全部关联游戏的详情两键, 按 id 回库查', (_name, change) => {
+    expect(plan([change])).toEqual([`gameContent:${P}`, 'gameContent:12'])
   })
 
-  it('没有关联补丁时没有目标', () => {
+  it('没有关联游戏时没有目标', () => {
     expect(
-      plan([{ kind: 'taxonomyDeleted', taxonomy: 'tag', patchIds: [] }])
+      plan([{ kind: 'taxonomyDeleted', taxonomy: 'tag', gameIds: [] }])
     ).toEqual([])
   })
 })
 
-describe('内容行 (评论 / 评价) 的补丁详情失效按 id 回库查', () => {
+describe('内容行 (评论 / 评价) 的游戏详情失效按 id 回库查', () => {
   it('非资源评论进出公开集', () => {
     expect(
       plan([
         {
           kind: 'comment',
           id: 1,
-          patchId: P,
+          gameId: P,
           resourceId: null,
           before: 0,
           after: null
         }
       ])
-    ).toEqual([`commentPage:${P}`, `patchContent:${P}`])
+    ).toEqual([`commentPage:${P}`, `gameContent:${P}`])
   })
 
-  it('同一 patch 还报告了 patch 变更时只留带 uniqueId 的那条, 与报告顺序无关', () => {
+  it('同一 game 还报告了 game 变更时只留带 uniqueId 的那条, 与报告顺序无关', () => {
     const rating: KunChange = {
       kind: 'rating',
-      patchId: P,
+      gameId: P,
       before: 0,
       after: 2,
       scoreChanged: false
@@ -258,8 +258,8 @@ describe('去重', () => {
     const targets = planKunInvalidations([
       resource(state(0), state(1)),
       resource(state(0), null),
-      { kind: 'resourceReaction', patchId: P, reaction: 'like' },
-      { kind: 'resourceReaction', patchId: P, reaction: 'download' }
+      { kind: 'resourceReaction', gameId: P, reaction: 'like' },
+      { kind: 'resourceReaction', gameId: P, reaction: 'download' }
     ]).map(fmt)
     expect(targets).toEqual([DETAIL, LIST])
   })

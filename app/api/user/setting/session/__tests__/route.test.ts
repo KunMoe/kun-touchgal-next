@@ -90,7 +90,7 @@ const verifyKunTokenPayload = async (token: string) => {
 const UID = 7
 const OTHER_UID = 8
 const T0 = new Date('2027-01-15T08:00:00.000Z').getTime()
-const AUTH_COOKIE = 'kun-galgame-patch-moe-token'
+const AUTH_COOKIE = 'kun-touchgal-token'
 const URL_BASE = 'http://localhost/api/user/setting/session'
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))

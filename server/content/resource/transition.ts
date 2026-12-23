@@ -1,4 +1,4 @@
-import { recalcPatchType } from '~/server/patch/resource/_helper'
+import { recalcGameType } from '~/server/game/resource/_helper'
 import { recordKunChanges } from '~/server/cache/publish'
 import {
   enqueueSearchOutboxBatch,
@@ -6,14 +6,14 @@ import {
 } from '~/server/search/sync'
 import { settleOpenTasks } from '~/server/content/derivatives'
 import { recordContentChanges } from '~/server/content/changes'
-import { lockPatchRows } from '~/server/db/locks'
+import { lockGameRows } from '~/server/db/locks'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { ResourceStatus } from '~/constants/contentStatus'
 import type { OpenTasksPolicy } from '~/server/content/derivatives'
 import type { KunTxContext } from '~/server/db/tx'
 
 // 资源的状态迁移。返回锁下真正发生迁移的行 (连同迁移前的状态)。
-// 先锁资源行、再锁 patch 行 (LOCK_PROTOCOL 规则 C、P); 审核任务在资源行的锁下写 (规则 S)
+// 先锁资源行、再锁 game 行 (LOCK_PROTOCOL 规则 C、P); 审核任务在资源行的锁下写 (规则 S)
 export const transitionResources = async (
   ctx: KunTxContext,
   ids: number[],
@@ -21,7 +21,7 @@ export const transitionResources = async (
     from: readonly ResourceStatus[]
     to: ResourceStatus
     // 随状态一起写的字段 (申诉通过时写回申诉的名称与备注)
-    data?: Omit<Prisma.patch_resourceUpdateManyMutationInput, 'status'>
+    data?: Omit<Prisma.game_resourceUpdateManyMutationInput, 'status'>
     openTasks: OpenTasksPolicy
   }
 ) => {
@@ -30,12 +30,12 @@ export const transitionResources = async (
     Array<{
       id: number
       user_id: number
-      patch_id: number
+      game_id: number
       status: ResourceStatus
       section: string
     }>
   >`
-    SELECT id, user_id, patch_id, status, section
+    SELECT id, user_id, patch_id AS game_id, status, section
     FROM patch_resource
     WHERE id = ANY(${ids}::int[])
     ORDER BY id
@@ -45,27 +45,27 @@ export const transitionResources = async (
     return []
   }
   const movingIds = moving.map((row) => row.id)
-  // 去重升序: patch 行锁按这个顺序获取, 两个批次不论资源行怎么交错都不会互等;
-  // 之后 recalcPatchType 再锁同一行只是重入
-  const patchIds = [...new Set(moving.map((row) => row.patch_id))].sort(
+  // 去重升序: game 行锁按这个顺序获取, 两个批次不论资源行怎么交错都不会互等;
+  // 之后 recalcGameType 再锁同一行只是重入
+  const gameIds = [...new Set(moving.map((row) => row.game_id))].sort(
     (a, b) => a - b
   )
-  await lockPatchRows(tx, patchIds)
+  await lockGameRows(tx, gameIds)
 
   // 行已在锁下按 from 过滤过; where 里的 status 是双保险
-  await tx.patch_resource.updateMany({
+  await tx.game_resource.updateMany({
     where: { id: { in: movingIds }, status: { in: [...options.from] } },
     data: { ...options.data, status: options.to }
   })
   await settleOpenTasks(tx, 'resource', movingIds, options.openTasks)
 
-  // 可见集变了, 补丁的 type / language / platform 聚合要重算
-  for (const patchId of patchIds) {
-    const uniqueId = await recalcPatchType(patchId, tx)
-    recordKunChanges(ctx, [{ kind: 'patch', patchId, uniqueId }])
+  // 可见集变了, 游戏的 type / language / platform 聚合要重算
+  for (const gameId of gameIds) {
+    const uniqueId = await recalcGameType(gameId, tx)
+    recordKunChanges(ctx, [{ kind: 'game', gameId, uniqueId }])
   }
-  // 搜索在事务内入箱, 与补丁变更原子提交; 提交后只需踢一次消费
-  await enqueueSearchOutboxBatch(tx, patchIds)
+  // 搜索在事务内入箱, 与游戏变更原子提交; 提交后只需踢一次消费
+  await enqueueSearchOutboxBatch(tx, gameIds)
   ctx.afterCommit('searchOutboxKick', () => kickSearchOutboxDrain())
 
   recordContentChanges(
@@ -73,7 +73,7 @@ export const transitionResources = async (
     moving.map((row) => ({
       kind: 'resource',
       id: row.id,
-      patchId: row.patch_id,
+      gameId: row.game_id,
       ownerId: row.user_id,
       before: { status: row.status, section: row.section },
       after: { status: options.to, section: row.section }

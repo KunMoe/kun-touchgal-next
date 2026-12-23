@@ -28,21 +28,21 @@ const getOverviewData = async (days: number): Promise<OverviewData> => {
           }
         }
       }),
-      prisma.patch.count({
+      prisma.game.count({
         where: {
           created: {
             gte: time
           }
         }
       }),
-      prisma.patch_resource.count({
+      prisma.game_resource.count({
         where: {
           created: {
             gte: time
           }
         }
       }),
-      prisma.patch_comment.count({
+      prisma.game_comment.count({
         where: {
           created: {
             gte: time

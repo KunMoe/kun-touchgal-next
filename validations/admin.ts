@@ -380,7 +380,7 @@ export const adminDeleteRatingSchema = z.union([
     }))
 ])
 
-export const patchRatingUpdateSchema = z.object({
+export const gameRatingUpdateSchema = z.object({
   ratingId: kunId('评价 ID'),
   shortSummary: z
     .string()
@@ -408,11 +408,11 @@ export const adminBatchHandleReportSchema = z.object({
     .max(5000, { message: '处理结果不能超过 5000 个字符' })
 })
 
-export const approvePatchResourceSchema = z.object({
+export const approveGameResourceSchema = z.object({
   resourceId: kunId('资源 ID')
 })
 
-export const declinePatchResourceSchema = z.object({
+export const declineGameResourceSchema = z.object({
   resourceId: kunId('资源 ID'),
   reason: z
     .string()

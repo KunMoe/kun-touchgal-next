@@ -3,9 +3,9 @@ import type { KunTx } from '~/prisma/index'
 import { moderationContentExists } from '~/server/moderation/contentRef'
 
 const tables = {
-  patch_comment: { findUnique: vi.fn() },
-  patch_rating: { findUnique: vi.fn() },
-  patch_resource: { findUnique: vi.fn() }
+  game_comment: { findUnique: vi.fn() },
+  game_rating: { findUnique: vi.fn() },
+  game_resource: { findUnique: vi.fn() }
 }
 const db = tables as unknown as KunTx
 
@@ -26,9 +26,9 @@ beforeEach(() => {
 describe('moderationContentExists', () => {
   // 每类内容只按主键查自己的表, 一条查询
   it.each([
-    ['comment', 'patch_comment'],
-    ['rating', 'patch_rating'],
-    ['resource', 'patch_resource']
+    ['comment', 'game_comment'],
+    ['rating', 'game_rating'],
+    ['resource', 'game_resource']
   ] as const)('%s: 按主键查 %s', async (contentType, table) => {
     await expect(
       moderationContentExists(db, { content_type: contentType, content_id: 42 })

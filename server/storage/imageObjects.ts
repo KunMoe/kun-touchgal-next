@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'crypto'
 import { kunServerEnv } from '~/config/env.server'
 
 // 图片对象 (头像、封面、编辑器图床) 的 S3 key 布局只在这里定义。资源文件不归这里: 它的 key 落在
-// patch_resource_link.s3_key, 由 server/storage/stagedUpload.ts 生成
+// game_resource_link.s3_key, 由 server/storage/stagedUpload.ts 生成
 
 // 头像正式 S3 key 的唯一定义处 (发布位置, 每用户固定); 审核暂存 key 见
 // getUserAvatarPendingKeys —— 刻意分离, 不让暂存对象再共用一个固定 key
@@ -50,19 +50,19 @@ export const newContentImageKey = (uid: number) => {
   return { key, url: imageUrlOfKey(key) }
 }
 
-// 封面: 一个版本是同一目录下的一组对象 (主图、列表小图、可选的原图大图), patch.banner 存主图的公开
+// 封面: 一个版本是同一目录下的一组对象 (主图、列表小图、可选的原图大图), game.banner 存主图的公开
 // 地址, 是「当前是哪个版本」的唯一指针。存量指针没有版本段 (patch/{id}/banner/banner.avif), 下一次
 // 替换时自然迁走, 不回填
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const PATCH_BANNER_DIR = `patch/(\\d+)/banner(?:/${UUID})?`
-const PATCH_BANNER_POINTER_PATH = new RegExp(
-  `^(${PATCH_BANNER_DIR})/banner\\.avif$`
+const GAME_BANNER_DIR = `patch/(\\d+)/banner(?:/${UUID})?`
+const GAME_BANNER_POINTER_PATH = new RegExp(
+  `^(${GAME_BANNER_DIR})/banner\\.avif$`
 )
-const PATCH_BANNER_KEY = new RegExp(
-  `^(${PATCH_BANNER_DIR})/banner(?:-mini|-full)?\\.avif$`
+const GAME_BANNER_KEY = new RegExp(
+  `^(${GAME_BANNER_DIR})/banner(?:-mini|-full)?\\.avif$`
 )
 
-const patchBannerKeysIn = (dir: string) => [
+const gameBannerKeysIn = (dir: string) => [
   `${dir}/banner.avif`,
   `${dir}/banner-mini.avif`,
   `${dir}/banner-full.avif`
@@ -70,9 +70,9 @@ const patchBannerKeysIn = (dir: string) => [
 
 // 新版本的对象 key 与指针。目录带随机段: 每次写都是没人引用过、也没人入过删除队列的新 key
 // (server/storage/references.ts 的写入不变量)
-export const newPatchBannerSet = (patchId: number) => {
-  const [main, mini, full] = patchBannerKeysIn(
-    `patch/${patchId}/banner/${randomUUID()}`
+export const newGameBannerSet = (gameId: number) => {
+  const [main, mini, full] = gameBannerKeysIn(
+    `patch/${gameId}/banner/${randomUUID()}`
   )
   return {
     keys: { main, mini, full },
@@ -80,11 +80,11 @@ export const newPatchBannerSet = (patchId: number) => {
   }
 }
 
-export type PatchBannerSet = ReturnType<typeof newPatchBannerSet>
+export type GameBannerSet = ReturnType<typeof newGameBannerSet>
 
 // 改成版本目录之前的固定目录 (存量指针都指向这里)
-export const patchBannerLegacyKeys = (patchId: number) =>
-  patchBannerKeysIn(`patch/${patchId}/banner`)
+export const gameBannerLegacyKeys = (gameId: number) =>
+  gameBannerKeysIn(`patch/${gameId}/banner`)
 
 // 换下来的封面版本留多久再删。共享读缓存里内嵌着封面地址的条目 (详情、列表卡片、资源页, TTL 见
 // config/cache.ts) 在过期之前还会把旧地址发给页面, 已经打开的页面也还拿着它; 宽限期必须不短于这些
@@ -95,29 +95,29 @@ export const IMAGE_VERSION_DELETION_GRACE_MS = 24 * 60 * 60 * 1000
 // 的指针, 其余 (外站地址、别的游戏、换过域名的存量、空串) 一律返回 []: 认错的代价是删掉别人的对象,
 // 认不出只是留下孤儿。不用 new URL().pathname, 它会接受外站主机。full 不一定存在, 照样返回
 // (DeleteObject 删不存在的 key 也成功)
-export const patchBannerKeysFromPointer = (
-  patchId: number,
+export const gameBannerKeysFromPointer = (
+  gameId: number,
   pointer: string
 ): string[] => {
   const bed = imageBedUrl()
   if (!bed || !pointer.startsWith(`${bed}/`)) {
     return []
   }
-  const match = PATCH_BANNER_POINTER_PATH.exec(pointer.slice(bed.length + 1))
-  if (!match || match[2] !== String(patchId)) {
+  const match = GAME_BANNER_POINTER_PATH.exec(pointer.slice(bed.length + 1))
+  if (!match || match[2] !== String(gameId)) {
     return []
   }
-  return patchBannerKeysIn(match[1])
+  return gameBannerKeysIn(match[1])
 }
 
 // 出箱里的 key 是不是某个封面版本的对象: 返回游戏 id 与版本目录, 供删除前的引用判定
-// (server/storage/references.ts) 点查 patch 行
-export const parsePatchBannerKey = (key: string) => {
-  const match = PATCH_BANNER_KEY.exec(key)
-  return match ? { patchId: Number(match[2]), dir: match[1] } : null
+// (server/storage/references.ts) 点查 game 行
+export const parseGameBannerKey = (key: string) => {
+  const match = GAME_BANNER_KEY.exec(key)
+  return match ? { gameId: Number(match[2]), dir: match[1] } : null
 }
 
 // 指针是否指向这个版本目录。这是判「仍在使用」的一侧, 宁宽勿严: 不看主机 (换过域名的存量指针照样
 // 算在用), 去掉查询串与片段
-export const isPatchBannerPointerIn = (pointer: string, dir: string) =>
+export const isGameBannerPointerIn = (pointer: string, dir: string) =>
   pointer.split(/[?#]/)[0].endsWith(`/${dir}/banner.avif`)

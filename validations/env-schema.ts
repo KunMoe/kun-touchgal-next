@@ -16,8 +16,8 @@ export const publicEnvShape = {
   // DEV 地址只在 dev 下当部署源 (config/env.public.ts 的 kunSiteOrigin), 生产允许缺失或留空;
   // dev 下必填由下方 superRefine 兜住。生产上配了的话它照样进 CSRF 白名单
   // (kunConfiguredSiteOrigins 不分环境): 不要在生产的 .env 里留一个摆设值
-  NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV: kunOptionalWebUrlSchema,
-  NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD: kunWebUrlSchema,
+  NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV: kunOptionalWebUrlSchema,
+  NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD: kunWebUrlSchema,
   NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL: z.string()
 }
 
@@ -165,8 +165,8 @@ const meiliEnvShape = {
 
 const runtimeSwitchEnvShape = {
   KUN_ENABLE_CRON: z.enum(['true', 'false']).optional(),
-  // 作品详情页的 Redis 缓存, 缺省为 on; off 时每次直接查库 (见 app/api/patch/pageData.ts)
-  KUN_PATCH_DETAIL_CACHE: z.enum(['on', 'off']).optional(),
+  // 作品详情页的 Redis 缓存, 缺省为 on; off 时每次直接查库 (见 app/api/game/pageData.ts)
+  KUN_GAME_DETAIL_CACHE: z.enum(['on', 'off']).optional(),
   KUN_VISUAL_NOVEL_TEST_SITE_LABEL: z.string().optional()
 }
 
@@ -256,13 +256,12 @@ export const envSchema = z
     // 登录重定向 new URL('/login', undefined) 直接 throw, 故启动即 fail-fast
     if (
       value.NODE_ENV === 'development' &&
-      !value.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV
+      !value.NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ['NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV'],
-        message:
-          'NODE_ENV=development 时 NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV 必填'
+        path: ['NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV'],
+        message: 'NODE_ENV=development 时 NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV 必填'
       })
     }
   })

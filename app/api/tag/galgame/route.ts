@@ -1,14 +1,14 @@
 import { kunRoute } from '~/app/api/utils/kunRoute'
-import { getPatchByTagSchema } from '~/validations/tag'
+import { getGameByTagSchema } from '~/validations/tag'
 import { viewerContextFromRequest } from '~/server/viewer/fromRequest'
-import { getPatchByTag } from './service'
+import { getGameByTag } from './service'
 
 export const GET = kunRoute.get({
   auth: 'optional',
-  input: getPatchByTagSchema,
+  input: getGameByTagSchema,
   handler: async ({ req, input }) => {
     const view = await viewerContextFromRequest(req).listView()
 
-    return getPatchByTag(input, view)
+    return getGameByTag(input, view)
   }
 })

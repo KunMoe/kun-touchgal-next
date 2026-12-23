@@ -116,9 +116,9 @@ const EditorTabs = () => (
   </Tabs>
 )
 
-// Galgame 详情页 (components/patch/header/Tabs.tsx): 撑满、保留没选中的面板, 标签的 p-0 并进面板去掉它的
+// Galgame 详情页 (components/game/header/Tabs.tsx): 撑满、保留没选中的面板, 标签的 p-0 并进面板去掉它的
 // 内边距。站点上没进过的面板是 false, 这里每个面板都放占位: 保活的隐藏面板留在 DOM 里, 比对得到它们
-const PatchTabs = () => (
+const GameTabs = () => (
   <div>
     <Tabs
       className="w-full my-6 overflow-hidden shadow-medium rounded-large"
@@ -147,7 +147,7 @@ const PatchTabs = () => (
   </div>
 )
 
-// 详情页里列表卡片的外框 (components/patch/resource/Tabs.tsx 的 renderResourceCard), 里面换成占位
+// 详情页里列表卡片的外框 (components/game/resource/Tabs.tsx 的 renderResourceCard), 里面换成占位
 const ResourceCard = ({ children }: { children: ReactNode }) => (
   <div className="group/resource-card cursor-pointer border p-3 rounded-2xl border-default-200 transition tap-highlight-transparent hover:border-primary-400 data-[pressed]:scale-[0.99]">
     <div className="space-y-3">{children}</div>
@@ -159,7 +159,7 @@ const RESOURCE_SECTION_MAP: Record<string, string> = {
   patch: 'Galgame 补丁'
 }
 
-// 资源分区 (components/patch/resource/Tabs.tsx): mb-4, 标签 w-full, 面板是几张 Card (选中的 galgame 分区
+// 资源分区 (components/game/resource/Tabs.tsx): mb-4, 标签 w-full, 面板是几张 Card (选中的 galgame 分区
 // 有官方与社区两张)
 const ResourceTabs = () => (
   <Tabs selectedKey="galgame" onSelectionChange={noop} className="mb-4">
@@ -249,12 +249,12 @@ const cases: GalleryCase[] = [
   { id: 't2-report', node: <ReportTabs /> },
   { id: 't3-editor', node: <EditorTabs /> },
   // 标签栏要 352px (四个 min-w-20 的标签、三个 gap-2、p-1): 格子留 4px 内边距, 正好放下、不溢出
-  { id: 't4-patch', padding: 4, node: <PatchTabs /> },
+  { id: 't4-patch', padding: 4, node: <GameTabs /> },
   // 详情页的标签栏放进 300px 宽的框: 四个 min-w-20 的标签放不下, 标签栏横向溢出
   {
     id: 't4n-patch-narrow',
     width: 332,
-    node: <PatchTabs />
+    node: <GameTabs />
   },
   { id: 't5-resource', node: <ResourceTabs /> },
   { id: 't6-activity', node: <ActivityTabs /> }

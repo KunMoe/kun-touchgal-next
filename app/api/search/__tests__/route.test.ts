@@ -1,4 +1,4 @@
-// /api/search 在 Meilisearch 关闭时走 Prisma 降级路径: 钉住它交给 prisma.patch.findMany /
+// /api/search 在 Meilisearch 关闭时走 Prisma 降级路径: 钉住它交给 prisma.game.findMany /
 // count 的完整参数与响应映射。只经导出的 POST 调用, 只 mock 会话 / Redis / Prisma /
 // Meilisearch 这些接缝; 校验、可见性、筛选与排序 helper、卡片映射都走真实代码
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -33,9 +33,9 @@ vi.mock(
     (await import('~/server/viewer/__tests__/viewerMatrix'))
       .pendingResourceModule
 )
-// 只有 patch 的两个方法: 降级路径之外的 Prisma 访问会直接抛错
+// 只有 game 的两个方法: 降级路径之外的 Prisma 访问会直接抛错
 vi.mock('~/prisma/index', () => ({
-  prisma: { patch: { findMany: findManyMock, count: countMock } }
+  prisma: { game: { findMany: findManyMock, count: countMock } }
 }))
 vi.mock('~/lib/meilisearch', () => ({
   isMeiliEnabled: () => false,

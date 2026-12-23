@@ -3,31 +3,31 @@
 import { useShallow } from 'zustand/react/shallow'
 import { useRef, useState } from 'react'
 import localforage from 'localforage'
-import { useCreatePatchStore } from '~/store/editStore'
+import { useCreateGameStore } from '~/store/editStore'
 import { patchKunUser } from '~/store/session'
 import toast from 'react-hot-toast'
 import { kunFetchFormData } from '~/utils/kunFetch'
 import { kunErrorHandler, errorReporter } from '~/utils/kunErrorHandler'
-import { patchCreateSchema } from '~/validations/edit'
+import { gameCreateSchema } from '~/validations/edit'
 import { POINT_RULES } from '~/constants/points'
 import { useRouter } from '@bprogress/next/app'
 import { cn } from '~/utils/cn'
 import { normalizeStringArray } from '~/utils/normalizeStringArray'
-import { removePatchNameFromAlias } from '~/utils/removePatchNameFromAlias'
+import { removeGameNameFromAlias } from '~/utils/removeGameNameFromAlias'
 import type { Dispatch, SetStateAction } from 'react'
-import type { CreatePatchRequestData } from '~/store/editStore'
+import type { CreateGameRequestData } from '~/store/editStore'
 import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   setErrors: Dispatch<
-    SetStateAction<Partial<Record<keyof CreatePatchRequestData, string>>>
+    SetStateAction<Partial<Record<keyof CreateGameRequestData, string>>>
   >
   className?: string
 }
 
 export const PublishButton = ({ setErrors, className }: Props) => {
   const router = useRouter()
-  const { data, resetData } = useCreatePatchStore(
+  const { data, resetData } = useCreateGameStore(
     useShallow((state) => ({ data: state.data, resetData: state.resetData }))
   )
 
@@ -45,23 +45,24 @@ export const PublishButton = ({ setErrors, className }: Props) => {
     setCreating(true)
 
     try {
-      const localeBannerBlob: Blob | null =
-        await localforage.getItem('kun-patch-banner')
+      const localeBannerBlob: Blob | null = await localforage.getItem(
+        'kun-touchgal-banner'
+      )
       const localeOriginalBannerBlob: Blob | null = await localforage.getItem(
-        'kun-patch-banner-original'
+        'kun-touchgal-banner-original'
       )
       if (!localeBannerBlob) {
         toast.error('未检测到预览图片')
         return
       }
 
-      const sanitizedAlias = removePatchNameFromAlias(
+      const sanitizedAlias = removeGameNameFromAlias(
         normalizeStringArray(data.alias),
         data.name
       )
       const sanitizedTag = normalizeStringArray(data.tag)
 
-      const result = patchCreateSchema.safeParse({
+      const result = gameCreateSchema.safeParse({
         ...data,
         banner: localeBannerBlob,
         alias: JSON.stringify(sanitizedAlias),
@@ -75,11 +76,11 @@ export const PublishButton = ({ setErrors, className }: Props) => {
         dlsiteTags: JSON.stringify(data.dlsiteTags)
       })
       if (!result.success) {
-        const newErrors: Partial<Record<keyof CreatePatchRequestData, string>> =
+        const newErrors: Partial<Record<keyof CreateGameRequestData, string>> =
           {}
         result.error.issues.forEach((err) => {
           if (err.path.length) {
-            newErrors[err.path[0] as keyof CreatePatchRequestData] = err.message
+            newErrors[err.path[0] as keyof CreateGameRequestData] = err.message
             toast.error(err.message)
           }
         })
@@ -137,8 +138,8 @@ export const PublishButton = ({ setErrors, className }: Props) => {
         toast.success('发布完成, 正在为您跳转到资源介绍页面')
         router.push(`/${value.uniqueId}`)
         resetData()
-        await localforage.removeItem('kun-patch-banner')
-        await localforage.removeItem('kun-patch-banner-original')
+        await localforage.removeItem('kun-touchgal-banner')
+        await localforage.removeItem('kun-touchgal-banner-original')
       })
     } catch (error) {
       errorReporter(error)

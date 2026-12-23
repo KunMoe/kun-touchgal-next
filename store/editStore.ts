@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import type { KunFormUpdate } from '~/components/edit/types'
 
-export interface CreatePatchData {
+export interface CreateGameData {
   name: string
   introduction: string
   vndbId: string
@@ -26,19 +26,19 @@ export interface CreatePatchData {
   contentLimit: string
 }
 
-export interface CreatePatchRequestData extends CreatePatchData {
+export interface CreateGameRequestData extends CreateGameData {
   banner: Blob | null
 }
 
 interface StoreState {
-  data: CreatePatchData
-  update: KunFormUpdate<CreatePatchData>
+  data: CreateGameData
+  update: KunFormUpdate<CreateGameData>
   resetData: () => void
 }
 
-export const createPatchEditStoreKey = 'kun-patch-edit-store'
+export const createGameEditStoreKey = 'kun-touchgal-edit-store'
 
-const initialState: CreatePatchData = {
+const initialState: CreateGameData = {
   name: '',
   introduction: '',
   vndbId: '',
@@ -62,7 +62,7 @@ const initialState: CreatePatchData = {
   contentLimit: 'sfw'
 }
 
-export const useCreatePatchStore = create<StoreState>()(
+export const useCreateGameStore = create<StoreState>()(
   persist(
     (set) => ({
       data: initialState,
@@ -76,7 +76,7 @@ export const useCreatePatchStore = create<StoreState>()(
       resetData: () => set({ data: initialState })
     }),
     {
-      name: createPatchEditStoreKey,
+      name: createGameEditStoreKey,
       storage: createJSONStorage(() => window.localStorage),
       skipHydration: true,
       // 默认浅合并会用旧草稿的整份 data 盖掉 initialState, 草稿里没有的新增字段

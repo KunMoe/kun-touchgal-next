@@ -7,11 +7,11 @@ import {
   removeExternalTerm
 } from '~/utils/externalSource'
 import { EXTERNAL_SOURCE_META } from '~/constants/externalSource'
-import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
+import type { KunFormUpdate, GameFormDataShape } from '~/components/edit/types'
 
 interface Props {
-  data: PatchFormDataShape
-  update: KunFormUpdate<PatchFormDataShape>
+  data: GameFormDataShape
+  update: KunFormUpdate<GameFormDataShape>
 }
 
 export const CompanySummary = ({ data, update }: Props) => {

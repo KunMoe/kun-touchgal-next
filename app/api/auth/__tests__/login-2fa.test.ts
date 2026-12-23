@@ -140,7 +140,7 @@ describe('POST /api/auth/login with 2FA', () => {
       cookieSetMock.mock.invocationCallOrder[0]
     )
     expect(cookieSetMock).toHaveBeenCalledWith(
-      'kun-galgame-patch-moe-2fa-token',
+      'kun-touchgal-2fa-token',
       'temp-token',
       { maxAge: 600 }
     )

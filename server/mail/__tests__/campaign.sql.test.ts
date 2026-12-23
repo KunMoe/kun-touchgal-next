@@ -113,7 +113,7 @@ beforeEach(() => {
   sendKunEmailMock.mockReset()
   sendKunEmailMock.mockResolvedValue(undefined)
   vi.stubEnv('KUN_EMAIL_UNSUBSCRIBE_SECRET', 'k'.repeat(32))
-  vi.stubEnv('NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD', 'https://www.example.com')
+  vi.stubEnv('NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD', 'https://www.example.com')
 })
 
 afterEach(() => {

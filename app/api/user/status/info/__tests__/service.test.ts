@@ -10,7 +10,7 @@ const { userFindUniqueMock, relationCountMock, followFindUniqueMock } =
 vi.mock('~/prisma/index', () => ({
   prisma: {
     user: { findUnique: userFindUniqueMock },
-    user_patch_favorite_folder_relation: { count: relationCountMock },
+    user_game_favorite_folder_relation: { count: relationCountMock },
     user_follow_relation: { findUnique: followFindUniqueMock }
   }
 }))
@@ -30,10 +30,10 @@ const userRow = {
   register_time: new Date('2026-01-01T00:00:00Z'),
   moemoepoint: 7,
   _count: {
-    patch_resource: 1,
-    patch: 2,
-    patch_comment: 3,
-    patch_rating: 4,
+    game_resource: 1,
+    game: 2,
+    game_comment: 3,
+    game_rating: 4,
     follows: 5,
     followed_by: 6
   }
@@ -72,7 +72,7 @@ describe('收藏计数只含访问者看得到的收藏夹', () => {
     expect(relationCountMock).toHaveBeenCalledWith({
       where: { folder: { user_id: OWNER } }
     })
-    expect(profile).toMatchObject({ _count: { patch_favorite: 9 } })
+    expect(profile).toMatchObject({ _count: { game_favorite: 9 } })
   })
 })
 
@@ -107,11 +107,11 @@ describe('粉丝数与关注数', () => {
     expect(profile).toEqual(
       expect.objectContaining({
         _count: {
-          patch_resource: 1,
-          patch: 2,
-          patch_comment: 3,
-          patch_rating: 4,
-          patch_favorite: 9
+          game_resource: 1,
+          game: 2,
+          game_comment: 3,
+          game_rating: 4,
+          game_favorite: 9
         }
       })
     )

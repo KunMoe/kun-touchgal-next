@@ -7,7 +7,7 @@ const {
   delKvMock,
   acquireKvLockMock,
   releaseKvLockMock,
-  patchFindManyMock,
+  gameFindManyMock,
   resourceFindManyMock
 } = vi.hoisted(() => ({
   getKvMock: vi.fn(),
@@ -16,7 +16,7 @@ const {
   delKvMock: vi.fn(),
   acquireKvLockMock: vi.fn(),
   releaseKvLockMock: vi.fn(),
-  patchFindManyMock: vi.fn(),
+  gameFindManyMock: vi.fn(),
   resourceFindManyMock: vi.fn()
 }))
 
@@ -31,15 +31,15 @@ vi.mock('~/lib/redis', () => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch: { findMany: patchFindManyMock },
-    patch_resource: { findMany: resourceFindManyMock }
+    game: { findMany: gameFindManyMock },
+    game_resource: { findMany: resourceFindManyMock }
   }
 }))
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { getHomeData } from '~/app/api/home/service'
-import { toPublicListView } from '~/server/viewer/patchVisibility'
+import { toPublicListView } from '~/server/viewer/gameVisibility'
 
 // 分级不限、无屏蔽标签的共享视角
 const ALL_VIEW = toPublicListView({ contentLimit: null, blockedTagIds: [] })
@@ -57,7 +57,7 @@ const blockedView = (count: number) =>
 describe('getHomeData', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    patchFindManyMock.mockResolvedValue([])
+    gameFindManyMock.mockResolvedValue([])
     resourceFindManyMock.mockResolvedValue([])
     setKvMock.mockResolvedValue(undefined)
     setKvIfAbsentMock.mockResolvedValue(true)
@@ -71,7 +71,7 @@ describe('getHomeData', () => {
 
     expect(response).toEqual(CACHED_RESPONSE)
     expect(acquireKvLockMock).not.toHaveBeenCalled()
-    expect(patchFindManyMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).not.toHaveBeenCalled()
   })
 
   it('queries once and writes cache when the lock is acquired on miss', async () => {
@@ -82,7 +82,7 @@ describe('getHomeData', () => {
 
     expect(response).toEqual({ galgames: [], resources: [] })
     expect(acquireKvLockMock).toHaveBeenCalledWith(LOCK_KEY, 10)
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     expect(setKvMock).toHaveBeenCalledWith(
       CACHE_KEY,
       JSON.stringify(response),
@@ -92,8 +92,8 @@ describe('getHomeData', () => {
   })
 
   // C15: 资源级 _count (like_by/links) 从未被渲染, 且 Prisma 7 会把它编译成
-  // 点赞表/链接表整表 GROUP BY; 上传者的 _count.patch_resource 仍被渲染须保留
-  it('does not select resource-level _count but keeps the uploader patch count', async () => {
+  // 点赞表/链接表整表 GROUP BY; 上传者的 _count.game_resource 仍被渲染须保留
+  it('does not select resource-level _count but keeps the uploader game count', async () => {
     getKvMock.mockResolvedValue(null)
     acquireKvLockMock.mockResolvedValue('token-1')
 
@@ -103,14 +103,14 @@ describe('getHomeData', () => {
     const { select } = resourceFindManyMock.mock.calls[0][0]
     expect(select).not.toHaveProperty('_count')
     expect(select.user.select._count).toStrictEqual({
-      select: { patch_resource: true }
+      select: { game_resource: true }
     })
   })
 
   it('releases the lock when the query fails', async () => {
     getKvMock.mockResolvedValue(null)
     acquireKvLockMock.mockResolvedValue('token-1')
-    patchFindManyMock.mockRejectedValue(new Error('db down'))
+    gameFindManyMock.mockRejectedValue(new Error('db down'))
 
     await expect(getHomeData(ALL_VIEW)).rejects.toThrow('db down')
 
@@ -127,7 +127,7 @@ describe('getHomeData', () => {
     const response = await getHomeData(ALL_VIEW)
 
     expect(response).toEqual(CACHED_RESPONSE)
-    expect(patchFindManyMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).not.toHaveBeenCalled()
     expect(setKvMock).not.toHaveBeenCalled()
     expect(setKvIfAbsentMock).not.toHaveBeenCalled()
   })
@@ -140,7 +140,7 @@ describe('getHomeData', () => {
 
     expect(response).toEqual({ galgames: [], resources: [] })
     expect(getKvMock).toHaveBeenCalledTimes(4)
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     expect(setKvMock).not.toHaveBeenCalled()
     expect(setKvIfAbsentMock).toHaveBeenCalledWith(
       CACHE_KEY,
@@ -158,7 +158,7 @@ describe('getHomeData', () => {
 
     expect(response).toEqual({ galgames: [], resources: [] })
     expect(getKvMock).toHaveBeenCalledTimes(1)
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     expect(setKvMock).not.toHaveBeenCalled()
     expect(setKvIfAbsentMock).not.toHaveBeenCalled()
     expect(releaseKvLockMock).not.toHaveBeenCalled()
@@ -168,12 +168,12 @@ describe('getHomeData', () => {
     const response = await getHomeData(blockedView(1))
 
     expect(response).toEqual({ galgames: [], resources: [] })
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     // 屏蔽标签进查询条件, 资源仍按公开基线
     const blockedWhere = { NOT: { tag: { some: { tag_id: { in: [1] } } } } }
-    expect(patchFindManyMock.mock.calls[0][0].where).toEqual(blockedWhere)
+    expect(gameFindManyMock.mock.calls[0][0].where).toEqual(blockedWhere)
     expect(resourceFindManyMock.mock.calls[0][0].where).toEqual({
-      patch: blockedWhere,
+      game: blockedWhere,
       section: 'patch',
       status: 0
     })
@@ -187,7 +187,7 @@ describe('getHomeData', () => {
     const response = await getHomeData(blockedView(60))
 
     expect(response).toEqual({ galgames: [], resources: [] })
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     expect(getKvMock).not.toHaveBeenCalled()
     expect(setKvMock).not.toHaveBeenCalled()
   })
@@ -204,11 +204,11 @@ describe('getHomeData', () => {
     expect(acquireKvLockMock).not.toHaveBeenCalled()
     expect(setKvMock).not.toHaveBeenCalled()
     expect(setKvIfAbsentMock).not.toHaveBeenCalled()
-    expect(patchFindManyMock.mock.calls[0][0].where).toEqual({
+    expect(gameFindManyMock.mock.calls[0][0].where).toEqual({
       content_limit: 'sfw'
     })
     expect(resourceFindManyMock.mock.calls[0][0].where).toEqual({
-      patch: { content_limit: 'sfw' },
+      game: { content_limit: 'sfw' },
       section: 'patch',
       OR: [{ status: 0 }, { status: { in: [2, 3] }, user_id: 7 }]
     })
@@ -227,7 +227,7 @@ describe('getHomeData', () => {
 
       expect(getKvMock).toHaveBeenCalledWith(cacheKey)
       expect(resourceFindManyMock.mock.calls[0][0].where).toEqual({
-        patch: { content_limit: contentLimit },
+        game: { content_limit: contentLimit },
         section: 'patch',
         status: 0
       })

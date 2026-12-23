@@ -10,7 +10,7 @@ import { loadKunExistingGrant } from '../existingGrant'
 // 用真实的 oidc-provider (内存 adapter) 跑授权与登出端点。站点会话由各测试文件 mock:
 // 站点 cookie 里的 token 写成 'site-<uid>'
 
-export const TOKEN_COOKIE = 'kun-galgame-patch-moe-token'
+export const TOKEN_COOKIE = 'kun-touchgal-token'
 // CLIENT_ID 是一方应用 (is_first_party, 免同意), THIRD_PARTY_CLIENT_ID 要用户点同意
 export const CLIENT_ID = 'rp'
 export const THIRD_PARTY_CLIENT_ID = 'rp-third'

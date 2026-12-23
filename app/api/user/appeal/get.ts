@@ -23,7 +23,7 @@ import { toKunIsoDate, toKunIsoDateOrNull } from '~/utils/isoDate'
 
 interface ContentInfo {
   hidden: boolean
-  patchName: string
+  gameName: string
   original: AppealPayload
 }
 
@@ -113,25 +113,25 @@ export const getUserAppeals = async (
       .map((task) => task.content_id ?? 0)
 
   const [comments, ratings, resources, latestTasks] = await Promise.all([
-    prisma.patch_comment.findMany({
+    prisma.game_comment.findMany({
       where: { id: { in: idsOf('comment') } },
       select: {
         id: true,
         content: true,
         status: true,
-        patch: { select: { name: true } }
+        game: { select: { name: true } }
       }
     }),
-    prisma.patch_rating.findMany({
+    prisma.game_rating.findMany({
       where: { id: { in: idsOf('rating') } },
       select: {
         id: true,
         short_summary: true,
         status: true,
-        patch: { select: { name: true } }
+        game: { select: { name: true } }
       }
     }),
-    prisma.patch_resource.findMany({
+    prisma.game_resource.findMany({
       where: { id: { in: idsOf('resource') } },
       select: {
         id: true,
@@ -141,7 +141,7 @@ export const getUserAppeals = async (
         model_name: true,
         status: true,
         links: { orderBy: { sort_order: 'asc' }, select: APPEAL_LINK_SELECT },
-        patch: { select: { name: true } }
+        game: { select: { name: true } }
       }
     }),
     // 同一内容可能存在多条被拒任务 (如管理员恢复后再次被拒),
@@ -164,21 +164,21 @@ export const getUserAppeals = async (
   for (const comment of comments) {
     contentMap.set(`comment:${comment.id}`, {
       hidden: comment.status === COMMENT_STATUS.hidden,
-      patchName: comment.patch.name,
+      gameName: comment.game.name,
       original: { text: comment.content }
     })
   }
   for (const rating of ratings) {
     contentMap.set(`rating:${rating.id}`, {
       hidden: rating.status === RATING_STATUS.hidden,
-      patchName: rating.patch.name,
+      gameName: rating.game.name,
       original: { text: rating.short_summary }
     })
   }
   for (const resource of resources) {
     contentMap.set(`resource:${resource.id}`, {
       hidden: resource.status === RESOURCE_STATUS.hidden,
-      patchName: resource.patch.name,
+      gameName: resource.game.name,
       original: {
         name: resource.name,
         note: resource.note,
@@ -208,7 +208,7 @@ export const getUserAppeals = async (
       contentId: task.content_id ?? 0,
       rejectCode: task.reject_code,
       rejectedAt: toKunIsoDateOrNull(task.reviewed),
-      patchName: content?.patchName ?? null,
+      gameName: content?.gameName ?? null,
       original: content?.original ?? null,
       state,
       appeal: task.appeal

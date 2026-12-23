@@ -1,0 +1,85 @@
+model game_rating {
+  id Int @id @default(autoincrement())
+
+  // strong_no, no, neutral, yes, strong_yes
+  recommend     String
+  // 1-10
+  overall       Int
+  // not_started, in_progress, finished_one, finished_main, finished_all, dropped
+  play_status   String @default("not_started")
+  short_summary String @default("") @db.VarChar(1314)
+  // summary spoiler - none, portion, serious
+  spoiler_level String @default("none")
+  // 0 - 正常, 1 - 待审核 (仅作者与 role >= 3 可见),
+  // 2 - 隐藏 (前台对所有人不可见, 仅 /admin 可见)
+  status        Int    @default(0)
+
+  user_id Int
+  user    user @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  game_id Int  @map("patch_id")
+  game    game @relation(fields: [game_id], references: [id], onDelete: Cascade)
+
+  like   game_rating_like[]
+  report game_report[]
+
+  created DateTime @default(now())
+  updated DateTime @updatedAt
+
+  // user can rating a game only once
+  @@unique([user_id, game_id])
+  @@index([game_id])
+  @@map("patch_rating")
+}
+
+model game_rating_like {
+  id Int @id @default(autoincrement())
+
+  game_rating_id Int         @map("patch_rating_id")
+  game_rating    game_rating @relation(fields: [game_rating_id], references: [id], onDelete: Cascade)
+  user_id        Int
+  user           user        @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  created DateTime @default(now())
+  updated DateTime @updatedAt
+
+  @@unique([game_rating_id, user_id])
+  @@index([user_id])
+  @@map("patch_rating_like")
+}
+
+/// Aggregated statistics for game ratings to speed up reads and sorting
+model game_rating_stat {
+  // Primary key also references game
+  game_id Int  @id @map("patch_id")
+  game    game @relation(fields: [game_id], references: [id], onDelete: Cascade)
+
+  // Average overall (1-10), one decimal is enough but use Float
+  avg_overall Float @default(0)
+  count       Int   @default(0)
+
+  // Recommend counters
+  rec_strong_no  Int @default(0)
+  rec_no         Int @default(0)
+  rec_neutral    Int @default(0)
+  rec_yes        Int @default(0)
+  rec_strong_yes Int @default(0)
+
+  // Overall score histogram 1..10
+  o1  Int @default(0)
+  o2  Int @default(0)
+  o3  Int @default(0)
+  o4  Int @default(0)
+  o5  Int @default(0)
+  o6  Int @default(0)
+  o7  Int @default(0)
+  o8  Int @default(0)
+  o9  Int @default(0)
+  o10 Int @default(0)
+
+  created DateTime @default(now())
+  updated DateTime @updatedAt
+
+  @@index([avg_overall])
+  @@index([count])
+  @@map("patch_rating_stat")
+}

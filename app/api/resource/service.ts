@@ -11,29 +11,29 @@ import { toKunIsoDate } from '~/utils/isoDate'
 import { getListResourceStatusWhere } from '~/server/viewer/contentVisibility'
 import {
   toCacheVariant,
-  toPatchWhere,
+  toGameWhere,
   type ListView
-} from '~/server/viewer/patchVisibility'
+} from '~/server/viewer/gameVisibility'
 import type { Prisma } from '~/prisma/generated/prisma/client'
-import type { PatchResource, ResourceListResponse } from '~/types/api/resource'
+import type { GameResource, ResourceListResponse } from '~/types/api/resource'
 
-const queryPatchResource = async (
+const queryGameResource = async (
   input: z.infer<typeof resourceSchema>,
-  visibilityWhere: Prisma.patchWhereInput,
-  statusWhere: Prisma.patch_resourceWhereInput
+  visibilityWhere: Prisma.gameWhereInput,
+  statusWhere: Prisma.game_resourceWhereInput
 ): Promise<ResourceListResponse> => {
   const { sortField, sortOrder } = input
 
-  const orderByField: Prisma.patch_resourceOrderByWithRelationInput =
+  const orderByField: Prisma.game_resourceOrderByWithRelationInput =
     sortField === 'like'
       ? { like_by: { _count: sortOrder } }
       : { [sortField]: sortOrder }
 
   const [resourcesData, total] = await Promise.all([
-    prisma.patch_resource.findMany({
+    prisma.game_resource.findMany({
       // 点赞 / 下载数大量并列, 无 id 兜底时并列项顺序随执行计划漂移, 翻页会重复或漏项
       ...kunPageSlice(input, [orderByField, { id: sortOrder }]),
-      where: { patch: visibilityWhere, section: 'patch', ...statusWhere },
+      where: { game: visibilityWhere, section: 'patch', ...statusWhere },
       select: {
         id: true,
         name: true,
@@ -44,9 +44,9 @@ const queryPatchResource = async (
         emulator_type: true,
         model_name: true,
         download: true,
-        patch_id: true,
+        game_id: true,
         created: true,
-        patch: {
+        game: {
           select: {
             name: true,
             unique_id: true
@@ -59,7 +59,7 @@ const queryPatchResource = async (
             avatar: true,
             role: true,
             _count: {
-              select: { patch_resource: true }
+              select: { game_resource: true }
             }
           }
         },
@@ -72,16 +72,16 @@ const queryPatchResource = async (
         }
       }
     }),
-    prisma.patch_resource.count({
-      where: { patch: visibilityWhere, section: 'patch', ...statusWhere }
+    prisma.game_resource.count({
+      where: { game: visibilityWhere, section: 'patch', ...statusWhere }
     })
   ])
 
-  const resources: PatchResource[] = resourcesData.map((resource) => ({
+  const resources: GameResource[] = resourcesData.map((resource) => ({
     id: resource.id,
     name: resource.name,
     section: resource.section,
-    uniqueId: resource.patch.unique_id,
+    uniqueId: resource.game.unique_id,
     type: resource.type,
     language: resource.language,
     platform: resource.platform,
@@ -89,14 +89,14 @@ const queryPatchResource = async (
     modelName: resource.model_name,
     primaryLink: resource.links[0] ? { size: resource.links[0].size } : null,
     download: resource.download,
-    patchId: resource.patch_id,
-    patchName: resource.patch.name,
+    gameId: resource.game_id,
+    gameName: resource.game.name,
     created: toKunIsoDate(resource.created),
     user: {
       id: resource.user.id,
       name: resource.user.name,
       avatar: resource.user.avatar,
-      resourceCount: resource.user._count.patch_resource,
+      resourceCount: resource.user._count.game_resource,
       role: resource.user.role
     }
   }))
@@ -104,15 +104,15 @@ const queryPatchResource = async (
   return { resources, total }
 }
 
-export const getPatchResource = async (
+export const getGameResource = async (
   input: z.infer<typeof resourceSchema>,
   view: ListView
 ): Promise<ResourceListResponse> => {
-  const visibilityWhere = toPatchWhere(view.visibility)
+  const visibilityWhere = toGameWhere(view.visibility)
   const statusWhere = getListResourceStatusWhere(view)
 
   const cache = getResourceListCache(input)
-  const load = () => queryPatchResource(input, visibilityWhere, statusWhere)
+  const load = () => queryGameResource(input, visibilityWhere, statusWhere)
 
   // 只有 shared 视角的前几页读写共享缓存 (各视角的含义见 ListView), 其余按设计直读
   if (view.kind !== 'shared' || !isSharedResourceListQuery(input)) {

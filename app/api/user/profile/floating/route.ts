@@ -23,8 +23,8 @@ const getUserFloatingProfile = async (
         _count: {
           select: {
             followed_by: true,
-            patch: true,
-            patch_resource: true
+            game: true,
+            game_resource: true
           }
         }
       }
@@ -55,8 +55,8 @@ const getUserFloatingProfile = async (
     isFollow: Boolean(followRelation),
     _count: {
       follower: data._count.followed_by,
-      patch: data._count.patch,
-      patch_resource: data._count.patch_resource
+      game: data._count.game,
+      game_resource: data._count.game_resource
     }
   }
 

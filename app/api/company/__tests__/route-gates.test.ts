@@ -28,7 +28,7 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 // 写库逻辑内联在路由里, 由 route.test.ts 覆盖; 这里只看闸门放行后是否触达数据库
 vi.mock('~/prisma', () => ({
   prisma: {
-    patch_company: {
+    game_company: {
       findFirst: findFirstMock,
       findUnique: findUniqueMock,
       create: createMock
@@ -150,7 +150,7 @@ describe('POST /api/company 闸门 (company.manage)', () => {
 
 describe('PUT /api/company 闸门 (company.manage)', () => {
   beforeEach(() => {
-    transactionMock.mockResolvedValue({ newCompany: UPDATED_ROW, patchIds: [] })
+    transactionMock.mockResolvedValue({ newCompany: UPDATED_ROW, gameIds: [] })
   })
 
   it('请求体非法时返回校验消息, 且解析先于鉴权不读会话', async () => {

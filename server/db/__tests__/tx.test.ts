@@ -710,9 +710,9 @@ describe('recordingTransaction', () => {
   it('没配置的读取直接抛错, 不默认回空', async () => {
     await expect(
       kunTx('probe', async ({ tx }) => {
-        await tx.patch_comment.findMany({ where: { id: 1 } })
+        await tx.game_comment.findMany({ where: { id: 1 } })
       })
-    ).rejects.toThrow('未配置读取 patch_comment.findMany')
+    ).rejects.toThrow('未配置读取 game_comment.findMany')
 
     await expect(
       kunTx('probe', async ({ tx }) => {

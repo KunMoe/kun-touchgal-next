@@ -9,7 +9,7 @@ import { toKunIsoDate } from '~/utils/isoDate'
 //   }
 // }
 
-export const PatchRefSelectField = {
+export const GameRefSelectField = {
   unique_id: true,
   name: true
 }

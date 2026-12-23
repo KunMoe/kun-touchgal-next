@@ -8,7 +8,7 @@ const { findFirstMock, createMock, invalidateMock } = vi.hoisted(() => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_tag: {
+    game_tag: {
       findFirst: findFirstMock,
       create: createMock
     }

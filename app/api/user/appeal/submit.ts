@@ -14,7 +14,7 @@ import { getAppealEditableLinkFields } from '~/utils/appealPayload'
 import {
   MANAGED_OBJECT_LINK_ERROR,
   pointsAtManagedObject
-} from '~/app/api/patch/resource/storageGate'
+} from '~/app/api/game/resource/storageGate'
 import { toWellFormedDeep } from '~/utils/text/unicode'
 import type {
   AppealLink,
@@ -41,7 +41,7 @@ const checkContentAppealable = async (
   uid: number
 ) => {
   if (contentType === 'comment') {
-    const comment = await prisma.patch_comment.findUnique({
+    const comment = await prisma.game_comment.findUnique({
       where: { id: contentId },
       select: { user_id: true, status: true }
     })
@@ -52,7 +52,7 @@ const checkContentAppealable = async (
     )
   }
   if (contentType === 'rating') {
-    const rating = await prisma.patch_rating.findUnique({
+    const rating = await prisma.game_rating.findUnique({
       where: { id: contentId },
       select: { user_id: true, status: true }
     })
@@ -62,7 +62,7 @@ const checkContentAppealable = async (
       rating.status === RATING_STATUS.hidden
     )
   }
-  const resource = await prisma.patch_resource.findUnique({
+  const resource = await prisma.game_resource.findUnique({
     where: { id: contentId },
     select: { user_id: true, status: true }
   })
@@ -117,7 +117,7 @@ const buildResourceAppealLinks = async (
   ctx: KunTxContext
 ) => {
   const { tx } = ctx
-  const currentLinks = await tx.patch_resource_link.findMany({
+  const currentLinks = await tx.game_resource_link.findMany({
     where: { resource_id: resourceId },
     orderBy: { sort_order: 'asc' },
     select: APPEAL_LINK_SELECT
@@ -163,7 +163,7 @@ const resolveAppealModelName = async (
   ctx: KunTxContext
 ) => {
   const { tx } = ctx
-  const resource = await tx.patch_resource.findUniqueOrThrow({
+  const resource = await tx.game_resource.findUniqueOrThrow({
     where: { id: resourceId },
     select: { type: true, model_name: true }
   })

@@ -15,7 +15,7 @@ const baseline: AdminUser = {
   dailyImageCount: 51,
   moemoepoint: -5,
   created: toKunIsoDate(new Date('2026-11-25T00:00:00.000Z')),
-  _count: { patch: 0, patch_resource: 0 }
+  _count: { game: 0, game_resource: 0 }
 }
 
 const none = { password: '', resetImageCount: false }

@@ -8,7 +8,7 @@ import type { NextRequest } from 'next/server'
 // 客户端按「暂时连不上」处理, 保留登录态
 const getUserSession = async (req: NextRequest) => {
   const resolution = await resolveUserSessionByToken(
-    req.cookies.get('kun-galgame-patch-moe-token')?.value ?? ''
+    req.cookies.get('kun-touchgal-token')?.value ?? ''
   )
   if (resolution.kind === 'authenticated') {
     return NextResponse.json(resolution.session)

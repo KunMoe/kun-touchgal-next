@@ -33,7 +33,7 @@ const TAGS = [
   '青梅竹马'
 ].map((name, index) => ({ id: index + 1, name, count: 180 - index * 7 }))
 
-// 标签 / 会社关联编辑器的候选列表 (components/patch/introduction/term/PatchTermEditor.tsx):
+// 标签 / 会社关联编辑器的候选列表 (components/game/introduction/term/GameTermEditor.tsx):
 // 最高 400px, 超出部分滚动, 上下边缘按滚动位置淡出
 const TermList = ({ rows }: { rows: typeof TAGS }) => (
   <ScrollShadow className="max-h-[400px]">

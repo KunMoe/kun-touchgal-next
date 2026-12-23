@@ -90,14 +90,14 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
   })
 
   afterEach(async () => {
-    const patches = await prisma.patch.findMany({
+    const games = await prisma.game.findMany({
       where: { user_id: userId },
       select: { id: true }
     })
-    // patch、别名、统计行与萌萌点流水随用户级联
+    // game、别名、统计行与萌萌点流水随用户级联
     await prisma.user.deleteMany({ where: { id: userId } })
     await prisma.search_outbox.deleteMany({
-      where: { patch_id: { in: patches.map(({ id }) => id) } }
+      where: { game_id: { in: games.map(({ id }) => id) } }
     })
     await prisma.s3_deletion_outbox.deleteMany()
     redis.reset()
@@ -134,23 +134,23 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
 
   const uploadedKeys = () =>
     s3.uploadImageToS3.mock.calls.map(([key]) => key as string)
-  const patchIdOfKey = (key: string) => Number(BANNER_KEY.exec(key)?.[1])
+  const gameIdOfKey = (key: string) => Number(BANNER_KEY.exec(key)?.[1])
 
   it('行用预取的 id 建, 指针指向上传的主图; 之后按默认值建的行不会撞号', async () => {
     const res = await createGalgame(input(), userId)
 
     expect(res).toEqual({ uniqueId: expect.any(String) })
-    const patch = await prisma.patch.findUniqueOrThrow({
+    const game = await prisma.game.findUniqueOrThrow({
       where: { unique_id: (res as { uniqueId: string }).uniqueId },
       select: { id: true, banner: true }
     })
     const [mainKey] = uploadedKeys()
-    expect(patchIdOfKey(mainKey)).toBe(patch.id)
-    expect(patch.banner).toBe(
+    expect(gameIdOfKey(mainKey)).toBe(game.id)
+    expect(game.banner).toBe(
       `${process.env.KUN_VISUAL_NOVEL_IMAGE_BED_URL}/${mainKey}`
     )
 
-    const next = await prisma.patch.create({
+    const next = await prisma.game.create({
       data: {
         unique_id: randomUUID().slice(0, 8),
         name: '按默认值取号',
@@ -158,7 +158,7 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
       },
       select: { id: true }
     })
-    expect(next.id).toBeGreaterThan(patch.id)
+    expect(next.id).toBeGreaterThan(game.id)
   }, 30000)
 
   it('上传封面期间没有打开的事务', async () => {
@@ -181,7 +181,7 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
     let release!: () => void
     const bothUploading = new Promise<void>((resolve) => (release = resolve))
     s3.uploadImageToS3.mockImplementation(async () => {
-      if (new Set(uploadedKeys().map(patchIdOfKey)).size === 2) {
+      if (new Set(uploadedKeys().map(gameIdOfKey)).size === 2) {
         release()
       }
       await bothUploading
@@ -193,14 +193,14 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
     ])
 
     expect(results.filter((res) => res === TAKEN)).toHaveLength(1)
-    const patches = await prisma.patch.findMany({
+    const games = await prisma.game.findMany({
       where: { user_id: userId },
       select: { id: true }
     })
-    expect(patches).toHaveLength(1)
+    expect(games).toHaveLength(1)
 
     const loserKeys = uploadedKeys().filter(
-      (key) => patchIdOfKey(key) !== patches[0].id
+      (key) => gameIdOfKey(key) !== games[0].id
     )
     expect(loserKeys).toHaveLength(2)
     // 入队之后立即踢一次消费, 不等它
@@ -212,9 +212,9 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
     )
     expect(deleted).toHaveLength(3)
     expect(deleted).toEqual(expect.arrayContaining(loserKeys))
-    expect(
-      deleted.some((key) => key.startsWith(`patch/${patches[0].id}/`))
-    ).toBe(false)
+    expect(deleted.some((key) => key.startsWith(`patch/${games[0].id}/`))).toBe(
+      false
+    )
 
     // 奖励与当日图片计数只记建成的那一次
     const user = await prisma.user.findUniqueOrThrow({

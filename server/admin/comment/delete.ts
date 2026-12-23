@@ -17,7 +17,7 @@ const buildDeleteLogContent = (
   comments: Array<{
     id: number
     user_id: number
-    patch_id: number
+    game_id: number
     parent_id: number | null
     content: string
   }>
@@ -27,7 +27,7 @@ const buildDeleteLogContent = (
     .map((comment) => ({
       id: comment.id,
       userId: comment.user_id,
-      patchId: comment.patch_id,
+      gameId: comment.game_id,
       parentId: comment.parent_id,
       contentPreview: comment.content.slice(0, adminDeleteCommentPreviewLimit)
     }))
@@ -51,7 +51,7 @@ export const deleteComment = async (
   input: z.infer<typeof adminDeleteCommentSchema>,
   actor: KunActor
 ) => {
-  const comments = await prisma.patch_comment.findMany({
+  const comments = await prisma.game_comment.findMany({
     where: {
       id: {
         in: input.commentIds

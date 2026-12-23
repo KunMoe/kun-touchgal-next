@@ -17,9 +17,9 @@ const {
 vi.mock('~/prisma/index', () => ({
   prisma: {
     moderation_appeal: { findMany: findAppealsMock, count: countAppealsMock },
-    patch_comment: { findMany: findCommentsMock },
-    patch_rating: { findMany: findRatingsMock },
-    patch_resource: { findMany: findResourcesMock }
+    game_comment: { findMany: findCommentsMock },
+    game_rating: { findMany: findRatingsMock },
+    game_resource: { findMany: findResourcesMock }
   }
 }))
 
@@ -67,7 +67,7 @@ beforeEach(() => {
       model_name: 'GPT-旧',
       status: 1,
       links: [storedLink],
-      patch: { name: '游戏', unique_id: 'abcd1234' }
+      game: { name: '游戏', unique_id: 'abcd1234' }
     }
   ])
 })
@@ -114,7 +114,7 @@ describe('getAppeals 资源链接', () => {
 // 管理端靠 contentHidden 预告拒绝会不会删内容: 口径须与处理申诉时的守卫一致 (只有隐藏的
 // 才会被恢复或删除)。评论 / 评价的 1 是待审, 资源的 1 是隐藏, 编码不能混用
 describe('getAppeals 内容是否仍隐藏', () => {
-  const patch = { name: '游戏', unique_id: 'abcd1234' }
+  const game = { name: '游戏', unique_id: 'abcd1234' }
   const appealOf = (content_type: string) => ({
     id: 1,
     content_type,
@@ -153,7 +153,7 @@ describe('getAppeals 内容是否仍隐藏', () => {
         model_name: '',
         links: [],
         status: kind === type ? status : kind === 'resource' ? 1 : 2,
-        patch
+        game
       }
     ]
 

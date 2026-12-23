@@ -96,9 +96,9 @@ export const favoriteFolderIdSchema = z.object({
   folderId: kunId('收藏文件夹 ID')
 })
 
-// 带 patchId 时附上每个收藏夹是否已收藏该作品; page 与 limit 同时给才分页
+// 带 gameId 时附上每个收藏夹是否已收藏该作品; page 与 limit 同时给才分页
 export const getFavoriteFoldersSchema = z.object({
-  patchId: kunId('游戏 ID').optional(),
+  gameId: kunId('游戏 ID').optional(),
   page: kunPage().optional(),
   limit: kunLimit(100).optional()
 })
@@ -110,7 +110,7 @@ export const updateFavoriteFolderSchema = z.object({
   isPublic: z.boolean().default(false)
 })
 
-export const getFavoriteFolderPatchSchema = z.object({
+export const getFavoriteFolderGameSchema = z.object({
   folderId: kunId('收藏文件夹 ID'),
   page: kunPage(),
   limit: kunLimit(100)

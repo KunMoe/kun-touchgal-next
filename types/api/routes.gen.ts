@@ -66,6 +66,25 @@ import type * as r_edit_vndb_relation from '~/app/api/edit/vndb/relation/route'
 import type * as r_forgot_request from '~/app/api/forgot/request/route'
 import type * as r_forgot_reset from '~/app/api/forgot/reset/route'
 import type * as r_galgame from '~/app/api/galgame/route'
+import type * as r_game_banner from '~/app/api/game/banner/route'
+import type * as r_game_comment_like from '~/app/api/game/comment/like/route'
+import type * as r_game_comment_markdown from '~/app/api/game/comment/markdown/route'
+import type * as r_game_comment_report from '~/app/api/game/comment/report/route'
+import type * as r_game_comment from '~/app/api/game/comment/route'
+import type * as r_game_favorite from '~/app/api/game/favorite/route'
+import type * as r_game_feedback from '~/app/api/game/feedback/route'
+import type * as r_game_introduction_company_fetch from '~/app/api/game/introduction/company/fetch/route'
+import type * as r_game_introduction_company from '~/app/api/game/introduction/company/route'
+import type * as r_game_introduction from '~/app/api/game/introduction/route'
+import type * as r_game_introduction_tag from '~/app/api/game/introduction/tag/route'
+import type * as r_game_moyu from '~/app/api/game/moyu/route'
+import type * as r_game_rating_like from '~/app/api/game/rating/like/route'
+import type * as r_game_rating_report from '~/app/api/game/rating/report/route'
+import type * as r_game_rating from '~/app/api/game/rating/route'
+import type * as r_game_resource_download from '~/app/api/game/resource/download/route'
+import type * as r_game_resource_like from '~/app/api/game/resource/like/route'
+import type * as r_game_resource from '~/app/api/game/resource/route'
+import type * as r_game from '~/app/api/game/route'
 import type * as r_health from '~/app/api/health/route'
 import type * as r_home_random from '~/app/api/home/random/route'
 import type * as r_home from '~/app/api/home/route'
@@ -77,25 +96,6 @@ import type * as r_message_conversation from '~/app/api/message/conversation/rou
 import type * as r_message_read from '~/app/api/message/read/route'
 import type * as r_message from '~/app/api/message/route'
 import type * as r_message_unread from '~/app/api/message/unread/route'
-import type * as r_patch_banner from '~/app/api/patch/banner/route'
-import type * as r_patch_comment_like from '~/app/api/patch/comment/like/route'
-import type * as r_patch_comment_markdown from '~/app/api/patch/comment/markdown/route'
-import type * as r_patch_comment_report from '~/app/api/patch/comment/report/route'
-import type * as r_patch_comment from '~/app/api/patch/comment/route'
-import type * as r_patch_favorite from '~/app/api/patch/favorite/route'
-import type * as r_patch_feedback from '~/app/api/patch/feedback/route'
-import type * as r_patch_introduction_company_fetch from '~/app/api/patch/introduction/company/fetch/route'
-import type * as r_patch_introduction_company from '~/app/api/patch/introduction/company/route'
-import type * as r_patch_introduction from '~/app/api/patch/introduction/route'
-import type * as r_patch_introduction_tag from '~/app/api/patch/introduction/tag/route'
-import type * as r_patch_moyu from '~/app/api/patch/moyu/route'
-import type * as r_patch_rating_like from '~/app/api/patch/rating/like/route'
-import type * as r_patch_rating_report from '~/app/api/patch/rating/report/route'
-import type * as r_patch_rating from '~/app/api/patch/rating/route'
-import type * as r_patch_resource_download from '~/app/api/patch/resource/download/route'
-import type * as r_patch_resource_like from '~/app/api/patch/resource/like/route'
-import type * as r_patch_resource from '~/app/api/patch/resource/route'
-import type * as r_patch from '~/app/api/patch/route'
 import type * as r_resource from '~/app/api/resource/route'
 import type * as r_search from '~/app/api/search/route'
 import type * as r_search_tag from '~/app/api/search/tag/route'
@@ -117,7 +117,7 @@ import type * as r_user_image from '~/app/api/user/image/route'
 import type * as r_user_mention_search from '~/app/api/user/mention/search/route'
 import type * as r_user_moemoepoint_ledger from '~/app/api/user/moemoepoint/ledger/route'
 import type * as r_user_profile_comment from '~/app/api/user/profile/comment/route'
-import type * as r_user_profile_favorite_folder_patch from '~/app/api/user/profile/favorite/folder/patch/route'
+import type * as r_user_profile_favorite_folder_game from '~/app/api/user/profile/favorite/folder/game/route'
 import type * as r_user_profile_favorite_folder from '~/app/api/user/profile/favorite/folder/route'
 import type * as r_user_profile_floating from '~/app/api/user/profile/floating/route'
 import type * as r_user_profile_rating from '~/app/api/user/profile/rating/route'
@@ -208,6 +208,25 @@ export interface KunApiRouteModules {
   '/forgot/request': typeof r_forgot_request
   '/forgot/reset': typeof r_forgot_reset
   '/galgame': typeof r_galgame
+  '/game/banner': typeof r_game_banner
+  '/game/comment/like': typeof r_game_comment_like
+  '/game/comment/markdown': typeof r_game_comment_markdown
+  '/game/comment/report': typeof r_game_comment_report
+  '/game/comment': typeof r_game_comment
+  '/game/favorite': typeof r_game_favorite
+  '/game/feedback': typeof r_game_feedback
+  '/game/introduction/company/fetch': typeof r_game_introduction_company_fetch
+  '/game/introduction/company': typeof r_game_introduction_company
+  '/game/introduction': typeof r_game_introduction
+  '/game/introduction/tag': typeof r_game_introduction_tag
+  '/game/moyu': typeof r_game_moyu
+  '/game/rating/like': typeof r_game_rating_like
+  '/game/rating/report': typeof r_game_rating_report
+  '/game/rating': typeof r_game_rating
+  '/game/resource/download': typeof r_game_resource_download
+  '/game/resource/like': typeof r_game_resource_like
+  '/game/resource': typeof r_game_resource
+  '/game': typeof r_game
   '/health': typeof r_health
   '/home/random': typeof r_home_random
   '/home': typeof r_home
@@ -219,25 +238,6 @@ export interface KunApiRouteModules {
   '/message/read': typeof r_message_read
   '/message': typeof r_message
   '/message/unread': typeof r_message_unread
-  '/patch/banner': typeof r_patch_banner
-  '/patch/comment/like': typeof r_patch_comment_like
-  '/patch/comment/markdown': typeof r_patch_comment_markdown
-  '/patch/comment/report': typeof r_patch_comment_report
-  '/patch/comment': typeof r_patch_comment
-  '/patch/favorite': typeof r_patch_favorite
-  '/patch/feedback': typeof r_patch_feedback
-  '/patch/introduction/company/fetch': typeof r_patch_introduction_company_fetch
-  '/patch/introduction/company': typeof r_patch_introduction_company
-  '/patch/introduction': typeof r_patch_introduction
-  '/patch/introduction/tag': typeof r_patch_introduction_tag
-  '/patch/moyu': typeof r_patch_moyu
-  '/patch/rating/like': typeof r_patch_rating_like
-  '/patch/rating/report': typeof r_patch_rating_report
-  '/patch/rating': typeof r_patch_rating
-  '/patch/resource/download': typeof r_patch_resource_download
-  '/patch/resource/like': typeof r_patch_resource_like
-  '/patch/resource': typeof r_patch_resource
-  '/patch': typeof r_patch
   '/resource': typeof r_resource
   '/search': typeof r_search
   '/search/tag': typeof r_search_tag
@@ -259,7 +259,7 @@ export interface KunApiRouteModules {
   '/user/mention/search': typeof r_user_mention_search
   '/user/moemoepoint/ledger': typeof r_user_moemoepoint_ledger
   '/user/profile/comment': typeof r_user_profile_comment
-  '/user/profile/favorite/folder/patch': typeof r_user_profile_favorite_folder_patch
+  '/user/profile/favorite/folder/game': typeof r_user_profile_favorite_folder_game
   '/user/profile/favorite/folder': typeof r_user_profile_favorite_folder
   '/user/profile/floating': typeof r_user_profile_floating
   '/user/profile/rating': typeof r_user_profile_rating

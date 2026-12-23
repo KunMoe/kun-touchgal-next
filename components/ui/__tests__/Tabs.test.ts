@@ -13,7 +13,7 @@ const html = (
 ) => renderToStaticMarkup(h(Tabs, { ...props, children: tabs }))
 
 // 详情页的写法: 四个标签都带 p-0, 只有访问过的面板有内容
-const patchTabs = (selectedKey: string, kept: string[]) =>
+const gameTabs = (selectedKey: string, kept: string[]) =>
   html(
     { selectedKey, destroyInactiveTabPanel: false },
     ...['introduction', 'resources', 'comments'].map((key) =>
@@ -58,7 +58,7 @@ describe('Tabs 的服务端标记', () => {
   })
 
   it('面板的类名并进当前选中的标签的 className (详情页靠 p-0 去掉面板内边距)', () => {
-    const [panel] = panels(patchTabs('introduction', ['introduction']))
+    const [panel] = panels(gameTabs('introduction', ['introduction']))
     expect(panel).toMatch(/class="[^"]*\bp-0\b[^"]*"/)
     expect(panel).not.toMatch(/\bpy-3\b|\bpx-1\b/)
   })
@@ -75,7 +75,7 @@ describe('Tabs 的服务端标记', () => {
   })
 
   it('destroyInactiveTabPanel={false}: 有内容的面板都在, 未选中的带 inert, 读屏属性只给选中的', () => {
-    const markup = patchTabs('comments', ['introduction', 'comments'])
+    const markup = gameTabs('comments', ['introduction', 'comments'])
     const [intro, comments] = panels(markup)
     expect(panels(markup)).toHaveLength(2)
     expect(intro).toContain('data-inert="true"')
@@ -87,7 +87,7 @@ describe('Tabs 的服务端标记', () => {
   })
 
   it('面板内容为 false 时仍指向面板, 没写面板内容的标签不指向', () => {
-    expect(patchTabs('resources', ['introduction'])).toMatch(
+    expect(gameTabs('resources', ['introduction'])).toMatch(
       /data-key="resources"[^>]*aria-controls=/
     )
     const markup = html(

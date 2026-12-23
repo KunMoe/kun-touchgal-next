@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { findPatchMock, createFeedbackMock, findManyMock, countMock } =
+const { findGameMock, createFeedbackMock, findManyMock, countMock } =
   vi.hoisted(() => ({
-    findPatchMock: vi.fn(),
+    findGameMock: vi.fn(),
     createFeedbackMock: vi.fn(),
     findManyMock: vi.fn(),
     countMock: vi.fn()
@@ -10,7 +10,7 @@ const { findPatchMock, createFeedbackMock, findManyMock, countMock } =
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch: { findUnique: findPatchMock },
+    game: { findUnique: findGameMock },
     user_feedback: {
       create: createFeedbackMock,
       findMany: findManyMock,
@@ -23,7 +23,7 @@ import { listFeedback, submitFeedback } from '~/server/ticket/feedback'
 
 beforeEach(() => {
   vi.resetAllMocks()
-  findPatchMock.mockResolvedValue({ id: 100 })
+  findGameMock.mockResolvedValue({ id: 100 })
   createFeedbackMock.mockResolvedValue({ id: 1 })
   findManyMock.mockResolvedValue([])
   countMock.mockResolvedValue(0)
@@ -35,23 +35,23 @@ describe('submitFeedback', () => {
     const content = '  下载链接失效\n\n补充: 第二个链接也失效\n\n\n谢谢  '
 
     await expect(
-      submitFeedback({ uid: 7, patchId: 100, content })
+      submitFeedback({ uid: 7, gameId: 100, content })
     ).resolves.toEqual({})
 
-    expect(findPatchMock).toHaveBeenCalledWith({
+    expect(findGameMock).toHaveBeenCalledWith({
       where: { id: 100 },
       select: { id: true }
     })
     expect(createFeedbackMock).toHaveBeenCalledWith({
-      data: { user_id: 7, patch_id: 100, content }
+      data: { user_id: 7, game_id: 100, content }
     })
   })
 
   it('游戏不存在: 回 未找到 Galgame, 不写入', async () => {
-    findPatchMock.mockResolvedValue(null)
+    findGameMock.mockResolvedValue(null)
 
     await expect(
-      submitFeedback({ uid: 7, patchId: 100, content: '下载链接失效了啊啊' })
+      submitFeedback({ uid: 7, gameId: 100, content: '下载链接失效了啊啊' })
     ).resolves.toBe('未找到 Galgame')
     expect(createFeedbackMock).not.toHaveBeenCalled()
   })
@@ -78,7 +78,7 @@ describe('listFeedback', () => {
         handler_reply: true,
         created: true,
         user: { select: { id: true, name: true, avatar: true } },
-        patch: { select: { unique_id: true, name: true } }
+        game: { select: { unique_id: true, name: true } }
       },
       orderBy: [{ created: 'desc' }, { id: 'desc' }],
       skip: 30,
@@ -97,7 +97,7 @@ describe('listFeedback', () => {
         handler_reply: '已更换链接',
         created,
         user,
-        patch: { unique_id: 'abcd1234', name: '测试游戏' }
+        game: { unique_id: 'abcd1234', name: '测试游戏' }
       },
       {
         id: 1,
@@ -106,7 +106,7 @@ describe('listFeedback', () => {
         handler_reply: '',
         created,
         user,
-        patch: null
+        game: null
       }
     ])
     countMock.mockResolvedValue(2)
@@ -119,7 +119,7 @@ describe('listFeedback', () => {
           status: 'handled',
           reply: '已更换链接',
           user,
-          patch: { uniqueId: 'abcd1234', name: '测试游戏' },
+          game: { uniqueId: 'abcd1234', name: '测试游戏' },
           created: created.toISOString()
         },
         {
@@ -128,7 +128,7 @@ describe('listFeedback', () => {
           status: 'open',
           reply: '',
           user,
-          patch: null,
+          game: null,
           created: created.toISOString()
         }
       ],

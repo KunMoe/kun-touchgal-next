@@ -15,14 +15,14 @@ const { commentCacheMock, contentCacheMock, onCommentPublishedMock } =
 vi.mock('~/prisma/index', () => rec.module)
 // submit.ts 读审核配置要连 Redis; 这里只用到它的 deletePendingModerationTasks
 vi.mock('~/server/moderation/config', () => ({ getModerationConfig: vi.fn() }))
-vi.mock('~/server/patch/comment/cache', () => ({
-  invalidatePatchCommentCache: commentCacheMock
+vi.mock('~/server/game/comment/cache', () => ({
+  invalidateGameCommentCache: commentCacheMock
 }))
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCacheByPatchId: contentCacheMock
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCacheByGameId: contentCacheMock
 }))
-vi.mock('~/server/patch/resource/cache', () => ({
-  invalidatePatchResourceDetailCache: vi.fn()
+vi.mock('~/server/game/resource/cache', () => ({
+  invalidateGameResourceDetailCache: vi.fn()
 }))
 vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: vi.fn()
@@ -41,11 +41,11 @@ import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 const admin = kunTestActor({ uid: 99, role: 4, name: 'admin' })
 
 const LOCK =
-  '$queryRaw: SELECT id, patch_id, resource_id, status FROM patch_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+  '$queryRaw: SELECT id, patch_id AS game_id, resource_id, status FROM patch_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
 
-// 评论行之前先钉住 patch 行 (server/db/locks.ts 的 pinPatchRowsOfComments): 删游戏拿着 patch 行
-// 去级联删评论, 评论一侧不能先锁评论行再去改 patch 行
-const PATCH_PIN =
+// 评论行之前先钉住 game 行 (server/db/locks.ts 的 pinGameRowsOfComments): 删游戏拿着 game 行
+// 去级联删评论, 评论一侧不能先锁评论行再去改 game 行
+const GAME_PIN =
   '$executeRaw: SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
 
 // snapshotStatus 是事务外预检读到的状态; lockedStatus 是行锁下读到的 (null 即已删除)
@@ -53,7 +53,7 @@ const seed = (
   snapshotStatus: number,
   lockedStatus: number | null = snapshotStatus
 ) => {
-  rec.on('patch_comment.findUnique', (args: { select: { status?: boolean } }) =>
+  rec.on('game_comment.findUnique', (args: { select: { status?: boolean } }) =>
     // 带 status 的是事务外预检; 不带的是迁移落空后查行是否还在
     args.select.status
       ? { id: 5, status: snapshotStatus, user: { name: 'user' } }
@@ -65,7 +65,7 @@ const seed = (
     /FOR UPDATE$/,
     lockedStatus === null
       ? []
-      : [{ id: 5, patch_id: 10, resource_id: null, status: lockedStatus }]
+      : [{ id: 5, game_id: 10, resource_id: null, status: lockedStatus }]
   )
 }
 
@@ -77,7 +77,7 @@ beforeEach(() => {
 
 describe('updateCommentShadowBan 拒绝分支', () => {
   it('评论不存在', async () => {
-    rec.on('patch_comment.findUnique', null)
+    rec.on('game_comment.findUnique', null)
 
     expect(
       await updateCommentShadowBan({ commentId: 5, status: 2 }, admin)
@@ -105,7 +105,7 @@ describe('updateCommentShadowBan 行锁下复检', () => {
       await updateCommentShadowBan({ commentId: 5, status: 2 }, admin)
     ).toBe('该评论已处于隐藏状态')
     expect(rec.attempts[0].rolledBack).toBe(true)
-    expect(rec.labels()).toEqual([PATCH_PIN, LOCK, 'patch_comment.findUnique'])
+    expect(rec.labels()).toEqual([GAME_PIN, LOCK, 'game_comment.findUnique'])
     expect(commentCacheMock).not.toHaveBeenCalled()
   })
 
@@ -120,8 +120,8 @@ describe('updateCommentShadowBan 行锁下复检', () => {
 })
 
 describe('updateCommentShadowBan 隐藏', () => {
-  // 锁序: 钉住 patch 行 → 评论行 → 审核任务 (LOCK_PROTOCOL 规则 P 的例外、C、S)
-  it('先钉住 patch 行、锁评论行, 写 status, 再作废在途审核任务 (保留 dry_run), 记审计, 提交后失效两份缓存', async () => {
+  // 锁序: 钉住 game 行 → 评论行 → 审核任务 (LOCK_PROTOCOL 规则 P 的例外、C、S)
+  it('先钉住 game 行、锁评论行, 写 status, 再作废在途审核任务 (保留 dry_run), 记审计, 提交后失效两份缓存', async () => {
     const result = await updateCommentShadowBan(
       { commentId: 5, status: 2 },
       admin
@@ -131,9 +131,9 @@ describe('updateCommentShadowBan 隐藏', () => {
     expect(rec.attempts).toHaveLength(1)
     expect(rec.attempts[0].committed).toBe(true)
     expect(rec.labels()).toEqual([
-      PATCH_PIN,
+      GAME_PIN,
       LOCK,
-      'patch_comment.updateMany',
+      'game_comment.updateMany',
       'moderation_task.deleteMany',
       'admin_log.create'
     ])
@@ -148,7 +148,7 @@ describe('updateCommentShadowBan 隐藏', () => {
       }
     ])
     // 待审核的评论也可以隐藏
-    expect(rec.argsOf('patch_comment.updateMany')).toEqual([
+    expect(rec.argsOf('game_comment.updateMany')).toEqual([
       {
         where: { id: { in: [5] }, status: { in: [0, 1] } },
         data: { status: 2 }
@@ -205,7 +205,7 @@ describe('updateCommentShadowBan 恢复为正常', () => {
     )
 
     expect(result).toEqual({})
-    expect(rec.argsOf('patch_comment.updateMany')).toEqual([
+    expect(rec.argsOf('game_comment.updateMany')).toEqual([
       {
         where: { id: { in: [5] }, status: { in: [1, 2] } },
         data: { status: 0 }

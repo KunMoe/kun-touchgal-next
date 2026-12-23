@@ -6,7 +6,7 @@ import { Link } from '~/components/ui/Link'
 import { Tooltip } from '~/components/ui/Tooltip'
 import { Heart } from 'lucide-react'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
-import { buildCommentLink } from '~/utils/patch/patchLink'
+import { buildCommentLink } from '~/utils/game/gameLink'
 import type { UserComment } from '~/types/api/user'
 
 interface Props {
@@ -51,12 +51,12 @@ export const UserCommentCard = ({ comment }: Props) => {
             size="sm"
             underline="always"
             href={buildCommentLink(
-              comment.patchUniqueId,
+              comment.gameUniqueId,
               comment.id,
               comment.resourceId ?? null
             )}
           >
-            {comment.patchName}
+            {comment.gameName}
           </Link>
         </div>
       </CardBody>

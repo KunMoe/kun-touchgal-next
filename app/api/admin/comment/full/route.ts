@@ -7,7 +7,7 @@ export const GET = kunRoute.get({
   capability: 'admin.access',
   input: adminGetFullCommentSchema,
   handler: async ({ input }) => {
-    const comment = await prisma.patch_comment.findUnique({
+    const comment = await prisma.game_comment.findUnique({
       where: { id: input.commentId },
       select: { content: true }
     })

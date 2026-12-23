@@ -25,7 +25,7 @@ vi.mock('next/server', () => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch: {
+    game: {
       count: countMock,
       findMany: findManyMock,
       findUnique: findUniqueMock,
@@ -62,7 +62,7 @@ describe('/api/home/random', () => {
     vi.restoreAllMocks()
   })
 
-  it('returns an error message when no patch is visible', async () => {
+  it('returns an error message when no game is visible', async () => {
     countMock.mockResolvedValue(0)
 
     const response = await GET(request)

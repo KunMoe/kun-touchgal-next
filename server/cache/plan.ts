@@ -2,9 +2,9 @@ import {
   COMMENT_CACHE_DURATION,
   GALGAME_LIST_CACHE_DURATION,
   HOME_CACHE_DURATION,
-  PATCH_CACHE_DURATION,
-  PATCH_INTRODUCTION_CACHE_DURATION,
-  PATCH_RESOURCE_DETAIL_CACHE_DURATION,
+  GAME_CACHE_DURATION,
+  GAME_INTRODUCTION_CACHE_DURATION,
+  GAME_RESOURCE_DETAIL_CACHE_DURATION,
   RESOURCE_LIST_CACHE_DURATION
 } from '~/config/cache'
 import {
@@ -20,13 +20,13 @@ import type { KunChange, KunResourceState } from './changes'
 // 进出公开集。新增写路径只需回答「改了哪个实体、前后是什么状态」, 不要在处理器里再推一遍。
 
 export type KunCacheTarget =
-  // 评论分页 (server/patch/comment/cache.ts), 按 patch 分片
-  | { cache: 'commentPage'; patchId: number }
-  // 补丁详情两键 patch:<uniqueId> 与 patch:introduction:* (server/patch/cache.ts)。
-  // 知道 uniqueId 时直接删键; 不知道时按 id 回库查 (被删的 patch 查不到, 所以删除必须带上)
-  | { cache: 'patchContent'; patchId: number; uniqueId?: string }
-  // 资源详情 (server/patch/resource/cache.ts), 装该 patch 下 status=0 的全部 section
-  | { cache: 'resourceDetail'; patchId: number }
+  // 评论分页 (server/game/comment/cache.ts), 按 game 分片
+  | { cache: 'commentPage'; gameId: number }
+  // 游戏详情两键 game:<uniqueId> 与 game:introduction:* (server/game/cache.ts)。
+  // 知道 uniqueId 时直接删键; 不知道时按 id 回库查 (被删的 game 查不到, 所以删除必须带上)
+  | { cache: 'gameContent'; gameId: number; uniqueId?: string }
+  // 资源详情 (server/game/resource/cache.ts), 装该 game 下 status=0 的全部 section
+  | { cache: 'resourceDetail'; gameId: number }
   // 资源列表 (server/resource/cache.ts), 只列 section=patch 的公开资源
   | { cache: 'resourceList' }
   // 作者的待审标记 (server/resource/pendingResourceCache.ts)
@@ -60,9 +60,9 @@ export const resourceTransition = (
 const targetKey = (target: KunCacheTarget) => {
   switch (target.cache) {
     case 'commentPage':
-    case 'patchContent':
+    case 'gameContent':
     case 'resourceDetail':
-      return `${target.cache}:${target.patchId}`
+      return `${target.cache}:${target.gameId}`
     case 'pendingResource':
       return `${target.cache}:${target.uid}`
     default:
@@ -74,7 +74,7 @@ export const planKunInvalidations = (
   changes: readonly KunChange[]
 ): KunCacheTarget[] => {
   const targets: KunCacheTarget[] = []
-  const deletedPatchIds = new Set<number>()
+  const deletedGameIds = new Set<number>()
 
   for (const change of changes) {
     switch (change.kind) {
@@ -83,11 +83,11 @@ export const planKunInvalidations = (
         const isPublic = change.after === COMMENT_STATUS.public
         // 公开评论的正文改动也要换分页里的内容
         if (wasPublic || isPublic) {
-          targets.push({ cache: 'commentPage', patchId: change.patchId })
+          targets.push({ cache: 'commentPage', gameId: change.gameId })
         }
         // 详情内嵌 comment_count, 资源评论不计入
         if (change.resourceId === null && wasPublic !== isPublic) {
-          targets.push({ cache: 'patchContent', patchId: change.patchId })
+          targets.push({ cache: 'gameContent', gameId: change.gameId })
         }
         break
       }
@@ -96,18 +96,18 @@ export const planKunInvalidations = (
         const isPublic = change.after === RATING_STATUS.public
         // 详情内嵌 ratingSummary: 公开集进出, 或公开评价改了评分
         if (wasPublic !== isPublic || (wasPublic && change.scoreChanged)) {
-          targets.push({ cache: 'patchContent', patchId: change.patchId })
+          targets.push({ cache: 'gameContent', gameId: change.gameId })
         }
         break
       }
       case 'resource': {
-        // 资源进出公开集还会改 patch 的 resource_count 与 type / language / platform 聚合,
-        // 这些随 recalcPatchType 写进 patch 行, 由执行重算的一方另报 patch 变更。
+        // 资源进出公开集还会改 game 的 resource_count 与 type / language / platform 聚合,
+        // 这些随 recalcGameType 写进 game 行, 由执行重算的一方另报 game 变更。
         // 守卫删除只匹配隐藏或待审的行 (初审拒绝、申诉驳回), 按这里的规则自然不碰公开缓存
         const { touchesPublic, touchesListed, pendingFlip } =
           resourceTransition(change.before, change.after)
         if (touchesPublic) {
-          targets.push({ cache: 'resourceDetail', patchId: change.patchId })
+          targets.push({ cache: 'resourceDetail', gameId: change.gameId })
         }
         if (touchesListed) {
           targets.push({ cache: 'resourceList' })
@@ -123,42 +123,42 @@ export const planKunInvalidations = (
         // 渲染下载数, 这里要改成两者都失效。资源列表不在这里失效: 它内嵌的下载数与按下载数 /
         // 点赞数排序时的行序只靠 TTL (见 KUN_TTL_TOLERATED)
         if (change.reaction === 'like') {
-          targets.push({ cache: 'resourceDetail', patchId: change.patchId })
+          targets.push({ cache: 'resourceDetail', gameId: change.gameId })
         }
         break
-      case 'patch':
+      case 'game':
         targets.push({
-          cache: 'patchContent',
-          patchId: change.patchId,
+          cache: 'gameContent',
+          gameId: change.gameId,
           uniqueId: change.uniqueId
         })
         break
-      case 'patchDeleted':
+      case 'gameDeleted':
         // 详情两键由 URL 里的 uniqueId 构成, 删除后仍可达, 不失效则幽灵详情页活到 TTL;
         // 级联删除关联行时触发器递减标签 / 会社的作品数
         targets.push(
           {
-            cache: 'patchContent',
-            patchId: change.patchId,
+            cache: 'gameContent',
+            gameId: change.gameId,
             uniqueId: change.uniqueId
           },
           { cache: 'tagList' },
           { cache: 'companyList' }
         )
-        deletedPatchIds.add(change.patchId)
+        deletedGameIds.add(change.gameId)
         break
       case 'taxonomyRenamed':
       case 'taxonomyDeleted':
-        // 补丁详情内嵌标签名, 简介内嵌标签与会社 (id、名字、作品数、别名)。标签 / 会社列表
+        // 游戏详情内嵌标签名, 简介内嵌标签与会社 (id、名字、作品数、别名)。标签 / 会社列表
         // 的失效还由入口直接调 (T15 S3 未做)
-        for (const patchId of change.patchIds) {
-          targets.push({ cache: 'patchContent', patchId })
+        for (const gameId of change.gameIds) {
+          targets.push({ cache: 'gameContent', gameId })
         }
         break
       case 'favoritesRemoved':
-        // 补丁详情内嵌 favorite_count
-        for (const patchId of change.patchIds) {
-          targets.push({ cache: 'patchContent', patchId })
+        // 游戏详情内嵌 favorite_count
+        for (const gameId of change.gameIds) {
+          targets.push({ cache: 'gameContent', gameId })
         }
         break
       default: {
@@ -170,18 +170,18 @@ export const planKunInvalidations = (
 
   const planned = new Map<string, KunCacheTarget>()
   for (const target of targets) {
-    // 被删 patch 的资源详情版本键已不可达, 写一个新版本号只会多留一个带 24 小时 TTL 的键
+    // 被删 game 的资源详情版本键已不可达, 写一个新版本号只会多留一个带 24 小时 TTL 的键
     if (
       target.cache === 'resourceDetail' &&
-      deletedPatchIds.has(target.patchId)
+      deletedGameIds.has(target.gameId)
     ) {
       continue
     }
     const key = targetKey(target)
-    // 同一目标只留一条; 同一 patch 的详情优先留知道 uniqueId 的那条 (不用回库查)
+    // 同一目标只留一条; 同一 game 的详情优先留知道 uniqueId 的那条 (不用回库查)
     if (
       !planned.has(key) ||
-      (target.cache === 'patchContent' && target.uniqueId !== undefined)
+      (target.cache === 'gameContent' && target.uniqueId !== undefined)
     ) {
       planned.set(key, target)
     }
@@ -204,25 +204,25 @@ export interface KunTtlTolerance {
 
 export const KUN_TTL_TOLERATED: readonly KunTtlTolerance[] = [
   {
-    caches: ['patch:<uniqueId>'],
+    caches: ['game:<uniqueId>'],
     field: 'view (浏览数)',
-    ttl: PATCH_CACHE_DURATION,
+    ttl: GAME_CACHE_DURATION,
     accepted: 300,
     reason:
-      '浏览先记进 Redis 缓冲, 由 cron 每 2 分钟刷一次库 (flushPatchViewsTask), 库里的数本来就不是实时的; 每次刷盘失效被浏览过的补丁, 等于让热门补丁的详情缓存形同虚设'
+      '浏览先记进 Redis 缓冲, 由 cron 每 2 分钟刷一次库 (flushGameViewsTask), 库里的数本来就不是实时的; 每次刷盘失效被浏览过的游戏, 等于让热门游戏的详情缓存形同虚设'
   },
   {
-    caches: ['patch:<uniqueId>'],
-    field: 'download (补丁的下载数)',
-    ttl: PATCH_CACHE_DURATION,
+    caches: ['game:<uniqueId>'],
+    field: 'download (游戏的下载数)',
+    ttl: GAME_CACHE_DURATION,
     accepted: 300,
     reason:
-      '下载是全站最高频的写入; 详情头部的下载数是展示用的累计数, 晚几分钟不影响任何判断, 每次下载都删一次详情两键会让热门补丁的缓存命中率归零'
+      '下载是全站最高频的写入; 详情头部的下载数是展示用的累计数, 晚几分钟不影响任何判断, 每次下载都删一次详情两键会让热门游戏的缓存命中率归零'
   },
   {
-    caches: ['patch:resource:detail:<patchId>'],
+    caches: ['game:resource:detail:<gameId>'],
     field: 'download 与 links[].download (资源与链接的下载数)',
-    ttl: PATCH_RESOURCE_DETAIL_CACHE_DURATION,
+    ttl: GAME_RESOURCE_DETAIL_CACHE_DURATION,
     accepted: 60,
     reason:
       '没有界面消费方 (资源卡片只渲染 likeCount, 列表按 sort_order 排序); 卡片若开始渲染下载数, 要在上面的 resourceReaction 规则里改成两者都失效'
@@ -236,60 +236,60 @@ export const KUN_TTL_TOLERATED: readonly KunTtlTolerance[] = [
       '按这两种排序的列表几乎没有人看 (生产 12 天 169 次请求、没有一次命中, T25 S0, 2026-12-06), 为它精确失效要让每次下载与点赞都多一次 Redis 写; 排行晚一分钟不影响任何判断'
   },
   {
-    caches: ['patch:introduction:<uniqueId>'],
+    caches: ['game:introduction:<uniqueId>'],
     field: 'tag[].count 与 company[].count (标签 / 会社的作品数)',
-    ttl: PATCH_INTRODUCTION_CACHE_DURATION,
+    ttl: GAME_INTRODUCTION_CACHE_DURATION,
     accepted: 300,
     reason:
-      '这个数属于共享该标签或会社的全部补丁, 任何一部补丁增删关联都会改它; 精确失效要扇出到全部共享者, 一个热门标签就是几千部补丁'
+      '这个数属于共享该标签或会社的全部游戏, 任何一部游戏增删关联都会改它; 精确失效要扇出到全部共享者, 一个热门标签就是几千部游戏'
   },
   {
-    caches: ['patch:introduction:<uniqueId>'],
+    caches: ['game:introduction:<uniqueId>'],
     field: 'tag[].alias 与 company[].alias (标签 / 会社的别名)',
-    ttl: PATCH_INTRODUCTION_CACHE_DURATION,
+    ttl: GAME_INTRODUCTION_CACHE_DURATION,
     accepted: 300,
     reason:
-      '没有界面消费方 (简介里的标签与会社只渲染名字和作品数); 只改别名或简介时不扇出到关联补丁, 改名与删除才扇出 (taxonomyRenamed / taxonomyDeleted)'
+      '没有界面消费方 (简介里的标签与会社只渲染名字和作品数); 只改别名或简介时不扇出到关联游戏, 改名与删除才扇出 (taxonomyRenamed / taxonomyDeleted)'
   },
   {
     caches: [
-      'patch:<uniqueId>',
-      'patch:comment:*',
-      'patch:resource:detail:*',
+      'game:<uniqueId>',
+      'game:comment:*',
+      'game:resource:detail:*',
       'resource:list:*',
       'home:v2:*'
     ],
     field: '作者 / 评论者的 name 与 avatar',
     ttl: Math.max(
-      PATCH_CACHE_DURATION,
+      GAME_CACHE_DURATION,
       COMMENT_CACHE_DURATION,
-      PATCH_RESOURCE_DETAIL_CACHE_DURATION,
+      GAME_RESOURCE_DETAIL_CACHE_DURATION,
       RESOURCE_LIST_CACHE_DURATION,
       HOME_CACHE_DURATION
     ),
     accepted: 300,
     reason:
-      '改名、换头像 (含头像审核通过) 对单个用户很少发生, 而他的名字内嵌在他建档、评论、发资源的每一部补丁里; 精确失效要先反查全部这些补丁, 晚几分钟换过来可以接受'
+      '改名、换头像 (含头像审核通过) 对单个用户很少发生, 而他的名字内嵌在他建档、评论、发资源的每一部游戏里; 精确失效要先反查全部这些游戏, 晚几分钟换过来可以接受'
   },
   {
-    caches: ['patch:resource:detail:*'],
+    caches: ['game:resource:detail:*'],
     field: 'user.role (决定资源是否进「官方」分栏)',
-    ttl: PATCH_RESOURCE_DETAIL_CACHE_DURATION,
+    ttl: GAME_RESOURCE_DETAIL_CACHE_DURATION,
     accepted: 60,
     reason:
       '只在管理员授予或撤销管理员角色时变化, 极少发生; 影响的只是分栏, 不涉及可见性'
   },
   {
-    caches: ['patch:resource:detail:*', 'resource:list:*', 'home:v2:*'],
-    field: 'user.resourceCount 与 patchName (发布者的资源数、补丁名)',
+    caches: ['game:resource:detail:*', 'resource:list:*', 'home:v2:*'],
+    field: 'user.resourceCount 与 gameName (发布者的资源数、游戏名)',
     ttl: Math.max(
-      PATCH_RESOURCE_DETAIL_CACHE_DURATION,
+      GAME_RESOURCE_DETAIL_CACHE_DURATION,
       RESOURCE_LIST_CACHE_DURATION,
       HOME_CACHE_DURATION
     ),
     accepted: 60,
     reason:
-      '资源数按用户跨补丁计, 在任一补丁下发资源都会改它; 补丁名由编辑改写。两者都只用于展示, 列表与首页的 60 秒 TTL 足够短'
+      '资源数按用户跨游戏计, 在任一游戏下发资源都会改它; 游戏名由编辑改写。两者都只用于展示, 列表与首页的 60 秒 TTL 足够短'
   },
   {
     caches: ['galgame:list:*', 'home:v2:*'],

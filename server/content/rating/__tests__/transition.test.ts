@@ -5,19 +5,19 @@ const rec = await vi.hoisted(async () =>
     await import('~/server/db/__tests__/recordingTransaction')
   ).recordingTransaction()
 )
-const { patchContentMock } = vi.hoisted(() => ({ patchContentMock: vi.fn() }))
+const { gameContentMock } = vi.hoisted(() => ({ gameContentMock: vi.fn() }))
 
 vi.mock('~/prisma/index', () => rec.module)
 // submit.ts 读审核配置要连 Redis; 这里只用到它的 deletePendingModerationTasks
 vi.mock('~/server/moderation/config', () => ({ getModerationConfig: vi.fn() }))
-vi.mock('~/server/patch/comment/cache', () => ({
-  invalidatePatchCommentCache: vi.fn()
+vi.mock('~/server/game/comment/cache', () => ({
+  invalidateGameCommentCache: vi.fn()
 }))
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCacheByPatchId: patchContentMock
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCacheByGameId: gameContentMock
 }))
-vi.mock('~/server/patch/resource/cache', () => ({
-  invalidatePatchResourceDetailCache: vi.fn()
+vi.mock('~/server/game/resource/cache', () => ({
+  invalidateGameResourceDetailCache: vi.fn()
 }))
 vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: vi.fn()
@@ -33,11 +33,11 @@ import { kunTx } from '~/server/db/tx'
 import { transitionRatings } from '~/server/content/rating/transition'
 
 const LOCK =
-  '$queryRaw: SELECT id, patch_id, status FROM patch_rating WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+  '$queryRaw: SELECT id, patch_id AS game_id, status FROM patch_rating WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
 
-const row = (id: number, patchId: number, status: number) => ({
+const row = (id: number, gameId: number, status: number) => ({
   id,
-  patch_id: patchId,
+  game_id: gameId,
   status
 })
 
@@ -75,12 +75,12 @@ describe('评价状态迁移', () => {
     expect(moved).toEqual([{ id: 5, from: 0 }])
     expect(shortLabels()).toEqual([
       LOCK,
-      'patch_rating.updateMany',
+      'game_rating.updateMany',
       'moderation_task.deleteMany',
       'stat.lock',
       'stat.upsert'
     ])
-    expect(rec.argsOf('patch_rating.updateMany')).toEqual([
+    expect(rec.argsOf('game_rating.updateMany')).toEqual([
       {
         where: { id: { in: [5] }, status: { in: [0, 1] } },
         data: { status: 2 }
@@ -108,7 +108,7 @@ describe('评价状态迁移', () => {
     })
 
     expect(moved).toEqual([{ id: 1, from: 1 }])
-    expect(rec.argsOf('patch_rating.updateMany')).toEqual([
+    expect(rec.argsOf('game_rating.updateMany')).toEqual([
       { where: { id: { in: [1] }, status: { in: [1] } }, data: { status: 0 } }
     ])
     expect(rec.labels()).not.toContain('moderation_task.deleteMany')
@@ -133,7 +133,7 @@ describe('评价状态迁移', () => {
       openTasks: 'keep'
     })
 
-    expect(rec.argsOf('patch_rating.updateMany')).toEqual([
+    expect(rec.argsOf('game_rating.updateMany')).toEqual([
       {
         where: { id: { in: [5] }, status: { in: [2] } },
         data: { short_summary: 'restored', status: 0 }
@@ -155,7 +155,7 @@ describe('评价状态迁移的统计重算与缓存失效', () => {
     await transition([5], { from: [from], to, openTasks: 'keep' })
 
     expect(shortLabels().includes('stat.upsert')).toBe(touched)
-    expect(patchContentMock.mock.calls).toEqual(touched ? [[[10]]] : [])
+    expect(gameContentMock.mock.calls).toEqual(touched ? [[[10]]] : [])
   })
 
   it('统计重算失败时迁移一并回滚', async () => {
@@ -168,6 +168,6 @@ describe('评价状态迁移的统计重算与缓存失效', () => {
       transition([5], { from: [1], to: 0, openTasks: 'keep' })
     ).rejects.toThrow('rating stat failed')
     expect(rec.attempts[0].rolledBack).toBe(true)
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 })

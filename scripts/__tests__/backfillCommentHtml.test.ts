@@ -11,7 +11,7 @@ const { findManyMock, updateManyMock, disconnectMock, getKvMock } = vi.hoisted(
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_comment: { findMany: findManyMock, updateMany: updateManyMock },
+    game_comment: { findMany: findManyMock, updateMany: updateManyMock },
     $disconnect: disconnectMock
   }
 }))

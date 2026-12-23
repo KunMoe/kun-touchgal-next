@@ -3,14 +3,14 @@
 import { useState } from 'react'
 import toast from 'react-hot-toast'
 import localforage from 'localforage'
-import { createPatchEditStoreKey, useCreatePatchStore } from '~/store/editStore'
+import { createGameEditStoreKey, useCreateGameStore } from '~/store/editStore'
 import { kunFetchGet } from '~/utils/kunFetch'
 import { normalizeExternalId } from '~/utils/normalizeExternalId'
 import { KunButton } from '~/components/ui/Button'
 import { KunLinkButton } from '~/components/ui/LinkButton'
 
 export const DuplicateCheckButton = () => {
-  const data = useCreatePatchStore((state) => state.data)
+  const data = useCreateGameStore((state) => state.data)
   const [checking, setChecking] = useState(false)
   const [duplicateUniqueId, setDuplicateUniqueId] = useState<string | null>(
     null
@@ -65,9 +65,9 @@ export const DuplicateCheckButton = () => {
   }
 
   const handleClearDraft = async () => {
-    localStorage.removeItem(createPatchEditStoreKey)
-    await localforage.removeItem('kun-patch-banner')
-    await localforage.removeItem('kun-patch-banner-original')
+    localStorage.removeItem(createGameEditStoreKey)
+    await localforage.removeItem('kun-touchgal-banner')
+    await localforage.removeItem('kun-touchgal-banner-original')
     window.location.reload()
   }
 

@@ -5,19 +5,19 @@ const rec = await vi.hoisted(async () =>
     await import('~/server/db/__tests__/recordingTransaction')
   ).recordingTransaction()
 )
-const { patchContentMock } = vi.hoisted(() => ({ patchContentMock: vi.fn() }))
+const { gameContentMock } = vi.hoisted(() => ({ gameContentMock: vi.fn() }))
 
 vi.mock('~/prisma/index', () => rec.module)
 // submit.ts 读审核配置要连 Redis; 这里只用到它的 deletePendingModerationTasks
 vi.mock('~/server/moderation/config', () => ({ getModerationConfig: vi.fn() }))
-vi.mock('~/server/patch/comment/cache', () => ({
-  invalidatePatchCommentCache: vi.fn()
+vi.mock('~/server/game/comment/cache', () => ({
+  invalidateGameCommentCache: vi.fn()
 }))
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCacheByPatchId: patchContentMock
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCacheByGameId: gameContentMock
 }))
-vi.mock('~/server/patch/resource/cache', () => ({
-  invalidatePatchResourceDetailCache: vi.fn()
+vi.mock('~/server/game/resource/cache', () => ({
+  invalidateGameResourceDetailCache: vi.fn()
 }))
 vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: vi.fn()
@@ -36,7 +36,7 @@ import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 const admin = kunTestActor({ uid: 99, role: 4, name: 'admin' })
 
 const created = new Date('2026-01-01T00:00:00.000Z')
-const rating = (id: number, patchId: number, status: number) => ({
+const rating = (id: number, gameId: number, status: number) => ({
   id,
   recommend: 'yes',
   overall: 8,
@@ -45,14 +45,14 @@ const rating = (id: number, patchId: number, status: number) => ({
   spoiler_level: 'none',
   status,
   user_id: id + 100,
-  patch_id: patchId,
+  game_id: gameId,
   created,
   updated: created
 })
-const locked = (id: number, patchId: number, status: number) => ({
+const locked = (id: number, gameId: number, status: number) => ({
   id,
   user_id: id + 100,
-  patch_id: patchId,
+  game_id: gameId,
   status
 })
 
@@ -64,7 +64,7 @@ const shortLabels = () =>
     .labels()
     .map((label) =>
       label.includes('FOR KEY SHARE')
-        ? 'lock patch'
+        ? 'lock game'
         : label.includes('FOR UPDATE')
           ? 'lock rating'
           : label.includes('pg_advisory_xact_lock')
@@ -82,7 +82,7 @@ beforeEach(() => {
   rec.reset()
   vi.resetAllMocks()
   // 事务外快照: 1 隐藏、2 与 3 公开、4 隐藏
-  rec.on('patch_rating.findMany', [
+  rec.on('game_rating.findMany', [
     rating(1, 10, 2),
     rating(2, 10, 0),
     rating(3, 20, 0),
@@ -92,7 +92,7 @@ beforeEach(() => {
 
 describe('deleteRating', () => {
   // 快照与事务之间状态变了: 1 被恢复公开, 3 被隐藏。重算以锁下的当前状态为准
-  it('先锁 patch 再锁评价行, 只重算锁下公开评价所在的补丁', async () => {
+  it('先锁 game 再锁评价行, 只重算锁下公开评价所在的游戏', async () => {
     rec.onRaw(RATING_LOCK, [
       locked(1, 10, 0),
       locked(2, 10, 0),
@@ -107,12 +107,12 @@ describe('deleteRating', () => {
     expect(rec.attempts[0].committed).toBe(true)
     // 举报外键 SET NULL: 删除后按 NULL 目标清理级联置空的孤儿 (锁序一致)
     expect(shortLabels()).toEqual([
-      'lock patch',
+      'lock game',
       'lock rating',
-      'patch_rating.deleteMany',
+      'game_rating.deleteMany',
       'moderation_task.deleteMany',
       'moderation_appeal.deleteMany',
-      'patch_report.deleteMany',
+      'game_report.deleteMany',
       'stat.lock',
       'stat.upsert',
       'admin_log.create'
@@ -121,8 +121,8 @@ describe('deleteRating', () => {
       .labels()
       .find((label) => label.includes('pg_advisory_xact_lock')) as string
     expect(rec.argsOf(statLock)).toEqual([[481002, [10]]])
-    // 公开评价被删 → ratingSummary 变; 隐藏评价所在的补丁 20 / 30 不失效
-    expect(patchContentMock.mock.calls).toEqual([[[10]]])
+    // 公开评价被删 → ratingSummary 变; 隐藏评价所在的游戏 20 / 30 不失效
+    expect(gameContentMock.mock.calls).toEqual([[[10]]])
     expect(logContent()).toContain('批量删除了 4 条评价')
     expect(rec.argsOf('admin_log.create')).toEqual([
       {
@@ -131,7 +131,7 @@ describe('deleteRating', () => {
           user_id: 99,
           actor_name: 'admin',
           content:
-            '管理员 admin 批量删除了 4 条评价\n评价 ID: 1, 2, 3, 4\n评价摘要: [{"id":1,"userId":101,"patchId":10,"recommend":"yes","overall":8,"summaryPreview":"rating-1"},{"id":2,"userId":102,"patchId":10,"recommend":"yes","overall":8,"summaryPreview":"rating-2"},{"id":3,"userId":103,"patchId":20,"recommend":"yes","overall":8,"summaryPreview":"rating-3"},{"id":4,"userId":104,"patchId":30,"recommend":"yes","overall":8,"summaryPreview":"rating-4"}]'
+            '管理员 admin 批量删除了 4 条评价\n评价 ID: 1, 2, 3, 4\n评价摘要: [{"id":1,"userId":101,"gameId":10,"recommend":"yes","overall":8,"summaryPreview":"rating-1"},{"id":2,"userId":102,"gameId":10,"recommend":"yes","overall":8,"summaryPreview":"rating-2"},{"id":3,"userId":103,"gameId":20,"recommend":"yes","overall":8,"summaryPreview":"rating-3"},{"id":4,"userId":104,"gameId":30,"recommend":"yes","overall":8,"summaryPreview":"rating-4"}]'
         }
       }
     ])
@@ -142,7 +142,7 @@ describe('deleteRating', () => {
 
     await deleteRating({ ratingIds: [1, 2, 3, 4] }, admin)
 
-    expect(rec.argsOf('patch_rating.deleteMany')).toEqual([
+    expect(rec.argsOf('game_rating.deleteMany')).toEqual([
       { where: { id: { in: [2] } } }
     ])
     expect(logContent()).toContain('删除了一条评价')
@@ -154,7 +154,7 @@ describe('deleteRating', () => {
           user_id: 99,
           actor_name: 'admin',
           content:
-            '管理员 admin 删除了一条评价\n评价详情: {"id":2,"userId":102,"patchId":10,"recommend":"yes","overall":8,"summaryPreview":"rating-2"}'
+            '管理员 admin 删除了一条评价\n评价详情: {"id":2,"userId":102,"gameId":10,"recommend":"yes","overall":8,"summaryPreview":"rating-2"}'
         }
       }
     ])
@@ -194,17 +194,17 @@ describe('deleteRating', () => {
 
     // 快照只读一次, 事务重放一次; 被回滚的那次不留下任何副作用
     expect(
-      rec.outside.filter((item) => item.label === 'patch_rating.findMany')
+      rec.outside.filter((item) => item.label === 'game_rating.findMany')
     ).toHaveLength(1)
     expect(rec.attempts.map((attempt) => attempt.committed)).toEqual([
       false,
       true
     ])
-    expect(patchContentMock).toHaveBeenCalledTimes(1)
+    expect(gameContentMock).toHaveBeenCalledTimes(1)
   })
 
   it('事务外一条都没读到时不开事务', async () => {
-    rec.on('patch_rating.findMany', [])
+    rec.on('game_rating.findMany', [])
 
     expect(await deleteRating({ ratingIds: [1] }, admin)).toBe(
       '未找到对应的评价'

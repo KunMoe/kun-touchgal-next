@@ -1,16 +1,16 @@
-import { ResourceDetail } from '~/components/patch/resource-detail/ResourceDetail'
+import { ResourceDetail } from '~/components/game/resource-detail/ResourceDetail'
 import { KunBreadcrumbTitle } from '~/components/kun/BreadcrumbTitle'
 import { KunNull } from '~/components/kun/Null'
 import { generateKunMetadataTemplate } from './metadata'
-import { getResourcePageTitle } from '~/utils/patch/getResourcePageTitle'
-import { buildResourceDetailPath } from '~/utils/patch/patchLink'
+import { getResourcePageTitle } from '~/utils/game/getResourcePageTitle'
+import { buildResourceDetailPath } from '~/utils/game/gameLink'
 import { kunGetResourceDetailActions } from './actions'
 import { verifyHeaderCookie } from '~/utils/actions/verifyHeaderCookie'
 import { getViewerContext } from '~/server/viewer/fromHeaders'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
 
-const isValidPatchId = (id: string) => /^[A-Za-z0-9]{8}$/.test(id)
+const isValidGameId = (id: string) => /^[A-Za-z0-9]{8}$/.test(id)
 const isValidResourceId = (resourceId: string) => /^\d{1,7}$/.test(resourceId)
 
 const isNsfwAllowed = async () =>
@@ -24,7 +24,7 @@ export const generateMetadata = async ({
   params
 }: Props): Promise<Metadata> => {
   const { id, resourceId } = await params
-  if (!isValidPatchId(id) || !isValidResourceId(resourceId)) {
+  if (!isValidGameId(id) || !isValidResourceId(resourceId)) {
     return {}
   }
 
@@ -41,7 +41,7 @@ export const generateMetadata = async ({
 
 export default async function Kun({ params }: Props) {
   const { id, resourceId } = await params
-  if (!isValidPatchId(id) || !isValidResourceId(resourceId)) {
+  if (!isValidGameId(id) || !isValidResourceId(resourceId)) {
     notFound()
   }
 
@@ -50,7 +50,7 @@ export default async function Kun({ params }: Props) {
     verifyHeaderCookie(),
     isNsfwAllowed()
   ])
-  // 资源存在但不属于 URL 中的 patch: 与不存在等同, 防跨 patch 拼接链接
+  // 资源存在但不属于 URL 中的 game: 与不存在等同, 防跨 game 拼接链接
   if (detail.resource.uniqueId !== id) {
     notFound()
   }
@@ -61,7 +61,7 @@ export default async function Kun({ params }: Props) {
     <div className="container pt-4 pb-6 mx-auto space-y-6">
       <KunBreadcrumbTitle
         routeKey={`/${id}`}
-        title={isNsfwBlocked ? '' : detail.patchName}
+        title={isNsfwBlocked ? '' : detail.gameName}
       />
       <KunBreadcrumbTitle
         routeKey={buildResourceDetailPath(id, detail.resource.id)}

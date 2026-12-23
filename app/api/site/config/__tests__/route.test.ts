@@ -41,7 +41,7 @@ const savedConfig = {
 
 // 带着登录 cookie 来的请求与游客的请求应答相同: 这个入口不读它
 const request = new Request('http://localhost/api/site/config', {
-  headers: { cookie: 'kun-galgame-patch-moe-token=whatever' }
+  headers: { cookie: 'kun-touchgal-token=whatever' }
 }) as unknown as Parameters<typeof GET>[0]
 
 beforeEach(() => {

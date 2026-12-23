@@ -7,17 +7,17 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_resource: {
+    game_resource: {
       findMany: findManyMock,
       count: countMock
     }
   }
 }))
 
-import { getPatchResource } from '~/app/api/admin/resource/get'
+import { getGameResource } from '~/app/api/admin/resource/get'
 import { adminResourcePaginationSchema } from '~/validations/admin'
 
-describe('getPatchResource 搜索过滤', () => {
+describe('getGameResource 搜索过滤', () => {
   beforeEach(() => {
     findManyMock.mockReset().mockResolvedValue([])
     countMock.mockReset().mockResolvedValue(0)
@@ -30,7 +30,7 @@ describe('getPatchResource 搜索过滤', () => {
       search: 'kun',
       searchType: 'info'
     })
-    await getPatchResource(input)
+    await getGameResource(input)
 
     const { where } = findManyMock.mock.calls[0][0]
     expect(where).toEqual({
@@ -49,7 +49,7 @@ describe('getPatchResource 搜索过滤', () => {
       search: 'magnet:'
     })
     expect(input.searchType).toBe('content')
-    await getPatchResource(input)
+    await getGameResource(input)
 
     const { where } = findManyMock.mock.calls[0][0]
     expect(where).toEqual({
@@ -71,7 +71,7 @@ describe('getPatchResource 搜索过滤', () => {
       limit: 30,
       searchType: 'info'
     })
-    await getPatchResource(input)
+    await getGameResource(input)
 
     const { where } = findManyMock.mock.calls[0][0]
     expect(where).toEqual({})
@@ -84,7 +84,7 @@ describe('getPatchResource 搜索过滤', () => {
       limit: 30,
       resourceId: '233'
     })
-    await getPatchResource(input)
+    await getGameResource(input)
 
     const { where } = findManyMock.mock.calls[0][0]
     expect(where).toEqual({ id: 233 })

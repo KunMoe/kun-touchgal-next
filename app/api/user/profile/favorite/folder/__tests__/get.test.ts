@@ -7,7 +7,7 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    user_patch_favorite_folder: {
+    user_game_favorite_folder: {
       findMany: findManyMock,
       count: countMock
     }
@@ -16,14 +16,14 @@ vi.mock('~/prisma/index', () => ({
 
 import { getFolders } from '~/app/api/user/profile/favorite/folder/get'
 
-const folderRow = (id: number, patchCount: number, added: boolean) => ({
+const folderRow = (id: number, gameCount: number, added: boolean) => ({
   id,
   name: `收藏夹${id}`,
   description: '',
   is_public: true,
   user_id: 42,
-  patch: added ? [{ id: 100 + id, folder_id: id, patch_id: 7 }] : [],
-  _count: { patch: patchCount }
+  game: added ? [{ id: 100 + id, folder_id: id, game_id: 7 }] : [],
+  _count: { game: gameCount }
 })
 
 beforeEach(() => {
@@ -38,7 +38,7 @@ describe('收藏夹计数限定在页面用户的收藏夹内', () => {
     await getFolders({}, 42, 42)
 
     expect(findManyMock.mock.calls[0][0].include._count).toEqual({
-      select: { patch: { where: { folder: { user_id: 42 } } } }
+      select: { game: { where: { folder: { user_id: 42 } } } }
     })
   })
 
@@ -46,7 +46,7 @@ describe('收藏夹计数限定在页面用户的收藏夹内', () => {
     await getFolders({}, 42, 9)
 
     expect(findManyMock.mock.calls[0][0].include._count).toEqual({
-      select: { patch: { where: { folder: { user_id: 42 } } } }
+      select: { game: { where: { folder: { user_id: 42 } } } }
     })
   })
 })
@@ -65,10 +65,10 @@ describe('getFolders', () => {
       folderRow(2, 0, false)
     ])
 
-    const { folders } = await getFolders({ patchId: 7 }, 42, 42)
+    const { folders } = await getFolders({ gameId: 7 }, 42, 42)
 
-    expect(findManyMock.mock.calls[0][0].include.patch).toEqual({
-      where: { patch_id: 7 }
+    expect(findManyMock.mock.calls[0][0].include.game).toEqual({
+      where: { game_id: 7 }
     })
     expect(folders).toEqual([
       {
@@ -77,7 +77,7 @@ describe('getFolders', () => {
         description: '',
         is_public: true,
         isAdd: true,
-        _count: { patch: 5 }
+        _count: { game: 5 }
       },
       {
         id: 2,
@@ -85,7 +85,7 @@ describe('getFolders', () => {
         description: '',
         is_public: true,
         isAdd: false,
-        _count: { patch: 0 }
+        _count: { game: 0 }
       }
     ])
   })
@@ -104,11 +104,7 @@ describe('getFolders', () => {
   it('分页时带 skip/take 并返回总数', async () => {
     countMock.mockResolvedValue(12)
 
-    const { total } = await getFolders(
-      { patchId: 7, page: 3, limit: 5 },
-      42,
-      42
-    )
+    const { total } = await getFolders({ gameId: 7, page: 3, limit: 5 }, 42, 42)
 
     expect(findManyMock.mock.calls[0][0]).toMatchObject({
       orderBy: [{ created: 'desc' }, { id: 'desc' }],

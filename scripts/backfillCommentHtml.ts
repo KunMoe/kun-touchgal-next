@@ -4,7 +4,7 @@ import {
   persistCommentHtml,
   resolveCommentHtml,
   type StaleCommentHtml
-} from '~/server/patch/comment/html'
+} from '~/server/game/comment/html'
 
 const COMMENT_HTML_VERSION = KUN_MARKDOWN_PROFILES.comment.version
 const BATCH_SIZE = 200
@@ -19,7 +19,7 @@ const backfillCommentHtml = async () => {
   let cursorId = 0
 
   while (true) {
-    const batch = await prisma.patch_comment.findMany({
+    const batch = await prisma.game_comment.findMany({
       where: {
         content_html_version: { not: COMMENT_HTML_VERSION },
         id: { gt: cursorId }

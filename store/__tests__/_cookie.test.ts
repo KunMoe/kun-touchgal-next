@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cookieStorage } from '~/store/_cookie'
 
-const storeKey = 'kun-patch-setting-store'
+const storeKey = 'kun-touchgal-setting-store'
 
 const readState = () => {
   const item = cookieStorage.getItem(storeKey)

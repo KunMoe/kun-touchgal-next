@@ -18,7 +18,7 @@ import { KunNull } from '~/components/kun/Null'
 import { KunPagination } from '~/components/kun/Pagination'
 import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
 import { kunLazyDialogFailed } from '~/components/kun/lazy/kunLazyDialogFailed'
-import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'
+import { LazyDialogFallback } from '~/components/game/header/LazyDialogFallback'
 import { LazyCompanyFormModal } from '../form/LazyCompanyFormModal'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { kunFetchGet } from '~/utils/kunFetch'
@@ -53,14 +53,14 @@ const DeleteCompanyModal = kunLazy(
 
 interface Props {
   initialCompany: CompanyDetail
-  initialPatches: GalgameCard[]
+  initialGames: GalgameCard[]
   total: number
   filterEndYear: number
 }
 
 export const CompanyDetailContainer: FC<Props> = ({
   initialCompany,
-  initialPatches,
+  initialGames,
   total,
   filterEndYear
 }) => {
@@ -105,13 +105,13 @@ export const CompanyDetailContainer: FC<Props> = ({
   const [debouncedMinRatingCount] = useDebounce(minRatingCount, 400)
 
   const [company, setCompany] = useState(initialCompany)
-  const [patches, setPatches] = useState<GalgameCard[]>(initialPatches)
+  const [games, setGames] = useState<GalgameCard[]>(initialGames)
   const [totalCount, setTotalCount] = useState(total)
   const [loading, setLoading] = useState(false)
   const latestFetchRequestIdRef = useRef(0)
   const withPageReset = useKunPageReset(setPage)
 
-  const fetchPatches = async () => {
+  const fetchGames = async () => {
     const requestId = latestFetchRequestIdRef.current + 1
     latestFetchRequestIdRef.current = requestId
 
@@ -141,7 +141,7 @@ export const CompanyDetailContainer: FC<Props> = ({
 
       if (typeof response === 'string') {
         kunErrorHandler(response, () => {})
-        setPatches([])
+        setGames([])
         setTotalCount(0)
         return
       }
@@ -157,14 +157,14 @@ export const CompanyDetailContainer: FC<Props> = ({
         return
       }
 
-      setPatches(response.galgames)
+      setGames(response.galgames)
       setTotalCount(response.total)
     } catch (error) {
       if (requestId !== latestFetchRequestIdRef.current) {
         return
       }
 
-      setPatches([])
+      setGames([])
       setTotalCount(0)
       errorReporter(error)
     } finally {
@@ -180,7 +180,7 @@ export const CompanyDetailContainer: FC<Props> = ({
       didSkipInitialFetch.current = true
       return
     }
-    fetchPatches()
+    fetchGames()
   }, [
     page,
     selectedType,
@@ -363,8 +363,8 @@ export const CompanyDetailContainer: FC<Props> = ({
       ) : (
         <div>
           <div className="grid grid-cols-2 gap-2 mx-auto mb-8 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {patches.map((patch) => (
-              <GalgameCard key={patch.id} patch={patch} />
+            {games.map((game) => (
+              <GalgameCard key={game.id} game={game} />
             ))}
           </div>
 

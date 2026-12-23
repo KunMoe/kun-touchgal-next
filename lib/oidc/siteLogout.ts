@@ -9,7 +9,7 @@ import { kunLog } from '~/lib/log.server'
 import type Provider from 'oidc-provider'
 import type { KoaContextWithOIDC } from 'oidc-provider'
 
-const KUN_AUTH_TOKEN_COOKIE = 'kun-galgame-patch-moe-token'
+const KUN_AUTH_TOKEN_COOKIE = 'kun-touchgal-token'
 
 // 与站点登录时写 cookie 的属性一致 (kunCookieOptions, 默认 Path=/), 浏览器才认作同一个 cookie
 const clearSiteCookie = (ctx: KoaContextWithOIDC) => {

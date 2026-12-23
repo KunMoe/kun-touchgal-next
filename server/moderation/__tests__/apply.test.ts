@@ -99,7 +99,7 @@ const ratingTask = (overrides: Partial<moderation_taskModel> = {}) =>
     id: 1,
     content_type: 'rating',
     content_id: 5,
-    patch_id: 10,
+    game_id: 10,
     payload: { text: 'kun' },
     status: 'pending',
     reject_code: '',
@@ -205,9 +205,9 @@ describe('applyModerationVerdict', () => {
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
   })
 
-  // 评论的裁决让它公开或下架, 计数触发器要改 patch 行; 删游戏是拿着 patch 行去级联删评论。
-  // 所以评论行之前先钉住 patch 行 (真库复现在 server/db/__tests__/lockOrder.db.test.ts 的 R4)
-  it('pins the patch row with FOR KEY SHARE before locking a comment row', async () => {
+  // 评论的裁决让它公开或下架, 计数触发器要改 game 行; 删游戏是拿着 game 行去级联删评论。
+  // 所以评论行之前先钉住 game 行 (真库复现在 server/db/__tests__/lockOrder.db.test.ts 的 R4)
+  it('pins the game row with FOR KEY SHARE before locking a comment row', async () => {
     await expect(
       applyModerationVerdict({
         task: ratingTask({ content_type: 'comment', content_id: 7 }),
@@ -232,7 +232,7 @@ describe('applyModerationVerdict', () => {
         task: ratingTask({
           content_type: 'bio',
           content_id: null,
-          patch_id: null,
+          game_id: null,
           payload: { text: 'new bio', bio: 'new bio' }
         }),
         approved: true
@@ -296,7 +296,7 @@ describe('applyModerationVerdict', () => {
         task: ratingTask({
           content_type: 'avatar',
           content_id: null,
-          patch_id: null,
+          game_id: null,
           payload: {
             pendingKey: 'avatar/user_100/pending-abc.avif',
             pendingMiniKey: 'avatar/user_100/pending-abc-mini.avif',
@@ -449,7 +449,7 @@ describe('applyModerationVerdict', () => {
           task: ratingTask({
             content_type: contentType,
             content_id: null,
-            patch_id: null
+            game_id: null
           }),
           approved: false,
           rejectCode: 'AD'
@@ -577,7 +577,7 @@ describe('applyModerationVerdict', () => {
         task: ratingTask({
           content_type: 'bio',
           content_id: null,
-          patch_id: null,
+          game_id: null,
           payload: { text: 'new bio', bio: 'new bio' }
         }),
         approved: false,
@@ -610,7 +610,7 @@ describe('applyModerationVerdict: 载荷解码', () => {
       task: ratingTask({
         content_type: 'bio',
         content_id: null,
-        patch_id: null,
+        game_id: null,
         payload: {
           v: 2,
           segments: [{ label: '签名', kind: 'plain', value: 'new  bio' }],
@@ -633,9 +633,9 @@ describe('applyModerationVerdict: 载荷解码', () => {
         content_type: 'resource',
         payload: {
           v: 2,
-          segments: [{ label: '标题', kind: 'plain', value: 'Patch v1' }],
-          text: '标题: Patch v1 介绍:',
-          name: 'Patch v1'
+          segments: [{ label: '标题', kind: 'plain', value: 'Game v1' }],
+          text: '标题: Game v1 介绍:',
+          name: 'Game v1'
         }
       }),
       approved: false,
@@ -644,7 +644,7 @@ describe('applyModerationVerdict: 载荷解码', () => {
 
     expect(createMessage).toHaveBeenCalledWith(
       expect.objectContaining({
-        content: MODERATION_REJECT_NOTICE.resource('Patch v1')
+        content: MODERATION_REJECT_NOTICE.resource('Game v1')
       }),
       transactionClient
     )
@@ -657,7 +657,7 @@ describe('applyModerationVerdict: 载荷解码', () => {
         task: ratingTask({
           content_type: 'bio',
           content_id: null,
-          patch_id: null,
+          game_id: null,
           payload: { v: 2, segments: 'broken', bio: 'new bio' }
         }),
         approved: true,
@@ -675,7 +675,7 @@ describe('applyModerationVerdict: 载荷解码', () => {
         task: ratingTask({
           content_type: 'bio',
           content_id: null,
-          patch_id: null,
+          game_id: null,
           payload: { v: 2, segments: 'broken', bio: 'new bio' }
         }),
         approved: false,
@@ -695,7 +695,7 @@ describe('applyModerationVerdict: 载荷解码', () => {
         task: ratingTask({
           content_type: 'avatar',
           content_id: null,
-          patch_id: null,
+          game_id: null,
           payload: { pendingLink: 'https://img.kungal.com/only-this.avif' }
         }),
         approved: true
@@ -713,7 +713,7 @@ describe('applyModerationVerdict: 载荷解码', () => {
         task: ratingTask({
           content_type: 'avatar',
           content_id: null,
-          patch_id: null,
+          game_id: null,
           payload: { pendingLink: 'https://img.kungal.com/only-this.avif' }
         }),
         approved: false,
@@ -737,7 +737,7 @@ describe('失败记账留下的痕迹', () => {
     ratingTask({
       content_type: 'avatar',
       content_id: null,
-      patch_id: null,
+      game_id: null,
       payload: {
         pendingKey: 'pending.avif',
         pendingMiniKey: 'pending-mini.avif',

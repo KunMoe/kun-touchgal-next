@@ -45,7 +45,7 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
   let account: typeof import('~/server/account/deleteAccount')
   let counts: typeof import('~/server/account/purgeCounts')
   let userIds: number[] = []
-  let patchIds: number[] = []
+  let gameIds: number[] = []
   let s3Keys: string[] = []
   let baseline = { adminLog: 0, tag: 0, company: 0, blacklist: 0 }
 
@@ -73,8 +73,8 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     await prisma.admin_log.deleteMany({
       where: { id: { gt: baseline.adminLog } }
     })
-    await prisma.patch_tag.deleteMany({ where: { id: { gt: baseline.tag } } })
-    await prisma.patch_company.deleteMany({
+    await prisma.game_tag.deleteMany({ where: { id: { gt: baseline.tag } } })
+    await prisma.game_company.deleteMany({
       where: { id: { gt: baseline.company } }
     })
     await prisma.moderation_blacklist.deleteMany({
@@ -82,13 +82,13 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     })
     await prisma.user.deleteMany({ where: { id: { in: userIds } } })
     await prisma.search_outbox.deleteMany({
-      where: { patch_id: { in: patchIds } }
+      where: { game_id: { in: gameIds } }
     })
     await prisma.s3_deletion_outbox.deleteMany({
       where: { s3_key: { in: s3Keys } }
     })
     userIds = []
-    patchIds = []
+    gameIds = []
     s3Keys = []
     redis.reset()
   })
@@ -110,30 +110,30 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     return user
   }
 
-  const newPatch = async (userId: number) => {
-    const patch = await prisma.patch.create({
+  const newGame = async (userId: number) => {
+    const game = await prisma.game.create({
       data: {
         unique_id: randomUUID().slice(0, 8),
         name: 'account deletion contract',
         user_id: userId
       }
     })
-    patchIds.push(patch.id)
-    return patch
+    gameIds.push(game.id)
+    return game
   }
 
   // 公开资源; 给了 withS3 就带一条 s3 链接, 返回它的 s3_key
   const newResource = async (
     userId: number,
-    patchId: number,
+    gameId: number,
     withS3: boolean
   ) => {
-    const s3Key = `patch/${patchId}/resource/${randomUUID()}/file.zip`
-    const resource = await prisma.patch_resource.create({
+    const s3Key = `patch/${gameId}/resource/${randomUUID()}/file.zip`
+    const resource = await prisma.game_resource.create({
       data: {
         section: 'patch',
         user_id: userId,
-        patch_id: patchId,
+        game_id: gameId,
         links: withS3
           ? {
               create: {
@@ -151,19 +151,19 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     return { resource, s3Key }
   }
 
-  const newComment = (userId: number, patchId: number, parentId?: number) =>
-    prisma.patch_comment.create({
+  const newComment = (userId: number, gameId: number, parentId?: number) =>
+    prisma.game_comment.create({
       data: {
         content: 'c',
         user_id: userId,
-        patch_id: patchId,
+        game_id: gameId,
         parent_id: parentId ?? null
       }
     })
 
-  const newRating = (userId: number, patchId: number) =>
-    prisma.patch_rating.create({
-      data: { recommend: 'yes', overall: 8, user_id: userId, patch_id: patchId }
+  const newRating = (userId: number, gameId: number) =>
+    prisma.game_rating.create({
+      data: { recommend: 'yes', overall: 8, user_id: userId, game_id: gameId }
     })
 
   // 目标用户 T、他人 O、执行删除的超级管理员 A。T 建档 P1, O 建档 P2
@@ -171,8 +171,8 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     const admin = await newUser(KUN_ROLE.SUPER_ADMIN)
     const other = await newUser()
     const target = await newUser()
-    const p1 = await newPatch(target.id)
-    const p2 = await newPatch(other.id)
+    const p1 = await newGame(target.id)
+    const p2 = await newGame(other.id)
 
     // P1 下他人的内容: 随 P1 一起删
     const otherOnP1 = {
@@ -190,20 +190,20 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     const otherReply = await newComment(other.id, p2.id, targetOnP2.comment.id)
     const otherResourceOnP2 = await newResource(other.id, p2.id, false)
     const otherCommentOnP2 = await newComment(other.id, p2.id)
-    await prisma.user_patch_resource_like_relation.create({
+    await prisma.user_game_resource_like_relation.create({
       data: {
         user_id: target.id,
         resource_id: otherResourceOnP2.resource.id
       }
     })
-    await prisma.user_patch_comment_like_relation.create({
+    await prisma.user_game_comment_like_relation.create({
       data: { user_id: target.id, comment_id: otherCommentOnP2.id }
     })
-    await prisma.user_patch_favorite_folder.create({
+    await prisma.user_game_favorite_folder.create({
       data: {
         name: 'fav',
         user_id: target.id,
-        patch: { create: { patch_id: p2.id } }
+        game: { create: { game_id: p2.id } }
       }
     })
     await prisma.user_follow_relation.createMany({
@@ -223,18 +223,18 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
 
     // T 建的共享词条与他写的审计、黑名单: 删号后保留, 归属置空
     const authored = {
-      tag: await prisma.patch_tag.create({
+      tag: await prisma.game_tag.create({
         data: {
           name: `tag-${randomUUID()}`,
           user_id: target.id,
-          patch_relation: { create: { patch_id: p2.id } }
+          game_relation: { create: { game_id: p2.id } }
         }
       }),
-      company: await prisma.patch_company.create({
+      company: await prisma.game_company.create({
         data: {
           name: `company-${randomUUID()}`,
           user_id: target.id,
-          patch_relations: { create: { patch_id: p2.id } }
+          game_relations: { create: { game_id: p2.id } }
         }
       }),
       blacklist: await prisma.moderation_blacklist.create({
@@ -283,7 +283,7 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     it('持有 user 行 FOR UPDATE 期间, 引用该用户的插入拿不到外键锁', async () => {
       const target = await newUser()
       const owner = await newUser()
-      const patch = await newPatch(owner.id)
+      const game = await newGame(owner.id)
       const a = await connect()
       const b = await connect()
       try {
@@ -295,7 +295,7 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
         await b.query('BEGIN')
         await b.query("SET LOCAL lock_timeout = '300ms'")
         const blocked = await b
-          .query(INSERT_RESOURCE, [target.id, patch.id])
+          .query(INSERT_RESOURCE, [target.id, game.id])
           .then(
             () => null,
             (error: { code?: string }) => error
@@ -305,7 +305,7 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
 
         // 锁一放, 同一条插入照常成功: 挡住它的是锁, 不是别的约束
         await a.query('ROLLBACK')
-        const inserted = await b.query(INSERT_RESOURCE, [target.id, patch.id])
+        const inserted = await b.query(INSERT_RESOURCE, [target.id, game.id])
         expect(inserted.rows).toHaveLength(1)
       } finally {
         await a.end()
@@ -316,7 +316,7 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     it('持锁一方删掉 user 行并提交, 排队中的插入以外键错误失败', async () => {
       const target = await newUser()
       const owner = await newUser()
-      const patch = await newPatch(owner.id)
+      const game = await newGame(owner.id)
       const a = await connect()
       const b = await connect()
       try {
@@ -328,7 +328,7 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
         const {
           rows: [{ pid }]
         } = await b.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')
-        const pending = b.query(INSERT_RESOURCE, [target.id, patch.id]).then(
+        const pending = b.query(INSERT_RESOURCE, [target.id, game.id]).then(
           () => null,
           (error: { code?: string; constraint?: string }) => error
         )
@@ -354,7 +354,7 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
         expect(failed?.code).toBe('23503')
         expect(failed?.constraint).toBe('patch_resource_user_id_fkey')
         expect(
-          await prisma.patch_resource.count({ where: { user_id: target.id } })
+          await prisma.game_resource.count({ where: { user_id: target.id } })
         ).toBe(0)
       } finally {
         await a.end()
@@ -366,7 +366,7 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
   it('端到端: 清除、级联、置空与出箱都落在库里', async () => {
     const f = await buildFixture()
     expect(
-      (await prisma.patch.findUniqueOrThrow({ where: { id: f.p2.id } }))
+      (await prisma.game.findUniqueOrThrow({ where: { id: f.p2.id } }))
         .favorite_count
     ).toBe(1)
 
@@ -378,47 +378,47 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     )
 
     // 建档的游戏连同他人挂在下面的内容一起删
-    expect(await prisma.patch.findUnique({ where: { id: f.p1.id } })).toBe(null)
+    expect(await prisma.game.findUnique({ where: { id: f.p1.id } })).toBe(null)
     expect(
-      await prisma.patch_resource.findUnique({
+      await prisma.game_resource.findUnique({
         where: { id: f.otherOnP1.resource.resource.id }
       })
     ).toBe(null)
     expect(
-      await prisma.patch_comment.findUnique({
+      await prisma.game_comment.findUnique({
         where: { id: f.otherOnP1.comment.id }
       })
     ).toBe(null)
     expect(
-      await prisma.patch_rating.findUnique({
+      await prisma.game_rating.findUnique({
         where: { id: f.otherOnP1.rating.id }
       })
     ).toBe(null)
 
     // 他人游戏上的本人内容删掉 (评论连同他人的回复), 他人的内容留着
-    const p2 = await prisma.patch.findUniqueOrThrow({ where: { id: f.p2.id } })
+    const p2 = await prisma.game.findUniqueOrThrow({ where: { id: f.p2.id } })
     expect(
-      await prisma.patch_resource.findUnique({
+      await prisma.game_resource.findUnique({
         where: { id: f.targetOnP2.resource.resource.id }
       })
     ).toBe(null)
     expect(
-      await prisma.patch_comment.findMany({
+      await prisma.game_comment.findMany({
         where: { id: { in: [f.targetOnP2.comment.id, f.otherReply.id] } }
       })
     ).toEqual([])
     expect(
-      await prisma.patch_rating.findUnique({
+      await prisma.game_rating.findUnique({
         where: { id: f.targetOnP2.rating.id }
       })
     ).toBe(null)
     expect(
-      await prisma.patch_resource.findUnique({
+      await prisma.game_resource.findUnique({
         where: { id: f.otherResourceOnP2.resource.id }
       })
     ).not.toBe(null)
     expect(
-      await prisma.patch_comment.findUnique({
+      await prisma.game_comment.findUnique({
         where: { id: f.otherCommentOnP2.id }
       })
     ).not.toBe(null)
@@ -426,8 +426,8 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     expect(p2.favorite_count).toBe(0)
     expect(
       (
-        await prisma.patch_rating_stat.findUnique({
-          where: { patch_id: f.p2.id }
+        await prisma.game_rating_stat.findUnique({
+          where: { game_id: f.p2.id }
         })
       )?.count ?? 0
     ).toBe(0)
@@ -444,26 +444,26 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
       await prisma.user_message.count({ where: { sender_id: f.target.id } })
     ).toBe(0)
     expect(
-      await prisma.user_patch_favorite_folder.count({
+      await prisma.user_game_favorite_folder.count({
         where: { user_id: f.target.id }
       })
     ).toBe(0)
 
     // set-null 类: 行保留, 归属置空; 标签与会社仍挂在 P2 上
-    const tag = await prisma.patch_tag.findUniqueOrThrow({
+    const tag = await prisma.game_tag.findUniqueOrThrow({
       where: { id: f.authored.tag.id },
-      include: { patch_relation: true }
+      include: { game_relation: true }
     })
     expect(tag.user_id).toBe(null)
-    expect(tag.patch_relation.map((relation) => relation.patch_id)).toEqual([
+    expect(tag.game_relation.map((relation) => relation.game_id)).toEqual([
       f.p2.id
     ])
-    const company = await prisma.patch_company.findUniqueOrThrow({
+    const company = await prisma.game_company.findUniqueOrThrow({
       where: { id: f.authored.company.id },
-      include: { patch_relations: true }
+      include: { game_relations: true }
     })
     expect(company.user_id).toBe(null)
-    expect(company.patch_relations).toHaveLength(1)
+    expect(company.game_relations).toHaveLength(1)
     expect(
       (
         await prisma.moderation_blacklist.findUniqueOrThrow({
@@ -515,35 +515,35 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     // 再补上其余的来源与互相重叠的行:
     // 别人收藏了 P1 (两人各一次); T 自己也收藏了 P1, 不算别人的
     for (const user of [f.other, third]) {
-      await prisma.user_patch_favorite_folder.create({
+      await prisma.user_game_favorite_folder.create({
         data: {
           name: 'fav',
           user_id: user.id,
-          patch: { create: { patch_id: f.p1.id } }
+          game: { create: { game_id: f.p1.id } }
         }
       })
     }
-    const ownFolder = await prisma.user_patch_favorite_folder.findFirstOrThrow({
+    const ownFolder = await prisma.user_game_favorite_folder.findFirstOrThrow({
       where: { user_id: f.target.id }
     })
-    await prisma.user_patch_favorite_folder_relation.create({
-      data: { folder_id: ownFolder.id, patch_id: f.p1.id }
+    await prisma.user_game_favorite_folder_relation.create({
+      data: { folder_id: ownFolder.id, game_id: f.p1.id }
     })
     // T 挂在 P2 下的资源, 下面有别人的评论与对它的回复
     const targetResourceId = f.targetOnP2.resource.resource.id
-    const resourceComment = await prisma.patch_comment.create({
+    const resourceComment = await prisma.game_comment.create({
       data: {
         content: 'c',
         user_id: f.other.id,
-        patch_id: f.p2.id,
+        game_id: f.p2.id,
         resource_id: targetResourceId
       }
     })
-    await prisma.patch_comment.create({
+    await prisma.game_comment.create({
       data: {
         content: 'c',
         user_id: third.id,
-        patch_id: f.p2.id,
+        game_id: f.p2.id,
         resource_id: targetResourceId,
         parent_id: resourceComment.id
       }
@@ -561,12 +561,12 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
 
     const others = { in: [f.other.id, third.id] }
     const countOthers = async () => ({
-      resource: await prisma.patch_resource.count({
+      resource: await prisma.game_resource.count({
         where: { user_id: others }
       }),
-      comment: await prisma.patch_comment.count({ where: { user_id: others } }),
-      rating: await prisma.patch_rating.count({ where: { user_id: others } }),
-      favorite: await prisma.user_patch_favorite_folder_relation.count({
+      comment: await prisma.game_comment.count({ where: { user_id: others } }),
+      rating: await prisma.game_rating.count({ where: { user_id: others } }),
+      favorite: await prisma.user_game_favorite_folder_relation.count({
         where: { folder: { user_id: others } }
       })
     })
@@ -575,10 +575,10 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     const preview = await counts.previewAccountDeletion(f.target.id)
     expect(preview).toEqual({
       remaining: {
-        'patch.user_id': 1,
-        'patch_resource.user_id': 1,
-        'patch_comment.user_id': 2,
-        'patch_rating.user_id': 1
+        'game.user_id': 1,
+        'game_resource.user_id': 1,
+        'game_comment.user_id': 2,
+        'game_rating.user_id': 1
       },
       collateral: { resource: 1, comment: 6, rating: 1, favorite: 2 }
     })
@@ -607,10 +607,10 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
   it('预算用尽: 先封禁、内容原样留着, 再请求一次续删完成', async () => {
     const f = await buildFixture()
     const remaining = {
-      'patch.user_id': 1,
-      'patch_resource.user_id': 1,
-      'patch_comment.user_id': 1,
-      'patch_rating.user_id': 1
+      'game.user_id': 1,
+      'game_resource.user_id': 1,
+      'game_comment.user_id': 1,
+      'game_rating.user_id': 1
     }
 
     // 删除之前给管理员确认的计数: 只读, 账号没被封禁; 名下的数与下面没清完时报告的是同一份。
@@ -633,11 +633,11 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
       where: { id: f.target.id }
     })
     expect(banned.status).toBe(2)
-    expect(await prisma.patch.findUnique({ where: { id: f.p1.id } })).not.toBe(
+    expect(await prisma.game.findUnique({ where: { id: f.p1.id } })).not.toBe(
       null
     )
     expect(
-      await prisma.patch_comment.findUnique({
+      await prisma.game_comment.findUnique({
         where: { id: f.targetOnP2.comment.id }
       })
     ).not.toBe(null)
@@ -648,6 +648,6 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     expect(await prisma.user.findUnique({ where: { id: f.target.id } })).toBe(
       null
     )
-    expect(await prisma.patch.findUnique({ where: { id: f.p1.id } })).toBe(null)
+    expect(await prisma.game.findUnique({ where: { id: f.p1.id } })).toBe(null)
   })
 })

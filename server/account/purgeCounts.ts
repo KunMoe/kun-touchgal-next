@@ -13,20 +13,20 @@ import type { PurgedUserReference } from './userReferences'
 // (app/api/__tests__/routeManifest.test.ts), 只读的预览入口的闭包里不该有写入
 export type PurgeCountDb = Pick<
   KunTx,
-  'patch' | 'patch_resource' | 'patch_comment' | 'patch_rating'
+  'game' | 'game_resource' | 'game_comment' | 'game_rating'
 >
 
 const ACCOUNT_PURGE_COUNTS: Record<
   PurgedUserReference,
   (db: PurgeCountDb, uid: number) => Promise<number>
 > = {
-  'patch.user_id': (db, uid) => db.patch.count({ where: { user_id: uid } }),
-  'patch_resource.user_id': (db, uid) =>
-    db.patch_resource.count({ where: { user_id: uid } }),
-  'patch_comment.user_id': (db, uid) =>
-    db.patch_comment.count({ where: { user_id: uid } }),
-  'patch_rating.user_id': (db, uid) =>
-    db.patch_rating.count({ where: { user_id: uid } })
+  'game.user_id': (db, uid) => db.game.count({ where: { user_id: uid } }),
+  'game_resource.user_id': (db, uid) =>
+    db.game_resource.count({ where: { user_id: uid } }),
+  'game_comment.user_id': (db, uid) =>
+    db.game_comment.count({ where: { user_id: uid } }),
+  'game_rating.user_id': (db, uid) =>
+    db.game_rating.count({ where: { user_id: uid } })
 }
 
 // 各类还剩的行数, 为 0 的类不出现。收尾时传事务客户端, 在 user 行锁下调用
@@ -49,21 +49,21 @@ export const countRemaining = async (db: PurgeCountDb, uid: number) => {
 // 重叠, UNION 去重之后每一行只数一次
 const countCollateral = async (uid: number) => {
   const [collateral] = await prisma.$queryRaw<AdminUserDeletionCollateral[]>`
-    WITH RECURSIVE owned_patch AS (
+    WITH RECURSIVE owned_game AS (
       SELECT id FROM patch WHERE user_id = ${uid}
     ),
     doomed_resource AS (
       SELECT id, user_id FROM patch_resource WHERE user_id = ${uid}
       UNION
       SELECT id, user_id FROM patch_resource
-      WHERE patch_id IN (SELECT id FROM owned_patch)
+      WHERE patch_id IN (SELECT id FROM owned_game)
     ),
     doomed_comment AS (
       (
         SELECT id, user_id FROM patch_comment WHERE user_id = ${uid}
         UNION
         SELECT id, user_id FROM patch_comment
-        WHERE patch_id IN (SELECT id FROM owned_patch)
+        WHERE patch_id IN (SELECT id FROM owned_game)
         UNION
         SELECT id, user_id FROM patch_comment
         WHERE resource_id IN (SELECT id FROM doomed_resource)
@@ -82,13 +82,13 @@ const countCollateral = async (uid: number) => {
       )::int AS comment,
       (
         SELECT count(*) FROM patch_rating
-        WHERE patch_id IN (SELECT id FROM owned_patch) AND user_id <> ${uid}
+        WHERE patch_id IN (SELECT id FROM owned_game) AND user_id <> ${uid}
       )::int AS rating,
       (
         SELECT count(*)
         FROM user_patch_favorite_folder_relation fr
         INNER JOIN user_patch_favorite_folder f ON f.id = fr.folder_id
-        WHERE fr.patch_id IN (SELECT id FROM owned_patch)
+        WHERE fr.patch_id IN (SELECT id FROM owned_game)
           AND f.user_id <> ${uid}
       )::int AS favorite`
   return collateral

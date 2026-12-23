@@ -19,11 +19,11 @@ import { fetchGalgameCardsByIds } from '~/server/galgame/cards'
 import { kunPageSlice } from '~/server/db/offsetPage'
 import type { GalgameListResponse } from '~/app/api/utils/galgameListCache'
 import {
-  toPatchWhere,
+  toGameWhere,
   toSearchVisibility,
-  type PatchVisibility,
+  type GameVisibility,
   type PublicListView
-} from '~/server/viewer/patchVisibility'
+} from '~/server/viewer/gameVisibility'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 
 const GALGAME_LIST_CACHE_KEY_PREFIX = 'galgame:list'
@@ -33,7 +33,7 @@ const getGalgameIdsFromSearch = async (
   input: z.infer<typeof galgameSchema>,
   years: string[],
   months: string[],
-  visibility: PatchVisibility
+  visibility: GameVisibility
 ) => {
   const filter = buildGalgameSearchFilter({
     selectedType: input.selectedType,
@@ -63,7 +63,7 @@ const getGalgameFromPrisma = async (
   input: z.infer<typeof galgameSchema>,
   years: string[],
   months: string[],
-  visibilityWhere: Prisma.patchWhereInput
+  visibilityWhere: Prisma.gameWhereInput
 ): Promise<GalgameListResponse> => {
   const {
     selectedType = 'all',
@@ -85,7 +85,7 @@ const getGalgameFromPrisma = async (
   const orderBy = buildGalgameOrderBy(sortField, sortOrder)
 
   const [data, total] = await Promise.all([
-    prisma.patch.findMany({
+    prisma.game.findMany({
       ...kunPageSlice(input, orderBy),
       where: {
         ...dateFilter,
@@ -93,7 +93,7 @@ const getGalgameFromPrisma = async (
       },
       select: GalgameCardSelectField
     }),
-    prisma.patch.count({
+    prisma.game.count({
       where: {
         ...dateFilter,
         ...where
@@ -110,11 +110,11 @@ const queryGalgameList = async (
   input: z.infer<typeof galgameSchema>,
   years: string[],
   months: string[],
-  visibility: PatchVisibility
+  visibility: GameVisibility
 ): Promise<GalgameListResponse> => {
   const result = await withMeiliEngine(
     () => getGalgameIdsFromSearch(input, years, months, visibility),
-    () => getGalgameFromPrisma(input, years, months, toPatchWhere(visibility))
+    () => getGalgameFromPrisma(input, years, months, toGameWhere(visibility))
   )
   if (result.engine === 'basic') {
     return result.value

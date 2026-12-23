@@ -5,22 +5,22 @@ const rec = await vi.hoisted(async () =>
     await import('~/server/db/__tests__/recordingTransaction')
   ).recordingTransaction()
 )
-const { commentPageMock, patchContentMock } = vi.hoisted(() => ({
+const { commentPageMock, gameContentMock } = vi.hoisted(() => ({
   commentPageMock: vi.fn(),
-  patchContentMock: vi.fn()
+  gameContentMock: vi.fn()
 }))
 
 vi.mock('~/prisma/index', () => rec.module)
 // submit.ts 读审核配置要连 Redis; 这里只用到它的 deletePendingModerationTasks
 vi.mock('~/server/moderation/config', () => ({ getModerationConfig: vi.fn() }))
-vi.mock('~/server/patch/comment/cache', () => ({
-  invalidatePatchCommentCache: commentPageMock
+vi.mock('~/server/game/comment/cache', () => ({
+  invalidateGameCommentCache: commentPageMock
 }))
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCacheByPatchId: patchContentMock
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCacheByGameId: gameContentMock
 }))
-vi.mock('~/server/patch/resource/cache', () => ({
-  invalidatePatchResourceDetailCache: vi.fn()
+vi.mock('~/server/game/resource/cache', () => ({
+  invalidateGameResourceDetailCache: vi.fn()
 }))
 vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: vi.fn()
@@ -43,21 +43,21 @@ import type {
 } from '~/server/content/comment/remove'
 
 const LOCK =
-  '$queryRaw: SELECT id, user_id, patch_id, resource_id, status FROM patch_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+  '$queryRaw: SELECT id, user_id, patch_id AS game_id, resource_id, status FROM patch_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
 const SUBTREE =
-  '$queryRaw: WITH RECURSIVE subtree AS ( SELECT id FROM patch_comment WHERE id = ANY(?::int[]) UNION SELECT pc.id FROM patch_comment pc INNER JOIN subtree s ON pc.parent_id = s.id ) SELECT pc.id, pc.patch_id, pc.resource_id, pc.status FROM patch_comment pc WHERE pc.id IN (SELECT id FROM subtree) ORDER BY pc.id FOR UPDATE OF pc'
-const PATCH_LOCK =
+  '$queryRaw: WITH RECURSIVE subtree AS ( SELECT id FROM patch_comment WHERE id = ANY(?::int[]) UNION SELECT pc.id FROM patch_comment pc INNER JOIN subtree s ON pc.parent_id = s.id ) SELECT pc.id, pc.patch_id AS game_id, pc.resource_id, pc.status FROM patch_comment pc WHERE pc.id IN (SELECT id FROM subtree) ORDER BY pc.id FOR UPDATE OF pc'
+const GAME_LOCK =
   '$executeRaw: SELECT id FROM patch WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
-// 评论行之前先钉住 patch 行 (server/db/locks.ts 的 pinPatchRowsOfComments): 删游戏拿着 patch 行
-// 去级联删评论, 评论一侧不能先锁评论行再去改 patch 行
-const PATCH_PIN =
+// 评论行之前先钉住 game 行 (server/db/locks.ts 的 pinGameRowsOfComments): 删游戏拿着 game 行
+// 去级联删评论, 评论一侧不能先锁评论行再去改 game 行
+const GAME_PIN =
   '$executeRaw: SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
 
 const row = (
   id: number,
   status = 0,
   overrides: Record<string, unknown> = {}
-) => ({ id, user_id: 7, patch_id: 10, resource_id: null, status, ...overrides })
+) => ({ id, user_id: 7, game_id: 10, resource_id: null, status, ...overrides })
 
 // 根的锁查询回 locked, 子树的「收集并加锁」回 subtree (缺省等于 locked)
 const seed = (
@@ -67,7 +67,7 @@ const seed = (
   rec.onRaw(/FOR UPDATE$/, locked)
   rec.onRaw(/^WITH RECURSIVE subtree/, subtree)
   // cleanupCommentNotifications 按行反推收件人
-  rec.on('patch_comment.findMany', () =>
+  rec.on('game_comment.findMany', () =>
     subtree.map((item) => ({
       id: item.id,
       user_id: item.user_id,
@@ -75,7 +75,7 @@ const seed = (
       resource_id: item.resource_id,
       parent: null,
       resource: null,
-      patch: { unique_id: 'patch-10' }
+      game: { unique_id: 'game-10' }
     }))
   )
 }
@@ -97,7 +97,7 @@ beforeEach(() => {
 })
 
 describe('评论删除的语句顺序', () => {
-  it('钉住 patch 行 → 锁根行 → 锁子树 (再收集一遍确认没有新行) → 锁 patch 行 → 清通知 → 删根 → 清任务与申诉 → 清孤儿举报', async () => {
+  it('钉住 game 行 → 锁根行 → 锁子树 (再收集一遍确认没有新行) → 锁 game 行 → 清通知 → 删根 → 清任务与申诉 → 清孤儿举报', async () => {
     seed([row(11)], [row(11), row(12)])
 
     const { deletedIds } = await remove([11])
@@ -105,18 +105,18 @@ describe('评论删除的语句顺序', () => {
     expect(deletedIds).toEqual([11, 12])
     expect(rec.attempts[0].committed).toBe(true)
     expect(rec.labels()).toEqual([
-      PATCH_PIN,
+      GAME_PIN,
       LOCK,
       SUBTREE,
       SUBTREE,
-      PATCH_LOCK,
-      'patch_comment.findMany',
+      GAME_LOCK,
+      'game_comment.findMany',
       'user_message.deleteMany',
       'user_message.deleteMany',
-      'patch_comment.deleteMany',
+      'game_comment.deleteMany',
       'moderation_task.deleteMany',
       'moderation_appeal.deleteMany',
-      'patch_report.deleteMany'
+      'game_report.deleteMany'
     ])
   })
 
@@ -125,10 +125,10 @@ describe('评论删除的语句顺序', () => {
 
     await remove([11])
 
-    expect(rec.argsOf('patch_comment.deleteMany')).toEqual([
+    expect(rec.argsOf('game_comment.deleteMany')).toEqual([
       { where: { id: { in: [11] } } }
     ])
-    expect(rec.argsOf('patch_comment.findMany')).toEqual([
+    expect(rec.argsOf('game_comment.findMany')).toEqual([
       expect.objectContaining({ where: { id: { in: [11, 12, 13] } } })
     ])
     expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
@@ -150,20 +150,20 @@ describe('评论删除的语句顺序', () => {
       }
     ])
     // 孤儿举报: 目标已被级联置空且仍未处理
-    expect(rec.argsOf('patch_report.deleteMany')).toEqual([
+    expect(rec.argsOf('game_report.deleteMany')).toEqual([
       { where: { target_type: 'comment', status: 0, comment_id: null } }
     ])
   })
 
   it('批量删除按 id 升序锁根行, 一次清理覆盖全部子树', async () => {
-    seed([row(11), row(21, 0, { patch_id: 20 })])
+    seed([row(11), row(21, 0, { game_id: 20 })])
 
     const { deletedIds } = await remove([21, 11])
 
     expect(rec.argsOf(LOCK)).toEqual([[[21, 11]]])
     expect(rec.argsOf(SUBTREE)).toEqual([[[11, 21]]])
     expect(deletedIds).toEqual([11, 21])
-    expect(rec.argsOf('patch_comment.deleteMany')).toEqual([
+    expect(rec.argsOf('game_comment.deleteMany')).toEqual([
       { where: { id: { in: [11, 21] } } }
     ])
   })
@@ -201,45 +201,45 @@ describe('评论删除的语句顺序', () => {
     expect(rec.argsOf(SUBTREE)).toEqual([[[11]]])
   })
 
-  // 计数触发器只在公开的补丁级评论被删时改 patch 行; 评论行全部锁完之后再锁 patch 行
-  it('patch 行只锁公开的补丁级评论所属的补丁, 排在全部评论行之后、第一条清理语句之前', async () => {
+  // 计数触发器只在公开的游戏级评论被删时改 game 行; 评论行全部锁完之后再锁 game 行
+  it('game 行只锁公开的游戏级评论所属的游戏, 排在全部评论行之后、第一条清理语句之前', async () => {
     seed(
-      [row(11, 0, { patch_id: 30 })],
+      [row(11, 0, { game_id: 30 })],
       [
-        row(11, 0, { patch_id: 30 }),
-        row(12, 0, { patch_id: 30 }),
-        row(13, 2, { patch_id: 20 }),
-        row(14, 0, { patch_id: 10, resource_id: 5 })
+        row(11, 0, { game_id: 30 }),
+        row(12, 0, { game_id: 30 }),
+        row(13, 2, { game_id: 20 }),
+        row(14, 0, { game_id: 10, resource_id: 5 })
       ]
     )
 
     await remove([11])
 
-    expect(rec.argsOf(PATCH_LOCK)).toEqual([[[30]]])
+    expect(rec.argsOf(GAME_LOCK)).toEqual([[[30]]])
     const labels = rec.labels()
-    expect(labels.indexOf(PATCH_LOCK)).toBeGreaterThan(
+    expect(labels.indexOf(GAME_LOCK)).toBeGreaterThan(
       labels.lastIndexOf(SUBTREE)
     )
-    expect(labels.indexOf(PATCH_LOCK)).toBeLessThan(
-      labels.indexOf('patch_comment.findMany')
+    expect(labels.indexOf(GAME_LOCK)).toBeLessThan(
+      labels.indexOf('game_comment.findMany')
     )
   })
 
   // 根是隐藏的 (申诉驳回只删隐藏态), 它下面的公开回复被级联删除时照样触发计数触发器
-  it('patch 行按整棵子树判定, 不只看根: 隐藏的根带着公开回复时也要锁', async () => {
+  it('game 行按整棵子树判定, 不只看根: 隐藏的根带着公开回复时也要锁', async () => {
     seed([row(11, 2)], [row(11, 2), row(12, 0)])
 
     await remove([11], { statusIn: [2] })
 
-    expect(rec.argsOf(PATCH_LOCK)).toEqual([[[10]]])
+    expect(rec.argsOf(GAME_LOCK)).toEqual([[[10]]])
   })
 
-  it('被删的行里没有公开的补丁级评论时不锁 patch 行', async () => {
+  it('被删的行里没有公开的游戏级评论时不锁 game 行', async () => {
     seed([row(11, 2), row(12, 0, { resource_id: 5 })])
 
     await remove([11, 12])
 
-    expect(rec.labels()).not.toContain(PATCH_LOCK)
+    expect(rec.labels()).not.toContain(GAME_LOCK)
   })
 
   // 举报处理要先把本次收集到的举报转为历史, 再由它自己清剩下的孤儿
@@ -248,7 +248,7 @@ describe('评论删除的语句顺序', () => {
 
     await remove([11], undefined, 'caller')
 
-    expect(rec.labels()).not.toContain('patch_report.deleteMany')
+    expect(rec.labels()).not.toContain('game_report.deleteMany')
     expect(rec.labels().at(-1)).toBe('moderation_appeal.deleteMany')
   })
 })
@@ -268,7 +268,7 @@ describe('守卫在行锁下判定', () => {
       expect(plan.skipped).toEqual([{ id: 11, reason: 'status', status }])
       expect(deletedIds).toEqual([])
       // 内容保留时, 它的通知、审核任务、申诉、举报都要留着
-      expect(rec.labels()).toEqual([PATCH_PIN, LOCK])
+      expect(rec.labels()).toEqual([GAME_PIN, LOCK])
       expect(commentPageMock).not.toHaveBeenCalled()
     }
   )
@@ -279,7 +279,7 @@ describe('守卫在行锁下判定', () => {
     const { plan } = await remove([11], { statusIn: [0] })
 
     expect(plan.skipped).toEqual([{ id: 11, reason: 'gone' }])
-    expect(rec.labels()).toEqual([PATCH_PIN, LOCK])
+    expect(rec.labels()).toEqual([GAME_PIN, LOCK])
   })
 
   it('ownerUid 不是作者时报 owner', async () => {
@@ -288,7 +288,7 @@ describe('守卫在行锁下判定', () => {
     const { plan } = await remove([11], { statusIn: [0], ownerUid: 8 })
 
     expect(plan.skipped).toEqual([{ id: 11, reason: 'owner' }])
-    expect(rec.labels()).toEqual([PATCH_PIN, LOCK])
+    expect(rec.labels()).toEqual([GAME_PIN, LOCK])
   })
 
   it('作者本人、状态符合时放行', async () => {
@@ -327,22 +327,22 @@ describe('守卫在行锁下判定', () => {
 })
 
 describe('提交后的缓存失效由被删行的状态推导', () => {
-  it('删除公开评论: 评论分页缓存与补丁详情缓存都失效', async () => {
+  it('删除公开评论: 评论分页缓存与游戏详情缓存都失效', async () => {
     seed([row(11)])
 
     await remove([11])
 
     expect(commentPageMock.mock.calls).toEqual([[10]])
-    expect(patchContentMock.mock.calls).toEqual([[[10]]])
+    expect(gameContentMock.mock.calls).toEqual([[[10]]])
   })
 
-  it('资源评论不计入补丁的评论数, 只失效分页缓存', async () => {
+  it('资源评论不计入游戏的评论数, 只失效分页缓存', async () => {
     seed([row(11, 0, { resource_id: 5 })])
 
     await remove([11])
 
     expect(commentPageMock.mock.calls).toEqual([[10]])
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 
   // 回复行与根一样在行锁下读到, 状态就是删除瞬间的状态
@@ -352,7 +352,7 @@ describe('提交后的缓存失效由被删行的状态推导', () => {
     await remove([11], { statusIn: [2] })
 
     expect(commentPageMock.mock.calls).toEqual([[10]])
-    expect(patchContentMock.mock.calls).toEqual([[[10]]])
+    expect(gameContentMock.mock.calls).toEqual([[[10]]])
   })
 
   it('隐藏的根带着待审回复: 不失效任何缓存', async () => {
@@ -361,7 +361,7 @@ describe('提交后的缓存失效由被删行的状态推导', () => {
     await remove([11], { statusIn: [2] })
 
     expect(commentPageMock).not.toHaveBeenCalled()
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 
   it('没有回复的隐藏或待审评论被删: 不失效任何缓存', async () => {
@@ -370,7 +370,7 @@ describe('提交后的缓存失效由被删行的状态推导', () => {
     await remove([11, 12])
 
     expect(commentPageMock).not.toHaveBeenCalled()
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 
   it('事务回滚时不失效缓存', async () => {

@@ -4,10 +4,10 @@ import * as z from 'zod'
 import { cache } from 'react'
 import { safeParseSchema } from '~/utils/actions/safeParseSchema'
 import { getTagById } from '~/app/api/tag/get'
-import { getPatchByTag } from '~/app/api/tag/galgame/service'
+import { getGameByTag } from '~/app/api/tag/galgame/service'
 import { getViewerContext } from '~/server/viewer/fromHeaders'
 import { verifyHeaderCookie } from '~/utils/actions/verifyHeaderCookie'
-import { getPatchByTagSchema, getTagByIdSchema } from '~/validations/tag'
+import { getGameByTagSchema, getTagByIdSchema } from '~/validations/tag'
 
 const getCachedTagById = cache((tagId: number) => getTagById({ tagId }))
 
@@ -28,14 +28,14 @@ export const kunGetTagMetadataActions = async (
 }
 
 export const kunGetTagPageDataActions = async (
-  params: z.infer<typeof getPatchByTagSchema>
+  params: z.infer<typeof getGameByTagSchema>
 ) => {
   const payload = await verifyHeaderCookie()
   if (!payload?.uid) {
     return null
   }
 
-  const input = safeParseSchema(getPatchByTagSchema, params)
+  const input = safeParseSchema(getGameByTagSchema, params)
   if (typeof input === 'string') {
     return input
   }
@@ -43,7 +43,7 @@ export const kunGetTagPageDataActions = async (
   const tagPromise = getCachedTagById(input.tagId)
   const responseResultPromise = getViewerContext()
     .then((ctx) => ctx.listView())
-    .then((view) => getPatchByTag(input, view))
+    .then((view) => getGameByTag(input, view))
     .then(
       (response) => ({ status: 'fulfilled' as const, response }),
       (error: unknown) => ({ status: 'rejected' as const, error })

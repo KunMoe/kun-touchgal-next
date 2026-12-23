@@ -18,7 +18,7 @@ const resource = (id: number, fields: Record<string, unknown> = {}) => ({
   ...fields
 })
 
-const patch = (id: number, fields: Record<string, unknown> = {}) => ({
+const game = (id: number, fields: Record<string, unknown> = {}) => ({
   id,
   unique_id: `p${id}`,
   type: ['game'],
@@ -30,12 +30,12 @@ const patch = (id: number, fields: Record<string, unknown> = {}) => ({
 // 按 id 升序、每次至多 limit 行地应答两张表的扫描, 与库的行为一致
 const clientOf = (
   resources: ReturnType<typeof resource>[],
-  patches: ReturnType<typeof patch>[]
+  games: ReturnType<typeof game>[]
 ) => ({
   query: vi.fn(async (sql: string, [cursor, limit]: unknown[]) => {
     const table: { id: number }[] = sql.includes('patch_resource')
       ? resources
-      : patches
+      : games
     return {
       rows: table
         .filter((row) => row.id > (cursor as number))
@@ -46,8 +46,8 @@ const clientOf = (
 
 const verify = (
   resources: ReturnType<typeof resource>[],
-  patches: ReturnType<typeof patch>[] = []
-) => verifyResourceTaxonomy(clientOf(resources, patches))
+  games: ReturnType<typeof game>[] = []
+) => verifyResourceTaxonomy(clientOf(resources, games))
 
 const tallies = (
   map: Map<string, { rows: unknown[]; values: Map<string, number> }>
@@ -59,7 +59,7 @@ const tallies = (
     ])
   )
 
-describe('verifyResourceTaxonomy: patch_resource', () => {
+describe('verifyResourceTaxonomy: game_resource', () => {
   it('按 id 翻完所有分批, 每一批从上一批最后一行的 id 接着读', async () => {
     const rows = Array.from({ length: 2001 }, (_, index) =>
       resource(index * 3 + 1)
@@ -200,29 +200,29 @@ describe('verifyResourceTaxonomy: patch_resource', () => {
   })
 })
 
-describe('verifyResourceTaxonomy: patch 的派生列', () => {
+describe('verifyResourceTaxonomy: game 的派生列', () => {
   it('三列各自的词表外的值都拦收尾', async () => {
-    const { patches } = await verify(
+    const { games } = await verify(
       [],
       [
-        patch(1),
-        patch(2, { type: ['chinese', 'game'], platform: ['android'] }),
-        patch(4, { language: ['chinese'] }),
-        patch(5, { type: null, language: null, platform: null })
+        game(1),
+        game(2, { type: ['chinese', 'game'], platform: ['android'] }),
+        game(4, { language: ['chinese'] }),
+        game(5, { type: null, language: null, platform: null })
       ]
     )
 
-    expect(patches).toMatchObject({
+    expect(games).toMatchObject({
       scanned: 4,
       blockingRows: 2,
       blockingIds: [2, 4]
     })
-    expect(tallies(patches.blocking)).toEqual({
-      'patch.type 含词表外的值': { rows: 1, values: { chinese: 1 } },
-      'patch.platform 含词表外的值': { rows: 1, values: { android: 1 } },
-      'patch.language 含词表外的值': { rows: 1, values: { chinese: 1 } }
+    expect(tallies(games.blocking)).toEqual({
+      'game.type 含词表外的值': { rows: 1, values: { chinese: 1 } },
+      'game.platform 含词表外的值': { rows: 1, values: { android: 1 } },
+      'game.language 含词表外的值': { rows: 1, values: { chinese: 1 } }
     })
-    expect(patches.blocking.get('patch.language 含词表外的值')?.rows).toEqual([
+    expect(games.blocking.get('game.language 含词表外的值')?.rows).toEqual([
       { id: 4, path: '/p4', values: ['chinese'] }
     ])
   })
@@ -230,37 +230,34 @@ describe('verifyResourceTaxonomy: patch 的派生列', () => {
   // 'patch' 可能是已删除的同步任务打的标记, 也可能是旧资源类型聚合上来的: 资源改掉而作品
   // 没重算时两者分不出, 所以一律拦
   it("type 里的 'patch' 同样拦收尾, 不豁免", async () => {
-    const { patches } = await verify(
-      [],
-      [patch(1, { type: ['game', 'patch'] })]
-    )
+    const { games } = await verify([], [game(1, { type: ['game', 'patch'] })])
 
-    expect(patches.blockingIds).toEqual([1])
-    expect(tallies(patches.blocking)).toEqual({
-      'patch.type 含词表外的值': { rows: 1, values: { patch: 1 } }
+    expect(games.blockingIds).toEqual([1])
+    expect(tallies(games.blocking)).toEqual({
+      'game.type 含词表外的值': { rows: 1, values: { patch: 1 } }
     })
   })
 })
 
 describe('isTaxonomyVerified', () => {
   it.each([
-    ['全部干净', [resource(1)], [patch(1)], true],
-    ['资源带词表外的值', [resource(1, { type: ['pc'] })], [patch(1)], false],
+    ['全部干净', [resource(1)], [game(1)], true],
+    ['资源带词表外的值', [resource(1, { type: ['pc'] })], [game(1)], false],
     [
       '只有派生列带词表外的值',
       [resource(1)],
-      [patch(1, { type: ['pc'] })],
+      [game(1, { type: ['pc'] })],
       false
     ],
     [
       "只有派生列的 type 带 'patch'",
       [resource(1)],
-      [patch(1, { type: ['patch'] })],
+      [game(1, { type: ['patch'] })],
       false
     ],
-    ['只有不完整的行', [resource(1, { platform: [] })], [patch(1)], true]
-  ])('%s', async (_, resources, patches, expected) => {
-    expect(isTaxonomyVerified(await verify(resources, patches))).toBe(expected)
+    ['只有不完整的行', [resource(1, { platform: [] })], [game(1)], true]
+  ])('%s', async (_, resources, games, expected) => {
+    expect(isTaxonomyVerified(await verify(resources, games))).toBe(expected)
   })
 })
 
@@ -273,11 +270,11 @@ describe('formatTaxonomyReport', () => {
         resource(3, { platform: ['android'], type: ['pc'] }),
         resource(4, { platform: [] })
       ],
-      [patch(9, { platform: ['android'], type: ['patch'] })]
+      [game(9, { platform: ['android'], type: ['patch'] })]
     )
 
     expect(formatTaxonomyReport(report, 'https://example.com')).toEqual([
-      '一、patch_resource: 扫描 4 行, 无违规 1 行',
+      '一、game_resource: 扫描 4 行, 无违规 1 行',
       '  拦收尾 (值不在词表里, 或类型不属于所在类别): 2 行',
       '    平台含词表外的值: 2 行',
       '      取值: "android" ×2, "ios" ×1',
@@ -290,12 +287,12 @@ describe('formatTaxonomyReport', () => {
       '    平台为空: 1 行',
       '      4  https://example.com/u4/resource/4',
       '',
-      '二、patch 的派生列 type / language / platform: 扫描 1 行',
-      '  拦收尾 (含词表外的值; 资源行改干净后对这些作品重跑 recalcPatchType): 1 行',
-      '    patch.platform 含词表外的值: 1 行',
+      '二、game 的派生列 type / language / platform: 扫描 1 行',
+      '  拦收尾 (含词表外的值; 资源行改干净后对这些作品重跑 recalcGameType): 1 行',
+      '    game.platform 含词表外的值: 1 行',
       '      取值: "android" ×1',
       '      9  https://example.com/p9  "android"',
-      '    patch.type 含词表外的值: 1 行',
+      '    game.type 含词表外的值: 1 行',
       '      取值: "patch" ×1',
       '      9  https://example.com/p9  "patch"'
     ])
@@ -313,7 +310,7 @@ describe('formatTaxonomyReport', () => {
         resource(index + 1, { platform: ['android'] })
       ),
       Array.from({ length: 7 }, (_, index) =>
-        patch(index + 1, { language: ['chinese'] })
+        game(index + 1, { language: ['chinese'] })
       )
     )
     const lines = formatTaxonomyReport(report, '')

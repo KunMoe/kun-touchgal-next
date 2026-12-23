@@ -50,22 +50,22 @@ vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_tag: {
+    game_tag: {
       findMany: tagFindManyMock,
       createMany: tagCreateManyMock
     },
-    patch_tag_relation: {
+    game_tag_relation: {
       findMany: tagRelationFindManyMock,
       createMany: tagRelationCreateManyMock
     },
-    patch_company: {
+    game_company: {
       findMany: companyFindManyMock,
       createMany: companyCreateManyMock
     },
-    patch_company_relation: {
+    game_company_relation: {
       createMany: companyRelationCreateManyMock
     },
-    patch_alias: {
+    game_alias: {
       findMany: aliasFindManyMock,
       createMany: aliasCreateManyMock
     }
@@ -132,12 +132,12 @@ describe('processSubmittedExternalData cache invalidation', () => {
     expect(kunLog).toHaveBeenCalledTimes(2)
     expect(kunLog).toHaveBeenCalledWith(
       'edit.external_data_failed',
-      { source: 'tag', patchId: 1 },
+      { source: 'tag', gameId: 1 },
       tagError
     )
     expect(kunLog).toHaveBeenCalledWith(
       'edit.external_data_failed',
-      { source: 'company', patchId: 1 },
+      { source: 'company', gameId: 1 },
       companyError
     )
   })
@@ -337,7 +337,7 @@ describe('processSubmittedExternalData term identity', () => {
     expect(companyCreateManyMock).not.toHaveBeenCalled()
     expect(companyFindManyMock).toHaveBeenCalledTimes(1)
     expect(companyRelationCreateManyMock).toHaveBeenCalledWith({
-      data: [{ patch_id: 1, company_id: 9 }],
+      data: [{ game_id: 1, company_id: 9 }],
       skipDuplicates: true
     })
   })
@@ -356,7 +356,7 @@ describe('processSubmittedExternalData term identity', () => {
     )
 
     expect(companyRelationCreateManyMock).toHaveBeenCalledWith({
-      data: [{ patch_id: 1, company_id: 8 }],
+      data: [{ game_id: 1, company_id: 8 }],
       skipDuplicates: true
     })
   })
@@ -385,8 +385,8 @@ describe('processSubmittedExternalData term identity', () => {
     })
     expect(companyRelationCreateManyMock).toHaveBeenCalledWith({
       data: [
-        { patch_id: 1, company_id: 9 },
-        { patch_id: 1, company_id: 21 }
+        { game_id: 1, company_id: 9 },
+        { game_id: 1, company_id: 21 }
       ],
       skipDuplicates: true
     })
@@ -504,7 +504,7 @@ describe('processSubmittedExternalData rejected task logging', () => {
     expect(kunLog).toHaveBeenCalledTimes(1)
     expect(kunLog).toHaveBeenCalledWith(
       'edit.external_data_failed',
-      { source: 'company', patchId: 1 },
+      { source: 'company', gameId: 1 },
       error
     )
     expect(tagCreateManyMock).toHaveBeenCalledTimes(1)
@@ -526,7 +526,7 @@ describe('processSubmittedExternalData rejected task logging', () => {
 // 别名只由 update.ts 按 alias 全量同步. 这里若再增量补写, 用户在别名框删掉的
 // Steam 别名会在同一次提交里被补回 (曾经的 steamAliases 通道)
 describe('processSubmittedExternalData aliases', () => {
-  it('never writes patch_alias, even for a legacy steamAliases payload', async () => {
+  it('never writes game_alias, even for a legacy steamAliases payload', async () => {
     await processSubmittedExternalData(
       1,
       { ...EMPTY_DATA, steamAliases: ['Removed Alias'] } as typeof EMPTY_DATA,
@@ -543,7 +543,7 @@ describe('processSubmittedExternalData aliases', () => {
 // 写完之后入搜索出箱归入库函数自己: 调用方各自补的时候, 有整套漏掉的, 也有排在写入之前的
 // (drain 恰在两者之间消费, 之后写入的标签与会社就进不了索引, 对账只比 updated 修不回来)
 describe('processSubmittedExternalData search outbox', () => {
-  it('enqueues the patch once, after every write has settled', async () => {
+  it('enqueues the game once, after every write has settled', async () => {
     tagFindManyMock
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: 3, name: 'ADV' }])
@@ -616,7 +616,7 @@ describe('processSubmittedExternalData search outbox', () => {
     expect(kunLog).toHaveBeenCalledTimes(1)
     expect(kunLog).toHaveBeenCalledWith(
       'search.enqueue_failed',
-      { patchId: 1 },
+      { gameId: 1 },
       error
     )
     expect(invalidateTagCacheMock).toHaveBeenCalledTimes(1)

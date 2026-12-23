@@ -46,7 +46,7 @@ export const kunVersionScope = <P extends KunVersionPolicy>(
   policy
 })
 
-// 日志的 ns 取 family 而不取键: 键里带 uid / patchId, 拿它当节流键等于不节流
+// 日志的 ns 取 family 而不取键: 键里带 uid / gameId, 拿它当节流键等于不节流
 const logFieldsOf = (scopes: readonly KunVersionScope[]) => ({
   ns: [...new Set(scopes.map((scope) => scope.family))].join(','),
   key: scopes.map((scope) => scope.key).join(',')

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { expectFlatConditionalUpdate } from '~/prisma/__tests__/support/sqlShape'
 
-// 写出箱 drain 依赖的编译器输出, 不连库。成功删行与被拒记账都按 (patch_id, seq) 当 CAS 用:
+// 写出箱 drain 依赖的编译器输出, 不连库。成功删行与被拒记账都按 (game_id, seq) 当 CAS 用:
 // 两个条件必须平铺在 DELETE / UPDATE 自己的 WHERE 里, 处理期间有新的入队 (seq 已换发) 时
 // 库在这一行上重新求值才会不命中, 新内容不会被当成已同步删掉、也不会替旧内容背失败次数。
 // 库拿到这些 SQL 之后的行为由 sync.db.test.ts 在真库上守护
@@ -15,7 +15,7 @@ const { recorder, meili } = await vi.hoisted(async () => ({
 
 vi.mock('~/prisma/index', () => recorder.module)
 
-// 夹具的 patch 不存在 (findUnique / findMany 默认读回空), drain 走删除分支
+// 夹具的 game 不存在 (findUnique / findMany 默认读回空), drain 走删除分支
 vi.mock('~/lib/meilisearch', () => ({
   getMeiliClient: () => ({
     index: () => ({
@@ -94,7 +94,7 @@ describe('drainSearchOutbox 发出的 SQL', () => {
     expect(deletes).toHaveLength(1)
     const where = whereOf(deletes[0].sql)
     expect(where).not.toMatch(/\b(SELECT|EXISTS|JOIN|WITH|FROM|IN)\b/i)
-    // 每一对是一个 AND, 对与对之间 OR: 不能拆成 patch_id IN (...) AND seq IN (...)
+    // 每一对是一个 AND, 对与对之间 OR: 不能拆成 game_id IN (...) AND seq IN (...)
     const pair =
       /\((?:"public"\.)?"search_outbox"\."patch_id" = \$\d+ AND (?:"public"\.)?"search_outbox"\."seq" = \$\d+\)/g
     expect(where.match(pair)).toHaveLength(2)

@@ -1,6 +1,6 @@
 import type { KunIsoDate } from '~/types/date'
 
-export interface KunPatchRating {
+export interface KunGameRating {
   id: number
   uniqueId: string
   recommend: string
@@ -12,14 +12,14 @@ export interface KunPatchRating {
   isLike: boolean
   likeCount: number
   userId: number
-  patchId: number
+  gameId: number
   created: KunIsoDate
   updated: KunIsoDate
   user: KunUser
 }
 
-export interface KunPatchRatingInput {
-  patchId: number
+export interface KunGameRatingInput {
+  gameId: number
   recommend: string
   overall: number
   playStatus: string
@@ -27,7 +27,7 @@ export interface KunPatchRatingInput {
   spoilerLevel: string
 }
 
-export interface KunPatchRatingUpdateInput {
+export interface KunGameRatingUpdateInput {
   ratingId: number
   recommend: string
   overall: number

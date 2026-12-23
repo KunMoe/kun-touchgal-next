@@ -16,7 +16,7 @@ describe.skipIf(!dbContractUrl)(
   () => {
     let prisma: Awaited<ReturnType<typeof openDbContract>>
     let userId: number
-    let patchIds: number[]
+    let gameIds: number[]
     let resourceIds: number[]
     let report: TaxonomyReport
 
@@ -28,29 +28,29 @@ describe.skipIf(!dbContractUrl)(
         RETURNING id`
       userId = user.id
 
-      const patches = await prisma.$queryRaw<{ id: number }[]>`
+      const games = await prisma.$queryRaw<{ id: number }[]>`
         INSERT INTO patch (unique_id, name, user_id, updated, type, language, platform)
         SELECT 'v' || lpad(n::text, 7, '0'), 't44', ${userId}, now(),
                '{game}', '{zh-Hans}', '{windows}'
           FROM generate_series(1, ${TOTAL}) AS n
         RETURNING id`
-      patchIds = patches.map((patch) => patch.id).sort((a, b) => a - b)
+      gameIds = games.map((game) => game.id).sort((a, b) => a - b)
       await prisma.$executeRaw`
-        UPDATE patch SET name = name WHERE id <= ${patchIds[999]}`
+        UPDATE patch SET name = name WHERE id <= ${gameIds[999]}`
       // 第一批的最后一行带旧值 (status 不是 0 的作品照样核查), 第二批的第一行三列都是 NULL
       await prisma.$executeRaw`
         UPDATE patch
            SET type = '{chinese,patch}', platform = '{android}', status = 1
-         WHERE id = ${patchIds[1999]}`
+         WHERE id = ${gameIds[1999]}`
       await prisma.$executeRaw`
         UPDATE patch SET type = NULL, language = NULL, platform = NULL
-         WHERE id = ${patchIds[2000]}`
+         WHERE id = ${gameIds[2000]}`
 
       // emulator_type 不给值, 落库是 NULL: 与加列之前的存量行一样
       const resources = await prisma.$queryRaw<{ id: number }[]>`
         INSERT INTO patch_resource
           (section, user_id, patch_id, updated, type, language, platform, model_name)
-        SELECT 'galgame', ${userId}, ${patchIds[0]}, now(),
+        SELECT 'galgame', ${userId}, ${gameIds[0]}, now(),
                '{game}', '{zh-Hans}', '{windows}', ''
           FROM generate_series(1, ${TOTAL})
         RETURNING id`
@@ -132,21 +132,21 @@ describe.skipIf(!dbContractUrl)(
     })
 
     it('派生列: 词表外的值拦收尾, 整列为 NULL 的作品算干净', () => {
-      expect(report.patches).toMatchObject({
+      expect(report.games).toMatchObject({
         scanned: TOTAL,
         blockingRows: 1,
-        blockingIds: [patchIds[1999]]
+        blockingIds: [gameIds[1999]]
       })
       expect(
         Object.fromEntries(
-          [...report.patches.blocking].map(([label, tally]) => [
+          [...report.games.blocking].map(([label, tally]) => [
             label,
             Object.fromEntries(tally.values)
           ])
         )
       ).toEqual({
-        'patch.type 含词表外的值': { chinese: 1, patch: 1 },
-        'patch.platform 含词表外的值': { android: 1 }
+        'game.type 含词表外的值': { chinese: 1, patch: 1 },
+        'game.platform 含词表外的值': { android: 1 }
       })
     })
   }

@@ -128,7 +128,7 @@ bench('探针法自校验（金标准对照）', () => {
 })
 
 bench('待测：markdown 渲染是否同步阻塞事件循环', () => {
-  it('渲染 patch 级病态文档并测探针延迟', async () => {
+  it('渲染 game 级病态文档并测探针延迟', async () => {
     const { elapsed, probeDelay } = await measureProbeDelay(() =>
       renderCommentHtml(pathologicalMarkdown)
     )

@@ -240,7 +240,7 @@ describe('sendVerificationCodeEmail', () => {
 
     const [[name, token, options], [, secondToken]] = cookieSetMock.mock
       .calls as [string, string, Record<string, unknown>][]
-    expect(name).toBe('kun-galgame-patch-moe-email-code-token')
+    expect(name).toBe('kun-touchgal-email-code-token')
     expect(token).toMatch(/^[\w-]{43}$/)
     expect(options).toMatchObject({
       httpOnly: true,
@@ -248,7 +248,7 @@ describe('sendVerificationCodeEmail', () => {
       maxAge: 600
     })
     // 浏览器已经带着上一次的值: 照样换一个新的, 不沿用
-    expect(cookieGetMock('kun-galgame-patch-moe-email-code-token')).toEqual({
+    expect(cookieGetMock('kun-touchgal-email-code-token')).toEqual({
       name,
       value: secondToken
     })

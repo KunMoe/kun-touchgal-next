@@ -1,18 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { findTasksMock, countMock, findPatchesMock, findCommentsMock } =
+const { findTasksMock, countMock, findGamesMock, findCommentsMock } =
   vi.hoisted(() => ({
     findTasksMock: vi.fn(),
     countMock: vi.fn(),
-    findPatchesMock: vi.fn(),
+    findGamesMock: vi.fn(),
     findCommentsMock: vi.fn()
   }))
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
     moderation_task: { findMany: findTasksMock, count: countMock },
-    patch: { findMany: findPatchesMock },
-    patch_comment: { findMany: findCommentsMock }
+    game: { findMany: findGamesMock },
+    game_comment: { findMany: findCommentsMock }
   }
 }))
 
@@ -29,7 +29,7 @@ const baseTask = {
   id: 1,
   content_type: 'comment',
   content_id: null as number | null,
-  patch_id: null as number | null,
+  game_id: null as number | null,
   status: 'pending',
   reject_code: '',
   reject_reason: '',
@@ -51,7 +51,7 @@ describe('getModerationTasks', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     countMock.mockResolvedValue(1)
-    findPatchesMock.mockResolvedValue([])
+    findGamesMock.mockResolvedValue([])
     findCommentsMock.mockResolvedValue([])
   })
 
@@ -94,34 +94,34 @@ describe('getModerationTasks', () => {
     })
   })
 
-  it('resolves patch via patch_id for rating / resource tasks', async () => {
+  it('resolves game via game_id for rating / resource tasks', async () => {
     findTasksMock.mockResolvedValue([
       {
         ...baseTask,
         content_type: 'rating',
         content_id: 11,
-        patch_id: 3
+        game_id: 3
       }
     ])
-    findPatchesMock.mockResolvedValue([
+    findGamesMock.mockResolvedValue([
       { id: 3, name: 'Gal A', unique_id: 'abcd1234' }
     ])
 
     const { tasks } = await getModerationTasks(input)
 
-    expect(findPatchesMock).toHaveBeenCalledWith(
+    expect(findGamesMock).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: { in: [3] } } })
     )
-    expect(tasks[0].patch).toEqual({ uniqueId: 'abcd1234', name: 'Gal A' })
+    expect(tasks[0].game).toEqual({ uniqueId: 'abcd1234', name: 'Gal A' })
     expect(findCommentsMock).not.toHaveBeenCalled()
   })
 
-  it('resolves patch via patch_comment for comment tasks', async () => {
+  it('resolves game via game_comment for comment tasks', async () => {
     findTasksMock.mockResolvedValue([
       { ...baseTask, content_type: 'comment', content_id: 21 }
     ])
     findCommentsMock.mockResolvedValue([
-      { id: 21, patch: { name: 'Gal B', unique_id: 'efgh5678' } }
+      { id: 21, game: { name: 'Gal B', unique_id: 'efgh5678' } }
     ])
 
     const { tasks } = await getModerationTasks(input)
@@ -129,21 +129,21 @@ describe('getModerationTasks', () => {
     expect(findCommentsMock).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: { in: [21] } } })
     )
-    expect(tasks[0].patch).toEqual({ uniqueId: 'efgh5678', name: 'Gal B' })
-    expect(findPatchesMock).not.toHaveBeenCalled()
+    expect(tasks[0].game).toEqual({ uniqueId: 'efgh5678', name: 'Gal B' })
+    expect(findGamesMock).not.toHaveBeenCalled()
   })
 
-  it('returns null patch for user-level tasks and deleted comments', async () => {
+  it('returns null game for user-level tasks and deleted comments', async () => {
     findTasksMock.mockResolvedValue([
       { ...baseTask, id: 1, content_type: 'avatar' },
-      // 评论已删除, patch_comment 反查无结果
+      // 评论已删除, game_comment 反查无结果
       { ...baseTask, id: 2, content_type: 'comment', content_id: 99 }
     ])
 
     const { tasks } = await getModerationTasks(input)
 
-    expect(tasks[0].patch).toBeNull()
-    expect(tasks[1].patch).toBeNull()
+    expect(tasks[0].game).toBeNull()
+    expect(tasks[1].game).toBeNull()
   })
 
   it('文本任务下发用户提交的原文: 单段就是那段文字, 多段逐行带字段名', async () => {
@@ -168,7 +168,7 @@ describe('getModerationTasks', () => {
         payload: {
           v: 2,
           segments: [
-            { label: '标题', kind: 'plain', value: 'Patch <v1>' },
+            { label: '标题', kind: 'plain', value: 'Game <v1>' },
             {
               label: '介绍',
               kind: 'markdown-standard',
@@ -176,8 +176,8 @@ describe('getModerationTasks', () => {
             }
           ],
           // 过渡期双写的降噪文本, 不再展示
-          text: '标题: Patch 介绍: 第一行 第二行',
-          name: 'Patch <v1>'
+          text: '标题: Game 介绍: 第一行 第二行',
+          name: 'Game <v1>'
         }
       },
       {
@@ -196,7 +196,7 @@ describe('getModerationTasks', () => {
 
     expect(tasks.map((task) => task.payload)).toEqual([
       { text: '看这里 <加群 987654321>' },
-      { text: '标题: Patch <v1>\n介绍: 第一行\n第二行', name: 'Patch <v1>' },
+      { text: '标题: Game <v1>\n介绍: 第一行\n第二行', name: 'Game <v1>' },
       { text: '签 名', bio: '签 名' }
     ])
   })

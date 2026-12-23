@@ -7,7 +7,7 @@ export type ContentWhereRow = {
   user_id: number
   resource_id?: number | null
   resource?: ContentWhereRow | null
-  // id、patch_id 这类按标量相等比较的列
+  // id、game_id 这类按标量相等比较的列
   [column: string]: unknown
 }
 

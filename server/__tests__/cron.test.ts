@@ -22,8 +22,8 @@ const { job } = vi.hoisted(() => ({ job: (name: string) => ({ name }) }))
 vi.mock('~/server/tasks/resetDailyTask', () => ({
   resetDailyJob: job('reset_daily')
 }))
-vi.mock('~/server/tasks/flushPatchViewsTask', () => ({
-  flushPatchViewsJob: job('flush_patch_views')
+vi.mock('~/server/tasks/flushGameViewsTask', () => ({
+  flushGameViewsJob: job('flush_game_views')
 }))
 vi.mock('~/server/tasks/moderationTask', () => ({
   moderationJob: job('moderation')
@@ -60,7 +60,7 @@ const report = (overrides: Record<string, unknown> = {}) => ({
   missing: false,
   diffs: [],
   applied: [],
-  patchCount: 1,
+  gameCount: 1,
   maxTotalHits: 20000,
   ...overrides
 })

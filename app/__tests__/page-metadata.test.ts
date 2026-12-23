@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { generateKunMetadataTemplate as patchMetadata } from '~/app/[id]/metadata'
+import { generateKunMetadataTemplate as gameMetadata } from '~/app/[id]/metadata'
 import { generateKunMetadataTemplate as resourceMetadata } from '~/app/[id]/resource/[resourceId]/metadata'
 import { generateKunMetadataTemplate as companyMetadata } from '~/app/company/[id]/metadata'
 import { generateKunMetadataTemplate as docMetadata } from '~/app/doc/[...slug]/metadata'
@@ -15,10 +15,10 @@ import { buildKunSitemap } from '~/server/sitemap/entries'
 import { kunDocumentTitle } from '~/utils/pageMetadata'
 import { APP_DIR, listKunPages } from './support/pages'
 import type { Metadata, ResolvedMetadata } from 'next'
-import type { PatchResourceDetail } from '~/app/api/patch/resource/detail'
+import type { GameResourceDetail } from '~/app/api/game/resource/detail'
 import type { KunBlog } from '~/lib/mdx/types'
 import type { CompanyDetail } from '~/types/api/company'
-import type { Patch, PatchIntroduction } from '~/types/api/patch'
+import type { Game, GameIntroduction } from '~/types/api/game'
 import type { UserInfo } from '~/types/api/user'
 
 // 这份护栏不读 metadata 怎么写, 只看 Next 最终解析出什么: 把每个页面真实的段链
@@ -70,7 +70,7 @@ const SAMPLE_PARAMS: Record<string, string> = {
 // 读数据那一步 (查库、notFound、NSFW 对游客的屏蔽) 不在这份护栏里。
 // 新增带 generateMetadata 的 page / layout 要在这里登记一份夹具
 const DYNAMIC_LAYERS: Record<string, Metadata> = {
-  '[id]/page.tsx': patchMetadata(
+  '[id]/page.tsx': gameMetadata(
     {
       uniqueId: SAMPLE_PARAMS.id,
       name: '某作品',
@@ -81,14 +81,14 @@ const DYNAMIC_LAYERS: Record<string, Metadata> = {
       user: { id: 1, name: '某发布者', avatar: '' },
       created: '2026-01-01T00:00:00.000Z',
       updated: '2026-01-02T00:00:00.000Z'
-    } as Patch,
-    { introduction: '<p>作品简介</p>' } as PatchIntroduction,
+    } as Game,
+    { introduction: '<p>作品简介</p>' } as GameIntroduction,
     false
   ),
   '[id]/resource/[resourceId]/page.tsx': resourceMetadata(
     {
       contentLimit: 'sfw',
-      patchName: '某作品',
+      gameName: '某作品',
       resource: {
         id: Number(SAMPLE_PARAMS.resourceId),
         uniqueId: SAMPLE_PARAMS.id,
@@ -96,7 +96,7 @@ const DYNAMIC_LAYERS: Record<string, Metadata> = {
         section: 'galgame',
         noteHtml: '<p>资源备注</p>'
       }
-    } as PatchResourceDetail,
+    } as GameResourceDetail,
     false
   ),
   'company/[id]/page.tsx': companyMetadata({
@@ -234,7 +234,7 @@ const rootRobots = production.get('/')!.robots
 // 用同一组参数展开的站点地图
 const submitted = new Set(
   buildKunSitemap({
-    patches: [{ uniqueId: SAMPLE_PARAMS.id, resourceUpdateTime: new Date(0) }],
+    games: [{ uniqueId: SAMPLE_PARAMS.id, resourceUpdateTime: new Date(0) }],
     companyIds: [Number(SAMPLE_PARAMS.id)],
     posts: [{ slug: SAMPLE_PARAMS.slug, date: '' }]
   }).map((entry) => entry.url)

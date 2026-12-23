@@ -47,7 +47,7 @@ export const AdminResourceApplyCard = ({ resource, actions }: Props) => {
             href={`/${resource.uniqueId}`}
             className="sm:text-lg text-base font-semibold hover:text-primary-500 transition-colors"
           >
-            {resource.patchName}
+            {resource.gameName}
           </Link>
           {resource.name && (
             <p className="text-sm text-default-600 break-all whitespace-pre-wrap">

@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  patchToSearchDoc,
-  type PatchSearchPayload
+  gameToSearchDoc,
+  type GameSearchPayload
 } from '~/server/search/document'
 
 const {
-  patchFindManyMock,
+  gameFindManyMock,
   getMeiliClientMock,
   getDocumentsMock,
   writeApiMock,
   enqueueBatchMock
 } = vi.hoisted(() => ({
-  patchFindManyMock: vi.fn(),
+  gameFindManyMock: vi.fn(),
   getMeiliClientMock: vi.fn(),
   getDocumentsMock: vi.fn(),
   writeApiMock: vi.fn(),
@@ -19,7 +19,7 @@ const {
 }))
 
 vi.mock('~/prisma/index', () => ({
-  prisma: { patch: { findMany: patchFindManyMock } }
+  prisma: { game: { findMany: gameFindManyMock } }
 }))
 
 vi.mock('~/lib/meilisearch', () => ({
@@ -32,15 +32,15 @@ vi.mock('~/server/search/sync', () => ({
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
-// 真实的构建器; 名字叫 boom 的 patch 构建时抛错 (例如简介嵌套过深撑爆调用栈)
+// 真实的构建器; 名字叫 boom 的 game 构建时抛错 (例如简介嵌套过深撑爆调用栈)
 vi.mock('~/server/search/document', async (importOriginal) => {
   const real = await importOriginal<typeof import('~/server/search/document')>()
   return {
     ...real,
-    patchToSearchDoc: (patch: PatchSearchPayload) =>
-      patch.name === 'boom'
+    gameToSearchDoc: (game: GameSearchPayload) =>
+      game.name === 'boom'
         ? Promise.reject(new RangeError('Maximum call stack size exceeded'))
-        : real.patchToSearchDoc(patch)
+        : real.gameToSearchDoc(game)
   }
 })
 
@@ -53,8 +53,8 @@ import {
 // 文档用真实的构建器, 摘要也是真算的: 判定「过时」的依据正是它
 const payload = (
   id: number,
-  overrides: Partial<PatchSearchPayload> = {}
-): PatchSearchPayload => ({
+  overrides: Partial<GameSearchPayload> = {}
+): GameSearchPayload => ({
   id,
   unique_id: `u${id}`,
   name: `游戏 ${id}`,
@@ -83,15 +83,15 @@ const payload = (
   ...overrides
 })
 
-const hashOf = async (row: PatchSearchPayload) =>
-  (await patchToSearchDoc(row)).docHash
+const hashOf = async (row: GameSearchPayload) =>
+  (await gameToSearchDoc(row)).docHash
 
 // PG 侧 keyset 分批: 先返回给定各批, 再返回空数组终止
-const pgBatches = (...batches: PatchSearchPayload[][]) => {
+const pgBatches = (...batches: GameSearchPayload[][]) => {
   for (const batch of batches) {
-    patchFindManyMock.mockResolvedValueOnce(batch)
+    gameFindManyMock.mockResolvedValueOnce(batch)
   }
-  patchFindManyMock.mockResolvedValueOnce([])
+  gameFindManyMock.mockResolvedValueOnce([])
 }
 
 const indexHas = (docs: { id: number; docHash?: string }[]) => {
@@ -99,7 +99,7 @@ const indexHas = (docs: { id: number; docHash?: string }[]) => {
 }
 
 beforeEach(() => {
-  patchFindManyMock.mockReset()
+  gameFindManyMock.mockReset()
   getDocumentsMock.mockReset()
   writeApiMock.mockReset()
   enqueueBatchMock.mockReset().mockResolvedValue(undefined)
@@ -130,13 +130,13 @@ describe('detectSearchDrift 只读检测', () => {
 
     // total=3 证明后批也并入了: 漏读后批时 id=3 会被当成索引多余项
     expect(drift).toEqual({ total: 3, missing: [], extra: [], stale: [] })
-    expect(patchFindManyMock.mock.calls.map(([args]) => args.where)).toEqual([
+    expect(gameFindManyMock.mock.calls.map(([args]) => args.where)).toEqual([
       { id: { gt: 0 } },
       { id: { gt: 2 } },
       { id: { gt: 3 } }
     ])
-    expect(patchFindManyMock.mock.calls[0][0].orderBy).toEqual({ id: 'asc' })
-    expect(patchFindManyMock.mock.calls[0][0].take).toBe(1000)
+    expect(gameFindManyMock.mock.calls[0][0].orderBy).toEqual({ id: 'asc' })
+    expect(gameFindManyMock.mock.calls[0][0].take).toBe(1000)
     expect(getDocumentsMock.mock.calls[0][0]).toMatchObject({
       fields: ['id', 'docHash'],
       limit: 1000,
@@ -224,7 +224,7 @@ describe('detectSearchDrift 只读检测', () => {
     expect(drift).toEqual({ total: 3, missing: [], extra: [9], stale: [1, 2] })
     expect(kunLog).toHaveBeenCalledExactlyOnceWith(
       'search.reconcile_doc_failed',
-      { patchId: 1 },
+      { gameId: 1 },
       expect.any(RangeError)
     )
   })
@@ -245,7 +245,7 @@ describe('detectSearchDrift 只读检测', () => {
     getMeiliClientMock.mockReturnValue(null)
 
     await expect(detectSearchDrift()).rejects.toThrow('未配置')
-    expect(patchFindManyMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).not.toHaveBeenCalled()
   })
 })
 
@@ -255,7 +255,7 @@ describe('reconcileSearchIndex 检测 + 入箱', () => {
     const stop = new AbortController()
     const reason = new Error('关停')
     indexHas([{ id: 1 }, { id: 2 }, { id: 9 }])
-    patchFindManyMock.mockImplementationOnce(async () => {
+    gameFindManyMock.mockImplementationOnce(async () => {
       stop.abort(reason)
       return [payload(1)]
     })
@@ -264,7 +264,7 @@ describe('reconcileSearchIndex 检测 + 入箱', () => {
     await expect(reconcileSearchIndex({ signal: stop.signal })).rejects.toBe(
       reason
     )
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     expect(enqueueBatchMock).not.toHaveBeenCalled()
   })
 
@@ -280,7 +280,7 @@ describe('reconcileSearchIndex 检测 + 入箱', () => {
       reason
     )
     expect(getDocumentsMock).toHaveBeenCalledTimes(1)
-    expect(patchFindManyMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).not.toHaveBeenCalled()
     expect(enqueueBatchMock).not.toHaveBeenCalled()
   })
 

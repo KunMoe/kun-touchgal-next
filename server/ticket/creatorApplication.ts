@@ -14,7 +14,7 @@ import type { AdminCreator } from '~/types/api/admin'
 // 经它, 提交时在申请人的 user 行锁下再判一次
 
 const countResources = (db: KunTx, uid: number) =>
-  db.patch_resource.count({ where: { user_id: uid } })
+  db.game_resource.count({ where: { user_id: uid } })
 
 // 角色读库里的 user.role, 不读会话里的 (刚被提拔的人会话里还是旧角色)。没有会话、账号已不在
 // 都按游客
@@ -96,7 +96,7 @@ export const listCreatorApplications = async (input: {
             id: true,
             name: true,
             avatar: true,
-            _count: { select: { patch_resource: true } }
+            _count: { select: { game_resource: true } }
           }
         }
       },
@@ -109,7 +109,7 @@ export const listCreatorApplications = async (input: {
     id: row.id,
     status: row.status as CreatorApplicationStatus,
     user: { id: row.user.id, name: row.user.name, avatar: row.user.avatar },
-    resourceCount: row.user._count.patch_resource,
+    resourceCount: row.user._count.game_resource,
     created: toKunIsoDate(row.created)
   }))
   return { creators, total }

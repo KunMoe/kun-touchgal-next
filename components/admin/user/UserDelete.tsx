@@ -34,10 +34,10 @@ const PURGED_LABEL: Record<
   keyof AdminUserDeletionRemaining,
   (count: number) => string
 > = {
-  'patch.user_id': (count) => `Galgame ${count} 个`,
-  'patch_resource.user_id': (count) => `资源 ${count} 条`,
-  'patch_comment.user_id': (count) => `评论 ${count} 条`,
-  'patch_rating.user_id': (count) => `评价 ${count} 条`
+  'game.user_id': (count) => `Galgame ${count} 个`,
+  'game_resource.user_id': (count) => `资源 ${count} 条`,
+  'game_comment.user_id': (count) => `评论 ${count} 条`,
+  'game_rating.user_id': (count) => `评价 ${count} 条`
 }
 
 // 会被连带删掉的别人的内容

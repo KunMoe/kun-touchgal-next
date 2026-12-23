@@ -1,5 +1,5 @@
 // 评论、评价、资源三张内容表 status 列的取值。零 import, 前后端同构。
-// 三张表的「公开」都是 0: 计数触发器、评分统计与 recalcPatchType 都以 status = 0 为公开集
+// 三张表的「公开」都是 0: 计数触发器、评分统计与 recalcGameType 都以 status = 0 为公开集
 
 export const COMMENT_STATUS = { public: 0, pending: 1, hidden: 2 } as const
 
@@ -25,7 +25,7 @@ export type ContentKind = 'comment' | 'rating' | 'resource'
 // 阶段: awaitingApproval 只有资源有
 export type ContentPhase = 'public' | 'pending' | 'awaitingApproval' | 'hidden'
 
-// satisfies 在编译期钉住「三张表的公开都是 0」: 计数触发器、评分统计与 recalcPatchType 都依赖它
+// satisfies 在编译期钉住「三张表的公开都是 0」: 计数触发器、评分统计与 recalcGameType 都依赖它
 export const CONTENT_STATUS = {
   comment: COMMENT_STATUS,
   rating: RATING_STATUS,

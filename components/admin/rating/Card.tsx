@@ -100,7 +100,7 @@ export const RatingCard = ({
                     className="text-primary-500"
                     href={`/${rating.uniqueId}`}
                   >
-                    {rating.patchName}
+                    {rating.gameName}
                   </Link>
                 </span>
               </div>

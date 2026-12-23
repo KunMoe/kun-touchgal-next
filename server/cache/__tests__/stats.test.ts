@@ -25,9 +25,9 @@ describe('kunRecordCacheOutcome', () => {
 
   it('每 5 分钟每个有记录的命名空间输出一行, 输出后清零', async () => {
     const { kunRecordCacheOutcome } = await loadStats()
-    kunRecordCacheOutcome('patch:page', 'hit', 0.4)
-    kunRecordCacheOutcome('patch:page', 'hit', 2.5)
-    kunRecordCacheOutcome('patch:page', 'miss', 9, 7)
+    kunRecordCacheOutcome('game:page', 'hit', 0.4)
+    kunRecordCacheOutcome('game:page', 'hit', 2.5)
+    kunRecordCacheOutcome('game:page', 'miss', 9, 7)
     kunRecordCacheOutcome('message:unread', 'degraded', 600, 4)
 
     vi.advanceTimersByTime(FIVE_MINUTES - 1)
@@ -46,7 +46,7 @@ describe('kunRecordCacheOutcome', () => {
     }
     expect(lines[0]).toEqual({
       ev: 'kun.cache.stats',
-      ns: 'patch:page',
+      ns: 'game:page',
       pid: process.pid,
       t: '2026-11-24T00:05:00.000Z',
       sec: 300,
@@ -99,8 +99,8 @@ describe('kunRecordCacheOutcome', () => {
       const { kunRecordCacheOutcome } = await loadStats()
       expect(setIntervalSpy).not.toHaveBeenCalled()
 
-      kunRecordCacheOutcome('patch:favorite', 'hit', 1)
-      kunRecordCacheOutcome('patch:favorite', 'miss', 2, 1)
+      kunRecordCacheOutcome('game:favorite', 'hit', 1)
+      kunRecordCacheOutcome('game:favorite', 'miss', 2, 1)
 
       expect(setIntervalSpy).toHaveBeenCalledTimes(1)
       const timer = setIntervalSpy.mock.results[0].value as NodeJS.Timeout

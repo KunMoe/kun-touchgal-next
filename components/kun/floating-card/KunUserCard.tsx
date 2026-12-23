@@ -59,8 +59,8 @@ export const KunUserCard = ({ uid, onUnfollowPress }: UserCardProps) => {
 
       <div className="grid grid-cols-3 gap-3 mt-4">
         <KunUserStatCard value={user._count.follower} label="关注者" />
-        <KunUserStatCard value={user._count.patch} label="Galgame 数" />
-        <KunUserStatCard value={user._count.patch_resource} label="资源数" />
+        <KunUserStatCard value={user._count.game} label="Galgame 数" />
+        <KunUserStatCard value={user._count.game_resource} label="资源数" />
       </div>
     </div>
   )

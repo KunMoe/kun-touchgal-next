@@ -32,12 +32,12 @@ const run = async () => {
   if (values['retry-failed']) {
     const failedRows = await prisma.search_outbox.findMany({
       where: { attempts: { gt: 0 } },
-      select: { patch_id: true }
+      select: { game_id: true }
     })
     // 应用写入的入队模式复位失败记录
     await enqueueSearchOutboxBatch(
       prisma,
-      failedRows.map((row) => row.patch_id)
+      failedRows.map((row) => row.game_id)
     )
     console.log(`已复位 ${failedRows.length} 行的失败记录`)
   }
@@ -65,7 +65,7 @@ const run = async () => {
     `出箱: 可取 ${ready} 条，退避中 ${backoff} 条，已隔离 ${quarantined.length} 条`
   )
   for (const row of quarantined.slice(0, QUARANTINE_PRINT_LIMIT)) {
-    console.warn(`  已隔离 patch ${row.patch_id}: ${row.last_error ?? ''}`)
+    console.warn(`  已隔离 game ${row.game_id}: ${row.last_error ?? ''}`)
   }
 }
 

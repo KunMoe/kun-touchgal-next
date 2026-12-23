@@ -2,14 +2,14 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { Prisma } from '~/prisma/generated/prisma/client'
 import { updateFavoriteFolderSchema } from '~/validations/user'
-import type { UserFavoritePatchFolder } from '~/types/api/user'
+import type { UserFavoriteGameFolder } from '~/types/api/user'
 
 export const updateFolder = async (
   input: z.infer<typeof updateFavoriteFolderSchema>,
   uid: number
 ) => {
   try {
-    const { count } = await prisma.user_patch_favorite_folder.updateMany({
+    const { count } = await prisma.user_game_favorite_folder.updateMany({
       where: { id: input.folderId, user_id: uid },
       data: {
         name: input.name,
@@ -30,11 +30,11 @@ export const updateFolder = async (
     throw error
   }
 
-  const folder = await prisma.user_patch_favorite_folder.findUnique({
+  const folder = await prisma.user_game_favorite_folder.findUnique({
     where: { id: input.folderId },
     include: {
       _count: {
-        select: { patch: true }
+        select: { game: true }
       }
     }
   })
@@ -42,7 +42,7 @@ export const updateFolder = async (
     return '未找到该收藏夹'
   }
 
-  const response: UserFavoritePatchFolder = {
+  const response: UserFavoriteGameFolder = {
     name: folder.name,
     id: folder.id,
     description: folder.description,

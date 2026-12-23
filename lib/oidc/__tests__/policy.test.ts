@@ -27,7 +27,7 @@ import {
   SITE_SESSION_UNAVAILABLE_DESCRIPTION
 } from '~/lib/oidc/policy'
 
-const TOKEN_COOKIE = 'kun-galgame-patch-moe-token'
+const TOKEN_COOKIE = 'kun-touchgal-token'
 
 const sessionOf = (uid: number) => ({
   kind: 'authenticated',

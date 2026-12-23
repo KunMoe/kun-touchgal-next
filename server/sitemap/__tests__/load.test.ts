@@ -1,14 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SITEMAP_CACHE_DURATION } from '~/config/cache'
 import { kunMoyuMoe } from '~/config/moyu-moe'
-import {
-  PUBLIC_VISIBILITY,
-  toPatchWhere
-} from '~/server/viewer/patchVisibility'
+import { PUBLIC_VISIBILITY, toGameWhere } from '~/server/viewer/gameVisibility'
 
-const { patchFindManyMock, companyFindManyMock, getAllPostsMock } = vi.hoisted(
+const { gameFindManyMock, companyFindManyMock, getAllPostsMock } = vi.hoisted(
   () => ({
-    patchFindManyMock: vi.fn(),
+    gameFindManyMock: vi.fn(),
     companyFindManyMock: vi.fn(),
     getAllPostsMock: vi.fn()
   })
@@ -16,8 +13,8 @@ const { patchFindManyMock, companyFindManyMock, getAllPostsMock } = vi.hoisted(
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch: { findMany: patchFindManyMock },
-    patch_company: { findMany: companyFindManyMock }
+    game: { findMany: gameFindManyMock },
+    game_company: { findMany: companyFindManyMock }
   }
 }))
 
@@ -40,7 +37,7 @@ describe('kunGetSitemap', () => {
     vi.resetAllMocks()
     vi.resetModules()
     vi.useFakeTimers()
-    patchFindManyMock.mockResolvedValue([
+    gameFindManyMock.mockResolvedValue([
       { unique_id: 'uid00001', resource_update_time: UPDATED }
     ])
     companyFindManyMock.mockResolvedValue([{ id: 3 }])
@@ -56,9 +53,9 @@ describe('kunGetSitemap', () => {
 
     const sitemap = await kunGetSitemap()
 
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
-    expect(patchFindManyMock.mock.calls[0][0]).toStrictEqual({
-      where: toPatchWhere(PUBLIC_VISIBILITY),
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock.mock.calls[0][0]).toStrictEqual({
+      where: toGameWhere(PUBLIC_VISIBILITY),
       select: { unique_id: true, resource_update_time: true }
     })
     expect(companyFindManyMock).toHaveBeenCalledTimes(1)
@@ -81,7 +78,7 @@ describe('kunGetSitemap', () => {
     const second = await kunGetSitemap()
 
     expect(second).toBe(first)
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     expect(companyFindManyMock).toHaveBeenCalledTimes(1)
     expect(getAllPostsMock).toHaveBeenCalledTimes(1)
   })
@@ -91,19 +88,19 @@ describe('kunGetSitemap', () => {
     await kunGetSitemap()
 
     vi.advanceTimersByTime(TTL_MS)
-    patchFindManyMock.mockResolvedValue([
+    gameFindManyMock.mockResolvedValue([
       { unique_id: 'uid00002', resource_update_time: UPDATED }
     ])
     const urls = urlsOf(await kunGetSitemap())
 
-    expect(patchFindManyMock).toHaveBeenCalledTimes(2)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(2)
     expect(urls).toContain(`${origin}/uid00002`)
     expect(urls).not.toContain(`${origin}/uid00001`)
   })
 
   it('加载期间的并发调用共用同一次加载', async () => {
     const rows = Promise.withResolvers<unknown[]>()
-    patchFindManyMock.mockReturnValueOnce(rows.promise)
+    gameFindManyMock.mockReturnValueOnce(rows.promise)
     const kunGetSitemap = await loadKunGetSitemap()
 
     const first = kunGetSitemap()
@@ -111,17 +108,17 @@ describe('kunGetSitemap', () => {
     rows.resolve([{ unique_id: 'uid00001', resource_update_time: UPDATED }])
 
     expect(await second).toBe(await first)
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
   })
 
   it('加载失败不记: 错误交给调用方, 下一次调用重新查库并能成功', async () => {
-    patchFindManyMock.mockRejectedValueOnce(new Error('db down'))
+    gameFindManyMock.mockRejectedValueOnce(new Error('db down'))
     const kunGetSitemap = await loadKunGetSitemap()
 
     await expect(kunGetSitemap()).rejects.toThrow('db down')
     const urls = urlsOf(await kunGetSitemap())
 
-    expect(patchFindManyMock).toHaveBeenCalledTimes(2)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(2)
     expect(urls).toContain(`${origin}/uid00001`)
   })
 
@@ -130,13 +127,13 @@ describe('kunGetSitemap', () => {
     await kunGetSitemap()
 
     vi.advanceTimersByTime(TTL_MS)
-    patchFindManyMock.mockRejectedValueOnce(new Error('db down'))
+    gameFindManyMock.mockRejectedValueOnce(new Error('db down'))
 
     await expect(kunGetSitemap()).rejects.toThrow('db down')
   })
 
   it('查询挂住时到点按失败处理: 等着的请求都收到错误, 下一次调用重新查库', async () => {
-    patchFindManyMock.mockReturnValueOnce(new Promise(() => {}))
+    gameFindManyMock.mockReturnValueOnce(new Promise(() => {}))
     const kunGetSitemap = await loadKunGetSitemap()
 
     const first = kunGetSitemap()
@@ -146,12 +143,12 @@ describe('kunGetSitemap', () => {
       expect(second).rejects.toThrow('站点地图加载超时')
     ])
     await vi.advanceTimersByTimeAsync(LOAD_TIMEOUT_MS - 1)
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     await vi.advanceTimersByTimeAsync(1)
     await failures
 
     const urls = urlsOf(await kunGetSitemap())
-    expect(patchFindManyMock).toHaveBeenCalledTimes(2)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(2)
     expect(urls).toContain(`${origin}/uid00001`)
   })
 

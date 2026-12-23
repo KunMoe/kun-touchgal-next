@@ -7,7 +7,7 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_rating: { findMany: findManyMock, count: countMock }
+    game_rating: { findMany: findManyMock, count: countMock }
   }
 }))
 

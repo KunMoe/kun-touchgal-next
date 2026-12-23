@@ -8,10 +8,10 @@
 import { NextRequest } from 'next/server'
 import { RequestCookies } from 'next/dist/compiled/@edge-runtime/cookies'
 
-export const TOKEN_COOKIE = 'kun-galgame-patch-moe-token'
-export const NSFW_COOKIE = 'kun-patch-setting-store|state|data|kunNsfwEnable'
+export const TOKEN_COOKIE = 'kun-touchgal-token'
+export const NSFW_COOKIE = 'kun-touchgal-setting-store|state|data|kunNsfwEnable'
 export const MIRROR_COOKIE =
-  'kun-patch-setting-store|state|data|kunBlockedTagIds'
+  'kun-touchgal-setting-store|state|data|kunBlockedTagIds'
 
 export interface MatrixPayload {
   iss: string
@@ -155,7 +155,7 @@ const SESSION_TABLE = new Map<string, MatrixSession>(
     .map((session) => [session.token, session])
 )
 
-// ---- 可见性 where 字面量 (getPatchVisibilityWhere 的今日输出形状) ----
+// ---- 可见性 where 字面量 (getGameVisibilityWhere 的今日输出形状) ----
 
 export const SFW = { content_limit: 'sfw' }
 export const NSFW_ONLY = { content_limit: 'nsfw' }
@@ -177,8 +177,8 @@ export const ownStatus = (uid: number) => ({
 })
 
 // 索引命中的 id 回 PG 取卡片 (fetchGalgameCardsByIds): 同一个视角的可见性与 id 条件 AND 在一起
-export const hydrationQueries = (ids: number[], patch: object) => [
-  { call: 'patch.findMany', where: { AND: [{ id: { in: ids } }, patch] } }
+export const hydrationQueries = (ids: number[], game: object) => [
+  { call: 'game.findMany', where: { AND: [{ id: { in: ids } }, game] } }
 ]
 
 // ---- 记录器 ----

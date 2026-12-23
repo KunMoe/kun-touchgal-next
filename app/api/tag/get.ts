@@ -19,9 +19,9 @@ export const tagDetailSelect = {
       avatar: true
     }
   }
-} satisfies Prisma.patch_tagSelect
+} satisfies Prisma.game_tagSelect
 
-type TagDetailRow = Prisma.patch_tagGetPayload<{
+type TagDetailRow = Prisma.game_tagGetPayload<{
   select: typeof tagDetailSelect
 }>
 
@@ -40,7 +40,7 @@ export const getTagById = async (
 ): Promise<TagDetail | string> => {
   const { tagId } = input
 
-  const row = await prisma.patch_tag.findUnique({
+  const row = await prisma.game_tag.findUnique({
     where: { id: tagId },
     select: tagDetailSelect
   })

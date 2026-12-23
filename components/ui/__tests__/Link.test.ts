@@ -20,7 +20,7 @@ const html = (props: LinkProps) =>
 // 站内与否按本站的部署源判 (kunSiteOrigin: 单测里 NODE_ENV 是 test, 取 PROD)
 const SITE = 'https://www.kun.test'
 beforeEach(() => {
-  vi.stubEnv('NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD', SITE)
+  vi.stubEnv('NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD', SITE)
 })
 afterEach(() => {
   vi.unstubAllEnvs()

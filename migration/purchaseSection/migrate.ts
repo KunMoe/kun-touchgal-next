@@ -168,7 +168,7 @@ const applyPlan = async (row: Candidate, plan: MigratePlan) => {
         // FOR UPDATE: 要回填的 dlsite_code / steam_id 是唯一索引列 (LOCK_PROTOCOL 规则 M, 与
         // app/api/edit/update.ts 同一个理由)。之后只写这一行与它的出箱行, 不碰内容行与 user 行
         await tx.$executeRaw`SELECT id FROM patch WHERE id = ${row.id} FOR UPDATE`
-        const current = await tx.patch.findUnique({
+        const current = await tx.game.findUnique({
           where: { id: row.id },
           select: {
             introduction: true,
@@ -188,7 +188,7 @@ const applyPlan = async (row: Candidate, plan: MigratePlan) => {
           ctx.fail('预读之后条目被改动或删除, 重跑即可')
         }
 
-        await tx.patch.update({
+        await tx.game.update({
           where: { id: row.id },
           // undefined 的列不动
           data: {
@@ -202,7 +202,7 @@ const applyPlan = async (row: Candidate, plan: MigratePlan) => {
         })
         await enqueueSearchOutbox(tx, row.id)
         recordKunChanges(ctx, [
-          { kind: 'patch', patchId: row.id, uniqueId: row.unique_id }
+          { kind: 'game', gameId: row.id, uniqueId: row.unique_id }
         ])
       },
       {
@@ -247,7 +247,7 @@ const migratePurchaseSections = async () => {
 
   // 全部条目已有的编号: 候选要回填的编号挂在别的条目上时填不进来 (唯一索引)
   const table = createPurchaseClaimTable()
-  const holders = await prisma.patch.findMany({
+  const holders = await prisma.game.findMany({
     where: {
       OR: [{ dlsite_code: { not: null } }, { steam_id: { not: null } }]
     },
@@ -262,7 +262,7 @@ const migratePurchaseSections = async () => {
 
   // 候选取宽: 提到这个词的都读出来, 认不出的进报告。先定下 id 的名单再分批读正文,
   // 处理过的条目不再命中这个条件, 名单不随处理进度变
-  const candidates = await prisma.patch.findMany({
+  const candidates = await prisma.game.findMany({
     where: { introduction: { contains: PURCHASE_SECTION_MARKER } },
     select: { id: true },
     orderBy: { id: 'asc' }
@@ -276,7 +276,7 @@ const migratePurchaseSections = async () => {
     offset < candidates.length && !stopped;
     offset += PAGE_SIZE
   ) {
-    const rows: Candidate[] = await prisma.patch.findMany({
+    const rows: Candidate[] = await prisma.game.findMany({
       where: {
         id: {
           in: candidates.slice(offset, offset + PAGE_SIZE).map((row) => row.id)

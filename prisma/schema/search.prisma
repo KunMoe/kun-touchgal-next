@@ -1,16 +1,16 @@
-// 搜索索引写出箱：补丁的增量同步意图在此排队，由单一 worker (drainSearchOutbox)
-// 加锁串行消费——读取补丁最新状态后写入 Meilisearch。单 writer + 读最新 从根本上
+// 搜索索引写出箱：游戏的增量同步意图在此排队，由单一 worker (drainSearchOutbox)
+// 加锁串行消费——读取游戏最新状态后写入 Meilisearch。单 writer + 读最新 从根本上
 // 消除并发写的反序覆盖；被 Meilisearch 拒绝的行按 attempts 退避重试，到上限后留在表里不再取
 // (隔离)，引擎整体不可用时不计次数。对账 (reconcile.ts) 发现的漂移同样经这里修回。
-// patch_id 不设外键：补丁删除后仍需入队一条意图，由消费者据 DB 现状执行删除索引。
+// game_id 不设外键：游戏删除后仍需入队一条意图，由消费者据 DB 现状执行删除索引。
 model search_outbox {
-  // 每个补丁至多一行待同步意图，冲突即累加 seq
-  patch_id Int @id
+  // 每个游戏至多一行待同步意图，冲突即累加 seq
+  game_id Int @id @map("patch_id")
   // 认领令牌：每次入队 (新插入与重复入队) 都从全局序列取新值，消费者成功应用后仅当 seq 未被
   // 并发入队改动才删除该行，从而不丢失处理期间到达的新变更。不从 0 起计：删行后重新插入的行
   // 若又是 0，并发的第二个 drain (续锁失败) 会按旧读数把它删掉，那次变更就不再同步。
   // 刻意保持 int4：类型不变，部署窗口里仍在线的旧构建照常读写这一列
-  seq      Int @default(autoincrement())
+  seq     Int @default(autoincrement())
 
   // 这一版内容被 Meilisearch 拒绝的次数与下次可取的时刻 (UTC 墙钟)。应用写入的入队把三列
   // 复位 (内容变了, 毒文档可能已经修好)；对账的入队不复位，已隔离的行不会每晚被拉回重试，

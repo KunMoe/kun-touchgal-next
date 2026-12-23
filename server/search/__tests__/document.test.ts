@@ -25,11 +25,11 @@ import {
   computeSearchDocHash,
   markdownToSearchText,
   parseReleasedDate,
-  patchToSearchDoc
+  gameToSearchDoc
 } from '~/server/search/document'
 import { GALGAME_INDEX_SETTINGS } from '~/server/search/settings'
 import { toSearchText } from '~/server/search/text'
-import type { PatchSearchPayload } from '~/server/search/document'
+import type { GameSearchPayload } from '~/server/search/document'
 
 describe('parseReleasedDate', () => {
   it('完整日期解析出年与月', () => {
@@ -132,7 +132,7 @@ describe('markdownToSearchText', () => {
   })
 })
 
-const basePayload: PatchSearchPayload = {
+const basePayload: GameSearchPayload = {
   id: 1024,
   unique_id: 'abcd1234',
   name: 'サノバウィッチ',
@@ -160,9 +160,9 @@ const basePayload: PatchSearchPayload = {
   rating_stat: { avg_overall: 8.6, count: 87 }
 }
 
-describe('patchToSearchDoc', () => {
+describe('gameToSearchDoc', () => {
   it('完整字段映射', async () => {
-    const doc = await patchToSearchDoc(basePayload)
+    const doc = await gameToSearchDoc(basePayload)
     expect(doc).toEqual({
       id: 1024,
       uniqueId: 'abcd1234',
@@ -202,7 +202,7 @@ describe('patchToSearchDoc', () => {
   // 查询词由 buildSearchQuery 照 toSearchText 规整: 漏掉一个被检索的字段, 它里面的假名就搜不到
   it('被检索的字段都是规整过的文本', async () => {
     const raw = '恋×シンアイ♡彼女'
-    const doc = await patchToSearchDoc({
+    const doc = await gameToSearchDoc({
       ...basePayload,
       name: raw,
       alias: [{ name: raw }],
@@ -220,7 +220,7 @@ describe('patchToSearchDoc', () => {
   })
 
   it('空关联与缺失评分统计取默认值', async () => {
-    const doc = await patchToSearchDoc({
+    const doc = await gameToSearchDoc({
       ...basePayload,
       alias: [],
       tag: [],
@@ -243,8 +243,8 @@ describe('patchToSearchDoc', () => {
 })
 
 describe('computeSearchDocHash 文档摘要', () => {
-  const hashOf = async (payload: PatchSearchPayload) =>
-    (await patchToSearchDoc(payload)).docHash
+  const hashOf = async (payload: GameSearchPayload) =>
+    (await gameToSearchDoc(payload)).docHash
 
   it('计数字段变化不改变摘要: 它们由计数刷新任务单独写入', async () => {
     const base = await hashOf(basePayload)
@@ -261,7 +261,7 @@ describe('computeSearchDocHash 文档摘要', () => {
   })
 
   it('摘要剔除的恰好是全部计数字段', async () => {
-    const doc = await patchToSearchDoc(basePayload)
+    const doc = await gameToSearchDoc(basePayload)
     const { docHash, ...rest } = doc
     for (const field of SEARCH_COUNT_FIELDS) {
       expect(computeSearchDocHash({ ...rest, [field]: -1 })).toBe(docHash)

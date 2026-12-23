@@ -11,7 +11,7 @@ const searchTag = async (
 ) => {
   const { query } = input
 
-  const tags = await prisma.patch_tag.findMany({
+  const tags = await prisma.game_tag.findMany({
     where: {
       ...(blockedTagIds.length ? { id: { notIn: [...blockedTagIds] } } : {}),
       OR: query.map((q) => ({

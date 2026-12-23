@@ -20,7 +20,7 @@ export const getGalgame = async (
     : {}
 
   const [data, total] = await Promise.all([
-    prisma.patch.findMany({
+    prisma.game.findMany({
       where,
       ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
       select: {
@@ -38,7 +38,7 @@ export const getGalgame = async (
         }
       }
     }),
-    prisma.patch.count({ where })
+    prisma.game.count({ where })
   ])
 
   const galgames: AdminGalgame[] = data.map((galgame) => ({

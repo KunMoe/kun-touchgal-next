@@ -10,8 +10,8 @@ const DEV = 'http://127.0.0.1:3000'
 const PROD = 'https://www.kun.test'
 
 const stubAddresses = (dev: string | undefined, prod: string | undefined) => {
-  vi.stubEnv('NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV', dev)
-  vi.stubEnv('NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD', prod)
+  vi.stubEnv('NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV', dev)
+  vi.stubEnv('NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD', prod)
 }
 
 afterEach(() => {
@@ -44,7 +44,7 @@ describe('kunSiteOrigin: 本实例的部署源', () => {
     vi.stubEnv('NODE_ENV', 'production')
     stubAddresses(DEV, PROD)
     expect(kunSiteOrigin()).toBe(PROD)
-    vi.stubEnv('NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD', 'https://mirror.kun.test')
+    vi.stubEnv('NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD', 'https://mirror.kun.test')
     expect(kunSiteOrigin()).toBe('https://mirror.kun.test')
     vi.stubEnv('NODE_ENV', 'development')
     expect(kunSiteOrigin()).toBe(DEV)

@@ -52,9 +52,9 @@ vi.mock('~/prisma', () => ({
     },
     moderation_blacklist: { findMany: findBlacklistMock },
     // 内容行的主键探测 (server/moderation/contentRef.ts)
-    patch_comment: { findUnique: findCommentMock },
-    patch_rating: { findUnique: findRatingMock },
-    patch_resource: { findUnique: findResourceMock }
+    game_comment: { findUnique: findCommentMock },
+    game_rating: { findUnique: findRatingMock },
+    game_resource: { findUnique: findResourceMock }
   }
 }))
 vi.mock('~/lib/redis', () => ({ getKv: getKvMock, setKv: setKvMock }))
@@ -97,7 +97,7 @@ type Row = moderation_taskModel
 type Exclusion = {
   id?: { in: number[] }
   content_type?: string | { in: string[] }
-  patch_id?: null | { in: number[] }
+  game_id?: null | { in: number[] }
   user_id?: { in: number[] }
 }
 type Where = {
@@ -132,11 +132,10 @@ const excludedBy = (row: Row, exclusion: Exclusion) =>
     (typeof exclusion.content_type === 'string'
       ? row.content_type === exclusion.content_type
       : exclusion.content_type.in.includes(row.content_type))) &&
-  (exclusion.patch_id === undefined ||
-    (exclusion.patch_id === null
-      ? row.patch_id === null
-      : row.patch_id !== null &&
-        exclusion.patch_id.in.includes(row.patch_id))) &&
+  (exclusion.game_id === undefined ||
+    (exclusion.game_id === null
+      ? row.game_id === null
+      : row.game_id !== null && exclusion.game_id.in.includes(row.game_id))) &&
   (exclusion.user_id === undefined ||
     exclusion.user_id.in.includes(row.user_id))
 
@@ -185,7 +184,7 @@ const addTask = (overrides: Partial<Row> = {}): Row => {
     id,
     content_type: 'comment',
     content_id: 10,
-    patch_id: null,
+    game_id: null,
     user_id: 7,
     payload: {
       v: 2,
@@ -722,7 +721,7 @@ describe('内容已不在', () => {
       const task = addTask({
         content_type: contentType,
         content_id: 42,
-        patch_id: contentType === 'comment' ? null : 3
+        game_id: contentType === 'comment' ? null : 3
       })
       deleteContent(contentType, 42)
 
@@ -872,24 +871,24 @@ describe('并发与分组', () => {
     expect(applyModerationVerdictMock).toHaveBeenCalledTimes(tasks.length)
   })
 
-  it('同一个 patch 的资源与评价串行, 不同 patch 之间并行', async () => {
+  it('同一个 game 的资源与评价串行, 不同 game 之间并行', async () => {
     const plain = (label: string, id: number) => ({
       v: 2,
       segments: [{ label, kind: 'plain', value: textOf(id) }],
       name: 'n'
     })
-    const resource = addTask({ content_type: 'resource', patch_id: 3 })
+    const resource = addTask({ content_type: 'resource', game_id: 3 })
     resource.payload = plain('标题', resource.id)
-    const rating = addTask({ content_type: 'rating', patch_id: 3 })
+    const rating = addTask({ content_type: 'rating', game_id: 3 })
     rating.payload = plain('评价', rating.id)
-    const otherRating = addTask({ content_type: 'rating', patch_id: 4 })
+    const otherRating = addTask({ content_type: 'rating', game_id: 4 })
     otherRating.payload = plain('评价', otherRating.id)
     const model = holdModelCalls()
 
     const batch = runPool(newWorker())
     await model.settle()
 
-    // patch 3 的第二条要等第一条结算; patch 4 不受它影响
+    // game 3 的第二条要等第一条结算; game 4 不受它影响
     expect(modelCalledFor()).toEqual([resource.id, otherRating.id])
     expect(claimsOf(rating)).toEqual([])
 
@@ -2088,7 +2087,7 @@ describe('连续工作池: 复核补充', () => {
     expect(moderateTextMock).not.toHaveBeenCalled()
   })
 
-  // 新作发售时同一 patch 积压一串评价: 同一 patch 只能一条在途, 它们不该把别的内容挡在窗口外
+  // 新作发售时同一 game 积压一串评价: 同一 game 只能一条在途, 它们不该把别的内容挡在窗口外
   it('一个热点占满候选窗口: 它只占一个槽位, 后面的内容在同一轮里接着开始', async () => {
     const plain = (id: number) => ({
       v: 2,
@@ -2098,7 +2097,7 @@ describe('连续工作池: 复核补充', () => {
     const hot = Array.from({ length: WINDOW + 2 }, (_, index) => {
       const task = addTask({
         content_type: 'rating',
-        patch_id: 3,
+        game_id: 3,
         next_attempt: at(-60_000 + index)
       })
       task.payload = plain(task.id)
@@ -2111,10 +2110,10 @@ describe('连续工作池: 复核补充', () => {
     await settle()
 
     expect(modelCalledFor()).toEqual([hot[0].id, comment.id])
-    // 第二轮的查询排除了在途的 patch
+    // 第二轮的查询排除了在途的 game
     expect(fetchCalls()[2].where).toMatchObject({
       NOT: expect.arrayContaining([
-        { content_type: { in: ['resource', 'rating'] }, patch_id: { in: [3] } }
+        { content_type: { in: ['resource', 'rating'] }, game_id: { in: [3] } }
       ])
     })
     call(comment).succeed()

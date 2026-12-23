@@ -11,7 +11,7 @@ import {
 import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 
 // 搜索写出箱在真实 PostgreSQL 上的行为 (运行方式见 server/db/__tests__/dbContract.ts)。
-// seq 是消费者按 (patch_id, seq) 删行的认领令牌, 要求永不重复; 失败记录由入队复位与否、
+// seq 是消费者按 (game_id, seq) 删行的认领令牌, 要求永不重复; 失败记录由入队复位与否、
 // 退避到期的判定 (无时区列里的 UTC 墙钟) 都要在真库上看: 这些 mock 测不出来
 
 const { meili } = vi.hoisted(() => ({
@@ -23,7 +23,7 @@ const { meili } = vi.hoisted(() => ({
   }
 }))
 
-// drain 用例里 Meilisearch 只答「删掉了」(夹具的 patch 都不存在, drain 走删除分支: 取到一行
+// drain 用例里 Meilisearch 只答「删掉了」(夹具的 game 都不存在, drain 走删除分支: 取到一行
 // 时逐行删, 取到多行时合成一个 deleteDocuments)
 vi.mock('~/lib/meilisearch', () => ({
   getMeiliClient: () =>
@@ -64,7 +64,7 @@ vi.mock('~/server/jobs/lease', () => ({
 describe.skipIf(!dbContractUrl)('search outbox on real PostgreSQL', () => {
   let prisma: Awaited<ReturnType<typeof openDbContract>>
   let sync: typeof import('~/server/search/sync')
-  let patchIds: number[] = []
+  let gameIds: number[] = []
 
   beforeAll(async () => {
     prisma = await openDbContract()
@@ -77,27 +77,27 @@ describe.skipIf(!dbContractUrl)('search outbox on real PostgreSQL', () => {
     meili.deleteTask = { status: 'succeeded' }
     meili.duringBatchWrite = null
     await prisma.search_outbox.deleteMany({
-      where: { patch_id: { in: patchIds } }
+      where: { game_id: { in: gameIds } }
     })
-    patchIds = []
+    gameIds = []
   })
 
   afterAll(async () => {
     await prisma?.$disconnect()
   })
 
-  // patch_id 不设外键, 取 int4 上段的随机值, 不与别的用例相撞
-  const newPatchId = () => {
+  // game_id 不设外键, 取 int4 上段的随机值, 不与别的用例相撞
+  const newGameId = () => {
     const id = randomInt(2_000_000_000, 2_147_483_647)
-    patchIds.push(id)
+    gameIds.push(id)
     return id
   }
 
-  const row = (patchId: number) =>
-    prisma.search_outbox.findUnique({ where: { patch_id: patchId } })
+  const row = (gameId: number) =>
+    prisma.search_outbox.findUnique({ where: { game_id: gameId } })
 
   it('单条与批量的重复入队都换发 seq, 批内重复 id 合并为一行', async () => {
-    const id = newPatchId()
+    const id = newGameId()
     await sync.enqueueSearchOutboxBatch(prisma, [id, id])
     const first = await row(id)
 
@@ -110,17 +110,17 @@ describe.skipIf(!dbContractUrl)('search outbox on real PostgreSQL', () => {
   })
 
   it('删掉之后重新插入的行拿到新的 seq: 按旧读数删行不会带走它', async () => {
-    const id = newPatchId()
+    const id = newGameId()
     await sync.enqueueSearchOutbox(prisma, id)
     const first = await row(id)
     await prisma.search_outbox.deleteMany({
-      where: { patch_id: id, seq: first!.seq }
+      where: { game_id: id, seq: first!.seq }
     })
 
-    // 续锁失败时另一个 drain 还拿着 (patch_id, 旧 seq) 的读数
+    // 续锁失败时另一个 drain 还拿着 (game_id, 旧 seq) 的读数
     await sync.enqueueSearchOutbox(prisma, id)
     const stale = await prisma.search_outbox.deleteMany({
-      where: { patch_id: id, seq: first!.seq }
+      where: { game_id: id, seq: first!.seq }
     })
 
     expect(stale.count).toBe(0)
@@ -134,11 +134,11 @@ describe.skipIf(!dbContractUrl)('search outbox on real PostgreSQL', () => {
   }
 
   it('应用写入的入队复位失败记录, 对账的入队只换发 seq', async () => {
-    const written = newPatchId()
-    const reconciled = newPatchId()
+    const written = newGameId()
+    const reconciled = newGameId()
     await sync.enqueueSearchOutboxBatch(prisma, [written, reconciled])
     await prisma.search_outbox.updateMany({
-      where: { patch_id: { in: [written, reconciled] } },
+      where: { game_id: { in: [written, reconciled] } },
       data: failed
     })
     const before = await row(reconciled)
@@ -160,10 +160,10 @@ describe.skipIf(!dbContractUrl)('search outbox on real PostgreSQL', () => {
 
   it('drain 只取退避已到期、没隔离的行; 被拒时记下次数与 UTC 墙钟的到期时刻', async () => {
     meili.enabled = true
-    const due = newPatchId()
-    const waiting = newPatchId()
-    const quarantined = newPatchId()
-    const rejected = newPatchId()
+    const due = newGameId()
+    const waiting = newGameId()
+    const quarantined = newGameId()
+    const rejected = newGameId()
     await sync.enqueueSearchOutboxBatch(prisma, [
       due,
       waiting,
@@ -171,15 +171,15 @@ describe.skipIf(!dbContractUrl)('search outbox on real PostgreSQL', () => {
       rejected
     ])
     await prisma.search_outbox.updateMany({
-      where: { patch_id: due },
+      where: { game_id: due },
       data: { attempts: 3, next_attempt_at: new Date(Date.now() - 1000) }
     })
     await prisma.search_outbox.updateMany({
-      where: { patch_id: waiting },
+      where: { game_id: waiting },
       data: { attempts: 3, next_attempt_at: new Date(Date.now() + 60_000) }
     })
     await prisma.search_outbox.updateMany({
-      where: { patch_id: quarantined },
+      where: { game_id: quarantined },
       data: { attempts: sync.SEARCH_OUTBOX_MAX_ATTEMPTS }
     })
 
@@ -213,10 +213,10 @@ describe.skipIf(!dbContractUrl)('search outbox on real PostgreSQL', () => {
     expect(await row(rejected)).toMatchObject({ attempts: 1 })
   })
 
-  it('一批写成之后按 (patch_id, seq) 删行: 写入期间又入队的那一行留到下一轮', async () => {
+  it('一批写成之后按 (game_id, seq) 删行: 写入期间又入队的那一行留到下一轮', async () => {
     meili.enabled = true
-    const settled = newPatchId()
-    const rewritten = newPatchId()
+    const settled = newGameId()
+    const rewritten = newGameId()
     await sync.enqueueSearchOutboxBatch(prisma, [settled, rewritten])
     const before = await row(rewritten)
     meili.duringBatchWrite = () => sync.enqueueSearchOutbox(prisma, rewritten)

@@ -157,7 +157,7 @@ export const KUN_LOG_EVENTS = {
   'render.failed': { level: 'error', fields: ['profile'] },
   'comment.html_persist_failed': { level: 'warn', fields: [] },
   'comment.notify_failed': { level: 'error', fields: ['commentId'] },
-  'patch.views_failed': {
+  'game.views_failed': {
     level: 'warn',
     fields: ['op'],
     throttleMs: MINUTE,
@@ -165,7 +165,7 @@ export const KUN_LOG_EVENTS = {
   },
   'edit.external_data_failed': {
     level: 'error',
-    fields: ['source', 'patchId']
+    fields: ['source', 'gameId']
   },
   'tx.settle_failed': { level: 'error', fields: ['tx', 'stage'] },
   'image.encode_failed': { level: 'warn', fields: [] },
@@ -247,11 +247,11 @@ export const KUN_LOG_EVENTS = {
   's3.link_without_key': { level: 'error', fields: ['count'] },
   'banner.pointer_unrecognized': {
     level: 'warn',
-    fields: ['patchId', 'pointer']
+    fields: ['gameId', 'pointer']
   },
   'banner.recycle_enqueue_failed': {
     level: 'error',
-    fields: ['patchId', 'keys']
+    fields: ['gameId', 'keys']
   },
   'upload.promoted_meta_mismatch': {
     level: 'error',
@@ -291,21 +291,21 @@ export const KUN_LOG_EVENTS = {
   },
   'search.total_hits_exceeded': {
     level: 'error',
-    fields: ['patchCount', 'maxTotalHits']
+    fields: ['gameCount', 'maxTotalHits']
   },
   'search.total_hits_near_limit': {
     level: 'warn',
-    fields: ['patchCount', 'maxTotalHits']
+    fields: ['gameCount', 'maxTotalHits']
   },
   // cron 进程启动时的只读比对: 有扩张 / 变更 / 缺索引记 error, 只有收缩 (等 post 阶段下发) 记 warn
   'search.index_drift': { level: 'error', fields: ['missing', 'diffs'] },
   'search.index_drift_contract': { level: 'warn', fields: ['diffs'] },
   'search.index_check_failed': { level: 'error', fields: [] },
-  'search.enqueue_failed': { level: 'error', fields: ['patchId'] },
+  'search.enqueue_failed': { level: 'error', fields: ['gameId'] },
   'search.drain_failed': { level: 'error', fields: [] },
   // 引擎整体收不了写入: 这一行挪后, 本轮停, 不计失败次数
-  'search.outbox_deferred': { level: 'warn', fields: ['patchId'] },
-  // 一批的合并写入 (或读这批 patch) 没成, 这批的行退回逐行, 归因与记账在逐行时做。偶尔一条是
+  'search.outbox_deferred': { level: 'warn', fields: ['gameId'] },
+  // 一批的合并写入 (或读这批 game) 没成, 这批的行退回逐行, 归因与记账在逐行时做。偶尔一条是
   // 有文档被拒; 一直出现而逐行都写得进去, 说明合并任务本身有问题 (例如请求体过大), drain 已
   // 退化成逐行的速度
   'search.outbox_batch_fallback': {
@@ -315,9 +315,9 @@ export const KUN_LOG_EVENTS = {
   },
   'search.outbox_row_failed': {
     level: 'error',
-    fields: ['patchId', 'attempts', 'accounting']
+    fields: ['gameId', 'attempts', 'accounting']
   },
-  'search.reconcile_doc_failed': { level: 'error', fields: ['patchId'] },
+  'search.reconcile_doc_failed': { level: 'error', fields: ['gameId'] },
   'search.reconcile_finished': {
     level: 'info',
     fields: ['total', 'missing', 'extra', 'stale']

@@ -12,7 +12,7 @@ import {
 import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 
 // server/db/locks.ts 的两把锁在真实 PostgreSQL 上的样子 (运行方式见 dbContract.ts)。
-// 1. patch 聚合的重算只剩 patch 行锁这一把互斥量: 行锁被别人拿着时, 重算必须停在它的第一条
+// 1. game 聚合的重算只剩 game 行锁这一把互斥量: 行锁被别人拿着时, 重算必须停在它的第一条
 //    语句上, 放行之后读到的是对方提交后的资源集。先读后锁的话, 这里读到的是旧的资源集, 写回去
 //    就是丢更新。退役的 481001 通告锁全程被第三条连接占着: 重算要是还取它, 就永远走不完
 // 2. 单个键的通告锁: 拿的是两个 int 键的重载、持有到提交、同一个键的后来者真的在等。应用里
@@ -21,8 +21,8 @@ import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 // 3. 一组键的通告锁按键升序逐个取, 与传进来的顺序无关
 
 // 重算提交后的缓存失效落在 Redis 上, 与这里要看的事无关
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCache: vi.fn(async () => undefined)
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCache: vi.fn(async () => undefined)
 }))
 
 vi.mock('~/lib/redis', () => ({
@@ -54,7 +54,7 @@ interface Session {
 
 describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
   let prisma: Awaited<ReturnType<typeof openDbContract>>
-  let recalcPatchType: typeof import('~/server/patch/resource/_helper').recalcPatchType
+  let recalcGameType: typeof import('~/server/game/resource/_helper').recalcGameType
   let kunTx: typeof import('~/server/db/tx').kunTx
   let lockAdvisory: typeof import('~/server/db/locks').lockAdvisory
   let ADVISORY_DOMAIN: typeof import('~/server/db/locks').ADVISORY_DOMAIN
@@ -63,7 +63,7 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
 
   beforeAll(async () => {
     prisma = await openDbContract()
-    ;({ recalcPatchType } = await import('~/server/patch/resource/_helper'))
+    ;({ recalcGameType } = await import('~/server/game/resource/_helper'))
     ;({ kunTx } = await import('~/server/db/tx'))
     ;({ lockAdvisory, ADVISORY_DOMAIN } = await import('~/server/db/locks'))
   })
@@ -113,7 +113,7 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
     }
   }
 
-  it('聚合重算停在 patch 行锁上: 对方提交之前不读资源, 放行后按提交后的资源集写三列; 不取退役的 481001 通告锁', async () => {
+  it('聚合重算停在 game 行锁上: 对方提交之前不读资源, 放行后按提交后的资源集写三列; 不取退役的 481001 通告锁', async () => {
     const user = await prisma.user.create({
       data: {
         name: randomUUID().slice(0, 17),
@@ -122,17 +122,17 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
       }
     })
     createdUserIds.push(user.id)
-    const patch = await prisma.patch.create({
+    const game = await prisma.game.create({
       data: {
         unique_id: randomUUID().slice(0, 8),
-        name: 'patch aggregate lock',
+        name: 'game aggregate lock',
         user_id: user.id,
         type: ['before'],
         language: ['before'],
         platform: ['before']
       }
     })
-    const resource = await prisma.patch_resource.create({
+    const resource = await prisma.game_resource.create({
       data: {
         section: 'galgame',
         type: ['before'],
@@ -140,7 +140,7 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
         platform: ['before'],
         emulator_type: [],
         user_id: user.id,
-        patch_id: patch.id
+        game_id: game.id
       }
     })
 
@@ -149,18 +149,18 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
       await connect(),
       await connect()
     ]
-    // 退役的域 (481001, patch.id) 从头到尾被占着 (连接在 afterEach 里才断开)。写字面量:
+    // 退役的域 (481001, game.id) 从头到尾被占着 (连接在 afterEach 里才断开)。写字面量:
     // 这是「重算不再取这把锁」的判据, 不跟着登记表走
     await retired.query('BEGIN')
     await retired.query('SELECT pg_advisory_xact_lock(481001, $1::int)', [
-      patch.id
+      game.id
     ])
     await holder.query('BEGIN')
     await holder.query('SELECT id FROM patch WHERE id = $1 FOR NO KEY UPDATE', [
-      patch.id
+      game.id
     ])
 
-    const pending = recalcPatchType(patch.id)
+    const pending = recalcGameType(game.id)
     const settled = Promise.allSettled([pending])
     try {
       const waiter = await waitForLockWaiter(observer, holder)
@@ -184,8 +184,8 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
     await pending
 
     expect(
-      await prisma.patch.findUnique({
-        where: { id: patch.id },
+      await prisma.game.findUnique({
+        where: { id: game.id },
         select: { type: true, language: true, platform: true }
       })
     ).toEqual({ type: ['after'], language: ['after'], platform: ['after'] })

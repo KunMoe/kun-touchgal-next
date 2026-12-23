@@ -7,11 +7,11 @@ import {
   tagListCache
 } from '~/server/tag/cache'
 import { kunPageSlice } from '~/server/db/offsetPage'
-import type { PatchVisibility } from '~/server/viewer/patchVisibility'
+import type { GameVisibility } from '~/server/viewer/gameVisibility'
 
 export const getTag = async (
   input: z.infer<typeof getTagSchema>,
-  visibility: PatchVisibility
+  visibility: GameVisibility
 ) => {
   const { blockedTagIds } = visibility
 
@@ -21,7 +21,7 @@ export const getTag = async (
       : undefined
 
     const [data, total] = await Promise.all([
-      prisma.patch_tag.findMany({
+      prisma.game_tag.findMany({
         where,
         ...kunPageSlice(input, [{ count: 'desc' }, { id: 'desc' }]),
         select: {
@@ -31,7 +31,7 @@ export const getTag = async (
           alias: true
         }
       }),
-      prisma.patch_tag.count({ where })
+      prisma.game_tag.count({ where })
     ])
 
     return { tags: data, total }

@@ -5,8 +5,8 @@ import type { Extension } from '@codemirror/state'
 // CodeMirror 把光标、搜索结果滚进视口时, 只避开它自己知道的遮挡 (面板、gutter); 页面顶上
 // sticky 的顶栏它不知道, 往上跳的结果会停在顶栏下面。这里经 coveredMargins 把顶栏报给它。
 // 搜索面板 (.cm-panels-bottom) 靠 CodeMirror 自带的 position: sticky 贴住视口底边, 前提是
-// 宿主卡片不是滚动容器 (见 components/edit/create/CreatePatch.tsx 与
-// components/edit/rewrite/RewritePatch.tsx 里卡片上的注释)
+// 宿主卡片不是滚动容器 (见 components/edit/create/CreateGame.tsx 与
+// components/edit/rewrite/RewriteGame.tsx 里卡片上的注释)
 
 // 盖在视口顶边的 fixed / sticky 元素算不算顶栏: 贴着顶边、底边在视口上半部分 (整屏的遮罩,
 // 例如弹窗的背板, 不算)。算就返回它盖到的位置

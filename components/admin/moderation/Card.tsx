@@ -22,7 +22,7 @@ import {
   buildCommentLink,
   buildRatingLink,
   buildResourceDetailPath
-} from '~/utils/patch/patchLink'
+} from '~/utils/game/gameLink'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import {
   MODERATION_CONTENT_TYPE_MAP,
@@ -57,10 +57,10 @@ const statusColorMap: Record<
 // ?tab=resources 列表锚点, 直达资源详情页 —— 审核要看的是这一条资源的完整内容, 可见性口径
 // 与列表同为 getResourceVisibilityWhere, 不会多出 404
 const buildContentLink = (task: AdminModerationTask) => {
-  if (task.contentId === null || !task.patch) {
+  if (task.contentId === null || !task.game) {
     return null
   }
-  const { uniqueId } = task.patch
+  const { uniqueId } = task.game
   switch (task.contentType) {
     case 'comment':
       return buildCommentLink(
@@ -246,14 +246,14 @@ export const ModerationTaskCard = ({
                 内容 ID: {task.contentId}
               </span>
             )}
-            {task.patch && (
+            {task.game && (
               <span className="text-sm text-default-500">
                 所属游戏:{' '}
                 <Link
                   className="text-primary-500"
-                  href={`/${task.patch.uniqueId}`}
+                  href={`/${task.game.uniqueId}`}
                 >
-                  {task.patch.name}
+                  {task.game.name}
                 </Link>
               </span>
             )}

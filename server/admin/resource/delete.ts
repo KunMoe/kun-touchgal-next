@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import type { Prisma } from '~/prisma/generated/prisma/client'
-import { sanitizeResourceLinksForAuditLog } from '~/server/patch/resource/_helper'
+import { sanitizeResourceLinksForAuditLog } from '~/server/game/resource/_helper'
 import { kunTx } from '~/server/db/tx'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
 import {
@@ -12,8 +12,8 @@ import type { KunActor } from '~/constants/role'
 
 const adminDeleteResourceSummaryLimit = 10
 
-type DeletedResource = Prisma.patch_resourceGetPayload<{
-  include: { patch: { select: { name: true } }; links: true }
+type DeletedResource = Prisma.game_resourceGetPayload<{
+  include: { game: { select: { name: true } }; links: true }
 }>
 
 const buildDeleteLogContent = (
@@ -28,7 +28,7 @@ const buildDeleteLogContent = (
       links: sanitizeResourceLinksForAuditLog(resource.links)
     }
     // note 上限即 10007, 快照超长时由审计入口截断
-    return `管理员 ${adminName} 删除了一个资源\n\nGalgame 名:\n${resource.patch.name}\n\n资源信息:\n${JSON.stringify(sanitizedResource)}`
+    return `管理员 ${adminName} 删除了一个资源\n\nGalgame 名:\n${resource.game.name}\n\n资源信息:\n${JSON.stringify(sanitizedResource)}`
   }
 
   // 批量: 全量 JSON 必然超 note 上限被整体截断, 改记全部 id + 前 N 条摘要
@@ -37,7 +37,7 @@ const buildDeleteLogContent = (
     .map((resource) => ({
       id: resource.id,
       name: resource.name,
-      patchName: resource.patch.name,
+      gameName: resource.game.name,
       userId: resource.user_id,
       section: resource.section,
       status: resource.status,
@@ -71,16 +71,14 @@ export const deleteResource = async (
       if (!plan.rows.length) {
         ctx.fail('未找到对应的资源')
       }
-      // 审计日志要补丁名; 资源行与链接用命令在行锁下重读到的, 即删除瞬间的状态
-      const patches = await ctx.tx.patch.findMany({
+      // 审计日志要游戏名; 资源行与链接用命令在行锁下重读到的, 即删除瞬间的状态
+      const games = await ctx.tx.game.findMany({
         where: {
-          id: { in: [...new Set(plan.rows.map((row) => row.patch_id))] }
+          id: { in: [...new Set(plan.rows.map((row) => row.game_id))] }
         },
         select: { id: true, name: true }
       })
-      const patchNameById = new Map(
-        patches.map((patch) => [patch.id, patch.name])
-      )
+      const gameNameById = new Map(games.map((game) => [game.id, game.name]))
 
       await executeResourceRemoval(ctx, plan)
 
@@ -90,7 +88,7 @@ export const deleteResource = async (
           actor.name,
           plan.rows.map((row) => ({
             ...row,
-            patch: { name: patchNameById.get(row.patch_id) ?? '' }
+            game: { name: gameNameById.get(row.game_id) ?? '' }
           }))
         )
       })

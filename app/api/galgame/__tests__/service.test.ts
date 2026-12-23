@@ -7,8 +7,8 @@ const {
   delKvMock,
   acquireKvLockMock,
   releaseKvLockMock,
-  patchFindManyMock,
-  patchCountMock,
+  gameFindManyMock,
+  gameCountMock,
   isMeiliEnabledMock,
   queryGalgameIdsMock
 } = vi.hoisted(() => ({
@@ -18,8 +18,8 @@ const {
   delKvMock: vi.fn(),
   acquireKvLockMock: vi.fn(),
   releaseKvLockMock: vi.fn(),
-  patchFindManyMock: vi.fn(),
-  patchCountMock: vi.fn(),
+  gameFindManyMock: vi.fn(),
+  gameCountMock: vi.fn(),
   isMeiliEnabledMock: vi.fn(),
   queryGalgameIdsMock: vi.fn()
 }))
@@ -35,7 +35,7 @@ vi.mock('~/lib/redis', () => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch: { findMany: patchFindManyMock, count: patchCountMock }
+    game: { findMany: gameFindManyMock, count: gameCountMock }
   }
 }))
 
@@ -55,7 +55,7 @@ vi.mock('~/server/search/filter-builder', () => ({
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { getGalgame } from '~/app/api/galgame/service'
-import { toPublicListView } from '~/server/viewer/patchVisibility'
+import { toPublicListView } from '~/server/viewer/gameVisibility'
 import { GalgameCardSelectField } from '~/constants/api/select'
 import { buildGalgameSearchSort } from '~/server/search/filter-builder'
 import { meiliApiError, meiliDown } from '~/server/search/__tests__/meiliErrors'
@@ -92,8 +92,8 @@ const getRequestedCacheKey = () => getKvMock.mock.calls[0][0] as string
 describe('getGalgame', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    patchFindManyMock.mockResolvedValue([])
-    patchCountMock.mockResolvedValue(0)
+    gameFindManyMock.mockResolvedValue([])
+    gameCountMock.mockResolvedValue(0)
     setKvMock.mockResolvedValue(undefined)
     setKvIfAbsentMock.mockResolvedValue(true)
     releaseKvLockMock.mockResolvedValue(undefined)
@@ -132,7 +132,7 @@ describe('getGalgame', () => {
 
     expect(response).toEqual(CACHED_RESPONSE)
     expect(acquireKvLockMock).not.toHaveBeenCalled()
-    expect(patchFindManyMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).not.toHaveBeenCalled()
     expect(queryGalgameIdsMock).not.toHaveBeenCalled()
   })
 
@@ -147,7 +147,7 @@ describe('getGalgame', () => {
     expect(response).toEqual(EMPTY_RESPONSE)
     expect(acquireKvLockMock).toHaveBeenCalledWith(`${cacheKey}:lock`, 10)
     expect(queryGalgameIdsMock).toHaveBeenCalledTimes(1)
-    expect(patchFindManyMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).not.toHaveBeenCalled()
     expect(setKvMock).toHaveBeenCalledWith(
       cacheKey,
       JSON.stringify(response),
@@ -164,14 +164,14 @@ describe('getGalgame', () => {
     acquireKvLockMock.mockResolvedValue('token-1')
     isMeiliEnabledMock.mockReturnValue(true)
     queryGalgameIdsMock.mockRejectedValue(meiliDown())
-    patchFindManyMock.mockResolvedValue([cardRow(3)])
-    patchCountMock.mockResolvedValue(1)
+    gameFindManyMock.mockResolvedValue([cardRow(3)])
+    gameCountMock.mockResolvedValue(1)
 
     const response = await getGalgame(INPUT, VIEW)
 
     expect(response).toMatchObject({ galgames: [{ id: 3 }], total: 1 })
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
-    expect(patchCountMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameCountMock).toHaveBeenCalledTimes(1)
     expect(setKvMock).toHaveBeenCalledWith(
       getRequestedCacheKey(),
       JSON.stringify(response),
@@ -188,7 +188,7 @@ describe('getGalgame', () => {
     const response = await getGalgame(INPUT, VIEW)
 
     expect(response).toEqual(CACHED_RESPONSE)
-    expect(patchFindManyMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).not.toHaveBeenCalled()
     expect(setKvMock).not.toHaveBeenCalled()
     expect(setKvIfAbsentMock).not.toHaveBeenCalled()
   })
@@ -201,7 +201,7 @@ describe('getGalgame', () => {
 
     expect(response).toEqual(EMPTY_RESPONSE)
     expect(getKvMock).toHaveBeenCalledTimes(4)
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     expect(setKvMock).not.toHaveBeenCalled()
     expect(setKvIfAbsentMock).toHaveBeenCalledWith(
       getRequestedCacheKey(),
@@ -218,7 +218,7 @@ describe('getGalgame', () => {
 
     expect(response).toEqual(EMPTY_RESPONSE)
     expect(acquireKvLockMock).not.toHaveBeenCalled()
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     expect(setKvMock).not.toHaveBeenCalled()
   })
 
@@ -248,16 +248,16 @@ describe('getGalgame', () => {
     acquireKvLockMock.mockResolvedValue('token-1')
     isMeiliEnabledMock.mockReturnValue(true)
     queryGalgameIdsMock.mockResolvedValue({ ids: [2, 1], total: 30 })
-    patchFindManyMock.mockResolvedValue([cardRow(1), cardRow(2)])
+    gameFindManyMock.mockResolvedValue([cardRow(1), cardRow(2)])
 
     const response = await getGalgame(INPUT, SFW_VIEW)
 
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
-    expect(patchFindManyMock).toHaveBeenCalledWith({
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledWith({
       where: { AND: [{ id: { in: [2, 1] } }, { content_limit: 'sfw' }] },
       select: GalgameCardSelectField
     })
-    expect(patchCountMock).not.toHaveBeenCalled()
+    expect(gameCountMock).not.toHaveBeenCalled()
     expect(response).toMatchObject({
       galgames: [{ id: 2 }, { id: 1 }],
       total: 30
@@ -277,7 +277,7 @@ describe('getGalgame', () => {
     queryGalgameIdsMock.mockRejectedValue(bug)
 
     await expect(getGalgame(INPUT, VIEW)).rejects.toBe(bug)
-    expect(patchCountMock).not.toHaveBeenCalled()
+    expect(gameCountMock).not.toHaveBeenCalled()
     expect(setKvMock).not.toHaveBeenCalled()
   })
 
@@ -287,10 +287,10 @@ describe('getGalgame', () => {
     isMeiliEnabledMock.mockReturnValue(true)
     const pgDown = new Error('pg down')
     queryGalgameIdsMock.mockResolvedValue({ ids: [1], total: 1 })
-    patchFindManyMock.mockRejectedValue(pgDown)
+    gameFindManyMock.mockRejectedValue(pgDown)
 
     await expect(getGalgame(INPUT, VIEW)).rejects.toBe(pgDown)
-    expect(patchCountMock).not.toHaveBeenCalled()
+    expect(gameCountMock).not.toHaveBeenCalled()
     expect(setKvMock).not.toHaveBeenCalled()
   })
 
@@ -305,8 +305,8 @@ describe('getGalgame', () => {
     const response = await getGalgame(INPUT, VIEW)
 
     expect(response).toBe('筛选条件格式错误')
-    expect(patchFindManyMock).not.toHaveBeenCalled()
-    expect(patchCountMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).not.toHaveBeenCalled()
+    expect(gameCountMock).not.toHaveBeenCalled()
     expect(setKvMock).not.toHaveBeenCalled()
     expect(releaseKvLockMock).toHaveBeenCalledTimes(1)
   })

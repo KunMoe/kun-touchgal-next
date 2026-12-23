@@ -156,7 +156,7 @@ export interface EnsureSearchIndexReport {
   diffs: SettingsDiff[]
   // 这次下发了的差异 (check 模式恒为空)
   applied: SettingsDiff[]
-  patchCount: number
+  gameCount: number
   maxTotalHits: number
 }
 
@@ -173,22 +173,22 @@ const PHASE_KINDS: Record<'pre' | 'post', readonly SettingsDiffKind[]> = {
 }
 
 // 精确总数与深分页 (query.ts) 都以 maxTotalHits 为上限,
-// patch 条数达到它之后总数与翻页会被静默截断。只告警不抛错 (settings 照常下发), 由
+// game 条数达到它之后总数与翻页会被静默截断。只告警不抛错 (settings 照常下发), 由
 // scripts/search/ensure.ts 据报告里的条数非零退出
 const TOTAL_HITS_WARN_RATIO = 0.9
 
-const warnTotalHitsHeadroom = (patchCount: number) => {
-  if (patchCount >= GALGAME_MAX_TOTAL_HITS) {
+const warnTotalHitsHeadroom = (gameCount: number) => {
+  if (gameCount >= GALGAME_MAX_TOTAL_HITS) {
     // 搜索总数与深分页已被截断: 调大 server/search/settings.ts 的 GALGAME_MAX_TOTAL_HITS 后
     // 运行 pnpm search:ensure --apply
     kunLog('search.total_hits_exceeded', {
-      patchCount,
+      gameCount,
       maxTotalHits: GALGAME_MAX_TOTAL_HITS
     })
-  } else if (patchCount >= GALGAME_MAX_TOTAL_HITS * TOTAL_HITS_WARN_RATIO) {
+  } else if (gameCount >= GALGAME_MAX_TOTAL_HITS * TOTAL_HITS_WARN_RATIO) {
     // 逼近上限: 尽快调大 GALGAME_MAX_TOTAL_HITS
     kunLog('search.total_hits_near_limit', {
-      patchCount,
+      gameCount,
       maxTotalHits: GALGAME_MAX_TOTAL_HITS
     })
   }
@@ -241,9 +241,9 @@ export const ensureSearchIndex = async (opts: {
   await assertSupportedEngine(client)
   const index = client.index(GALGAME_INDEX)
 
-  const patchCount = await prisma.patch.count()
-  warnTotalHitsHeadroom(patchCount)
-  const counts = { patchCount, maxTotalHits: GALGAME_MAX_TOTAL_HITS }
+  const gameCount = await prisma.game.count()
+  warnTotalHitsHeadroom(gameCount)
+  const counts = { gameCount, maxTotalHits: GALGAME_MAX_TOTAL_HITS }
 
   let info = await index.getRawInfo().catch((error: unknown) => {
     if (isIndexNotFound(error)) {

@@ -38,7 +38,7 @@ const MEILI_INDEX_ADMIN =
 const APP_SOURCE = '/^(~\\x2F|\\.\\x2F|(\\.\\.\\x2F)+)app\\x2F/'
 
 // inv-content-05/06 共用。三张内容表的 Prisma delegate 名, user 上的同名关系字段与 _count 计数也叫这个名字
-const CONTENT_DELEGATE = '/^patch_(comment|rating|resource)$/'
+const CONTENT_DELEGATE = '/^game_(comment|rating|resource)$/'
 const CONTENT_UPDATE_METHODS = 'update|updateMany|updateManyAndReturn|upsert'
 
 // inv-richtext-02: 能拿到 createRoot / hydrateRoot 的入口。react-dom/profiling 导出同样两个函数,
@@ -51,7 +51,7 @@ const REACT_ROOT_SOURCE =
 const REACT_ARIA_SOURCE =
   '/^((react-aria|react-aria-components|react-stately)(\\x2F|$)|@react-(aria|stately|types)\\x2F)/'
 // 键名按标识符或字符串字面量认 (prettier 会去掉多余的引号, 带引号的键只在 prettier-ignore 下出现);
-// 用在不拦计算键的位置时, 连模板字符串计算键 ([`patch_comment`]) 一起认
+// 用在不拦计算键的位置时, 连模板字符串计算键 ([`game_comment`]) 一起认
 const keyIs = (re) => `:matches([key.name=${re}], [key.value=${re}])`
 const keyOrTemplateIs = (re) =>
   `:matches([key.name=${re}], [key.value=${re}], [key.quasis.0.value.cooked=${re}])`
@@ -59,8 +59,8 @@ const keyOrTemplateIs = (re) =>
 // delegate 一旦离开 `<obj>.<delegate>.<method>(...)` 的形状 (解构、别名、计算属性访问、当参数传走、
 // 把方法取下来另调), 调用点上就没有方法名, 按方法名写的选择器看不到。所以直接报引用本身, 读也算。
 // 只放行几种父节点: 被调用的非计算成员; methods 以外的非计算成员 (findMany、count …, 取值不调用也行);
-// for…of 的右侧 (delegate 不可迭代, 只可能是 user.patch_resource 这类已加载的关系数组)。
-// _count.patch_resource 与从 _count 里解构出来的都是关系计数, 不是 delegate
+// for…of 的右侧 (delegate 不可迭代, 只可能是 user.game_resource 这类已加载的关系数组)。
+// _count.game_resource 与从 _count 里解构出来的都是关系计数, 不是 delegate
 const detachedContentDelegate = (methods) => [
   `MemberExpression[computed=true]:matches([property.value=${CONTENT_DELEGATE}], [property.quasis.0.value.cooked=${CONTENT_DELEGATE}])`,
   `ObjectPattern > Property${keyOrTemplateIs(CONTENT_DELEGATE)}:not(VariableDeclarator:matches([init.property.name='_count'], [init.name='_count']) > ObjectPattern > Property, Property[key.name='_count'] > ObjectPattern > Property)`,
@@ -68,7 +68,7 @@ const detachedContentDelegate = (methods) => [
 ]
 
 // raw SQL 里的三张内容表: 可带 schema 前缀与双引号; 表名后不得紧挨标识符字符, 不误伤
-// patch_rating_stat、patch_resource_link 这类同前缀的表
+// game_rating_stat、game_resource_link 这类同前缀的表
 const CONTENT_TABLE = String.raw`(?:"?\w+"?\.)?"?patch_(?:comment|rating|resource)\b"?`
 // SET 列表到 WHERE / RETURNING 为止: 只在条件或返回列里出现的 status 不算写。单引号字符串整段跳过, 且引号
 // 只能这样成对消耗: SET note = 'where' 不会提前截断, 也拼不出跨过 WHERE 的假配对 ('a' WHERE b = 'c')
@@ -100,9 +100,9 @@ const outsideFilterOrInsert = (scope) =>
 export const CONTENT_RELATION_FIELDS = [
   'comment',
   'parent',
-  'patch_comment',
-  'patch_rating',
-  'patch_resource',
+  'game_comment',
+  'game_rating',
+  'game_resource',
   'rating',
   'reply',
   'resource'
@@ -176,14 +176,14 @@ const HTTP_METHODS = [
 
 // inv-cache-01。资源族的三个失效 helper; 这些名字在仓库里只指这三个函数
 const RESOURCE_CACHE_HELPER =
-  '/^(invalidatePatchResourceDetailCache|invalidateResourceListCache|invalidateUserPendingResourceCache)$/'
+  '/^(invalidateGameResourceDetailCache|invalidateResourceListCache|invalidateUserPendingResourceCache)$/'
 
 // inv-identity-02。user 表按 where 定位行的调用: 读查询, 以及按唯一键定位一行的 update / upsert /
 // delete (where: { email } 就是一次大小写敏感的 findUnique)。updateMany / deleteMany 不收: 它们的
 // where 是写入的前置条件 (改邮箱以旧邮箱为条件的 CAS), 不是找人
 const USER_LOCATE = `CallExpression[callee.property.name=/^(findFirst|findFirstOrThrow|findUnique|findUniqueOrThrow|findMany|count|aggregate|groupBy|update|upsert|delete)$/][callee.object.property.name='user']`
 const USER_WHERE = `${USER_LOCATE} > ObjectExpression > Property${keyIs('/^where$/')} > ObjectExpression`
-// where 顶层的 name / email, 以及 AND / OR / NOT 里任意深度的; 关系过滤 (patch: { some: { name } })
+// where 顶层的 name / email, 以及 AND / OR / NOT 里任意深度的; 关系过滤 (game: { some: { name } })
 // 里的 name 是别的表的列, 不算
 const USER_WHERE_IDENTIFIERS = [
   `${USER_WHERE} > Property${keyIs('/^(name|email)$/')}`,
@@ -373,7 +373,7 @@ export const KUN_INVARIANTS = [
     // 以及 MDX 代码块的高亮 (sugar-high)
     ignores: [
       'server/render/renderKunMarkdown.ts',
-      'server/patch/comment/html.ts',
+      'server/game/comment/html.ts',
       'utils/markdownPreview.ts',
       'lib/mdx/element/KunCode.tsx',
       // 测试只造夹具, 不产出给用户看的 HTML
@@ -428,7 +428,7 @@ export const KUN_INVARIANTS = [
       '删除要在行锁下复检状态, 并按固定顺序清理通知、审核任务、申诉、孤儿举报与出箱; 入口各写一份时曾反复漏步 (举报与申诉删评论不清通知, 申诉驳回删资源不清评论派生物)',
     removeWhen: '三张内容表的删除改由数据库外键与触发器完整承载',
     files: ['app/**/*.ts', 'server/**/*.ts', 'migration/**/*.ts'],
-    // 测试做不了生产写入, 却常要 mock / 断言这些方法 (vi.spyOn(prisma.patch_comment, …))
+    // 测试做不了生产写入, 却常要 mock / 断言这些方法 (vi.spyOn(prisma.game_comment, …))
     ignores: ['server/content/**', '**/__tests__/**'],
     enforce: {
       kind: 'syntax',
@@ -450,53 +450,53 @@ export const KUN_INVARIANTS = [
     examples: {
       file: 'app/api/kunInvariantExample.ts',
       bad: [
-        'export const run = (tx: any) => tx.patch_comment.deleteMany({ where: { id: 1 } })',
-        'export const run = (prisma: any) => prisma.patch_resource.delete({ where: { id: 1 } })',
-        'export const run = (tx: any) => { const { patch_comment } = tx; return patch_comment.deleteMany({ where: { id: 1 } }) }',
-        "export const run = (tx: any) => { const { ['patch_resource']: resources } = tx; return resources.deleteMany({ where: { id: 1 } }) }",
-        'export const run = (tx: any) => { const { [`patch_comment`]: comments } = tx; return comments.deleteMany({ where: { id: 1 } }) }',
-        'export const run = (tx: any) => { const comments = tx.patch_comment; return comments.delete({ where: { id: 1 } }) }',
-        "export const run = (tx: any) => tx['patch_comment'].delete({ where: { id: 1 } })",
-        'export const run = (tx: any) => tx[`patch_rating`].deleteMany({ where: { id: 1 } })',
-        'export const run = (tx: any) => purgeAll(tx.patch_resource)',
-        "export const run = (tx: any) => tx.patch_comment['delete']({ where: { id: 1 } })",
-        'export const run = (tx: any) => { const remove = tx.patch_comment.delete; return remove({ where: { id: 1 } }) }',
+        'export const run = (tx: any) => tx.game_comment.deleteMany({ where: { id: 1 } })',
+        'export const run = (prisma: any) => prisma.game_resource.delete({ where: { id: 1 } })',
+        'export const run = (tx: any) => { const { game_comment } = tx; return game_comment.deleteMany({ where: { id: 1 } }) }',
+        "export const run = (tx: any) => { const { ['game_resource']: resources } = tx; return resources.deleteMany({ where: { id: 1 } }) }",
+        'export const run = (tx: any) => { const { [`game_comment`]: comments } = tx; return comments.deleteMany({ where: { id: 1 } }) }',
+        'export const run = (tx: any) => { const comments = tx.game_comment; return comments.delete({ where: { id: 1 } }) }',
+        "export const run = (tx: any) => tx['game_comment'].delete({ where: { id: 1 } })",
+        'export const run = (tx: any) => tx[`game_rating`].deleteMany({ where: { id: 1 } })',
+        'export const run = (tx: any) => purgeAll(tx.game_resource)',
+        "export const run = (tx: any) => tx.game_comment['delete']({ where: { id: 1 } })",
+        'export const run = (tx: any) => { const remove = tx.game_comment.delete; return remove({ where: { id: 1 } }) }',
         'export const run = (tx: any, id: number) => tx.$executeRaw`DELETE FROM patch_comment WHERE id = ${id}`',
         'export const run = (tx: any, id: number) => tx.$executeRawUnsafe(\'delete from only "public"."patch_resource" where id = $1\', id)',
         'export const run = (tx: any) => tx.$executeRaw`TRUNCATE patch_report, patch_rating`',
-        'export const run = (tx: any) => tx.patch.update({ where: { id: 1 }, data: { comment: { deleteMany: {} } } })',
-        'export const run = (tx: any) => tx.patch_comment.update({ where: { id: 1 }, data: { reply: { deleteMany: {} } } })',
-        'export const run = (tx: any) => tx.patch_report.update({ where: { id: 1 }, data: { comment: { delete: true } } })',
-        'export const run = (tx: any) => tx.patch_comment.update({ where: { id: 1 }, data: { parent: { delete: true } } })',
-        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { patch_comment: { deleteMany: {} } } })',
-        'export const steps = (tx: any) => ({ create: () => tx.patch.update({ where: { id: 1 }, data: { comment: { deleteMany: {} } } }) })',
-        "export const run = (tx: any) => tx.user.upsert({ where: { id: 1 }, create: { name: 'x' }, update: { patch_rating: { deleteMany: { patch_id: 1 } } } })",
-        'export const run = (tx: any) => tx.patch.update({ where: { id: 1 }, data: { resource: { update: { where: { id: 2 }, data: { comment: { deleteMany: {} } } } } } })',
-        "export const run = (tx: any) => tx.patch.update({ where: { id: 1 }, data: { ['resource']: { deleteMany: {} } } })",
-        'export const run = (tx: any) => tx.patch.update({ where: { id: 1 }, data: { [`rating`]: { deleteMany: {} } } })',
-        "export const run = (tx: any) => tx.patch.update({ where: { id: 1 }, data: { comment: { 'deleteMany': {} } } })",
-        'export const run = (tx: any, ops: any) => tx.patch.update({ where: { id: 1 }, data: { comment: ops } })',
-        'export const run = (tx: any, ops: any) => tx.patch.update({ where: { id: 1 }, data: { rating: { ...ops } } })',
-        'export const run = (tx: any, op: string) => tx.patch.update({ where: { id: 1 }, data: { rating: { [op]: {} } } })'
+        'export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { comment: { deleteMany: {} } } })',
+        'export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { reply: { deleteMany: {} } } })',
+        'export const run = (tx: any) => tx.game_report.update({ where: { id: 1 }, data: { comment: { delete: true } } })',
+        'export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { parent: { delete: true } } })',
+        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { game_comment: { deleteMany: {} } } })',
+        'export const steps = (tx: any) => ({ create: () => tx.game.update({ where: { id: 1 }, data: { comment: { deleteMany: {} } } }) })',
+        "export const run = (tx: any) => tx.user.upsert({ where: { id: 1 }, create: { name: 'x' }, update: { game_rating: { deleteMany: { game_id: 1 } } } })",
+        'export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { resource: { update: { where: { id: 2 }, data: { comment: { deleteMany: {} } } } } } })',
+        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { ['resource']: { deleteMany: {} } } })",
+        'export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { [`rating`]: { deleteMany: {} } } })',
+        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { comment: { 'deleteMany': {} } } })",
+        'export const run = (tx: any, ops: any) => tx.game.update({ where: { id: 1 }, data: { comment: ops } })',
+        'export const run = (tx: any, ops: any) => tx.game.update({ where: { id: 1 }, data: { rating: { ...ops } } })',
+        'export const run = (tx: any, op: string) => tx.game.update({ where: { id: 1 }, data: { rating: { [op]: {} } } })'
       ],
       good: [
-        'export const run = (tx: any) => tx.patch_report.deleteMany({ where: { id: 1 } })',
-        'export const run = (tx: any) => tx.patch_rating.findMany({ where: { id: 1 } })',
-        'export const pick = (tx: any) => [tx.patch_comment.findMany, tx.patch_resource.count]',
-        'export const count = (user: any, { _count }: any) => user._count.patch_resource + user.sender?._count.patch_comment + _count.patch_rating',
-        'export const run = (tx: any) => { const { patch_report } = tx; return patch_report.deleteMany({ where: { id: 1 } }) }',
+        'export const run = (tx: any) => tx.game_report.deleteMany({ where: { id: 1 } })',
+        'export const run = (tx: any) => tx.game_rating.findMany({ where: { id: 1 } })',
+        'export const pick = (tx: any) => [tx.game_comment.findMany, tx.game_resource.count]',
+        'export const count = (user: any, { _count }: any) => user._count.game_resource + user.sender?._count.game_comment + _count.game_rating',
+        'export const run = (tx: any) => { const { game_report } = tx; return game_report.deleteMany({ where: { id: 1 } }) }',
         'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT id FROM patch_comment WHERE id = ${id} FOR UPDATE`',
         'export const run = (tx: any, id: number) => tx.$executeRaw`DELETE FROM patch_resource_link WHERE resource_id = ${id}`',
         "export const run = (tx: any, id: number) => tx.$executeRawUnsafe('DELETE FROM patch_rating_like WHERE patch_rating_id = $1', id)",
-        "export const message = '正文过长, truncate 后再写回 patch_comment'",
-        'export const run = (user: any, p: any) => { for (const r of user.patch_resource) r.id; const { patch_comment } = p._count; const { patch_rating } = _count; const { _count: { patch_resource } } = user; return patch_comment + patch_rating + patch_resource }',
-        'export const run = (tx: any, links: any[]) => tx.patch_resource.update({ where: { id: 1 }, data: { links: { deleteMany: {}, create: links } } })',
-        'export const run = (tx: any) => tx.patch.update({ where: { id: 1 }, data: { tag: { deleteMany: {} }, alias: { deleteMany: {} }, company: { deleteMany: {} } } })',
-        'export const run = (tx: any) => tx.patch_report.update({ where: { id: 1 }, data: { comment: { disconnect: true }, rating: { connect: { id: 2 } } } })',
-        'export const run = (tx: any, f: any) => tx.user.update({ where: { id: 1 }, data: { patch_resource_like: { deleteMany: { resource: f } } } })',
-        'export const run = (tx: any, f: any, now: Date) => tx.user.update({ where: { id: 1 }, data: { patch_resource_like: { updateMany: { where: { resource: f }, data: { created: now } } } } })',
-        "export const run = (tx: any, target: any) => tx.patch.update({ where: { id: 1 }, data: { report: { create: { content: 'x', comment: target } } } })",
-        "export const run = (tx: any, ops: any) => tx.patch.create({ data: { name: 'x', comment: ops } })"
+        "export const message = '正文过长, truncate 后再写回 game_comment'",
+        'export const run = (user: any, p: any) => { for (const r of user.game_resource) r.id; const { game_comment } = p._count; const { game_rating } = _count; const { _count: { game_resource } } = user; return game_comment + game_rating + game_resource }',
+        'export const run = (tx: any, links: any[]) => tx.game_resource.update({ where: { id: 1 }, data: { links: { deleteMany: {}, create: links } } })',
+        'export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { tag: { deleteMany: {} }, alias: { deleteMany: {} }, company: { deleteMany: {} } } })',
+        'export const run = (tx: any) => tx.game_report.update({ where: { id: 1 }, data: { comment: { disconnect: true }, rating: { connect: { id: 2 } } } })',
+        'export const run = (tx: any, f: any) => tx.user.update({ where: { id: 1 }, data: { game_resource_like: { deleteMany: { resource: f } } } })',
+        'export const run = (tx: any, f: any, now: Date) => tx.user.update({ where: { id: 1 }, data: { game_resource_like: { updateMany: { where: { resource: f }, data: { created: now } } } } })',
+        "export const run = (tx: any, target: any) => tx.game.update({ where: { id: 1 }, data: { report: { create: { content: 'x', comment: target } } } })",
+        "export const run = (tx: any, ops: any) => tx.game.create({ data: { name: 'x', comment: ops } })"
       ]
     }
   },
@@ -508,7 +508,7 @@ export const KUN_INVARIANTS = [
       '状态迁移要先锁行、只对锁下实际迁移的行作废审核任务并重算聚合; 入口直接写 status 时出现过守卫读事务外快照、作废集合与迁移集合不一致',
     removeWhen: '内容状态不再由应用层写入',
     files: ['app/**/*.ts', 'server/**/*.ts', 'migration/**/*.ts'],
-    // 测试做不了生产写入, 却常要 mock / 断言这些方法 (vi.spyOn(prisma.patch_comment, …))
+    // 测试做不了生产写入, 却常要 mock / 断言这些方法 (vi.spyOn(prisma.game_comment, …))
     ignores: ['server/content/**', '**/__tests__/**'],
     // 写入体必须让 status 键字面可见: 实参与写入体都是行内对象字面量 (写入体可包一层 as / satisfies),
     // 不许计算键; 展开只许展开两支都是对象字面量的三元, 被展开的字面量里不再嵌套展开或计算键。
@@ -545,59 +545,59 @@ export const KUN_INVARIANTS = [
     examples: {
       file: 'app/api/kunInvariantExample.ts',
       bad: [
-        'export const run = (tx: any) => tx.patch_rating.update({ where: { id: 1 }, data: { status: 2 } })',
-        'export const run = (tx: any, intercept: boolean) => tx.patch_comment.updateMany({ where: { id: 1 }, data: { ...(intercept ? { status: 1 } : {}) } })',
-        'export const run = (tx: any) => { const { patch_rating } = tx; return patch_rating.update({ where: { id: 1 }, data: { status: 2 } }) }',
-        'export const run = (tx: any) => { const ratings = tx.patch_rating; return ratings.updateMany({ where: { id: 1 }, data: { status: 2 } }) }',
-        "export const run = (tx: any) => tx['patch_comment'].update({ where: { id: 1 }, data: { status: 2 } })",
-        'export const run = (tx: any) => { const write = tx.patch_comment.update; return write({ where: { id: 1 }, data: { status: 2 } }) }',
-        'export const run = (tx: any) => transitionAll(tx.patch_resource, 1)',
-        'export const run = (tx: any) => { const data = { status: 2 }; return tx.patch_comment.update({ where: { id: 1 }, data }) }',
-        'export const run = (tx: any) => tx.patch_comment.update({ where: { id: 1 }, data: buildData() })',
-        'export const run = (tx: any, args: any) => tx.patch_rating.updateMany(args)',
-        'export const run = (tx: any, rest: any) => tx.patch_resource.update({ where: { id: 1 }, ...rest })',
-        'export const run = (tx: any, key: string) => tx.patch_resource.update({ where: { id: 1 }, [key]: { status: 1 } })',
-        'export const run = (tx: any, fields: any) => tx.patch_comment.update({ where: { id: 1 }, data: { ...fields } })',
-        'export const run = (tx: any, fields: any, flag: boolean) => tx.patch_comment.update({ where: { id: 1 }, data: { ...(flag ? fields : {}) } })',
-        "export const run = (tx: any, fields: any, flag: boolean) => tx.patch_comment.update({ where: { id: 1 }, data: { ...(flag ? { content: 'x' } : fields) } })",
-        'export const run = (tx: any, fields: any, flag: boolean) => tx.patch_comment.update({ where: { id: 1 }, data: { ...(flag ? { ...fields } : {}) } })',
-        'export const run = (tx: any, key: string, flag: boolean) => tx.patch_comment.update({ where: { id: 1 }, data: { ...(flag ? { [key]: 2 } : {}) } })',
-        'export const run = (tx: any, key: string) => tx.patch_comment.update({ where: { id: 1 }, data: { [key]: 2 } })',
-        "export const run = (tx: any) => tx.patch_comment.update({ where: { id: 1 }, data: { 'status': 2 } })",
-        "export const run = (tx: any) => tx.patch_comment.update({ where: { id: 1 }, 'data': { status: 2 } })",
-        "export const run = (tx: any) => tx.patch_resource.upsert({ where: { id: 1 }, create: { name: 'x' }, update: { status: 1 } })",
-        "export const run = (tx: any, patch: any) => tx.patch_resource.upsert({ where: { id: 1 }, create: { name: 'x' }, update: patch })",
+        'export const run = (tx: any) => tx.game_rating.update({ where: { id: 1 }, data: { status: 2 } })',
+        'export const run = (tx: any, intercept: boolean) => tx.game_comment.updateMany({ where: { id: 1 }, data: { ...(intercept ? { status: 1 } : {}) } })',
+        'export const run = (tx: any) => { const { game_rating } = tx; return game_rating.update({ where: { id: 1 }, data: { status: 2 } }) }',
+        'export const run = (tx: any) => { const ratings = tx.game_rating; return ratings.updateMany({ where: { id: 1 }, data: { status: 2 } }) }',
+        "export const run = (tx: any) => tx['game_comment'].update({ where: { id: 1 }, data: { status: 2 } })",
+        'export const run = (tx: any) => { const write = tx.game_comment.update; return write({ where: { id: 1 }, data: { status: 2 } }) }',
+        'export const run = (tx: any) => transitionAll(tx.game_resource, 1)',
+        'export const run = (tx: any) => { const data = { status: 2 }; return tx.game_comment.update({ where: { id: 1 }, data }) }',
+        'export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: buildData() })',
+        'export const run = (tx: any, args: any) => tx.game_rating.updateMany(args)',
+        'export const run = (tx: any, rest: any) => tx.game_resource.update({ where: { id: 1 }, ...rest })',
+        'export const run = (tx: any, key: string) => tx.game_resource.update({ where: { id: 1 }, [key]: { status: 1 } })',
+        'export const run = (tx: any, fields: any) => tx.game_comment.update({ where: { id: 1 }, data: { ...fields } })',
+        'export const run = (tx: any, fields: any, flag: boolean) => tx.game_comment.update({ where: { id: 1 }, data: { ...(flag ? fields : {}) } })',
+        "export const run = (tx: any, fields: any, flag: boolean) => tx.game_comment.update({ where: { id: 1 }, data: { ...(flag ? { content: 'x' } : fields) } })",
+        'export const run = (tx: any, fields: any, flag: boolean) => tx.game_comment.update({ where: { id: 1 }, data: { ...(flag ? { ...fields } : {}) } })',
+        'export const run = (tx: any, key: string, flag: boolean) => tx.game_comment.update({ where: { id: 1 }, data: { ...(flag ? { [key]: 2 } : {}) } })',
+        'export const run = (tx: any, key: string) => tx.game_comment.update({ where: { id: 1 }, data: { [key]: 2 } })',
+        "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { 'status': 2 } })",
+        "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, 'data': { status: 2 } })",
+        "export const run = (tx: any) => tx.game_resource.upsert({ where: { id: 1 }, create: { name: 'x' }, update: { status: 1 } })",
+        "export const run = (tx: any, patch: any) => tx.game_resource.upsert({ where: { id: 1 }, create: { name: 'x' }, update: patch })",
         'export const run = (tx: any, s: number, id: number) => tx.$executeRaw`UPDATE patch_comment SET status = ${s} WHERE id = ${id}`',
         'export const run = (tx: any, n: string, s: number, id: number) => tx.$executeRaw`UPDATE patch_resource SET name = ${n}, status = ${s} WHERE id = ${id}`',
         'export const run = (tx: any, s: number, id: number) => tx.$executeRawUnsafe(\'update only "patch_rating" as r set "status" = $1 where r.id = $2\', s, id)',
         'export const run = (id: number) => Prisma.sql`INSERT INTO patch_comment (id, status) VALUES (${id}, 1) ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status`',
         "export const run = (tx: any, s: number, id: number) => tx.$executeRaw`UPDATE patch_comment SET content = 'where', status = ${s} WHERE id = ${id}`",
-        'export const run = (tx: any, fields: any) => tx.patch_comment.update({ where: { id: 1 }, data: fields satisfies object })',
-        'export const run = (tx: any) => tx.patch_comment.update({ where: { id: 1 }, data: { status: 2 } satisfies object })',
-        'export const steps = (tx: any) => ({ where: () => tx.patch_comment.update({ where: { id: 1 }, data: { status: 2 } }) })',
-        'export const run = (tx: any, fields: any) => tx.patch_comment.update({ where: { id: 1 }, data: { ...fields } as object })',
-        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { patch_resource: { updateMany: { where: {}, data: { status: 1 } } } } })',
-        'export const run = (tx: any) => tx.patch_report.update({ where: { id: 1 }, data: { comment: { update: { status: 2 } } } })',
-        'export const run = (tx: any) => tx.patch.update({ where: { id: 1 }, data: { rating: { updateMany: [{ where: { id: 2 }, data: { status: 2 } }] } } })',
-        "export const run = (tx: any) => tx.patch.update({ where: { id: 1 }, data: { resource: { upsert: { where: { id: 2 }, create: { name: 'x' }, update: { status: 1 } } } } })",
-        'export const run = (tx: any, ops: any) => tx.patch.update({ where: { id: 1 }, data: { resource: ops } })',
-        'export const run = (tx: any, args: any) => tx.patch.update({ where: { id: 1 }, data: { comment: { updateMany: args } } })',
-        'export const run = (tx: any, args: any) => tx.patch.update({ where: { id: 1 }, data: { comment: { updateMany: [args] } } })',
-        'export const run = (tx: any, fields: any) => tx.patch.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: fields } } } })',
-        'export const run = (tx: any, fields: any) => tx.patch.update({ where: { id: 1 }, data: { rating: { updateMany: [{ where: { id: 2 }, data: fields }] } } })',
-        'export const run = (tx: any, fields: any) => tx.patch.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: { ...fields } } } } })',
-        'export const run = (tx: any, key: string) => tx.patch.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: { [key]: 2 } } } } })'
+        'export const run = (tx: any, fields: any) => tx.game_comment.update({ where: { id: 1 }, data: fields satisfies object })',
+        'export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { status: 2 } satisfies object })',
+        'export const steps = (tx: any) => ({ where: () => tx.game_comment.update({ where: { id: 1 }, data: { status: 2 } }) })',
+        'export const run = (tx: any, fields: any) => tx.game_comment.update({ where: { id: 1 }, data: { ...fields } as object })',
+        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { game_resource: { updateMany: { where: {}, data: { status: 1 } } } } })',
+        'export const run = (tx: any) => tx.game_report.update({ where: { id: 1 }, data: { comment: { update: { status: 2 } } } })',
+        'export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { rating: { updateMany: [{ where: { id: 2 }, data: { status: 2 } }] } } })',
+        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { resource: { upsert: { where: { id: 2 }, create: { name: 'x' }, update: { status: 1 } } } } })",
+        'export const run = (tx: any, ops: any) => tx.game.update({ where: { id: 1 }, data: { resource: ops } })',
+        'export const run = (tx: any, args: any) => tx.game.update({ where: { id: 1 }, data: { comment: { updateMany: args } } })',
+        'export const run = (tx: any, args: any) => tx.game.update({ where: { id: 1 }, data: { comment: { updateMany: [args] } } })',
+        'export const run = (tx: any, fields: any) => tx.game.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: fields } } } })',
+        'export const run = (tx: any, fields: any) => tx.game.update({ where: { id: 1 }, data: { rating: { updateMany: [{ where: { id: 2 }, data: fields }] } } })',
+        'export const run = (tx: any, fields: any) => tx.game.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: { ...fields } } } } })',
+        'export const run = (tx: any, key: string) => tx.game.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: { [key]: 2 } } } } })'
       ],
       good: [
-        "export const run = (tx: any) => tx.patch_comment.update({ where: { id: 1, status: 0 }, data: { content: 'x' } })",
+        "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1, status: 0 }, data: { content: 'x' } })",
         'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { status: 2 } })',
-        'export const run = (tx: any) => tx.patch_resource.update({ where: { id: 1 }, data: { download: { increment: 1 } } })',
-        'export const run = (tx: any, content: string) => tx.patch_comment.update({ where: { id: 1 }, data: { content, edited: true } })',
-        'export const run = (tx: any, t: string[], p?: string[]) => tx.patch_resource.updateMany({ where: { id: 1 }, data: { type: { set: t }, ...(p ? { platform: { set: p } } : {}) } })',
-        "export const run = (tx: any) => tx.patch_resource.upsert({ where: { id: 1 }, create: { name: 'x', status: 0 }, update: { name: 'x' } })",
-        'export const run = (tx: any, prepared: any) => tx.patch_comment.create({ data: { ...prepared, status: 1 } })',
-        'export const pick = (tx: any) => [tx.patch_comment.findMany, tx.patch_resource.count]',
-        'export const count = (user: any, { _count }: any) => user._count.patch_resource + user.sender?._count.patch_comment + _count.patch_rating',
+        'export const run = (tx: any) => tx.game_resource.update({ where: { id: 1 }, data: { download: { increment: 1 } } })',
+        'export const run = (tx: any, content: string) => tx.game_comment.update({ where: { id: 1 }, data: { content, edited: true } })',
+        'export const run = (tx: any, t: string[], p?: string[]) => tx.game_resource.updateMany({ where: { id: 1 }, data: { type: { set: t }, ...(p ? { platform: { set: p } } : {}) } })',
+        "export const run = (tx: any) => tx.game_resource.upsert({ where: { id: 1 }, create: { name: 'x', status: 0 }, update: { name: 'x' } })",
+        'export const run = (tx: any, prepared: any) => tx.game_comment.create({ data: { ...prepared, status: 1 } })',
+        'export const pick = (tx: any) => [tx.game_comment.findMany, tx.game_resource.count]',
+        'export const count = (user: any, { _count }: any) => user._count.game_resource + user.sender?._count.game_comment + _count.game_rating',
         'export const run = (tx: any, c: string, id: number) => tx.$executeRaw`UPDATE patch_comment SET content = ${c} WHERE id = ${id} AND status = 0`',
         'export const run = (tx: any, id: number) => tx.$executeRaw`UPDATE patch_resource SET download = download + 1 WHERE id = ${id}`',
         'export const run = (tx: any, p: string, id: number) => tx.$executeRaw`UPDATE patch_rating SET play_status = ${p} WHERE id = ${id}`',
@@ -606,18 +606,18 @@ export const KUN_INVARIANTS = [
         'export const run = (tx: any, id: number) => tx.$executeRaw`INSERT INTO patch_rating_stat (patch_id, count) VALUES (${id}, 1) ON CONFLICT (patch_id) DO UPDATE SET count = EXCLUDED.count`',
         'export const run = (tx: any, s: number, id: number) => tx.$executeRaw`UPDATE patch_rating_like SET status = ${s} WHERE id = ${id}`',
         "export const run = (tx: any, id: number) => tx.$executeRaw`UPDATE patch_comment SET content = 'a' WHERE note = 'b' AND status = 0 AND id = ${id}`",
-        "export const run = (tx: any) => tx.patch_comment.update({ where: { id: 1 }, data: { content: 'x' } satisfies object })",
-        "export const run = (tx: any) => tx.patch_comment.update({ where: { id: 1 }, data: { content: 'x' } as object })",
-        "export const run = (tx: any) => tx.patch_comment.update({ where: { id: 1 }, data: { reply: { create: { content: 'x', status: 1 } } } })",
-        'export const run = (user: any, p: any) => { for (const r of user.patch_resource) r.id; const { patch_comment } = p._count; const { patch_rating } = _count; const { _count: { patch_resource } } = user; return patch_comment + patch_rating + patch_resource }',
-        'export const run = (tx: any, links: any[]) => tx.patch_resource.update({ where: { id: 1 }, data: { links: { deleteMany: {}, create: links } } })',
-        "export const run = (tx: any) => tx.patch.update({ where: { id: 1 }, data: { comment: { updateMany: { where: { status: 0 }, data: { content: 'x' } } } } })",
-        "export const run = (tx: any) => tx.patch.update({ where: { id: 1 }, data: { rating: { updateMany: [{ where: { id: 2 }, data: { short_summary: 'x' } }] } } })",
-        "export const run = (tx: any) => tx.patch.update({ where: { id: 1 }, data: { resource: { upsert: { where: { id: 2 }, create: { name: 'x', status: 0 }, update: { name: 'x' } } } } })",
-        "export const run = (tx: any) => tx.patch.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: { reply: { createMany: { data: [{ content: 'x', status: 1 }] } } } } } } })",
-        'export const run = (tx: any, reply: any) => tx.patch.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: { reply: { create: { ...reply } } } } } } })',
-        "export const run = (tx: any) => tx.patch.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: { content: 'x' } satisfies object } } } })",
-        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { patch_comment_like: { updateMany: { where: { id: 2 }, data: { status: 1 } } } } })'
+        "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { content: 'x' } satisfies object })",
+        "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { content: 'x' } as object })",
+        "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { reply: { create: { content: 'x', status: 1 } } } })",
+        'export const run = (user: any, p: any) => { for (const r of user.game_resource) r.id; const { game_comment } = p._count; const { game_rating } = _count; const { _count: { game_resource } } = user; return game_comment + game_rating + game_resource }',
+        'export const run = (tx: any, links: any[]) => tx.game_resource.update({ where: { id: 1 }, data: { links: { deleteMany: {}, create: links } } })',
+        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { comment: { updateMany: { where: { status: 0 }, data: { content: 'x' } } } } })",
+        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { rating: { updateMany: [{ where: { id: 2 }, data: { short_summary: 'x' } }] } } })",
+        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { resource: { upsert: { where: { id: 2 }, create: { name: 'x', status: 0 }, update: { name: 'x' } } } } })",
+        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: { reply: { createMany: { data: [{ content: 'x', status: 1 }] } } } } } } })",
+        'export const run = (tx: any, reply: any) => tx.game.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: { reply: { create: { ...reply } } } } } } })',
+        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: { content: 'x' } satisfies object } } } })",
+        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { game_comment_like: { updateMany: { where: { id: 2 }, data: { status: 1 } } } } })'
       ]
     }
   },
@@ -833,7 +833,7 @@ export const KUN_INVARIANTS = [
         "import { type GalgameListResponse } from '~/app/api/utils/galgameListCache'",
         "export type { GalgameListResponse } from '~/app/api/utils/galgameListCache'",
         "export type Loader = typeof import('~/app/api/home/service')",
-        "import { recalcPatchType } from '~/server/patch/resource/_helper'",
+        "import { recalcGameType } from '~/server/game/resource/_helper'",
         "import { apply } from './apply'",
         "import { helper } from '~/scripts/app/helper'"
       ]
@@ -889,7 +889,7 @@ export const KUN_INVARIANTS = [
     id: 'inv-viewer-02',
     aliases: ['T05'],
     statement:
-      '设置 store 写出的 cookie (kun-patch-setting-store|state|data|…) 的名字只许写在 server/viewer/context.ts: 服务端只在这一处读分级设置, 旧版本客户端留下的屏蔽标签副本不读',
+      '设置 store 写出的 cookie (kun-touchgal-setting-store|state|data|…) 的名字只许写在 server/viewer/context.ts: 服务端只在这一处读分级设置, 旧版本客户端留下的屏蔽标签副本不读',
     reason:
       '这些 cookie 没有签名。分级设置只能对有效会话采信; 屏蔽列表的权威值在库里, 鉴权时已经加载, 服务端不接受客户端带来的副本 (副本曾被采信, 为此攒下一串先解析后验签、坏值与空值区分、int4 过滤之类的手工守卫)。此前 Route Handler 与页面各有一族 helper 各读一遍, 三次可见性缺陷都是一侧改了另一侧没改 (匿名请求带 kunNsfwEnable=all 曾经 /api 拿到 NSFW 列表 52 天)。再出现第二个读取点, 两边就又得靠注释保持一致。本条按字符串字面量认名字, 防的是顺手再写一个读取点; 把名字拆开拼出来它看不到',
     removeWhen: '服务端不再读设置 store 的 cookie',
@@ -898,17 +898,17 @@ export const KUN_INVARIANTS = [
     enforce: {
       kind: 'syntax',
       selectors: [],
-      strings: [/kun-patch-setting-store\|state\|data\|/]
+      strings: [/kun-touchgal-setting-store\|state\|data\|/]
     },
     examples: {
       file: 'app/api/kunInvariantExample.ts',
       bad: [
-        "export const name = 'kun-patch-setting-store|state|data|kunNsfwEnable'",
-        'export const read = (cookies: Record<string, string>, key: string) => cookies[`kun-patch-setting-store|state|data|${key}`]'
+        "export const name = 'kun-touchgal-setting-store|state|data|kunNsfwEnable'",
+        'export const read = (cookies: Record<string, string>, key: string) => cookies[`kun-touchgal-setting-store|state|data|${key}`]'
       ],
       good: [
         "import { viewerContextFromRequest } from '~/server/viewer/fromRequest'",
-        "export const storeName = 'kun-patch-setting-store'"
+        "export const storeName = 'kun-touchgal-setting-store'"
       ]
     }
   },
@@ -1053,7 +1053,7 @@ export const KUN_INVARIANTS = [
         "export const run = (prisma: any) => prisma.user.update({ where: { id: 1, status: 0 }, data: { name: 'x' } })",
         'export const run = (prisma: any) => prisma.user.updateMany({ where: { id: 1, role: { lt: 2 } }, data: { moemoepoint: { increment: 1 } } })',
         "export const run = (prisma: any) => prisma.user.create({ data: { name: 'x', email: 'a', password: 'h' } })",
-        'export const run = (prisma: any) => prisma.patch.update({ where: { id: 1 }, data: { status: 1 } })',
+        'export const run = (prisma: any) => prisma.game.update({ where: { id: 1 }, data: { status: 1 } })',
         "export const run = (prisma: any) => applyKunCredentialChange(prisma, { uid: 1, event: 'password-reset', data: { password: 'h' } })"
       ]
     }
@@ -1148,7 +1148,7 @@ export const KUN_INVARIANTS = [
     statement:
       '事务一律经 server/db/tx.ts 的 kunTx 开启, 不直接碰 $transaction (调用、取引用、解构都不行)',
     reason:
-      'prisma.$transaction 的回调 return 即提交, 而本仓的业务失败是 return 字符串: 回调里顺手 return 一句错误就带着已做的写入提交了 (8289bef4 提交出公开可见的孤儿 patch 行, 63fbe3f2 泄漏永久公开的 S3 对象); 挂在 .catch 上的清理在回调 resolve 时又被整个绕过。kunTx 的回调类型不收字符串, 回滚、有意提交与两种结果之后的动作都由执行器负责',
+      'prisma.$transaction 的回调 return 即提交, 而本仓的业务失败是 return 字符串: 回调里顺手 return 一句错误就带着已做的写入提交了 (8289bef4 提交出公开可见的孤儿 game 行, 63fbe3f2 泄漏永久公开的 S3 对象); 挂在 .catch 上的清理在回调 resolve 时又被整个绕过。kunTx 的回调类型不收字符串, 回滚、有意提交与两种结果之后的动作都由执行器负责',
     removeWhen: '事务不再由 Prisma 的交互式事务承载',
     // 迁移脚本与 scripts/ 是一次性的离线程序, 各自管理事务; 测试要 mock / 直接驱动它
     ignores: [
@@ -1219,7 +1219,7 @@ export const KUN_INVARIANTS = [
         "export const run = (client: any) => client.query('SELECT pg_advisory_unlock_all()')"
       ],
       good: [
-        "import { lockAdvisory } from '~/server/db/locks'\nexport const run = (tx: any, patchId: number) => lockAdvisory(tx, 'ratingStat', patchId)",
+        "import { lockAdvisory } from '~/server/db/locks'\nexport const run = (tx: any, gameId: number) => lockAdvisory(tx, 'ratingStat', gameId)",
         'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT id FROM patch WHERE id = ${id} FOR NO KEY UPDATE`',
         '// pg_advisory_xact_lock 的域号登记在 server/db/locks.ts\nexport const a = 1',
         "export const q = `SELECT pid FROM pg_locks WHERE locktype = 'advisory'`"
@@ -1271,11 +1271,11 @@ export const KUN_INVARIANTS = [
       file: 'components/kun/KunInvariantExample.tsx',
       bad: [
         "export const run = async () => { await kunFetchPost('/user/status/logout') }",
-        "export const run = () => { kunFetchPut('/patch/resource/download', { id: 1 }) }",
-        "export const run = async () => { await kunFetchDelete<KunResponse<{}>>('/patch/rating', { id: 1 }) }"
+        "export const run = () => { kunFetchPut('/game/resource/download', { id: 1 }) }",
+        "export const run = async () => { await kunFetchDelete<KunResponse<{}>>('/game/rating', { id: 1 }) }"
       ],
       good: [
-        "export const run = () => { void kunFetchPut('/patch/resource/download', { id: 1 }) }",
+        "export const run = () => { void kunFetchPut('/game/resource/download', { id: 1 }) }",
         "export const run = async () => { const res = await kunFetchPost('/user/status/logout'); return typeof res === 'string' }",
         "export const run = () => kunFetchGet('/tag/all').then((res) => res)",
         "export const run = async () => { kunErrorHandler(await kunFetchGet('/tag/all'), () => {}) }"
@@ -1423,7 +1423,7 @@ export const KUN_INVARIANTS = [
     id: 'inv-search-03',
     aliases: ['T24'],
     statement:
-      'Meilisearch 的文档写 API (addDocuments* / updateDocuments* / deleteDocument* / deleteAllDocuments) 只许 server/search/sync.ts 调用, 它的低层应用器 syncPatchToSearch 也不许别处导入: 文档的增删改只经出箱的 drain, 计数只经写锁内的 applyCounts',
+      'Meilisearch 的文档写 API (addDocuments* / updateDocuments* / deleteDocument* / deleteAllDocuments) 只许 server/search/sync.ts 调用, 它的低层应用器 syncGameToSearch 也不许别处导入: 文档的增删改只经出箱的 drain, 计数只经写锁内的 applyCounts',
     reason:
       '索引是 PG 的派生副本, 它对不对取决于「最后一个写者读到的是最新状态」。曾经有四个写者: drain、对账、全量同步脚本、计数刷新, 各持各的锁或不持锁, 都是先读 PG、过几秒再写; Meilisearch 按入队顺序应用任务、没有条件写, 旧快照后写就会复活已删的游戏、覆盖新标题, 计数刷新的 PUT 还会为索引里没有的 id 建出只有计数的残缺文档。现在活索引只有 sync.ts 一个写者, 它与计数写入共用一把写锁, 对账只检测、只入箱。按成员名认 (调用、取引用、计算属性、解构), 这些名字在仓库里只指 Meilisearch SDK 的方法',
     removeWhen:
@@ -1438,15 +1438,15 @@ export const KUN_INVARIANTS = [
         `ObjectPattern > Property[key.name=${MEILI_DOCUMENT_WRITE}]`,
         `ObjectPattern > Property[key.value=${MEILI_DOCUMENT_WRITE}]`,
         // 在写锁外调用应用器就是第二个写者
-        "ImportSpecifier[imported.name='syncPatchToSearch']",
-        "MemberExpression[property.name='syncPatchToSearch']"
+        "ImportSpecifier[imported.name='syncGameToSearch']",
+        "MemberExpression[property.name='syncGameToSearch']"
       ]
     },
     examples: {
       file: 'scripts/search/kunInvariantExample.ts',
       bad: [
-        "import { syncPatchToSearch } from '~/server/search/sync'",
-        "import * as sync from '~/server/search/sync'; export const run = () => sync.syncPatchToSearch(1)",
+        "import { syncGameToSearch } from '~/server/search/sync'",
+        "import * as sync from '~/server/search/sync'; export const run = () => sync.syncGameToSearch(1)",
         'export const run = (index: any, docs: any[]) => index.addDocuments(docs).waitTask()',
         'export const run = (index: any, docs: any[]) => index.updateDocuments(docs)',
         'export const run = (index: any) => index.deleteDocuments([1, 2])',
@@ -1460,7 +1460,7 @@ export const KUN_INVARIANTS = [
         'export const run = (index: any) => index.getDocuments({ fields: ["id"] })',
         'export const run = (index: any) => index.search("kun")',
         'export const run = () => drainSearchOutbox({ budgetMs: 50000 })',
-        'export const run = (tx: any) => tx.patch.deleteMany({ where: { id: 1 } })'
+        'export const run = (tx: any) => tx.game.deleteMany({ where: { id: 1 } })'
       ]
     }
   },
@@ -1511,7 +1511,7 @@ export const KUN_INVARIANTS = [
     id: 'inv-cache-01',
     aliases: ['T15'],
     statement:
-      '资源族的三个失效 helper (invalidatePatchResourceDetailCache、invalidateResourceListCache、invalidateUserPendingResourceCache) 只许 server/cache/** 引用; 写路径在 kunTx 里用 recordKunChanges 报告改了哪一行、前后是什么状态, 失效哪些缓存由 server/cache/plan.ts 决定',
+      '资源族的三个失效 helper (invalidateGameResourceDetailCache、invalidateResourceListCache、invalidateUserPendingResourceCache) 只许 server/cache/** 引用; 写路径在 kunTx 里用 recordKunChanges 报告改了哪一行、前后是什么状态, 失效哪些缓存由 server/cache/plan.ts 决定',
     reason:
       '资源的「公开 / 上架 / 待审」闸门曾在 10 多个处理器里各抄一份, 两天里被点修五次, 抄本之间留下过注释自认恒不成立的分支和过时的理由。规划器把闸门收成一份由表驱动测试覆盖的纯函数; 直接调 helper 就又多出一份闸门。按名字认 (导入、转出、成员访问、解构, 含 import() 的结果), 不按路径: 这三个名字在仓库里只指这三个函数, 而 ./cache 这类相对路径在各目录里指不同的模块。迁移脚本 (migration/、scripts/) 是一次性的批处理, 不在此列',
     removeWhen:
@@ -1537,12 +1537,12 @@ export const KUN_INVARIANTS = [
       file: 'app/api/kunInvariantExample.ts',
       bad: [
         "import { invalidateResourceListCache } from '~/server/resource/cache'",
-        "import { invalidatePatchResourceDetailCache } from './cache'",
+        "import { invalidateGameResourceDetailCache } from './cache'",
         "import { invalidateUserPendingResourceCache as drop } from '../utils/pendingResourceCache'",
         "import * as cache from '~/server/resource/cache'\nvoid cache.invalidateResourceListCache()",
         "import * as cache from '~/server/resource/cache'\nvoid cache['invalidateResourceListCache']()",
         "import * as cache from '~/server/resource/cache'\nconst { invalidateResourceListCache } = cache",
-        "const { invalidatePatchResourceDetailCache: drop } = await import('~/server/patch/resource/cache')",
+        "const { invalidateGameResourceDetailCache: drop } = await import('~/server/game/resource/cache')",
         "export { invalidateResourceListCache } from '~/server/resource/cache'"
       ],
       good: [
@@ -1569,10 +1569,10 @@ export const KUN_INVARIANTS = [
       'app/api/**/cache.ts',
       'app/api/utils/*Cache.ts'
     ],
-    // patch/cache.ts: 补丁详情两键等 T25 的去留结论, 收藏状态的值是「版本:0/1」不是 JSON;
+    // game/cache.ts: 游戏详情两键等 T25 的去留结论, 收藏状态的值是「版本:0/1」不是 JSON;
     // 未读标记与作者的待审标记都不是读穿透的 JSON 列表
     ignores: [
-      'server/patch/cache.ts',
+      'server/game/cache.ts',
       'server/message/unread/cache.ts',
       'server/resource/pendingResourceCache.ts'
     ],
@@ -1684,9 +1684,9 @@ export const KUN_INVARIANTS = [
       good: [
         "export const run = (prisma: any, q: string) => prisma.user.findMany({ where: { name: { contains: q, mode: 'insensitive' } } })",
         'export const run = (prisma: any) => prisma.user.findUnique({ where: { id: 1 }, select: { name: true, email: true } })',
-        "export const run = (prisma: any) => prisma.patch_tag.findFirst({ where: { name: 'x' } })",
+        "export const run = (prisma: any) => prisma.game_tag.findFirst({ where: { name: 'x' } })",
         "export const run = (tx: any) => tx.user.updateMany({ where: { id: 1, email: 'a' }, data: { name: 'b' } })",
-        "export const run = (prisma: any) => prisma.user.findMany({ where: { patch: { some: { name: 'x' } } } })",
+        "export const run = (prisma: any) => prisma.user.findMany({ where: { game: { some: { name: 'x' } } } })",
         "export const run = () => isEmailTaken('a@b.c', { exceptUid: null })"
       ]
     }
@@ -1756,14 +1756,14 @@ export const KUN_INVARIANTS = [
       file: 'app/api/kunInvariantExample.ts',
       bad: [
         'export const w = { status: 0 }',
-        'export const w = { patch_id: 1, status: { in: [0, 1] } }',
+        'export const w = { game_id: 1, status: { in: [0, 1] } }',
         'export const w = { status: { not: 2 } }',
         'export const d = (intercept: boolean) => ({ status: intercept ? 1 : 0 })',
         'export const d = (a: boolean, b: boolean) => ({ status: a ? RESOURCE_STATUS.awaitingApproval : b ? 3 : RESOURCE_STATUS.public })',
         'export const f = (r: { status: number }) => r.status === 1',
         'export const f = (r: { status: number }) => 2 !== r.status',
         'export const f = (r?: { status: number }) => r?.status === 3',
-        'export const q = `SELECT id FROM patch_comment WHERE status = 0`',
+        'export const q = `SELECT id FROM game_comment WHERE status = 0`',
         'export const q = `WHERE status IN (0, 1) AND user_id = ${1}`'
       ],
       good: [
@@ -1807,7 +1807,7 @@ export const KUN_INVARIANTS = [
         'export const run = (tx: any) => tx.user.updateMany({ where: { id: 1, moemoepoint: { gte: 20 } }, data: { moemoepoint: { decrement: 10 } } })',
         "export const run = (prisma: any) => prisma.user.create({ data: { name: 'x', moemoepoint: 100 } })",
         "export const run = (prisma: any) => prisma.user.upsert({ where: { id: 1 }, create: { name: 'x' }, update: { moemoepoint: 0 } })",
-        'export const run = (tx: any) => tx.patch.update({ where: { id: 1 }, data: { user: { update: { moemoepoint: { increment: 1 } } } } })',
+        'export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { user: { update: { moemoepoint: { increment: 1 } } } } })',
         "export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { ['moemoepoint']: 5 } })",
         'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { [`moemoepoint`]: 5 } })',
         "export const run = (tx: any) => applyKunCredentialChange(tx, { uid: 1, event: 'admin-edited', data: { status: 2, moemoepoint: 5 } })",
@@ -1819,7 +1819,7 @@ export const KUN_INVARIANTS = [
         'export const run = (prisma: any) => prisma.user.findUnique({ where: { id: 1 }, select: { moemoepoint: true } })',
         'export const run = (prisma: any) => prisma.user.findMany({ where: { moemoepoint: { gte: 20 } } })',
         "export const run = (tx: any) => tx.user.updateMany({ where: { id: 1, moemoepoint: { gte: 20 } }, data: { name: 'x' } })",
-        "export const run = (tx: any) => tx.patch.update({ where: { id: 1 }, data: { user: { update: { where: { moemoepoint: { gte: 1 } }, data: { name: 'x' } } } } })",
+        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { user: { update: { where: { moemoepoint: { gte: 1 } }, data: { name: 'x' } } } } })",
         "export const run = (tx: any) => creditPoints(tx, 1, 'like_received')",
         'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT moemoepoint FROM "user" WHERE id = ${id}`',
         'export const run = (tx: any, n: string) => tx.$executeRaw`UPDATE "user" SET name = ${n} WHERE moemoepoint >= 20`',
@@ -2167,7 +2167,7 @@ export const KUN_INVARIANTS = [
         'export const run = (rest: any) => patchKunUser(rest)',
         'export const run = (draft: any) => patchKunUser({ ...draft } as any)',
         "export const run = (on: boolean) => patchKunUser(on ? { bio: 'a' } : { bio: 'b' })",
-        "import { patchKunUser as patch } from '~/store/session'",
+        "import { patchKunUser as game } from '~/store/session'",
         "import * as session from '~/store/session'",
         "import * as session from '../../store/session.ts'",
         'export const run = () => { const patch = patchKunUser; return patch }',
@@ -2302,12 +2302,12 @@ export const KUN_INVARIANTS = [
     id: 'inv-richtext-02',
     aliases: ['T59'],
     statement:
-      'react-dom/client (以及同样导出 createRoot 的 react-dom/profiling) 只许 components/patch/introduction/IntroductionTab.tsx 导入 (静态、动态 import 与 require 都算, 纯类型的导入导出除外): 组件不在 React 树之外另起 root',
+      'react-dom/client (以及同样导出 createRoot 的 react-dom/profiling) 只许 components/game/introduction/IntroductionTab.tsx 导入 (静态、动态 import 与 require 都算, 纯类型的导入导出除外): 组件不在 React 树之外另起 root',
     reason:
       '在 effect 里 createRoot 就是在改 React 不知道的 DOM: 评论曾这样把链接换成组件, effect 不幂等 (StrictMode 双调用、切换剧透标记之后链接消失), 卸载得推迟到下一轮, root 泄漏修过一次; 编辑器在 toDOM 里这样渲染播放器, root 永不卸载, 每复制一次选区多漏一个。只剩简介里「点了才挂载」的视频还这样做, 它持有并卸载自己的 root',
     removeWhen:
       '不撤; 简介的视频改成不另起 root 的做法 (如 createPortal) 之后只删这条豁免',
-    ignores: ['components/patch/introduction/IntroductionTab.tsx'],
+    ignores: ['components/game/introduction/IntroductionTab.tsx'],
     enforce: {
       kind: 'syntax',
       selectors: [
@@ -2389,7 +2389,7 @@ export const KUN_INVARIANTS = [
         'export const secret = () => process.env.JWT_SECRET',
         'export const port = parseInt(process.env.REDIS_PORT!)',
         'export const read = (name: string) => process.env[name]',
-        "export const origin = process.env.NODE_ENV === 'development' ? process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV : process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD",
+        "export const origin = process.env.NODE_ENV === 'development' ? process.env.NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV : process.env.NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD",
         'export const load = (env: NodeJS.ProcessEnv = process.env) => env.X',
         "export const secret = process['env'].JWT_SECRET",
         'export const secret = process[`env`].JWT_SECRET',
@@ -2730,12 +2730,12 @@ export const KUN_INVARIANTS = [
     id: 'inv-ui-05',
     aliases: ['C47'],
     statement:
-      '作品简介里的标签 (components/patch/introduction/Tag.tsx) 不包 components/ui/Tooltip, 提示用原生 title',
+      '作品简介里的标签 (components/game/introduction/Tag.tsx) 不包 components/ui/Tooltip, 提示用原生 title',
     reason:
       '登录态的 /[id] 简介一次渲染 20–165 个标签, 每个标签上的提示成本都乘上这个数。本条起于 C47: 当时每个水合出来的 HeroUI Tooltip 都经 useOverlayPosition → useLocale → useIsSSR, 在水合之后强制一次同步重渲染, cloneElement 出来的 trigger 跟着重渲染一遍 (关着的 Tooltip 贵在这里, 不在监听与 ResizeObserver), 移动端 4 倍降速下 TBT 多 8.5 / 24 / 70ms (40 / 87 / 165 个标签)。components/ui/Tooltip 只在打开之后才挂定位层, 关着时不跑 useOverlayPosition, 那一次同步重渲染不再适用; 但每个实例仍跑 useTooltipTriggerState / useTooltipTrigger 并克隆 trigger, 这份成本没有重新量过, 所以照旧用原生 title',
     removeWhen:
       '标签改成按需挂载提示 (首次悬停才渲染), 或在登录态 /[id] 上重新量过: 165 个标签都包 components/ui/Tooltip 时 TBT 的增量可以忽略',
-    files: ['components/patch/introduction/Tag.tsx'],
+    files: ['components/game/introduction/Tag.tsx'],
     enforce: {
       kind: 'import',
       // 别名与相对路径两种写法都认
@@ -2743,7 +2743,7 @@ export const KUN_INVARIANTS = [
       importNames: ['Tooltip', '*']
     },
     examples: {
-      file: 'components/patch/introduction/Tag.tsx',
+      file: 'components/game/introduction/Tag.tsx',
       bad: [
         "import { Tooltip } from '~/components/ui/Tooltip'",
         "import { Tooltip } from '../../ui/Tooltip'",
@@ -2786,31 +2786,31 @@ export const KUN_INVARIANTS = [
     examples: {
       file: 'app/api/kunInvariantExample.ts',
       bad: [
-        "export const q = (db: any, offset: number) => db.patch_rating.findMany({ orderBy: { created: 'desc' }, skip: offset, take: 10 })",
-        "export const q = (db: any, page: number, limit: number) => db.patch.findMany({ orderBy: [{ created: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit })",
+        "export const q = (db: any, offset: number) => db.game_rating.findMany({ orderBy: { created: 'desc' }, skip: offset, take: 10 })",
+        "export const q = (db: any, page: number, limit: number) => db.game.findMany({ orderBy: [{ created: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit })",
         'export const q = (db: any, skip: number, take: number) => db.user.findMany({ skip, take })',
-        "export const q = (db: any) => db.patch_tag.findMany({ 'skip': 100, take: 100 })",
-        "export const q = (db: any) => db.patch_tag.findMany({ ['skip']: 100, take: 100 })",
-        'export const q = (db: any) => db.patch_tag.findMany({ [`skip`]: 100, take: 100 })',
+        "export const q = (db: any) => db.game_tag.findMany({ 'skip': 100, take: 100 })",
+        "export const q = (db: any) => db.game_tag.findMany({ ['skip']: 100, take: 100 })",
+        'export const q = (db: any) => db.game_tag.findMany({ [`skip`]: 100, take: 100 })',
         'export const paging = (page: number, limit: number) => ({ skip: (page - 1) * limit, take: limit })',
-        'export const q = (db: any) => db.patch.findMany({ include: { comment: { skip: 10, take: 10 } } })',
-        'export const q = (db: any, paginated: boolean) => db.user_patch_favorite_folder.findMany({ skip: paginated ? 10 : undefined })',
-        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.patch.findMany({ ...kunPageSlice(input, [{ id: 'desc' }]), orderBy: { created: 'desc' } })",
-        "import { kunOffsetSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, orderBy: object) => db.patch.findMany({ ...kunOffsetSlice(0, 10, [{ id: 'asc' }]), select: { id: true }, orderBy })",
-        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }, paged: boolean) => db.patch.findMany({ ...(paged ? kunPageSlice(input, [{ id: 'desc' }]) : {}), orderBy: { created: 'desc' } })",
-        "import * as page from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.patch.findMany({ ...page.kunPageSlice(input, [{ id: 'desc' }]), 'orderBy': { created: 'desc' } })"
+        'export const q = (db: any) => db.game.findMany({ include: { comment: { skip: 10, take: 10 } } })',
+        'export const q = (db: any, paginated: boolean) => db.user_game_favorite_folder.findMany({ skip: paginated ? 10 : undefined })',
+        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.game.findMany({ ...kunPageSlice(input, [{ id: 'desc' }]), orderBy: { created: 'desc' } })",
+        "import { kunOffsetSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, orderBy: object) => db.game.findMany({ ...kunOffsetSlice(0, 10, [{ id: 'asc' }]), select: { id: true }, orderBy })",
+        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }, paged: boolean) => db.game.findMany({ ...(paged ? kunPageSlice(input, [{ id: 'desc' }]) : {}), orderBy: { created: 'desc' } })",
+        "import * as page from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.game.findMany({ ...page.kunPageSlice(input, [{ id: 'desc' }]), 'orderBy': { created: 'desc' } })"
       ],
       good: [
-        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.patch_rating.findMany({ where: { patch_id: 1 }, ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]) })",
-        "import { kunOffsetSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, offset: number) => db.patch.findMany({ ...kunOffsetSlice(offset, 1, [{ id: 'asc' }]), select: { id: true } })",
-        "export const q = (db: any) => db.patch.findMany({ orderBy: { created: 'desc' }, take: 10 })",
+        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.game_rating.findMany({ where: { game_id: 1 }, ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]) })",
+        "import { kunOffsetSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, offset: number) => db.game.findMany({ ...kunOffsetSlice(offset, 1, [{ id: 'asc' }]), select: { id: true } })",
+        "export const q = (db: any) => db.game.findMany({ orderBy: { created: 'desc' }, take: 10 })",
         "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const n = (input: { page: number; limit: number }) => { const { skip } = kunPageSlice(input, [{ id: 'desc' }]); return skip }",
-        'export const w = (db: any) => db.patch_alias.createMany({ data: [], skipDuplicates: true })',
+        'export const w = (db: any) => db.game_alias.createMany({ data: [], skipDuplicates: true })',
         'export interface Paging { skip: number; take: number }',
         'export const f = (args: { skip: number }) => args.skip + 1',
-        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.patch_resource.findMany({ ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]), select: { id: true, links: { orderBy: { sort_order: 'asc' }, take: 1 } } })",
-        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.patch.findMany({ ...kunPageSlice(input, [{ id: 'desc' }]), take: input.limit + 1 })",
-        "export const q = (db: any, rest: object) => db.patch.findMany({ ...rest, orderBy: { created: 'desc' }, take: 10 })"
+        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.game_resource.findMany({ ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]), select: { id: true, links: { orderBy: { sort_order: 'asc' }, take: 1 } } })",
+        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.game.findMany({ ...kunPageSlice(input, [{ id: 'desc' }]), take: input.limit + 1 })",
+        "export const q = (db: any, rest: object) => db.game.findMany({ ...rest, orderBy: { created: 'desc' }, take: 10 })"
       ]
     }
   },
@@ -2818,11 +2818,11 @@ export const KUN_INVARIANTS = [
     id: 'inv-link-01',
     aliases: ['T55'],
     statement:
-      'Galgame 深链 (/[id] 的 ?tab= 与 commentId / ratingId / resourceId / resourceSection / folderId 参数) 只由 utils/patch/patchLink.ts 的构造器拼出, 别处的字符串与模板里不写这些参数',
+      'Galgame 深链 (/[id] 的 ?tab= 与 commentId / ratingId / resourceId / resourceSection / folderId 参数) 只由 utils/game/gameLink.ts 的构造器拼出, 别处的字符串与模板里不写这些参数',
     reason:
       '写进 user_message.link 的链接落库之后不随代码升级, 又同时是 createDedupMessage 的去重键和取消点赞 / 删除内容时 deleteMany 的清理键: 构造与清理不同源、参数名或顺序差一个字节, 存量站内信就静默落空、清理键静默失配。手拼曾散在 10 个文件里, 举报后台的手拼漏掉了资源维度 (资源评论落到游戏的讨论版), 资源链接把可以编辑的分区抄进了落库的链接 (改分区之后取消点赞删不掉旧通知)。构造器的形参只收不可变的标识, 金样表断言每种形态的完整字符串。看不到的: 用 URLSearchParams / 对象字面量拼出来的参数、插值出来的页签名 (?tab=${t})、把参数名拆开拼接。它也不看路径: 别的地址带同名参数一样报, 那时改用查询对象。资源详情页的路径 (/{u}/resource/{r}) 与对象存储 key 的模板片段相同, 不拦, 靠 buildResourceDetailPath 收口',
     removeWhen: '游戏页不再用查询参数表达深链目标',
-    ignores: ['utils/patch/patchLink.ts', '**/__tests__/**', 'lint/**'],
+    ignores: ['utils/game/gameLink.ts', '**/__tests__/**', 'lint/**'],
     enforce: {
       kind: 'syntax',
       selectors: [],
@@ -2841,9 +2841,9 @@ export const KUN_INVARIANTS = [
         'export const tab = (u: string) => `/${u}?tab=introduction`'
       ],
       good: [
-        "import { buildRatingLink } from '~/utils/patch/patchLink'\nexport const link = (u: string, id: number) => buildRatingLink(u, id)",
+        "import { buildRatingLink } from '~/utils/game/gameLink'\nexport const link = (u: string, id: number) => buildRatingLink(u, id)",
         '// 深链 ?commentId= 由页面解析后经 props 传入\nexport const a = 1',
-        'export const key = (patchId: number, segment: string) => `patch/${patchId}/resource/${segment}`',
+        'export const key = (gameId: number, segment: string) => `patch/${gameId}/resource/${segment}`',
         'export const api = (uid: number) => `/api/user/profile/comment?uid=${uid}&page=1`',
         "export const settings = '/settings?tab=account'"
       ]
@@ -2963,26 +2963,26 @@ export const KUN_INVARIANTS = [
     examples: {
       file: 'app/api/kunInvariantExample.ts',
       bad: [
-        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: 'insensitive' } } })",
-        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { mode: 'insensitive', equals: title } } })",
-        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: 'insensitive' as const } } })",
-        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: 'insensitive' satisfies string } } })",
-        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: <const>'insensitive' } } })",
-        'export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: `insensitive` } } })',
-        'export const q = (db: any, Prisma: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: Prisma.QueryMode.insensitive } } })',
-        "export const q = (db: any, Prisma: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: Prisma.QueryMode['insensitive'] } } })",
-        "export const q = (db: any, equals: string) => db.patch.findFirst({ where: { name: { equals, mode: 'insensitive' } } })",
-        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { 'equals': title, 'mode': 'insensitive' } } })",
-        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { [`equals`]: title, [`mode`]: 'insensitive' } } })"
+        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: 'insensitive' } } })",
+        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { mode: 'insensitive', equals: title } } })",
+        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: 'insensitive' as const } } })",
+        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: 'insensitive' satisfies string } } })",
+        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: <const>'insensitive' } } })",
+        'export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: `insensitive` } } })',
+        'export const q = (db: any, Prisma: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: Prisma.QueryMode.insensitive } } })',
+        "export const q = (db: any, Prisma: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: Prisma.QueryMode['insensitive'] } } })",
+        "export const q = (db: any, equals: string) => db.game.findFirst({ where: { name: { equals, mode: 'insensitive' } } })",
+        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { 'equals': title, 'mode': 'insensitive' } } })",
+        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { [`equals`]: title, [`mode`]: 'insensitive' } } })"
       ],
       good: [
-        "import { insensitiveEquals } from '~/server/db/insensitiveEquals'\nexport const q = (db: any, title: string) => db.patch.findFirst({ where: { name: insensitiveEquals(title) } })",
-        "export const q = (db: any, q: string) => db.patch.findMany({ where: { name: { contains: q, mode: 'insensitive' } } })",
-        "export const q = (db: any, q: string) => db.patch.findMany({ where: { name: { startsWith: q, mode: 'insensitive' } } })",
-        "export const q = (db: any, q: string) => db.patch.findMany({ where: { name: { endsWith: q, mode: 'insensitive' } } })",
-        'export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title } } })',
-        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title, mode: 'default' } } })",
-        "export const q = (db: any, title: string) => db.patch.findFirst({ where: { name: { equals: title }, alias: { some: { name: { contains: title, mode: 'insensitive' } } } } })"
+        "import { insensitiveEquals } from '~/server/db/insensitiveEquals'\nexport const q = (db: any, title: string) => db.game.findFirst({ where: { name: insensitiveEquals(title) } })",
+        "export const q = (db: any, q: string) => db.game.findMany({ where: { name: { contains: q, mode: 'insensitive' } } })",
+        "export const q = (db: any, q: string) => db.game.findMany({ where: { name: { startsWith: q, mode: 'insensitive' } } })",
+        "export const q = (db: any, q: string) => db.game.findMany({ where: { name: { endsWith: q, mode: 'insensitive' } } })",
+        'export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title } } })',
+        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: 'default' } } })",
+        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title }, alias: { some: { name: { contains: title, mode: 'insensitive' } } } } })"
       ]
     }
   },

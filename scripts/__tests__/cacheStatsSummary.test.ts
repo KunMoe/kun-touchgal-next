@@ -25,7 +25,7 @@ const buckets = (entries: Record<number, number>) => {
 const line = (
   overrides: Partial<KunCacheStatsLine> = {}
 ): KunCacheStatsLine => ({
-  ns: 'patch:page',
+  ns: 'game:page',
   pid: 1,
   t: '2026-11-25T00:05:00.000Z',
   le: LE,
@@ -43,9 +43,9 @@ const summarize = (lines: KunCacheStatsLine[]) => {
 
 describe('parseCacheStatsLine', () => {
   it('从第一个 { 开始解析, 只认 kun.cache.stats', () => {
-    const json = JSON.stringify({ ev: 'kun.cache.stats', ns: 'patch:page' })
+    const json = JSON.stringify({ ev: 'kun.cache.stats', ns: 'game:page' })
     expect(parseCacheStatsLine(`0|kun-touchgal-next | ${json}`)).toMatchObject({
-      ns: 'patch:page'
+      ns: 'game:page'
     })
     expect(parseCacheStatsLine('{"ev":"other"}')).toBeNull()
     expect(parseCacheStatsLine('[kunTx:afterCommit] {broken')).toBeNull()
@@ -73,7 +73,7 @@ describe('addCacheStatsLine', () => {
       line({ le: [10, 100], outcomes: { hit: { n: 9, total: [9, 0, 0] } } })
     ])
 
-    const summary = summaries.get('patch:page')!
+    const summary = summaries.get('game:page')!
     expect(summary.lines).toBe(2)
     expect(summary.skipped).toBe(1)
     expect(summary.pids.size).toBe(2)
@@ -115,7 +115,7 @@ describe('evaluateG1', () => {
             direct: { n: 1, total: buckets(direct) }
           }
         })
-      ]).get('patch:page')!
+      ]).get('game:page')!
     )
 
   it('99% 在 20ms 以内且中位桶差 5ms 时通过 (边界含等号)', () => {
@@ -137,7 +137,7 @@ describe('evaluateG1', () => {
   it('缺 hit 或 direct 时不评估', () => {
     const summary = summarize([
       line({ outcomes: { hit: { n: 1, total: buckets({ 0: 1 }) } } })
-    ]).get('patch:page')!
+    ]).get('game:page')!
     expect(evaluateG1(summary)).toBeNull()
   })
 })

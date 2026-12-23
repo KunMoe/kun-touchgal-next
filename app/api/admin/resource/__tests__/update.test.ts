@@ -10,24 +10,24 @@ const { updateByRoleMock } = vi.hoisted(() => ({ updateByRoleMock: vi.fn() }))
 vi.mock('~/prisma/index', () => rec.module)
 // 资源编辑的主体 (S3 重绑、链接 diff、送审) 由它自己的测试覆盖; 这里只看后台入口
 // 怎么调用它、怎么记审计
-vi.mock('~/app/api/patch/resource/update', () => ({
-  updatePatchResource: updateByRoleMock
+vi.mock('~/app/api/game/resource/update', () => ({
+  updateGameResource: updateByRoleMock
 }))
-vi.mock('~/server/patch/resource/_helper', () => ({
+vi.mock('~/server/game/resource/_helper', () => ({
   sanitizeResourceLinksForAuditLog: (links: Array<Record<string, unknown>>) =>
     links.map(({ content, password, code, hash, s3_key, ...rest }) => rest)
 }))
 
-import { updatePatchResource } from '~/app/api/admin/resource/update'
+import { updateGameResource } from '~/app/api/admin/resource/update'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 
 const input = {
   resourceId: 3,
-  patchId: 10,
+  gameId: 10,
   name: '新名字'
-} as unknown as Parameters<typeof updatePatchResource>[0]
+} as unknown as Parameters<typeof updateGameResource>[0]
 
-const stored = { id: 3, patch_id: 10, user_id: 7, name: '旧名字', status: 0 }
+const stored = { id: 3, game_id: 10, user_id: 7, name: '旧名字', status: 0 }
 const updated = {
   id: 3,
   name: '新名字',
@@ -42,16 +42,16 @@ const logContent = () =>
 beforeEach(() => {
   rec.reset()
   vi.resetAllMocks()
-  rec.on('patch_resource.findUnique', stored)
+  rec.on('game_resource.findUnique', stored)
   updateByRoleMock.mockResolvedValue(updated)
 })
 
-describe('后台 updatePatchResource', () => {
+describe('后台 updateGameResource', () => {
   it('资源不存在', async () => {
-    rec.on('patch_resource.findUnique', null)
+    rec.on('game_resource.findUnique', null)
 
     expect(
-      await updatePatchResource(input, kunTestActor({ uid: 99, role: 4 }))
+      await updateGameResource(input, kunTestActor({ uid: 99, role: 4 }))
     ).toBe('未找到该资源')
     expect(updateByRoleMock).not.toHaveBeenCalled()
   })
@@ -60,7 +60,7 @@ describe('后台 updatePatchResource', () => {
   // 待审核, 审核任务挂到原作者名下
   it.each([4, 3] as const)('以操作者的真实角色编辑 (role %i)', async (role) => {
     const actor = kunTestActor({ uid: 99, role })
-    await updatePatchResource(input, actor)
+    await updateGameResource(input, actor)
 
     // 交下去的就是调用方给的操作者 (同一对象), 不是入口按固定角色另造的
     expect(updateByRoleMock.mock.calls[0][1]).toBe(actor)
@@ -68,7 +68,7 @@ describe('后台 updatePatchResource', () => {
 
   // 后台表格里隐藏的资源也有「编辑」: 守卫包含隐藏态 (1), 编辑后仍是隐藏
   it('后台可以编辑任何状态的资源, 包括隐藏的', async () => {
-    await updatePatchResource(input, kunTestActor({ uid: 99, role: 4 }))
+    await updateGameResource(input, kunTestActor({ uid: 99, role: 4 }))
 
     expect(updateByRoleMock.mock.calls[0][2]).toBe('admin')
   })
@@ -77,14 +77,14 @@ describe('后台 updatePatchResource', () => {
     updateByRoleMock.mockResolvedValue('未找到该资源')
 
     expect(
-      await updatePatchResource(input, kunTestActor({ uid: 99, role: 4 }))
+      await updateGameResource(input, kunTestActor({ uid: 99, role: 4 }))
     ).toBe('未找到该资源')
     expect(rec.attempts).toHaveLength(0)
   })
 
   it('成功后记一条审计: 原资源与脱敏后的新资源', async () => {
     // 操作者取自会话 (kunRoute 的 actor), 服务不再为拼文案重查 user
-    const result = await updatePatchResource(
+    const result = await updateGameResource(
       input,
       kunTestActor({ uid: 99, role: 4, name: 'admin' })
     )

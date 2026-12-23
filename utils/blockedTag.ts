@@ -20,7 +20,7 @@ export const removeBlockedTagId = (ids: number[], tagId: number) => {
 
 export const buildBlockedTagWhere = (
   blockedTagIds: readonly number[]
-): Prisma.patchWhereInput => {
+): Prisma.gameWhereInput => {
   if (!blockedTagIds.length) {
     return {}
   }

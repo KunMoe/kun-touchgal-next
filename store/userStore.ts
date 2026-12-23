@@ -70,7 +70,7 @@ export const readKunStoredUser = (
 // 只许 store/session.ts 导入 (kun/inv-session-01): 写入一律经那里的命令, 组件拿不到 setState
 export const kunUserStore = createStore<UserStoreState>()(
   persist((): UserStoreState => ({ status: 'pending', user: KUN_GUEST_USER }), {
-    name: 'kun-patch-user-store',
+    name: 'kun-touchgal-user-store',
     storage: createJSONStorage(() => window.localStorage),
     skipHydration: true,
     // 存储形状是 { state: { user }, version: 2 }。版本对不上时 zustand 才调 migrate, 没有 migrate
@@ -81,7 +81,7 @@ export const kunUserStore = createStore<UserStoreState>()(
     version: 2,
     migrate: (persisted, version) => {
       if (version !== 0 && version !== 1) {
-        throw new Error(`kun-patch-user-store: unknown version ${version}`)
+        throw new Error(`kun-touchgal-user-store: unknown version ${version}`)
       }
       return persisted as Pick<UserStoreState, 'user'>
     },

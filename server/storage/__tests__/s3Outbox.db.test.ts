@@ -50,7 +50,7 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
   let outbox: typeof import('~/server/storage/s3Outbox')
   let references: typeof import('~/server/storage/references')
   let userId: number
-  let patchId: number
+  let gameId: number
   let createdKeys: string[] = []
 
   beforeAll(async () => {
@@ -65,14 +65,14 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       }
     })
     userId = user.id
-    const patch = await prisma.patch.create({
+    const game = await prisma.game.create({
       data: {
         unique_id: randomUUID().slice(0, 8),
         name: 's3 outbox contract',
         user_id: userId
       }
     })
-    patchId = patch.id
+    gameId = game.id
   })
 
   beforeEach(() => {
@@ -87,7 +87,7 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks()
-    await prisma.patch_resource.deleteMany({ where: { patch_id: patchId } })
+    await prisma.game_resource.deleteMany({ where: { game_id: gameId } })
     await prisma.s3_deletion_outbox.deleteMany({
       where: { s3_key: { in: createdKeys } }
     })
@@ -95,13 +95,13 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
   })
 
   afterAll(async () => {
-    // 资源、链接随 patch 与用户级联删除
+    // 资源、链接随 game 与用户级联删除
     await prisma?.user.deleteMany({ where: { id: userId } })
     await prisma?.$disconnect()
   })
 
-  const newKey = (forPatch = patchId) => {
-    const key = `patch/${forPatch}/resource/${randomUUID()}/file.zip`
+  const newKey = (forGame = gameId) => {
+    const key = `patch/${forGame}/resource/${randomUUID()}/file.zip`
     createdKeys.push(key)
     return key
   }
@@ -112,11 +112,11 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
     status = 0
   ) => {
     const storage = link.storage ?? 's3'
-    const resource = await prisma.patch_resource.create({
+    const resource = await prisma.game_resource.create({
       data: {
         section: 'galgame',
         user_id: userId,
-        patch_id: patchId,
+        game_id: gameId,
         status,
         links: {
           create: {
@@ -206,16 +206,16 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       const first = await newLink({ content: `${STORAGE_URL}/${key}` })
       const second = await newLink({ content: `${STORAGE_URL}/${key}` })
 
-      await prisma.patch_resource_link.delete({ where: { id: first.id } })
+      await prisma.game_resource_link.delete({ where: { id: first.id } })
       expect(await isReferenced(key)).toBe(true)
-      await prisma.patch_resource_link.delete({ where: { id: second.id } })
+      await prisma.game_resource_link.delete({ where: { id: second.id } })
       expect(await isReferenced(key)).toBe(false)
     })
   })
 
-  // 封面没有链接行, 持有者是 patch.banner 指针
+  // 封面没有链接行, 持有者是 game.banner 指针
   describe('封面版本的引用判定', () => {
-    const version = () => `patch/${patchId}/banner/${randomUUID()}`
+    const version = () => `patch/${gameId}/banner/${randomUUID()}`
     const objectsIn = (dir: string) => {
       const keys = [
         `${dir}/banner.avif`,
@@ -226,7 +226,7 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       return keys
     }
     const pointTo = (banner: string) =>
-      prisma.patch.update({ where: { id: patchId }, data: { banner } })
+      prisma.game.update({ where: { id: gameId }, data: { banner } })
 
     afterEach(() => pointTo(''))
 
@@ -241,17 +241,17 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       for (const key of objectsIn(replaced)) {
         expect(await isReferenced(key)).toBe(false)
       }
-      for (const key of objectsIn(`patch/${patchId}/banner`)) {
+      for (const key of objectsIn(`patch/${gameId}/banner`)) {
         expect(await isReferenced(key)).toBe(false)
       }
     })
 
     it('存量的固定目录指针持有固定目录, 换过域名也算', async () => {
       await pointTo(
-        `https://old-domain.example.test/patch/${patchId}/banner/banner.avif`
+        `https://old-domain.example.test/patch/${gameId}/banner/banner.avif`
       )
 
-      for (const key of objectsIn(`patch/${patchId}/banner`)) {
+      for (const key of objectsIn(`patch/${gameId}/banner`)) {
         expect(await isReferenced(key)).toBe(true)
       }
     })
@@ -417,7 +417,7 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       const second = await newLink({ content: `${STORAGE_URL}/${key}` })
 
       await prisma.$transaction(async (tx) => {
-        await tx.patch_resource_link.delete({ where: { id: first.id } })
+        await tx.game_resource_link.delete({ where: { id: first.id } })
         await outbox.enqueueS3Deletion(tx, [key])
       })
       expect(await outbox.drainS3DeletionOutbox()).toEqual({
@@ -428,7 +428,7 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       expect(await outboxRow(key)).toBeNull()
 
       await prisma.$transaction(async (tx) => {
-        await tx.patch_resource_link.delete({ where: { id: second.id } })
+        await tx.game_resource_link.delete({ where: { id: second.id } })
         await outbox.enqueueS3Deletion(tx, [key])
       })
       expect(await outbox.drainS3DeletionOutbox()).toEqual({
@@ -452,7 +452,7 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       const committed = new Promise<void>((resolve) => (commit = resolve))
       const removal = prisma.$transaction(
         async (tx) => {
-          await tx.patch_resource_link.delete({ where: { id: lastHolder.id } })
+          await tx.game_resource_link.delete({ where: { id: lastHolder.id } })
           await outbox.enqueueS3Deletion(tx, [key])
           txReady()
           await committed

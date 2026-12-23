@@ -1,5 +1,5 @@
 import { RATING_STATUS } from '~/constants/contentStatus'
-import { recomputePatchRatingStats } from '~/server/patch/rating/stat'
+import { recomputeGameRatingStats } from '~/server/game/rating/stat'
 import { settleOpenTasks } from '~/server/content/derivatives'
 import { recordContentChanges } from '~/server/content/changes'
 import type { Prisma } from '~/prisma/generated/prisma/client'
@@ -16,15 +16,15 @@ export const transitionRatings = async (
     from: readonly RatingStatus[]
     to: RatingStatus
     // 随状态一起写的字段 (申诉通过时写回申诉的短评)
-    data?: Omit<Prisma.patch_ratingUpdateManyMutationInput, 'status'>
+    data?: Omit<Prisma.game_ratingUpdateManyMutationInput, 'status'>
     openTasks: OpenTasksPolicy
   }
 ) => {
   const { tx } = ctx
   const locked = await tx.$queryRaw<
-    Array<{ id: number; patch_id: number; status: RatingStatus }>
+    Array<{ id: number; game_id: number; status: RatingStatus }>
   >`
-    SELECT id, patch_id, status
+    SELECT id, patch_id AS game_id, status
     FROM patch_rating
     WHERE id = ANY(${ids}::int[])
     ORDER BY id
@@ -36,21 +36,21 @@ export const transitionRatings = async (
   const movingIds = moving.map((row) => row.id)
 
   // 行已在锁下按 from 过滤过; where 里的 status 是双保险
-  await tx.patch_rating.updateMany({
+  await tx.game_rating.updateMany({
     where: { id: { in: movingIds }, status: { in: [...options.from] } },
     data: { ...options.data, status: options.to }
   })
   await settleOpenTasks(tx, 'rating', movingIds, options.openTasks)
 
   // 统计只算公开评价: 进出公开集的迁移才需要重算
-  await recomputePatchRatingStats(
+  await recomputeGameRatingStats(
     moving
       .filter(
         (row) =>
           row.status === RATING_STATUS.public ||
           options.to === RATING_STATUS.public
       )
-      .map((row) => row.patch_id),
+      .map((row) => row.game_id),
     tx
   )
 
@@ -58,7 +58,7 @@ export const transitionRatings = async (
     ctx,
     moving.map((row) => ({
       kind: 'rating',
-      patchId: row.patch_id,
+      gameId: row.game_id,
       before: row.status,
       after: options.to,
       scoreChanged: false

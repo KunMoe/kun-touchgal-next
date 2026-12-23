@@ -7,8 +7,8 @@ const { tagFindManyMock, companyFindManyMock } = vi.hoisted(() => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_tag: { findMany: tagFindManyMock },
-    patch_company: { findMany: companyFindManyMock }
+    game_tag: { findMany: tagFindManyMock },
+    game_company: { findMany: companyFindManyMock }
   }
 }))
 

@@ -57,8 +57,8 @@ export const AppealCard = ({ item, onRefresh }: Props) => {
         <Chip size="sm" variant="flat" color={stateChip.color}>
           {stateChip.label}
         </Chip>
-        {item.patchName && (
-          <span className="text-sm text-default-500">{item.patchName}</span>
+        {item.gameName && (
+          <span className="text-sm text-default-500">{item.gameName}</span>
         )}
         {item.rejectedAt && (
           <span className="ml-auto text-sm text-default-400">

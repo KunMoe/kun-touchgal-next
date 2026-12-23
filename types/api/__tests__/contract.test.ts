@@ -175,9 +175,9 @@ describe('出参从 handler 推导', () => {
     expectTypeOf<
       KunApiOut<'POST', '/edit/vndb/relation'>['vndbId']
     >().toEqualTypeOf<string>()
-    // 与详情页的会社列表同形 (调用点把它整条换进 PatchTermEditor 的 items)
+    // 与详情页的会社列表同形 (调用点把它整条换进 GameTermEditor 的 items)
     expectTypeOf<
-      KunApiOut<'POST', '/patch/introduction/company/fetch'>['companies']
+      KunApiOut<'POST', '/game/introduction/company/fetch'>['companies']
     >().toEqualTypeOf<
       { id: number; name: string; count: number; alias: string[] }[]
     >()
@@ -185,7 +185,7 @@ describe('出参从 handler 推导', () => {
     expectTypeOf<
       KunApiOut<
         'GET',
-        '/patch/comment'
+        '/game/comment'
       >['comments'][number]['reply'][number]['reply'][number]['created']
     >().toEqualTypeOf<KunIsoDate>()
   })

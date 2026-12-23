@@ -12,7 +12,7 @@ import {
   submittedLinkSubject
 } from '../subject'
 import type { ModerationSubject, SubjectSegment } from '../subject'
-import { patchResourceCreateSchema } from '~/validations/patch'
+import { gameResourceCreateSchema } from '~/validations/game'
 
 const classified = (policy: Record<string, unknown>, kind: string) =>
   Object.entries(policy)
@@ -88,7 +88,7 @@ describe('资源字段策略表', () => {
   // 「大小」只要求以 MB / GB 结尾, 前面可以是任意 107 个字符, 所以它是自由文本;
   // 它的校验是正则而不是 max(), 上限只能写死, 由这里对着真实 schema 锁住
   it('大小字段的上限恰好容得下校验放行的最长值', () => {
-    const linkSchema = patchResourceCreateSchema.shape.links.element
+    const linkSchema = gameResourceCreateSchema.shape.links.element
     const link = {
       storage: 'user',
       content: 'https://pan.example/s/abc',
@@ -190,13 +190,13 @@ describe('主体构造器', () => {
   it('资源按策略表的顺序出段, 空串字段不出段', () => {
     expect(
       resourceSubject({
-        name: 'Patch v1',
+        name: 'Game v1',
         note: '说明',
         modelName: 'GPT',
         links: []
       }).segments
     ).toEqual([
-      { label: '标题', kind: 'plain', value: 'Patch v1' },
+      { label: '标题', kind: 'plain', value: 'Game v1' },
       { label: '介绍', kind: 'markdown-standard', value: '说明' },
       { label: '模型型号', kind: 'plain', value: 'GPT' }
     ])
@@ -301,7 +301,7 @@ describe('subjectChanged', () => {
   const withSegments = (
     segments: SubjectSegment[]
   ): ModerationSubject<'resource'> => ({ contentType: 'resource', segments })
-  const title = { label: '标题', kind: 'plain', value: 'Patch v1' } as const
+  const title = { label: '标题', kind: 'plain', value: 'Game v1' } as const
   const link = {
     label: '链接',
     kind: 'plain',

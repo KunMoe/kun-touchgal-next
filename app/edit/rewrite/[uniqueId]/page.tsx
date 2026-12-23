@@ -1,4 +1,4 @@
-import { RewritePatch } from '~/components/edit/rewrite/RewritePatch'
+import { RewriteGame } from '~/components/edit/rewrite/RewriteGame'
 import { verifyHeaderCookie } from '~/utils/actions/verifyHeaderCookie'
 import { notFound, redirect } from 'next/navigation'
 import { kunMetadata } from '../metadata'
@@ -30,7 +30,7 @@ export default async function Kun({ params }: Props) {
   return (
     <div className="flex items-center justify-center flex-1 max-w-5xl mx-auto w-96">
       {/* key: 换一个游戏就重建表单, 否则沿用上一个游戏的 store */}
-      <RewritePatch key={initial.uniqueId} initial={initial} />
+      <RewriteGame key={initial.uniqueId} initial={initial} />
     </div>
   )
 }

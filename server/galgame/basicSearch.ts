@@ -8,9 +8,9 @@ import {
   buildGalgameWhere
 } from '~/server/galgame/galgameQuery'
 import {
-  toPatchWhere,
-  type PatchVisibility
-} from '~/server/viewer/patchVisibility'
+  toGameWhere,
+  type GameVisibility
+} from '~/server/viewer/gameVisibility'
 import type { GalgameListResponse } from '~/app/api/utils/galgameListCache'
 import { kunPageSlice } from '~/server/db/offsetPage'
 import type {
@@ -31,7 +31,7 @@ const insensitive = Prisma.QueryMode.insensitive
 const keywordIncluded = (
   keyword: string,
   searchIn: GalgameKeywordSearchSpec['searchIn']
-): Prisma.patchWhereInput => ({
+): Prisma.gameWhereInput => ({
   OR: [
     { name: { contains: keyword, mode: insensitive } },
     { vndb_id: keyword },
@@ -62,7 +62,7 @@ const keywordIncluded = (
 const keywordExcluded = (
   keyword: string,
   searchIn: GalgameKeywordSearchSpec['searchIn']
-): Prisma.patchWhereInput => ({
+): Prisma.gameWhereInput => ({
   AND: [
     { NOT: { name: { contains: keyword, mode: insensitive } } },
     { OR: [{ vndb_id: null }, { vndb_id: { not: keyword } }] },
@@ -93,7 +93,7 @@ const keywordExcluded = (
 })
 
 // 带 id 的建议项按 id 匹配; 不带 id 的按名称, 名称也认别名 (会社另认母品牌)
-const hasTag = (tag: GalgameSuggestionRef): Prisma.patchWhereInput => ({
+const hasTag = (tag: GalgameSuggestionRef): Prisma.gameWhereInput => ({
   tag: {
     some:
       typeof tag.id === 'number'
@@ -102,7 +102,7 @@ const hasTag = (tag: GalgameSuggestionRef): Prisma.patchWhereInput => ({
   }
 })
 
-const hasCompany = (company: GalgameSuggestionRef): Prisma.patchWhereInput => ({
+const hasCompany = (company: GalgameSuggestionRef): Prisma.gameWhereInput => ({
   company: {
     some:
       typeof company.id === 'number'
@@ -113,12 +113,12 @@ const hasCompany = (company: GalgameSuggestionRef): Prisma.patchWhereInput => ({
 
 export const basicKeywordSearch = async (
   spec: GalgameKeywordSearchSpec,
-  visibility: PatchVisibility
+  visibility: GameVisibility
 ): Promise<GalgameListResponse> => {
   const { include, exclude, searchIn, filter, sort } = spec
-  const visibilityWhere = toPatchWhere(visibility)
+  const visibilityWhere = toGameWhere(visibility)
 
-  const where: Prisma.patchWhereInput = {
+  const where: Prisma.gameWhereInput = {
     AND: [
       ...include.keywords.map((keyword) => keywordIncluded(keyword, searchIn)),
       visibilityWhere,
@@ -139,12 +139,12 @@ export const basicKeywordSearch = async (
   }
 
   const [data, total] = await Promise.all([
-    prisma.patch.findMany({
+    prisma.game.findMany({
       ...kunPageSlice(spec, buildGalgameOrderBy(sort.field, sort.order)),
       where,
       select: GalgameCardSelectField
     }),
-    prisma.patch.count({ where })
+    prisma.game.count({ where })
   ])
 
   return { galgames: data.map(toGalgameCard), total }

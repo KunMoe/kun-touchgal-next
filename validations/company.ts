@@ -89,7 +89,7 @@ const galgameListQuerySchema = galgameSchema
     )
   })
 
-export const getPatchByCompanySchema = z
+export const getGameByCompanySchema = z
   .object({
     companyId: kunId('会社 ID')
   })

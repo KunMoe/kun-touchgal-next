@@ -9,12 +9,12 @@ import {
 
 const {
   getCompanyByIdMock,
-  getPatchByCompanyMock,
+  getGameByCompanyMock,
   listViewMock,
   reactCacheEntriesMock
 } = vi.hoisted(() => ({
   getCompanyByIdMock: vi.fn(),
-  getPatchByCompanyMock: vi.fn(),
+  getGameByCompanyMock: vi.fn(),
   listViewMock: vi.fn(),
   reactCacheEntriesMock: [] as Array<{
     fn: unknown
@@ -50,7 +50,7 @@ vi.mock('~/app/api/company/service', () => ({
 }))
 
 vi.mock('~/app/api/company/galgame/service', () => ({
-  getPatchByCompany: getPatchByCompanyMock
+  getGameByCompany: getGameByCompanyMock
 }))
 
 vi.mock('~/server/viewer/fromHeaders', () => ({
@@ -76,7 +76,7 @@ beforeEach(() => {
   listViewMock.mockResolvedValue(VIEW)
 })
 
-const patchParams = {
+const gameParams = {
   page: 1,
   limit: 24,
   selectedType: DEFAULT_GALGAME_FILTER_VALUE,
@@ -101,19 +101,19 @@ describe('kunGetCompanyByIdActions', () => {
     const company = { id: 14, name: '缓存会社' }
     const response = { galgames: [], total: 0 }
     getCompanyByIdMock.mockReturnValue(pendingCompany)
-    getPatchByCompanyMock.mockResolvedValue(response)
+    getGameByCompanyMock.mockResolvedValue(response)
 
     const metadataPromise = kunGetCompanyByIdActions({
       companyId: company.id
     })
     const pageDataPromise = kunGetCompanyPageDataActions({
-      ...patchParams,
+      ...gameParams,
       companyId: company.id
     })
 
     await vi.waitFor(() => {
       expect(getCompanyByIdMock).toHaveBeenCalledTimes(1)
-      expect(getPatchByCompanyMock).toHaveBeenCalledTimes(1)
+      expect(getGameByCompanyMock).toHaveBeenCalledTimes(1)
     })
 
     resolveCompany?.(company)
@@ -142,7 +142,7 @@ describe('kunGetCompanyByIdActions', () => {
 })
 
 describe('kunGetCompanyPageDataActions', () => {
-  it('starts the patch query before the company query settles', async () => {
+  it('starts the game query before the company query settles', async () => {
     let resolveCompany:
       ((value: { id: number; name: string }) => void) | undefined
     const pendingCompany = new Promise<{ id: number; name: string }>(
@@ -153,36 +153,36 @@ describe('kunGetCompanyPageDataActions', () => {
     const company = { id: 8, name: '并行会社' }
     const response = { galgames: [], total: 0 }
     getCompanyByIdMock.mockReturnValue(pendingCompany)
-    getPatchByCompanyMock.mockResolvedValue(response)
+    getGameByCompanyMock.mockResolvedValue(response)
 
     const pageDataPromise = kunGetCompanyPageDataActions({
-      ...patchParams,
+      ...gameParams,
       companyId: company.id
     })
 
     await vi.waitFor(() => {
-      expect(getPatchByCompanyMock).toHaveBeenCalledTimes(1)
+      expect(getGameByCompanyMock).toHaveBeenCalledTimes(1)
     })
 
     resolveCompany?.(company)
     await expect(pageDataPromise).resolves.toEqual({ company, response })
   })
 
-  it('keeps a missing company ahead of patch errors', async () => {
+  it('keeps a missing company ahead of game errors', async () => {
     getCompanyByIdMock.mockResolvedValue(null)
-    getPatchByCompanyMock.mockResolvedValue('作品查询失败')
+    getGameByCompanyMock.mockResolvedValue('作品查询失败')
 
     await expect(
-      kunGetCompanyPageDataActions({ ...patchParams, companyId: 9 })
+      kunGetCompanyPageDataActions({ ...gameParams, companyId: 9 })
     ).rejects.toMatchObject(NOT_FOUND)
   })
 
-  it('answers a missing company with notFound without waiting for the patch query', async () => {
+  it('answers a missing company with notFound without waiting for the game query', async () => {
     getCompanyByIdMock.mockResolvedValue(null)
-    getPatchByCompanyMock.mockReturnValue(new Promise(() => undefined))
+    getGameByCompanyMock.mockReturnValue(new Promise(() => undefined))
 
     await expect(
-      kunGetCompanyPageDataActions({ ...patchParams, companyId: 13 })
+      kunGetCompanyPageDataActions({ ...gameParams, companyId: 13 })
     ).rejects.toMatchObject(NOT_FOUND)
   })
 
@@ -190,10 +190,10 @@ describe('kunGetCompanyPageDataActions', () => {
     'answers an invalid company id (%s) with notFound without querying',
     async (companyId) => {
       await expect(
-        kunGetCompanyPageDataActions({ ...patchParams, companyId })
+        kunGetCompanyPageDataActions({ ...gameParams, companyId })
       ).rejects.toMatchObject(NOT_FOUND)
       expect(getCompanyByIdMock).not.toHaveBeenCalled()
-      expect(getPatchByCompanyMock).not.toHaveBeenCalled()
+      expect(getGameByCompanyMock).not.toHaveBeenCalled()
     }
   )
 
@@ -202,13 +202,13 @@ describe('kunGetCompanyPageDataActions', () => {
     getCompanyByIdMock.mockResolvedValue({ id: 16, name: '测试会社' })
 
     const result = await kunGetCompanyPageDataActions({
-      ...patchParams,
+      ...gameParams,
       companyId: 16,
       limit: 0
     })
 
     expect(typeof result).toBe('string')
-    expect(getPatchByCompanyMock).not.toHaveBeenCalled()
+    expect(getGameByCompanyMock).not.toHaveBeenCalled()
   })
 
   // 页面与 generateMetadata 必须对「不存在」给出同一个结论, 与列表入参无关
@@ -216,47 +216,47 @@ describe('kunGetCompanyPageDataActions', () => {
     getCompanyByIdMock.mockResolvedValue(null)
 
     await expect(
-      kunGetCompanyPageDataActions({ ...patchParams, companyId: 17, limit: 0 })
+      kunGetCompanyPageDataActions({ ...gameParams, companyId: 17, limit: 0 })
     ).rejects.toMatchObject(NOT_FOUND)
-    expect(getPatchByCompanyMock).not.toHaveBeenCalled()
+    expect(getGameByCompanyMock).not.toHaveBeenCalled()
   })
 
-  it('returns the patch error after a successful company lookup', async () => {
+  it('returns the game error after a successful company lookup', async () => {
     getCompanyByIdMock.mockResolvedValue({ id: 10, name: '测试会社' })
-    getPatchByCompanyMock.mockResolvedValue('作品查询失败')
+    getGameByCompanyMock.mockResolvedValue('作品查询失败')
 
     await expect(
-      kunGetCompanyPageDataActions({ ...patchParams, companyId: 10 })
+      kunGetCompanyPageDataActions({ ...gameParams, companyId: 10 })
     ).resolves.toBe('作品查询失败')
   })
 
-  it('keeps notFound for a missing company when the concurrent patch query rejects', async () => {
+  it('keeps notFound for a missing company when the concurrent game query rejects', async () => {
     let resolveCompany: ((value: null) => void) | undefined
     const pendingCompany = new Promise<null>((resolve) => {
       resolveCompany = resolve
     })
     getCompanyByIdMock.mockReturnValue(pendingCompany)
-    getPatchByCompanyMock.mockRejectedValue(new Error('数据库不可用'))
+    getGameByCompanyMock.mockRejectedValue(new Error('数据库不可用'))
 
     const pageDataPromise = kunGetCompanyPageDataActions({
-      ...patchParams,
+      ...gameParams,
       companyId: 11
     })
     await vi.waitFor(() => {
-      expect(getPatchByCompanyMock).toHaveBeenCalledTimes(1)
+      expect(getGameByCompanyMock).toHaveBeenCalledTimes(1)
     })
 
     resolveCompany?.(null)
     await expect(pageDataPromise).rejects.toMatchObject(NOT_FOUND)
   })
 
-  it('rethrows a patch failure after a successful company lookup', async () => {
+  it('rethrows a game failure after a successful company lookup', async () => {
     const error = new Error('数据库不可用')
     getCompanyByIdMock.mockResolvedValue({ id: 12, name: '测试会社' })
-    getPatchByCompanyMock.mockRejectedValue(error)
+    getGameByCompanyMock.mockRejectedValue(error)
 
     await expect(
-      kunGetCompanyPageDataActions({ ...patchParams, companyId: 12 })
+      kunGetCompanyPageDataActions({ ...gameParams, companyId: 12 })
     ).rejects.toBe(error)
   })
 })

@@ -30,7 +30,7 @@ vi.mock(
       .pendingResourceModule
 )
 vi.mock('~/prisma/index', () => ({
-  prisma: { patch: { findMany: findManyMock, count: countMock } }
+  prisma: { game: { findMany: findManyMock, count: countMock } }
 }))
 vi.mock('~/lib/meilisearch', () => ({
   isMeiliEnabled: () => true

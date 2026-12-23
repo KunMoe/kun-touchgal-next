@@ -6,16 +6,16 @@ import {
   PUBLIC_VISIBILITY,
   toPublicListView,
   type ListView,
-  type PatchVisibility,
+  type GameVisibility,
   type PublicListView
-} from './patchVisibility'
+} from './gameVisibility'
 import type { KunSiteSession } from '~/server/auth/session'
 
-const KUN_AUTH_TOKEN_COOKIE = 'kun-galgame-patch-moe-token'
+const KUN_AUTH_TOKEN_COOKIE = 'kun-touchgal-token'
 // 设置 store (zustand persist) 写出的分级设置 cookie。服务端只在本文件读它 (kun/inv-viewer-02 执法)。
 // 旧版本的客户端还把屏蔽标签写成同前缀的 cookie, 残留的那份服务端不读: 屏蔽列表只取鉴权结果
 const KUN_NSFW_SETTING_COOKIE =
-  'kun-patch-setting-store|state|data|kunNsfwEnable'
+  'kun-touchgal-setting-store|state|data|kunNsfwEnable'
 
 // 会话解析器的三态原样带进视角: 匿名是正面结论 (令牌不成立、会话已吊销、账号封禁),
 // 不可用是没拿到 Redis 或库的答复。viewer / visibility / listView 只认已认证, 其余两种一律
@@ -48,7 +48,7 @@ export const createViewerContext = (cookieHeader: string) => {
     return current.kind === 'authenticated' ? current.payload : null
   }
 
-  const visibility = async (): Promise<PatchVisibility> => {
+  const visibility = async (): Promise<GameVisibility> => {
     // 分级设置 cookie 没有签名, 只对有效会话采信; 否则任何人都能凭自己写的 cookie 拿到 NSFW 列表
     const current = await session()
     if (current.kind !== 'authenticated') {

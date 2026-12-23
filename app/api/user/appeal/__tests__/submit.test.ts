@@ -28,8 +28,8 @@ const {
 
 const transactionClient = {
   $queryRaw: txQueryRawMock,
-  patch_resource: { findUniqueOrThrow: txFindResourceMock },
-  patch_resource_link: { findMany: txLinkFindManyMock },
+  game_resource: { findUniqueOrThrow: txFindResourceMock },
+  game_resource_link: { findMany: txLinkFindManyMock },
   moderation_appeal: { create: createAppealMock }
 }
 
@@ -40,8 +40,8 @@ vi.mock('~/prisma/index', () => ({
       findFirst: findNewerTaskMock
     },
     moderation_appeal: { findFirst: findOtherAppealMock },
-    patch_resource: { findUnique: findResourceMock },
-    patch_comment: { findUnique: findCommentMock },
+    game_resource: { findUnique: findResourceMock },
+    game_comment: { findUnique: findCommentMock },
     $transaction: transactionMock
   }
 }))

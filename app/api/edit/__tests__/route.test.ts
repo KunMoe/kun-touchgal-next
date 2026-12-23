@@ -54,8 +54,8 @@ beforeEach(() => {
   updateGalgameMock.mockResolvedValue({})
 })
 
-// patch_tag.name 是 VarChar(107) 而 patch_alias.name 是 VarChar(1007)。标签超长
-// 若放行, 会在 patch 主事务提交后的 batchTag 才抛 22001 冒泡成 500
+// game_tag.name 是 VarChar(107) 而 game_alias.name 是 VarChar(1007)。标签超长
+// 若放行, 会在 game 主事务提交后的 batchTag 才抛 22001 冒泡成 500
 describe('POST /api/edit 标签与别名的长度上限', () => {
   it('拒绝 108 字符标签且不触达 createGalgame', async () => {
     const res = await POST(

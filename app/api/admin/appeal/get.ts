@@ -43,22 +43,22 @@ export const getAppeals = async (
       .filter((appeal) => appeal.content_type === type)
       .map((appeal) => appeal.content_id)
 
-  const patchSelect = { select: { name: true, unique_id: true } }
+  const gameSelect = { select: { name: true, unique_id: true } }
   const [comments, ratings, resources] = await Promise.all([
-    prisma.patch_comment.findMany({
+    prisma.game_comment.findMany({
       where: { id: { in: idsOf('comment') } },
-      select: { id: true, content: true, status: true, patch: patchSelect }
+      select: { id: true, content: true, status: true, game: gameSelect }
     }),
-    prisma.patch_rating.findMany({
+    prisma.game_rating.findMany({
       where: { id: { in: idsOf('rating') } },
       select: {
         id: true,
         short_summary: true,
         status: true,
-        patch: patchSelect
+        game: gameSelect
       }
     }),
-    prisma.patch_resource.findMany({
+    prisma.game_resource.findMany({
       where: { id: { in: idsOf('resource') } },
       select: {
         id: true,
@@ -68,22 +68,22 @@ export const getAppeals = async (
         model_name: true,
         status: true,
         links: { orderBy: { sort_order: 'asc' }, select: APPEAL_LINK_SELECT },
-        patch: patchSelect
+        game: gameSelect
       }
     })
   ])
 
   const hiddenKeys = new Set<string>()
   const originalMap = new Map<string, AppealPayload>()
-  const patchMap = new Map<string, { uniqueId: string; name: string }>()
+  const gameMap = new Map<string, { uniqueId: string; name: string }>()
   for (const comment of comments) {
     if (comment.status === COMMENT_STATUS.hidden) {
       hiddenKeys.add(`comment:${comment.id}`)
     }
     originalMap.set(`comment:${comment.id}`, { text: comment.content })
-    patchMap.set(`comment:${comment.id}`, {
-      uniqueId: comment.patch.unique_id,
-      name: comment.patch.name
+    gameMap.set(`comment:${comment.id}`, {
+      uniqueId: comment.game.unique_id,
+      name: comment.game.name
     })
   }
   for (const rating of ratings) {
@@ -91,9 +91,9 @@ export const getAppeals = async (
       hiddenKeys.add(`rating:${rating.id}`)
     }
     originalMap.set(`rating:${rating.id}`, { text: rating.short_summary })
-    patchMap.set(`rating:${rating.id}`, {
-      uniqueId: rating.patch.unique_id,
-      name: rating.patch.name
+    gameMap.set(`rating:${rating.id}`, {
+      uniqueId: rating.game.unique_id,
+      name: rating.game.name
     })
   }
   for (const resource of resources) {
@@ -106,9 +106,9 @@ export const getAppeals = async (
       modelName: getAppealModelName(resource),
       links: resource.links
     })
-    patchMap.set(`resource:${resource.id}`, {
-      uniqueId: resource.patch.unique_id,
-      name: resource.patch.name
+    gameMap.set(`resource:${resource.id}`, {
+      uniqueId: resource.game.unique_id,
+      name: resource.game.name
     })
   }
 
@@ -124,7 +124,7 @@ export const getAppeals = async (
       `${appeal.content_type}:${appeal.content_id}`
     ),
     rejectReason: appeal.task.reject_reason,
-    patch: patchMap.get(`${appeal.content_type}:${appeal.content_id}`) ?? null,
+    game: gameMap.get(`${appeal.content_type}:${appeal.content_id}`) ?? null,
     user: appeal.user,
     created: toKunIsoDate(appeal.created),
     updated: toKunIsoDate(appeal.updated)

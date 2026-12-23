@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   commentPage: vi.fn(),
-  patchContent: vi.fn(),
-  patchContentById: vi.fn(),
+  gameContent: vi.fn(),
+  gameContentById: vi.fn(),
   resourceDetail: vi.fn(),
   resourceList: vi.fn(),
   pendingResource: vi.fn(),
@@ -11,15 +11,15 @@ const mocks = vi.hoisted(() => ({
   companyList: vi.fn()
 }))
 
-vi.mock('~/server/patch/comment/cache', () => ({
-  invalidatePatchCommentCache: mocks.commentPage
+vi.mock('~/server/game/comment/cache', () => ({
+  invalidateGameCommentCache: mocks.commentPage
 }))
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCache: mocks.patchContent,
-  invalidatePatchContentCacheByPatchId: mocks.patchContentById
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCache: mocks.gameContent,
+  invalidateGameContentCacheByGameId: mocks.gameContentById
 }))
-vi.mock('~/server/patch/resource/cache', () => ({
-  invalidatePatchResourceDetailCache: mocks.resourceDetail
+vi.mock('~/server/game/resource/cache', () => ({
+  invalidateGameResourceDetailCache: mocks.resourceDetail
 }))
 vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: mocks.resourceList
@@ -37,10 +37,10 @@ vi.mock('~/server/company/cache', () => ({
 import { recordKunChanges } from '~/server/cache/publish'
 import type { KunChange } from '~/server/cache/changes'
 
-const comment = (patchId: number): KunChange => ({
+const comment = (gameId: number): KunChange => ({
   kind: 'comment',
-  id: patchId,
-  patchId,
+  id: gameId,
+  gameId,
   resourceId: null,
   before: 0,
   after: null
@@ -50,12 +50,12 @@ const comment = (patchId: number): KunChange => ({
 const everything: KunChange[] = [
   comment(30),
   comment(10),
-  { kind: 'patch', patchId: 20, uniqueId: 'u20' },
-  { kind: 'patchDeleted', patchId: 40, uniqueId: 'u40' },
+  { kind: 'game', gameId: 20, uniqueId: 'u20' },
+  { kind: 'gameDeleted', gameId: 40, uniqueId: 'u40' },
   {
     kind: 'resource',
     id: 1,
-    patchId: 10,
+    gameId: 10,
     ownerId: 9,
     before: { status: 2, section: 'patch' },
     after: { status: 0, section: 'patch' }
@@ -63,7 +63,7 @@ const everything: KunChange[] = [
   {
     kind: 'resource',
     id: 2,
-    patchId: 30,
+    gameId: 30,
     ownerId: 5,
     before: { status: 3, section: 'galgame' },
     after: null
@@ -95,9 +95,9 @@ describe('recordKunChanges', () => {
   it('key 带上缓存种类与作用的 id, 按固定顺序登记', () => {
     expect(record(everything).map(([key]) => key)).toEqual([
       'commentPage:10,30',
-      'patchContent:unique:u20',
-      'patchContent:unique:u40',
-      'patchContent:10,30',
+      'gameContent:unique:u20',
+      'gameContent:unique:u40',
+      'gameContent:10,30',
       'resourceDetail:10',
       'resourceList',
       'pendingResource:5,9',
@@ -113,8 +113,8 @@ describe('recordKunChanges', () => {
 
     expect(mocks.commentPage.mock.calls).toEqual([[10], [30]])
     // 知道 uniqueId 的直接删键; 只有 id 的合成一次回库查询
-    expect(mocks.patchContent.mock.calls).toEqual([['u20'], ['u40']])
-    expect(mocks.patchContentById.mock.calls).toEqual([[[10, 30]]])
+    expect(mocks.gameContent.mock.calls).toEqual([['u20'], ['u40']])
+    expect(mocks.gameContentById.mock.calls).toEqual([[[10, 30]]])
     expect(mocks.resourceDetail.mock.calls).toEqual([[10]])
     expect(mocks.resourceList).toHaveBeenCalledTimes(1)
     expect(mocks.pendingResource.mock.calls).toEqual([[5], [9]])
@@ -128,7 +128,7 @@ describe('recordKunChanges', () => {
         {
           kind: 'resource',
           id: 1,
-          patchId: 10,
+          gameId: 10,
           ownerId: 9,
           before: { status: 1, section: 'patch' },
           after: null

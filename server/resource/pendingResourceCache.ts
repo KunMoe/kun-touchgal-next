@@ -30,7 +30,7 @@ export const hasPendingResource = async (uid: number) => {
     )
   }
 
-  const pendingResourceCount = await prisma.patch_resource.count({
+  const pendingResourceCount = await prisma.game_resource.count({
     where: {
       user_id: uid,
       status: {

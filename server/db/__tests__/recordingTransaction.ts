@@ -15,7 +15,7 @@ import { isPrismaTransactionConflict } from '~/server/db/txErrors'
 //   vi.mock('~/prisma/index', () => rec.module)
 
 export interface RecordedStatement {
-  // 模型调用是 'patch_comment.deleteMany'; 原生 SQL 是 '$queryRaw: SELECT … FOR UPDATE'
+  // 模型调用是 'game_comment.deleteMany'; 原生 SQL 是 '$queryRaw: SELECT … FOR UPDATE'
   label: string
   // 模型调用的入参, 或原生 SQL 展平后的参数表
   args: unknown

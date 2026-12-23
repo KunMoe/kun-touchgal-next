@@ -19,7 +19,7 @@ export const resourceRow = (
   id,
   name: `resource-${id}`,
   user_id: 7,
-  patch_id: 10,
+  game_id: 10,
   status: 0,
   section: 'patch',
   links: [resourceLink(id * 10, 's3'), resourceLink(id * 10 + 1, 'user')],
@@ -32,7 +32,7 @@ export type ResourceRowFixture = ReturnType<typeof resourceRow>
 export const RESOURCE_COMMENT_AUTHOR = 8
 
 // rows: 锁下读到的资源行 (含链接)。commentedIds: 其中带评论的 (各一条一级评论, id 是资源 id
-// 的 100 倍), 评论派生物清理只对它们发语句。补丁的 unique_id 与名字分别是 patch-<id> 与 name-<id>
+// 的 100 倍), 评论派生物清理只对它们发语句。游戏的 unique_id 与名字分别是 game-<id> 与 name-<id>
 export const seedResourceRemoval = (
   rec: RecordingTransaction,
   rows: ResourceRowFixture[],
@@ -42,9 +42,9 @@ export const seedResourceRemoval = (
     rows.map((item) => ({ id: item.id }))
   )
   rec.on(
-    'patch_resource.findMany',
+    'game_resource.findMany',
     (args: { where: Record<string, unknown> }) => {
-      // 带 status 条件的是 recalcPatchType 读公开资源
+      // 带 status 条件的是 recalcGameType 读公开资源
       if ('status' in args.where) {
         return []
       }
@@ -54,7 +54,7 @@ export const seedResourceRemoval = (
   // 按 resource_id 收集评论 id 的是 cleanupResourceCommentNotifications, 按 id 读行反推
   // 收件人的是它调用的 cleanupCommentNotifications
   rec.on(
-    'patch_comment.findMany',
+    'game_comment.findMany',
     (args: {
       where: { resource_id?: { in: number[] }; id?: { in: number[] } }
     }) =>
@@ -73,13 +73,13 @@ export const seedResourceRemoval = (
           resource_id: item.id,
           parent: null,
           resource: { user_id: item.user_id },
-          patch: { unique_id: `patch-${item.patch_id}` }
+          game: { unique_id: `game-${item.game_id}` }
         }))
   )
-  rec.on('patch.update', (args: { where: { id: number } }) => ({
-    unique_id: `patch-${args.where.id}`
+  rec.on('game.update', (args: { where: { id: number } }) => ({
+    unique_id: `game-${args.where.id}`
   }))
-  rec.on('patch.findMany', (args: { where: { id: { in: number[] } } }) =>
+  rec.on('game.findMany', (args: { where: { id: { in: number[] } } }) =>
     args.where.id.in.map((id) => ({ id, name: `name-${id}` }))
   )
 }
@@ -96,7 +96,7 @@ export const shortResourceLabels = (rec: RecordingTransaction) =>
           : label.includes('FROM patch_comment') && label.includes('FOR UPDATE')
             ? 'lock resource comments'
             : label.includes('FROM patch WHERE')
-              ? 'lock patch'
+              ? 'lock game'
               : label.includes('INSERT INTO search_outbox')
                 ? 'search_outbox.enqueue'
                 : label.includes('INSERT INTO s3_deletion_outbox')

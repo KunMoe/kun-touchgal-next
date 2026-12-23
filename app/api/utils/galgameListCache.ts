@@ -7,7 +7,7 @@ import { createKunJsonCache } from '~/server/cache/jsonCache'
 import {
   toCacheVariant,
   type PublicListView
-} from '~/server/viewer/patchVisibility'
+} from '~/server/viewer/gameVisibility'
 import {
   canonicalizeGalgameDateQuery,
   type GalgameDateQuery

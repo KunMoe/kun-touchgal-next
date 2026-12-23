@@ -5,7 +5,7 @@ import {
   expectEscapedIlike
 } from '~/prisma/__tests__/support/sqlShape'
 
-// 查重接口按标题同时匹配 patch.name 与 patch_alias.name: Prisma 把 equals + insensitive
+// 查重接口按标题同时匹配 game.name 与 game_alias.name: Prisma 把 equals + insensitive
 // 编译成不带 ESCAPE 子句的 ILIKE, 两个条件绑定的参数都必须是转义后的字面量
 
 const recorder = await vi.hoisted(async () =>
@@ -24,7 +24,7 @@ beforeEach(() => {
 })
 
 describe('GET /api/edit/duplicate 发出的 SQL', () => {
-  it('标题查重在 patch.name 与 patch_alias.name 上都发出不带 ESCAPE 的 ILIKE 且绑定转义后的参数', async () => {
+  it('标题查重在 game.name 与 game_alias.name 上都发出不带 ESCAPE 的 ILIKE 且绑定转义后的参数', async () => {
     const res = await GET(
       request(`title=${encodeURIComponent('_summer%100\\')}`)
     )

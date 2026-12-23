@@ -93,7 +93,7 @@ describe('decodeModerationTask', () => {
 
   it('v2 往返: 段与附带值原样读回', () => {
     const subject = resourceSubject({
-      name: 'Patch v1',
+      name: 'Game v1',
       note: '介绍',
       modelName: '',
       links: []
@@ -103,7 +103,7 @@ describe('decodeModerationTask', () => {
         encodeModerationPayload({
           contentType: 'resource',
           subject,
-          name: 'Patch v1'
+          name: 'Game v1'
         })
       )
     )
@@ -111,7 +111,7 @@ describe('decodeModerationTask', () => {
     expect(decode('resource', payload)).toEqual({
       contentType: 'resource',
       segments: subject.segments,
-      name: 'Patch v1'
+      name: 'Game v1'
     })
   })
 

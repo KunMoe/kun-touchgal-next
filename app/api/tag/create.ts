@@ -21,7 +21,7 @@ export const createTag = async (
 
   let newTag
   try {
-    newTag = await prisma.patch_tag.create({
+    newTag = await prisma.game_tag.create({
       data: {
         user_id: uid,
         name,

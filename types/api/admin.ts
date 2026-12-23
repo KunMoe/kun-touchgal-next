@@ -1,4 +1,4 @@
-import type { PatchResourceCore } from '~/types/api/patch'
+import type { GameResourceCore } from '~/types/api/game'
 import type {
   CreatorApplicationStatus,
   FeedbackStatus
@@ -8,7 +8,7 @@ import type { ModerationHealth } from '~/server/moderation/health'
 import type { KunIsoDate } from '~/types/date'
 
 export type AdminStatsName =
-  'user' | 'active' | 'patch' | 'patch_resource' | 'patch_comment'
+  'user' | 'active' | 'game' | 'game_resource' | 'game_comment'
 
 export interface SumData {
   userCount: number
@@ -39,8 +39,8 @@ export interface AdminUser {
   moemoepoint: number
   created: KunIsoDate
   _count: {
-    patch: number
-    patch_resource: number
+    game: number
+    game_resource: number
   }
 }
 
@@ -74,9 +74,9 @@ export interface AdminGalgame {
   created: KunIsoDate
 }
 
-// 后台资源列表 (app/api/patch/resource/_dto.ts 的 toAdminResource): 不带点赞与上传者资源数
-export interface AdminResource extends PatchResourceCore {
-  patchName: string
+// 后台资源列表 (app/api/game/resource/_dto.ts 的 toAdminResource): 不带点赞与上传者资源数
+export interface AdminResource extends GameResourceCore {
+  gameName: string
 }
 
 // 后台评论列表 (app/api/admin/comment/get.ts)
@@ -86,8 +86,8 @@ export interface AdminComment {
   user: KunUser
   // 摘要 (adminCommentExcerpt): 落库 HTML 可信时是显示文本, 否则是折叠空白后的原文
   content: string
-  patchName: string
-  patchId: number
+  gameName: string
+  gameId: number
   like: number
   created: KunIsoDate
   // 0 - 正常, 1 - 待审核, 2 - 隐藏 (/admin only)
@@ -103,8 +103,8 @@ export interface AdminRating {
   playStatus: string
   shortSummary: string
   spoilerLevel: string
-  patchName: string
-  patchId: number
+  gameName: string
+  gameId: number
   like: number
   // 0 - 正常, 1 - 待审核, 2 - 隐藏 (/admin only)
   status: number
@@ -119,13 +119,13 @@ export interface AdminFeedback {
   reply: string
   user: KunUser
   // 游戏已删除 (或搬迁之前就反查不到) 时为 null
-  patch: { uniqueId: string; name: string } | null
+  game: { uniqueId: string; name: string } | null
   created: KunIsoDate
 }
 
 export type AdminReportTargetType = 'comment' | 'rating'
 
-export interface AdminReportPatchSummary {
+export interface AdminReportGameSummary {
   id: number
   uniqueId: string
   name: string
@@ -157,7 +157,7 @@ export interface AdminReport {
   sender: KunUser
   reportedUser: KunUser | null
   handler: KunUser | null
-  patch: AdminReportPatchSummary
+  game: AdminReportGameSummary
   comment: AdminReportCommentSummary | null
   rating: AdminReportRatingSummary | null
 }
@@ -253,7 +253,7 @@ export interface AdminModerationTask {
   // 资源评论任务的资源 id (深链到资源详情页); 其余任务为 null
   commentResourceId?: number | null
   // 评论 / 评价 / 资源所属的游戏; 头像 / 签名任务或内容已删除时为 null
-  patch: {
+  game: {
     uniqueId: string
     name: string
   } | null

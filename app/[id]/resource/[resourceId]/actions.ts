@@ -6,7 +6,7 @@ import * as z from 'zod'
 import { kunId } from '~/validations/primitives'
 import { verifyHeaderCookie } from '~/utils/actions/verifyHeaderCookie'
 import { safeParseSchema } from '~/utils/actions/safeParseSchema'
-import { getPatchResourceDetail } from '~/app/api/patch/resource/detail'
+import { getGameResourceDetail } from '~/app/api/game/resource/detail'
 
 const resourceIdSchema = z.object({
   resourceId: kunId('资源 ID')
@@ -21,7 +21,7 @@ export const kunGetResourceDetailActions = cache(async (resourceId: number) => {
   }
   const payload = await verifyHeaderCookie()
 
-  const response = await getPatchResourceDetail(input.resourceId, payload)
+  const response = await getGameResourceDetail(input.resourceId, payload)
   if (!response) {
     notFound()
   }

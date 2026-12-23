@@ -91,7 +91,7 @@ describe('约束类违例', () => {
       'update',
       () => prisma.user.update({ where: { id: 42 }, data: { bio: '' } })
     ],
-    ['delete', () => prisma.patch.delete({ where: { id: 42 } })]
+    ['delete', () => prisma.game.delete({ where: { id: 42 } })]
   ])('%s 命中 0 行时抛 P2025', async (_operation, run) => {
     const error = await errorOf(run)
 

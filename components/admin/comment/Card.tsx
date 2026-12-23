@@ -66,7 +66,7 @@ export const CommentCard = ({
                     className="text-primary-500"
                     href={`/${comment.uniqueId}`}
                   >
-                    {comment.patchName}
+                    {comment.gameName}
                   </Link>
                 </span>
               </div>

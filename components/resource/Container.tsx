@@ -15,16 +15,16 @@ import {
   toNumberParam
 } from '~/utils/galgameFilter'
 import type { SortDirection, SortOption } from './_sort'
-import type { PatchResource } from '~/types/api/resource'
+import type { GameResource } from '~/types/api/resource'
 
 interface Props {
-  initialResources: PatchResource[]
+  initialResources: GameResource[]
   initialTotal: number
 }
 
 export const CardContainer = ({ initialResources, initialTotal }: Props) => {
   const didSkipInitialFetch = useRef(false)
-  const [resources, setResources] = useState<PatchResource[]>(initialResources)
+  const [resources, setResources] = useState<GameResource[]>(initialResources)
   const [total, setTotal] = useState(initialTotal)
   const [loading, setLoading] = useState(false)
   const latestFetchRequestIdRef = useRef(0)

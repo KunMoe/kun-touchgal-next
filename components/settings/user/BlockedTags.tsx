@@ -148,7 +148,7 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
       ? 'loading'
       : 'ready'
 
-  // 只用属于当前键的结果 (同 PatchTermEditor / Suggestion): 换键的那一帧状态机还停在旧键上, 当前键
+  // 只用属于当前键的结果 (同 GameTermEditor / Suggestion): 换键的那一帧状态机还停在旧键上, 当前键
   // 取数失败时也不沿用别的键的结果。已屏蔽的不列 (服务端按会话里的名单排除, 刚屏蔽的要靠这里)
   const isFresh = tagSearch.dataKey === searchKey
   const options = useMemo(

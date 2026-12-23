@@ -11,11 +11,11 @@ import {
   mergeVndbFetch,
   mergeVndbRelationFetch
 } from '~/components/edit/form/merge'
-import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
+import type { KunFormUpdate, GameFormDataShape } from '~/components/edit/types'
 
 const form = (
-  overrides: Partial<PatchFormDataShape> = {}
-): PatchFormDataShape => ({
+  overrides: Partial<GameFormDataShape> = {}
+): GameFormDataShape => ({
   name: '',
   vndbId: '',
   vndbRelationId: '',
@@ -38,10 +38,10 @@ const form = (
 })
 
 // 与两个表单 store 同形的写接口
-const createForm = (initial: PatchFormDataShape) => {
+const createForm = (initial: GameFormDataShape) => {
   const store = createStore<{
-    data: PatchFormDataShape
-    update: KunFormUpdate<PatchFormDataShape>
+    data: GameFormDataShape
+    update: KunFormUpdate<GameFormDataShape>
   }>()((set) => ({
     data: initial,
     update: (patch) =>

@@ -5,7 +5,7 @@ import type { Mock } from 'vitest'
 const { top, tx } = vi.hoisted(() => {
   const client = () => ({
     user: { findUnique: vi.fn() },
-    patch_resource: { count: vi.fn() },
+    game_resource: { count: vi.fn() },
     creator_application: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
@@ -47,7 +47,7 @@ const seed = (
   client.user.findUnique.mockResolvedValue(
     state.role === null ? null : { role: state.role }
   )
-  client.patch_resource.count.mockResolvedValue(state.resources)
+  client.game_resource.count.mockResolvedValue(state.resources)
   client.creator_application.findFirst.mockResolvedValue(
     state.pending === undefined ? null : { id: state.pending }
   )
@@ -55,7 +55,7 @@ const seed = (
 
 const dataReads = (client: Client): Mock[] => [
   client.user.findUnique,
-  client.patch_resource.count,
+  client.game_resource.count,
   client.creator_application.findFirst,
   client.creator_application.create
 ]
@@ -112,7 +112,7 @@ describe('getCreatorEligibility', () => {
       await expect(getCreatorEligibility(UID)).resolves.toEqual({
         kind: 'creator'
       })
-      expect(top.patch_resource.count).not.toHaveBeenCalled()
+      expect(top.game_resource.count).not.toHaveBeenCalled()
       expect(top.creator_application.findFirst).not.toHaveBeenCalled()
     }
   )
@@ -140,7 +140,7 @@ describe('getCreatorEligibility', () => {
       kind: 'eligible',
       resourceCount: 3
     })
-    expect(top.patch_resource.count).toHaveBeenCalledWith({
+    expect(top.game_resource.count).toHaveBeenCalledWith({
       where: { user_id: UID }
     })
 
@@ -224,7 +224,7 @@ describe('listCreatorApplications', () => {
             id: true,
             name: true,
             avatar: true,
-            _count: { select: { patch_resource: true } }
+            _count: { select: { game_resource: true } }
           }
         }
       },
@@ -245,7 +245,7 @@ describe('listCreatorApplications', () => {
           id: UID,
           name: 'kun',
           avatar: 'avatar.webp',
-          _count: { patch_resource: 4 }
+          _count: { game_resource: 4 }
         }
       }
     ])
@@ -274,7 +274,7 @@ describe('readCreatorApplicant', () => {
       user_id: UID,
       user: { name: 'kun' }
     })
-    top.patch_resource.count.mockResolvedValue(4)
+    top.game_resource.count.mockResolvedValue(4)
 
     await expect(readCreatorApplicant(3)).resolves.toEqual({
       uid: UID,
@@ -285,7 +285,7 @@ describe('readCreatorApplicant', () => {
       where: { id: 3 },
       select: { user_id: true, user: { select: { name: true } } }
     })
-    expect(top.patch_resource.count).toHaveBeenCalledWith({
+    expect(top.game_resource.count).toHaveBeenCalledWith({
       where: { user_id: UID }
     })
   })
@@ -294,6 +294,6 @@ describe('readCreatorApplicant', () => {
     top.creator_application.findUnique.mockResolvedValue(null)
 
     await expect(readCreatorApplicant(3)).resolves.toBeNull()
-    expect(top.patch_resource.count).not.toHaveBeenCalled()
+    expect(top.game_resource.count).not.toHaveBeenCalled()
   })
 })

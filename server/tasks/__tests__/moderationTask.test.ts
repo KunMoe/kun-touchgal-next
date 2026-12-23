@@ -73,7 +73,7 @@ const makeTask = (
     id: 1,
     content_type: contentType,
     content_id: 10,
-    patch_id: null,
+    game_id: null,
     user_id: 7,
     payload,
     retry: 0,
@@ -387,11 +387,11 @@ describe('processTextTask: 调用模型', () => {
     const task = makeTask('resource', {
       v: 2,
       segments: [
-        { label: '标题', kind: 'plain', value: 'Patch v1' },
+        { label: '标题', kind: 'plain', value: 'Game v1' },
         { label: '介绍', kind: 'markdown-standard', value: '汉化\n补丁' },
         { label: '模型型号', kind: 'plain', value: 'GPT-4o' }
       ],
-      name: 'Patch v1'
+      name: 'Game v1'
     })
 
     await runTextTask(task, [])
@@ -399,7 +399,7 @@ describe('processTextTask: 调用模型', () => {
     expect(moderateTextMock.mock.calls[0][1]).toBe('resource')
     expect(JSON.parse(moderateTextMock.mock.calls[0][2])).toEqual({
       待审字段: [
-        { 字段: '标题', 文本: 'Patch v1' },
+        { 字段: '标题', 文本: 'Game v1' },
         { 字段: '模型型号', 文本: 'GPT-4o' },
         { 字段: '介绍', 文本: '汉化\n补丁' }
       ]
@@ -411,18 +411,18 @@ describe('processTextTask: 调用模型', () => {
     const task = makeTask('resource', {
       v: 2,
       segments: [
-        { label: '标题', kind: 'plain', value: 'Patch v1' },
+        { label: '标题', kind: 'plain', value: 'Game v1' },
         { label: '链接', kind: 'plain', value: 'https://pan.example/s/abc' },
         { label: '解压码', kind: 'plain', value: '加群 987654321 获取' }
       ],
-      name: 'Patch v1'
+      name: 'Game v1'
     })
 
     await runTextTask(task, [])
 
     expect(JSON.parse(moderateTextMock.mock.calls[0][2])).toEqual({
       待审字段: [
-        { 字段: '标题', 文本: 'Patch v1' },
+        { 字段: '标题', 文本: 'Game v1' },
         { 字段: '链接', 文本: 'https://pan.example/s/abc' },
         { 字段: '解压码', 文本: '加群 987654321 获取' }
       ]
@@ -569,8 +569,8 @@ describe('processTextTask: v1 载荷', () => {
   it('平铺文本作为单个「正文」字段送审, name / bio 不参与审核', async () => {
     await runTextTask(
       makeTask('resource', {
-        text: '标题: Patch v1 介绍: 汉化补丁',
-        name: 'Patch v1'
+        text: '标题: Game v1 介绍: 汉化补丁',
+        name: 'Game v1'
       }),
       []
     )
@@ -583,7 +583,7 @@ describe('processTextTask: v1 载荷', () => {
       [
         policy,
         'resource',
-        envelope([{ label: '正文', shown: '标题: Patch v1 介绍: 汉化补丁' }]),
+        envelope([{ label: '正文', shown: '标题: Game v1 介绍: 汉化补丁' }]),
         undefined
       ],
       [

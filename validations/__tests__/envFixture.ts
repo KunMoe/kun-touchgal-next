@@ -2,7 +2,7 @@
 // 测试共用; 这里的值都是摆设, 不要拿 .env.example 里公开的那几个密钥来填
 export const kunValidEnv: Record<string, string> = {
   KUN_DATABASE_URL: 'postgresql://user:pass@127.0.0.1:5432/kun',
-  NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD: 'https://www.moyu.moe',
+  NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD: 'https://www.moyu.moe',
   REDIS_HOST: '127.0.0.1',
   REDIS_PORT: '6379',
   JWT_ISS: 'iss',

@@ -11,7 +11,7 @@ describe('buildModerationUserMessage', () => {
     expect(
       JSON.parse(
         buildModerationUserMessage([
-          { label: '标题', shown: 'Patch v1' },
+          { label: '标题', shown: 'Game v1' },
           {
             label: '介绍',
             shown: '见 网盘 [https://a.example]',
@@ -21,7 +21,7 @@ describe('buildModerationUserMessage', () => {
       )
     ).toEqual({
       待审字段: [
-        { 字段: '标题', 文本: 'Patch v1' },
+        { 字段: '标题', 文本: 'Game v1' },
         {
           字段: '介绍',
           文本: '见 网盘 [https://a.example]',

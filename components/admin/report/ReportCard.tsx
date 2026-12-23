@@ -170,7 +170,7 @@ export const ReportCard = ({
                   {reportedUser ? reportedUser.name : '未知用户'}
                 </span>
                 <span className="text-sm text-default-500">
-                  于「{report.patch.name}」
+                  于「{report.game.name}」
                 </span>
               </div>
               <p className="mt-2 whitespace-pre-wrap text-sm text-default-700">

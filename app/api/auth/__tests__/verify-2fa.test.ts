@@ -124,7 +124,7 @@ const createRequest = () =>
   new Request('http://localhost/api/auth/verify-2fa', {
     method: 'POST',
     headers: {
-      cookie: 'kun-galgame-patch-moe-2fa-token=temp-token',
+      cookie: 'kun-touchgal-2fa-token=temp-token',
       'user-agent': 'vitest'
     }
   }) as unknown as Parameters<typeof POST>[0]
@@ -136,7 +136,7 @@ beforeEach(() => {
     isBackupCode: false
   })
   parseCookiesMock.mockReturnValue({
-    'kun-galgame-patch-moe-2fa-token': 'temp-token'
+    'kun-touchgal-2fa-token': 'temp-token'
   })
   verify2FAMock.mockReturnValue({
     id: 7,
@@ -165,9 +165,7 @@ describe('POST /api/auth/verify-2fa', () => {
     const response = await POST(createRequest())
 
     await expect(response.json()).resolves.toBe('2FA 尝试次数过多, 请重新登录')
-    expect(cookieDeleteMock).toHaveBeenCalledWith(
-      'kun-galgame-patch-moe-2fa-token'
-    )
+    expect(cookieDeleteMock).toHaveBeenCalledWith('kun-touchgal-2fa-token')
     expect(consumeChallengeMock).not.toHaveBeenCalled()
     expect(establishSessionMock).not.toHaveBeenCalled()
   })
@@ -364,9 +362,7 @@ describe('POST /api/auth/verify-2fa', () => {
       expect(consumeBackupCodeMock).not.toHaveBeenCalled()
       expect(consumeChallengeMock).not.toHaveBeenCalled()
       expect(establishSessionMock).not.toHaveBeenCalled()
-      expect(cookieDeleteMock).toHaveBeenCalledWith(
-        'kun-galgame-patch-moe-2fa-token'
-      )
+      expect(cookieDeleteMock).toHaveBeenCalledWith('kun-touchgal-2fa-token')
     })
 
     it('临时令牌带着同一个戳时照常通过', async () => {

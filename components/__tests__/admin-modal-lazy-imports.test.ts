@@ -70,8 +70,8 @@ const modalCases = [
 
 // 关联编辑器随角色翻转挂载 (不是点了才挂), 仍用 next/dynamic
 const editorCases = [
-  ['../patch/introduction/Tag.tsx', './term/PatchTermEditor'],
-  ['../patch/introduction/Company.tsx', './term/PatchTermEditor']
+  ['../game/introduction/Tag.tsx', './term/GameTermEditor'],
+  ['../game/introduction/Company.tsx', './term/GameTermEditor']
 ]
 
 describe('管理员弹窗按需加载', () => {

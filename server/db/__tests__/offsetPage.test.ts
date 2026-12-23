@@ -68,8 +68,8 @@ const typeContract = async (
   sortField: 'created' | 'download'
 ) => {
   // 字面量: 非唯一键 + 主键收尾。select 对结果类型的窄化要保住
-  const ratings = await prisma.patch_rating.findMany({
-    where: { patch_id: 1 },
+  const ratings = await prisma.game_rating.findMany({
+    where: { game_id: 1 },
     select: { id: true },
     ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
   })
@@ -78,7 +78,7 @@ const typeContract = async (
   void ratings[0].created
 
   // include 的结果类型同样保住
-  const comments = await prisma.patch_comment.findMany({
+  const comments = await prisma.game_comment.findMany({
     include: { user: { select: { name: true } } },
     ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
   })
@@ -90,17 +90,17 @@ const typeContract = async (
   })
 
   // 末位的方向可以是变量, 前面的键可以是带类型的变量
-  const head: Prisma.patch_resourceOrderByWithRelationInput =
+  const head: Prisma.game_resourceOrderByWithRelationInput =
     sortField === 'download'
       ? { download: sortOrder }
       : { [sortField]: sortOrder }
-  await prisma.patch_resource.findMany({
+  await prisma.game_resource.findMany({
     select: { id: true },
     ...kunPageSlice(input, [head, { id: sortOrder }])
   })
 
   // nulls 对象形态的键
-  await prisma.patch.findMany({
+  await prisma.game.findMany({
     ...kunPageSlice(input, [
       { released_sort: { sort: sortOrder, nulls: 'last' } },
       { id: 'desc' }
@@ -109,20 +109,20 @@ const typeContract = async (
 
   // 先存进变量再展开: 方向的字面量类型要留得住 (推断成 string 就进不了 findMany)
   const slice = kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
-  await prisma.patch_rating.findMany({ where: { patch_id: 1 }, ...slice })
+  await prisma.game_rating.findMany({ where: { game_id: 1 }, ...slice })
 
   // 变量形式: 产出方的返回类型是末位为主键的元组 (buildGalgameOrderBy)
   const galgameOrderBy = buildGalgameOrderBy('created', sortOrder)
-  await prisma.patch.findMany({
+  await prisma.game.findMany({
     select: { id: true },
     ...kunPageSlice(input, galgameOrderBy)
   })
 
   // 关系表按关系那一侧排序: 展开之后再以关系行自己的主键收尾
-  await prisma.patch_tag_relation.findMany({
+  await prisma.game_tag_relation.findMany({
     where: { tag_id: 1 },
     ...kunPageSlice(input, [
-      ...galgameOrderBy.map((patch) => ({ patch })),
+      ...galgameOrderBy.map((game) => ({ game })),
       { id: 'desc' }
     ])
   })
@@ -137,16 +137,16 @@ const typeContract = async (
   kunOffsetSlice(0, 10, [{ count: 'desc' }])
 
   // 普通的数组变量: 类型证明不了它的末位是主键
-  const plain: Prisma.patch_ratingOrderByWithRelationInput[] = [
+  const plain: Prisma.game_ratingOrderByWithRelationInput[] = [
     { created: 'desc' },
     { id: 'desc' }
   ]
   // @ts-expect-error 普通 X[] 变量
   kunPageSlice(input, plain)
 
-  // 关系表只按关系那一侧排序: 末位是 { patch: { id } }, 不是关系行自己的主键
+  // 关系表只按关系那一侧排序: 末位是 { game: { id } }, 不是关系行自己的主键
   // @ts-expect-error 末位是关系字段
-  kunPageSlice(input, [{ created: 'desc' }, { patch: { id: 'desc' } }])
+  kunPageSlice(input, [{ created: 'desc' }, { game: { id: 'desc' } }])
 
   // 带类型的变量当末位: 它的 id 是可选的, 证明不了排的是主键
   // @ts-expect-error 末位的 id 可选
@@ -154,11 +154,11 @@ const typeContract = async (
 
   // 原语不认识模型, 键对不对由 findMany 的参数类型把关
   // @ts-expect-error 键名拼错
-  await prisma.patch_rating.findMany({
+  await prisma.game_rating.findMany({
     ...kunPageSlice(input, [{ craeted: 'desc' }, { id: 'desc' }])
   })
   // @ts-expect-error 别的模型的列
-  await prisma.patch_rating.findMany({
+  await prisma.game_rating.findMany({
     ...kunPageSlice(input, [{ count: 'desc' }, { id: 'desc' }])
   })
 }

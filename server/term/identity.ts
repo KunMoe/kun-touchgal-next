@@ -49,48 +49,48 @@ export interface TermStore<Row extends { name: string }> {
   ) => Promise<{ id: number; name: string }[]>
 }
 
-export const tagTerms: TermStore<Prisma.patch_tagCreateManyInput> = {
+export const tagTerms: TermStore<Prisma.game_tagCreateManyInput> = {
   label: '标签',
   findMany: (db, filter) =>
-    db.patch_tag.findMany({
+    db.game_tag.findMany({
       where: termWhere(filter),
       select: termSelect,
       orderBy: { id: 'asc' }
     }),
   findFirst: (db, filter) =>
-    db.patch_tag.findFirst({
+    db.game_tag.findFirst({
       where: termWhere(filter),
       select: termSelect,
       orderBy: { id: 'asc' }
     }),
   createMany: async (db, rows) =>
-    (await db.patch_tag.createMany({ data: rows, skipDuplicates: true })).count,
+    (await db.game_tag.createMany({ data: rows, skipDuplicates: true })).count,
   findIdsByNames: (db, names) =>
-    db.patch_tag.findMany({
+    db.game_tag.findMany({
       where: { name: { in: [...names] } },
       select: { id: true, name: true }
     })
 }
 
-export const companyTerms: TermStore<Prisma.patch_companyCreateManyInput> = {
+export const companyTerms: TermStore<Prisma.game_companyCreateManyInput> = {
   label: '会社',
   findMany: (db, filter) =>
-    db.patch_company.findMany({
+    db.game_company.findMany({
       where: termWhere(filter),
       select: termSelect,
       orderBy: { id: 'asc' }
     }),
   findFirst: (db, filter) =>
-    db.patch_company.findFirst({
+    db.game_company.findFirst({
       where: termWhere(filter),
       select: termSelect,
       orderBy: { id: 'asc' }
     }),
   createMany: async (db, rows) =>
-    (await db.patch_company.createMany({ data: rows, skipDuplicates: true }))
+    (await db.game_company.createMany({ data: rows, skipDuplicates: true }))
       .count,
   findIdsByNames: (db, names) =>
-    db.patch_company.findMany({
+    db.game_company.findMany({
       where: { name: { in: [...names] } },
       select: { id: true, name: true }
     })

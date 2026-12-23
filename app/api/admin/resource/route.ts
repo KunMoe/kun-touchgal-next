@@ -3,24 +3,24 @@ import {
   adminDeleteResourceSchema,
   adminResourcePaginationSchema
 } from '~/validations/admin'
-import { getPatchResource } from './get'
-import { patchResourceUpdateSchema } from '~/validations/patch'
-import { updatePatchResource } from './update'
+import { getGameResource } from './get'
+import { gameResourceUpdateSchema } from '~/validations/game'
+import { updateGameResource } from './update'
 import { deleteResource } from '~/server/admin/resource/delete'
 
 export const GET = kunRoute.get({
   auth: 'user',
   capability: 'admin.access',
   input: adminResourcePaginationSchema,
-  handler: ({ input }) => getPatchResource(input)
+  handler: ({ input }) => getGameResource(input)
 })
 
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
   audit: ['resource.update'],
-  input: patchResourceUpdateSchema,
-  handler: ({ input, actor }) => updatePatchResource(input, actor)
+  input: gameResourceUpdateSchema,
+  handler: ({ input, actor }) => updateGameResource(input, actor)
 })
 
 export const DELETE = kunRoute.delete({

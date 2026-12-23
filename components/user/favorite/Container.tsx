@@ -21,11 +21,11 @@ import { KunNull } from '~/components/kun/Null'
 import toast from 'react-hot-toast'
 import { KunPagination } from '~/components/kun/Pagination'
 import { useKunPagedList } from '~/hooks/useKunPagedList'
-import type { UserFavoritePatchFolder } from '~/types/api/user'
+import type { UserFavoriteGameFolder } from '~/types/api/user'
 import { KunButton } from '~/components/ui/Button'
 
 interface Props {
-  initialFolders: UserFavoritePatchFolder[]
+  initialFolders: UserFavoriteGameFolder[]
   pageUid: number
   currentUserUid: number
 }
@@ -36,15 +36,13 @@ interface FavoriteQuery {
   folderId: number
 }
 
-const fetchFolderPatchPage = async (query: FavoriteQuery) => {
-  const res = await kunFetchGet(`/user/profile/favorite/folder/patch`, {
+const fetchFolderGamePage = async (query: FavoriteQuery) => {
+  const res = await kunFetchGet(`/user/profile/favorite/folder/game`, {
     folderId: query.folderId,
     page: query.page,
     limit: query.limit
   })
-  return typeof res === 'string'
-    ? res
-    : { items: res.patches, total: res.total }
+  return typeof res === 'string' ? res : { items: res.games, total: res.total }
 }
 
 export const UserFavorite = ({
@@ -53,9 +51,9 @@ export const UserFavorite = ({
   currentUserUid
 }: Props) => {
   const [folders, setFolders] =
-    useState<UserFavoritePatchFolder[]>(initialFolders)
+    useState<UserFavoriteGameFolder[]>(initialFolders)
   const [selectedFolder, setSelectedFolder] =
-    useState<UserFavoritePatchFolder | null>(null)
+    useState<UserFavoriteGameFolder | null>(null)
   // folderId 在查询里: 切换收藏夹后上一夹的作品不会留在新夹的标题下 (P29-05)
   const list = useKunPagedList<GalgameCard, FavoriteQuery>({
     // 0 不是任何收藏夹的 id, 第一次点开收藏夹必然换查询
@@ -66,7 +64,7 @@ export const UserFavorite = ({
     afterRemove: 'refillIfNext',
     // 选中收藏夹之前不取数
     enabled: selectedFolder !== null,
-    fetchPage: fetchFolderPatchPage
+    fetchPage: fetchFolderGamePage
   })
   const loading = list.status === 'loading'
   // 只给删除收藏夹的按钮用
@@ -101,7 +99,7 @@ export const UserFavorite = ({
     })
   }
 
-  const handlePressFolderCard = (folder: UserFavoritePatchFolder) => {
+  const handlePressFolderCard = (folder: UserFavoriteGameFolder) => {
     setSelectedFolder(folder)
     if (folder.id !== list.query.folderId) {
       list.setQuery({ folderId: folder.id })
@@ -114,11 +112,11 @@ export const UserFavorite = ({
     onOpenFolder()
   }
 
-  const onRemoveFavorite = (patchId: number) => {
-    list.removeLocal([patchId])
+  const onRemoveFavorite = (gameId: number) => {
+    list.removeLocal([gameId])
   }
 
-  const onEditFolderSuccess = (updatedFolder: UserFavoritePatchFolder) => {
+  const onEditFolderSuccess = (updatedFolder: UserFavoriteGameFolder) => {
     setSelectedFolder(updatedFolder)
     setFolders((prev) =>
       prev.map((folder) =>
@@ -160,9 +158,7 @@ export const UserFavorite = ({
                 {folder.description}
               </p>
               <div className="flex items-center justify-between">
-                <span className="text-sm">
-                  {folder._count.patch} 个 Galgame
-                </span>
+                <span className="text-sm">{folder._count.game} 个 Galgame</span>
                 {folder.is_public ? (
                   <span className="text-sm text-primary">公开</span>
                 ) : (

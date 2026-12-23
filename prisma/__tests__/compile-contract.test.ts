@@ -130,8 +130,8 @@ describe('条件更新 (CAS)', () => {
 
   // 负对照: 断言得认得出危险形状。关系过滤会被编译成 EXISTS 子查询, 并发下库不重新求值它
   it('关系过滤的 updateMany 被编译成子查询, 断言判它不是平铺的条件更新', async () => {
-    await prisma.patch_resource.updateMany({
-      where: { id: 7, status: 2, patch: { status: 0 } },
+    await prisma.game_resource.updateMany({
+      where: { id: 7, status: 2, game: { status: 0 } },
       data: { status: 0 }
     })
 
@@ -195,7 +195,7 @@ describe('删除', () => {
   // 只作记录: 两处资源删除已改为先 FOR UPDATE 再删, 不再依赖「返回值即删除瞬间的行」。
   // 变红时直接按新形状改断言即可
   it('delete 是单条 DELETE … RETURNING', async () => {
-    await prisma.patch_resource.delete({ where: { id: 7 } }).catch(() => null)
+    await prisma.game_resource.delete({ where: { id: 7 } }).catch(() => null)
 
     expectSingleDeleteReturning(recorder.take(), 'patch_resource')
   })
@@ -258,21 +258,21 @@ describe('关系 _count', () => {
     predicateColumn: 'patch_id'
   }
   const likeCount = (like_by: true | { where: object }) =>
-    prisma.patch_comment.findMany({
-      where: { patch_id: 9 },
+    prisma.game_comment.findMany({
+      where: { game_id: 9 },
       take: 2,
       select: { id: true, _count: { select: { like_by } } }
     })
 
   it('带上对返回行恒真的关系过滤时, 条件下推进聚合子查询', async () => {
-    await likeCount({ where: { comment: { patch_id: 9 } } })
+    await likeCount({ where: { comment: { game_id: 9 } } })
 
     const statements = recorder.take()
     expectAggregatePushdown(statements, likes)
     expect(wholeTableAggregates(statements)).toEqual([])
   })
 
-  // 负对照: 外层的 patch_id 条件下推不进聚合子查询, 不带过滤就是整表 GROUP BY
+  // 负对照: 外层的 game_id 条件下推不进聚合子查询, 不带过滤就是整表 GROUP BY
   it('不带过滤时聚合子查询没有任何条件, 断言判它为整表聚合', async () => {
     await likeCount(true)
 
@@ -300,7 +300,7 @@ describe('关系 _count', () => {
 
   // 负对照: 条件在另一张连接进来的表上, 不是所声明的父表
   it('过滤落在别的连接表上时不算所声明的下推', async () => {
-    await likeCount({ where: { comment: { patch: { user_id: 9 } } } })
+    await likeCount({ where: { comment: { game: { user_id: 9 } } } })
 
     const statements = recorder.take()
     expect(statements[0].sql).toMatch(/"user_id" = \$\d+/)
@@ -317,7 +317,7 @@ describe('关系 _count', () => {
   // 负对照: 与别的条件 OR 在一起的过滤限制不了聚合的范围
   it('过滤被 OR 进别的条件时不算下推', async () => {
     await likeCount({
-      where: { OR: [{ comment: { patch_id: 9 } }, { user_id: 1 }] }
+      where: { OR: [{ comment: { game_id: 9 } }, { user_id: 1 }] }
     })
 
     const statements = recorder.take()
@@ -329,7 +329,7 @@ describe('关系 _count', () => {
 
   // 负对照: 只有等值条件才把聚合限制在相关的行上, 条件落在父表上也一样
   it('聚合子查询只带父表上的范围条件时仍判为整表聚合', async () => {
-    await likeCount({ where: { comment: { patch_id: { gt: 0 } } } })
+    await likeCount({ where: { comment: { game_id: { gt: 0 } } } })
 
     const statements = recorder.take()
     expect(statements[0].sql).toMatch(/"patch_id" > \$\d+/)
@@ -343,7 +343,7 @@ describe('事务级通告锁', () => {
   it('$executeRaw 的通告锁与 BEGIN / COMMIT 以及随后的写入在同一条连接上', async () => {
     await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${481002}::int, ${5}::int)`
-      await tx.patch_rating_stat.deleteMany({ where: { patch_id: 5 } })
+      await tx.game_rating_stat.deleteMany({ where: { game_id: 5 } })
     })
 
     const [lock] = expectSameClientTransaction(recorder.take(), [
@@ -357,7 +357,7 @@ describe('事务级通告锁', () => {
   it('通告锁没有发在事务的连接上时断言不通过', async () => {
     await prisma.$transaction(async (tx) => {
       await prisma.$executeRaw`SELECT pg_advisory_xact_lock(${481002}::int, ${5}::int)`
-      await tx.patch_rating_stat.deleteMany({ where: { patch_id: 5 } })
+      await tx.game_rating_stat.deleteMany({ where: { game_id: 5 } })
     })
 
     expect(() =>
@@ -374,7 +374,7 @@ describe('事务级通告锁', () => {
 
     await expect(
       prisma.$transaction(async (tx) => {
-        await tx.user_patch_favorite_folder_relation.deleteMany({
+        await tx.user_game_favorite_folder_relation.deleteMany({
           where: { folder_id: 5 }
         })
       })

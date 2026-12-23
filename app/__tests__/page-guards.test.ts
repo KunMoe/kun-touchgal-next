@@ -34,11 +34,11 @@ vi.mock('~/app/edit/rewrite/[uniqueId]/actions', () => ({
 
 // 子组件只作为元素类型出现, 不渲染; 替换掉以免拉进整套客户端组件
 vi.mock('~/components/admin/Sidebar', () => ({ Sidebar: vi.fn(() => null) }))
-vi.mock('~/components/edit/create/CreatePatch', () => ({
-  CreatePatch: vi.fn(() => null)
+vi.mock('~/components/edit/create/CreateGame', () => ({
+  CreateGame: vi.fn(() => null)
 }))
-vi.mock('~/components/edit/rewrite/RewritePatch', () => ({
-  RewritePatch: vi.fn(() => null)
+vi.mock('~/components/edit/rewrite/RewriteGame', () => ({
+  RewriteGame: vi.fn(() => null)
 }))
 vi.mock('~/components/apply/Container', () => ({
   ApplyContainer: vi.fn(() => null)
@@ -50,8 +50,8 @@ import LegacyRewritePage from '~/app/edit/rewrite/page'
 import RewritePage from '~/app/edit/rewrite/[uniqueId]/page'
 import EditPage from '~/app/edit/page'
 import ApplyPage from '~/app/apply/page'
-import { CreatePatch } from '~/components/edit/create/CreatePatch'
-import { RewritePatch } from '~/components/edit/rewrite/RewritePatch'
+import { CreateGame } from '~/components/edit/create/CreateGame'
+import { RewriteGame } from '~/components/edit/rewrite/RewriteGame'
 import { ApplyContainer } from '~/components/apply/Container'
 
 interface RenderedElement {
@@ -128,7 +128,7 @@ describe('app/edit/create/page 守卫 (galgame.create)', () => {
     const element = await render(CreatePage)
 
     expect(redirectMock).not.toHaveBeenCalled()
-    expect(element.type).toBe(CreatePatch)
+    expect(element.type).toBe(CreateGame)
   })
 })
 
@@ -161,7 +161,7 @@ describe('app/edit/rewrite/[uniqueId]/page 守卫 (galgame.rewrite)', () => {
     expect(redirectMock).not.toHaveBeenCalled()
     expect(kunGetRewriteDataActionsMock).toHaveBeenCalledWith('abcd1234')
     const form = element.props.children as RenderedElement
-    expect(form.type).toBe(RewritePatch)
+    expect(form.type).toBe(RewriteGame)
     expect(form.props.initial).toBe(initial)
     // 表单 store 随组件实例存活: 同一路由段里换一个游戏时必须重建, 靠 key 区分
     expect(form.key).toBe('abcd1234')

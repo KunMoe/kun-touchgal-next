@@ -7,12 +7,12 @@ import {
   RETIRED_ADVISORY_DOMAIN,
   assertInteractiveTx,
   lockAdvisory,
-  lockPatchRows
+  lockGameRows
 } from '~/server/db/locks'
 
 // 锁 helper 依赖的 Prisma 行为, 不连库: 事务客户端与顶层客户端分得开, 锁语句与 BEGIN / COMMIT
 // 发在同一条连接上, 参数按整数与整数数组绑定。锁到了库里是否真的互斥、持有到什么时候,
-// 由 locks.db.test.ts 与 app/api/patch/favorite/__tests__/route.db.test.ts 在真库上看
+// 由 locks.db.test.ts 与 app/api/game/favorite/__tests__/route.db.test.ts 在真库上看
 
 const recorder = createSqlRecorder()
 const { prisma } = recorder
@@ -43,11 +43,11 @@ describe('assertInteractiveTx', () => {
   })
 })
 
-describe('lockPatchRows', () => {
+describe('lockGameRows', () => {
   it('一条按 id 升序的 FOR NO KEY UPDATE, id 以一个整数数组绑定, 与随后的写在同一个事务里', async () => {
     await prisma.$transaction(async (tx) => {
-      await lockPatchRows(tx, [20, 10])
-      await tx.patch.updateMany({
+      await lockGameRows(tx, [20, 10])
+      await tx.game.updateMany({
         where: { id: 10 },
         data: { resource_update_time: new Date(0) }
       })
@@ -62,7 +62,7 @@ describe('lockPatchRows', () => {
 
   it('没有 id 时不发语句', async () => {
     await prisma.$transaction(async (tx) => {
-      await lockPatchRows(tx, [])
+      await lockGameRows(tx, [])
     })
 
     expect(recorder.take().map(({ sql }) => sql)).toEqual(['BEGIN', 'COMMIT'])
@@ -70,8 +70,8 @@ describe('lockPatchRows', () => {
 
   // 顶层客户端上的行锁在语句结束时就放了: 直接拒绝, 一条语句都不发
   it('拿到顶层客户端时抛错, 不发锁语句', async () => {
-    await expect(lockPatchRows(prisma, [1])).rejects.toThrow('事务客户端')
-    await expect(lockPatchRows(prisma, [])).rejects.toThrow('事务客户端')
+    await expect(lockGameRows(prisma, [1])).rejects.toThrow('事务客户端')
+    await expect(lockGameRows(prisma, [])).rejects.toThrow('事务客户端')
 
     expect(() => recorder.take()).toThrow('没有录到任何语句')
   })
@@ -81,7 +81,7 @@ describe('lockAdvisory', () => {
   it('单个键: 两个参数都以整数绑定 (::int 的两参数重载), 与随后的写在同一个事务里', async () => {
     await prisma.$transaction(async (tx) => {
       await lockAdvisory(tx, 'ratingStat', 5)
-      await tx.patch_rating_stat.deleteMany({ where: { patch_id: 5 } })
+      await tx.game_rating_stat.deleteMany({ where: { game_id: 5 } })
     })
 
     const [lock] = expectSameClientTransaction(recorder.take(), [

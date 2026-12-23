@@ -10,7 +10,7 @@ import type { GalleryCase, GalleryGroup, GalleryState } from '../_gallery/Cells'
 const DISABLED_STATES: readonly GalleryState[] = ['hover']
 
 // 调用点都是受控的 (isSelected / value + onValueChange), 格子照写, 回调是空函数: 截图时按下松开也不会
-// 改状态。只有换封面里那个禁用的 (components/patch/header/EditBanner.tsx) 调用点本来就只写了 isDisabled
+// 改状态。只有换封面里那个禁用的 (components/game/header/EditBanner.tsx) 调用点本来就只写了 isDisabled
 const noop = () => {}
 
 // 后台列表卡片上的多选框 (components/admin/*/Card.tsx、ReportCard.tsx): 只有 aria-label。
@@ -128,7 +128,7 @@ const labelled: GalleryCase[] = [
     )
   },
   {
-    // components/patch/introduction/term/PatchTermEditor.tsx 的一行
+    // components/game/introduction/term/GameTermEditor.tsx 的一行
     id: 'term-row-chip-on',
     width: 300,
     node: (

@@ -11,16 +11,16 @@ vi.mock('~/lib/meilisearch', () => ({
     new Meilisearch({ host: 'http://meili.invalid', apiKey: 'k' })
 }))
 vi.mock('~/prisma/index', () => ({
-  prisma: { patch: { findUnique: async () => ({ id: 1 }) } }
+  prisma: { game: { findUnique: async () => ({ id: 1 }) } }
 }))
 vi.mock('~/server/search/document', () => ({
-  PATCH_SEARCH_SELECT: {},
-  patchToSearchDoc: async () => ({ id: 1 })
+  GAME_SEARCH_SELECT: {},
+  gameToSearchDoc: async () => ({ id: 1 })
 }))
 
 import {
   isEngineWideWriteFailure,
-  syncPatchToSearch
+  syncGameToSearch
 } from '~/server/search/sync'
 
 const json = (status: number, body: unknown) =>
@@ -60,11 +60,11 @@ const stubMeili = (
 
 const failureOf = async () => {
   try {
-    await syncPatchToSearch(1)
+    await syncGameToSearch(1)
   } catch (error) {
     return error
   }
-  throw new Error('syncPatchToSearch 没有抛错')
+  throw new Error('syncGameToSearch 没有抛错')
 }
 
 afterEach(() => {

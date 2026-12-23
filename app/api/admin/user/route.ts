@@ -30,7 +30,7 @@ export const DELETE = kunRoute.delete({
   audit: [
     'user.delete_start',
     'user.delete',
-    'patch.delete',
+    'game.delete',
     'resource.delete',
     'comment.delete',
     'rating.delete'

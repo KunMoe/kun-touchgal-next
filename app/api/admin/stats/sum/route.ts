@@ -11,14 +11,14 @@ const getSumData = async (): Promise<SumData> => {
     galgameCommentCount
   ] = await Promise.all([
     prisma.user.count(),
-    prisma.patch.count(),
-    prisma.patch_resource.count({
+    prisma.game.count(),
+    prisma.game_resource.count({
       where: { section: 'galgame' }
     }),
-    prisma.patch_resource.count({
+    prisma.game_resource.count({
       where: { section: 'patch' }
     }),
-    prisma.patch_comment.count()
+    prisma.game_comment.count()
   ])
 
   return {

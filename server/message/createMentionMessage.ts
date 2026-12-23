@@ -14,7 +14,7 @@ export const extractMentionUserIds = (text: string) => {
 // 提及通知的正文: 评论者、游戏名, 加评论显示文本 (commentText) 的前 50 字
 export const buildMentionContent = (
   senderUsername: string,
-  patchName: string,
+  gameName: string,
   text: string
 ) =>
-  `${senderUsername} 在「${patchName}」的评论区提到了您\n${kunExcerpt(text, 50)}`
+  `${senderUsername} 在「${gameName}」的评论区提到了您\n${kunExcerpt(text, 50)}`

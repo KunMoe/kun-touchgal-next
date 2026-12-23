@@ -16,18 +16,18 @@ import { Pencil, Plus } from 'lucide-react'
 import { kunFetchPost, kunFetchPut } from '~/utils/kunFetch'
 import toast from 'react-hot-toast'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
-import type { UserFavoritePatchFolder } from '~/types/api/user'
+import type { UserFavoriteGameFolder } from '~/types/api/user'
 import { KunButton } from '~/components/ui/Button'
 
 type Props = {
-  folder?: UserFavoritePatchFolder
-  onActionSuccess: (folder: UserFavoritePatchFolder) => void
+  folder?: UserFavoriteGameFolder
+  onActionSuccess: (folder: UserFavoriteGameFolder) => void
 } & (
   | { action: 'create'; folderId?: undefined }
   | { action: 'update'; folderId: number }
 )
 
-const toFormState = (folder?: UserFavoritePatchFolder) => ({
+const toFormState = (folder?: UserFavoriteGameFolder) => ({
   name: folder?.name ?? '',
   description: folder?.description ?? '',
   isPublic: !!folder?.is_public
@@ -53,7 +53,7 @@ export const EditFolderModal = ({
   const handleCreateFolder = async () => {
     startTransition(async () => {
       try {
-        let res: KunResponse<UserFavoritePatchFolder> | null = null
+        let res: KunResponse<UserFavoriteGameFolder> | null = null
 
         if (action === 'create') {
           res = await kunFetchPost('/user/profile/favorite/folder', newFolder)

@@ -2,7 +2,7 @@ import 'server-only'
 
 import * as z from 'zod'
 import { adminResourcePaginationSchema } from '~/validations/admin'
-import { getPatchResource } from '~/app/api/admin/resource/get'
+import { getGameResource } from '~/app/api/admin/resource/get'
 import { parseSuperAdminAction } from '~/utils/actions/parseSuperAdminAction'
 
 export const kunGetActions = async (
@@ -16,6 +16,6 @@ export const kunGetActions = async (
     return input
   }
 
-  const response = await getPatchResource(input)
+  const response = await getGameResource(input)
   return response
 }

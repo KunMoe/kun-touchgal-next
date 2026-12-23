@@ -6,7 +6,7 @@ const rec = await vi.hoisted(async () =>
   ).recordingTransaction()
 )
 const {
-  patchContentMock,
+  gameContentMock,
   resourceDetailMock,
   resourceListMock,
   pendingResourceMock,
@@ -14,7 +14,7 @@ const {
   kickSearchMock,
   kickS3Mock
 } = vi.hoisted(() => ({
-  patchContentMock: vi.fn(),
+  gameContentMock: vi.fn(),
   resourceDetailMock: vi.fn(),
   resourceListMock: vi.fn(),
   pendingResourceMock: vi.fn(),
@@ -32,15 +32,15 @@ vi.mock('~/server/jobs/lease', () => ({
   withJobLease: vi.fn(async () => ({ ran: false }))
 }))
 vi.mock('~/server/moderation/config', () => ({ getModerationConfig: vi.fn() }))
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCache: patchContentMock,
-  invalidatePatchContentCacheByPatchId: vi.fn()
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCache: gameContentMock,
+  invalidateGameContentCacheByGameId: vi.fn()
 }))
-vi.mock('~/server/patch/comment/cache', () => ({
-  invalidatePatchCommentCache: vi.fn()
+vi.mock('~/server/game/comment/cache', () => ({
+  invalidateGameCommentCache: vi.fn()
 }))
-vi.mock('~/server/patch/resource/cache', () => ({
-  invalidatePatchResourceDetailCache: resourceDetailMock
+vi.mock('~/server/game/resource/cache', () => ({
+  invalidateGameResourceDetailCache: resourceDetailMock
 }))
 vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: resourceListMock
@@ -81,7 +81,7 @@ const deadlock = () =>
     }
   })
 
-// 默认的三条: 1 公开 patch (作者 5)、2 待初审 galgame (作者 6)、3 隐藏 patch (作者 7, 在补丁 20)
+// 默认的三条: 1 公开 patch (作者 5)、2 待初审 galgame (作者 6)、3 隐藏 patch (作者 7, 在游戏 20)
 const defaultRows = () => [
   resourceRow(1, { user_id: 5 }),
   resourceRow(2, {
@@ -90,7 +90,7 @@ const defaultRows = () => [
     section: 'galgame',
     links: [resourceLink(21, 's3')]
   }),
-  resourceRow(3, { user_id: 7, patch_id: 20, status: 1, links: [] })
+  resourceRow(3, { user_id: 7, game_id: 20, status: 1, links: [] })
 ]
 
 // 操作者取自会话 (kunRoute 的 actor), 服务不再为拼文案重查 user
@@ -121,46 +121,46 @@ describe('deleteResource 批量删除', () => {
       '$queryRaw: SELECT id FROM patch_resource WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
     )
     expect(rec.argsOf(lock)).toEqual([[[3, 1, 2]]])
-    // 后台删除收回发布奖励, 不预先锁作者行: user 行排在资源行与 patch 行之后
+    // 后台删除收回发布奖励, 不预先锁作者行: user 行排在资源行与 game 行之后
     expect(shortResourceLabels(rec)).toEqual([
       'lock resource',
       // 锁下重读的集合 (而非入参) 是删除与派生清理的事实源
-      'patch_resource.findMany',
-      // 这些资源下的评论行, 排在 patch 行之前
+      'game_resource.findMany',
+      // 这些资源下的评论行, 排在 game 行之前
       'lock resource comments',
-      // 一条语句升序锁住补丁 10、20 的行, 排在第一条写语句之前
-      'lock patch',
-      'patch.findMany',
+      // 一条语句升序锁住游戏 10、20 的行, 排在第一条写语句之前
+      'lock game',
+      'game.findMany',
       // 评论区站内信整批清一次, 在行删除之前 (评论行尚存时)
-      'patch_comment.findMany',
-      'patch_comment.findMany',
+      'game_comment.findMany',
+      'game_comment.findMany',
       'user_message.deleteMany',
       'user_message.deleteMany',
-      'patch_resource.deleteMany',
+      'game_resource.deleteMany',
       // 评论的与资源自己的审核任务、申诉都在删除之后
       'moderation_task.deleteMany',
       'moderation_task.deleteMany',
       'moderation_appeal.deleteMany',
       'moderation_appeal.deleteMany',
-      'patch_report.deleteMany',
+      'game_report.deleteMany',
       // 删除之后按作者升序各收回 3 点
       'user.update',
       'user.update',
       'user.update',
       // 全部余额语句之后一次写入流水, 一个作者一行
       'point_ledger.createMany',
-      // 补丁 10、20 各重算一次: 先锁 patch 行 (已预锁, 重入) 再读
-      'lock patch',
-      'patch_resource.findMany',
-      'patch.update',
-      'lock patch',
-      'patch_resource.findMany',
-      'patch.update',
+      // 游戏 10、20 各重算一次: 先锁 game 行 (已预锁, 重入) 再读
+      'lock game',
+      'game_resource.findMany',
+      'game.update',
+      'lock game',
+      'game_resource.findMany',
+      'game.update',
       'search_outbox.enqueue',
       's3_deletion_outbox.enqueue',
       'admin_log.create'
     ])
-    expect(rec.argsOf('patch_resource.deleteMany')).toEqual([
+    expect(rec.argsOf('game_resource.deleteMany')).toEqual([
       { where: { id: { in: [1, 2, 3] } } }
     ])
     expect(rec.argsOf('user.update')).toEqual(
@@ -181,18 +181,18 @@ describe('deleteResource 批量删除', () => {
     expect(userSessionMock.mock.calls).toEqual([[5], [6], [7]])
   })
 
-  it('补丁聚合重算与搜索入箱按 patchId 去重升序, S3 仅入队 s3 链接', async () => {
+  it('游戏聚合重算与搜索入箱按 gameId 去重升序, S3 仅入队 s3 链接', async () => {
     seedResourceRemoval(rec, [
-      resourceRow(1, { patch_id: 20, links: [resourceLink(11, 's3')] }),
-      resourceRow(2, { patch_id: 10, links: [resourceLink(21, 'user')] }),
-      resourceRow(3, { patch_id: 20, links: [resourceLink(31, 's3')] })
+      resourceRow(1, { game_id: 20, links: [resourceLink(11, 's3')] }),
+      resourceRow(2, { game_id: 10, links: [resourceLink(21, 'user')] }),
+      resourceRow(3, { game_id: 20, links: [resourceLink(31, 's3')] })
     ])
 
     await deleteResource({ resourceIds: [1, 2, 3] }, admin, REFUND)
 
     expect(
       rec
-        .argsOf('patch.update')
+        .argsOf('game.update')
         .map((args) => (args as { where: { id: number } }).where.id)
     ).toEqual([10, 20])
     const enqueue = rec
@@ -203,11 +203,11 @@ describe('deleteResource 批量删除', () => {
     expect(s3EnqueuedKeys(rec)).toEqual([['k-11', 'k-31']])
   })
 
-  it('提交后失效沿用单删闸门: 仅 status=0 的 patch 失效详情, section=patch 才失效列表, 2/3 失效作者 pending', async () => {
+  it('提交后失效沿用单删闸门: 仅 status=0 的 game 失效详情, section=patch 才失效列表, 2/3 失效作者 pending', async () => {
     await deleteResource({ resourceIds: [1, 2, 3] }, admin, REFUND)
 
-    expect(patchContentMock.mock.calls).toEqual([['patch-10'], ['patch-20']])
-    // 资源 3 (补丁 20) 删除时 status=1, 不在详情集合里
+    expect(gameContentMock.mock.calls).toEqual([['game-10'], ['game-20']])
+    // 资源 3 (游戏 20) 删除时 status=1, 不在详情集合里
     expect(resourceDetailMock.mock.calls).toEqual([[10]])
     expect(resourceListMock).toHaveBeenCalledTimes(1)
     // 仅资源 2 (status=2, 作者 6) 触发 pending 失效
@@ -253,7 +253,7 @@ describe('deleteResource 批量删除', () => {
     ).resolves.toBe('未找到对应的资源')
 
     expect(shortResourceLabels(rec)).toEqual(['lock resource'])
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
     expect(kickSearchMock).not.toHaveBeenCalled()
     expect(kickS3Mock).not.toHaveBeenCalled()
   })
@@ -295,7 +295,7 @@ describe('deleteResource 批量删除', () => {
     expect(content).toContain('管理员 admin 批量删除了 12 条资源')
     expect(content).toContain(`资源 ID: ${ids.join(', ')}`)
     expect(content).toContain('其余 2 条资源摘要已省略')
-    expect(content).toContain('"patchName":"name-10"')
+    expect(content).toContain('"gameName":"name-10"')
     expect(content).toContain('"linkCount":1')
     expect(content).not.toContain('"content"')
   })
@@ -325,7 +325,7 @@ describe('deleteResource 批量删除', () => {
       false,
       true
     ])
-    expect(patchContentMock.mock.calls).toEqual([['patch-10'], ['patch-20']])
+    expect(gameContentMock.mock.calls).toEqual([['game-10'], ['game-20']])
     expect(kickSearchMock).toHaveBeenCalledTimes(1)
     expect(kickS3Mock).toHaveBeenCalledTimes(1)
   })

@@ -8,15 +8,15 @@ const {
   queryGalgameIdsMock,
   resolveTagIdsMock,
   resolveCompanyIdsMock,
-  patchFindManyMock,
-  patchCountMock
+  gameFindManyMock,
+  gameCountMock
 } = vi.hoisted(() => ({
   isMeiliEnabledMock: vi.fn(),
   queryGalgameIdsMock: vi.fn(),
   resolveTagIdsMock: vi.fn(),
   resolveCompanyIdsMock: vi.fn(),
-  patchFindManyMock: vi.fn(),
-  patchCountMock: vi.fn()
+  gameFindManyMock: vi.fn(),
+  gameCountMock: vi.fn()
 }))
 
 vi.mock('~/lib/meilisearch', () => ({
@@ -30,7 +30,7 @@ vi.mock('~/server/search/resolve', () => ({
   resolveCompanyIdsByNames: resolveCompanyIdsMock
 }))
 vi.mock('~/prisma/index', () => ({
-  prisma: { patch: { findMany: patchFindManyMock, count: patchCountMock } }
+  prisma: { game: { findMany: gameFindManyMock, count: gameCountMock } }
 }))
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
@@ -167,13 +167,13 @@ describe('searchGalgames', () => {
     resolveTagIdsMock.mockResolvedValue(new Map())
     resolveCompanyIdsMock.mockResolvedValue(new Map())
     queryGalgameIdsMock.mockResolvedValue({ ids: [], total: 0 })
-    patchFindManyMock.mockResolvedValue([])
-    patchCountMock.mockResolvedValue(0)
+    gameFindManyMock.mockResolvedValue([])
+    gameCountMock.mockResolvedValue(0)
   })
 
   it('索引给出 id 与总数, 卡片由 PG 按同一视角水合, 响应标明 meili', async () => {
     queryGalgameIdsMock.mockResolvedValue({ ids: [5, 2], total: 40 })
-    patchFindManyMock.mockResolvedValue([cardRow(2), cardRow(5)])
+    gameFindManyMock.mockResolvedValue([cardRow(2), cardRow(5)])
 
     const response = await searchGalgames(spec(), SFW_BLOCK)
 
@@ -192,12 +192,12 @@ describe('searchGalgames', () => {
         'company'
       ]
     })
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
-    expect(patchFindManyMock).toHaveBeenCalledWith({
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledWith({
       where: { AND: [{ id: { in: [5, 2] } }, SFW_BLOCK_WHERE] },
       select: GalgameCardSelectField
     })
-    expect(patchCountMock).not.toHaveBeenCalled()
+    expect(gameCountMock).not.toHaveBeenCalled()
     expect(response.galgames.map((card) => card.id)).toEqual([5, 2])
     expect(response.total).toBe(40)
     expect(response.engine).toBe('meili')
@@ -312,7 +312,7 @@ describe('searchGalgames', () => {
 
   it('索引里陈旧的命中 (库里已删或此视角不可见) 不出现在结果里, 总数仍是索引的', async () => {
     queryGalgameIdsMock.mockResolvedValue({ ids: [1, 2, 3], total: 3 })
-    patchFindManyMock.mockResolvedValue([cardRow(3), cardRow(1)])
+    gameFindManyMock.mockResolvedValue([cardRow(3), cardRow(1)])
 
     const response = await searchGalgames(spec(), SFW)
 
@@ -368,7 +368,7 @@ describe('searchGalgames', () => {
 
     expect(response).toEqual({ galgames: [], total: 0, engine: 'meili' })
     expect(queryGalgameIdsMock).not.toHaveBeenCalled()
-    expect(patchFindManyMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).not.toHaveBeenCalled()
   })
 
   it('关键词全是符号时是空结果, 不变成浏览全部', async () => {
@@ -389,8 +389,8 @@ describe('searchGalgames', () => {
 
   it('Meilisearch 未启用时只走 basic, 响应标明 basic', async () => {
     isMeiliEnabledMock.mockReturnValue(false)
-    patchFindManyMock.mockResolvedValue([cardRow(8)])
-    patchCountMock.mockResolvedValue(1)
+    gameFindManyMock.mockResolvedValue([cardRow(8)])
+    gameCountMock.mockResolvedValue(1)
 
     const response = await searchGalgames(
       spec([keyword('kun'), { type: 'tag', mode: 'include', name: '纯爱' }]),
@@ -401,8 +401,8 @@ describe('searchGalgames', () => {
     // 名称解析只为索引服务: basic 自己按名称匹配, 不为它多查两次库
     expect(resolveTagIdsMock).not.toHaveBeenCalled()
     expect(resolveCompanyIdsMock).not.toHaveBeenCalled()
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
-    expect(patchFindManyMock.mock.calls[0][0]).toMatchObject({
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock.mock.calls[0][0]).toMatchObject({
       take: 12,
       skip: 0
     })
@@ -413,12 +413,12 @@ describe('searchGalgames', () => {
 
   it('Meilisearch 不可用时换到 basic, 响应标明 basic', async () => {
     queryGalgameIdsMock.mockRejectedValue(meiliDown())
-    patchFindManyMock.mockResolvedValue([cardRow(8)])
-    patchCountMock.mockResolvedValue(1)
+    gameFindManyMock.mockResolvedValue([cardRow(8)])
+    gameCountMock.mockResolvedValue(1)
 
     const response = await searchGalgames(spec(), SFW)
 
-    expect(patchCountMock).toHaveBeenCalledTimes(1)
+    expect(gameCountMock).toHaveBeenCalledTimes(1)
     expect(response.galgames.map((card) => card.id)).toEqual([8])
     expect(response.engine).toBe('basic')
   })
@@ -430,7 +430,7 @@ describe('searchGalgames', () => {
 
     const response = await searchGalgames(spec(), SFW)
 
-    expect(patchCountMock).toHaveBeenCalledTimes(1)
+    expect(gameCountMock).toHaveBeenCalledTimes(1)
     expect(response.engine).toBe('basic')
   })
 
@@ -442,8 +442,8 @@ describe('searchGalgames', () => {
     await expect(searchGalgames(spec(), SFW)).rejects.toBeInstanceOf(
       MeiliBadRequestError
     )
-    expect(patchFindManyMock).not.toHaveBeenCalled()
-    expect(patchCountMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).not.toHaveBeenCalled()
+    expect(gameCountMock).not.toHaveBeenCalled()
   })
 
   it('名称解析 (PG) 失败原样抛出, 两个引擎都不跑', async () => {
@@ -452,16 +452,16 @@ describe('searchGalgames', () => {
 
     await expect(searchGalgames(spec(), SFW)).rejects.toBe(pgDown)
     expect(queryGalgameIdsMock).not.toHaveBeenCalled()
-    expect(patchFindManyMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).not.toHaveBeenCalled()
   })
 
   it('卡片水合 (PG) 失败原样抛出, 不换到 basic', async () => {
     const pgDown = new Error('pg down')
     queryGalgameIdsMock.mockResolvedValue({ ids: [1], total: 1 })
-    patchFindManyMock.mockRejectedValue(pgDown)
+    gameFindManyMock.mockRejectedValue(pgDown)
 
     await expect(searchGalgames(spec(), SFW)).rejects.toBe(pgDown)
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
-    expect(patchCountMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameCountMock).not.toHaveBeenCalled()
   })
 })

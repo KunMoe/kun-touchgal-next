@@ -30,7 +30,7 @@ export interface KunMoyuPatchResource {
   publisher: KunMoyuPublisher
 }
 
-// GET /api/patch/moyu 回给页面的资源行: 备注已在服务端渲染并净化 (没写备注时是空串),
+// GET /api/game/moyu 回给页面的资源行: 备注已在服务端渲染并净化 (没写备注时是空串),
 // markdown 原文不下发
 export type KunMoyuRenderedResource = Omit<KunMoyuPatchResource, 'note'> & {
   noteHtml: KunSafeHtml

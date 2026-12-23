@@ -56,7 +56,7 @@ export const getKunSessionEpoch = () => kunSessionEpoch
 
 const hasStoredUser = () => {
   try {
-    return Boolean(window.localStorage.getItem('kun-patch-user-store'))
+    return Boolean(window.localStorage.getItem('kun-touchgal-user-store'))
   } catch {
     return true
   }

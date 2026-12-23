@@ -25,7 +25,7 @@ export const handleReport = async (
   input: z.infer<typeof adminHandleReportSchema>,
   actor: KunActor
 ) => {
-  const report = await prisma.patch_report.findUnique({
+  const report = await prisma.game_report.findUnique({
     where: { id: input.reportId },
     select: {
       id: true,
@@ -82,7 +82,7 @@ export const handleReport = async (
 
       // 认领: 本条举报仍未处理才继续。并发处理同一条举报的另一方匹配 0 行, 整个
       // 事务回滚, 不会覆盖已写下的结案记录、重复通知或重复删除
-      const claim = await tx.patch_report.updateMany({
+      const claim = await tx.game_report.updateMany({
         where: { id: report.id, status: 0 },
         data: handled
       })
@@ -94,7 +94,7 @@ export const handleReport = async (
       // comment_id / rating_id 级联置空, 之后按目标查不到任何东西。删除评论还会
       // 带走整棵回复子树, 子树上的举报同样要收
       const relatedReports = targetId
-        ? await tx.patch_report.findMany({
+        ? await tx.game_report.findMany({
             where: {
               status: 0,
               target_type: targetType,
@@ -119,14 +119,14 @@ export const handleReport = async (
       const removed = removedComment ?? removedRating
       const removedText = removedComment
         ? (
-            await tx.patch_comment.findUnique({
+            await tx.game_comment.findUnique({
               where: { id: removedComment.id },
               select: { content: true }
             })
           )?.content
         : removedRating
           ? (
-              await tx.patch_rating.findUnique({
+              await tx.game_rating.findUnique({
                 where: { id: removedRating.id },
                 select: { short_summary: true }
               })
@@ -148,7 +148,7 @@ export const handleReport = async (
       // 其余举报带着 status 条件结案, 并取回真正被结案的行: 收集之后已被别的管理员
       // 处理的举报既不覆盖, 也不再给它的举报人发一条与那次处理相矛盾的通知
       const closedReports = relatedReports.length
-        ? await tx.patch_report.updateManyAndReturn({
+        ? await tx.game_report.updateManyAndReturn({
             where: { id: { in: relatedReports.map((r) => r.id) }, status: 0 },
             data: handled,
             select: { sender_id: true, reason: true }
@@ -187,7 +187,7 @@ export const handleReport = async (
           `${reportReplyLabel}: ${handlerReply}`,
           ...(removed
             ? [
-                `已删除${TARGET_LABEL[targetType]} (ID: ${removed.id}, 作者 ID: ${removed.user_id}, 游戏 ID: ${removed.patch_id})${commentPlan ? `, 连同回复共 ${commentPlan.subtree.length} 条` : ''}`,
+                `已删除${TARGET_LABEL[targetType]} (ID: ${removed.id}, 作者 ID: ${removed.user_id}, 游戏 ID: ${removed.game_id})${commentPlan ? `, 连同回复共 ${commentPlan.subtree.length} 条` : ''}`,
                 `内容开头: ${sliceCodePoints(removedText ?? '', REMOVED_PREVIEW_LIMIT)}`
               ]
             : input.action === 'delete'

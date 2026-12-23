@@ -73,7 +73,7 @@ describe('Prisma 发出的 SQL', () => {
     recorder.reply(/FROM "public"\."patch_resource"/, {
       rows: [{ id: 1, user_id: 2 }]
     })
-    await prisma.patch_resource
+    await prisma.game_resource
       .findUnique({ where: { id: 1 }, include: { user: true } })
       .catch(() => undefined)
     const userRead = recorder

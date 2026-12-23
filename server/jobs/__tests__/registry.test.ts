@@ -231,7 +231,7 @@ describe('租约', () => {
       defineScheduledJob({
         name: 'flush',
         schedule: '* * * * *',
-        lease: { key: 'patch:views:flush:lock' },
+        lease: { key: 'game:views:flush:lock' },
         run
       })
     ])
@@ -241,7 +241,7 @@ describe('租约', () => {
     const [[leaseSpec]] = withJobLeaseMock.mock.calls
     expect(leaseSpec).toEqual({
       name: 'flush',
-      key: 'patch:views:flush:lock',
+      key: 'game:views:flush:lock',
       signal: expect.any(AbortSignal)
     })
     expect(run).toHaveBeenCalledExactlyOnceWith({

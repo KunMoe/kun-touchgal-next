@@ -9,7 +9,7 @@ import type { moderation_taskModel } from '~/prisma/generated/prisma/models'
 // 这个引用, 不假设它指得到东西。
 //
 // 解析规则 (按 content_type 写死的主键探测, 不拼接任何标识符):
-// - comment / rating / resource: 按主键查 patch_comment / patch_rating / patch_resource。
+// - comment / rating / resource: 按主键查 game_comment / game_rating / game_resource。
 //   content_id 为 null 时不查, 直接算解析不到: 这三类的送审入口 (enqueueTextModeration:
 //   评论与评价的发布 / 编辑、资源的发布 / 编辑) 一律在写内容行的同一个事务里带上它的 id,
 //   null 指不到任何行 (裁决落地时也只是对 id 0 做一次空迁移)
@@ -27,7 +27,7 @@ export const moderationContentExists = async (
     case 'comment':
       return (
         id !== null &&
-        (await db.patch_comment.findUnique({
+        (await db.game_comment.findUnique({
           where: { id },
           select: { id: true }
         })) !== null
@@ -35,7 +35,7 @@ export const moderationContentExists = async (
     case 'rating':
       return (
         id !== null &&
-        (await db.patch_rating.findUnique({
+        (await db.game_rating.findUnique({
           where: { id },
           select: { id: true }
         })) !== null
@@ -43,7 +43,7 @@ export const moderationContentExists = async (
     case 'resource':
       return (
         id !== null &&
-        (await db.patch_resource.findUnique({
+        (await db.game_resource.findUnique({
           where: { id },
           select: { id: true }
         })) !== null

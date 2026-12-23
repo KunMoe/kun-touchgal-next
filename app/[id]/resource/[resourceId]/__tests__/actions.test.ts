@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getPatchResourceDetailMock, verifyHeaderCookieMock } = vi.hoisted(
+const { getGameResourceDetailMock, verifyHeaderCookieMock } = vi.hoisted(
   () => ({
-    getPatchResourceDetailMock: vi.fn(),
+    getGameResourceDetailMock: vi.fn(),
     verifyHeaderCookieMock: vi.fn()
   })
 )
@@ -17,8 +17,8 @@ vi.mock('~/utils/actions/verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/app/api/patch/resource/detail', () => ({
-  getPatchResourceDetail: getPatchResourceDetailMock
+vi.mock('~/app/api/game/resource/detail', () => ({
+  getGameResourceDetail: getGameResourceDetailMock
 }))
 
 import { kunGetResourceDetailActions } from '../actions'
@@ -31,18 +31,18 @@ const DETAIL = { resource: { id: 77, uniqueId: 'abcd1234' } }
 beforeEach(() => {
   vi.resetAllMocks()
   verifyHeaderCookieMock.mockResolvedValue(PAYLOAD)
-  getPatchResourceDetailMock.mockResolvedValue(DETAIL)
+  getGameResourceDetailMock.mockResolvedValue(DETAIL)
 })
 
 describe('kunGetResourceDetailActions', () => {
   it('资源存在时以当前会话读取并原样返回', async () => {
     await expect(kunGetResourceDetailActions(77)).resolves.toBe(DETAIL)
-    expect(getPatchResourceDetailMock).toHaveBeenCalledWith(77, PAYLOAD)
+    expect(getGameResourceDetailMock).toHaveBeenCalledWith(77, PAYLOAD)
   })
 
   // 隐藏 / 待审核的资源对无权查看的人与不存在不可区分, 服务同样返回 null
   it('资源不存在或对当前视角不可见时以 notFound 结束', async () => {
-    getPatchResourceDetailMock.mockResolvedValue(null)
+    getGameResourceDetailMock.mockResolvedValue(null)
 
     await expect(kunGetResourceDetailActions(77)).rejects.toMatchObject(
       NOT_FOUND
@@ -56,7 +56,7 @@ describe('kunGetResourceDetailActions', () => {
         kunGetResourceDetailActions(resourceId)
       ).rejects.toMatchObject(NOT_FOUND)
       expect(verifyHeaderCookieMock).not.toHaveBeenCalled()
-      expect(getPatchResourceDetailMock).not.toHaveBeenCalled()
+      expect(getGameResourceDetailMock).not.toHaveBeenCalled()
     }
   )
 })

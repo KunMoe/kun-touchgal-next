@@ -16,7 +16,7 @@ export const updateRatingShadowBan = async (
 ) => {
   const { ratingId, status } = input
 
-  const rating = await prisma.patch_rating.findUnique({
+  const rating = await prisma.game_rating.findUnique({
     where: { id: ratingId },
     select: {
       id: true,
@@ -42,7 +42,7 @@ export const updateRatingShadowBan = async (
     })
     // 上面判的是事务外快照; 行锁下已是目标状态, 或已被删除
     if (!moved) {
-      const exists = await ctx.tx.patch_rating.findUnique({
+      const exists = await ctx.tx.game_rating.findUnique({
         where: { id: ratingId },
         select: { id: true }
       })

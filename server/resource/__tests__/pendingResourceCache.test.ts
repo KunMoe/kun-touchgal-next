@@ -17,7 +17,7 @@ vi.mock('~/lib/redis', () => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_resource: { count: resourceCountMock }
+    game_resource: { count: resourceCountMock }
   }
 }))
 

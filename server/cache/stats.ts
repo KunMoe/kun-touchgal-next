@@ -4,8 +4,8 @@
 // 慢多少 (判据见 scripts/cache/lib/summary.ts 的 evaluateG1), 不看失效点有多少
 
 export type KunCacheNamespace =
-  | 'patch:page'
-  | 'patch:favorite'
+  | 'game:page'
+  | 'game:favorite'
   | 'resource:list'
   | 'resource:list:stats'
   | 'message:unread'
@@ -14,8 +14,8 @@ export type KunCacheNamespace =
   | 'company:list'
   | 'galgame:list'
   | 'home'
-  | 'patch:comment'
-  | 'patch:resource:detail'
+  | 'game:comment'
+  | 'game:resource:detail'
 
 // hit: 首次读即命中; miss: 本请求回源 (含单飞等待超时后自己回源);
 // wait: 本请求没有回源, 结果来自别人写进缓存的那一份; degraded: 缓存读失败后直连数据库;

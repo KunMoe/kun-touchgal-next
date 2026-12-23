@@ -1,9 +1,9 @@
-import { cleanupCommentNotifications } from '~/server/patch/comment/notifications'
+import { cleanupCommentNotifications } from '~/server/game/comment/notifications'
 import { deleteOrphanReports } from '~/server/report/pending'
 import { purgeContentDerivatives } from '~/server/content/derivatives'
 import { recordContentChanges } from '~/server/content/changes'
 import { applyContentGuard } from '~/server/content/guard'
-import { lockPatchRows, pinPatchRowsOfComments } from '~/server/db/locks'
+import { lockGameRows, pinGameRowsOfComments } from '~/server/db/locks'
 import { COMMENT_STATUS } from '~/constants/contentStatus'
 import type { CommentStatus } from '~/constants/contentStatus'
 import type { ContentGuard, SkippedContent } from '~/server/content/guard'
@@ -18,7 +18,7 @@ export type CommentRemovalGuard = ContentGuard<CommentStatus>
 interface CommentRow {
   id: number
   user_id: number
-  patch_id: number
+  game_id: number
   resource_id: number | null
   status: CommentStatus
 }
@@ -31,7 +31,7 @@ export interface CommentRemovalPlan {
   skipped: SkippedComment[]
   // 根与它们的整棵回复子树, 全部在行锁下读到: parent_id 外键是 ON DELETE CASCADE,
   // 删根会带走这些行
-  subtree: Array<Pick<CommentRow, 'id' | 'patch_id' | 'resource_id' | 'status'>>
+  subtree: Array<Pick<CommentRow, 'id' | 'game_id' | 'resource_id' | 'status'>>
 }
 
 // 收集根的整棵回复子树并升序锁住其中每一行。UNION 去重: 同一批里一个根是另一个根的
@@ -49,7 +49,7 @@ const lockSubtree = (tx: KunTx, rootIds: number[]) =>
       FROM patch_comment pc
       INNER JOIN subtree s ON pc.parent_id = s.id
     )
-    SELECT pc.id, pc.patch_id, pc.resource_id, pc.status
+    SELECT pc.id, pc.patch_id AS game_id, pc.resource_id, pc.status
     FROM patch_comment pc
     WHERE pc.id IN (SELECT id FROM subtree)
     ORDER BY pc.id
@@ -60,14 +60,14 @@ export const planCommentRemoval = async (
   rootIds: number[],
   guard?: CommentRemovalGuard
 ): Promise<CommentRemovalPlan> => {
-  // 先钉住这些评论所属的 patch 行: 删公开的补丁级评论最后要改它, 而删游戏是拿着 patch 行
-  // 去级联删评论 (见 pinPatchRowsOfComments)。回复与根同属一个补丁, 钉根的就够了
-  await pinPatchRowsOfComments(tx, rootIds)
+  // 先钉住这些评论所属的 game 行: 删公开的游戏级评论最后要改它, 而删游戏是拿着 game 行
+  // 去级联删评论 (见 pinGameRowsOfComments)。回复与根同属一个游戏, 钉根的就够了
+  await pinGameRowsOfComments(tx, rootIds)
   // 升序锁根行: 与审核裁决、编辑的 FOR UPDATE 互斥, 批与批之间不会在根行上反序 (子树在根之后
   // 锁, 见 lockSubtree 的说明与 LOCK_PROTOCOL 的已知逆序 R5)。
   // 守卫在锁下判定, 所以并发的隐藏 / 送审要么已提交 (这里看到新状态), 要么排在本事务之后
   const locked = await tx.$queryRaw<CommentRow[]>`
-    SELECT id, user_id, patch_id, resource_id, status
+    SELECT id, user_id, patch_id AS game_id, resource_id, status
     FROM patch_comment
     WHERE id = ANY(${rootIds}::int[])
     ORDER BY id
@@ -91,16 +91,16 @@ export const planCommentRemoval = async (
     subtree = await lockSubtree(tx, rootIdList)
   }
 
-  // 公开的补丁级评论被删时, 计数触发器会去改 patch 行 (资源评论不计数)。评论行全部
-  // 锁完之后再对 patch 行取写锁 (LOCK_PROTOCOL 规则 P)
-  await lockPatchRows(tx, [
+  // 公开的游戏级评论被删时, 计数触发器会去改 game 行 (资源评论不计数)。评论行全部
+  // 锁完之后再对 game 行取写锁 (LOCK_PROTOCOL 规则 P)
+  await lockGameRows(tx, [
     ...new Set(
       subtree
         .filter(
           (row) =>
             row.status === COMMENT_STATUS.public && row.resource_id === null
         )
-        .map((row) => row.patch_id)
+        .map((row) => row.game_id)
     )
   ])
 
@@ -124,7 +124,7 @@ export const executeCommentRemoval = async (
 
   // 行删除后深链即成死链, 通知须在删除前按 link 清理
   await cleanupCommentNotifications(tx, deletedIds)
-  await tx.patch_comment.deleteMany({
+  await tx.game_comment.deleteMany({
     where: { id: { in: plan.roots.map((row) => row.id) } }
   })
   await purgeContentDerivatives(tx, { comment: deletedIds })
@@ -138,7 +138,7 @@ export const executeCommentRemoval = async (
     plan.subtree.map((row) => ({
       kind: 'comment',
       id: row.id,
-      patchId: row.patch_id,
+      gameId: row.game_id,
       resourceId: row.resource_id,
       before: row.status,
       after: null

@@ -3,7 +3,7 @@ import 'server-only'
 import * as z from 'zod'
 import { safeParseSchema } from '~/utils/actions/safeParseSchema'
 import { resourceSchema } from '~/validations/resource'
-import { getPatchResource } from '~/app/api/resource/service'
+import { getGameResource } from '~/app/api/resource/service'
 import { getViewerContext } from '~/server/viewer/fromHeaders'
 
 export const kunGetActions = async (params: z.infer<typeof resourceSchema>) => {
@@ -15,6 +15,6 @@ export const kunGetActions = async (params: z.infer<typeof resourceSchema>) => {
   const ctx = await getViewerContext()
   const view = await ctx.listView({ personalizedByPendingResource: true })
 
-  const response = await getPatchResource(input, view)
+  const response = await getGameResource(input, view)
   return response
 }

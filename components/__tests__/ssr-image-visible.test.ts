@@ -7,7 +7,7 @@ import { KunAboutCard } from '~/components/doc/Card'
 import { BlogHeader } from '~/components/doc/BlogHeader'
 import { UserGalgameCard } from '~/components/user/favorite/Card'
 import { UserResourceCard } from '~/components/user/resource/Card'
-import { GalgameSummaryCard } from '~/components/patch/resource-detail/GalgameSummaryCard'
+import { GalgameSummaryCard } from '~/components/game/resource-detail/GalgameSummaryCard'
 import type { ReactElement } from 'react'
 
 vi.mock('~/components/kun/KunRouterProvider', () => ({
@@ -46,7 +46,7 @@ const galgame: GalgameCard = {
 const cases: [string, ReactElement, string, string][] = [
   [
     'GalgameCard',
-    createElement(GalgameCard, { patch: galgame }),
+    createElement(GalgameCard, { game: galgame }),
     galgame.name,
     'opacity-100'
   ],
@@ -101,10 +101,10 @@ const cases: [string, ReactElement, string, string][] = [
     createElement(UserResourceCard, {
       resource: {
         id: 1,
-        patchUniqueId: 'abcd1234',
-        patchId: 1,
-        patchName: 'kun-resource',
-        patchBanner: banner,
+        gameUniqueId: 'abcd1234',
+        gameId: 1,
+        gameName: 'kun-resource',
+        gameBanner: banner,
         type: [],
         language: [],
         platform: [],

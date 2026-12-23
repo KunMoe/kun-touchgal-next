@@ -68,7 +68,7 @@ const viaRoute = (viewer: MatrixViewer) =>
 
 beforeEach(() => {
   resetMatrix()
-  matrixState.prismaResults = { 'patch_tag.findMany': TAGS }
+  matrixState.prismaResults = { 'game_tag.findMany': TAGS }
 })
 
 const anonymousViewers = [V.guest, V.guestForged, V.staleToken]
@@ -125,7 +125,7 @@ describe('标签搜索 /api/tag/search 视角矩阵 (无页面读取器)', () =>
     const recording = await viaRoute(row.viewer)
 
     expect(recording.prisma).toEqual([
-      { call: 'patch_tag.findMany', where: row.where }
+      { call: 'game_tag.findMany', where: row.where }
     ])
     // 标签搜索不走任何缓存
     expect(recording.redis).toEqual([])

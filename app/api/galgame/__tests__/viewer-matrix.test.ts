@@ -97,17 +97,17 @@ const EMPTY_LIST = { galgames: [], total: 0 }
 const INDEX_HITS = [3, 1]
 
 // Prisma 降级路径: 年月为 all 不加日期条件; 列表端点的 minRatingCount 恒生效
-const prismaQueries = (patch: object) => {
-  const where = { rating_stat: { count: { gte: 10 } }, ...patch }
+const prismaQueries = (game: object) => {
+  const where = { rating_stat: { count: { gte: 10 } }, ...game }
   return [
-    { call: 'patch.findMany', where },
-    { call: 'patch.count', where }
+    { call: 'game.findMany', where },
+    { call: 'game.count', where }
   ]
 }
 
 interface GalgameRow {
   viewer: MatrixViewer
-  patch: object
+  game: object
   filter: string
   // null = 带屏蔽标签, 不进共享缓存, 完全不碰 Redis
   key: string | null
@@ -117,89 +117,89 @@ interface GalgameRow {
 const rows: GalgameRow[] = [
   {
     viewer: V.guest,
-    patch: SFW,
+    game: SFW,
     filter: 'ratingCount >= 10 AND contentLimit = "sfw"',
     key: GALGAME_SFW_KEY
   },
   {
     viewer: V.guestForged,
-    patch: SFW,
+    game: SFW,
     filter: 'ratingCount >= 10 AND contentLimit = "sfw"',
     key: GALGAME_SFW_KEY
   },
   {
     viewer: V.staleToken,
-    patch: SFW,
+    game: SFW,
     filter: 'ratingCount >= 10 AND contentLimit = "sfw"',
     key: GALGAME_SFW_KEY
   },
   {
     viewer: V.userSfw,
-    patch: SFW,
+    game: SFW,
     filter: 'ratingCount >= 10 AND contentLimit = "sfw"',
     key: GALGAME_SFW_KEY
   },
   {
     viewer: V.userAll,
-    patch: ALL,
+    game: ALL,
     filter: 'ratingCount >= 10',
     key: GALGAME_ALL_KEY
   },
   {
     viewer: V.userNsfw,
-    patch: NSFW_ONLY,
+    game: NSFW_ONLY,
     filter: 'ratingCount >= 10 AND contentLimit = "nsfw"',
     key: GALGAME_NSFW_KEY
   },
   {
     viewer: V.blockerMirror,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     filter:
       'ratingCount >= 10 AND contentLimit = "sfw" AND NOT tagIds IN [10, 20]',
     key: null
   },
   {
     viewer: V.blockerDb,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     filter:
       'ratingCount >= 10 AND contentLimit = "sfw" AND NOT tagIds IN [10, 20]',
     key: null
   },
   {
     viewer: V.blockerBadEscape,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     filter:
       'ratingCount >= 10 AND contentLimit = "sfw" AND NOT tagIds IN [10, 20]',
     key: null
   },
   {
     viewer: V.blockerBadJson,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     filter:
       'ratingCount >= 10 AND contentLimit = "sfw" AND NOT tagIds IN [10, 20]',
     key: null
   },
   {
     viewer: V.mirrorOnly,
-    patch: SFW,
+    game: SFW,
     filter: 'ratingCount >= 10 AND contentLimit = "sfw"',
     key: GALGAME_SFW_KEY
   },
   {
     viewer: V.pendingAuthor,
-    patch: SFW,
+    game: SFW,
     filter: 'ratingCount >= 10 AND contentLimit = "sfw"',
     key: GALGAME_SFW_KEY
   },
   {
     viewer: V.admin,
-    patch: SFW,
+    game: SFW,
     filter: 'ratingCount >= 10 AND contentLimit = "sfw"',
     key: GALGAME_SFW_KEY
   },
   {
     viewer: V.adminBlocker,
-    patch: SFW_BLOCK_7_8,
+    game: SFW_BLOCK_7_8,
     filter:
       'ratingCount >= 10 AND contentLimit = "sfw" AND NOT tagIds IN [7, 8]',
     key: null
@@ -223,7 +223,7 @@ describe('/api/galgame ↔ app/galgame/actions.ts kunGetActions (Meilisearch 关
   it.each(rows)('route: $viewer.name', async (row) => {
     const recording = await viaRoute(row.viewer)
 
-    expect(recording.prisma).toEqual(prismaQueries(row.patch))
+    expect(recording.prisma).toEqual(prismaQueries(row.game))
     expect(recording.redis).toEqual(expectedRedis(row))
     expect(recording.meili).toEqual([])
     expect(recording.result).toEqual(EMPTY_LIST)
@@ -232,7 +232,7 @@ describe('/api/galgame ↔ app/galgame/actions.ts kunGetActions (Meilisearch 关
   it.each(rows)('loader: $viewer.name', async (row) => {
     const recording = await viaLoader(row.viewer)
 
-    expect(recording.prisma).toEqual(prismaQueries(row.patch))
+    expect(recording.prisma).toEqual(prismaQueries(row.game))
     expect(recording.redis).toEqual(expectedRedis(row))
     expect(recording.meili).toEqual([])
     expect(recording.result).toEqual(EMPTY_LIST)
@@ -285,7 +285,7 @@ describe('/api/galgame ↔ app/galgame/actions.ts kunGetActions (Meilisearch 开
 
     const recording = await viaRoute(row.viewer)
 
-    expect(recording.prisma).toEqual(hydrationQueries(INDEX_HITS, row.patch))
+    expect(recording.prisma).toEqual(hydrationQueries(INDEX_HITS, row.game))
     expect(recording.meili).toEqual([{ filter: row.filter }])
     expect(recording.redis).toEqual(expectedRedis(row))
   })
@@ -295,7 +295,7 @@ describe('/api/galgame ↔ app/galgame/actions.ts kunGetActions (Meilisearch 开
 
     const recording = await viaLoader(row.viewer)
 
-    expect(recording.prisma).toEqual(hydrationQueries(INDEX_HITS, row.patch))
+    expect(recording.prisma).toEqual(hydrationQueries(INDEX_HITS, row.game))
     expect(recording.meili).toEqual([{ filter: row.filter }])
     expect(recording.redis).toEqual(expectedRedis(row))
   })

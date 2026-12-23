@@ -7,7 +7,7 @@ export const GET = kunRoute.get({
   capability: 'admin.access',
   input: adminGetFullRatingSchema,
   handler: async ({ input }) => {
-    const rating = await prisma.patch_rating.findUnique({
+    const rating = await prisma.game_rating.findUnique({
       where: { id: input.ratingId },
       select: { short_summary: true }
     })

@@ -1,6 +1,6 @@
 import {
-  isPatchPath,
-  isPatchResourcePath,
+  isGamePath,
+  isGameResourcePath,
   isTagPath,
   isUserPath,
   isDocPath,
@@ -10,7 +10,7 @@ import {
 } from './matcher'
 import { keyLabelMap } from './constants'
 import { kunMoyuMoe } from '~/config/moyu-moe'
-import { buildResourceDetailPath } from '~/utils/patch/patchLink'
+import { buildResourceDetailPath } from '~/utils/game/gameLink'
 import type { KunBreadcrumbItem } from './constants'
 
 type NextParams = Readonly<Record<string, string | Array<string> | undefined>>
@@ -31,12 +31,12 @@ export const getBreadcrumbTitleKey = (
   pathname: string,
   params: NextParams
 ): string => {
-  if (isPatchPath(pathname)) {
+  if (isGamePath(pathname)) {
     const id = getParamValue(params, 'id')
     return id ? `/${id}` : pathname
   }
 
-  if (isPatchResourcePath(pathname)) {
+  if (isGameResourcePath(pathname)) {
     const id = getParamValue(params, 'id')
     const resourceId = getParamValue(params, 'resourceId')
     // 与资源页登记标题时的 routeKey 同一个构造器 (那边是解析后的数值 id)
@@ -84,7 +84,7 @@ const getTitleOrDefault = (pageTitle: string, fallback: string): string => {
   return pageTitle || fallback
 }
 
-const createPatchBreadcrumb = (
+const createGameBreadcrumb = (
   params: NextParams,
   defaultItem: KunBreadcrumbItem,
   pageTitle: string
@@ -146,7 +146,7 @@ const createDocBreadcrumb = (
 
 export const getKunPathLabel = (pathname: string): string => {
   const hasIgnorePath = pathToIgnore.some((p) => p === pathname)
-  if (isPatchPath(pathname) && !hasIgnorePath) {
+  if (isGamePath(pathname) && !hasIgnorePath) {
     return pathname
   }
   // 文档标题在水合时注入; SSG 与 404 下作为兜底显示, 不能是原始路径
@@ -169,7 +169,7 @@ export const createBreadcrumbItem = (
   params: NextParams,
   pageTitle?: string,
   // 资源详情页专用: 所属游戏名 (来自 breadcrumb store 的 `/${id}` 键)
-  patchTitle?: string
+  gameTitle?: string
 ): KunBreadcrumbItem[] => {
   if (pathname === '/') {
     return []
@@ -177,7 +177,7 @@ export const createBreadcrumbItem = (
 
   // 资源详情页: 主页 > Galgame > 游戏名 > 资源名
   // (pathname 不在 keyLabelMap 中, 须在 label 兜底判空之前处理)
-  if (isPatchResourcePath(pathname)) {
+  if (isGameResourcePath(pathname)) {
     const allGalgameRoute: KunBreadcrumbItem = {
       key: 'galgame',
       label: 'Galgame',
@@ -195,7 +195,7 @@ export const createBreadcrumbItem = (
       {
         key: `/${id}`,
         label: getTitleOrDefault(
-          normalizeBreadcrumbTitle(patchTitle),
+          normalizeBreadcrumbTitle(gameTitle),
           '游戏详情'
         ),
         href: `/${id}`
@@ -226,7 +226,7 @@ export const createBreadcrumbItem = (
     return [defaultItem]
   }
 
-  if (isPatchPath(pathname)) {
+  if (isGamePath(pathname)) {
     const allGalgameRoute: KunBreadcrumbItem = {
       key: 'galgame',
       label: 'Galgame',
@@ -237,7 +237,7 @@ export const createBreadcrumbItem = (
     }
     return [
       allGalgameRoute,
-      createPatchBreadcrumb(params, defaultItem, normalizedPageTitle)
+      createGameBreadcrumb(params, defaultItem, normalizedPageTitle)
     ]
   }
   if (isTagPath(pathname)) {

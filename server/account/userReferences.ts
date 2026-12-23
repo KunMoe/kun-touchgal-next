@@ -11,22 +11,22 @@
 //   purge     有库外效果 (S3、搜索索引、审核队列、站内信死链、派生计数): 删除前必须经领域
 //             服务清除 (server/account/purgers.ts), 收尾时在 user 行锁下复核为 0 才删 user 行
 //
-// patch.user_id 是建档人, 按所有者 2026-11-19 的裁定维持 purge: 删号连同其建档的游戏
+// game.user_id 是建档人, 按所有者 2026-11-19 的裁定维持 purge: 删号连同其建档的游戏
 // (以及其他人挂在这些游戏下的内容) 一起删除
 export type UserReferenceAction = 'cascade' | 'set-null' | 'purge'
 
 export const USER_REFERENCES = {
-  'patch.user_id': 'purge',
-  'patch_resource.user_id': 'purge',
-  'patch_comment.user_id': 'purge',
-  'patch_rating.user_id': 'purge',
+  'game.user_id': 'purge',
+  'game_resource.user_id': 'purge',
+  'game_comment.user_id': 'purge',
+  'game_rating.user_id': 'purge',
 
-  'patch_tag.user_id': 'set-null',
-  'patch_company.user_id': 'set-null',
+  'game_tag.user_id': 'set-null',
+  'game_company.user_id': 'set-null',
   'moderation_blacklist.user_id': 'set-null',
   'admin_log.user_id': 'set-null',
   'mail_campaign.created_by': 'set-null',
-  'patch_report.handler_id': 'set-null',
+  'game_report.handler_id': 'set-null',
   'creator_application.handler_id': 'set-null',
   'user_feedback.handler_id': 'set-null',
 
@@ -37,14 +37,14 @@ export const USER_REFERENCES = {
   'user_conversation.user_a_id': 'cascade',
   'user_conversation.user_b_id': 'cascade',
   'user_private_message.sender_id': 'cascade',
-  'user_patch_favorite_folder.user_id': 'cascade',
-  'user_patch_comment_like_relation.user_id': 'cascade',
-  'user_patch_resource_like_relation.user_id': 'cascade',
-  'patch_rating_like.user_id': 'cascade',
+  'user_game_favorite_folder.user_id': 'cascade',
+  'user_game_comment_like_relation.user_id': 'cascade',
+  'user_game_resource_like_relation.user_id': 'cascade',
+  'game_rating_like.user_id': 'cascade',
   'moderation_task.user_id': 'cascade',
   'moderation_appeal.user_id': 'cascade',
-  'patch_report.sender_id': 'cascade',
-  'patch_report.reported_user_id': 'cascade',
+  'game_report.sender_id': 'cascade',
+  'game_report.reported_user_id': 'cascade',
   'user_email_change.user_id': 'cascade',
   'creator_application.user_id': 'cascade',
   'user_feedback.user_id': 'cascade',

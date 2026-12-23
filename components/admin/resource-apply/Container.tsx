@@ -15,7 +15,7 @@ import { KunSelect } from '~/components/ui/Select'
 import { AdminResourceApplyCard } from './Card'
 import { ResourceApprovalButton } from './ApprovalButton'
 import type { AdminResource } from '~/types/api/admin'
-import type { PatchResource } from '~/types/api/patch'
+import type { GameResource } from '~/types/api/game'
 import type { KunSelectOption } from '~/components/ui/Select'
 import toast from 'react-hot-toast'
 
@@ -103,7 +103,7 @@ export const ResourceApply = ({ initialResources, initialTotal }: Props) => {
     setPage(1)
   }
 
-  const handleResourceUpdated = (updatedResource: PatchResource) => {
+  const handleResourceUpdated = (updatedResource: GameResource) => {
     setResources((prev) =>
       prev.map((resource) =>
         resource.id === updatedResource.id

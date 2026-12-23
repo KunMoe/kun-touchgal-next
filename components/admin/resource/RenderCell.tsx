@@ -6,7 +6,7 @@ import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { ResourceEdit } from './ResourceEdit'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
 import type { AdminResource } from '~/types/api/admin'
-import type { PatchResource } from '~/types/api/patch'
+import type { GameResource } from '~/types/api/game'
 import { contentPhase, contentStatusLabel } from '~/constants/contentStatus'
 import type { ContentPhase } from '~/constants/contentStatus'
 
@@ -21,7 +21,7 @@ const RESOURCE_PHASE_COLOR: Record<
 }
 
 interface RenderActions {
-  onUpdated: (resource: PatchResource) => void
+  onUpdated: (resource: GameResource) => void
   onDeleted: (resourceId: number) => void
 }
 
@@ -41,13 +41,13 @@ export const RenderCell = (
         </Chip>
       )
     }
-    case 'patchName':
+    case 'gameName':
       return (
         <Link
           href={`/${resource.uniqueId}`}
           className="font-medium hover:text-primary-500"
         >
-          {resource.patchName}
+          {resource.gameName}
         </Link>
       )
     case 'user':

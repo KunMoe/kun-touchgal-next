@@ -16,7 +16,7 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 vi.mock('~/prisma/index', () => ({
   prisma: {
     user: { findUnique: findUserMock },
-    patch_resource: { count: countMock },
+    game_resource: { count: countMock },
     creator_application: { findFirst: findPendingMock }
   }
 }))

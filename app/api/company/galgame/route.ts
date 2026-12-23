@@ -1,14 +1,14 @@
-import { getPatchByCompanySchema } from '~/validations/company'
+import { getGameByCompanySchema } from '~/validations/company'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { viewerContextFromRequest } from '~/server/viewer/fromRequest'
-import { getPatchByCompany } from './service'
+import { getGameByCompany } from './service'
 
 export const GET = kunRoute.get({
   auth: 'optional',
-  input: getPatchByCompanySchema,
+  input: getGameByCompanySchema,
   handler: async ({ req, input }) => {
     const view = await viewerContextFromRequest(req).listView()
 
-    return getPatchByCompany(input, view)
+    return getGameByCompany(input, view)
   }
 })

@@ -1,18 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { patchFindManyMock } = vi.hoisted(() => ({
-  patchFindManyMock: vi.fn()
+const { gameFindManyMock } = vi.hoisted(() => ({
+  gameFindManyMock: vi.fn()
 }))
 
 vi.mock('~/prisma/index', () => ({
-  prisma: { patch: { findMany: patchFindManyMock } }
+  prisma: { game: { findMany: gameFindManyMock } }
 }))
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { kunLog } from '~/lib/log.server'
 import { fetchGalgameCardsByIds } from '~/server/galgame/cards'
 import { GalgameCardSelectField } from '~/constants/api/select'
-import { PUBLIC_VISIBILITY } from '~/server/viewer/patchVisibility'
+import { PUBLIC_VISIBILITY } from '~/server/viewer/gameVisibility'
 import { cardRow } from './cardRow'
 
 const ALL = { contentLimit: null, blockedTagIds: [] } as const
@@ -24,11 +24,11 @@ describe('fetchGalgameCardsByIds', () => {
 
   it('ids 为空时不查库', async () => {
     expect(await fetchGalgameCardsByIds([], PUBLIC_VISIBILITY)).toEqual([])
-    expect(patchFindManyMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).not.toHaveBeenCalled()
   })
 
   it('按 ids 的顺序返回, 与库返回的行序无关', async () => {
-    patchFindManyMock.mockResolvedValue([cardRow(1), cardRow(2), cardRow(3)])
+    gameFindManyMock.mockResolvedValue([cardRow(1), cardRow(2), cardRow(3)])
 
     const cards = await fetchGalgameCardsByIds([3, 1, 2], ALL)
 
@@ -37,11 +37,11 @@ describe('fetchGalgameCardsByIds', () => {
   })
 
   it('经 toGalgameCard 映射, 只选取卡片字段', async () => {
-    patchFindManyMock.mockResolvedValue([cardRow(7)])
+    gameFindManyMock.mockResolvedValue([cardRow(7)])
 
     const [card] = await fetchGalgameCardsByIds([7], ALL)
 
-    expect(patchFindManyMock.mock.calls[0][0].select).toBe(
+    expect(gameFindManyMock.mock.calls[0][0].select).toBe(
       GalgameCardSelectField
     )
     expect(card).toEqual({
@@ -61,15 +61,15 @@ describe('fetchGalgameCardsByIds', () => {
   })
 
   it('视角的可见性条件与 id 条件以 AND 合并进同一条查询', async () => {
-    patchFindManyMock.mockResolvedValue([])
+    gameFindManyMock.mockResolvedValue([])
 
     await fetchGalgameCardsByIds([1, 2], {
       contentLimit: 'sfw',
       blockedTagIds: [7, 8]
     })
 
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
-    expect(patchFindManyMock.mock.calls[0][0].where).toEqual({
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock.mock.calls[0][0].where).toEqual({
       AND: [
         { id: { in: [1, 2] } },
         {
@@ -81,17 +81,17 @@ describe('fetchGalgameCardsByIds', () => {
   })
 
   it('分级不限且无屏蔽标签的视角不加可见性条件', async () => {
-    patchFindManyMock.mockResolvedValue([])
+    gameFindManyMock.mockResolvedValue([])
 
     await fetchGalgameCardsByIds([1], ALL)
 
-    expect(patchFindManyMock.mock.calls[0][0].where).toEqual({
+    expect(gameFindManyMock.mock.calls[0][0].where).toEqual({
       AND: [{ id: { in: [1] } }, {}]
     })
   })
 
   it('库里查不到的 id (已删除或对此视角不可见) 被丢弃, 并记一条带 id 的告警', async () => {
-    patchFindManyMock.mockResolvedValue([cardRow(4), cardRow(2)])
+    gameFindManyMock.mockResolvedValue([cardRow(4), cardRow(2)])
 
     const cards = await fetchGalgameCardsByIds([2, 3, 4, 5], PUBLIC_VISIBILITY)
 

@@ -57,11 +57,11 @@ import { kunGetActions } from '~/app/user/[id]/resource/actions'
 // 被查看的主页主人; 与所有视角的 uid 都不同
 const PROFILE_UID = 55
 
-const profileQueries = (patch: object, status: object) => {
-  const where = { user_id: PROFILE_UID, patch, ...status }
+const profileQueries = (game: object, status: object) => {
+  const where = { user_id: PROFILE_UID, game, ...status }
   return [
-    { call: 'patch_resource.findMany', where },
-    { call: 'patch_resource.count', where }
+    { call: 'game_resource.findMany', where },
+    { call: 'game_resource.count', where }
   ]
 }
 
@@ -83,20 +83,20 @@ const viaLoader = (viewer: MatrixViewer) =>
 // 未登录 (含伪造 cookie / 失效 token): 两侧同一句拒绝, 不查库
 const anonymousViewers = [V.guest, V.guestForged, V.staleToken]
 
-// 登录视角: patch 走完整可见性 (NSFW + 屏蔽标签), 资源 status 恒按 viewer 计算
+// 登录视角: game 走完整可见性 (NSFW + 屏蔽标签), 资源 status 恒按 viewer 计算
 // (没有共享缓存, 所以普通用户也是「公开或自己的待审资源」)
-const rows: Array<{ viewer: MatrixViewer; patch: object; status: object }> = [
-  { viewer: V.userSfw, patch: SFW, status: ownStatus(11) },
-  { viewer: V.userAll, patch: ALL, status: ownStatus(12) },
-  { viewer: V.userNsfw, patch: NSFW_ONLY, status: ownStatus(13) },
-  { viewer: V.blockerMirror, patch: SFW_BLOCK_10_20, status: ownStatus(21) },
-  { viewer: V.blockerDb, patch: SFW_BLOCK_10_20, status: ownStatus(22) },
-  { viewer: V.blockerBadEscape, patch: SFW_BLOCK_10_20, status: ownStatus(23) },
-  { viewer: V.blockerBadJson, patch: SFW_BLOCK_10_20, status: ownStatus(24) },
-  { viewer: V.mirrorOnly, patch: SFW, status: ownStatus(25) },
-  { viewer: V.pendingAuthor, patch: SFW, status: ownStatus(31) },
-  { viewer: V.admin, patch: SFW, status: ADMIN_STATUS },
-  { viewer: V.adminBlocker, patch: SFW_BLOCK_7_8, status: ADMIN_STATUS }
+const rows: Array<{ viewer: MatrixViewer; game: object; status: object }> = [
+  { viewer: V.userSfw, game: SFW, status: ownStatus(11) },
+  { viewer: V.userAll, game: ALL, status: ownStatus(12) },
+  { viewer: V.userNsfw, game: NSFW_ONLY, status: ownStatus(13) },
+  { viewer: V.blockerMirror, game: SFW_BLOCK_10_20, status: ownStatus(21) },
+  { viewer: V.blockerDb, game: SFW_BLOCK_10_20, status: ownStatus(22) },
+  { viewer: V.blockerBadEscape, game: SFW_BLOCK_10_20, status: ownStatus(23) },
+  { viewer: V.blockerBadJson, game: SFW_BLOCK_10_20, status: ownStatus(24) },
+  { viewer: V.mirrorOnly, game: SFW, status: ownStatus(25) },
+  { viewer: V.pendingAuthor, game: SFW, status: ownStatus(31) },
+  { viewer: V.admin, game: SFW, status: ADMIN_STATUS },
+  { viewer: V.adminBlocker, game: SFW_BLOCK_7_8, status: ADMIN_STATUS }
 ]
 
 beforeEach(() => {
@@ -129,7 +129,7 @@ describe('个人主页资源 /api/user/profile/resource ↔ app/user/[id]/resour
   it.each(rows)('route: $viewer.name', async (row) => {
     const recording = await viaRoute(row.viewer)
 
-    expect(recording.prisma).toEqual(profileQueries(row.patch, row.status))
+    expect(recording.prisma).toEqual(profileQueries(row.game, row.status))
     expect(recording.redis).toEqual([])
     expect(recording.result).toEqual({ resources: [], total: 0 })
   })
@@ -137,7 +137,7 @@ describe('个人主页资源 /api/user/profile/resource ↔ app/user/[id]/resour
   it.each(rows)('loader: $viewer.name', async (row) => {
     const recording = await viaLoader(row.viewer)
 
-    expect(recording.prisma).toEqual(profileQueries(row.patch, row.status))
+    expect(recording.prisma).toEqual(profileQueries(row.game, row.status))
     expect(recording.redis).toEqual([])
     expect(recording.result).toEqual({ resources: [], total: 0 })
   })

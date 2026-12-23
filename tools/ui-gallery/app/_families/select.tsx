@@ -23,7 +23,7 @@ const PAGE_SIZE: readonly KunSelectOption<number>[] = [
 const SEARCH_TYPE: readonly KunSelectOption<string>[] = [
   { value: 'content', label: '评论内容' },
   { value: 'user', label: '用户名' },
-  { value: 'patch', label: 'Galgame 名' }
+  { value: 'game', label: 'Galgame 名' }
 ]
 
 const RECOMMEND: readonly KunSelectOption<string>[] = [

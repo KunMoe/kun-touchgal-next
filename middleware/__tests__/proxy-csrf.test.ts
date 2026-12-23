@@ -15,7 +15,7 @@ let HEADER_VALUE: string
 const ORIGIN = 'http://127.0.0.1:3000'
 
 beforeAll(async () => {
-  vi.stubEnv('NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV', ORIGIN)
+  vi.stubEnv('NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV', ORIGIN)
   const csrf = await import('~/middleware/_csrf')
   HEADER = csrf.KUN_CSRF_HEADER
   HEADER_VALUE = csrf.KUN_CSRF_HEADER_VALUE
@@ -44,7 +44,7 @@ describe('proxy matcher 覆盖全部 /api 路由', () => {
 
   // 没有 matcher 时这个函数恒返回 true, 反例防止上面的断言空转
   it('对照: 普通 /api 路由进入, 不在 matcher 里的页面不进', () => {
-    expect(matches('/api/patch/comment')).toBe(true)
+    expect(matches('/api/game/comment')).toBe(true)
     expect(matches('/galgame')).toBe(false)
   })
 })

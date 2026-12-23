@@ -10,7 +10,7 @@ const noop = () => {}
 // v2 的高亮 (cursor) 要等 IntersectionObserver 报告 nav 进入视口之后才就位, 之前是透明的:
 // 每个状态等 700ms 再截 (waitMs)。
 
-// 楼层回复的分页 (components/patch/comment/CommentReplyPager.tsx)。同一行左边站点上是「收起回复」按钮
+// 楼层回复的分页 (components/game/comment/CommentReplyPager.tsx)。同一行左边站点上是「收起回复」按钮
 // (KunButton sm: h-8、px-3、gap-2、16px 图标加四个 12px 的字, 约 96×32), 这里换成同样大小、不能聚焦的
 // 占位: 这一行是 justify-between, 拿掉它分页就跑到行首; 是按钮的话 Tab 键先落在它上面, 聚焦态截不到分页
 const BUTTON_STAND_IN = { width: 96, height: 32 } as const
@@ -31,7 +31,7 @@ const ReplyPager = ({ page }: { page: number }) => (
   </div>
 )
 
-// 讨论版的分页 (components/patch/comment/Comments.tsx): 页数多、两边都有省略号。九格约 356px,
+// 讨论版的分页 (components/game/comment/Comments.tsx): 页数多、两边都有省略号。九格约 356px,
 // 比 390 视口下的格子宽: nav 横向溢出, 就位时把当前页滚到起始边 (手机上也是这样)
 const CommentsPager = ({ isDisabled }: { isDisabled: boolean }) => (
   <div className="flex justify-center mt-4">
@@ -45,7 +45,7 @@ const CommentsPager = ({ isDisabled }: { isDisabled: boolean }) => (
   </div>
 )
 
-// 收藏夹弹窗里的分页 (components/patch/header/button/favorite/FavoriteModal.tsx)
+// 收藏夹弹窗里的分页 (components/game/header/button/favorite/FavoriteModal.tsx)
 const FavoritePager = () => (
   <div className="flex justify-center">
     <Pagination

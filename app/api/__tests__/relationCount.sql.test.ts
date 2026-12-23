@@ -41,9 +41,9 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 }))
 
 // 直通缓存层: 这里只看查询
-vi.mock('~/server/patch/comment/cache', () => ({
-  withPatchCommentPageCache: (
-    _patchId: number,
+vi.mock('~/server/game/comment/cache', () => ({
+  withGameCommentPageCache: (
+    _gameId: number,
     _resourceId: number | null,
     _page: number,
     _limit: number,
@@ -52,9 +52,9 @@ vi.mock('~/server/patch/comment/cache', () => ({
 }))
 
 // 键算不出来 (null) 时读穿透缓存不碰 Redis, 直接回源
-vi.mock('~/server/patch/resource/cache', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('~/server/patch/resource/cache')>()),
-  getPatchResourceDetailCacheKey: async () => null
+vi.mock('~/server/game/resource/cache', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('~/server/game/resource/cache')>()),
+  getGameResourceDetailCacheKey: async () => null
 }))
 
 vi.mock('~/server/resource/cache', async (importOriginal) => ({
@@ -67,18 +67,18 @@ import { listCreatorApplications } from '~/server/ticket/creatorApplication'
 import { getRating as getAdminRating } from '~/app/api/admin/rating/get'
 import { getUserInfo as getAdminUser } from '~/app/api/admin/user/get'
 import { getHomeData } from '~/app/api/home/service'
-import { getPatchComment } from '~/app/api/patch/comment/get'
-import { getPatchRating } from '~/app/api/patch/rating/get'
-import { getPatchResource } from '~/app/api/patch/resource/get'
-import { getPatchResource as getResourceList } from '~/app/api/resource/service'
+import { getGameComment } from '~/app/api/game/comment/get'
+import { getGameRating } from '~/app/api/game/rating/get'
+import { getGameResource } from '~/app/api/game/resource/get'
+import { getGameResource as getResourceList } from '~/app/api/resource/service'
 import { GET as getFollowerRoute } from '~/app/api/user/follow/follower/route'
 import { GET as getFollowingRoute } from '~/app/api/user/follow/following/route'
 import { getUserComment } from '~/app/api/user/profile/comment/service'
 import { getFolders } from '~/app/api/user/profile/favorite/folder/get'
-import { getUserPatchRating } from '~/app/api/user/profile/rating/service'
-import type { ListView } from '~/server/viewer/patchVisibility'
+import { getUserGameRating } from '~/app/api/user/profile/rating/service'
+import type { ListView } from '~/server/viewer/gameVisibility'
 
-const PATCH_ID = 9
+const GAME_ID = 9
 const USER_ID = 7
 const guest = { uid: 0, role: 0 }
 // 看得到待审核内容的视角不走共享缓存, 是另一处调用
@@ -110,17 +110,17 @@ const resourceLikes = {
 const pushdownCases = [
   {
     site: '评论列表',
-    file: 'app/api/patch/comment/_dto.ts',
-    run: () => getPatchComment({ patchId: PATCH_ID, ...page }, guest),
+    file: 'app/api/game/comment/_dto.ts',
+    run: () => getGameComment({ gameId: GAME_ID, ...page }, guest),
     pushdown: { ...commentLikes, predicateColumn: 'patch_id' },
     wholeTable: []
   },
   {
     site: '评价列表',
-    file: 'app/api/patch/rating/get.ts',
+    file: 'app/api/game/rating/get.ts',
     run: () =>
-      getPatchRating(
-        { patchId: PATCH_ID, ...page, onlyWithShortSummary: false },
+      getGameRating(
+        { gameId: GAME_ID, ...page, onlyWithShortSummary: false },
         guest
       ),
     pushdown: { ...ratingLikes, predicateColumn: 'patch_id' },
@@ -128,11 +128,11 @@ const pushdownCases = [
   },
   {
     site: '评价列表 (深链补取)',
-    file: 'app/api/patch/rating/get.ts',
+    file: 'app/api/game/rating/get.ts',
     run: () =>
-      getPatchRating(
+      getGameRating(
         {
-          patchId: PATCH_ID,
+          gameId: GAME_ID,
           ...page,
           targetRatingId: 99,
           onlyWithShortSummary: true
@@ -145,15 +145,15 @@ const pushdownCases = [
   {
     // 上传者的资源总数没有可下推的条件, C15 裁定保留
     site: '资源 tab (公开视角)',
-    file: 'app/api/patch/resource/_dto.ts',
-    run: () => getPatchResource({ patchId: PATCH_ID }, null),
+    file: 'app/api/game/resource/_dto.ts',
+    run: () => getGameResource({ gameId: GAME_ID }, null),
     pushdown: { ...resourceLikes, predicateColumn: 'patch_id' },
     wholeTable: ['patch_resource']
   },
   {
     site: '资源 tab (可见待审核内容的视角)',
-    file: 'app/api/patch/resource/_dto.ts',
-    run: () => getPatchResource({ patchId: PATCH_ID }, moderator),
+    file: 'app/api/game/resource/_dto.ts',
+    run: () => getGameResource({ gameId: GAME_ID }, moderator),
     pushdown: { ...resourceLikes, predicateColumn: 'patch_id' },
     wholeTable: ['patch_resource']
   },
@@ -167,14 +167,14 @@ const pushdownCases = [
   {
     site: '用户主页的评价',
     file: 'app/api/user/profile/rating/service.ts',
-    run: () => getUserPatchRating({ uid: USER_ID, ...page }, guest),
+    run: () => getUserGameRating({ uid: USER_ID, ...page }, guest),
     pushdown: { ...ratingLikes, predicateColumn: 'user_id' },
     wholeTable: []
   },
   {
     site: '收藏夹列表',
     file: 'app/api/user/profile/favorite/folder/get.ts',
-    run: () => getFolders({ patchId: PATCH_ID }, USER_ID, USER_ID),
+    run: () => getFolders({ gameId: GAME_ID }, USER_ID, USER_ID),
     pushdown: {
       relationTable: 'user_patch_favorite_folder_relation',
       parentTable: 'user_patch_favorite_folder',
@@ -298,12 +298,12 @@ const relationCountSites: Record<
   'app/api/admin/rating/get.ts': { uses: 1, kind: 'list' },
   'app/api/admin/user/get.ts': { uses: 1, kind: 'list' },
   'app/api/home/service.ts': { uses: 1, kind: 'list' },
-  'app/api/patch/comment/_dto.ts': { uses: 1, kind: 'list' },
-  'app/api/patch/rating/get.ts': { uses: 1, kind: 'list' },
-  'app/api/patch/rating/update.ts': { uses: 1, kind: 'single' },
+  'app/api/game/comment/_dto.ts': { uses: 1, kind: 'list' },
+  'app/api/game/rating/get.ts': { uses: 1, kind: 'list' },
+  'app/api/game/rating/update.ts': { uses: 1, kind: 'single' },
   // resourceInclude 上两处: 上传者资源数由资源 tab 的列表与资源详情共用; 点赞数只有详情
   // (按 id 取一行) 在用, 列表用 resourceListInclude 里带过滤的第三处盖掉它
-  'app/api/patch/resource/_dto.ts': { uses: 3, kind: 'list' },
+  'app/api/game/resource/_dto.ts': { uses: 3, kind: 'list' },
   // 一处在 select 里, 一处是按点赞数排序的 orderBy
   'app/api/resource/service.ts': { uses: 2, kind: 'list' },
   'app/api/user/follow/follower/route.ts': { uses: 1, kind: 'list' },
@@ -323,28 +323,28 @@ const relationCountSites: Record<
 // 对象去查列表 (那会把对象里不带过滤的聚合整个带过去), 再登记
 const sharedCountArguments: Record<string, string[]> = {
   // 评论分页, 由上面的用例驱动
-  'app/api/patch/comment/_dto.ts#commentDtoSelect': [
-    'app/api/patch/comment/get.ts'
+  'app/api/game/comment/_dto.ts#commentDtoSelect': [
+    'app/api/game/comment/get.ts'
   ],
   // 上一项加父评论与操作者的点赞关系: 发布与编辑写入之后按主键读回的那一行
-  'app/api/patch/comment/_dto.ts#commentWriteSelect': [
-    'app/api/patch/comment/create.ts',
-    'app/api/patch/comment/update.ts'
+  'app/api/game/comment/_dto.ts#commentWriteSelect': [
+    'app/api/game/comment/create.ts',
+    'app/api/game/comment/update.ts'
   ],
   // 资源详情: 按 id 只取一行
-  'app/api/patch/resource/_dto.ts#resourceInclude': [
-    'app/api/patch/resource/detail.ts'
+  'app/api/game/resource/_dto.ts#resourceInclude': [
+    'app/api/game/resource/detail.ts'
   ],
   // 资源 tab 的公开列表, 由上面的用例驱动
-  'app/api/patch/resource/_dto.ts#resourceListInclude': [
-    'app/api/patch/resource/get.ts'
+  'app/api/game/resource/_dto.ts#resourceListInclude': [
+    'app/api/game/resource/get.ts'
   ],
   // 上一项加访客的点赞关系: 列表的绕缓存分支 (由上面的用例驱动), 以及发布与编辑写入之后
   // 按主键读回的那一行
-  'app/api/patch/resource/_dto.ts#resourceViewerInclude': [
-    'app/api/patch/resource/create.ts',
-    'app/api/patch/resource/get.ts',
-    'app/api/patch/resource/update.ts'
+  'app/api/game/resource/_dto.ts#resourceViewerInclude': [
+    'app/api/game/resource/create.ts',
+    'app/api/game/resource/get.ts',
+    'app/api/game/resource/update.ts'
   ]
 }
 
@@ -656,7 +656,7 @@ describe('源码里的关系 _count 都已登记', () => {
     ['groupBy 的分组计数', 'groupBy({ by: [x], _count: { _all: true } })', 0],
     ['groupBy 的总数', 'groupBy({ by: [x], _count: true })', 0],
     ['aggregate 的总数', 'aggregate({ _count: true })', 0],
-    ['类型声明', 'interface A { _count: { patch: number } }', 0],
+    ['类型声明', 'interface A { _count: { game: number } }', 0],
     ['注释与字符串', '// _count: true\nconst s = "_count: true"', 0]
   ])('扫描器数次数: %s', (_label, text, uses) => {
     expect(scanRelationCountArguments('probe.ts', text).uses).toBe(uses)

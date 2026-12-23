@@ -17,7 +17,7 @@ const buildDeleteLogContent = (
   ratings: Array<{
     id: number
     user_id: number
-    patch_id: number
+    game_id: number
     recommend: string
     overall: number
     short_summary: string
@@ -28,7 +28,7 @@ const buildDeleteLogContent = (
     .map((rating) => ({
       id: rating.id,
       userId: rating.user_id,
-      patchId: rating.patch_id,
+      gameId: rating.game_id,
       recommend: rating.recommend,
       overall: rating.overall,
       summaryPreview: rating.short_summary.slice(
@@ -56,7 +56,7 @@ export const deleteRating = async (
   input: z.infer<typeof adminDeleteRatingSchema>,
   actor: KunActor
 ) => {
-  const ratings = await prisma.patch_rating.findMany({
+  const ratings = await prisma.game_rating.findMany({
     where: {
       id: {
         in: input.ratingIds
@@ -67,7 +67,7 @@ export const deleteRating = async (
     return '未找到对应的评价'
   }
 
-  // 后台删除不设守卫: 隐藏、待审的评价都能删。与补丁级联删除、统计重算在锁上互等
+  // 后台删除不设守卫: 隐藏、待审的评价都能删。与游戏级联删除、统计重算在锁上互等
   // 时数据库会判死锁回滚其中一方, 重放即可
   const failure = await kunTx(
     'admin.rating.delete',

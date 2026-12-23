@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Prisma } from '~/prisma/generated/prisma/client'
-import { USER_FAVORITE_PATCH_FOLDER_LIMIT } from '~/config/user'
+import { USER_FAVORITE_GAME_FOLDER_LIMIT } from '~/config/user'
 import { ADVISORY_DOMAIN } from '~/server/db/locks'
 
 const { parsePostMock, parsePutMock, verifyHeaderCookieMock, rec } =
@@ -33,9 +33,9 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/server/patch/cache', () => ({
-  bumpPatchFavoriteCacheVersion: vi.fn(),
-  invalidatePatchFavoriteCaches: vi.fn()
+vi.mock('~/server/game/cache', () => ({
+  bumpGameFavoriteCacheVersion: vi.fn(),
+  invalidateGameFavoriteCaches: vi.fn()
 }))
 
 vi.mock('~/prisma/index', () => rec.module)
@@ -59,7 +59,7 @@ const folderRow = {
   name: '想玩',
   description: '',
   is_public: true,
-  _count: { patch: 0 }
+  _count: { game: 0 }
 }
 
 beforeEach(() => {
@@ -77,10 +77,10 @@ beforeEach(() => {
     isPublic: true
   })
   verifyHeaderCookieMock.mockResolvedValue({ uid: 42 })
-  rec.on('user_patch_favorite_folder.count', 0)
-  rec.on('user_patch_favorite_folder.create', folderRow)
-  rec.on('user_patch_favorite_folder.updateMany', { count: 1 })
-  rec.on('user_patch_favorite_folder.findUnique', folderRow)
+  rec.on('user_game_favorite_folder.count', 0)
+  rec.on('user_game_favorite_folder.create', folderRow)
+  rec.on('user_game_favorite_folder.updateMany', { count: 1 })
+  rec.on('user_game_favorite_folder.findUnique', folderRow)
 })
 
 describe('POST /api/user/profile/favorite/folder', () => {
@@ -92,7 +92,7 @@ describe('POST /api/user/profile/favorite/folder', () => {
       description: '',
       is_public: true,
       isAdd: false,
-      _count: { patch: 0 }
+      _count: { game: 0 }
     })
 
     expect(rec.outside).toEqual([])
@@ -100,8 +100,8 @@ describe('POST /api/user/profile/favorite/folder', () => {
     expect(rec.attempts[0].committed).toBe(true)
     expect(rec.labels()).toEqual([
       LOCK_LABEL,
-      'user_patch_favorite_folder.count',
-      'user_patch_favorite_folder.create'
+      'user_game_favorite_folder.count',
+      'user_game_favorite_folder.create'
     ])
     expect(rec.argsOf(LOCK_LABEL)).toEqual([
       [ADVISORY_DOMAIN.favoriteFolderCreate, 42]
@@ -110,8 +110,8 @@ describe('POST /api/user/profile/favorite/folder', () => {
 
   it('allows creating when current count is one below the limit', async () => {
     rec.on(
-      'user_patch_favorite_folder.count',
-      USER_FAVORITE_PATCH_FOLDER_LIMIT - 1
+      'user_game_favorite_folder.count',
+      USER_FAVORITE_GAME_FOLDER_LIMIT - 1
     )
 
     const res = await POST(mockRequest)
@@ -120,41 +120,41 @@ describe('POST /api/user/profile/favorite/folder', () => {
   })
 
   it('rejects when current count is already at the limit (off-by-one boundary)', async () => {
-    rec.on('user_patch_favorite_folder.count', USER_FAVORITE_PATCH_FOLDER_LIMIT)
+    rec.on('user_game_favorite_folder.count', USER_FAVORITE_GAME_FOLDER_LIMIT)
 
     const res = await POST(mockRequest)
     await expect(res.json()).resolves.toBe(
-      `您最多创建 ${USER_FAVORITE_PATCH_FOLDER_LIMIT} 个收藏文件夹`
+      `您最多创建 ${USER_FAVORITE_GAME_FOLDER_LIMIT} 个收藏文件夹`
     )
 
     expect(rec.attempts).toHaveLength(1)
     expect(rec.attempts[0].rolledBack).toBe(true)
     expect(rec.labels()).toEqual([
       LOCK_LABEL,
-      'user_patch_favorite_folder.count'
+      'user_game_favorite_folder.count'
     ])
   })
 
   it('rejects when current count exceeds the limit', async () => {
     rec.on(
-      'user_patch_favorite_folder.count',
-      USER_FAVORITE_PATCH_FOLDER_LIMIT + 1
+      'user_game_favorite_folder.count',
+      USER_FAVORITE_GAME_FOLDER_LIMIT + 1
     )
 
     const res = await POST(mockRequest)
     await expect(res.json()).resolves.toBe(
-      `您最多创建 ${USER_FAVORITE_PATCH_FOLDER_LIMIT} 个收藏文件夹`
+      `您最多创建 ${USER_FAVORITE_GAME_FOLDER_LIMIT} 个收藏文件夹`
     )
 
     expect(rec.attempts[0].rolledBack).toBe(true)
     expect(rec.labels()).toEqual([
       LOCK_LABEL,
-      'user_patch_favorite_folder.count'
+      'user_game_favorite_folder.count'
     ])
   })
 
   it('turns a duplicate-name P2002 into a business error', async () => {
-    rec.on('user_patch_favorite_folder.create', () => {
+    rec.on('user_game_favorite_folder.create', () => {
       throw duplicateNameError()
     })
 
@@ -164,7 +164,7 @@ describe('POST /api/user/profile/favorite/folder', () => {
   })
 
   it('does not swallow unrelated prisma errors', async () => {
-    rec.on('user_patch_favorite_folder.create', () => {
+    rec.on('user_game_favorite_folder.create', () => {
       throw new Error('connection lost')
     })
 
@@ -175,19 +175,19 @@ describe('POST /api/user/profile/favorite/folder', () => {
 
 describe('PUT /api/user/profile/favorite/folder', () => {
   it('turns a duplicate-name P2002 on rename into a business error', async () => {
-    rec.on('user_patch_favorite_folder.updateMany', () => {
+    rec.on('user_game_favorite_folder.updateMany', () => {
       throw duplicateNameError()
     })
 
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe('您已有同名的收藏夹, 请更换名称')
     expect(rec.outside.map((s) => s.label)).not.toContain(
-      'user_patch_favorite_folder.findUnique'
+      'user_game_favorite_folder.findUnique'
     )
   })
 
   it('does not swallow unrelated prisma errors', async () => {
-    rec.on('user_patch_favorite_folder.updateMany', () => {
+    rec.on('user_game_favorite_folder.updateMany', () => {
       throw new Error('connection lost')
     })
 

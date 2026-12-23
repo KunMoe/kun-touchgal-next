@@ -1,4 +1,4 @@
-import type { PatchResource } from './resource'
+import type { GameResource } from './resource'
 
 export interface HomeCarousel {
   id: number
@@ -9,4 +9,4 @@ export interface HomeCarousel {
   platform: string[]
 }
 
-export type HomeResource = PatchResource
+export type HomeResource = GameResource

@@ -187,9 +187,9 @@ jobs:
           app/api/tag/__tests__/blockedTagCleanup.db.test.ts
           prisma/__tests__/pgErrorFixtures.db.test.ts
           app/api/user/status/check-in/__tests__/route.db.test.ts
-          app/api/patch/favorite/__tests__/route.db.test.ts
-          app/api/patch/__tests__/like.db.test.ts
-          app/api/patch/__tests__/writeResponse.db.test.ts
+          app/api/game/favorite/__tests__/route.db.test.ts
+          app/api/game/__tests__/like.db.test.ts
+          app/api/game/__tests__/writeResponse.db.test.ts
           app/api/message/conversation/__tests__/service.db.test.ts
           'app/api/message/conversation/[id]/read/__tests__/route.db.test.ts'
           server/mail/__tests__/campaign.db.test.ts

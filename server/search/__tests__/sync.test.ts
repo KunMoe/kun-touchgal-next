@@ -3,8 +3,8 @@ import { meiliApiError, meiliDown } from './meiliErrors'
 
 const {
   getMeiliClientMock,
-  patchFindUniqueMock,
-  patchFindManyMock,
+  gameFindUniqueMock,
+  gameFindManyMock,
   executeRawMock,
   outboxFindManyMock,
   outboxDeleteManyMock,
@@ -14,13 +14,13 @@ const {
   deleteDocumentsMock,
   updateDocumentsMock,
   waitTaskMock,
-  patchToSearchDocMock,
+  gameToSearchDocMock,
   withJobLeaseMock,
   outboxCountMock
 } = vi.hoisted(() => ({
   getMeiliClientMock: vi.fn(),
-  patchFindUniqueMock: vi.fn(),
-  patchFindManyMock: vi.fn(),
+  gameFindUniqueMock: vi.fn(),
+  gameFindManyMock: vi.fn(),
   executeRawMock: vi.fn(),
   outboxFindManyMock: vi.fn(),
   outboxDeleteManyMock: vi.fn(),
@@ -30,7 +30,7 @@ const {
   deleteDocumentsMock: vi.fn(),
   updateDocumentsMock: vi.fn(),
   waitTaskMock: vi.fn(),
-  patchToSearchDocMock: vi.fn(),
+  gameToSearchDocMock: vi.fn(),
   withJobLeaseMock: vi.fn(),
   outboxCountMock: vi.fn()
 }))
@@ -38,7 +38,7 @@ const {
 vi.mock('~/prisma/index', () => ({
   prisma: {
     $executeRaw: executeRawMock,
-    patch: { findUnique: patchFindUniqueMock, findMany: patchFindManyMock },
+    game: { findUnique: gameFindUniqueMock, findMany: gameFindManyMock },
     search_outbox: {
       findMany: outboxFindManyMock,
       deleteMany: outboxDeleteManyMock,
@@ -53,8 +53,8 @@ vi.mock('~/lib/meilisearch', () => ({
 }))
 
 vi.mock('~/server/search/document', () => ({
-  PATCH_SEARCH_SELECT: {},
-  patchToSearchDoc: patchToSearchDocMock
+  GAME_SEARCH_SELECT: {},
+  gameToSearchDoc: gameToSearchDocMock
 }))
 
 // 租约直接执行传入的任务体，聚焦 drain 逻辑本身; 用例可以中止 lease 模拟租约丢失
@@ -67,7 +67,7 @@ vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 import { kunLog } from '~/lib/log.server'
 import {
   SEARCH_OUTBOX_MAX_ATTEMPTS,
-  syncPatchToSearch,
+  syncGameToSearch,
   drainSearchOutbox,
   queueSearchSync,
   queueSearchRemove,
@@ -85,8 +85,8 @@ const flush = () => new Promise((resolve) => setImmediate(resolve))
 const MINUTE = 60_000
 
 // 出箱里待取的一行
-const row = (patchId: number, seq = 1, attempts = 0) => ({
-  patch_id: patchId,
+const row = (gameId: number, seq = 1, attempts = 0) => ({
+  game_id: gameId,
   seq,
   attempts
 })
@@ -113,9 +113,9 @@ beforeEach(() => {
       updateDocuments: updateDocumentsMock
     })
   })
-  patchFindUniqueMock.mockReset().mockResolvedValue({ id: 1 })
-  // 一批的 patch 默认都还在
-  patchFindManyMock
+  gameFindUniqueMock.mockReset().mockResolvedValue({ id: 1 })
+  // 一批的 game 默认都还在
+  gameFindManyMock
     .mockReset()
     .mockImplementation(
       async ({ where }: { where: { id: { in: number[] } } }) =>
@@ -130,9 +130,9 @@ beforeEach(() => {
   deleteDocumentsMock.mockReset().mockReturnValue({ waitTask: waitTaskMock })
   updateDocumentsMock.mockReset().mockReturnValue({ waitTask: waitTaskMock })
   waitTaskMock.mockReset().mockResolvedValue({ status: 'succeeded' })
-  patchToSearchDocMock
+  gameToSearchDocMock
     .mockReset()
-    .mockImplementation(async (patch: { id: number }) => ({ id: patch.id }))
+    .mockImplementation(async (game: { id: number }) => ({ id: game.id }))
   outboxCountMock.mockReset().mockResolvedValue(0)
   lease = new AbortController()
   withJobLeaseMock
@@ -156,19 +156,19 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('syncPatchToSearch 等待任务终态', () => {
-  it('补丁存在时 addDocuments 并 waitTask，成功不抛错', async () => {
-    await syncPatchToSearch(1)
+describe('syncGameToSearch 等待任务终态', () => {
+  it('游戏存在时 addDocuments 并 waitTask，成功不抛错', async () => {
+    await syncGameToSearch(1)
 
     expect(addDocumentsMock).toHaveBeenCalledWith([{ id: 1 }])
     expect(waitTaskMock).toHaveBeenCalledTimes(1)
     expect(deleteDocumentMock).not.toHaveBeenCalled()
   })
 
-  it('补丁不存在时删除索引文档并 waitTask', async () => {
-    patchFindUniqueMock.mockResolvedValue(null)
+  it('游戏不存在时删除索引文档并 waitTask', async () => {
+    gameFindUniqueMock.mockResolvedValue(null)
 
-    await syncPatchToSearch(7)
+    await syncGameToSearch(7)
 
     expect(deleteDocumentMock).toHaveBeenCalledWith(7)
     expect(waitTaskMock).toHaveBeenCalledTimes(1)
@@ -178,34 +178,34 @@ describe('syncPatchToSearch 等待任务终态', () => {
   it('任务终态非 succeeded 时抛错（静默失败不再被吞）', async () => {
     waitTaskMock.mockResolvedValue({ status: 'failed', error: { code: 'x' } })
 
-    await expect(syncPatchToSearch(1)).rejects.toThrow('同步 patch 1 失败')
+    await expect(syncGameToSearch(1)).rejects.toThrow('同步 game 1 失败')
   })
 
   it('删除任务终态非 succeeded 时抛错', async () => {
-    patchFindUniqueMock.mockResolvedValue(null)
+    gameFindUniqueMock.mockResolvedValue(null)
     waitTaskMock.mockResolvedValue({ status: 'failed', error: {} })
 
-    await expect(syncPatchToSearch(7)).rejects.toThrow('删除 patch 7 失败')
+    await expect(syncGameToSearch(7)).rejects.toThrow('删除 game 7 失败')
   })
 
   it('未配置 Meili 时直接返回、不触库', async () => {
     getMeiliClientMock.mockReturnValue(null)
 
-    await syncPatchToSearch(1)
+    await syncGameToSearch(1)
 
-    expect(patchFindUniqueMock).not.toHaveBeenCalled()
+    expect(gameFindUniqueMock).not.toHaveBeenCalled()
   })
 })
 
 describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
-  it('成功同步后按 (patch_id, seq) 条件删除写出箱行', async () => {
+  it('成功同步后按 (game_id, seq) 条件删除写出箱行', async () => {
     outboxFindManyMock.mockResolvedValueOnce([row(5, 3)])
 
     const result = await drainSearchOutbox()
 
     expect(waitTaskMock).toHaveBeenCalledTimes(1)
     expect(outboxDeleteManyMock).toHaveBeenCalledWith({
-      where: { patch_id: 5, seq: 3 }
+      where: { game_id: 5, seq: 3 }
     })
     expect(result).toEqual({ outcome: 'drained', synced: 1, failed: 0 })
   })
@@ -233,17 +233,17 @@ describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
     expect(progressMock).toHaveBeenCalledTimes(3)
   })
 
-  it('取到多行时合成写入任务: 存在的一个 addDocuments, 读不到的一个 deleteDocuments, 写成后一条 deleteMany 按 (patch_id, seq) 删行', async () => {
+  it('取到多行时合成写入任务: 存在的一个 addDocuments, 读不到的一个 deleteDocuments, 写成后一条 deleteMany 按 (game_id, seq) 删行', async () => {
     outboxFindManyMock.mockResolvedValueOnce([
       row(1, 11),
       row(2, 12),
       row(3, 13)
     ])
-    patchFindManyMock.mockResolvedValueOnce([{ id: 1 }, { id: 3 }])
+    gameFindManyMock.mockResolvedValueOnce([{ id: 1 }, { id: 3 }])
 
     const result = await drainSearchOutbox()
 
-    expect(patchFindManyMock).toHaveBeenCalledExactlyOnceWith({
+    expect(gameFindManyMock).toHaveBeenCalledExactlyOnceWith({
       where: { id: { in: [1, 2, 3] } },
       select: {}
     })
@@ -255,14 +255,14 @@ describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
     expect(outboxDeleteManyMock).toHaveBeenCalledExactlyOnceWith({
       where: {
         OR: [
-          { patch_id: 1, seq: 11 },
-          { patch_id: 3, seq: 13 },
-          { patch_id: 2, seq: 12 }
+          { game_id: 1, seq: 11 },
+          { game_id: 3, seq: 13 },
+          { game_id: 2, seq: 12 }
         ]
       }
     })
     // 不再逐行读、逐行写
-    expect(patchFindUniqueMock).not.toHaveBeenCalled()
+    expect(gameFindUniqueMock).not.toHaveBeenCalled()
     expect(deleteDocumentMock).not.toHaveBeenCalled()
     expect(result).toEqual({ outcome: 'drained', synced: 3, failed: 0 })
   })
@@ -279,19 +279,19 @@ describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
     expect(addDocumentsMock).toHaveBeenCalledTimes(3)
     expect(outboxUpdateManyMock).toHaveBeenCalledTimes(1)
     expect(outboxUpdateManyMock.mock.calls[0][0].where).toEqual({
-      patch_id: 5,
+      game_id: 5,
       seq: 1
     })
     expect(outboxDeleteManyMock).toHaveBeenCalledExactlyOnceWith({
-      where: { patch_id: 6, seq: 1 }
+      where: { game_id: 6, seq: 1 }
     })
     expect(result).toEqual({ outcome: 'drained', synced: 1, failed: 1 })
   })
 
   it('只有删除任务没写成时, 已写成的照常删行, 读不到的那几行退回逐行', async () => {
     outboxFindManyMock.mockResolvedValueOnce([row(1), row(2)])
-    patchFindManyMock.mockResolvedValueOnce([{ id: 1 }])
-    patchFindUniqueMock.mockResolvedValue(null)
+    gameFindManyMock.mockResolvedValueOnce([{ id: 1 }])
+    gameFindUniqueMock.mockResolvedValue(null)
     deleteDocumentsMock.mockImplementationOnce(() => {
       throw meiliDown()
     })
@@ -299,8 +299,8 @@ describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
     const result = await drainSearchOutbox()
 
     expect(outboxDeleteManyMock.mock.calls.map(([args]) => args)).toEqual([
-      { where: { OR: [{ patch_id: 1, seq: 1 }] } },
-      { where: { patch_id: 2, seq: 1 } }
+      { where: { OR: [{ game_id: 1, seq: 1 }] } },
+      { where: { game_id: 2, seq: 1 } }
     ])
     expect(deleteDocumentMock).toHaveBeenCalledExactlyOnceWith(2)
     expect(result).toEqual({ outcome: 'drained', synced: 2, failed: 0 })
@@ -308,17 +308,17 @@ describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
 
   it('一批的 PG 读取抛错时整批退回逐行, 读不出来的那一行记它自己的失败', async () => {
     outboxFindManyMock.mockResolvedValueOnce([row(5), row(6)])
-    patchFindManyMock.mockRejectedValueOnce(new Error('pg'))
-    patchFindUniqueMock
+    gameFindManyMock.mockRejectedValueOnce(new Error('pg'))
+    gameFindUniqueMock
       .mockRejectedValueOnce(new Error('bad row'))
       .mockResolvedValueOnce({ id: 6 })
 
     const result = await drainSearchOutbox()
 
     expect(outboxUpdateManyMock).toHaveBeenCalledTimes(1)
-    expect(outboxUpdateManyMock.mock.calls[0][0].where.patch_id).toBe(5)
+    expect(outboxUpdateManyMock.mock.calls[0][0].where.game_id).toBe(5)
     expect(outboxDeleteManyMock).toHaveBeenCalledExactlyOnceWith({
-      where: { patch_id: 6, seq: 1 }
+      where: { game_id: 6, seq: 1 }
     })
     expect(result).toEqual({ outcome: 'drained', synced: 1, failed: 1 })
   })
@@ -352,7 +352,7 @@ describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
     expect(result).toEqual({ outcome: 'paused', synced: 1, failed: 0 })
     expect(addDocumentsMock).toHaveBeenCalledTimes(2)
     expect(outboxDeleteManyMock).toHaveBeenCalledExactlyOnceWith({
-      where: { patch_id: 1, seq: 1 }
+      where: { game_id: 1, seq: 1 }
     })
   })
 
@@ -446,7 +446,7 @@ describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
 })
 
 describe('drainSearchOutbox 失败记账', () => {
-  it('文档被拒: 按 (patch_id, seq) 条件更新, attempts 加 1, 按次数退避, 记原因', async () => {
+  it('文档被拒: 按 (game_id, seq) 条件更新, attempts 加 1, 按次数退避, 记原因', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
     outboxFindManyMock.mockResolvedValueOnce([row(5, 3, 2)])
     waitTaskMock.mockResolvedValue(rejectedTask)
@@ -455,7 +455,7 @@ describe('drainSearchOutbox 失败记账', () => {
 
     expect(outboxUpdateManyMock).toHaveBeenCalledTimes(1)
     const { where, data } = outboxUpdateManyMock.mock.calls[0][0]
-    expect(where).toEqual({ patch_id: 5, seq: 3 })
+    expect(where).toEqual({ game_id: 5, seq: 3 })
     expect(data.attempts).toBe(3)
     // 第 3 次失败之后等 2^2 分钟
     expect(data.next_attempt_at).toEqual(new Date(1_000_000 + 4 * MINUTE))
@@ -476,7 +476,7 @@ describe('drainSearchOutbox 失败记账', () => {
     expect(kunLog).toHaveBeenCalledWith(
       'search.outbox_row_failed',
       {
-        patchId: 5,
+        gameId: 5,
         attempts: SEARCH_OUTBOX_MAX_ATTEMPTS,
         accounting: expect.stringContaining('已隔离')
       },
@@ -486,7 +486,7 @@ describe('drainSearchOutbox 失败记账', () => {
 
   it('last_error 按码点截到列宽 1007, 不在代理对中间切开', async () => {
     outboxFindManyMock.mockResolvedValueOnce([row(5)])
-    patchToSearchDocMock.mockRejectedValue(new Error('😀'.repeat(2000)))
+    gameToSearchDocMock.mockRejectedValue(new Error('😀'.repeat(2000)))
 
     await drainSearchOutbox()
 
@@ -497,7 +497,7 @@ describe('drainSearchOutbox 失败记账', () => {
 
   it('构建文档时抛出的未知错误算在这一行头上, 继续处理下一行', async () => {
     outboxFindManyMock.mockResolvedValueOnce([row(5), row(6)])
-    patchToSearchDocMock
+    gameToSearchDocMock
       .mockRejectedValueOnce(new TypeError('boom'))
       .mockResolvedValueOnce({ id: 6 })
 
@@ -505,12 +505,12 @@ describe('drainSearchOutbox 失败记账', () => {
 
     expect(outboxUpdateManyMock).toHaveBeenCalledTimes(1)
     const { where, data } = outboxUpdateManyMock.mock.calls[0][0]
-    expect(where).toEqual({ patch_id: 5, seq: 1 })
+    expect(where).toEqual({ game_id: 5, seq: 1 })
     expect(data.attempts).toBe(1)
     expect(data.last_error).toContain('boom')
     // 其余的照常合成一个任务写入, 构建失败的那一行不进任务、不逐行重做
     expect(addDocumentsMock).toHaveBeenCalledExactlyOnceWith([{ id: 6 }])
-    expect(patchFindUniqueMock).not.toHaveBeenCalled()
+    expect(gameFindUniqueMock).not.toHaveBeenCalled()
     expect(result).toEqual({ outcome: 'drained', synced: 1, failed: 1 })
   })
 
@@ -550,7 +550,7 @@ describe('drainSearchOutbox 失败记账', () => {
       // 只挪开, 不计次数、不记原因: 失败若其实只属于这份文档, 它也不会一直顶在队头
       expect(outboxUpdateManyMock).toHaveBeenCalledTimes(1)
       expect(outboxUpdateManyMock).toHaveBeenCalledWith({
-        where: { patch_id: 5, seq: 3 },
+        where: { game_id: 5, seq: 3 },
         data: { next_attempt_at: new Date(1_000_000 + MINUTE) }
       })
       expect(outboxDeleteManyMock).not.toHaveBeenCalled()
@@ -559,7 +559,7 @@ describe('drainSearchOutbox 失败记账', () => {
       // 合并任务的失败只记一条退回逐行, 归因在逐行时做
       expect(vi.mocked(kunLog).mock.calls).toEqual([
         ['search.outbox_batch_fallback', { rows: 2 }, expect.anything()],
-        ['search.outbox_deferred', { patchId: 5 }, expect.anything()]
+        ['search.outbox_deferred', { gameId: 5 }, expect.anything()]
       ])
     }
   )
@@ -574,7 +574,7 @@ describe('drainSearchOutbox 失败记账', () => {
     expect(kunLog).toHaveBeenCalledExactlyOnceWith(
       'search.outbox_row_failed',
       {
-        patchId: 5,
+        gameId: 5,
         attempts: SEARCH_OUTBOX_MAX_ATTEMPTS,
         accounting: '处理期间又有新的入队, 这次不计'
       },
@@ -667,7 +667,7 @@ describe('enqueueSearchOutbox 事务性入队（C-full）', () => {
     // 与批量入队同一条语句：冲突时同样从序列换发 seq
     expect(txExecuteRaw).toHaveBeenCalledTimes(1)
     expect(txExecuteRaw.mock.calls[0][1]).toEqual([42])
-    // 未落到顶层 prisma：证明入队参与调用方事务、与补丁变更原子提交
+    // 未落到顶层 prisma：证明入队参与调用方事务、与游戏变更原子提交
     expect(executeRawMock).not.toHaveBeenCalled()
   })
 })
@@ -751,21 +751,21 @@ describe('withSearchWriter 的 applyCounts', () => {
   })
 
   it('剔除出箱里还挂着行的 id, 只写其余的并返回它们', async () => {
-    outboxFindManyMock.mockResolvedValueOnce([{ patch_id: 2 }])
+    outboxFindManyMock.mockResolvedValueOnce([{ game_id: 2 }])
 
     const applied = await withSearchWriter('t', ({ applyCounts }) =>
       applyCounts([counts(1), counts(2), counts(3)])
     )
 
     expect(outboxFindManyMock.mock.calls[0][0].where).toEqual({
-      patch_id: { in: [1, 2, 3] }
+      game_id: { in: [1, 2, 3] }
     })
     expect(updateDocumentsMock).toHaveBeenCalledWith([counts(1), counts(3)])
     expect(applied).toEqual([counts(1), counts(3)])
   })
 
   it('全部被剔除或没有待写时不调 Meilisearch', async () => {
-    outboxFindManyMock.mockResolvedValueOnce([{ patch_id: 1 }])
+    outboxFindManyMock.mockResolvedValueOnce([{ game_id: 1 }])
 
     await withSearchWriter('t', async ({ applyCounts }) => {
       expect(await applyCounts([counts(1)])).toEqual([])
@@ -790,7 +790,7 @@ describe('withSearchWriter 的 applyCounts', () => {
     outboxFindManyMock
       .mockResolvedValueOnce([row(1)])
       .mockResolvedValueOnce([row(1), row(2)])
-    patchFindManyMock.mockResolvedValueOnce([{ id: 1 }])
+    gameFindManyMock.mockResolvedValueOnce([{ id: 1 }])
     await drainSearchOutbox()
     await drainSearchOutbox()
     await withSearchWriter('t', ({ applyCounts }) => applyCounts([counts(1)]))

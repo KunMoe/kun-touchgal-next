@@ -15,16 +15,16 @@ const rec = await vi.hoisted(async () =>
 const mocks = vi.hoisted(() => ({
   applyKunCredentialChange: vi.fn(),
   finishKunSecurityEvent: vi.fn(),
-  deletePatchById: vi.fn(),
+  deleteGameById: vi.fn(),
   deleteResource: vi.fn(),
   deleteComment: vi.fn(),
   deleteRating: vi.fn(),
   enqueueS3Deletion: vi.fn(),
   kickS3DeletionDrain: vi.fn(),
-  invalidatePatchResourceDetailCache: vi.fn(),
+  invalidateGameResourceDetailCache: vi.fn(),
   invalidateResourceListCache: vi.fn(),
-  invalidatePatchCommentCache: vi.fn(),
-  invalidatePatchContentCacheByPatchId: vi.fn()
+  invalidateGameCommentCache: vi.fn(),
+  invalidateGameContentCacheByGameId: vi.fn()
 }))
 
 vi.mock('~/prisma/index', () => rec.module)
@@ -32,8 +32,8 @@ vi.mock('~/server/auth/securityEvents', () => ({
   applyKunCredentialChange: mocks.applyKunCredentialChange,
   finishKunSecurityEvent: mocks.finishKunSecurityEvent
 }))
-vi.mock('~/server/patch/delete', () => ({
-  deletePatchById: mocks.deletePatchById
+vi.mock('~/server/game/delete', () => ({
+  deleteGameById: mocks.deleteGameById
 }))
 vi.mock('~/server/admin/resource/delete', () => ({
   deleteResource: mocks.deleteResource
@@ -48,18 +48,17 @@ vi.mock('~/server/storage/s3Outbox', () => ({
   enqueueS3Deletion: mocks.enqueueS3Deletion,
   kickS3DeletionDrain: mocks.kickS3DeletionDrain
 }))
-vi.mock('~/server/patch/resource/cache', () => ({
-  invalidatePatchResourceDetailCache: mocks.invalidatePatchResourceDetailCache
+vi.mock('~/server/game/resource/cache', () => ({
+  invalidateGameResourceDetailCache: mocks.invalidateGameResourceDetailCache
 }))
 vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: mocks.invalidateResourceListCache
 }))
-vi.mock('~/server/patch/comment/cache', () => ({
-  invalidatePatchCommentCache: mocks.invalidatePatchCommentCache
+vi.mock('~/server/game/comment/cache', () => ({
+  invalidateGameCommentCache: mocks.invalidateGameCommentCache
 }))
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCacheByPatchId:
-    mocks.invalidatePatchContentCacheByPatchId
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCacheByGameId: mocks.invalidateGameContentCacheByGameId
 }))
 
 import { deleteAccount } from '~/server/account/deleteAccount'
@@ -84,7 +83,7 @@ const snapshot = {
   status: 0
 }
 
-type Table = 'patch' | 'patch_resource' | 'patch_comment' | 'patch_rating'
+type Table = 'game' | 'game_resource' | 'game_comment' | 'game_rating'
 
 // 库里指向被删用户的 purge 类行
 let rows: Record<Table, number[]>
@@ -92,9 +91,9 @@ let rows: Record<Table, number[]>
 let events: string[]
 // 每次收尾取 user 行锁时调用, 用来模拟「等锁期间在途请求刚提交了新内容」
 let onUserLocked: () => void
-let likedResourcePatches: number[]
-let likedCommentPatches: number[]
-let favoritePatches: number[]
+let likedResourceGames: number[]
+let likedCommentGames: number[]
+let favoriteGames: number[]
 let avatarTasks: Array<{ content_type: string; payload: unknown }>
 // 预览的连带计数 (一条原生 SQL 的结果; SQL 本身在真库上的行为见 deleteAccount.db.test.ts)
 let collateral: Record<'resource' | 'comment' | 'rating' | 'favorite', number>
@@ -109,39 +108,39 @@ const remove = (table: Table, ids: number[]) => {
 const configureReads = () => {
   rec.on('user.findUnique', snapshot)
   for (const table of [
-    'patch',
-    'patch_resource',
-    'patch_comment',
-    'patch_rating'
+    'game',
+    'game_resource',
+    'game_comment',
+    'game_rating'
   ] as const) {
     rec.on(`${table}.count`, () => rows[table].length)
   }
-  rec.on('patch.findMany', ({ take }: { take: number }) =>
-    rows.patch.slice(0, take).map((id) => ({ id }))
+  rec.on('game.findMany', ({ take }: { take: number }) =>
+    rows.game.slice(0, take).map((id) => ({ id }))
   )
   // 清除器取批 (where.user_id) 与收尾收集点赞投影 (where.like_by) 共用这两个方法
   rec.on(
-    'patch_resource.findMany',
+    'game_resource.findMany',
     ({ where, take }: { where: { like_by?: unknown }; take: number }) =>
       where.like_by
-        ? likedResourcePatches.map((patch_id) => ({ patch_id }))
-        : rows.patch_resource.slice(0, take).map((id) => ({ id }))
+        ? likedResourceGames.map((game_id) => ({ game_id }))
+        : rows.game_resource.slice(0, take).map((id) => ({ id }))
   )
   rec.on(
-    'patch_comment.findMany',
+    'game_comment.findMany',
     ({ where, take }: { where: { like_by?: unknown }; take: number }) =>
       where.like_by
-        ? likedCommentPatches.map((patch_id) => ({ patch_id }))
-        : rows.patch_comment.slice(0, take).map((id) => ({ id }))
+        ? likedCommentGames.map((game_id) => ({ game_id }))
+        : rows.game_comment.slice(0, take).map((id) => ({ id }))
   )
-  rec.on('patch_rating.findMany', ({ take }: { take: number }) =>
-    rows.patch_rating.slice(0, take).map((id) => ({ id }))
+  rec.on('game_rating.findMany', ({ take }: { take: number }) =>
+    rows.game_rating.slice(0, take).map((id) => ({ id }))
   )
-  rec.on('user_patch_favorite_folder_relation.findMany', () =>
-    favoritePatches.map((patch_id) => ({ patch_id }))
+  rec.on('user_game_favorite_folder_relation.findMany', () =>
+    favoriteGames.map((game_id) => ({ game_id }))
   )
   rec.on('moderation_task.findMany', () => avatarTasks)
-  rec.onRaw(/WITH RECURSIVE owned_patch/, () => [collateral])
+  rec.onRaw(/WITH RECURSIVE owned_game/, () => [collateral])
   rec.onRaw(/FROM "user" WHERE id = \? FOR UPDATE/, () => {
     events.push('finalize:lock')
     onUserLocked()
@@ -160,12 +159,12 @@ const labelsOf = (attempt: (typeof rec.attempts)[number]) =>
 beforeEach(() => {
   vi.resetAllMocks()
   rec.reset()
-  rows = { patch: [], patch_resource: [], patch_comment: [], patch_rating: [] }
+  rows = { game: [], game_resource: [], game_comment: [], game_rating: [] }
   events = []
   onUserLocked = () => {}
-  likedResourcePatches = []
-  likedCommentPatches = []
-  favoritePatches = []
+  likedResourceGames = []
+  likedCommentGames = []
+  favoriteGames = []
   avatarTasks = []
   collateral = { resource: 0, comment: 0, rating: 0, favorite: 0 }
   configureReads()
@@ -178,24 +177,24 @@ beforeEach(() => {
     events.push(`session:${event}`)
     return { revokedOthers: 0 }
   })
-  mocks.deletePatchById.mockImplementation(async ({ patchId }) => {
-    events.push(`patch:${patchId}`)
-    remove('patch', [patchId])
+  mocks.deleteGameById.mockImplementation(async ({ gameId }) => {
+    events.push(`game:${gameId}`)
+    remove('game', [gameId])
     return {}
   })
   mocks.deleteResource.mockImplementation(async ({ resourceIds }) => {
     events.push(`resource:${resourceIds.length}`)
-    remove('patch_resource', resourceIds)
+    remove('game_resource', resourceIds)
     return { count: resourceIds.length }
   })
   mocks.deleteComment.mockImplementation(async ({ commentIds }) => {
     events.push(`comment:${commentIds.length}`)
-    remove('patch_comment', commentIds)
+    remove('game_comment', commentIds)
     return { deletedIds: commentIds }
   })
   mocks.deleteRating.mockImplementation(async ({ ratingIds }) => {
     events.push(`rating:${ratingIds.length}`)
-    remove('patch_rating', ratingIds)
+    remove('game_rating', ratingIds)
     return {}
   })
   mocks.enqueueS3Deletion.mockImplementation(async () => {
@@ -220,8 +219,8 @@ describe('deleteAccount', () => {
   })
 
   it('封禁先行: status=2 与开始日志同一事务, 删光会话之后才清第一批', async () => {
-    rows.patch = [11]
-    rows.patch_comment = [21]
+    rows.game = [11]
+    rows.game_comment = [21]
 
     expect(await deleteAccount(TARGET, admin)).toEqual({ done: true })
 
@@ -245,39 +244,39 @@ describe('deleteAccount', () => {
     expect(events.slice(0, 3)).toEqual([
       'ban',
       'session:account-deletion-started',
-      'patch:11'
+      'game:11'
     ])
   })
 
   it('封禁没写成 (用户刚被别人删掉): 不清除', async () => {
-    rows.patch = [11]
+    rows.game = [11]
     mocks.applyKunCredentialChange.mockResolvedValue({ count: 0, stamp: null })
 
     expect(await deleteAccount(TARGET, admin)).toBe('未找到用户')
     expect(mocks.finishKunSecurityEvent).not.toHaveBeenCalled()
-    expect(mocks.deletePatchById).not.toHaveBeenCalled()
+    expect(mocks.deleteGameById).not.toHaveBeenCalled()
   })
 
   it('删会话失败: 照常往外抛, 不开始清除', async () => {
-    rows.patch = [11]
+    rows.game = [11]
     mocks.finishKunSecurityEvent.mockRejectedValue(new Error('redis down'))
 
     await expect(deleteAccount(TARGET, admin)).rejects.toThrow('redis down')
-    expect(mocks.deletePatchById).not.toHaveBeenCalled()
+    expect(mocks.deleteGameById).not.toHaveBeenCalled()
   })
 
   it('按 游戏 → 资源 → 评论 → 评价 的顺序清除, 游戏每批 10 个、其余每批 100 条', async () => {
-    rows.patch = range(1, 25)
-    rows.patch_resource = range(1000, 250)
-    rows.patch_comment = range(2000, 150)
-    rows.patch_rating = range(3000, 5)
+    rows.game = range(1, 25)
+    rows.game_resource = range(1000, 250)
+    rows.game_comment = range(2000, 150)
+    rows.game_rating = range(3000, 5)
 
     expect(await deleteAccount(TARGET, admin)).toEqual({ done: true })
 
-    expect(mocks.deletePatchById).toHaveBeenCalledTimes(25)
+    expect(mocks.deleteGameById).toHaveBeenCalledTimes(25)
     expect(
       rec.outside
-        .filter((statement) => statement.label === 'patch.findMany')
+        .filter((statement) => statement.label === 'game.findMany')
         .map((statement) => (statement.args as { take: number }).take)
     ).toEqual([10, 10, 10, 10])
     expect(
@@ -296,7 +295,7 @@ describe('deleteAccount', () => {
       mocks.deleteResource.mock.calls.map(([, , options]) => options)
     ).toEqual(Array(3).fill({ refundPublishReward: false }))
     const steps = events.filter((e) =>
-      /^(patch|resource|comment|rating):/.test(e)
+      /^(game|resource|comment|rating):/.test(e)
     )
     expect(steps.findIndex((e) => e.startsWith('resource:'))).toBe(25)
     expect(steps.at(-1)).toBe('rating:5')
@@ -306,10 +305,10 @@ describe('deleteAccount', () => {
   })
 
   it('清除期间冒出新行 (在途请求刚提交): 继续取下一批, 不当作没有进展', async () => {
-    rows.patch_resource = [1, 2]
+    rows.game_resource = [1, 2]
     mocks.deleteResource.mockImplementationOnce(async ({ resourceIds }) => {
-      remove('patch_resource', resourceIds)
-      rows.patch_resource.push(99)
+      remove('game_resource', resourceIds)
+      rows.game_resource.push(99)
       return { count: resourceIds.length }
     })
 
@@ -320,9 +319,9 @@ describe('deleteAccount', () => {
   })
 
   it('服务返回字符串 (这批已被并发删掉): 重查而不报错', async () => {
-    rows.patch_comment = [5, 6]
+    rows.game_comment = [5, 6]
     mocks.deleteComment.mockImplementationOnce(async ({ commentIds }) => {
-      remove('patch_comment', commentIds)
+      remove('game_comment', commentIds)
       return '未找到对应的评论'
     })
 
@@ -331,11 +330,11 @@ describe('deleteAccount', () => {
   })
 
   it('连着两批 id 完全相同 (服务没删也没报错): 抛错, 不删 user 行', async () => {
-    rows.patch_rating = [8, 9]
+    rows.game_rating = [8, 9]
     mocks.deleteRating.mockResolvedValue({})
 
     await expect(deleteAccount(TARGET, admin)).rejects.toThrow(
-      'patch_rating.user_id 的清除没有进展: 8, 9'
+      'game_rating.user_id 的清除没有进展: 8, 9'
     )
     expect(mocks.deleteRating).toHaveBeenCalledTimes(2)
     expect(finalizeAttempts()).toHaveLength(0)
@@ -344,10 +343,10 @@ describe('deleteAccount', () => {
   it('超出预算: 返回 done:false 与各类剩余数, 不进收尾; 账号已封禁', async () => {
     let now = 1_000_000
     vi.spyOn(Date, 'now').mockImplementation(() => now)
-    rows.patch = range(1, 30)
-    rows.patch_resource = [100]
-    mocks.deletePatchById.mockImplementation(async ({ patchId }) => {
-      remove('patch', [patchId])
+    rows.game = range(1, 30)
+    rows.game_resource = [100]
+    mocks.deleteGameById.mockImplementation(async ({ gameId }) => {
+      remove('game', [gameId])
       now += 1_000
       return {}
     })
@@ -357,48 +356,48 @@ describe('deleteAccount', () => {
     // 删游戏在批内也看预算: 第二批删到第 15 个 (累计 15 秒) 就停, 不把一整批删完
     expect(result).toEqual({
       done: false,
-      remaining: { 'patch.user_id': 15, 'patch_resource.user_id': 1 }
+      remaining: { 'game.user_id': 15, 'game_resource.user_id': 1 }
     })
-    expect(mocks.deletePatchById).toHaveBeenCalledTimes(15)
+    expect(mocks.deleteGameById).toHaveBeenCalledTimes(15)
     expect(mocks.deleteResource).not.toHaveBeenCalled()
     expect(finalizeAttempts()).toHaveLength(0)
     expect(mocks.applyKunCredentialChange).toHaveBeenCalledTimes(1)
   })
 
   it('预算为 0: 只封禁, 一批都不清, 回各类剩余数', async () => {
-    rows.patch = [1, 2, 3]
+    rows.game = [1, 2, 3]
 
     const result = await deleteAccount(TARGET, admin, { budgetMs: 0 })
 
-    expect(mocks.deletePatchById).toHaveBeenCalledTimes(0)
+    expect(mocks.deleteGameById).toHaveBeenCalledTimes(0)
     expect(result).toEqual({
       done: false,
-      remaining: { 'patch.user_id': 3 }
+      remaining: { 'game.user_id': 3 }
     })
   })
 
   it('取批之后才越过截止时刻: 这一批仍删掉第一个游戏再停, 不把没清完的游戏当作清完', async () => {
     let now = 1_000_000
     vi.spyOn(Date, 'now').mockImplementation(() => now)
-    rows.patch = [1, 2, 3]
-    rec.on('patch.findMany', ({ take }: { take: number }) => {
+    rows.game = [1, 2, 3]
+    rec.on('game.findMany', ({ take }: { take: number }) => {
       now += 30_000
-      return rows.patch.slice(0, take).map((id) => ({ id }))
+      return rows.game.slice(0, take).map((id) => ({ id }))
     })
 
     const result = await deleteAccount(TARGET, admin, { budgetMs: 15_000 })
 
-    expect(mocks.deletePatchById.mock.calls).toEqual([[{ patchId: 1 }, admin]])
+    expect(mocks.deleteGameById.mock.calls).toEqual([[{ gameId: 1 }, admin]])
     expect(result).toEqual({
       done: false,
-      remaining: { 'patch.user_id': 2 }
+      remaining: { 'game.user_id': 2 }
     })
   })
 
-  it('游戏已被并发的删号请求删掉 (deletePatchById 抛 P2025): 当作已删除, 继续', async () => {
-    rows.patch = [1, 2]
-    mocks.deletePatchById.mockImplementationOnce(async ({ patchId }) => {
-      remove('patch', [patchId])
+  it('游戏已被并发的删号请求删掉 (deleteGameById 抛 P2025): 当作已删除, 继续', async () => {
+    rows.game = [1, 2]
+    mocks.deleteGameById.mockImplementationOnce(async ({ gameId }) => {
+      remove('game', [gameId])
       throw new Prisma.PrismaClientKnownRequestError('Record not found', {
         code: 'P2025',
         clientVersion: 'test'
@@ -406,12 +405,12 @@ describe('deleteAccount', () => {
     })
 
     expect(await deleteAccount(TARGET, admin)).toEqual({ done: true })
-    expect(mocks.deletePatchById).toHaveBeenCalledTimes(2)
+    expect(mocks.deleteGameById).toHaveBeenCalledTimes(2)
   })
 
   it('删游戏抛出别的错误: 照常往外抛', async () => {
-    rows.patch = [1]
-    mocks.deletePatchById.mockRejectedValueOnce(
+    rows.game = [1]
+    mocks.deleteGameById.mockRejectedValueOnce(
       new Prisma.PrismaClientKnownRequestError('timeout', {
         code: 'P2028',
         clientVersion: 'test'
@@ -427,7 +426,7 @@ describe('deleteAccount', () => {
     onUserLocked = () => {
       locks++
       if (locks === 1) {
-        rows.patch_comment.push(77)
+        rows.game_comment.push(77)
       }
     }
 
@@ -437,10 +436,10 @@ describe('deleteAccount', () => {
     expect(first.committed).toBe(true)
     expect(labelsOf(first)).toEqual([
       expect.stringContaining('FOR UPDATE'),
-      'patch.count',
-      'patch_resource.count',
-      'patch_comment.count',
-      'patch_rating.count'
+      'game.count',
+      'game_resource.count',
+      'game_comment.count',
+      'game_rating.count'
     ])
     expect(mocks.deleteComment).toHaveBeenCalledWith(
       { commentIds: [77] },
@@ -453,14 +452,14 @@ describe('deleteAccount', () => {
   it('锁下每次都有残余: 来回三轮之后返回 done:false, 始终没删 user 行', async () => {
     let next = 500
     onUserLocked = () => {
-      rows.patch_rating.push(next++)
+      rows.game_rating.push(next++)
     }
 
     const result = await deleteAccount(TARGET, admin)
 
     expect(result).toEqual({
       done: false,
-      remaining: { 'patch_rating.user_id': 1 }
+      remaining: { 'game_rating.user_id': 1 }
     })
     expect(finalizeAttempts()).toHaveLength(3)
     expect(
@@ -470,9 +469,9 @@ describe('deleteAccount', () => {
   })
 
   it('收尾: 头像两个正式 key 入删除出箱后删 user 行并记日志, 提交后失效级联投影', async () => {
-    likedResourcePatches = [3, 4]
-    likedCommentPatches = [4]
-    favoritePatches = [5]
+    likedResourceGames = [3, 4]
+    likedCommentGames = [4]
+    favoriteGames = [5]
 
     expect(await deleteAccount(TARGET, admin)).toEqual({ done: true })
 
@@ -483,7 +482,7 @@ describe('deleteAccount', () => {
     const [finalize] = finalizeAttempts()
     const labels = labelsOf(finalize)
     expect(labels.indexOf('user.delete')).toBeGreaterThan(
-      labels.indexOf('user_patch_favorite_folder_relation.findMany')
+      labels.indexOf('user_game_favorite_folder_relation.findMany')
     )
     expect(labels.slice(-2)).toEqual(['user.delete', 'admin_log.create'])
     expect(rec.argsOf('user.delete')).toEqual([{ where: { id: TARGET } }])
@@ -498,17 +497,17 @@ describe('deleteAccount', () => {
     // 投影只算公开的资源 / 评论
     expect(
       rec
-        .argsOf('patch_resource.findMany')
+        .argsOf('game_resource.findMany')
         .map((args) => (args as { where: object }).where)
     ).toEqual([{ like_by: { some: { user_id: TARGET } }, status: 0 }])
 
     expect(
-      mocks.invalidatePatchResourceDetailCache.mock.calls.map(([id]) => id)
+      mocks.invalidateGameResourceDetailCache.mock.calls.map(([id]) => id)
     ).toEqual([3, 4])
     // 点赞数的变化不失效资源列表 (按点赞数排序的那一类只靠 TTL)
     expect(mocks.invalidateResourceListCache).not.toHaveBeenCalled()
-    expect(mocks.invalidatePatchCommentCache.mock.calls).toEqual([[4]])
-    expect(mocks.invalidatePatchContentCacheByPatchId).toHaveBeenCalledWith([5])
+    expect(mocks.invalidateGameCommentCache.mock.calls).toEqual([[4]])
+    expect(mocks.invalidateGameContentCacheByGameId).toHaveBeenCalledWith([5])
     expect(mocks.kickS3DeletionDrain).toHaveBeenCalledTimes(1)
     expect(events.at(-1)).toBe('session:account-deleted')
   })
@@ -565,10 +564,10 @@ describe('deleteAccount', () => {
   it('没有受影响的投影: 不失效', async () => {
     expect(await deleteAccount(TARGET, admin)).toEqual({ done: true })
 
-    expect(mocks.invalidatePatchResourceDetailCache).not.toHaveBeenCalled()
+    expect(mocks.invalidateGameResourceDetailCache).not.toHaveBeenCalled()
     expect(mocks.invalidateResourceListCache).not.toHaveBeenCalled()
-    expect(mocks.invalidatePatchCommentCache).not.toHaveBeenCalled()
-    expect(mocks.invalidatePatchContentCacheByPatchId).not.toHaveBeenCalled()
+    expect(mocks.invalidateGameCommentCache).not.toHaveBeenCalled()
+    expect(mocks.invalidateGameContentCacheByGameId).not.toHaveBeenCalled()
   })
 
   it('收尾时 user 行已不在 (被并发删掉): 回未找到用户, 不写任何东西', async () => {
@@ -615,12 +614,12 @@ describe('deleteAccount', () => {
 
 describe('previewAccountDeletion', () => {
   it('回该用户名下各类待清除内容的行数 (为 0 的类不出现) 与连带计数, 只读: 不封禁、不开事务、不写库', async () => {
-    rows.patch = [1, 2]
-    rows.patch_comment = range(10, 3)
+    rows.game = [1, 2]
+    rows.game_comment = range(10, 3)
     collateral = { resource: 4, comment: 9, rating: 0, favorite: 6 }
 
     expect(await previewAccountDeletion(TARGET)).toEqual({
-      remaining: { 'patch.user_id': 2, 'patch_comment.user_id': 3 },
+      remaining: { 'game.user_id': 2, 'game_comment.user_id': 3 },
       collateral
     })
 
@@ -628,13 +627,13 @@ describe('previewAccountDeletion', () => {
     const labels = rec.outside.map((statement) => statement.label)
     expect(labels.slice(0, 5)).toEqual([
       'user.findUnique',
-      'patch.count',
-      'patch_resource.count',
-      'patch_comment.count',
-      'patch_rating.count'
+      'game.count',
+      'game_resource.count',
+      'game_comment.count',
+      'game_rating.count'
     ])
     expect(labels).toHaveLength(6)
-    expect(labels[5]).toMatch(/^\$queryRaw: \s*WITH RECURSIVE owned_patch/)
+    expect(labels[5]).toMatch(/^\$queryRaw: \s*WITH RECURSIVE owned_game/)
     expect(labels[5]).not.toMatch(/\b(INSERT|UPDATE|DELETE|FOR)\b/)
     // 连带计数的每个占位符都是这个用户
     expect(new Set(rec.outside[5].args as number[])).toEqual(new Set([TARGET]))
@@ -647,14 +646,14 @@ describe('previewAccountDeletion', () => {
   })
 
   it('与一批都没清时报告的「还剩」是同一份计数', async () => {
-    rows.patch = [1]
-    rows.patch_resource = [5, 6]
-    rows.patch_rating = [9]
+    rows.game = [1]
+    rows.game_resource = [5, 6]
+    rows.game_rating = [9]
 
     const remaining = {
-      'patch.user_id': 1,
-      'patch_resource.user_id': 2,
-      'patch_rating.user_id': 1
+      'game.user_id': 1,
+      'game_resource.user_id': 2,
+      'game_rating.user_id': 1
     }
 
     expect(await previewAccountDeletion(TARGET)).toEqual({
@@ -698,10 +697,10 @@ describe('ACCOUNT_PURGERS', () => {
   // 同一批行: 清除器取得比计数窄, 收尾的复核永远不为 0, 删号永远 done: false
   it('每一类清除器取批的条件与计数的条件相同', async () => {
     rows = {
-      patch: [1],
-      patch_resource: [2],
-      patch_comment: [3],
-      patch_rating: [4]
+      game: [1],
+      game_resource: [2],
+      game_comment: [3],
+      game_rating: [4]
     }
 
     expect(await deleteAccount(TARGET, admin)).toEqual({ done: true })

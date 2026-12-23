@@ -61,50 +61,50 @@ export const getModerationTasks = async (
     prisma.moderation_task.count({ where })
   ])
 
-  // rating / resource 任务创建时写入 patch_id; comment 任务无 patch_id, 经 patch_comment 反查
-  const patchIds = data.flatMap((task) =>
-    task.patch_id !== null ? [task.patch_id] : []
+  // rating / resource 任务创建时写入 game_id; comment 任务无 game_id, 经 game_comment 反查
+  const gameIds = data.flatMap((task) =>
+    task.game_id !== null ? [task.game_id] : []
   )
   const commentIds = data.flatMap((task) =>
     task.content_type === 'comment' && task.content_id !== null
       ? [task.content_id]
       : []
   )
-  const [patches, comments] = await Promise.all([
-    patchIds.length
-      ? prisma.patch.findMany({
-          where: { id: { in: patchIds } },
+  const [games, comments] = await Promise.all([
+    gameIds.length
+      ? prisma.game.findMany({
+          where: { id: { in: gameIds } },
           select: { id: true, name: true, unique_id: true }
         })
       : [],
     commentIds.length
-      ? prisma.patch_comment.findMany({
+      ? prisma.game_comment.findMany({
           where: { id: { in: commentIds } },
           select: {
             id: true,
             resource_id: true,
-            patch: { select: { name: true, unique_id: true } }
+            game: { select: { name: true, unique_id: true } }
           }
         })
       : []
   ])
-  const patchMap = new Map(
-    patches.map((p) => [p.id, { uniqueId: p.unique_id, name: p.name }])
+  const gameMap = new Map(
+    games.map((p) => [p.id, { uniqueId: p.unique_id, name: p.name }])
   )
-  const commentPatchMap = new Map(
+  const commentGameMap = new Map(
     comments.map((c) => [
       c.id,
-      { uniqueId: c.patch.unique_id, name: c.patch.name }
+      { uniqueId: c.game.unique_id, name: c.game.name }
     ])
   )
   const commentResourceMap = new Map(comments.map((c) => [c.id, c.resource_id]))
 
-  const resolvePatch = (task: (typeof data)[number]) => {
-    if (task.patch_id !== null) {
-      return patchMap.get(task.patch_id) ?? null
+  const resolveGame = (task: (typeof data)[number]) => {
+    if (task.game_id !== null) {
+      return gameMap.get(task.game_id) ?? null
     }
     if (task.content_type === 'comment' && task.content_id !== null) {
-      return commentPatchMap.get(task.content_id) ?? null
+      return commentGameMap.get(task.content_id) ?? null
     }
     return null
   }
@@ -130,7 +130,7 @@ export const getModerationTasks = async (
       task.content_type === 'comment' && task.content_id !== null
         ? (commentResourceMap.get(task.content_id) ?? null)
         : null,
-    patch: resolvePatch(task),
+    game: resolveGame(task),
     created: toKunIsoDate(task.created),
     reviewed: toKunIsoDateOrNull(task.reviewed)
   }))

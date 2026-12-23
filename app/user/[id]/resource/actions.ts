@@ -5,7 +5,7 @@ import { getUserInfoSchema } from '~/validations/user'
 import { verifyHeaderCookie } from '~/utils/actions/verifyHeaderCookie'
 import { safeParseSchema } from '~/utils/actions/safeParseSchema'
 import { getViewerContext } from '~/server/viewer/fromHeaders'
-import { getUserPatchResource } from '~/app/api/user/profile/resource/service'
+import { getUserGameResource } from '~/app/api/user/profile/resource/service'
 
 export const kunGetActions = async (
   params: z.infer<typeof getUserInfoSchema>
@@ -21,6 +21,6 @@ export const kunGetActions = async (
 
   const visibility = await (await getViewerContext()).visibility()
 
-  const response = await getUserPatchResource(input, visibility, payload)
+  const response = await getUserGameResource(input, visibility, payload)
   return response
 }

@@ -6,7 +6,7 @@ const rec = await vi.hoisted(async () =>
   ).recordingTransaction()
 )
 const {
-  patchContentMock,
+  gameContentMock,
   resourceDetailMock,
   resourceListMock,
   pendingResourceMock,
@@ -14,7 +14,7 @@ const {
   kickSearchMock,
   kickS3Mock
 } = vi.hoisted(() => ({
-  patchContentMock: vi.fn(),
+  gameContentMock: vi.fn(),
   resourceDetailMock: vi.fn(),
   resourceListMock: vi.fn(),
   pendingResourceMock: vi.fn(),
@@ -32,15 +32,15 @@ vi.mock('~/server/jobs/lease', () => ({
   withJobLease: vi.fn(async () => ({ ran: false }))
 }))
 vi.mock('~/server/moderation/config', () => ({ getModerationConfig: vi.fn() }))
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCache: patchContentMock,
-  invalidatePatchContentCacheByPatchId: vi.fn()
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCache: gameContentMock,
+  invalidateGameContentCacheByGameId: vi.fn()
 }))
-vi.mock('~/server/patch/comment/cache', () => ({
-  invalidatePatchCommentCache: vi.fn()
+vi.mock('~/server/game/comment/cache', () => ({
+  invalidateGameCommentCache: vi.fn()
 }))
-vi.mock('~/server/patch/resource/cache', () => ({
-  invalidatePatchResourceDetailCache: resourceDetailMock
+vi.mock('~/server/game/resource/cache', () => ({
+  invalidateGameResourceDetailCache: resourceDetailMock
 }))
 vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: resourceListMock
@@ -67,23 +67,23 @@ import { kunTx } from '~/server/db/tx'
 import { transitionResources } from '~/server/content/resource/transition'
 
 const LOCK =
-  '$queryRaw: SELECT id, user_id, patch_id, status, section FROM patch_resource WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+  '$queryRaw: SELECT id, user_id, patch_id AS game_id, status, section FROM patch_resource WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
 
-const PATCH_LOCK =
+const GAME_LOCK =
   '$executeRaw: SELECT id FROM patch WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
 
 const row = (
   id: number,
   status: number,
   overrides: Record<string, unknown> = {}
-) => ({ id, user_id: 7, patch_id: 10, status, section: 'patch', ...overrides })
+) => ({ id, user_id: 7, game_id: 10, status, section: 'patch', ...overrides })
 
 const seed = (rows: ReturnType<typeof row>[]) => {
   rec.onRaw(/FROM patch_resource .* FOR UPDATE$/, rows)
-  // recalcPatchType 读公开资源、写补丁聚合
-  rec.on('patch_resource.findMany', [])
-  rec.on('patch.update', (args: { where: { id: number } }) => ({
-    unique_id: `patch-${args.where.id}`
+  // recalcGameType 读公开资源、写游戏聚合
+  rec.on('game_resource.findMany', [])
+  rec.on('game.update', (args: { where: { id: number } }) => ({
+    unique_id: `game-${args.where.id}`
   }))
 }
 
@@ -93,8 +93,8 @@ const shortLabels = () =>
     .map((label) =>
       label.includes('INSERT INTO search_outbox')
         ? 'search_outbox.enqueue'
-        : label === PATCH_LOCK
-          ? 'patch.lock'
+        : label === GAME_LOCK
+          ? 'game.lock'
           : label
     )
 
@@ -111,7 +111,7 @@ beforeEach(() => {
 describe('资源状态迁移', () => {
   // 先锁行、再对锁下实际迁移的行作废任务: 反过来的话, 作废的是事务外快照里的行,
   // 与并发的作者编辑交错时会留下「待审核却没有任何在途任务」的资源
-  it('锁行 → 锁 patch 行 → 写 status → 作废在途任务 (保留 dry_run) → 重算聚合 → 搜索出箱', async () => {
+  it('锁行 → 锁 game 行 → 写 status → 作废在途任务 (保留 dry_run) → 重算聚合 → 搜索出箱', async () => {
     seed([row(1, 0)])
 
     const moved = await transition([1], {
@@ -124,17 +124,17 @@ describe('资源状态迁移', () => {
     expect(rec.attempts[0].committed).toBe(true)
     expect(shortLabels()).toEqual([
       LOCK,
-      // 写 status 会让计数触发器去改 patch 行: 先把它锁住
-      'patch.lock',
-      'patch_resource.updateMany',
+      // 写 status 会让计数触发器去改 game 行: 先把它锁住
+      'game.lock',
+      'game_resource.updateMany',
       'moderation_task.deleteMany',
-      // recalcPatchType: patch 行 → 读公开资源 → 写补丁聚合
-      'patch.lock',
-      'patch_resource.findMany',
-      'patch.update',
+      // recalcGameType: game 行 → 读公开资源 → 写游戏聚合
+      'game.lock',
+      'game_resource.findMany',
+      'game.update',
       'search_outbox.enqueue'
     ])
-    expect(rec.argsOf('patch_resource.updateMany')).toEqual([
+    expect(rec.argsOf('game_resource.updateMany')).toEqual([
       { where: { id: { in: [1] }, status: { in: [0] } }, data: { status: 1 } }
     ])
     expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
@@ -151,7 +151,7 @@ describe('资源状态迁移', () => {
 
   it('只迁移锁下状态在 from 里的行; 作废任务的集合就是迁移的集合', async () => {
     // 2 在快照之后被作者编辑送审 (0→3), 不再属于「正常 → 隐藏」
-    seed([row(1, 0), row(2, 3), row(3, 0, { patch_id: 20 })])
+    seed([row(1, 0), row(2, 3), row(3, 0, { game_id: 20 })])
 
     const moved = await transition([3, 2, 1], {
       from: [0],
@@ -164,7 +164,7 @@ describe('资源状态迁移', () => {
       { id: 3, from: 0 }
     ])
     expect(rec.argsOf(LOCK)).toEqual([[[3, 2, 1]]])
-    expect(rec.argsOf('patch_resource.updateMany')).toEqual([
+    expect(rec.argsOf('game_resource.updateMany')).toEqual([
       {
         where: { id: { in: [1, 3] }, status: { in: [0] } },
         data: { status: 1 }
@@ -177,11 +177,11 @@ describe('资源状态迁移', () => {
     ])
   })
 
-  it('补丁按 id 去重升序重算, 搜索出箱一条语句入整批', async () => {
+  it('游戏按 id 去重升序重算, 搜索出箱一条语句入整批', async () => {
     seed([
-      row(1, 0, { patch_id: 20 }),
-      row(2, 0, { patch_id: 10 }),
-      row(3, 0, { patch_id: 20 })
+      row(1, 0, { game_id: 20 }),
+      row(2, 0, { game_id: 10 }),
+      row(3, 0, { game_id: 20 })
     ])
 
     await transition([1, 2, 3], {
@@ -192,7 +192,7 @@ describe('资源状态迁移', () => {
 
     expect(
       rec
-        .argsOf('patch.update')
+        .argsOf('game.update')
         .map((args) => (args as { where: { id: number } }).where.id)
     ).toEqual([10, 20])
     const enqueue = rec
@@ -201,13 +201,13 @@ describe('资源状态迁移', () => {
     expect(rec.argsOf(enqueue)).toEqual([[[10, 20]]])
   })
 
-  // 计数触发器是行级的: 不预锁的话, patch 行的加锁顺序跟着资源行走 (这里是 20 → 10),
-  // 另一批资源行不相交、补丁顺序相反的迁移会与它互等
-  it('写 status 之前一条语句按 patch id 升序锁住全部涉及的 patch 行', async () => {
+  // 计数触发器是行级的: 不预锁的话, game 行的加锁顺序跟着资源行走 (这里是 20 → 10),
+  // 另一批资源行不相交、游戏顺序相反的迁移会与它互等
+  it('写 status 之前一条语句按 game id 升序锁住全部涉及的 game 行', async () => {
     seed([
-      row(1, 0, { patch_id: 20 }),
-      row(2, 0, { patch_id: 10 }),
-      row(3, 0, { patch_id: 20 })
+      row(1, 0, { game_id: 20 }),
+      row(2, 0, { game_id: 10 }),
+      row(3, 0, { game_id: 20 })
     ])
 
     await transition([1, 2, 3], {
@@ -216,10 +216,10 @@ describe('资源状态迁移', () => {
       openTasks: 'cancel-keep-dry-run'
     })
 
-    expect(rec.argsOf(PATCH_LOCK)[0]).toEqual([[10, 20]])
+    expect(rec.argsOf(GAME_LOCK)[0]).toEqual([[10, 20]])
     const labels = rec.labels()
-    expect(labels.indexOf(PATCH_LOCK)).toBeLessThan(
-      labels.indexOf('patch_resource.updateMany')
+    expect(labels.indexOf(GAME_LOCK)).toBeLessThan(
+      labels.indexOf('game_resource.updateMany')
     )
   })
 
@@ -243,7 +243,7 @@ describe('资源状态迁移', () => {
     ).toEqual([])
     expect(rec.labels()).toEqual([LOCK])
     expect(kickSearchMock).not.toHaveBeenCalled()
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 
   it('data 里的字段随状态一起写', async () => {
@@ -256,7 +256,7 @@ describe('资源状态迁移', () => {
       openTasks: 'keep'
     })
 
-    expect(rec.argsOf('patch_resource.updateMany')).toEqual([
+    expect(rec.argsOf('game_resource.updateMany')).toEqual([
       {
         where: { id: { in: [1] }, status: { in: [1] } },
         data: { name: '新名字', note: '新备注', status: 0 }
@@ -283,8 +283,8 @@ describe('资源状态迁移的提交后副作用', () => {
     expect(resourceDetailMock.mock.calls).toEqual(detail ? [[10]] : [])
     expect(resourceListMock).toHaveBeenCalledTimes(list ? 1 : 0)
     expect(pendingResourceMock.mock.calls).toEqual(pending ? [[7]] : [])
-    // 补丁聚合缓存与搜索出箱跟随重算, 每次迁移都处理
-    expect(patchContentMock.mock.calls).toEqual([['patch-10']])
+    // 游戏聚合缓存与搜索出箱跟随重算, 每次迁移都处理
+    expect(gameContentMock.mock.calls).toEqual([['game-10']])
     expect(kickSearchMock).toHaveBeenCalledTimes(1)
   })
 
@@ -294,7 +294,7 @@ describe('资源状态迁移的提交后副作用', () => {
     const record = async () => {
       seenCommitted.push(rec.attempts[0].committed)
     }
-    patchContentMock.mockImplementation(record)
+    gameContentMock.mockImplementation(record)
     kickSearchMock.mockImplementation(record)
     resourceDetailMock.mockImplementation(record)
 
@@ -320,7 +320,7 @@ describe('资源状态迁移的提交后副作用', () => {
     })
 
     expect(result).toBe('后续步骤失败')
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
     expect(kickSearchMock).not.toHaveBeenCalled()
     expect(resourceDetailMock).not.toHaveBeenCalled()
   })

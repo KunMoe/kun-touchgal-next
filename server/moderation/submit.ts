@@ -157,7 +157,7 @@ export const deletePendingModerationTasks = async (
 
 interface ModerationTaskTarget {
   contentId?: number
-  patchId?: number
+  gameId?: number
   userId: number
   dryRun: boolean
 }
@@ -185,7 +185,7 @@ export const createModerationTask = async (
     data: {
       content_type: input.contentType,
       content_id: input.contentId ?? null,
-      patch_id: input.patchId ?? null,
+      game_id: input.gameId ?? null,
       user_id: input.userId,
       payload: encodeModerationPayload(input) as Prisma.InputJsonValue,
       dry_run: input.dryRun

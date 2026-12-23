@@ -1,7 +1,7 @@
 // 资源词表核查的扫描与报告, 入口在 scripts/taxonomy/verify.ts (pnpm taxonomy:verify)。
 //
-// 第一部分逐行看 patch_resource, 不分 status、发布者与类别, 判据与接口校验的联动是同一个
-// findTaxonomyViolations。第二部分看 patch 上由 recalcPatchType 从公开资源聚合出来的三列:
+// 第一部分逐行看 game_resource, 不分 status、发布者与类别, 判据与接口校验的联动是同一个
+// findTaxonomyViolations。第二部分看 game 上由 recalcGameType 从公开资源聚合出来的三列:
 // 资源行改干净之后, 还没重算过的作品仍带着旧值, 并经它们进搜索索引。
 // 只发 SELECT, 按 id 分批读, 不开长事务
 import {
@@ -13,15 +13,15 @@ import {
   findTaxonomyViolations,
   isMembershipViolation
 } from '~/validations/resourceTaxonomy'
-import { buildResourceDetailPath } from '~/utils/patch/patchLink'
+import { buildResourceDetailPath } from '~/utils/game/gameLink'
 import type { TaxonomyViolation } from '~/validations/resourceTaxonomy'
 
 const BATCH_SIZE = 2000
 
-// patch.type 里的 'patch' 不豁免。它有两个来源: 已删除的姊妹站同步任务 (bbe203e8) 打的标记,
-// 和 patch_resource.type 的旧值 'patch' 经 recalcPatchType 聚合上来的。资源改掉而作品还没
+// game.type 里的 'patch' 不豁免。它有两个来源: 已删除的姊妹站同步任务 (bbe203e8) 打的标记,
+// 和 game_resource.type 的旧值 'patch' 经 recalcGameType 聚合上来的。资源改掉而作品还没
 // 重算时, 两者在数据上分不出, 清法也一样 (重算), 豁免前者就等于放过后者
-const PATCH_COLUMNS = [
+const GAME_COLUMNS = [
   ['type', SUPPORTED_TYPE],
   ['language', SUPPORTED_LANGUAGE],
   ['platform', SUPPORTED_PLATFORM]
@@ -105,7 +105,7 @@ export interface TaxonomyReport {
     otherOnlyRows: number
     other: Map<string, Tally>
   }
-  patches: {
+  games: {
     scanned: number
     blockingRows: number
     blockingIds: number[]
@@ -127,7 +127,7 @@ interface ResourceRow {
   model_name: string
 }
 
-interface PatchRow {
+interface GameRow {
   id: number
   unique_id: string
   type: NullableList
@@ -234,21 +234,21 @@ export const verifyResourceTaxonomy = async (
     }
   )
 
-  const patches: TaxonomyReport['patches'] = {
+  const games: TaxonomyReport['games'] = {
     scanned: 0,
     blockingRows: 0,
     blockingIds: [],
     blocking: new Map()
   }
-  await scan<PatchRow>(
+  await scan<GameRow>(
     client,
     `SELECT id, unique_id, type, language, platform
        FROM patch WHERE id > $1 ORDER BY id LIMIT $2`,
     (row) => {
-      patches.scanned++
+      games.scanned++
       const ref = { id: row.id, path: `/${row.unique_id}` }
       let blocking = false
-      for (const [column, vocabulary] of PATCH_COLUMNS) {
+      for (const [column, vocabulary] of GAME_COLUMNS) {
         const outside = [
           ...new Set(
             (row[column] ?? []).filter((value) => !vocabulary.includes(value))
@@ -257,24 +257,24 @@ export const verifyResourceTaxonomy = async (
         if (outside.length > 0) {
           blocking = true
           record(
-            tallyOf(patches.blocking, `patch.${column} 含词表外的值`),
+            tallyOf(games.blocking, `game.${column} 含词表外的值`),
             ref,
             outside
           )
         }
       }
       if (blocking) {
-        patches.blockingRows++
-        patches.blockingIds.push(row.id)
+        games.blockingRows++
+        games.blockingIds.push(row.id)
       }
     }
   )
 
-  return { resources, patches }
+  return { resources, games }
 }
 
 export const isTaxonomyVerified = (report: TaxonomyReport) =>
-  report.resources.blockingRows === 0 && report.patches.blockingRows === 0
+  report.resources.blockingRows === 0 && report.games.blockingRows === 0
 
 const byCountDesc = (counts: Iterable<[string, number]>) =>
   [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
@@ -310,24 +310,24 @@ const formatTallies = (tallies: Map<string, Tally>, siteUrl: string) =>
     ])
 
 export const formatTaxonomyReport = (
-  { resources, patches }: TaxonomyReport,
+  { resources, games }: TaxonomyReport,
   siteUrl: string
 ) => [
-  `一、patch_resource: 扫描 ${resources.scanned} 行, 无违规 ${resources.clean} 行`,
+  `一、game_resource: 扫描 ${resources.scanned} 行, 无违规 ${resources.clean} 行`,
   `  拦收尾 (值不在词表里, 或类型不属于所在类别): ${resources.blockingRows} 行`,
   ...formatTallies(resources.blocking, siteUrl),
   `  不拦收尾 (行自身不完整, 怎么补逐条裁定): ${resources.otherRows} 行, 其中 ${resources.otherOnlyRows} 行没有上面的问题`,
   ...formatTallies(resources.other, siteUrl),
   '',
-  `二、patch 的派生列 type / language / platform: 扫描 ${patches.scanned} 行`,
-  `  拦收尾 (含词表外的值; 资源行改干净后对这些作品重跑 recalcPatchType): ${patches.blockingRows} 行`,
-  ...formatTallies(patches.blocking, siteUrl)
+  `二、game 的派生列 type / language / platform: 扫描 ${games.scanned} 行`,
+  `  拦收尾 (含词表外的值; 资源行改干净后对这些作品重跑 recalcGameType): ${games.blockingRows} 行`,
+  ...formatTallies(games.blocking, siteUrl)
 ]
 
 // 去重后的 id 清单 (一行在上面可能出现在几个类别里): 迁移与重算要处理的就是这些 id
-export const formatBlockingIds = ({ resources, patches }: TaxonomyReport) => [
+export const formatBlockingIds = ({ resources, games }: TaxonomyReport) => [
   `拦收尾的资源 id (${resources.blockingIds.length}):`,
   resources.blockingIds.join(','),
-  `拦收尾的作品 id (${patches.blockingIds.length}):`,
-  patches.blockingIds.join(',')
+  `拦收尾的作品 id (${games.blockingIds.length}):`,
+  games.blockingIds.join(',')
 ]

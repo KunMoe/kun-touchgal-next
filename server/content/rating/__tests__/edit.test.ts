@@ -5,19 +5,19 @@ const rec = await vi.hoisted(async () =>
     await import('~/server/db/__tests__/recordingTransaction')
   ).recordingTransaction()
 )
-const { patchContentMock } = vi.hoisted(() => ({ patchContentMock: vi.fn() }))
+const { gameContentMock } = vi.hoisted(() => ({ gameContentMock: vi.fn() }))
 
 vi.mock('~/prisma/index', () => rec.module)
 // submit.ts 读审核配置要连 Redis; 这里只用到它的入队
 vi.mock('~/server/moderation/config', () => ({ getModerationConfig: vi.fn() }))
-vi.mock('~/server/patch/comment/cache', () => ({
-  invalidatePatchCommentCache: vi.fn()
+vi.mock('~/server/game/comment/cache', () => ({
+  invalidateGameCommentCache: vi.fn()
 }))
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCacheByPatchId: patchContentMock
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCacheByGameId: gameContentMock
 }))
-vi.mock('~/server/patch/resource/cache', () => ({
-  invalidatePatchResourceDetailCache: vi.fn()
+vi.mock('~/server/game/resource/cache', () => ({
+  invalidateGameResourceDetailCache: vi.fn()
 }))
 vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: vi.fn()
@@ -35,12 +35,12 @@ import { ratingSubject } from '~/server/moderation/subject'
 import { MODERATION_SKIP } from '~/server/moderation/submit'
 
 const LOCK =
-  '$queryRaw: SELECT id, user_id, patch_id, status, overall, recommend FROM patch_rating WHERE id = ? FOR UPDATE'
+  '$queryRaw: SELECT id, user_id, patch_id AS game_id, status, overall, recommend FROM patch_rating WHERE id = ? FOR UPDATE'
 
 const row = (status: number, overrides: Record<string, unknown> = {}) => ({
   id: 5,
   user_id: 7,
-  patch_id: 10,
+  game_id: 10,
   status,
   overall: 8,
   recommend: 'yes',
@@ -88,11 +88,11 @@ describe('评价编辑', () => {
     })
 
     expect(edited).toMatchObject({ id: 5 })
-    expect(shortLabels()).toEqual([LOCK, 'patch_rating.updateMany'])
-    expect(rec.argsOf('patch_rating.updateMany')).toEqual([
+    expect(shortLabels()).toEqual([LOCK, 'game_rating.updateMany'])
+    expect(rec.argsOf('game_rating.updateMany')).toEqual([
       { where: { id: 5 }, data: { ...textOnly, status: 0 } }
     ])
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -101,7 +101,7 @@ describe('评价编辑', () => {
   ])('公开评价改了%s: 提交前重算统计, 提交后失效详情缓存', async (_n, data) => {
     rec.onRaw(/FOR UPDATE$/, [row(0)])
     const cacheSeesCommit: boolean[] = []
-    patchContentMock.mockImplementation(async () => {
+    gameContentMock.mockImplementation(async () => {
       cacheSeesCommit.push(rec.attempts[0].committed)
     })
 
@@ -109,15 +109,15 @@ describe('评价编辑', () => {
 
     expect(shortLabels()).toEqual([
       LOCK,
-      'patch_rating.updateMany',
+      'game_rating.updateMany',
       'stat.lock',
       'stat.upsert'
     ])
-    expect(patchContentMock.mock.calls).toEqual([[[10]]])
+    expect(gameContentMock.mock.calls).toEqual([[[10]]])
     expect(cacheSeesCommit).toEqual([true])
   })
 
-  // 管理员代改他人评价: 任务仍归评价作者, 并带上补丁 id
+  // 管理员代改他人评价: 任务仍归评价作者, 并带上游戏 id
   it('预筛拦截: 评价转待审核并退出统计, 同一事务内按作者建任务', async () => {
     rec.onRaw(/FOR UPDATE$/, [row(0)])
 
@@ -125,13 +125,13 @@ describe('评价编辑', () => {
 
     expect(shortLabels()).toEqual([
       LOCK,
-      'patch_rating.updateMany',
+      'game_rating.updateMany',
       'moderation_task.updateMany',
       'moderation_task.create',
       'stat.lock',
       'stat.upsert'
     ])
-    expect(rec.argsOf('patch_rating.updateMany')).toEqual([
+    expect(rec.argsOf('game_rating.updateMany')).toEqual([
       { where: { id: 5 }, data: { ...textOnly, status: 1 } }
     ])
     expect(rec.argsOf('moderation_task.create')).toEqual([
@@ -139,12 +139,12 @@ describe('评价编辑', () => {
         data: expect.objectContaining({
           content_type: 'rating',
           content_id: 5,
-          patch_id: 10,
+          game_id: 10,
           user_id: 7
         })
       }
     ])
-    expect(patchContentMock.mock.calls).toEqual([[[10]]])
+    expect(gameContentMock.mock.calls).toEqual([[[10]]])
   })
 
   // 待审与隐藏的评价不计入统计, 怎么改都不必重算
@@ -156,8 +156,8 @@ describe('评价编辑', () => {
       moderation: MODERATION_SKIP
     })
 
-    expect(shortLabels()).toEqual([LOCK, 'patch_rating.updateMany'])
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(shortLabels()).toEqual([LOCK, 'game_rating.updateMany'])
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 
   it('统计重算失败时编辑一并回滚', async () => {
@@ -186,7 +186,7 @@ describe('评价编辑的守卫在行锁下判定', () => {
     expect(edited).toBeUndefined()
     expect(skipped).toEqual({ id: 5, reason: 'status', status: 2 })
     expect(rec.labels()).toEqual([LOCK])
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 
   it('不是作者', async () => {
@@ -221,7 +221,7 @@ describe('评价编辑的守卫在行锁下判定', () => {
       moderation: MODERATION_SKIP
     })
 
-    expect(rec.argsOf('patch_rating.updateMany')).toEqual([
+    expect(rec.argsOf('game_rating.updateMany')).toEqual([
       { where: { id: 5 }, data: { short_summary: 'after', status: 2 } }
     ])
     expect(shortLabels()).not.toContain('stat.upsert')

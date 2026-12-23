@@ -16,7 +16,7 @@ const {
   invalidateMock,
   enqueueBatchMock,
   kickDrainMock,
-  patchContentMock,
+  gameContentMock,
   tx
 } = vi.hoisted(() => {
   const updateMock = vi.fn()
@@ -38,10 +38,10 @@ const {
     invalidateMock: vi.fn(),
     enqueueBatchMock: vi.fn(),
     kickDrainMock: vi.fn(),
-    patchContentMock: vi.fn(),
+    gameContentMock: vi.fn(),
     tx: {
-      patch_company: { update: updateMock, delete: deleteMock },
-      patch_company_relation: { findMany: relationFindManyMock }
+      game_company: { update: updateMock, delete: deleteMock },
+      game_company_relation: { findMany: relationFindManyMock }
     }
   }
 })
@@ -68,7 +68,7 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 
 vi.mock('~/prisma', () => ({
   prisma: {
-    patch_company: {
+    game_company: {
       findFirst: findFirstMock,
       findUnique: findUniqueMock,
       create: createMock
@@ -91,9 +91,9 @@ vi.mock('~/server/company/cache', () => ({
   invalidateCompanyListCache: invalidateMock
 }))
 
-// 关联补丁的简介内嵌会社名, 改名与删除要失效它们
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCacheByPatchId: patchContentMock
+// 关联游戏的简介内嵌会社名, 改名与删除要失效它们
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCacheByGameId: gameContentMock
 }))
 
 import { Prisma } from '~/prisma/generated/prisma/client'
@@ -129,7 +129,7 @@ beforeEach(() => {
   createMock.mockResolvedValue(COMPANY)
   updateMock.mockResolvedValue(COMPANY_DETAIL_ROW)
   deleteMock.mockResolvedValue(COMPANY)
-  relationFindManyMock.mockResolvedValue([{ patch_id: 11 }, { patch_id: 12 }])
+  relationFindManyMock.mockResolvedValue([{ game_id: 11 }, { game_id: 12 }])
   transactionMock.mockImplementation(async (fn) => fn(tx))
   invalidateMock.mockResolvedValue(undefined)
   enqueueBatchMock.mockResolvedValue(undefined)
@@ -233,17 +233,17 @@ describe('company list cache invalidation', () => {
 })
 
 describe('company search index sync', () => {
-  it('rename enqueues all related patches inside the tx and kicks drain', async () => {
+  it('rename enqueues all related games inside the tx and kicks drain', async () => {
     await PUT(request)
 
     expect(relationFindManyMock).toHaveBeenCalledWith({
       where: { company_id: 1 },
-      select: { patch_id: true }
+      select: { game_id: true }
     })
     // 入队作用在事务 tx 上，与会社变更原子提交
     expect(enqueueBatchMock).toHaveBeenCalledWith(tx, [11, 12])
     expect(kickDrainMock).toHaveBeenCalledTimes(1)
-    expect(patchContentMock.mock.calls).toEqual([[[11, 12]]])
+    expect(gameContentMock.mock.calls).toEqual([[[11, 12]]])
   })
 
   it('update without rename enqueues nothing and does not kick', async () => {
@@ -254,14 +254,14 @@ describe('company search index sync', () => {
     expect(relationFindManyMock).not.toHaveBeenCalled()
     expect(enqueueBatchMock).toHaveBeenCalledWith(tx, [])
     expect(kickDrainMock).not.toHaveBeenCalled()
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 
   it('delete reads relations before deletion, enqueues and kicks', async () => {
     const events: string[] = []
     relationFindManyMock.mockImplementation(async () => {
       events.push('relation-read')
-      return [{ patch_id: 11 }, { patch_id: 12 }]
+      return [{ game_id: 11 }, { game_id: 12 }]
     })
     deleteMock.mockImplementation(async () => {
       events.push('company-delete')
@@ -270,11 +270,11 @@ describe('company search index sync', () => {
 
     await DELETE(request)
 
-    // Cascade 会随删除清掉关系行，关联 patch 必须在删除前读取
+    // Cascade 会随删除清掉关系行，关联 game 必须在删除前读取
     expect(events).toEqual(['relation-read', 'company-delete'])
     expect(enqueueBatchMock).toHaveBeenCalledWith(tx, [11, 12])
     expect(kickDrainMock).toHaveBeenCalledTimes(1)
-    expect(patchContentMock.mock.calls).toEqual([[[11, 12]]])
+    expect(gameContentMock.mock.calls).toEqual([[[11, 12]]])
   })
 
   it('delete failure rolls back without kicking drain', async () => {
@@ -285,6 +285,6 @@ describe('company search index sync', () => {
     expect(await response.json()).toBe('未找到对应的会社')
     expect(kickDrainMock).not.toHaveBeenCalled()
     expect(invalidateMock).not.toHaveBeenCalled()
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 })

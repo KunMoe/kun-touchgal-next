@@ -14,7 +14,7 @@ import {
   saveManualTagChange
 } from '~/app/api/edit/batchTag'
 
-const PATCH_ID = 1
+const GAME_ID = 1
 const UID = 7
 const LOCK_SQL =
   '$queryRaw: SELECT id FROM patch_tag WHERE id = ANY(?::int4[]) ORDER BY id FOR NO KEY UPDATE'
@@ -34,7 +34,7 @@ interface FindTagsArgs {
 }
 
 interface RelationFilterArgs {
-  where: { patch_id: number; tag_id: { in: number[] } }
+  where: { game_id: number; tag_id: { in: number[] } }
 }
 
 // 一个只有标签表与本 Galgame 关联集的内存库, 接在记录器的读写上: 用例既能断言语句与
@@ -46,7 +46,7 @@ const seed = (tags: FakeTag[], relatedIds: number[]) => {
     nextId: 100
   }
 
-  rec.on('patch_tag.findMany', (args: FindTagsArgs) => {
+  rec.on('game_tag.findMany', (args: FindTagsArgs) => {
     if (args.where.OR) {
       const names = args.where.OR[0].name.in
       const aliasForms = args.where.OR[1].alias.hasSome
@@ -63,13 +63,13 @@ const seed = (tags: FakeTag[], relatedIds: number[]) => {
       .filter((tag) => names.includes(tag.name))
       .map((tag) => ({ id: tag.id, name: tag.name }))
   })
-  rec.on('patch_tag_relation.findMany', (args: RelationFilterArgs) =>
+  rec.on('game_tag_relation.findMany', (args: RelationFilterArgs) =>
     args.where.tag_id.in
       .filter((id) => state.related.has(id))
       .map((id) => ({ tag_id: id }))
   )
   rec.onRaw(/FOR NO KEY UPDATE/, [])
-  rec.on('patch_tag.createMany', (args: { data: { name: string }[] }) => {
+  rec.on('game_tag.createMany', (args: { data: { name: string }[] }) => {
     let count = 0
     for (const row of args.data) {
       if (!state.tags.some((tag) => tag.name === row.name)) {
@@ -80,7 +80,7 @@ const seed = (tags: FakeTag[], relatedIds: number[]) => {
     return { count }
   })
   rec.on(
-    'patch_tag_relation.createMany',
+    'game_tag_relation.createMany',
     (args: { data: { tag_id: number }[] }) => {
       let count = 0
       for (const row of args.data) {
@@ -92,7 +92,7 @@ const seed = (tags: FakeTag[], relatedIds: number[]) => {
       return { count }
     }
   )
-  rec.on('patch_tag_relation.deleteMany', (args: RelationFilterArgs) => {
+  rec.on('game_tag_relation.deleteMany', (args: RelationFilterArgs) => {
     let count = 0
     for (const id of args.where.tag_id.in) {
       if (state.related.delete(id)) {
@@ -118,7 +118,7 @@ beforeEach(() => {
 describe('saveManualTagChange', () => {
   it('空差量不开事务, 不发任何语句', async () => {
     const result = await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [], addTagNames: [] },
       UID
     )
@@ -130,7 +130,7 @@ describe('saveManualTagChange', () => {
 
   it('新增名规范化后为空时事务里不发任何语句', async () => {
     const result = await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [], addTagNames: ['  ', ''] },
       UID
     )
@@ -143,7 +143,7 @@ describe('saveManualTagChange', () => {
     const db = seed([{ id: 10, name: 'tag-old', alias: [] }], [10])
 
     const result = await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [10], addTagNames: ['brand-new'] },
       UID
     )
@@ -161,7 +161,7 @@ describe('saveManualTagChange', () => {
 
     // 新增一个已经关联着的标签, 移除一个本来就没关联的 id
     const result = await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [999], addTagNames: ['纯爱'] },
       UID
     )
@@ -172,13 +172,13 @@ describe('saveManualTagChange', () => {
 
   it('事务里的语句抛错时回滚并原样抛出', async () => {
     seed([], [])
-    rec.on('patch_tag.createMany', () => {
+    rec.on('game_tag.createMany', () => {
       throw new Error('connection lost')
     })
 
     await expect(
       saveManualTagChange(
-        PATCH_ID,
+        GAME_ID,
         { removeTagIds: [], addTagNames: ['brand-new'] },
         UID
       )
@@ -188,7 +188,7 @@ describe('saveManualTagChange', () => {
   })
 })
 
-// 这一步排在 patch 主事务提交之后: 与别的保存在标签行上互等时, 数据库判死锁回滚其中一方,
+// 这一步排在 game 主事务提交之后: 与别的保存在标签行上互等时, 数据库判死锁回滚其中一方,
 // 不重放的话用户看到的是「字段已保存、随后 500」
 describe('saveManualTagChange 事务冲突', () => {
   const deadlock = () =>
@@ -213,7 +213,7 @@ describe('saveManualTagChange 事务冲突', () => {
       return []
     })
 
-    await expect(saveManualTagChange(PATCH_ID, change, UID)).resolves.toEqual({
+    await expect(saveManualTagChange(GAME_ID, change, UID)).resolves.toEqual({
       changed: true
     })
 
@@ -222,7 +222,7 @@ describe('saveManualTagChange 事务冲突', () => {
       true
     ])
     // 重放的那一次从读开始重做, 不是接着上一次往下写
-    expect(rec.labels()[0]).toBe('patch_tag.findMany')
+    expect(rec.labels()[0]).toBe('game_tag.findMany')
     expect(db.relatedNames()).toEqual(['brand-new'])
   })
 
@@ -232,7 +232,7 @@ describe('saveManualTagChange 事务冲突', () => {
       throw deadlock()
     })
 
-    await expect(saveManualTagChange(PATCH_ID, change, UID)).rejects.toThrow(
+    await expect(saveManualTagChange(GAME_ID, change, UID)).rejects.toThrow(
       'deadlock detected'
     )
 
@@ -253,12 +253,12 @@ describe('applyManualTagChange 的新增名解析', () => {
     )
 
     await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [], addTagNames: ['X'] },
       UID
     )
 
-    expect(rec.argsOf('patch_tag.createMany')).toEqual([])
+    expect(rec.argsOf('game_tag.createMany')).toEqual([])
     expect(db.relatedNames()).toEqual(['X'])
   })
 
@@ -266,14 +266,14 @@ describe('applyManualTagChange 的新增名解析', () => {
     const db = seed([{ id: 20, name: '寝取られ', alias: ['ntr'] }], [])
 
     await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [], addTagNames: ['NTR'] },
       UID
     )
 
-    expect(rec.argsOf('patch_tag.createMany')).toEqual([])
-    expect(rec.argsOf('patch_tag_relation.createMany')).toEqual([
-      { data: [{ patch_id: PATCH_ID, tag_id: 20 }], skipDuplicates: true }
+    expect(rec.argsOf('game_tag.createMany')).toEqual([])
+    expect(rec.argsOf('game_tag_relation.createMany')).toEqual([
+      { data: [{ game_id: GAME_ID, tag_id: 20 }], skipDuplicates: true }
     ])
     expect(db.state.tags).toHaveLength(1)
     expect(db.relatedNames()).toEqual(['寝取られ'])
@@ -283,13 +283,13 @@ describe('applyManualTagChange 的新增名解析', () => {
     const db = seed([{ id: 20, name: '寝取られ', alias: ['ntr'] }], [])
 
     await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [], addTagNames: ['寝取られ', 'NTR'] },
       UID
     )
 
-    expect(rec.argsOf('patch_tag_relation.createMany')).toEqual([
-      { data: [{ patch_id: PATCH_ID, tag_id: 20 }], skipDuplicates: true }
+    expect(rec.argsOf('game_tag_relation.createMany')).toEqual([
+      { data: [{ game_id: GAME_ID, tag_id: 20 }], skipDuplicates: true }
     ])
     expect(db.relatedNames()).toEqual(['寝取られ'])
   })
@@ -299,17 +299,17 @@ describe('applyManualTagChange 的新增名解析', () => {
     const db = seed([{ id: 20, name: '寝取られ', alias: ['ntr'] }], [])
 
     await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [], addTagNames: ['NTR'] },
       UID
     )
 
-    expect(rec.argsOf('patch_tag.findMany')[0]).toMatchObject({
+    expect(rec.argsOf('game_tag.findMany')[0]).toMatchObject({
       where: {
         OR: [{ name: { in: ['NTR'] } }, { alias: { hasSome: ['ntr'] } }]
       }
     })
-    expect(rec.argsOf('patch_tag.createMany')).toEqual([])
+    expect(rec.argsOf('game_tag.createMany')).toEqual([])
     expect(rec.argsOf(LOCK_SQL)).toEqual([[[20]]])
     expect(db.relatedNames()).toEqual(['寝取られ'])
   })
@@ -324,7 +324,7 @@ describe('applyManualTagChange 的新增名解析', () => {
     )
 
     await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [], addTagNames: ['dup'] },
       UID
     )
@@ -340,12 +340,12 @@ describe('applyManualTagChange 的删除集', () => {
     const db = seed([{ id: 10, name: '寝取られ', alias: ['ntr'] }], [10])
 
     await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [10], addTagNames: ['NTR'] },
       UID
     )
 
-    expect(rec.argsOf('patch_tag_relation.deleteMany')).toEqual([])
+    expect(rec.argsOf('game_tag_relation.deleteMany')).toEqual([])
     expect(db.relatedNames()).toEqual(['寝取られ'])
   })
 
@@ -359,16 +359,16 @@ describe('applyManualTagChange 的删除集', () => {
     )
 
     const result = await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [11, 404], addTagNames: [] },
       UID
     )
 
     expect(result).toEqual({ changed: false })
-    expect(rec.labels()).toEqual(['patch_tag_relation.findMany'])
-    expect(rec.argsOf('patch_tag_relation.findMany')).toEqual([
+    expect(rec.labels()).toEqual(['game_tag_relation.findMany'])
+    expect(rec.argsOf('game_tag_relation.findMany')).toEqual([
       {
-        where: { patch_id: PATCH_ID, tag_id: { in: [11, 404] } },
+        where: { game_id: GAME_ID, tag_id: { in: [11, 404] } },
         select: { tag_id: true }
       }
     ])
@@ -386,7 +386,7 @@ describe('applyManualTagChange 的删除集', () => {
     )
 
     const result = await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [12, 10, 11, 10], addTagNames: [] },
       UID
     )
@@ -408,22 +408,22 @@ describe('applyManualTagChange 的加锁与写入顺序', () => {
     )
 
     await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [30, 10], addTagNames: ['tag-add'] },
       UID
     )
 
     expect(rec.labels()).toEqual([
-      'patch_tag.findMany',
-      'patch_tag_relation.findMany',
+      'game_tag.findMany',
+      'game_tag_relation.findMany',
       LOCK_SQL,
-      'patch_tag_relation.createMany',
-      'patch_tag_relation.deleteMany'
+      'game_tag_relation.createMany',
+      'game_tag_relation.deleteMany'
     ])
     // 拼接顺序为 [50, 30, 10], 断言升序排序生效
     expect(rec.argsOf(LOCK_SQL)).toEqual([[[10, 30, 50]]])
-    expect(rec.argsOf('patch_tag_relation.deleteMany')).toEqual([
-      { where: { patch_id: PATCH_ID, tag_id: { in: [30, 10] } } }
+    expect(rec.argsOf('game_tag_relation.deleteMany')).toEqual([
+      { where: { game_id: GAME_ID, tag_id: { in: [30, 10] } } }
     ])
   })
 
@@ -437,7 +437,7 @@ describe('applyManualTagChange 的加锁与写入顺序', () => {
     )
 
     await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [], addTagNames: ['X'] },
       UID
     )
@@ -449,19 +449,19 @@ describe('applyManualTagChange 的加锁与写入顺序', () => {
     const db = seed([], [])
 
     await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [], addTagNames: ['b', 'あ', 'a', 'B', 'b'] },
       UID
     )
 
     expect(rec.labels()).toEqual([
-      'patch_tag.findMany',
-      'patch_tag.createMany',
-      'patch_tag.findMany',
-      'patch_tag_relation.createMany'
+      'game_tag.findMany',
+      'game_tag.createMany',
+      'game_tag.findMany',
+      'game_tag_relation.createMany'
     ])
     // 码元序: 大写在小写之前, 假名在拉丁字母之后
-    expect(rec.argsOf('patch_tag.createMany')).toEqual([
+    expect(rec.argsOf('game_tag.createMany')).toEqual([
       {
         data: ['B', 'a', 'b', 'あ'].map((name) => ({
           user_id: UID,
@@ -478,20 +478,20 @@ describe('applyManualTagChange 的加锁与写入顺序', () => {
   // 回读拿到对方建的那一行
   it('新标签被并发建好时不报错, 关联到已存在的那一行', async () => {
     const db = seed([], [])
-    rec.on('patch_tag.createMany', () => {
+    rec.on('game_tag.createMany', () => {
       db.state.tags.push({ id: 77, name: 'brand-new', alias: [] })
       return { count: 0 }
     })
 
     const result = await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [], addTagNames: ['brand-new'] },
       UID
     )
 
     expect(result).toEqual({ changed: true })
-    expect(rec.argsOf('patch_tag_relation.createMany')).toEqual([
-      { data: [{ patch_id: PATCH_ID, tag_id: 77 }], skipDuplicates: true }
+    expect(rec.argsOf('game_tag_relation.createMany')).toEqual([
+      { data: [{ game_id: GAME_ID, tag_id: 77 }], skipDuplicates: true }
     ])
   })
 
@@ -501,7 +501,7 @@ describe('applyManualTagChange 的加锁与写入顺序', () => {
     const result = await kunTx('probe', ({ tx }) =>
       applyManualTagChange(
         tx,
-        PATCH_ID,
+        GAME_ID,
         { removeTagIds: [10], addTagNames: [] },
         UID
       )
@@ -527,7 +527,7 @@ describe('差量协议在陈旧基线下的行为', () => {
     )
 
     const result = await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [], addTagNames: [] },
       UID
     )
@@ -548,7 +548,7 @@ describe('差量协议在陈旧基线下的行为', () => {
     )
 
     await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [2], addTagNames: [] },
       UID
     )
@@ -567,18 +567,18 @@ describe('差量协议在陈旧基线下的行为', () => {
     )
 
     await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [], addTagNames: ['新标签'] },
       UID
     )
 
-    expect(rec.argsOf('patch_tag.createMany')).toEqual([
+    expect(rec.argsOf('game_tag.createMany')).toEqual([
       {
         data: [{ user_id: UID, name: '新标签', source: 'self' }],
         skipDuplicates: true
       }
     ])
-    expect(rec.argsOf('patch_tag_relation.deleteMany')).toEqual([])
+    expect(rec.argsOf('game_tag_relation.deleteMany')).toEqual([])
     expect(db.relatedNames()).toEqual(['A', 'X', '治愈，催泪', '新标签'])
   })
 
@@ -591,7 +591,7 @@ describe('差量协议在陈旧基线下的行为', () => {
 
     const untouched = seed(tags, [1, 2, 3])
     await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [], addTagNames: [] },
       UID
     )
@@ -600,7 +600,7 @@ describe('差量协议在陈旧基线下的行为', () => {
     rec.reset()
     const cleared = seed(tags, [1, 2, 3])
     await saveManualTagChange(
-      PATCH_ID,
+      GAME_ID,
       { removeTagIds: [1, 2, 3], addTagNames: [] },
       UID
     )

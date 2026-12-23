@@ -42,7 +42,7 @@ export const resolveTagIdsByNames = async (
   const nameSet = new Set(unique)
   const byAlias = inputsByAliasForm(unique)
 
-  const tags = await prisma.patch_tag.findMany({
+  const tags = await prisma.game_tag.findMany({
     where: {
       OR: [{ name: { in: unique } }, { alias: termAliasFilter(unique) }]
     },
@@ -74,7 +74,7 @@ export const resolveCompanyIdsByNames = async (
   const nameSet = new Set(unique)
   const byAlias = inputsByAliasForm(unique)
 
-  const companies = await prisma.patch_company.findMany({
+  const companies = await prisma.game_company.findMany({
     where: {
       OR: [
         { name: { in: unique } },

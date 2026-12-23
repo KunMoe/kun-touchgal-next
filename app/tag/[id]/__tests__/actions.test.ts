@@ -9,13 +9,13 @@ import {
 
 const {
   getTagByIdMock,
-  getPatchByTagMock,
+  getGameByTagMock,
   listViewMock,
   verifyHeaderCookieMock,
   reactCacheEntriesMock
 } = vi.hoisted(() => ({
   getTagByIdMock: vi.fn(),
-  getPatchByTagMock: vi.fn(),
+  getGameByTagMock: vi.fn(),
   listViewMock: vi.fn(),
   verifyHeaderCookieMock: vi.fn(),
   reactCacheEntriesMock: [] as Array<{
@@ -52,7 +52,7 @@ vi.mock('~/app/api/tag/get', () => ({
 }))
 
 vi.mock('~/app/api/tag/galgame/service', () => ({
-  getPatchByTag: getPatchByTagMock
+  getGameByTag: getGameByTagMock
 }))
 
 vi.mock('~/server/viewer/fromHeaders', () => ({
@@ -81,7 +81,7 @@ beforeEach(() => {
   verifyHeaderCookieMock.mockResolvedValue({ uid: 1 })
 })
 
-const patchParams = {
+const gameParams = {
   page: 1,
   limit: 24,
   selectedType: DEFAULT_GALGAME_FILTER_VALUE,
@@ -100,7 +100,7 @@ describe('kunGetTagMetadataActions', () => {
 
     const [metadataResult, pageResult] = await Promise.all([
       kunGetTagMetadataActions({ tagId: 13 }),
-      kunGetTagPageDataActions({ ...patchParams, tagId: 13 })
+      kunGetTagPageDataActions({ ...gameParams, tagId: 13 })
     ])
 
     expect(metadataResult).toBeNull()
@@ -108,7 +108,7 @@ describe('kunGetTagMetadataActions', () => {
     expect(verifyHeaderCookieMock).toHaveBeenCalledTimes(1)
     expect(getTagByIdMock).not.toHaveBeenCalled()
     expect(listViewMock).not.toHaveBeenCalled()
-    expect(getPatchByTagMock).not.toHaveBeenCalled()
+    expect(getGameByTagMock).not.toHaveBeenCalled()
   })
 
   it('deduplicates in-flight auth and tag lookups for logged-in users', async () => {
@@ -124,11 +124,11 @@ describe('kunGetTagMetadataActions', () => {
     const response = { galgames: [], total: 0 }
     verifyHeaderCookieMock.mockReturnValue(pendingAuth)
     getTagByIdMock.mockReturnValue(pendingTag)
-    getPatchByTagMock.mockResolvedValue(response)
+    getGameByTagMock.mockResolvedValue(response)
 
     const metadataPromise = kunGetTagMetadataActions({ tagId: tag.id })
     const pageDataPromise = kunGetTagPageDataActions({
-      ...patchParams,
+      ...gameParams,
       tagId: tag.id
     })
 
@@ -138,7 +138,7 @@ describe('kunGetTagMetadataActions', () => {
     resolveAuth?.({ uid: 1 })
     await vi.waitFor(() => {
       expect(getTagByIdMock).toHaveBeenCalledTimes(1)
-      expect(getPatchByTagMock).toHaveBeenCalledTimes(1)
+      expect(getGameByTagMock).toHaveBeenCalledTimes(1)
     })
 
     resolveTag?.(tag)
@@ -149,7 +149,7 @@ describe('kunGetTagMetadataActions', () => {
 })
 
 describe('kunGetTagPageDataActions', () => {
-  it('starts the patch query before the tag query settles', async () => {
+  it('starts the game query before the tag query settles', async () => {
     let resolveTag: ((value: { id: number; name: string }) => void) | undefined
     const pendingTag = new Promise<{ id: number; name: string }>((resolve) => {
       resolveTag = resolve
@@ -157,66 +157,66 @@ describe('kunGetTagPageDataActions', () => {
     const tag = { id: 8, name: '并行标签' }
     const response = { galgames: [], total: 0 }
     getTagByIdMock.mockReturnValue(pendingTag)
-    getPatchByTagMock.mockResolvedValue(response)
+    getGameByTagMock.mockResolvedValue(response)
 
     const pageDataPromise = kunGetTagPageDataActions({
-      ...patchParams,
+      ...gameParams,
       tagId: tag.id
     })
 
     await vi.waitFor(() => {
-      expect(getPatchByTagMock).toHaveBeenCalledTimes(1)
+      expect(getGameByTagMock).toHaveBeenCalledTimes(1)
     })
 
     resolveTag?.(tag)
     await expect(pageDataPromise).resolves.toEqual({ tag, response })
   })
 
-  it('keeps tag errors ahead of patch errors', async () => {
+  it('keeps tag errors ahead of game errors', async () => {
     getTagByIdMock.mockResolvedValue('标签不存在')
-    getPatchByTagMock.mockResolvedValue('作品查询失败')
+    getGameByTagMock.mockResolvedValue('作品查询失败')
 
     await expect(
-      kunGetTagPageDataActions({ ...patchParams, tagId: 9 })
+      kunGetTagPageDataActions({ ...gameParams, tagId: 9 })
     ).resolves.toBe('标签不存在')
   })
 
-  it('returns the patch error after a successful tag lookup', async () => {
+  it('returns the game error after a successful tag lookup', async () => {
     getTagByIdMock.mockResolvedValue({ id: 10, name: '测试标签' })
-    getPatchByTagMock.mockResolvedValue('作品查询失败')
+    getGameByTagMock.mockResolvedValue('作品查询失败')
 
     await expect(
-      kunGetTagPageDataActions({ ...patchParams, tagId: 10 })
+      kunGetTagPageDataActions({ ...gameParams, tagId: 10 })
     ).resolves.toBe('作品查询失败')
   })
 
-  it('keeps a missing-tag error when the concurrent patch query rejects', async () => {
+  it('keeps a missing-tag error when the concurrent game query rejects', async () => {
     let resolveTag: ((value: string) => void) | undefined
     const pendingTag = new Promise<string>((resolve) => {
       resolveTag = resolve
     })
     getTagByIdMock.mockReturnValue(pendingTag)
-    getPatchByTagMock.mockRejectedValue(new Error('数据库不可用'))
+    getGameByTagMock.mockRejectedValue(new Error('数据库不可用'))
 
     const pageDataPromise = kunGetTagPageDataActions({
-      ...patchParams,
+      ...gameParams,
       tagId: 11
     })
     await vi.waitFor(() => {
-      expect(getPatchByTagMock).toHaveBeenCalledTimes(1)
+      expect(getGameByTagMock).toHaveBeenCalledTimes(1)
     })
 
     resolveTag?.('未找到标签')
     await expect(pageDataPromise).resolves.toBe('未找到标签')
   })
 
-  it('rethrows a patch failure after a successful tag lookup', async () => {
+  it('rethrows a game failure after a successful tag lookup', async () => {
     const error = new Error('数据库不可用')
     getTagByIdMock.mockResolvedValue({ id: 12, name: '测试标签' })
-    getPatchByTagMock.mockRejectedValue(error)
+    getGameByTagMock.mockRejectedValue(error)
 
     await expect(
-      kunGetTagPageDataActions({ ...patchParams, tagId: 12 })
+      kunGetTagPageDataActions({ ...gameParams, tagId: 12 })
     ).rejects.toBe(error)
   })
 })

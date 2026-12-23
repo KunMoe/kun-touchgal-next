@@ -4,12 +4,12 @@ import type { UserInfo } from '~/types/api/user'
 
 export const UserStats = ({ user }: { user: UserInfo }) => {
   const stats = [
-    { label: '评论', value: user._count.patch_comment, icon: MessageCircle },
-    { label: '评价', value: user._count.patch_rating, icon: FileText },
-    { label: '收藏', value: user._count.patch_favorite, icon: Star },
+    { label: '评论', value: user._count.game_comment, icon: MessageCircle },
+    { label: '评价', value: user._count.game_rating, icon: FileText },
+    { label: '收藏', value: user._count.game_favorite, icon: Star },
     {
       label: '发布资源',
-      value: user._count.patch_resource,
+      value: user._count.game_resource,
       icon: Package
     }
   ]

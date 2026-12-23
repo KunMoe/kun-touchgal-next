@@ -1,7 +1,7 @@
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { getUserInfoSchema } from '~/validations/user'
 import { viewerContextFromRequest } from '~/server/viewer/fromRequest'
-import { getUserPatchResource } from './service'
+import { getUserGameResource } from './service'
 
 export const GET = kunRoute.get({
   auth: 'user',
@@ -10,6 +10,6 @@ export const GET = kunRoute.get({
   handler: async ({ req, input, actor: viewer }) => {
     const visibility = await viewerContextFromRequest(req).visibility()
 
-    return getUserPatchResource(input, visibility, viewer)
+    return getUserGameResource(input, visibility, viewer)
   }
 })

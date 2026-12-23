@@ -35,7 +35,7 @@ const load = async (stored?: UserState) => {
   const items = new Map<string, string>()
   if (stored) {
     items.set(
-      'kun-patch-user-store',
+      'kun-touchgal-user-store',
       JSON.stringify({ state: { user: stored }, version: 1 })
     )
   }
@@ -47,8 +47,8 @@ const load = async (stored?: UserState) => {
     }
   })
   const jar = createCookieJar({
-    'kun-patch-setting-store|state|data|kunNsfwEnable': 'all',
-    'kun-patch-setting-store|version': '0'
+    'kun-touchgal-setting-store|state|data|kunNsfwEnable': 'all',
+    'kun-touchgal-setting-store|version': '0'
   })
   const session = await import('~/store/session')
   const { kunUserStore } = await import('~/store/userStore')
@@ -130,7 +130,7 @@ describe('身份三态', () => {
       // 读回存储也不行, 哪怕存储里写着 status: 'pending'
       () => {
         s.items.set(
-          'kun-patch-user-store',
+          'kun-touchgal-user-store',
           JSON.stringify({ state: { user: A, status: 'pending' }, version: 1 })
         )
         return s.loadKunStoredUid()
@@ -172,7 +172,7 @@ describe('身份三态', () => {
     const s = await load()
     s.reconcileKunSession({ user: A, unread: snapshot(1, false) })
     s.items.set(
-      'kun-patch-user-store',
+      'kun-touchgal-user-store',
       JSON.stringify({ state: { user: user(0, { name: '' }) }, version: 1 })
     )
 

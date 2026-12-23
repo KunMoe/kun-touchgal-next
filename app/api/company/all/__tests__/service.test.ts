@@ -18,7 +18,7 @@ vi.mock('~/lib/redis', () => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_company: {
+    game_company: {
       findMany: findManyMock,
       count: countMock
     }

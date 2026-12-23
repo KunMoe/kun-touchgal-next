@@ -9,7 +9,7 @@ const {
   invalidateMock,
   enqueueBatchMock,
   kickDrainMock,
-  patchContentMock,
+  gameContentMock,
   tx
 } = vi.hoisted(() => {
   const updateMock = vi.fn()
@@ -23,17 +23,17 @@ const {
     invalidateMock: vi.fn(),
     enqueueBatchMock: vi.fn(),
     kickDrainMock: vi.fn(),
-    patchContentMock: vi.fn(),
+    gameContentMock: vi.fn(),
     tx: {
-      patch_tag: { update: updateMock },
-      patch_tag_relation: { findMany: relationFindManyMock }
+      game_tag: { update: updateMock },
+      game_tag_relation: { findMany: relationFindManyMock }
     }
   }
 })
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_tag: {
+    game_tag: {
       findFirst: findFirstMock,
       findUnique: findUniqueMock
     },
@@ -50,9 +50,9 @@ vi.mock('~/server/search/sync', () => ({
   kickSearchOutboxDrain: kickDrainMock
 }))
 
-// 关联补丁的详情与简介内嵌标签 / 会社名, 改名与删除要失效它们 (D06-01)
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCacheByPatchId: patchContentMock
+// 关联游戏的详情与简介内嵌标签 / 会社名, 改名与删除要失效它们 (D06-01)
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCacheByGameId: gameContentMock
 }))
 
 import { Prisma } from '~/prisma/generated/prisma/client'
@@ -77,24 +77,24 @@ describe('updateTag 搜索索引同步', () => {
     findFirstMock.mockResolvedValue(null)
     findUniqueMock.mockResolvedValue({ id: 1, name: 'AVG-old', alias: [] })
     updateMock.mockResolvedValue(TAG_ROW)
-    relationFindManyMock.mockResolvedValue([{ patch_id: 11 }, { patch_id: 12 }])
+    relationFindManyMock.mockResolvedValue([{ game_id: 11 }, { game_id: 12 }])
     transactionMock.mockImplementation(async (fn) => fn(tx))
     invalidateMock.mockResolvedValue(undefined)
     enqueueBatchMock.mockResolvedValue(undefined)
   })
 
-  it('改名时在事务内为全部关联 patch 入队，提交后 kick', async () => {
+  it('改名时在事务内为全部关联 game 入队，提交后 kick', async () => {
     await expect(updateTag(INPUT)).resolves.toEqual(TAG)
 
     expect(relationFindManyMock).toHaveBeenCalledWith({
       where: { tag_id: 1 },
-      select: { patch_id: true }
+      select: { game_id: true }
     })
     // 入队作用在事务 tx 上，与标签变更原子提交
     expect(enqueueBatchMock).toHaveBeenCalledWith(tx, [11, 12])
     expect(kickDrainMock).toHaveBeenCalledTimes(1)
     expect(invalidateMock).toHaveBeenCalledTimes(1)
-    expect(patchContentMock.mock.calls).toEqual([[[11, 12]]])
+    expect(gameContentMock.mock.calls).toEqual([[[11, 12]]])
   })
 
   it('仅改简介/别名（name 未变）不查关系、入队空数组、不 kick', async () => {
@@ -105,8 +105,8 @@ describe('updateTag 搜索索引同步', () => {
     expect(relationFindManyMock).not.toHaveBeenCalled()
     expect(enqueueBatchMock).toHaveBeenCalledWith(tx, [])
     expect(kickDrainMock).not.toHaveBeenCalled()
-    // 别名在简介里没有界面消费方, 不扇出到关联补丁 (KUN_TTL_TOLERATED)
-    expect(patchContentMock).not.toHaveBeenCalled()
+    // 别名在简介里没有界面消费方, 不扇出到关联游戏 (KUN_TTL_TOLERATED)
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 
   it('重名冲突时返回错误、不更新、不入队', async () => {

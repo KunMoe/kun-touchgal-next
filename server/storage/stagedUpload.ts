@@ -21,7 +21,7 @@ import {
 
 // 资源直传的「暂存 → 转正」边界 (T19)。上传者只决定字节: 暂存对象叫什么、令牌里记什么、
 // 对象够不够格转正、转正后带什么元数据, 都只在这个模块里定。正式 key 由 bindUploadedResource
-// 拼 (补丁 id 与随机段是它的), 末段的名字只取这里读回的 fileName。init / complete 路由与
+// 拼 (游戏 id 与随机段是它的), 末段的名字只取这里读回的 fileName。init / complete 路由与
 // bindUploadedResource 是仅有的三个调用方; 上传会话仍是 Redis 里的一枚令牌, 没有持久化状态
 
 const STAGING_PREFIX = 'patch/tmp/'

@@ -1,10 +1,10 @@
 import type { KunIsoDate } from '~/types/date'
 
-export interface PatchResourceLinkSummary {
+export interface GameResourceLinkSummary {
   size: string
 }
 
-export interface PatchResource {
+export interface GameResource {
   id: number
   name: string
   section: string
@@ -14,10 +14,10 @@ export interface PatchResource {
   platform: string[]
   emulatorType: string[]
   modelName: string
-  primaryLink: PatchResourceLinkSummary | null
+  primaryLink: GameResourceLinkSummary | null
   download: number
-  patchId: number
-  patchName: string
+  gameId: number
+  gameName: string
   created: KunIsoDate
   user: KunUser & {
     resourceCount: number
@@ -26,6 +26,6 @@ export interface PatchResource {
 }
 
 export interface ResourceListResponse {
-  resources: PatchResource[]
+  resources: GameResource[]
   total: number
 }

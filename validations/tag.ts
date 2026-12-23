@@ -65,7 +65,7 @@ const galgameListQuerySchema = galgameSchema
     )
   })
 
-export const getPatchByTagSchema = z
+export const getGameByTagSchema = z
   .object({
     tagId: kunId('标签 ID')
   })

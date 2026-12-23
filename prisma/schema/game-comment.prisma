@@ -1,0 +1,50 @@
+model game_comment {
+  id                   Int     @id @default(autoincrement())
+  content              String  @default("") @db.VarChar(10007)
+  content_html         String  @default("") @db.Text
+  content_html_version Int     @default(0)
+  edit                 String  @default("")
+  is_spoiler           Boolean @default(false)
+  // 0 - 正常, 1 - 待审核 (仅作者与 role >= 3 可见),
+  // 2 - 隐藏 (前台对所有人不可见, 仅 /admin 可见)
+  status               Int     @default(0)
+
+  like_by user_game_comment_like_relation[]
+  report  game_report[]
+
+  reply       game_comment[] @relation("comment_reply")
+  parent_id   Int?
+  parent      game_comment?  @relation("comment_reply", fields: [parent_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user_id     Int
+  user        user           @relation("user_game_comment", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  game_id     Int            @map("patch_id")
+  game        game           @relation("game_comment", fields: [game_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  // 资源级评论: 非空时该评论属于资源详情页评论区, 不计入 game.comment_count
+  resource_id Int?
+  resource    game_resource? @relation("game_resource_comment", fields: [resource_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  created DateTime @default(now())
+  updated DateTime @updatedAt
+
+  @@index([game_id, parent_id, created(sort: Desc), id(sort: Desc)])
+  @@index([parent_id])
+  @@index([user_id, created(sort: Desc)])
+  @@index([resource_id])
+  @@map("patch_comment")
+}
+
+model user_game_comment_like_relation {
+  id Int @id @default(autoincrement())
+
+  user_id    Int
+  user       user         @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  comment_id Int
+  comment    game_comment @relation(fields: [comment_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  created DateTime @default(now())
+  updated DateTime @updatedAt
+
+  @@unique([user_id, comment_id])
+  @@index([comment_id])
+  @@map("user_patch_comment_like_relation")
+}

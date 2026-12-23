@@ -17,7 +17,7 @@ export interface GalgameEditFields {
   steamId: number | null
   dlsiteCode: string | null
   officialLink: string | null
-  // 顺序有含义 (第一个别名进详情页的 SEO 信息): 按 patch_alias.id 升序, 即写入时的顺序
+  // 顺序有含义 (第一个别名进详情页的 SEO 信息): 按 game_alias.id 升序, 即写入时的顺序
   alias: string[]
 }
 
@@ -62,7 +62,7 @@ export const normalizeGalgameEditInput = (
   released: input.released,
   ...normalizeGalgameExternalIds(input),
   officialLink: normalizeOfficialLink(input.officialLink),
-  // patch_alias 无 (patch_id, name) 唯一约束, skipDuplicates 挡不住批内重复, 在这里去重
+  // game_alias 无 (game_id, name) 唯一约束, skipDuplicates 挡不住批内重复, 在这里去重
   alias: normalizeStringArray(input.alias)
 })
 
@@ -80,9 +80,9 @@ export const GALGAME_EDIT_SELECT = {
   dlsite_code: true,
   official_link: true,
   alias: { select: { name: true }, orderBy: { id: 'asc' } }
-} satisfies Prisma.patchSelect
+} satisfies Prisma.gameSelect
 
-type GalgameEditRow = Prisma.patchGetPayload<{
+type GalgameEditRow = Prisma.gameGetPayload<{
   select: typeof GALGAME_EDIT_SELECT
 }>
 
@@ -104,8 +104,8 @@ export const galgameEditFieldsFromRow = (
   alias: row.alias.map((alias) => alias.name)
 })
 
-// 编辑的并发令牌: 表单打开时读一次、提交时带回, 服务端在 patch 行锁下与当前值比。
-// 不用 patch.updated: 它是 @updatedAt, 下载计数等无关写入也会推进。
+// 编辑的并发令牌: 表单打开时读一次、提交时带回, 服务端在 game 行锁下与当前值比。
+// 不用 game.updated: 它是 @updatedAt, 下载计数等无关写入也会推进。
 // officialLink 是后加的字段, 只在有值时追加在末尾: 没有官方链接的行, 指纹与加这一列之前的 10 元
 // 数组逐字节相同, 跨着那次发布开着的编辑页按旧指纹提交不会被判成冲突 (表单 store 不持久化,
 // 判冲突就是让人刷新、丢掉填了一半的内容)。多一个元素的数组与 10 元数组的 JSON 不会相同

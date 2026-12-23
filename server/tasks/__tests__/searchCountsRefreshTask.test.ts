@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GalgameSearchCountsDoc } from '~/server/search/document'
 
 const {
-  patchFindManyMock,
+  gameFindManyMock,
   applyCountsMock,
   withSearchWriterMock,
   getMeiliClientMock,
   getKvHashAllMock,
   setKvHashFieldsMock
 } = vi.hoisted(() => ({
-  patchFindManyMock: vi.fn(),
+  gameFindManyMock: vi.fn(),
   applyCountsMock: vi.fn(),
   withSearchWriterMock: vi.fn(),
   getMeiliClientMock: vi.fn(),
@@ -18,7 +18,7 @@ const {
 }))
 
 vi.mock('~/prisma', () => ({
-  prisma: { patch: { findMany: patchFindManyMock } }
+  prisma: { game: { findMany: gameFindManyMock } }
 }))
 
 vi.mock('~/lib/meilisearch', () => ({
@@ -54,7 +54,7 @@ const writer = {
   applyCounts: applyCountsMock
 }
 
-interface PatchCountsRow {
+interface GameCountsRow {
   id: number
   view: number
   download: number
@@ -66,8 +66,8 @@ interface PatchCountsRow {
 
 const makeRow = (
   id: number,
-  overrides: Partial<PatchCountsRow> = {}
-): PatchCountsRow => ({
+  overrides: Partial<GameCountsRow> = {}
+): GameCountsRow => ({
   id,
   view: 10,
   download: 5,
@@ -78,7 +78,7 @@ const makeRow = (
   ...overrides
 })
 
-const docOf = (row: PatchCountsRow): GalgameSearchCountsDoc => ({
+const docOf = (row: GameCountsRow): GalgameSearchCountsDoc => ({
   id: row.id,
   view: row.view,
   download: row.download,
@@ -89,18 +89,18 @@ const docOf = (row: PatchCountsRow): GalgameSearchCountsDoc => ({
   avgRating: row.rating_stat?.avg_overall ?? 0
 })
 
-const fpOf = (row: PatchCountsRow) => countsFingerprint(docOf(row))
+const fpOf = (row: GameCountsRow) => countsFingerprint(docOf(row))
 
 // findMany 是游标分页：先返回给定批次，再返回空数组终止循环
-const mockRowsOnce = (rows: PatchCountsRow[]) => {
-  patchFindManyMock.mockResolvedValueOnce(rows).mockResolvedValueOnce([])
+const mockRowsOnce = (rows: GameCountsRow[]) => {
+  gameFindManyMock.mockResolvedValueOnce(rows).mockResolvedValueOnce([])
 }
 
 const pushedDocs = (call: number): GalgameSearchCountsDoc[] =>
   applyCountsMock.mock.calls[call][0]
 
 beforeEach(() => {
-  patchFindManyMock.mockReset()
+  gameFindManyMock.mockReset()
   // 默认全部写入: 原样返回传入的文档
   applyCountsMock
     .mockReset()
@@ -135,7 +135,7 @@ describe('searchCountsRefreshJob 与出箱共用写锁', () => {
     await runTask()
 
     expect(withSearchWriterMock).not.toHaveBeenCalled()
-    expect(patchFindManyMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).not.toHaveBeenCalled()
   })
 
   it('经写锁运行, 锁被占着时等 drain 放锁 (两者在同一秒触发)', async () => {
@@ -166,7 +166,7 @@ describe('searchCountsRefreshJob 与出箱共用写锁', () => {
 
     await runTask()
 
-    expect(patchFindManyMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).not.toHaveBeenCalled()
     expect(kunLog).toHaveBeenCalledExactlyOnceWith(
       'search.counts_refresh_skipped',
       { waitSec: 90 }
@@ -270,7 +270,7 @@ describe('refreshSearchCounts 快照 diff', () => {
     const r2 = makeRow(2) // 未变（快照命中）
     const r3 = makeRow(3, { download: 77 }) // 变
     getKvHashAllMock.mockResolvedValue({ '2': fpOf(r2) })
-    patchFindManyMock
+    gameFindManyMock
       .mockResolvedValueOnce([r1, r2])
       .mockResolvedValueOnce([r3])
       .mockResolvedValueOnce([])
@@ -283,8 +283,8 @@ describe('refreshSearchCounts 快照 diff', () => {
     expect(pushedDocs(0).map((d) => d.id)).toEqual([1])
     expect(pushedDocs(1).map((d) => d.id)).toEqual([3])
     // 游标随批推进：即便 r2 未变，lastId 也推进到 2，第三批查 id>3
-    expect(patchFindManyMock.mock.calls[1][0].where).toEqual({ id: { gt: 2 } })
-    expect(patchFindManyMock.mock.calls[2][0].where).toEqual({ id: { gt: 3 } })
+    expect(gameFindManyMock.mock.calls[1][0].where).toEqual({ id: { gt: 2 } })
+    expect(gameFindManyMock.mock.calls[2][0].where).toEqual({ id: { gt: 3 } })
     // 每批独立写回各自变更指纹
     expect(setKvHashFieldsMock).toHaveBeenNthCalledWith(1, 'search:counts:fp', {
       '1': fpOf(r1)
@@ -296,7 +296,7 @@ describe('refreshSearchCounts 快照 diff', () => {
 
   it('写锁丢失或关停 (writer.signal 中止) 时停在两批之间, 抛出中止原因', async () => {
     const reason = new Error('lease lost')
-    patchFindManyMock
+    gameFindManyMock
       .mockResolvedValueOnce([makeRow(1)])
       .mockResolvedValueOnce([makeRow(2)])
     applyCountsMock.mockImplementationOnce(
@@ -308,7 +308,7 @@ describe('refreshSearchCounts 快照 diff', () => {
 
     await expect(refreshSearchCounts(writer)).rejects.toBe(reason)
 
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     // 已写入的那一批照常写回快照
     expect(setKvHashFieldsMock).toHaveBeenCalledOnce()
   })

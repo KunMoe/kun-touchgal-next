@@ -7,7 +7,7 @@ interface BuildGalgameWhereOptions {
   selectedLanguage?: string
   selectedPlatform?: string
   minRatingCount?: number
-  visibilityWhere: Prisma.patchWhereInput
+  visibilityWhere: Prisma.gameWhereInput
 }
 
 // 发售年月筛选的规范形: 语义相同的输入得到深相等的值。Prisma 与 Meilisearch
@@ -57,15 +57,15 @@ export const canonicalizeGalgameDateQuery = (
 export const buildGalgameDateFilter = (
   years: string[],
   months: string[]
-): Prisma.patchWhereInput => {
+): Prisma.gameWhereInput => {
   const query = canonicalizeGalgameDateQuery(years, months)
   if (query.kind === 'any') {
     return {}
   }
 
-  const dateConditions: Prisma.patchWhereInput[] = query.special.map(
-    (year) => ({ released: year })
-  )
+  const dateConditions: Prisma.gameWhereInput[] = query.special.map((year) => ({
+    released: year
+  }))
 
   if (query.months === 'all') {
     dateConditions.push(
@@ -98,7 +98,7 @@ export const buildGalgameWhere = ({
   selectedPlatform = 'all',
   minRatingCount = 0,
   visibilityWhere
-}: BuildGalgameWhereOptions): Prisma.patchWhereInput => {
+}: BuildGalgameWhereOptions): Prisma.gameWhereInput => {
   return {
     ...(selectedType !== 'all' && { type: { has: selectedType } }),
     ...(selectedLanguage !== 'all' && { language: { has: selectedLanguage } }),
@@ -117,7 +117,7 @@ export const buildGalgameWhere = ({
 const buildGalgamePrimaryOrderBy = (
   sortField: GalgameSortField,
   sortOrder: GalgameSortOrder
-): Prisma.patchOrderByWithRelationInput => {
+): Prisma.gameOrderByWithRelationInput => {
   if (sortField === 'favorite') {
     return { favorite_count: sortOrder }
   }
@@ -132,10 +132,10 @@ const buildGalgamePrimaryOrderBy = (
     return { released_sort: { sort: sortOrder, nulls: 'last' } }
   }
 
-  // 其余字段与列同名。新增排序字段要么在上面写分支, 要么 (与 patch 的列同名时) 加进这张
-  // 列名表, 否则这里类型检查不过; 表里写了 patch 上没有的名字会被 Extract 剔掉, 同样不过
+  // 其余字段与列同名。新增排序字段要么在上面写分支, 要么 (与 game 的列同名时) 加进这张
+  // 列名表, 否则这里类型检查不过; 表里写了 game 上没有的名字会被 Extract 剔掉, 同样不过
   const column: Extract<
-    keyof Prisma.patchOrderByWithRelationInput,
+    keyof Prisma.gameOrderByWithRelationInput,
     'resource_update_time' | 'created' | 'view' | 'download'
   > = sortField
   return { [column]: sortOrder }
@@ -146,7 +146,7 @@ const buildGalgamePrimaryOrderBy = (
 export const buildGalgameOrderBy = (
   sortField: GalgameSortField,
   sortOrder: GalgameSortOrder
-): [Prisma.patchOrderByWithRelationInput, KunIdTail] => [
+): [Prisma.gameOrderByWithRelationInput, KunIdTail] => [
   buildGalgamePrimaryOrderBy(sortField, sortOrder),
   { id: 'desc' }
 ]

@@ -1,9 +1,9 @@
-import { invalidatePatchCommentCache } from '~/server/patch/comment/cache'
+import { invalidateGameCommentCache } from '~/server/game/comment/cache'
 import {
-  invalidatePatchContentCache,
-  invalidatePatchContentCacheByPatchId
-} from '~/server/patch/cache'
-import { invalidatePatchResourceDetailCache } from '~/server/patch/resource/cache'
+  invalidateGameContentCache,
+  invalidateGameContentCacheByGameId
+} from '~/server/game/cache'
+import { invalidateGameResourceDetailCache } from '~/server/game/resource/cache'
 import { invalidateResourceListCache } from '~/server/resource/cache'
 import { invalidateUserPendingResourceCache } from '~/server/resource/pendingResourceCache'
 import { invalidateTagListCache } from '~/server/tag/cache'
@@ -14,37 +14,37 @@ import type { KunCacheTarget } from './plan'
 import type { KunTxContext } from '~/server/db/tx'
 
 // 规划结果的执行: 把目标映射到各缓存模块现有的失效 helper。失效与失效之间没有顺序约束;
-// 要单条命令完成的 (补丁详情两键一条 DEL) 由 helper 自己保证
+// 要单条命令完成的 (游戏详情两键一条 DEL) 由 helper 自己保证
 
 type KunInvalidation = [key: string, run: () => Promise<unknown>]
 
 const ascending = (ids: number[]) => [...new Set(ids)].sort((a, b) => a - b)
 
-// key 由缓存种类与作用的 id 组成, 同一事务里重复登记同一批不会重复执行。按 patch 分片的缓存
-// 一种一条, 补丁详情按 id 回库查的合成一次查询
+// key 由缓存种类与作用的 id 组成, 同一事务里重复登记同一批不会重复执行。按 game 分片的缓存
+// 一种一条, 游戏详情按 id 回库查的合成一次查询
 const toInvalidations = (
   targets: readonly KunCacheTarget[]
 ): KunInvalidation[] => {
   const commentPageIds: number[] = []
   const contentUniqueIds: string[] = []
-  const contentPatchIds: number[] = []
+  const contentGameIds: number[] = []
   const resourceDetailIds: number[] = []
   const pendingOwnerIds: number[] = []
   const flags = new Set<KunCacheTarget['cache']>()
   for (const target of targets) {
     switch (target.cache) {
       case 'commentPage':
-        commentPageIds.push(target.patchId)
+        commentPageIds.push(target.gameId)
         break
-      case 'patchContent':
+      case 'gameContent':
         if (target.uniqueId !== undefined) {
           contentUniqueIds.push(target.uniqueId)
         } else {
-          contentPatchIds.push(target.patchId)
+          contentGameIds.push(target.gameId)
         }
         break
       case 'resourceDetail':
-        resourceDetailIds.push(target.patchId)
+        resourceDetailIds.push(target.gameId)
         break
       case 'pendingResource':
         pendingOwnerIds.push(target.uid)
@@ -60,20 +60,20 @@ const toInvalidations = (
     invalidations.push([
       `commentPage:${commentPages.join(',')}`,
       () =>
-        Promise.all(commentPages.map((id) => invalidatePatchCommentCache(id)))
+        Promise.all(commentPages.map((id) => invalidateGameCommentCache(id)))
     ])
   }
   for (const uniqueId of [...new Set(contentUniqueIds)].sort()) {
     invalidations.push([
-      `patchContent:unique:${uniqueId}`,
-      () => invalidatePatchContentCache(uniqueId)
+      `gameContent:unique:${uniqueId}`,
+      () => invalidateGameContentCache(uniqueId)
     ])
   }
-  const contentIds = ascending(contentPatchIds)
+  const contentIds = ascending(contentGameIds)
   if (contentIds.length) {
     invalidations.push([
-      `patchContent:${contentIds.join(',')}`,
-      () => invalidatePatchContentCacheByPatchId(contentIds)
+      `gameContent:${contentIds.join(',')}`,
+      () => invalidateGameContentCacheByGameId(contentIds)
     ])
   }
   const resourceDetails = ascending(resourceDetailIds)
@@ -82,7 +82,7 @@ const toInvalidations = (
       `resourceDetail:${resourceDetails.join(',')}`,
       () =>
         Promise.all(
-          resourceDetails.map((id) => invalidatePatchResourceDetailCache(id))
+          resourceDetails.map((id) => invalidateGameResourceDetailCache(id))
         )
     ])
   }

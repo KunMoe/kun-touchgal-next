@@ -3,7 +3,7 @@ import {
   findTaxonomyViolations,
   isMembershipViolation
 } from '~/validations/resourceTaxonomy'
-import { patchResourceCreateSchema } from '~/validations/patch'
+import { gameResourceCreateSchema } from '~/validations/game'
 import { RESOURCE_SECTION_TYPE_MAP } from '~/constants/resource'
 import type {
   ResourceTaxonomyRow,
@@ -24,7 +24,7 @@ const violationsOf = (fields: Partial<ResourceTaxonomyRow>) =>
 
 // 资源校验里与分类无关、能通过的其余字段
 const acceptedRest = {
-  patchId: 1,
+  gameId: 1,
   name: '测试资源',
   note: '',
   links: [
@@ -225,7 +225,7 @@ describe('findTaxonomyViolations', () => {
     expect(row.type).toHaveLength(11)
     expect(findTaxonomyViolations(row)).toEqual([])
     expect(
-      patchResourceCreateSchema.safeParse({ ...acceptedRest, ...row }).success
+      gameResourceCreateSchema.safeParse({ ...acceptedRest, ...row }).success
     ).toBe(false)
   })
 })
@@ -317,7 +317,7 @@ describe('判据与资源校验对同一份输入的结论一致', () => {
 
   it('校验放行 ⟺ 判据除孤儿值外没有违规', () => {
     const disagreements = rows.filter((row) => {
-      const accepted = patchResourceCreateSchema.safeParse({
+      const accepted = gameResourceCreateSchema.safeParse({
         ...acceptedRest,
         ...row
       }).success

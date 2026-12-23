@@ -8,7 +8,7 @@ import {
   DropdownTrigger
 } from '~/components/ui/Dropdown'
 import { MoreVertical } from 'lucide-react'
-import { buildPatchLink } from './buildPatchLink'
+import { buildGameLink } from './buildGameLink'
 import type { AdminReport } from '~/types/api/admin'
 
 interface Props {
@@ -16,7 +16,7 @@ interface Props {
 }
 
 export const ReportHandler = ({ report }: Props) => {
-  const patchLink = buildPatchLink(report)
+  const gameLink = buildGameLink(report)
   // 资源评论的深链落点是资源详情页而非游戏详情页, 文案跟着落点走
   const isResourceComment =
     report.targetType === 'comment' && !!report.comment?.resourceId
@@ -24,7 +24,7 @@ export const ReportHandler = ({ report }: Props) => {
     ? `/user/${report.reportedUser.id}/comment`
     : ''
   const disabledKeys = [
-    ...(patchLink ? [] : ['game']),
+    ...(gameLink ? [] : ['game']),
     ...(userLink ? [] : ['user'])
   ]
 
@@ -44,8 +44,8 @@ export const ReportHandler = ({ report }: Props) => {
         <DropdownItem
           key="game"
           onPress={() => {
-            if (patchLink) {
-              window.open(patchLink, '_blank', 'noopener,noreferrer')
+            if (gameLink) {
+              window.open(gameLink, '_blank', 'noopener,noreferrer')
             }
           }}
         >

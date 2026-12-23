@@ -3,7 +3,7 @@ import {
   adminDeleteCommentSchema
 } from '~/validations/admin'
 import { kunRoute } from '~/app/api/utils/kunRoute'
-import { patchCommentUpdateSchema } from '~/validations/patch'
+import { gameCommentUpdateSchema } from '~/validations/game'
 import { getComment } from './get'
 import { updateComment } from './update'
 import { deleteComment } from '~/server/admin/comment/delete'
@@ -19,7 +19,7 @@ export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'admin.access',
   audit: ['comment.update'],
-  input: patchCommentUpdateSchema,
+  input: gameCommentUpdateSchema,
   handler: ({ input, actor }) => updateComment(input, actor)
 })
 

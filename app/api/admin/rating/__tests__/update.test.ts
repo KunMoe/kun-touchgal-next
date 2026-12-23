@@ -22,7 +22,7 @@ const transactionClient = {
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_rating: { findUnique: findRatingMock },
+    game_rating: { findUnique: findRatingMock },
     user: { findUnique: findAdminMock },
     $transaction: transactionMock
   }
@@ -55,7 +55,7 @@ beforeEach(() => {
     spoiler_level: 'none',
     status: 0,
     user_id: 101,
-    patch_id: 10,
+    game_id: 10,
     created,
     updated: created
   })
@@ -102,7 +102,7 @@ describe('updateRating', () => {
             user_id: 99,
             actor_name: 'admin',
             content:
-              '管理员 admin 更新了一条评价的简评\n原评价: {"id":1,"recommend":"yes","overall":8,"play_status":"finished_main","short_summary":"old","spoiler_level":"none","status":0,"user_id":101,"patch_id":10,"created":"2026-01-01T00:00:00.000Z","updated":"2026-01-01T00:00:00.000Z"}'
+              '管理员 admin 更新了一条评价的简评\n原评价: {"id":1,"recommend":"yes","overall":8,"play_status":"finished_main","short_summary":"old","spoiler_level":"none","status":0,"user_id":101,"game_id":10,"created":"2026-01-01T00:00:00.000Z","updated":"2026-01-01T00:00:00.000Z"}'
           }
         }
       ]

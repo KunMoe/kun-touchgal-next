@@ -1,7 +1,7 @@
 import { resourceSchema } from '~/validations/resource'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { viewerContextFromRequest } from '~/server/viewer/fromRequest'
-import { getPatchResource } from './service'
+import { getGameResource } from './service'
 
 export const GET = kunRoute.get({
   auth: 'optional',
@@ -11,6 +11,6 @@ export const GET = kunRoute.get({
       personalizedByPendingResource: true
     })
 
-    return getPatchResource(input, view)
+    return getGameResource(input, view)
   }
 })

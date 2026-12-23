@@ -72,7 +72,7 @@ const CropImage = ({ src }: { src: string }) => (
   />
 )
 
-// 资源详情页的游戏摘要卡片 (components/patch/resource-detail/GalgameSummaryCard.tsx)
+// 资源详情页的游戏摘要卡片 (components/game/resource-detail/GalgameSummaryCard.tsx)
 const SummaryImage = ({ src }: { src: string }) => {
   const [bannerFailed, setBannerFailed] = useState(false)
   return (

@@ -12,7 +12,7 @@ export const getUserProfile = async (
 ) => {
   const currentUserUid = viewer?.uid ?? 0
   const isSelf = currentUserUid === input.id
-  const [data, userFavoritePatchCount, followRelation] = await Promise.all([
+  const [data, userFavoriteGameCount, followRelation] = await Promise.all([
     prisma.user.findUnique({
       where: { id: input.id },
       // 邮箱只回给本人: 他人视角不读这一列 (prisma/columnPolicy.ts 的全局 omit)。omit 的值不是
@@ -21,10 +21,10 @@ export const getUserProfile = async (
       include: {
         _count: {
           select: {
-            patch_resource: true,
-            patch: true,
-            patch_comment: true,
-            patch_rating: true,
+            game_resource: true,
+            game: true,
+            game_comment: true,
+            game_rating: true,
             followed_by: true,
             follows: true
           }
@@ -32,7 +32,7 @@ export const getUserProfile = async (
       }
     }),
     // 他人只数公开收藏夹里的收藏 (X15-01)
-    prisma.user_patch_favorite_folder_relation.count({
+    prisma.user_game_favorite_folder_relation.count({
       where: {
         folder: getFavoriteFolderVisibilityWhere(input.id, currentUserUid)
       }
@@ -71,7 +71,7 @@ export const getUserProfile = async (
     isFollow: Boolean(followRelation),
     _count: {
       ...count,
-      patch_favorite: userFavoritePatchCount
+      game_favorite: userFavoriteGameCount
     }
   }
 

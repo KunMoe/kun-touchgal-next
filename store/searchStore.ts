@@ -32,7 +32,7 @@ export const useSearchStore = create<SearchStoreState>()(
       resetData: () => set({ data: initialState })
     }),
     {
-      name: 'kun-patch-search-store-v3',
+      name: 'kun-touchgal-search-store-v3',
       storage: createJSONStorage(() => window.localStorage),
       skipHydration: true
     }

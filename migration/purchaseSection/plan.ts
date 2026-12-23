@@ -195,15 +195,15 @@ export const createPurchaseClaimTable = () => {
     steam: (id) => steam.get(id)
   }
   const hold = (
-    patchId: number,
+    gameId: number,
     held: { dlsiteCode?: string | null; steamId?: number | null }
   ) => {
     const code = normalizeExternalId('dlsite', held.dlsiteCode)
     if (code) {
-      dlsite.set(code, patchId)
+      dlsite.set(code, gameId)
     }
     if (typeof held.steamId === 'number') {
-      steam.set(held.steamId, patchId)
+      steam.set(held.steamId, gameId)
     }
   }
   return { claims, hold }

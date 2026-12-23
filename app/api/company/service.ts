@@ -22,9 +22,9 @@ export const companyDetailSelect = {
       avatar: true
     }
   }
-} satisfies Prisma.patch_companySelect
+} satisfies Prisma.game_companySelect
 
-type CompanyDetailRow = Prisma.patch_companyGetPayload<{
+type CompanyDetailRow = Prisma.game_companyGetPayload<{
   select: typeof companyDetailSelect
 }>
 
@@ -47,7 +47,7 @@ export const getCompanyById = async (
 ): Promise<CompanyDetail | null> => {
   const { companyId } = input
 
-  const row = await prisma.patch_company.findUnique({
+  const row = await prisma.game_company.findUnique({
     where: { id: companyId },
     select: companyDetailSelect
   })

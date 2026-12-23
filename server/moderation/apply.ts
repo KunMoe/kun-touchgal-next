@@ -10,7 +10,7 @@ import { kunServerEnv } from '~/config/env.server'
 import { kunLog } from '~/lib/log.server'
 import { toDependencyFailure } from '~/lib/resilience/failure'
 import { kunTx } from '~/server/db/tx'
-import { pinPatchRowsOfComments } from '~/server/db/locks'
+import { pinGameRowsOfComments } from '~/server/db/locks'
 import { transitionComments } from '~/server/content/comment/transition'
 import { transitionRatings } from '~/server/content/rating/transition'
 import { transitionResources } from '~/server/content/resource/transition'
@@ -156,7 +156,7 @@ export const applyModerationVerdict = async (
   const outcome = await kunTx('moderation.apply', async (ctx) => {
     const { tx } = ctx
     const contentId = task.content_id ?? 0
-    // 裁决按 user → (评论先钉住 patch 行) → 内容行 → task 取锁 (LOCK_PROTOCOL 规则 U、
+    // 裁决按 user → (评论先钉住 game 行) → 内容行 → task 取锁 (LOCK_PROTOCOL 规则 U、
     // P 的例外、C、S).
     // 普通内容只需 FOR KEY SHARE 阻止 user 被删除; avatar/bio 会更新
     // user 行, 首次直接取 FOR UPDATE, 避免并发裁决从 KEY SHARE 升级时死锁.
@@ -170,8 +170,8 @@ export const applyModerationVerdict = async (
 
         switch (task.content_type) {
           case 'comment':
-            // 评论行之前先钉住 patch 行: 裁决让评论公开或下架时计数触发器要改它
-            await pinPatchRowsOfComments(tx, [contentId])
+            // 评论行之前先钉住 game 行: 裁决让评论公开或下架时计数触发器要改它
+            await pinGameRowsOfComments(tx, [contentId])
             await tx.$executeRaw`SELECT id FROM patch_comment WHERE id = ${contentId} FOR UPDATE`
             break
           case 'rating':

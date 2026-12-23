@@ -60,8 +60,8 @@ export const getUserInfo = async (
       include: {
         _count: {
           select: {
-            patch_resource: true,
-            patch: true
+            game_resource: true,
+            game: true
           }
         }
       }

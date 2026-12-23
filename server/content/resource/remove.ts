@@ -1,8 +1,8 @@
 import {
   cleanupResourceCommentNotifications,
   enqueueResourceLinkDeletions,
-  recalcPatchType
-} from '~/server/patch/resource/_helper'
+  recalcGameType
+} from '~/server/game/resource/_helper'
 import { recordKunChanges } from '~/server/cache/publish'
 import { invalidateUserSession } from '~/server/auth/sessionCache'
 import { deleteOrphanReports } from '~/server/report/pending'
@@ -14,7 +14,7 @@ import { kickS3DeletionDrain } from '~/server/storage/s3Outbox'
 import { purgeContentDerivatives } from '~/server/content/derivatives'
 import { recordContentChanges } from '~/server/content/changes'
 import { applyContentGuard } from '~/server/content/guard'
-import { lockPatchRows } from '~/server/db/locks'
+import { lockGameRows } from '~/server/db/locks'
 import { revokeCredits } from '~/server/points/account'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { ResourceStatus } from '~/constants/contentStatus'
@@ -26,7 +26,7 @@ import type { KunTxContext } from '~/server/db/tx'
 
 export type ResourceRemovalGuard = ContentGuard<ResourceStatus>
 
-type ResourceRow = Prisma.patch_resourceGetPayload<{ include: { links: true } }>
+type ResourceRow = Prisma.game_resourceGetPayload<{ include: { links: true } }>
 
 export type SkippedResource = SkippedContent<ResourceStatus>
 
@@ -43,7 +43,7 @@ export const planResourceRemoval = async (
   options: {
     guard?: ResourceRemovalGuard
     // 是否收回发布奖励。没有默认值: 每个入口都要表态。扣分在 execute 里删除之后才写,
-    // 守卫没过就不会发生; 作者的 user 行排在内容行与 patch 行之后 (见 revokeCredits), 这里不预先锁
+    // 守卫没过就不会发生; 作者的 user 行排在内容行与 game 行之后 (见 revokeCredits), 这里不预先锁
     refundPublishReward: boolean
   }
 ): Promise<ResourceRemovalPlan> => {
@@ -57,7 +57,7 @@ export const planResourceRemoval = async (
   // 锁下重读行与链接: 守卫、S3 入队与提交后的缓存失效都以删除瞬间的状态为准。事务外
   // 的快照与删除之间, 并发编辑会重绑 s3 对象, 并发的初审通过 / 隐藏会改 status
   const current = locked.length
-    ? await tx.patch_resource.findMany({
+    ? await tx.game_resource.findMany({
         where: { id: { in: locked.map((row) => row.id) } },
         include: { links: true }
       })
@@ -67,7 +67,7 @@ export const planResourceRemoval = async (
     current,
     options.guard
   )
-  // 资源下的评论随外键级联删除, 先把它们升序锁住、再去拿 patch 行 (LOCK_PROTOCOL 规则 C)。
+  // 资源下的评论随外键级联删除, 先把它们升序锁住、再去拿 game 行 (LOCK_PROTOCOL 规则 C)。
   // 资源行锁着, 新评论挂不到这些资源下面 (插入要资源行的 KS), 这个集合不会再变。回复的
   // resource_id 取自父评论 (comment/create.ts), 所以按 resource_id 锁得到整棵子树; 库里没有
   // 这条约束, 生产库 2026-11-29 核对过没有不一致的行
@@ -79,8 +79,8 @@ export const planResourceRemoval = async (
       ORDER BY id
       FOR UPDATE`
   }
-  // 删除公开资源会触发计数触发器去改 patch 行, 之后还要逐个补丁重算聚合
-  await lockPatchRows(tx, [...new Set(rows.map((row) => row.patch_id))])
+  // 删除公开资源会触发计数触发器去改 game 行, 之后还要逐个游戏重算聚合
+  await lockGameRows(tx, [...new Set(rows.map((row) => row.game_id))])
   return { rows, skipped, refundPublishReward: options.refundPublishReward }
 }
 
@@ -99,7 +99,7 @@ export const executeResourceRemoval = async (
   // 资源评论随外键级联删除。它们的站内信须在删除前清 (之后无从收集); 审核任务与申诉用删除前
   // 收集的评论 id、在删除之后清 (LOCK_PROTOCOL 规则 S), 与资源自己的任务与申诉一起
   const commentIds = await cleanupResourceCommentNotifications(tx, deletedIds)
-  await tx.patch_resource.deleteMany({ where: { id: { in: deletedIds } } })
+  await tx.game_resource.deleteMany({ where: { id: { in: deletedIds } } })
   await purgeContentDerivatives(tx, {
     resource: deletedIds,
     ...(commentIds.length ? { comment: commentIds } : {})
@@ -120,17 +120,17 @@ export const executeResourceRemoval = async (
     }
   }
 
-  // 去重: 每个补丁重算一次。这些 patch 行已在 plan 里按 id 升序预锁, recalcPatchType
+  // 去重: 每个游戏重算一次。这些 game 行已在 plan 里按 id 升序预锁, recalcGameType
   // 再锁只是重入
-  const patchIds = [...new Set(plan.rows.map((row) => row.patch_id))].sort(
+  const gameIds = [...new Set(plan.rows.map((row) => row.game_id))].sort(
     (a, b) => a - b
   )
-  for (const patchId of patchIds) {
-    const uniqueId = await recalcPatchType(patchId, tx)
-    recordKunChanges(ctx, [{ kind: 'patch', patchId, uniqueId }])
+  for (const gameId of gameIds) {
+    const uniqueId = await recalcGameType(gameId, tx)
+    recordKunChanges(ctx, [{ kind: 'game', gameId, uniqueId }])
   }
   // 搜索与 S3 删除都在事务内入箱, 与行删除原子提交; 提交后只需踢一次消费
-  await enqueueSearchOutboxBatch(tx, patchIds)
+  await enqueueSearchOutboxBatch(tx, gameIds)
   ctx.afterCommit('searchOutboxKick', () => kickSearchOutboxDrain())
   await enqueueResourceLinkDeletions(
     tx,
@@ -146,7 +146,7 @@ export const executeResourceRemoval = async (
     plan.rows.map((row) => ({
       kind: 'resource',
       id: row.id,
-      patchId: row.patch_id,
+      gameId: row.game_id,
       ownerId: row.user_id,
       before: { status: row.status as ResourceStatus, section: row.section },
       after: null

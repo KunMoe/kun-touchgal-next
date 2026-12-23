@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
 import { generateKunMetadataTemplate } from '../metadata'
-import type { PatchResourceDetail } from '~/app/api/patch/resource/detail'
+import type { GameResourceDetail } from '~/app/api/game/resource/detail'
 
 // 备注取真实渲染管线的产物; 关掉 Redis 配置让渲染不走缓存, 测试不触网
 beforeAll(() => {
@@ -14,7 +14,7 @@ const metadataOf = async (markdown: string) => {
   return generateKunMetadataTemplate(
     {
       contentLimit: 'sfw',
-      patchName: '某作品',
+      gameName: '某作品',
       resource: {
         id: 42,
         uniqueId: 'abcd1234',
@@ -22,7 +22,7 @@ const metadataOf = async (markdown: string) => {
         section: 'galgame',
         noteHtml: html
       }
-    } as PatchResourceDetail,
+    } as GameResourceDetail,
     false
   )
 }

@@ -1,6 +1,6 @@
-import { mergePatchAlias } from '~/utils/mergePatchAlias'
+import { mergeGameAlias } from '~/utils/mergeGameAlias'
 import { normalizeExternalId } from '~/utils/normalizeExternalId'
-import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
+import type { KunFormUpdate, GameFormDataShape } from '~/components/edit/types'
 import type { KunExternalIdSource } from '~/utils/normalizeExternalId'
 import type {
   BangumiSnapshot,
@@ -16,7 +16,7 @@ import type {
 // 整组替换) 沿用各组件原来的写法。抓取结果是服务端适配器 (server/integrations/) 的快照,
 // 标签与会社已按各来源的导入策略筛过; 表单只存会社名 (官网等线协议重塑, 见 T56 暂缓项 a)
 
-type Form = PatchFormDataShape
+type Form = GameFormDataShape
 
 const EXTERNAL_ID_FIELD = {
   vndb: 'vndbId',
@@ -45,7 +45,7 @@ export const mergeVndbFetch = (
   isRequestedIdCurrent(prev, 'vndb', requestedId)
     ? {
         vndbId: requestedId,
-        alias: mergePatchAlias(prev.alias, result.titles, prev.name),
+        alias: mergeGameAlias(prev.alias, result.titles, prev.name),
         released: result.released || prev.released,
         vndbTags: result.tags,
         vndbDevelopers: developerNames(result.developers)
@@ -78,7 +78,7 @@ export const mergeVndbRelationFetch = (
     ? {
         vndbId: result.vndbId,
         vndbRelationId: requestedId,
-        alias: mergePatchAlias(prev.alias, result.titles, prev.name),
+        alias: mergeGameAlias(prev.alias, result.titles, prev.name),
         released: result.released || prev.released,
         vndbTags: result.tags,
         vndbDevelopers: developerNames(result.developers)
@@ -94,7 +94,7 @@ export const mergeBangumiFetch = (
     ? {
         // 回写规范化后的 ID: 带空格的输入抓取得到数据, 原样提交却会被格式校验拒绝
         bangumiId: requestedId,
-        alias: mergePatchAlias(
+        alias: mergeGameAlias(
           prev.alias,
           [result.name, result.nameCn],
           prev.name
@@ -120,7 +120,7 @@ export const mergeSteamFetch = (
   isRequestedIdCurrent(prev, 'steam', requestedId)
     ? {
         steamId: requestedId,
-        alias: mergePatchAlias(prev.alias, steamAliasTitles(result), prev.name),
+        alias: mergeGameAlias(prev.alias, steamAliasTitles(result), prev.name),
         released: result.released || prev.released,
         steamTags: result.tags,
         steamDevelopers: developerNames(result.developers)
@@ -138,7 +138,7 @@ export const mergeDlsiteFetch = (
         dlsiteCode: requestedId,
         dlsiteCircleName: result.developers[0]?.name ?? '',
         dlsiteCircleLink: result.developers[0]?.website ?? '',
-        alias: mergePatchAlias(
+        alias: mergeGameAlias(
           prev.alias,
           [result.titleJp, result.titleEn],
           prev.name

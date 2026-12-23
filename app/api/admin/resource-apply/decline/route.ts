@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { createMessage } from '~/server/message/message'
-import { declinePatchResourceSchema } from '~/validations/admin'
+import { declineGameResourceSchema } from '~/validations/admin'
 import { kunTx } from '~/server/db/tx'
 import { RESOURCE_STATUS } from '~/constants/contentStatus'
 import {
@@ -11,20 +11,20 @@ import {
 } from '~/server/content/resource/remove'
 import { invalidateUnread } from '~/server/message/unread/cache'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
-import { buildResourceSectionLink } from '~/utils/patch/patchLink'
+import { buildResourceSectionLink } from '~/utils/game/gameLink'
 import type { KunActor } from '~/constants/role'
 
-const declinePatchResource = async (
-  input: z.infer<typeof declinePatchResourceSchema>,
+const declineGameResource = async (
+  input: z.infer<typeof declineGameResourceSchema>,
   actor: KunActor
 ) => {
   const { resourceId, reason } = input
 
-  const resource = await prisma.patch_resource.findUnique({
+  const resource = await prisma.game_resource.findUnique({
     where: { id: resourceId },
     include: {
       user: true,
-      patch: { select: { name: true, unique_id: true } }
+      game: { select: { name: true, unique_id: true } }
     }
   })
   if (!resource) {
@@ -47,11 +47,11 @@ const declinePatchResource = async (
     await createMessage(
       {
         type: 'system',
-        content: `您上传的资源「${resource.name || resource.patch.name}」未通过审核，原因：${reason}`,
+        content: `您上传的资源「${resource.name || resource.game.name}」未通过审核，原因：${reason}`,
         recipient_id: resource.user_id,
         // 资源在这个事务里被删掉, 分区是链接里唯一的线索
         link: buildResourceSectionLink(
-          resource.patch.unique_id,
+          resource.game.unique_id,
           resource.section
         )
       },
@@ -60,7 +60,7 @@ const declinePatchResource = async (
 
     await recordAdminAudit(ctx.tx, actor, {
       action: 'resource.decline',
-      summary: `管理员 ${actor.name} 拒绝了一条资源\n\n拒绝原因:${reason}\nGalgame 名称:${resource.patch.name}\n资源 ID:${resource.id}\n资源标题:${resource.name}\n上传用户:${resource.user.name}`
+      summary: `管理员 ${actor.name} 拒绝了一条资源\n\n拒绝原因:${reason}\nGalgame 名称:${resource.game.name}\n资源 ID:${resource.id}\n资源标题:${resource.name}\n上传用户:${resource.user.name}`
     })
   })
   if (typeof result === 'string') {
@@ -77,6 +77,6 @@ export const PUT = kunRoute.put({
   capability: 'admin.access',
   audit: ['resource.decline'],
   legacyDeny: { unauthenticated: '未登录', forbidden: '仅超级管理员可访问' },
-  input: declinePatchResourceSchema,
-  handler: ({ input, actor }) => declinePatchResource(input, actor)
+  input: declineGameResourceSchema,
+  handler: ({ input, actor }) => declineGameResource(input, actor)
 })

@@ -88,7 +88,7 @@ const GALGAME_TTL = 60
 const QUERY =
   '/api/company/galgame?companyId=8&sortField=resource_update_time&sortOrder=desc&page=1&limit=24'
 
-// 与 QUERY 经 getPatchByCompanySchema 补默认值后的结果逐项相同
+// 与 QUERY 经 getGameByCompanySchema 补默认值后的结果逐项相同
 const LOADER_PARAMS: Parameters<typeof kunGetCompanyPageDataActions>[0] = {
   companyId: 8,
   selectedType: 'all',
@@ -107,17 +107,17 @@ const EMPTY_LIST = { galgames: [], total: 0 }
 const INDEX_HITS = [3, 1]
 
 // Prisma 降级路径: 年月为 all、minRatingCount 0, 除会社关联外只剩可见性
-const prismaQueries = (patch: object) => {
-  const where = { company: { some: { company_id: 8 } }, ...patch }
+const prismaQueries = (game: object) => {
+  const where = { company: { some: { company_id: 8 } }, ...game }
   return [
-    { call: 'patch.findMany', where },
-    { call: 'patch.count', where }
+    { call: 'game.findMany', where },
+    { call: 'game.count', where }
   ]
 }
 
 interface CompanyRow {
   viewer: MatrixViewer
-  patch: object
+  game: object
   filter: string
   // null = 带屏蔽标签, 不进共享缓存, 完全不碰 Redis
   key: string | null
@@ -127,90 +127,90 @@ interface CompanyRow {
 const rows: CompanyRow[] = [
   {
     viewer: V.guest,
-    patch: SFW,
+    game: SFW,
     filter: 'contentLimit = "sfw" AND companyIds = 8',
     key: COMPANY_SFW_KEY
   },
   {
     viewer: V.guestForged,
-    patch: SFW,
+    game: SFW,
     filter: 'contentLimit = "sfw" AND companyIds = 8',
     key: COMPANY_SFW_KEY
   },
   {
     viewer: V.staleToken,
-    patch: SFW,
+    game: SFW,
     filter: 'contentLimit = "sfw" AND companyIds = 8',
     key: COMPANY_SFW_KEY
   },
   // 会社列表没有「个人视角」, 管理员与有待审资源的作者照常读写共享键
   {
     viewer: V.userSfw,
-    patch: SFW,
+    game: SFW,
     filter: 'contentLimit = "sfw" AND companyIds = 8',
     key: COMPANY_SFW_KEY
   },
   {
     viewer: V.userAll,
-    patch: ALL,
+    game: ALL,
     filter: 'companyIds = 8',
     key: COMPANY_ALL_KEY
   },
   {
     viewer: V.userNsfw,
-    patch: NSFW_ONLY,
+    game: NSFW_ONLY,
     filter: 'contentLimit = "nsfw" AND companyIds = 8',
     key: COMPANY_NSFW_KEY
   },
   {
     viewer: V.blockerMirror,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     filter:
       'contentLimit = "sfw" AND NOT tagIds IN [10, 20] AND companyIds = 8',
     key: null
   },
   {
     viewer: V.blockerDb,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     filter:
       'contentLimit = "sfw" AND NOT tagIds IN [10, 20] AND companyIds = 8',
     key: null
   },
   {
     viewer: V.blockerBadEscape,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     filter:
       'contentLimit = "sfw" AND NOT tagIds IN [10, 20] AND companyIds = 8',
     key: null
   },
   {
     viewer: V.blockerBadJson,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     filter:
       'contentLimit = "sfw" AND NOT tagIds IN [10, 20] AND companyIds = 8',
     key: null
   },
   {
     viewer: V.mirrorOnly,
-    patch: SFW,
+    game: SFW,
     filter: 'contentLimit = "sfw" AND companyIds = 8',
     key: COMPANY_SFW_KEY
   },
   {
     viewer: V.pendingAuthor,
-    patch: SFW,
+    game: SFW,
     filter: 'contentLimit = "sfw" AND companyIds = 8',
     key: COMPANY_SFW_KEY
   },
   {
     viewer: V.admin,
-    patch: SFW,
+    game: SFW,
     filter: 'contentLimit = "sfw" AND companyIds = 8',
     key: COMPANY_SFW_KEY
   },
   {
     viewer: V.adminBlocker,
-    patch: SFW_BLOCK_7_8,
+    game: SFW_BLOCK_7_8,
     filter: 'contentLimit = "sfw" AND NOT tagIds IN [7, 8] AND companyIds = 8',
     key: null
   }
@@ -244,7 +244,7 @@ describe.each(backends)(
     const expectedQueries = (row: CompanyRow) =>
       meili
         ? { prisma: [], meili: [{ filter: row.filter }] }
-        : { prisma: prismaQueries(row.patch), meili: [] }
+        : { prisma: prismaQueries(row.game), meili: [] }
 
     it.each(rows)('route: $viewer.name', async (row) => {
       const recording = await viaRoute(row.viewer)
@@ -288,7 +288,7 @@ describe.each(backends)(
         const recording = await viaRoute(row.viewer)
 
         expect(interactions(recording)).toEqual({
-          prisma: hydrationQueries(INDEX_HITS, row.patch),
+          prisma: hydrationQueries(INDEX_HITS, row.game),
           meili: [{ filter: row.filter }],
           redis: expectedRedis(row)
         })

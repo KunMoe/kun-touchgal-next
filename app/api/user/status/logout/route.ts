@@ -7,7 +7,7 @@ import {
   deleteKunTokenSessionIfCurrent
 } from '~/server/auth/session'
 
-const KUN_AUTH_TOKEN_COOKIE = 'kun-galgame-patch-moe-token'
+const KUN_AUTH_TOKEN_COOKIE = 'kun-touchgal-token'
 
 // 登出不经会话解析 (public): 会话服务 (Redis 或库) 不可用时, 这台设备也要退得出去。
 // 要吊销哪个会话只凭 cookie 的签名就知道, 而且只吊销这张令牌自己: 存着的已经是另一张

@@ -12,16 +12,16 @@ import {
 import { Textarea } from '~/components/ui/Textarea'
 import { useDisclosure } from '~/components/ui/useDisclosure'
 import toast from 'react-hot-toast'
-import { EditResourceDialog } from '~/components/patch/resource/edit/EditResourceDialog'
+import { EditResourceDialog } from '~/components/game/resource/edit/EditResourceDialog'
 import { kunFetchPut } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import type { AdminResource } from '~/types/api/admin'
-import type { PatchResource } from '~/types/api/patch'
+import type { GameResource } from '~/types/api/game'
 import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   resource: AdminResource
-  onResourceUpdated?: (resource: PatchResource) => void
+  onResourceUpdated?: (resource: GameResource) => void
   onResourceResolved?: (resourceId: number) => void
 }
 

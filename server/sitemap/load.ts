@@ -1,27 +1,24 @@
 import { SITEMAP_CACHE_DURATION } from '~/config/cache'
 import { getAllPosts } from '~/lib/mdx/getPosts'
 import { prisma } from '~/prisma/index'
-import {
-  PUBLIC_VISIBILITY,
-  toPatchWhere
-} from '~/server/viewer/patchVisibility'
+import { PUBLIC_VISIBILITY, toGameWhere } from '~/server/viewer/gameVisibility'
 import { buildKunSitemap } from './entries'
 import type { MetadataRoute } from 'next'
 
 const loadKunSitemap = async () => {
-  const [patches, companies] = await Promise.all([
+  const [games, companies] = await Promise.all([
     // 站点地图只收游客能看到的作品, 与游客打开详情页时的视角是同一个
-    prisma.patch.findMany({
-      where: toPatchWhere(PUBLIC_VISIBILITY),
+    prisma.game.findMany({
+      where: toGameWhere(PUBLIC_VISIBILITY),
       select: { unique_id: true, resource_update_time: true }
     }),
-    prisma.patch_company.findMany({ select: { id: true } })
+    prisma.game_company.findMany({ select: { id: true } })
   ])
 
   return buildKunSitemap({
-    patches: patches.map((patch) => ({
-      uniqueId: patch.unique_id,
-      resourceUpdateTime: patch.resource_update_time
+    games: games.map((game) => ({
+      uniqueId: game.unique_id,
+      resourceUpdateTime: game.resource_update_time
     })),
     companyIds: companies.map((company) => company.id),
     // 读文件放在 await 之后: 若在查询发出后、await 之前同步抛错, 查询的 rejection 就没人接

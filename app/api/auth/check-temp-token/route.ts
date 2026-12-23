@@ -10,7 +10,7 @@ export const GET = kunRoute.get({
   auth: 'public',
   handler: async ({ req }) => {
     const tempToken = parseCookies(req.headers.get('cookie') ?? '')[
-      'kun-galgame-patch-moe-2fa-token'
+      'kun-touchgal-2fa-token'
     ]
     if (!tempToken) {
       return '未找到临时令牌'

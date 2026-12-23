@@ -261,7 +261,7 @@ describe('定位浮层依赖的 react-aria-components 1.23 / react-aria 3.54 内
 })
 
 // 带 href 的下拉项 (../../Dropdown.tsx 的 KunDropdownItemProps.href / target / rel) 是外链时靠这几处:
-// 页头的「购买」菜单 (components/patch/header/button/BuyButton.tsx) 把去向写成 href + target, 自己
+// 页头的「购买」菜单 (components/game/header/button/BuyButton.tsx) 把去向写成 href + target, 自己
 // 不接点击。它们变了菜单项仍然渲染得出来, 只是链接悄悄换了去向 (新标签的在本页打开, 或外站地址被交给
 // router.push), 所以与上面同法钉住
 describe('下拉菜单项的链接属性依赖的 react-aria 3.54 内部行为', () => {

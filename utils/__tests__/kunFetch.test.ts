@@ -12,7 +12,7 @@ import {
 
 // 这里测的是传输层, 地址取什么都行。登记过的路径会按路由的出入参检查 (types/api/contract.ts),
 // 而这几条要拿同一个地址发各种方法与参数, 所以写成 string, 走不查路由的签名
-const ANY_PATH: string = '/patch'
+const ANY_PATH: string = '/game'
 
 const fetchMock = vi.fn()
 let consoleErrorSpy: ReturnType<typeof vi.spyOn>
@@ -25,7 +25,7 @@ const jsonResponse = (body: unknown, status = 200) =>
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock)
-  vi.stubEnv('NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD', 'https://kun.test')
+  vi.stubEnv('NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD', 'https://kun.test')
   // 失败照旧记到控制台, 测试里不让它刷屏
   consoleErrorSpy = vi
     .spyOn(console, 'error')
@@ -206,7 +206,7 @@ describe('请求的形状', () => {
     ).resolves.toEqual({})
 
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://kun.test/api/patch?page=2&keyword=a+b',
+      'https://kun.test/api/game?page=2&keyword=a+b',
       {
         method: 'GET',
         credentials: 'include',
@@ -225,15 +225,15 @@ describe('请求的形状', () => {
 
     expect(fetchMock.mock.calls.map(([url, init]) => [url, init])).toEqual([
       [
-        'https://kun.test/api/patch',
+        'https://kun.test/api/game',
         expect.objectContaining({ method: 'POST', body: '{"id":1}' })
       ],
       [
-        'https://kun.test/api/patch',
+        'https://kun.test/api/game',
         expect.objectContaining({ method: 'PUT', body: '{"id":2}' })
       ],
       [
-        'https://kun.test/api/patch?id=3',
+        'https://kun.test/api/game?id=3',
         expect.objectContaining({ method: 'DELETE' })
       ]
     ])
@@ -265,7 +265,7 @@ describe('请求的形状', () => {
 // 返回类型里必须带 string: 裸泛型的调用点不收窄就访问字段要编译失败 (pnpm typecheck 执法)。
 // isKunTransportFailure 不是类型谓词, 排除掉传输失败之后值仍可能是业务失败的字符串
 export const kunFetchTypeProbe = async () => {
-  const res = await kunFetchGet<{ total: number }>('/patch')
+  const res = await kunFetchGet<{ total: number }>('/game')
   // @ts-expect-error 没收窄之前不能当成功值用
   const total: number = res.total
   if (isKunTransportFailure(res)) {

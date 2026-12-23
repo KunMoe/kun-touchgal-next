@@ -10,20 +10,20 @@ import type { AdminFeedback } from '~/types/api/admin'
 
 export const submitFeedback = async (input: {
   uid: number
-  patchId: number
+  gameId: number
   content: string
 }) => {
-  const patch = await prisma.patch.findUnique({
-    where: { id: input.patchId },
+  const game = await prisma.game.findUnique({
+    where: { id: input.gameId },
     select: { id: true }
   })
-  if (!patch) {
+  if (!game) {
     return '未找到 Galgame'
   }
   await prisma.user_feedback.create({
     data: {
       user_id: input.uid,
-      patch_id: patch.id,
+      game_id: game.id,
       content: input.content
     }
   })
@@ -40,7 +40,7 @@ export const listFeedback = async (input: { page: number; limit: number }) => {
         handler_reply: true,
         created: true,
         user: { select: { id: true, name: true, avatar: true } },
-        patch: { select: { unique_id: true, name: true } }
+        game: { select: { unique_id: true, name: true } }
       },
       ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
     }),
@@ -53,8 +53,8 @@ export const listFeedback = async (input: { page: number; limit: number }) => {
     status: row.status as FeedbackStatus,
     reply: row.handler_reply,
     user: row.user,
-    patch: row.patch
-      ? { uniqueId: row.patch.unique_id, name: row.patch.name }
+    game: row.game
+      ? { uniqueId: row.game.unique_id, name: row.game.name }
       : null,
     created: toKunIsoDate(row.created)
   }))

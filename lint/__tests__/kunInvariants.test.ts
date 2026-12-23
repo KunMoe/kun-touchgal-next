@@ -122,7 +122,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
   // 且这些名字不能在别的模型上指向别的表 (否则同名的非内容关系会被误报, 或得另想办法区分)
   it('内容表关系字段名单与 prisma/schema 一致且无歧义', () => {
     const fields = schemaFields()
-    const content = new Set(['patch_comment', 'patch_rating', 'patch_resource'])
+    const content = new Set(['game_comment', 'game_rating', 'game_resource'])
     const names = [
       ...new Set(
         fields.filter((field) => content.has(field.type)).map((f) => f.name)
@@ -249,10 +249,10 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
           'components/admin/email/EmailPreview.tsx'
         ],
         banned: [
-          'components/patch/comment/CommentContent.tsx',
-          'components/patch/introduction/IntroductionTab.tsx',
-          'components/patch/resource-detail/ResourceDetail.tsx',
-          'components/patch/resource/kun/KunResourceDownload.tsx',
+          'components/game/comment/CommentContent.tsx',
+          'components/game/introduction/IntroductionTab.tsx',
+          'components/game/resource-detail/ResourceDetail.tsx',
+          'components/game/resource/kun/KunResourceDownload.tsx',
           'components/kun/rich-text/KunInvariantExample.tsx',
           'components/kun/editor/KunInvariantExample.tsx',
           'lib/mdx/element/KunInvariantExample.tsx',
@@ -262,12 +262,12 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
       },
       {
         id: 'inv-richtext-02',
-        allowed: ['components/patch/introduction/IntroductionTab.tsx'],
+        allowed: ['components/game/introduction/IntroductionTab.tsx'],
         banned: [
-          'components/patch/comment/CommentContent.tsx',
+          'components/game/comment/CommentContent.tsx',
           'components/kun/rich-text/KunRichText.tsx',
           'components/kun/milkdown/plugins/components/video/videoPlugin.tsx',
-          'components/patch/introduction/KunInvariantExample.tsx'
+          'components/game/introduction/KunInvariantExample.tsx'
         ]
       }
     ]
@@ -319,7 +319,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
         allowed: ['components/kun/form/useKunZodForm.ts'],
         banned: [
           'components/kun/form/KunForm.tsx',
-          'components/patch/resource/form/resolver.ts',
+          'components/game/resource/form/resolver.ts',
           'components/settings/user/Email.tsx',
           'hooks/useKunInvariantExample.ts'
         ]
@@ -377,7 +377,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
 
     for (const file of [
       'app/api/home/service.ts',
-      'server/patch/cache.ts',
+      'server/game/cache.ts',
       'app/oidc/interaction/[uid]/confirm/route.ts',
       'app/feed/route.tsx',
       'app/opengraph-image.tsx',
@@ -469,7 +469,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
 
     for (const file of [
       'server/tag/cache.ts',
-      'server/patch/comment/cache.ts',
+      'server/game/comment/cache.ts',
       'server/kunInvariantExample/cache.ts',
       'app/api/utils/galgameListCache.ts',
       'app/api/kunInvariantExample/cache.ts'
@@ -477,7 +477,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
       expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
     }
     for (const file of [
-      'server/patch/cache.ts',
+      'server/game/cache.ts',
       'server/message/unread/cache.ts',
       'server/resource/pendingResourceCache.ts',
       'server/cache/jsonCache.ts',
@@ -562,7 +562,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
       'app/api/user/image/_upload.ts',
       'app/api/edit/_upload.ts',
       'server/tasks/moderationTask.ts',
-      'server/storage/patchBanner.ts',
+      'server/storage/gameBanner.ts',
       'scripts/kunInvariantExample.ts'
     ]) {
       expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
@@ -761,18 +761,18 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     const call = "kunPageSlice(input, [{ id: 'desc' }])"
 
     const after = await reportsFor(
-      `export const q = (db: any, input: any) => db.patch.findMany({ ...${call}, orderBy: { created: 'desc' } })`
+      `export const q = (db: any, input: any) => db.game.findMany({ ...${call}, orderBy: { created: 'desc' } })`
     )
     expect(after).toHaveLength(1)
     // 报在后写的那个 orderBy 上 (第 1 行, 展开之后)
     expect(after[0].column).toBeGreaterThan(
-      'export const q = (db: any, input: any) => db.patch.findMany({ ...'.length
+      'export const q = (db: any, input: any) => db.game.findMany({ ...'.length
     )
 
     for (const code of [
-      `export const q = (db: any, input: any) => db.patch.findMany({ ...${call}, include: { alias: { orderBy: { id: 'asc' } } } })`,
-      `export const q = (db: any, input: any) => db.patch.findMany({ where: { id: 1 }, ...${call} })`,
-      "export const q = (db: any, rest: any) => db.patch.findMany({ ...rest, orderBy: { created: 'desc' } })"
+      `export const q = (db: any, input: any) => db.game.findMany({ ...${call}, include: { alias: { orderBy: { id: 'asc' } } } })`,
+      `export const q = (db: any, input: any) => db.game.findMany({ where: { id: 1 }, ...${call} })`,
+      "export const q = (db: any, rest: any) => db.game.findMany({ ...rest, orderBy: { created: 'desc' } })"
     ]) {
       expect(await reportsFor(code), code).toEqual([])
     }

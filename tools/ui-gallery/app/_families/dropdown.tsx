@@ -165,7 +165,7 @@ const emailDomain = (
   </Dropdown>
 )
 
-// components/patch/comment/CommentDropdown.tsx (自己的评论: 举报那一行禁用)
+// components/game/comment/CommentDropdown.tsx (自己的评论: 举报那一行禁用)
 const commentActions = (
   <Dropdown>
     <DropdownTrigger>

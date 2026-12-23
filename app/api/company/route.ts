@@ -34,7 +34,7 @@ const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
     parent_brand = []
   } = input
 
-  const currentCompany = await prisma.patch_company.findUnique({
+  const currentCompany = await prisma.game_company.findUnique({
     where: { id: companyId },
     select: { id: true, name: true, alias: true }
   })
@@ -47,7 +47,7 @@ const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
     return conflict
   }
 
-  // 索引文档内嵌会社名，改名须重建全部关联 patch 的文档；仅改简介/别名不入文档
+  // 索引文档内嵌会社名，改名须重建全部关联 game 的文档；仅改简介/别名不入文档
   //（别名解析在查询期实时读库），无需入队
   const shouldSyncSearch = !!currentCompany && currentCompany.name !== name
 
@@ -56,7 +56,7 @@ const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
     'company.update',
     async (ctx) => {
       const { tx } = ctx
-      const newCompany = await tx.patch_company.update({
+      const newCompany = await tx.game_company.update({
         where: { id: companyId },
         data: {
           name,
@@ -68,21 +68,21 @@ const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
         },
         select: companyDetailSelect
       })
-      const patchIds = shouldSyncSearch
+      const gameIds = shouldSyncSearch
         ? (
-            await tx.patch_company_relation.findMany({
+            await tx.game_company_relation.findMany({
               where: { company_id: companyId },
-              select: { patch_id: true }
+              select: { game_id: true }
             })
-          ).map((relation) => relation.patch_id)
+          ).map((relation) => relation.game_id)
         : []
-      await enqueueSearchOutboxBatch(tx, patchIds)
+      await enqueueSearchOutboxBatch(tx, gameIds)
       if (shouldSyncSearch) {
         recordKunChanges(ctx, [
-          { kind: 'taxonomyRenamed', taxonomy: 'company', patchIds }
+          { kind: 'taxonomyRenamed', taxonomy: 'company', gameIds }
         ])
       }
-      return { newCompany, patchIds }
+      return { newCompany, gameIds }
     },
     // name 唯一索引兜底并发改名
     { violations: { P2002: '这个会社已经存在了' } }
@@ -90,9 +90,9 @@ const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
   if (typeof result === 'string') {
     return result
   }
-  const { newCompany, patchIds } = result
+  const { newCompany, gameIds } = result
   await invalidateCompanyListCache()
-  if (patchIds.length > 0) {
+  if (gameIds.length > 0) {
     kickSearchOutboxDrain()
   }
 
@@ -128,7 +128,7 @@ const createCompany = async (
   }
 
   try {
-    const newCompany = await prisma.patch_company.create({
+    const newCompany = await prisma.game_company.create({
       data: {
         user_id: uid,
         name,
@@ -173,31 +173,31 @@ export const DELETE = kunRoute.delete({
   input: getCompanyByIdSchema,
   handler: async ({ input }) => {
     // 索引文档内嵌会社名与 companyIds，FK Cascade 会随删除清掉关系行，因此关联
-    // patch 必须在删除前读取；删除与入队原子提交，消费者按 DB 最新状态重建文档
-    let patchIds: number[] | string
+    // game 必须在删除前读取；删除与入队原子提交，消费者按 DB 最新状态重建文档
+    let gameIds: number[] | string
     try {
-      patchIds = await kunTx('company.delete', async (ctx) => {
+      gameIds = await kunTx('company.delete', async (ctx) => {
         const { tx } = ctx
-        const relations = await tx.patch_company_relation.findMany({
+        const relations = await tx.game_company_relation.findMany({
           where: { company_id: input.companyId },
-          select: { patch_id: true }
+          select: { game_id: true }
         })
-        await tx.patch_company.delete({ where: { id: input.companyId } })
-        const ids = relations.map((relation) => relation.patch_id)
+        await tx.game_company.delete({ where: { id: input.companyId } })
+        const ids = relations.map((relation) => relation.game_id)
         await enqueueSearchOutboxBatch(tx, ids)
         recordKunChanges(ctx, [
-          { kind: 'taxonomyDeleted', taxonomy: 'company', patchIds: ids }
+          { kind: 'taxonomyDeleted', taxonomy: 'company', gameIds: ids }
         ])
         return ids
       })
     } catch {
       return '未找到对应的会社'
     }
-    if (typeof patchIds === 'string') {
-      return patchIds
+    if (typeof gameIds === 'string') {
+      return gameIds
     }
     await invalidateCompanyListCache()
-    if (patchIds.length > 0) {
+    if (gameIds.length > 0) {
       kickSearchOutboxDrain()
     }
 

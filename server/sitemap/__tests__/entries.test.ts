@@ -7,7 +7,7 @@ import type { KunRoute } from '~/config/routePolicy'
 import type { KunSitemapSource } from '~/server/sitemap/entries'
 
 const origin = kunMoyuMoe.domain.main
-const EMPTY: KunSitemapSource = { patches: [], companyIds: [], posts: [] }
+const EMPTY: KunSitemapSource = { games: [], companyIds: [], posts: [] }
 
 // 静态部分排在前面, 只看某个展开函数的产出时把它切掉
 const dynamicPart = (source: Partial<KunSitemapSource>) =>
@@ -37,7 +37,7 @@ describe('buildKunSitemap', () => {
     const resourceUpdateTime = new Date('2026-11-20T08:00:00Z')
 
     expect(
-      dynamicPart({ patches: [{ uniqueId: 'abCD1234', resourceUpdateTime }] })
+      dynamicPart({ games: [{ uniqueId: 'abCD1234', resourceUpdateTime }] })
     ).toStrictEqual([
       { url: `${origin}/abCD1234`, lastModified: resourceUpdateTime }
     ])
@@ -70,7 +70,7 @@ describe('buildKunSitemap', () => {
   it('每个地址里的 & < > " \' 都转成实体, 且只转一次', () => {
     expect(
       dynamicPart({
-        patches: [
+        games: [
           { uniqueId: "a&'b", resourceUpdateTime: new Date('2026-01-01') }
         ],
         posts: [{ slug: `x&y<z>"q'`, date: '' }]

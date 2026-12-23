@@ -38,4 +38,4 @@ export const keyLabelMap: Record<string, string> = {
   '/message/chat/[conversationId]': '私聊消息'
 }
 
-export const dynamicRoutes = ['patch', 'tag', 'user']
+export const dynamicRoutes = ['game', 'tag', 'user']

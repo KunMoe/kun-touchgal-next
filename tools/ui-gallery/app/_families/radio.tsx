@@ -34,7 +34,7 @@ const labelled: GalleryCase[] = [
   }
 ].map((item) => ({ width: 240, states: BUTTON_STATES, ...item }))
 
-// 发布资源的分区选择 (components/patch/resource/publish/ResourceSectionSelect.tsx): 没有可见的组标签
+// 发布资源的分区选择 (components/game/resource/publish/ResourceSectionSelect.tsx): 没有可见的组标签
 // (名字由 aria-label 给), 表单里总有一个分区 (按角色预选 galgame 或 patch), 校验失败时带错误
 const section: GalleryCase[] = [
   {

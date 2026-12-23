@@ -2,38 +2,38 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Prisma } from '~/prisma/generated/prisma/client'
 
 const {
-  patchFindUniqueMock,
-  patchFindFirstMock,
+  gameFindUniqueMock,
+  gameFindFirstMock,
   transactionMock,
-  lockPatchRowMock,
-  storedPatchFindUniqueMock,
-  patchUpdateMock,
+  lockGameRowMock,
+  storedGameFindUniqueMock,
+  gameUpdateMock,
   aliasDeleteManyMock,
   aliasCreateManyMock,
   enqueueSearchOutboxMock,
   kickSearchOutboxDrainMock,
-  invalidatePatchContentCacheMock,
+  invalidateGameContentCacheMock,
   processSubmittedExternalDataMock
 } = vi.hoisted(() => ({
-  patchFindUniqueMock: vi.fn(),
-  patchFindFirstMock: vi.fn(),
+  gameFindUniqueMock: vi.fn(),
+  gameFindFirstMock: vi.fn(),
   transactionMock: vi.fn(),
-  lockPatchRowMock: vi.fn(),
-  storedPatchFindUniqueMock: vi.fn(),
-  patchUpdateMock: vi.fn(),
+  lockGameRowMock: vi.fn(),
+  storedGameFindUniqueMock: vi.fn(),
+  gameUpdateMock: vi.fn(),
   aliasDeleteManyMock: vi.fn(),
   aliasCreateManyMock: vi.fn(),
   enqueueSearchOutboxMock: vi.fn(),
   kickSearchOutboxDrainMock: vi.fn(),
-  invalidatePatchContentCacheMock: vi.fn(),
+  invalidateGameContentCacheMock: vi.fn(),
   processSubmittedExternalDataMock: vi.fn()
 }))
 
 const transactionClient = {
-  // 事务第一条语句: SELECT … FROM patch … FOR UPDATE
-  $executeRaw: lockPatchRowMock,
-  patch: { findUnique: storedPatchFindUniqueMock, update: patchUpdateMock },
-  patch_alias: {
+  // 事务第一条语句: SELECT … FROM game … FOR UPDATE
+  $executeRaw: lockGameRowMock,
+  game: { findUnique: storedGameFindUniqueMock, update: gameUpdateMock },
+  game_alias: {
     deleteMany: aliasDeleteManyMock,
     createMany: aliasCreateManyMock
   }
@@ -41,7 +41,7 @@ const transactionClient = {
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch: { findUnique: patchFindUniqueMock, findFirst: patchFindFirstMock },
+    game: { findUnique: gameFindUniqueMock, findFirst: gameFindFirstMock },
     $transaction: transactionMock
   }
 }))
@@ -51,8 +51,8 @@ vi.mock('~/server/search/sync', () => ({
   kickSearchOutboxDrain: kickSearchOutboxDrainMock
 }))
 
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCache: invalidatePatchContentCacheMock
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCache: invalidateGameContentCacheMock
 }))
 
 vi.mock('~/app/api/edit/processExternalData', () => ({
@@ -129,14 +129,14 @@ let committed = false
 beforeEach(() => {
   vi.clearAllMocks()
   committed = false
-  patchFindUniqueMock.mockResolvedValue({ id: 5, unique_id: 'abcd1234' })
-  patchFindFirstMock.mockResolvedValue(null)
-  lockPatchRowMock.mockResolvedValue(1)
-  storedPatchFindUniqueMock.mockResolvedValue(makeStoredRow())
-  patchUpdateMock.mockResolvedValue({})
+  gameFindUniqueMock.mockResolvedValue({ id: 5, unique_id: 'abcd1234' })
+  gameFindFirstMock.mockResolvedValue(null)
+  lockGameRowMock.mockResolvedValue(1)
+  storedGameFindUniqueMock.mockResolvedValue(makeStoredRow())
+  gameUpdateMock.mockResolvedValue({})
   aliasDeleteManyMock.mockResolvedValue({ count: 1 })
   aliasCreateManyMock.mockResolvedValue({ count: 1 })
-  invalidatePatchContentCacheMock.mockResolvedValue(undefined)
+  invalidateGameContentCacheMock.mockResolvedValue(undefined)
   transactionMock.mockImplementation(
     async (callback: (tx: typeof transactionClient) => unknown) => {
       const result = await callback(transactionClient)
@@ -148,7 +148,7 @@ beforeEach(() => {
 
 describe('updateGalgame', () => {
   it('vndb_id 与 relation_id 组合被其它 Galgame 占用时返回重复提示, 不开启事务', async () => {
-    patchFindFirstMock.mockResolvedValue({ id: 99, unique_id: 'deadbeef' })
+    gameFindFirstMock.mockResolvedValue({ id: 99, unique_id: 'deadbeef' })
 
     const res = await updateGalgame(
       { ...makeInput(), vndbId: 'V19658', vndbRelationId: 'R57171' },
@@ -158,7 +158,7 @@ describe('updateGalgame', () => {
     expect(res).toBe(
       'Galgame VNDB ID 与 Relation ID 的组合与游戏 ID 为 deadbeef 的游戏重复'
     )
-    expect(patchFindFirstMock).toHaveBeenCalledWith({
+    expect(gameFindFirstMock).toHaveBeenCalledWith({
       where: { vndb_id: 'v19658', vndb_relation_id: 'r57171' },
       select: { id: true, unique_id: true }
     })
@@ -166,14 +166,14 @@ describe('updateGalgame', () => {
   })
 
   it('单独 vndb_id (relation 为空) 被其它 Galgame 占用时返回重复提示, 查询须按 null 精确匹配形态', async () => {
-    patchFindFirstMock.mockResolvedValue({ id: 99, unique_id: 'deadbeef' })
+    gameFindFirstMock.mockResolvedValue({ id: 99, unique_id: 'deadbeef' })
 
     const res = await updateGalgame({ ...makeInput(), vndbId: 'V19658' }, 1)
 
     expect(res).toBe('Galgame VNDB ID 与游戏 ID 为 deadbeef 的游戏重复')
     // vndb_relation_id 必须显式为 null: 裸单字段查询会把 (v, r) 形态的行也判为
     // 重复, 错误拦截"同 vndb_id 不同 relation"的合法共存
-    expect(patchFindFirstMock).toHaveBeenCalledWith({
+    expect(gameFindFirstMock).toHaveBeenCalledWith({
       where: { vndb_id: 'v19658', vndb_relation_id: null },
       select: { id: true, unique_id: true }
     })
@@ -181,7 +181,7 @@ describe('updateGalgame', () => {
   })
 
   it('单独 relation_id (vndb_id 为空) 被其它 Galgame 占用时返回重复提示, 不开启事务', async () => {
-    patchFindFirstMock.mockResolvedValue({ id: 99, unique_id: 'deadbeef' })
+    gameFindFirstMock.mockResolvedValue({ id: 99, unique_id: 'deadbeef' })
 
     const res = await updateGalgame(
       { ...makeInput(), vndbRelationId: 'R57171' },
@@ -191,7 +191,7 @@ describe('updateGalgame', () => {
     expect(res).toBe(
       'Galgame VNDB Relation ID 与游戏 ID 为 deadbeef 的游戏重复'
     )
-    expect(patchFindFirstMock).toHaveBeenCalledWith({
+    expect(gameFindFirstMock).toHaveBeenCalledWith({
       where: { vndb_id: null, vndb_relation_id: 'r57171' },
       select: { id: true, unique_id: true }
     })
@@ -199,7 +199,7 @@ describe('updateGalgame', () => {
   })
 
   it('dlsite_code 被其它 Galgame 占用时返回重复提示, 不开启事务', async () => {
-    patchFindFirstMock.mockResolvedValue({ id: 99, unique_id: 'deadbeef' })
+    gameFindFirstMock.mockResolvedValue({ id: 99, unique_id: 'deadbeef' })
 
     const res = await updateGalgame(
       { ...makeInput(), dlsiteCode: 'rj123456' },
@@ -207,7 +207,7 @@ describe('updateGalgame', () => {
     )
 
     expect(res).toBe('Galgame DLSite Code 与游戏 ID 为 deadbeef 的游戏重复')
-    expect(patchFindFirstMock).toHaveBeenCalledWith({
+    expect(gameFindFirstMock).toHaveBeenCalledWith({
       where: { dlsite_code: 'RJ123456' },
       select: { id: true, unique_id: true }
     })
@@ -215,12 +215,12 @@ describe('updateGalgame', () => {
   })
 
   it('bangumi_id 被其它 Galgame 占用时返回重复提示, 不开启事务', async () => {
-    patchFindFirstMock.mockResolvedValue({ id: 99, unique_id: 'deadbeef' })
+    gameFindFirstMock.mockResolvedValue({ id: 99, unique_id: 'deadbeef' })
 
     const res = await updateGalgame({ ...makeInput(), bangumiId: '123456' }, 1)
 
     expect(res).toBe('Galgame Bangumi ID 与游戏 ID 为 deadbeef 的游戏重复')
-    expect(patchFindFirstMock).toHaveBeenCalledWith({
+    expect(gameFindFirstMock).toHaveBeenCalledWith({
       where: { bangumi_id: 123456 },
       select: { id: true, unique_id: true }
     })
@@ -228,12 +228,12 @@ describe('updateGalgame', () => {
   })
 
   it('steam_id 被其它 Galgame 占用时返回重复提示, 不开启事务', async () => {
-    patchFindFirstMock.mockResolvedValue({ id: 99, unique_id: 'deadbeef' })
+    gameFindFirstMock.mockResolvedValue({ id: 99, unique_id: 'deadbeef' })
 
     const res = await updateGalgame({ ...makeInput(), steamId: '654321' }, 1)
 
     expect(res).toBe('Galgame Steam ID 与游戏 ID 为 deadbeef 的游戏重复')
-    expect(patchFindFirstMock).toHaveBeenCalledWith({
+    expect(gameFindFirstMock).toHaveBeenCalledWith({
       where: { steam_id: 654321 },
       select: { id: true, unique_id: true }
     })
@@ -241,7 +241,7 @@ describe('updateGalgame', () => {
   })
 
   it('外部 ID 的占用方是自身时不误报, 正常写入', async () => {
-    patchFindFirstMock.mockResolvedValue({ id: 5, unique_id: 'abcd1234' })
+    gameFindFirstMock.mockResolvedValue({ id: 5, unique_id: 'abcd1234' })
 
     const res = await updateGalgame(
       { ...makeInput(), bangumiId: '123456', steamId: '654321' },
@@ -250,7 +250,7 @@ describe('updateGalgame', () => {
 
     expect(res).toEqual({})
     expect(committed).toBe(true)
-    expect(patchUpdateMock).toHaveBeenCalledWith(
+    expect(gameUpdateMock).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 5 },
         data: expect.objectContaining({ bangumi_id: 123456, steam_id: 654321 })
@@ -259,15 +259,15 @@ describe('updateGalgame', () => {
   })
 
   it('存在性检查与四条外部 ID 预检并行发出, 不逐条 await', async () => {
-    let releasePatch: (value: { unique_id: string }) => void = () => {}
+    let releaseGame: (value: { unique_id: string }) => void = () => {}
     const releaseFindFirst: Array<(value: null) => void> = []
-    patchFindUniqueMock.mockImplementation(
+    gameFindUniqueMock.mockImplementation(
       () =>
         new Promise((resolve) => {
-          releasePatch = resolve
+          releaseGame = resolve
         })
     )
-    patchFindFirstMock.mockImplementation(
+    gameFindFirstMock.mockImplementation(
       () =>
         new Promise((resolve) => {
           releaseFindFirst.push(resolve)
@@ -287,17 +287,17 @@ describe('updateGalgame', () => {
 
     // async 函数在首个 await 前同步求值整个 Promise.all 数组, 五条查询此时都已发出;
     // 串行形态在 findUnique 挂起期间一条 findFirst 都不会发
-    expect(patchFindUniqueMock).toHaveBeenCalledTimes(1)
-    expect(patchFindFirstMock).toHaveBeenCalledTimes(4)
+    expect(gameFindUniqueMock).toHaveBeenCalledTimes(1)
+    expect(gameFindFirstMock).toHaveBeenCalledTimes(4)
 
-    releasePatch({ unique_id: 'abcd1234' })
+    releaseGame({ unique_id: 'abcd1234' })
     releaseFindFirst.forEach((release) => release(null))
     expect(await pending).toEqual({})
     expect(committed).toBe(true)
   })
 
   it('多个外部 ID 同时撞车时按 vndb → dlsite → bangumi → steam 顺序只报第一条', async () => {
-    patchFindFirstMock.mockResolvedValue({ id: 99, unique_id: 'deadbeef' })
+    gameFindFirstMock.mockResolvedValue({ id: 99, unique_id: 'deadbeef' })
 
     const res = await updateGalgame(
       {
@@ -315,7 +315,7 @@ describe('updateGalgame', () => {
   })
 
   it('预检与 update 之间的并发窗口撞唯一索引时翻成字符串而非 500', async () => {
-    patchUpdateMock.mockRejectedValue(
+    gameUpdateMock.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError('unique constraint', {
         code: 'P2002',
         clientVersion: 'test'
@@ -330,18 +330,18 @@ describe('updateGalgame', () => {
     expect(aliasDeleteManyMock).not.toHaveBeenCalled()
     expect(processSubmittedExternalDataMock).not.toHaveBeenCalled()
     expect(kickSearchOutboxDrainMock).not.toHaveBeenCalled()
-    expect(invalidatePatchContentCacheMock).not.toHaveBeenCalled()
+    expect(invalidateGameContentCacheMock).not.toHaveBeenCalled()
   })
 
   it('非 P2002 的错误继续抛出', async () => {
-    patchUpdateMock.mockRejectedValue(new Error('connection lost'))
+    gameUpdateMock.mockRejectedValue(new Error('connection lost'))
 
     await expect(updateGalgame(makeInput(), 1)).rejects.toThrow(
       'connection lost'
     )
   })
 
-  it('alias 去重后写入: patch_alias 无唯一约束, skipDuplicates 挡不住批内重复', async () => {
+  it('alias 去重后写入: game_alias 无唯一约束, skipDuplicates 挡不住批内重复', async () => {
     const res = await updateGalgame(
       { ...makeInput(), alias: ['LOOPERS', 'LOOPERS', ' LOOPERS '] },
       1
@@ -349,7 +349,7 @@ describe('updateGalgame', () => {
 
     expect(res).toEqual({})
     expect(aliasCreateManyMock).toHaveBeenCalledWith({
-      data: [{ name: 'LOOPERS', patch_id: 5 }],
+      data: [{ name: 'LOOPERS', game_id: 5 }],
       skipDuplicates: true
     })
   })
@@ -359,30 +359,30 @@ describe('updateGalgame', () => {
 
     expect(res).toEqual({})
     expect(committed).toBe(true)
-    // patch 字段与别名在同一个事务里: 行锁 → 读当前值 → 写字段 → 换别名 → 入队
+    // game 字段与别名在同一个事务里: 行锁 → 读当前值 → 写字段 → 换别名 → 入队
     expect(transactionMock).toHaveBeenCalledTimes(1)
-    expect(patchUpdateMock).toHaveBeenCalledTimes(1)
+    expect(gameUpdateMock).toHaveBeenCalledTimes(1)
     expect(aliasDeleteManyMock).toHaveBeenCalledTimes(1)
     expect(aliasCreateManyMock).toHaveBeenCalledTimes(1)
     expect(enqueueSearchOutboxMock).toHaveBeenCalledWith(transactionClient, 5)
     const order = [
-      lockPatchRowMock,
-      storedPatchFindUniqueMock,
-      patchUpdateMock,
+      lockGameRowMock,
+      storedGameFindUniqueMock,
+      gameUpdateMock,
       aliasDeleteManyMock,
       aliasCreateManyMock,
       enqueueSearchOutboxMock
     ].map((mock) => mock.mock.invocationCallOrder[0])
     expect(order).toEqual([...order].sort((a, b) => a - b))
     // 行锁一步取到 FOR UPDATE: 先取较弱的锁再升级会与子表插入互等 (update.db.test 实测)
-    const [lockSql, lockedId] = lockPatchRowMock.mock.calls[0]
+    const [lockSql, lockedId] = lockGameRowMock.mock.calls[0]
     expect(lockSql.join('?')).toBe(
       'SELECT id FROM patch WHERE id = ? FOR UPDATE'
     )
     expect(lockedId).toBe(5)
     expect(processSubmittedExternalDataMock).toHaveBeenCalledTimes(1)
     expect(kickSearchOutboxDrainMock).toHaveBeenCalledTimes(1)
-    expect(invalidatePatchContentCacheMock).toHaveBeenCalledWith('abcd1234')
+    expect(invalidateGameContentCacheMock).toHaveBeenCalledWith('abcd1234')
   })
 
   // 入队归入库函数 (它写完之后自己入一次), 路由只在它返回之后踢一次消费
@@ -425,7 +425,7 @@ describe('updateGalgame', () => {
       1
     )
 
-    expect(patchUpdateMock).toHaveBeenCalledWith({
+    expect(gameUpdateMock).toHaveBeenCalledWith({
       where: { id: 5 },
       data: {
         name: '测试 Galgame',
@@ -446,7 +446,7 @@ describe('updateGalgame', () => {
     const res = await updateGalgame({ ...makeInput(), released: undefined }, 1)
 
     expect(res).toEqual({})
-    expect(patchUpdateMock.mock.calls[0][0].data.released).toBe('2025-12-31')
+    expect(gameUpdateMock.mock.calls[0][0].data.released).toBe('2025-12-31')
   })
 
   // 不认识这个字段的旧页面 (跨着发布开着的编辑页、缓存着的旧脚本) 提交的请求体里没有它
@@ -455,7 +455,7 @@ describe('updateGalgame', () => {
       ...makeStoredRow(),
       official_link: 'https://example.com/game'
     }
-    storedPatchFindUniqueMock.mockResolvedValue(stored)
+    storedGameFindUniqueMock.mockResolvedValue(stored)
 
     const res = await updateGalgame(
       {
@@ -467,7 +467,7 @@ describe('updateGalgame', () => {
     )
 
     expect(res).toEqual({})
-    expect(patchUpdateMock.mock.calls[0][0].data.official_link).toBe(
+    expect(gameUpdateMock.mock.calls[0][0].data.official_link).toBe(
       'https://example.com/game'
     )
   })
@@ -477,7 +477,7 @@ describe('updateGalgame', () => {
       ...makeStoredRow(),
       official_link: 'https://example.com/game'
     }
-    storedPatchFindUniqueMock.mockResolvedValue(stored)
+    storedGameFindUniqueMock.mockResolvedValue(stored)
 
     const res = await updateGalgame(
       {
@@ -489,20 +489,20 @@ describe('updateGalgame', () => {
     )
 
     expect(res).toEqual({})
-    expect(patchUpdateMock.mock.calls[0][0].data.official_link).toBeNull()
+    expect(gameUpdateMock.mock.calls[0][0].data.official_link).toBeNull()
   })
 })
 
 describe('updateGalgame 的编辑并发令牌', () => {
   const expectNothingWritten = () => {
     expect(committed).toBe(false)
-    expect(patchUpdateMock).not.toHaveBeenCalled()
+    expect(gameUpdateMock).not.toHaveBeenCalled()
     expect(aliasDeleteManyMock).not.toHaveBeenCalled()
     expect(aliasCreateManyMock).not.toHaveBeenCalled()
     expect(enqueueSearchOutboxMock).not.toHaveBeenCalled()
     expect(processSubmittedExternalDataMock).not.toHaveBeenCalled()
     expect(kickSearchOutboxDrainMock).not.toHaveBeenCalled()
-    expect(invalidatePatchContentCacheMock).not.toHaveBeenCalled()
+    expect(invalidateGameContentCacheMock).not.toHaveBeenCalled()
   }
 
   // 表单打开时的别名是 [别名甲, 别名乙]
@@ -523,7 +523,7 @@ describe('updateGalgame 的编辑并发令牌', () => {
   ])(
     '表单打开之后%s被别人改过: 回滚并返回冲突提示, 什么都不写',
     async (_, changedByOther) => {
-      storedPatchFindUniqueMock.mockResolvedValue({
+      storedGameFindUniqueMock.mockResolvedValue({
         ...baseRow(),
         ...changedByOther
       })
@@ -534,7 +534,7 @@ describe('updateGalgame 的编辑并发令牌', () => {
       )
 
       expect(res).toBe('该游戏在您打开编辑页之后已被修改, 请刷新后重试')
-      expect(lockPatchRowMock).toHaveBeenCalledTimes(1)
+      expect(lockGameRowMock).toHaveBeenCalledTimes(1)
       expectNothingWritten()
     }
   )
@@ -542,7 +542,7 @@ describe('updateGalgame 的编辑并发令牌', () => {
   // 上一次提交的主事务已落库、后面的标签步骤失败: 用户重试时带的还是旧基线
   it('库里已经是本次提交的值时放行, 重试不会被冲突提示卡住', async () => {
     const input = makeInput()
-    storedPatchFindUniqueMock.mockResolvedValue(storedRowAfter(input))
+    storedGameFindUniqueMock.mockResolvedValue(storedRowAfter(input))
 
     const res = await updateGalgame(input, 1)
 
@@ -558,7 +558,7 @@ describe('updateGalgame 的编辑并发令牌', () => {
 
   it('库里是本次提交的值但别名顺序不同: 不是重试, 判冲突', async () => {
     const input = { ...makeInput(), alias: ['别名一', '别名二'] }
-    storedPatchFindUniqueMock.mockResolvedValue({
+    storedGameFindUniqueMock.mockResolvedValue({
       ...storedRowAfter(input),
       alias: [{ name: '别名二' }, { name: '别名一' }]
     })
@@ -570,7 +570,7 @@ describe('updateGalgame 的编辑并发令牌', () => {
   })
 
   it('预检之后、取到行锁之前条目被删: 返回未找到, 什么都不写', async () => {
-    storedPatchFindUniqueMock.mockResolvedValue(null)
+    storedGameFindUniqueMock.mockResolvedValue(null)
 
     expect(await updateGalgame(makeInput(), 1)).toBe(
       '该 ID 下未找到对应 Galgame'
@@ -578,7 +578,7 @@ describe('updateGalgame 的编辑并发令牌', () => {
     expectNothingWritten()
   })
 
-  it('别名与 patch 字段在同一个事务里: 换别名失败时字段更新一起回滚', async () => {
+  it('别名与 game 字段在同一个事务里: 换别名失败时字段更新一起回滚', async () => {
     aliasCreateManyMock.mockRejectedValue(new Error('connection lost'))
 
     await expect(updateGalgame(makeInput(), 1)).rejects.toThrow(
@@ -586,7 +586,7 @@ describe('updateGalgame 的编辑并发令牌', () => {
     )
 
     expect(transactionMock).toHaveBeenCalledTimes(1)
-    expect(patchUpdateMock).toHaveBeenCalledTimes(1)
+    expect(gameUpdateMock).toHaveBeenCalledTimes(1)
     expect(aliasDeleteManyMock).toHaveBeenCalledTimes(1)
     expect(committed).toBe(false)
     expect(processSubmittedExternalDataMock).not.toHaveBeenCalled()

@@ -71,7 +71,7 @@ export default async function Kun({ params }: Props) {
       <KunBreadcrumbTitle routeKey={`/tag/${tag.id}`} title={tag.name} />
       <TagDetailContainer
         initialTag={tag}
-        initialPatches={response.galgames}
+        initialGames={response.galgames}
         total={response.total}
         filterEndYear={getCurrentSiteYear()}
       />

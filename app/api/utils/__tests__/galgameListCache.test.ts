@@ -18,7 +18,7 @@ import {
   withGalgameListCache
 } from '~/app/api/utils/galgameListCache'
 import { canonicalizeGalgameDateQuery } from '~/server/galgame/galgameQuery'
-import { toPublicListView } from '~/server/viewer/patchVisibility'
+import { toPublicListView } from '~/server/viewer/gameVisibility'
 import { GALGAME_SORT_FIELDS, GALGAME_SORT_ORDERS } from '~/utils/galgameFilter'
 
 const SFW_VIEW = toPublicListView({ contentLimit: 'sfw', blockedTagIds: [] })

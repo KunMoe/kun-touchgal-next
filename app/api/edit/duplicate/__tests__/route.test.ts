@@ -7,7 +7,7 @@ const { findFirstMock } = vi.hoisted(() => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch: { findFirst: findFirstMock }
+    game: { findFirst: findFirstMock }
   }
 }))
 
@@ -23,7 +23,7 @@ describe('GET /api/edit/duplicate', () => {
   })
 
   // 超出 int4 的值原样传给 Prisma 会抛 P2020 → 500。查重是输入即触发的只读探测，
-  // 这类值在 patch 表里必然不存在，跳过条件既安全又不漏判
+  // 这类值在 game 表里必然不存在，跳过条件既安全又不漏判
   it('超出 int4 的 bangumiId 不进入查询, 返回空对象', async () => {
     const res = await GET(request('bangumiId=9999999999'))
 

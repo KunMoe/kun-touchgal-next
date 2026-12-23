@@ -41,9 +41,9 @@ const FREE: PurchaseClaims = {
   steam: () => undefined
 }
 
-const heldBy = (patchId: number): PurchaseClaims => ({
-  dlsite: () => patchId,
-  steam: () => patchId
+const heldBy = (gameId: number): PurchaseClaims => ({
+  dlsite: () => gameId,
+  steam: () => gameId
 })
 
 const migrated = (plan: PurchasePlan) => {

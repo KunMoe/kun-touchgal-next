@@ -234,7 +234,7 @@ describe('kunVersionScope', () => {
     expect(persistent.key).toBe('p:version')
   })
 
-  // 日志按 ns 节流: 拿带 uid / patchId 的键当 ns 等于不节流, 全拿一个常量又会让各缓存挤在一个桶里
+  // 日志按 ns 节流: 拿带 uid / gameId 的键当 ns 等于不节流, 全拿一个常量又会让各缓存挤在一个桶里
   it('故障日志的 ns 取 family, 不取带分片号的键', async () => {
     getKvMock.mockRejectedValue(new Error('down'))
     setKvMock.mockRejectedValue(new Error('down'))

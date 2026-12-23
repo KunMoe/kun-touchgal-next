@@ -215,7 +215,7 @@ describe('finishKunSecurityEvent', () => {
     await finishKunSecurityEvent(7, 'password-changed', { current, stamp: NOW })
 
     expect(deleteKunTokenMock).toHaveBeenCalledWith(7)
-    expect(cookieDeleteMock).toHaveBeenCalledWith('kun-galgame-patch-moe-token')
+    expect(cookieDeleteMock).toHaveBeenCalledWith('kun-touchgal-token')
     expect(reissueMock).not.toHaveBeenCalled()
   })
 

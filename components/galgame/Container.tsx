@@ -47,7 +47,7 @@ export const CardContainer = ({
   )
   const withPageReset = useKunPageReset(setPage)
 
-  const fetchPatches = async () => {
+  const fetchGames = async () => {
     const requestId = latestFetchRequestIdRef.current + 1
     latestFetchRequestIdRef.current = requestId
     setLoading(true)
@@ -99,7 +99,7 @@ export const CardContainer = ({
       return
     }
 
-    fetchPatches()
+    fetchGames()
   }, [
     sortField,
     sortOrder,
@@ -141,7 +141,7 @@ export const CardContainer = ({
 
       <div className="grid grid-cols-2 gap-2 mx-auto mb-8 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {galgames.map((pa) => (
-          <GalgameCard key={pa.id} patch={pa} />
+          <GalgameCard key={pa.id} game={pa} />
         ))}
       </div>
 

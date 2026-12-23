@@ -11,7 +11,7 @@ import { kunCookieOptions } from '~/server/auth/cookieOptions'
 // 每次发码都换一个新的随机值, 不沿用浏览器已有的: 沿用的话, 能往别人浏览器里塞 cookie 的人
 // (比如同站的别的子域) 可以让别人的码绑到他知道的值上。所以同一个浏览器里只有最近发出的
 // 那个码用得了
-const EMAIL_CODE_BROWSER_COOKIE = 'kun-galgame-patch-moe-email-code-token'
+const EMAIL_CODE_BROWSER_COOKIE = 'kun-touchgal-email-code-token'
 
 const digest = (value: string) =>
   createHash('sha256').update(value).digest('hex')

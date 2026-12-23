@@ -104,55 +104,55 @@ const KEYWORD_KUN = {
 
 // Prisma 降级路径: 可见性 where 出现两次 —— 一次作为 AND 数组的一项,
 // 一次经 buildGalgameWhere 展开在顶层 (年月 all、minRatingCount 0 不加其他条件)
-const prismaQueries = (patch: object) => {
-  const where = { AND: [KEYWORD_KUN, patch], ...patch }
+const prismaQueries = (game: object) => {
+  const where = { AND: [KEYWORD_KUN, game], ...game }
   return [
-    { call: 'patch.findMany', where },
-    { call: 'patch.count', where }
+    { call: 'game.findMany', where },
+    { call: 'game.count', where }
   ]
 }
 
 interface SearchRow {
   viewer: MatrixViewer
-  patch: object
+  game: object
   filter: string
 }
 
 // 搜索不读写任何缓存, 也没有「个人视角」
 const rows: SearchRow[] = [
-  { viewer: V.guest, patch: SFW, filter: 'contentLimit = "sfw"' },
-  { viewer: V.guestForged, patch: SFW, filter: 'contentLimit = "sfw"' },
-  { viewer: V.staleToken, patch: SFW, filter: 'contentLimit = "sfw"' },
-  { viewer: V.userSfw, patch: SFW, filter: 'contentLimit = "sfw"' },
+  { viewer: V.guest, game: SFW, filter: 'contentLimit = "sfw"' },
+  { viewer: V.guestForged, game: SFW, filter: 'contentLimit = "sfw"' },
+  { viewer: V.staleToken, game: SFW, filter: 'contentLimit = "sfw"' },
+  { viewer: V.userSfw, game: SFW, filter: 'contentLimit = "sfw"' },
   // 全部可见时没有任何子句, 传给 Meilisearch 的是空串
-  { viewer: V.userAll, patch: ALL, filter: '' },
-  { viewer: V.userNsfw, patch: NSFW_ONLY, filter: 'contentLimit = "nsfw"' },
+  { viewer: V.userAll, game: ALL, filter: '' },
+  { viewer: V.userNsfw, game: NSFW_ONLY, filter: 'contentLimit = "nsfw"' },
   {
     viewer: V.blockerMirror,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     filter: 'contentLimit = "sfw" AND NOT tagIds IN [10, 20]'
   },
   {
     viewer: V.blockerDb,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     filter: 'contentLimit = "sfw" AND NOT tagIds IN [10, 20]'
   },
   {
     viewer: V.blockerBadEscape,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     filter: 'contentLimit = "sfw" AND NOT tagIds IN [10, 20]'
   },
   {
     viewer: V.blockerBadJson,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     filter: 'contentLimit = "sfw" AND NOT tagIds IN [10, 20]'
   },
-  { viewer: V.mirrorOnly, patch: SFW, filter: 'contentLimit = "sfw"' },
-  { viewer: V.pendingAuthor, patch: SFW, filter: 'contentLimit = "sfw"' },
-  { viewer: V.admin, patch: SFW, filter: 'contentLimit = "sfw"' },
+  { viewer: V.mirrorOnly, game: SFW, filter: 'contentLimit = "sfw"' },
+  { viewer: V.pendingAuthor, game: SFW, filter: 'contentLimit = "sfw"' },
+  { viewer: V.admin, game: SFW, filter: 'contentLimit = "sfw"' },
   {
     viewer: V.adminBlocker,
-    patch: SFW_BLOCK_7_8,
+    game: SFW_BLOCK_7_8,
     filter: 'contentLimit = "sfw" AND NOT tagIds IN [7, 8]'
   }
 ]
@@ -171,7 +171,7 @@ describe('/api/search POST 视角矩阵 (Meilisearch 关闭)', () => {
     const recording = await viaRoute(row.viewer)
 
     expect(interactions(recording)).toEqual({
-      prisma: prismaQueries(row.patch),
+      prisma: prismaQueries(row.game),
       redis: [],
       meili: []
     })
@@ -202,7 +202,7 @@ describe('/api/search POST 视角矩阵 (Meilisearch 开启)', () => {
     const recording = await viaRoute(row.viewer)
 
     expect(interactions(recording)).toEqual({
-      prisma: hydrationQueries(INDEX_HITS, row.patch),
+      prisma: hydrationQueries(INDEX_HITS, row.game),
       redis: [],
       meili: [{ filter: row.filter }]
     })

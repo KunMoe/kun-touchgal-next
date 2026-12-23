@@ -165,7 +165,7 @@ describe('establishKunSession', () => {
     expect(redis.get(versionKey())).toEqual(expect.any(String))
 
     expect(cookieSetMock).toHaveBeenCalledWith(
-      'kun-galgame-patch-moe-token',
+      'kun-touchgal-token',
       token,
       expect.objectContaining({
         httpOnly: true,
@@ -489,7 +489,7 @@ describe('安全戳', () => {
     expect(redis.ttl(tokenKey(jti))).toBe(THIRTY_DAYS - 60)
     expect(redis.get(sessionKey(jti))).toBe(metadata)
     expect(cookieSetMock).toHaveBeenCalledWith(
-      'kun-galgame-patch-moe-token',
+      'kun-touchgal-token',
       reissued,
       expect.objectContaining({ maxAge: THIRTY_DAYS - 60 })
     )

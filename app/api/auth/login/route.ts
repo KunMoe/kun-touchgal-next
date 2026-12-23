@@ -104,7 +104,7 @@ const login = async (
     )
     const cookie = await cookies()
     cookie.set(
-      'kun-galgame-patch-moe-2fa-token',
+      'kun-touchgal-2fa-token',
       tempToken,
       kunCookieOptions(TWO_FACTOR_CHALLENGE_TTL_SECONDS)
     )

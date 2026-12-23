@@ -48,8 +48,8 @@ const events: string[] = []
 const transactionClient = {
   $executeRaw: executeRawMock,
   moderation_appeal: { updateMany: claimAppealMock },
-  patch_resource: { updateMany: updateResourceMock },
-  patch_resource_link: {
+  game_resource: { updateMany: updateResourceMock },
+  game_resource_link: {
     findMany: txLinkFindManyMock,
     update: updateLinkMock
   },
@@ -142,7 +142,7 @@ beforeEach(() => {
   })
   executeCommentRemovalMock.mockResolvedValue({ deletedIds: [5, 6] })
   planRatingRemovalMock.mockResolvedValue({
-    rows: [{ id: 5, user_id: 7, patch_id: 10, status: 2 }],
+    rows: [{ id: 5, user_id: 7, game_id: 10, status: 2 }],
     skipped: []
   })
   executeRatingRemovalMock.mockResolvedValue({ deletedIds: [5] })
@@ -182,9 +182,9 @@ describe('handleAppeal 预检', () => {
 })
 
 // 删除命令的顺序是「内容行 → 待处理的申诉」。申诉处理若先认领申诉行再去锁内容行,
-// 与并发的删除就各拿一把、互等对方那把。评论还要在评论行之前钉住 patch 行: 通过申诉让评论
-// 恢复公开、驳回时删除它都要改 patch 行, 而删游戏是拿着 patch 行去级联删评论
-const PATCH_PIN =
+// 与并发的删除就各拿一把、互等对方那把。评论还要在评论行之前钉住 game 行: 通过申诉让评论
+// 恢复公开、驳回时删除它都要改 game 行, 而删游戏是拿着 game 行去级联删评论
+const GAME_PIN =
   'SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
 
 describe('handleAppeal 锁序', () => {
@@ -220,9 +220,7 @@ describe('handleAppeal 锁序', () => {
           values: [5]
         }
         expect(statements).toEqual(
-          type === 'comment'
-            ? [{ sql: PATCH_PIN, values: [[5]] }, lock]
-            : [lock]
+          type === 'comment' ? [{ sql: GAME_PIN, values: [[5]] }, lock] : [lock]
         )
         expect(executeRawMock.mock.invocationCallOrder.at(-1)).toBeLessThan(
           claimAppealMock.mock.invocationCallOrder[0]

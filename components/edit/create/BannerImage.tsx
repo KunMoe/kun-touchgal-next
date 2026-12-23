@@ -22,8 +22,9 @@ export const BannerImage = ({ errors }: Props) => {
 
   useEffect(() => {
     const fetchData = async () => {
-      const localeBannerBlob: Blob | null =
-        await localforage.getItem('kun-patch-banner')
+      const localeBannerBlob: Blob | null = await localforage.getItem(
+        'kun-touchgal-banner'
+      )
       if (localeBannerBlob) {
         setPreviewUrl(URL.createObjectURL(localeBannerBlob))
       }
@@ -32,8 +33,8 @@ export const BannerImage = ({ errors }: Props) => {
   }, [])
 
   const removeBanner = async () => {
-    await localforage.removeItem('kun-patch-banner')
-    await localforage.removeItem('kun-patch-banner-original')
+    await localforage.removeItem('kun-touchgal-banner')
+    await localforage.removeItem('kun-touchgal-banner-original')
     setPreviewUrl('')
   }
 
@@ -41,15 +42,15 @@ export const BannerImage = ({ errors }: Props) => {
   // 留着。抛出后裁剪弹窗提示并留着
   const onComplete = async ({ cropped, original }: KunImageEditResult) => {
     const writes = await Promise.allSettled([
-      localforage.setItem('kun-patch-banner', cropped),
-      localforage.setItem('kun-patch-banner-original', original)
+      localforage.setItem('kun-touchgal-banner', cropped),
+      localforage.setItem('kun-touchgal-banner-original', original)
     ])
     const failed = writes.find((write) => write.status === 'rejected')
     if (failed) {
       if (writes.some((write) => write.status === 'fulfilled')) {
         await Promise.allSettled([
-          localforage.removeItem('kun-patch-banner'),
-          localforage.removeItem('kun-patch-banner-original')
+          localforage.removeItem('kun-touchgal-banner'),
+          localforage.removeItem('kun-touchgal-banner-original')
         ])
         setPreviewUrl('')
       }

@@ -4,7 +4,7 @@ import * as z from 'zod'
 import { getUserInfoSchema } from '~/validations/user'
 import { verifyHeaderCookie } from '~/utils/actions/verifyHeaderCookie'
 import { safeParseSchema } from '~/utils/actions/safeParseSchema'
-import { getUserPatchRating } from '~/app/api/user/profile/rating/service'
+import { getUserGameRating } from '~/app/api/user/profile/rating/service'
 
 export const kunGetActions = async (
   params: z.infer<typeof getUserInfoSchema>
@@ -18,6 +18,6 @@ export const kunGetActions = async (
     return '用户登录失效'
   }
 
-  const response = await getUserPatchRating(input, payload)
+  const response = await getUserGameRating(input, payload)
   return response
 }

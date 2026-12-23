@@ -5,9 +5,9 @@ import { kunPageSlice } from '~/server/db/offsetPage'
 import {
   adminResourceInclude,
   toAdminResource
-} from '~/app/api/patch/resource/_dto'
+} from '~/app/api/game/resource/_dto'
 
-export const getPatchResource = async (
+export const getGameResource = async (
   input: z.infer<typeof adminResourcePaginationSchema>
 ) => {
   const { search, searchType, userId, resourceId } = input
@@ -59,12 +59,12 @@ export const getPatchResource = async (
   }
 
   const [data, total] = await Promise.all([
-    prisma.patch_resource.findMany({
+    prisma.game_resource.findMany({
       where,
       ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
       include: adminResourceInclude
     }),
-    prisma.patch_resource.count({ where })
+    prisma.game_resource.count({ where })
   ])
 
   const resources = data.map(toAdminResource)

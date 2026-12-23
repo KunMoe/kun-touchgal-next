@@ -144,7 +144,7 @@ const inventoryComments = async () => {
   const regressedIds: number[] = []
 
   for (let cursorId = 0; ;) {
-    const batch = await prisma.patch_comment.findMany({
+    const batch = await prisma.game_comment.findMany({
       where: { id: { gt: cursorId } },
       select: {
         id: true,
@@ -178,7 +178,7 @@ const inventoryComments = async () => {
     cursorId = batch[batch.length - 1].id
   }
 
-  report('patch_comment.content (comment)', stats)
+  report('game_comment.content (comment)', stats)
   console.log(
     `  content_html_version 分布 (当前 ${COMMENT_HTML_VERSION}): ${[
       ...versions.entries()
@@ -198,7 +198,7 @@ const inventoryComments = async () => {
 const inventoryNotes = async () => {
   const stats = createStats()
   for (let cursorId = 0; ;) {
-    const batch = await prisma.patch_resource.findMany({
+    const batch = await prisma.game_resource.findMany({
       where: { id: { gt: cursorId } },
       select: { id: true, note: true },
       take: BATCH_SIZE,
@@ -214,13 +214,13 @@ const inventoryNotes = async () => {
     }
     cursorId = batch[batch.length - 1].id
   }
-  report('patch_resource.note (note)', stats)
+  report('game_resource.note (note)', stats)
 }
 
 const inventoryIntroductions = async () => {
   const stats = createStats()
   for (let cursorId = 0; ;) {
-    const batch = await prisma.patch.findMany({
+    const batch = await prisma.game.findMany({
       where: { id: { gt: cursorId } },
       select: { id: true, introduction: true },
       take: BATCH_SIZE,
@@ -234,7 +234,7 @@ const inventoryIntroductions = async () => {
     }
     cursorId = batch[batch.length - 1].id
   }
-  report('patch.introduction (introduction)', stats)
+  report('game.introduction (introduction)', stats)
 }
 
 // 待处理申诉里用户提交的正文: 通过申诉时会写回评论 / 资源备注

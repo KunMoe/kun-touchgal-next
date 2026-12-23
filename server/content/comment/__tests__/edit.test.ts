@@ -5,24 +5,25 @@ const rec = await vi.hoisted(async () =>
     await import('~/server/db/__tests__/recordingTransaction')
   ).recordingTransaction()
 )
-const { commentPageMock, patchContentMock, onCommentPublishedMock } =
-  vi.hoisted(() => ({
+const { commentPageMock, gameContentMock, onCommentPublishedMock } = vi.hoisted(
+  () => ({
     commentPageMock: vi.fn(),
-    patchContentMock: vi.fn(),
+    gameContentMock: vi.fn(),
     onCommentPublishedMock: vi.fn()
-  }))
+  })
+)
 
 vi.mock('~/prisma/index', () => rec.module)
 // submit.ts 读审核配置要连 Redis; 这里只用到它的入队
 vi.mock('~/server/moderation/config', () => ({ getModerationConfig: vi.fn() }))
-vi.mock('~/server/patch/comment/cache', () => ({
-  invalidatePatchCommentCache: commentPageMock
+vi.mock('~/server/game/comment/cache', () => ({
+  invalidateGameCommentCache: commentPageMock
 }))
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCacheByPatchId: patchContentMock
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCacheByGameId: gameContentMock
 }))
-vi.mock('~/server/patch/resource/cache', () => ({
-  invalidatePatchResourceDetailCache: vi.fn()
+vi.mock('~/server/game/resource/cache', () => ({
+  invalidateGameResourceDetailCache: vi.fn()
 }))
 vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: vi.fn()
@@ -40,17 +41,17 @@ import { commentSubject } from '~/server/moderation/subject'
 import { MODERATION_SKIP } from '~/server/moderation/submit'
 
 const LOCK =
-  '$queryRaw: SELECT id, user_id, patch_id, resource_id, status FROM patch_comment WHERE id = ? FOR UPDATE'
+  '$queryRaw: SELECT id, user_id, patch_id AS game_id, resource_id, status FROM patch_comment WHERE id = ? FOR UPDATE'
 
-// 评论行之前先钉住 patch 行 (server/db/locks.ts 的 pinPatchRowsOfComments): 删游戏拿着 patch 行
-// 去级联删评论, 评论一侧不能先锁评论行再去改 patch 行
-const PATCH_PIN =
+// 评论行之前先钉住 game 行 (server/db/locks.ts 的 pinGameRowsOfComments): 删游戏拿着 game 行
+// 去级联删评论, 评论一侧不能先锁评论行再去改 game 行
+const GAME_PIN =
   '$executeRaw: SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
 
 const row = (status: number, overrides: Record<string, unknown> = {}) => ({
   id: 5,
   user_id: 7,
-  patch_id: 10,
+  game_id: 10,
   resource_id: null,
   status,
   ...overrides
@@ -87,13 +88,13 @@ describe('评论编辑', () => {
 
     expect(skipped).toBeUndefined()
     expect(edited).toMatchObject({ id: 5 })
-    expect(rec.labels()).toEqual([PATCH_PIN, LOCK, 'patch_comment.updateMany'])
-    expect(rec.argsOf('patch_comment.updateMany')).toEqual([
+    expect(rec.labels()).toEqual([GAME_PIN, LOCK, 'game_comment.updateMany'])
+    expect(rec.argsOf('game_comment.updateMany')).toEqual([
       { where: { id: 5 }, data: { ...data, status: 0 } }
     ])
     // 公开评论的正文变了: 分页缓存要换; 评论数没变, 详情缓存不动
     expect(commentPageMock.mock.calls).toEqual([[10]])
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 
   // 管理员代改他人评论: 任务仍归评论作者
@@ -103,14 +104,14 @@ describe('评论编辑', () => {
     await edit({ data, moderation: INTERCEPT })
 
     expect(rec.labels()).toEqual([
-      PATCH_PIN,
+      GAME_PIN,
       LOCK,
-      'patch_comment.updateMany',
+      'game_comment.updateMany',
       // 新任务顶掉同一内容上还在途的旧任务
       'moderation_task.updateMany',
       'moderation_task.create'
     ])
-    expect(rec.argsOf('patch_comment.updateMany')).toEqual([
+    expect(rec.argsOf('game_comment.updateMany')).toEqual([
       { where: { id: 5 }, data: { ...data, status: 1 } }
     ])
     expect(rec.argsOf('moderation_task.create')).toEqual([
@@ -125,7 +126,7 @@ describe('评论编辑', () => {
     ])
     // 评论离开公开集: 两份缓存都失效; 不发通知
     expect(commentPageMock.mock.calls).toEqual([[10]])
-    expect(patchContentMock.mock.calls).toEqual([[[10]]])
+    expect(gameContentMock.mock.calls).toEqual([[[10]]])
     expect(onCommentPublishedMock).not.toHaveBeenCalled()
   })
 
@@ -134,13 +135,13 @@ describe('评论编辑', () => {
 
     await edit({ data, moderation: DRY_RUN })
 
-    expect(rec.argsOf('patch_comment.updateMany')).toEqual([
+    expect(rec.argsOf('game_comment.updateMany')).toEqual([
       { where: { id: 5 }, data: { ...data, status: 0 } }
     ])
     expect(rec.argsOf('moderation_task.create')).toEqual([
       { data: expect.objectContaining({ content_id: 5, dry_run: true }) }
     ])
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 
   // 待审评论本就不在公开基线里: 管理员改它的正文不必失效缓存
@@ -153,7 +154,7 @@ describe('评论编辑', () => {
       moderation: MODERATION_SKIP
     })
 
-    expect(rec.argsOf('patch_comment.updateMany')).toEqual([
+    expect(rec.argsOf('game_comment.updateMany')).toEqual([
       { where: { id: 5 }, data: { ...data, status: 1 } }
     ])
     expect(commentPageMock).not.toHaveBeenCalled()
@@ -174,7 +175,7 @@ describe('评论编辑的守卫在行锁下判定', () => {
 
     expect(edited).toBeUndefined()
     expect(skipped).toEqual({ id: 5, reason: 'status', status: 2 })
-    expect(rec.labels()).toEqual([PATCH_PIN, LOCK])
+    expect(rec.labels()).toEqual([GAME_PIN, LOCK])
     expect(commentPageMock).not.toHaveBeenCalled()
   })
 
@@ -200,7 +201,7 @@ describe('评论编辑的守卫在行锁下判定', () => {
     })
 
     expect(skipped).toEqual({ id: 5, reason: 'owner' })
-    expect(rec.labels()).toEqual([PATCH_PIN, LOCK])
+    expect(rec.labels()).toEqual([GAME_PIN, LOCK])
   })
 
   it('行已不存在', async () => {
@@ -218,7 +219,7 @@ describe('评论编辑的守卫在行锁下判定', () => {
     const { edited } = await edit({ data, moderation: MODERATION_SKIP })
 
     expect(edited).toMatchObject({ id: 5 })
-    expect(rec.argsOf('patch_comment.updateMany')).toEqual([
+    expect(rec.argsOf('game_comment.updateMany')).toEqual([
       { where: { id: 5 }, data: { ...data, status: 2 } }
     ])
     expect(commentPageMock).not.toHaveBeenCalled()

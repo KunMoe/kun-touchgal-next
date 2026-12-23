@@ -1,18 +1,18 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
-import { updatePatchResource as updatePatchResourceByRole } from '~/app/api/patch/resource/update'
-import { sanitizeResourceLinksForAuditLog } from '~/server/patch/resource/_helper'
-import { patchResourceUpdateSchema } from '~/validations/patch'
+import { updateGameResource as updateGameResourceByRole } from '~/app/api/game/resource/update'
+import { sanitizeResourceLinksForAuditLog } from '~/server/game/resource/_helper'
+import { gameResourceUpdateSchema } from '~/validations/game'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
 import type { KunActor } from '~/constants/role'
 
-export const updatePatchResource = async (
-  input: z.infer<typeof patchResourceUpdateSchema>,
+export const updateGameResource = async (
+  input: z.infer<typeof gameResourceUpdateSchema>,
   actor: KunActor
 ) => {
   const { resourceId } = input
-  const resource = await prisma.patch_resource.findUnique({
+  const resource = await prisma.game_resource.findUnique({
     where: { id: resourceId }
   })
   if (!resource) {
@@ -21,7 +21,7 @@ export const updatePatchResource = async (
 
   // 以操作者本人编辑: 送审豁免只看会话里的角色 (超级管理员豁免), 入口伪造不了。
   // 后台可以编辑任何状态的资源, 包括隐藏的 (编辑后仍是隐藏)
-  const updatedResource = await updatePatchResourceByRole(input, actor, 'admin')
+  const updatedResource = await updateGameResourceByRole(input, actor, 'admin')
   if (typeof updatedResource === 'string') {
     return updatedResource
   }

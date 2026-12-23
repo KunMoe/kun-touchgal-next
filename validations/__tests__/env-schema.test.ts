@@ -12,7 +12,7 @@ describe('envSchema: DEV 地址生产可留空、dev 必填', () => {
   it('production 下 DEV 显式空串通过', () => {
     const result = envSchema.safeParse({
       ...validEnv,
-      NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV: ''
+      NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV: ''
     })
     expect(result.success).toBe(true)
   })
@@ -21,12 +21,12 @@ describe('envSchema: DEV 地址生产可留空、dev 必填', () => {
     const result = envSchema.safeParse({
       ...validEnv,
       NODE_ENV: 'development',
-      NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV: ''
+      NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV: ''
     })
     expect(result.success).toBe(false)
     if (!result.success) {
       expect(result.error.issues[0].path).toEqual([
-        'NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV'
+        'NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV'
       ])
     }
   })
@@ -43,7 +43,7 @@ describe('envSchema: DEV 地址生产可留空、dev 必填', () => {
     const result = envSchema.safeParse({
       ...validEnv,
       NODE_ENV: 'development',
-      NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV: 'http://127.0.0.1:3000'
+      NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV: 'http://127.0.0.1:3000'
     })
     expect(result.success).toBe(true)
   })
@@ -51,7 +51,7 @@ describe('envSchema: DEV 地址生产可留空、dev 必填', () => {
   it('production 下 DEV 非空坏值仍被拒 (保留 1ee19f28 的收紧语义)', () => {
     const result = envSchema.safeParse({
       ...validEnv,
-      NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV: 'localhost:3000'
+      NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV: 'localhost:3000'
     })
     expect(result.success).toBe(false)
   })
@@ -178,7 +178,7 @@ describe('运行期各分组的规则是构建期 envSchema 的子集', () => {
     )
 
   const optionalKeys = {
-    NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV: 'http://127.0.0.1:3000',
+    NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV: 'http://127.0.0.1:3000',
     REDIS_PASSWORD: 'pw',
     OIDC_ISSUER: 'https://www.moyu.moe/oidc',
     OIDC_JWKS: '{"keys":[]}',
@@ -189,7 +189,7 @@ describe('运行期各分组的规则是构建期 envSchema 的子集', () => {
     name: 'kun-touchgal-next',
     NODE_APP_INSTANCE: '3',
     KUN_ENABLE_CRON: 'true',
-    KUN_PATCH_DETAIL_CACHE: 'off',
+    KUN_GAME_DETAIL_CACHE: 'off',
     KUN_VISUAL_NOVEL_TEST_SITE_LABEL: 'noindex',
     MODERATION_AI_BASE_URL: 'https://api.example.com/v1',
     MEILISEARCH_HOST: 'http://127.0.0.1:7700',
@@ -241,7 +241,7 @@ describe('运行期各分组的规则是构建期 envSchema 的子集', () => {
   it('公开键与构建键不归运行期管: 缺了不影响任何分组', () => {
     const env = {
       ...fullEnv,
-      NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD: undefined,
+      NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD: undefined,
       NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL: undefined,
       NODE_ENV: undefined
     }
@@ -264,8 +264,8 @@ describe('运行期各分组的规则是构建期 envSchema 的子集', () => {
       [
         'NODE_ENV',
         'KUN_VISUAL_NOVEL_SITE_URL',
-        'NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV',
-        'NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD',
+        'NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV',
+        'NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD',
         'NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL',
         'KUN_NEXT_DIST_DIR',
         'KUN_DEPLOY_BUILD_SKIP_CHECKS',

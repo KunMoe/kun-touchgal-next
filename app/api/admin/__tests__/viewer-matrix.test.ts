@@ -88,8 +88,8 @@ const endpoints: AdminEndpoint[] = [
       notSuperAdmin: '本页面仅超级管理员可访问'
     },
     queries: [
-      { call: 'patch.findMany', where: {} },
-      { call: 'patch.count', where: {} }
+      { call: 'game.findMany', where: {} },
+      { call: 'game.count', where: {} }
     ],
     emptyResult: { galgames: [], total: 0 }
   },
@@ -108,8 +108,8 @@ const endpoints: AdminEndpoint[] = [
       notSuperAdmin: '本页面仅超级管理员可访问'
     },
     queries: [
-      { call: 'patch_resource.findMany', where: {} },
-      { call: 'patch_resource.count', where: {} }
+      { call: 'game_resource.findMany', where: {} },
+      { call: 'game_resource.count', where: {} }
     ],
     emptyResult: { resources: [], total: 0 }
   },
@@ -128,8 +128,8 @@ const endpoints: AdminEndpoint[] = [
       notSuperAdmin: '仅超级管理员可访问'
     },
     queries: [
-      { call: 'patch_resource.findMany', where: { status: 2 } },
-      { call: 'patch_resource.count', where: { status: 2 } }
+      { call: 'game_resource.findMany', where: { status: 2 } },
+      { call: 'game_resource.count', where: { status: 2 } }
     ],
     emptyResult: { resources: [], total: 0 }
   }

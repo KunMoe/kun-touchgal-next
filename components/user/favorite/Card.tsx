@@ -24,7 +24,7 @@ interface Props {
   folderId: number
   pageUid: number
   currentUserUid: number
-  onRemoveFavorite: (patchId: number) => void
+  onRemoveFavorite: (gameId: number) => void
 }
 
 export const UserGalgameCard = ({
@@ -45,8 +45,8 @@ export const UserGalgameCard = ({
   const handleRemoveFavorite = () => {
     startTransition(async () => {
       try {
-        const res = await kunFetchPut(`/patch/favorite`, {
-          patchId: galgame.id,
+        const res = await kunFetchPut(`/game/favorite`, {
+          gameId: galgame.id,
           folderId,
           isAdd: false
         })

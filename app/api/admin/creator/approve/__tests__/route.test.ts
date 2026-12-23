@@ -38,7 +38,7 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 vi.mock('~/prisma/index', () => ({
   prisma: {
     creator_application: { findUnique: findApplicationMock },
-    patch_resource: { count: countResourcesMock },
+    game_resource: { count: countResourcesMock },
     $transaction: transactionMock
   }
 }))

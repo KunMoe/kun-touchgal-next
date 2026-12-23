@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { KUN_BODY_BUDGET } from '~/constants/bodyBudget'
-import { patchCreateSchema, patchUpdateSchema } from '~/validations/edit'
+import { gameCreateSchema, gameUpdateSchema } from '~/validations/edit'
 import { createGalgame } from './create'
 import { updateGalgame } from './update'
 import { normalizeStringArray } from '~/utils/normalizeStringArray'
@@ -26,8 +26,8 @@ const checkStringArrayValid = (type: 'alias' | 'tag', aliasString: string) => {
   if (normalizedArray.length > 100) {
     return `您最多使用 100 个${label}`
   }
-  // patch_tag.name 是 VarChar(107) 而 patch_alias.name 是 VarChar(1007),
-  // 标签超长若放行会在 patch 事务提交后的 batchTag 才抛 22001
+  // game_tag.name 是 VarChar(107) 而 game_alias.name 是 VarChar(1007),
+  // 标签超长若放行会在 game 事务提交后的 batchTag 才抛 22001
   const limit = type === 'alias' ? 500 : 107
   const maxLength = normalizedArray.some((alias) => alias.length > limit)
   if (maxLength) {
@@ -40,10 +40,10 @@ const checkStringArrayValid = (type: 'alias' | 'tag', aliasString: string) => {
 export const POST = kunRoute.post({
   auth: 'user',
   capability: 'galgame.create',
-  audit: { exempt: 'patch 行自带建档人 (user_id) 与创建时间' },
+  audit: { exempt: 'game 行自带建档人 (user_id) 与创建时间' },
   form: true,
   maxBytes: KUN_BODY_BUDGET.imagePair,
-  input: patchCreateSchema,
+  input: gameCreateSchema,
   handler: async ({ input, actor }) => {
     const { alias, banner, bannerOriginal, tag, ...rest } = input
     const aliasResult = checkStringArrayValid('alias', alias)
@@ -76,7 +76,7 @@ export const POST = kunRoute.post({
 export const PUT = kunRoute.put({
   auth: 'user',
   capability: 'galgame.rewrite',
-  input: patchUpdateSchema,
+  input: gameUpdateSchema,
   // 有上限的字段合起来最坏约 0.95 MiB, 7 个外部标签 / 会社数组没有条数上限
   maxBytes: KUN_BODY_BUDGET.jsonLarge,
   handler: ({ input, actor }) => updateGalgame(input, actor.uid)

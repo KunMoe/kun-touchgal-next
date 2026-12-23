@@ -7,7 +7,7 @@ const { verifyHeaderCookieMock, transactionMock, tx } = vi.hoisted(() => ({
   tx: {
     $queryRaw: vi.fn(),
     user: { findUnique: vi.fn() },
-    patch_resource: { count: vi.fn() },
+    game_resource: { count: vi.fn() },
     creator_application: { findFirst: vi.fn(), create: vi.fn() }
   }
 }))
@@ -33,7 +33,7 @@ const asPayload = (role: number) => ({ uid: UID, name: 'kun', role })
 // 库里的状态: user.role、名下资源数、待处理的申请
 const seed = (role: number, resources: number, pending = false) => {
   tx.user.findUnique.mockResolvedValue({ role })
-  tx.patch_resource.count.mockResolvedValue(resources)
+  tx.game_resource.count.mockResolvedValue(resources)
   tx.creator_application.findFirst.mockResolvedValue(pending ? { id: 9 } : null)
 }
 
@@ -101,7 +101,7 @@ describe('POST /api/apply 申请创作者的闸门', () => {
       const res = await POST(postRequest())
 
       expect(await res.json()).toBe(ALREADY_CREATOR)
-      expect(tx.patch_resource.count).not.toHaveBeenCalled()
+      expect(tx.game_resource.count).not.toHaveBeenCalled()
       expect(tx.creator_application.create).not.toHaveBeenCalled()
     }
   )

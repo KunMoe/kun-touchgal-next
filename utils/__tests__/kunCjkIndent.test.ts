@@ -17,7 +17,7 @@ describe('kunCjkIndentClass', () => {
 
   it('半角括号与西文引号无字形内空白, 不缩进', () => {
     expect(kunCjkIndentClass('(fan disc) 某游戏')).toBe('')
-    expect(kunCjkIndentClass('[patch] 某游戏')).toBe('')
+    expect(kunCjkIndentClass('[game] 某游戏')).toBe('')
     expect(kunCjkIndentClass('“quoted” title')).toBe('')
   })
 })

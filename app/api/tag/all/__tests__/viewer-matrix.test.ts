@@ -73,8 +73,8 @@ const sharedTagListTrace: RedisCall[] = [
 ]
 
 const tagQueries = (where: object | undefined) => [
-  { call: 'patch_tag.findMany', where },
-  { call: 'patch_tag.count', where }
+  { call: 'game_tag.findMany', where },
+  { call: 'game_tag.count', where }
 ]
 
 interface RenderedElement {
@@ -102,8 +102,8 @@ beforeEach(() => {
   resetMatrix()
   matrixState.redisSeed = { [TAG_LIST_VERSION_KEY]: 'tv1' }
   matrixState.prismaResults = {
-    'patch_tag.findMany': TAGS,
-    'patch_tag.count': TOTAL
+    'game_tag.findMany': TAGS,
+    'game_tag.count': TOTAL
   }
 })
 

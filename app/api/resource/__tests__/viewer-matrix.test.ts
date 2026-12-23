@@ -82,18 +82,18 @@ const sharedTrace = (key: string): RedisCall[] => [
   ...sharedMissTrace(key, RESOURCE_TTL)
 ]
 
-const resourceQueries = (patch: object, status: object) => {
-  const where = { patch, section: 'patch', ...status }
+const resourceQueries = (game: object, status: object) => {
+  const where = { game, section: 'patch', ...status }
   return [
-    { call: 'patch_resource.findMany', where },
-    { call: 'patch_resource.count', where }
+    { call: 'game_resource.findMany', where },
+    { call: 'game_resource.count', where }
   ]
 }
 
 interface ResourceRow {
   viewer: MatrixViewer
   sortField: SortField
-  patch: object
+  game: object
   status: object
   redis: RedisCall[]
 }
@@ -104,98 +104,98 @@ const createdRows: ResourceRow[] = [
   {
     viewer: V.guest,
     sortField: 'created',
-    patch: SFW,
+    game: SFW,
     status: PUBLIC_STATUS,
     redis: sharedTrace(CREATED_SFW_KEY)
   },
   {
     viewer: V.guestForged,
     sortField: 'created',
-    patch: SFW,
+    game: SFW,
     status: PUBLIC_STATUS,
     redis: sharedTrace(CREATED_SFW_KEY)
   },
   {
     viewer: V.staleToken,
     sortField: 'created',
-    patch: SFW,
+    game: SFW,
     status: PUBLIC_STATUS,
     redis: sharedTrace(CREATED_SFW_KEY)
   },
   {
     viewer: V.userSfw,
     sortField: 'created',
-    patch: SFW,
+    game: SFW,
     status: PUBLIC_STATUS,
     redis: sharedTrace(CREATED_SFW_KEY)
   },
   {
     viewer: V.userAll,
     sortField: 'created',
-    patch: ALL,
+    game: ALL,
     status: PUBLIC_STATUS,
     redis: sharedTrace(CREATED_ALL_KEY)
   },
   {
     viewer: V.userNsfw,
     sortField: 'created',
-    patch: NSFW_ONLY,
+    game: NSFW_ONLY,
     status: PUBLIC_STATUS,
     redis: sharedTrace(CREATED_NSFW_KEY)
   },
   {
     viewer: V.blockerMirror,
     sortField: 'created',
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     status: PUBLIC_STATUS,
     redis: []
   },
   {
     viewer: V.blockerDb,
     sortField: 'created',
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     status: PUBLIC_STATUS,
     redis: []
   },
   {
     viewer: V.blockerBadEscape,
     sortField: 'created',
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     status: PUBLIC_STATUS,
     redis: []
   },
   {
     viewer: V.blockerBadJson,
     sortField: 'created',
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     status: PUBLIC_STATUS,
     redis: []
   },
   {
     viewer: V.mirrorOnly,
     sortField: 'created',
-    patch: SFW,
+    game: SFW,
     status: PUBLIC_STATUS,
     redis: sharedTrace(CREATED_SFW_KEY)
   },
   {
     viewer: V.pendingAuthor,
     sortField: 'created',
-    patch: SFW,
+    game: SFW,
     status: ownStatus(31),
     redis: []
   },
   {
     viewer: V.admin,
     sortField: 'created',
-    patch: SFW,
+    game: SFW,
     status: ADMIN_STATUS,
     redis: []
   },
   {
     viewer: V.adminBlocker,
     sortField: 'created',
-    patch: SFW_BLOCK_7_8,
+    game: SFW_BLOCK_7_8,
     status: ADMIN_STATUS,
     redis: []
   }
@@ -206,35 +206,35 @@ const downloadRows: ResourceRow[] = [
   {
     viewer: V.guest,
     sortField: 'download',
-    patch: SFW,
+    game: SFW,
     status: PUBLIC_STATUS,
     redis: sharedTrace(DOWNLOAD_SFW_KEY)
   },
   {
     viewer: V.userAll,
     sortField: 'download',
-    patch: ALL,
+    game: ALL,
     status: PUBLIC_STATUS,
     redis: sharedTrace(DOWNLOAD_ALL_KEY)
   },
   {
     viewer: V.blockerMirror,
     sortField: 'download',
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     status: PUBLIC_STATUS,
     redis: []
   },
   {
     viewer: V.pendingAuthor,
     sortField: 'download',
-    patch: SFW,
+    game: SFW,
     status: ownStatus(31),
     redis: []
   },
   {
     viewer: V.admin,
     sortField: 'download',
-    patch: SFW,
+    game: SFW,
     status: ADMIN_STATUS,
     redis: []
   }
@@ -272,7 +272,7 @@ describe.each([
     it.each(rows)('route: $viewer.name', async (row) => {
       const recording = await viaRoute(row.viewer, row.sortField)
 
-      expect(recording.prisma).toEqual(resourceQueries(row.patch, row.status))
+      expect(recording.prisma).toEqual(resourceQueries(row.game, row.status))
       expect(recording.redis).toEqual(row.redis)
       expect(recording.result).toEqual({ resources: [], total: 0 })
     })
@@ -280,7 +280,7 @@ describe.each([
     it.each(rows)('loader: $viewer.name', async (row) => {
       const recording = await viaLoader(row.viewer, row.sortField)
 
-      expect(recording.prisma).toEqual(resourceQueries(row.patch, row.status))
+      expect(recording.prisma).toEqual(resourceQueries(row.game, row.status))
       expect(recording.redis).toEqual(row.redis)
       expect(recording.result).toEqual({ resources: [], total: 0 })
     })

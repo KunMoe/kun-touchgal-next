@@ -2,27 +2,27 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { createMessage } from '~/server/message/message'
-import { approvePatchResourceSchema } from '~/validations/admin'
+import { approveGameResourceSchema } from '~/validations/admin'
 import { kunTx } from '~/server/db/tx'
 import { RESOURCE_STATUS } from '~/constants/contentStatus'
 import { transitionResources } from '~/server/content/resource/transition'
 import { invalidateUnread } from '~/server/message/unread/cache'
 import { RESOURCE_TRANSITIONS } from '~/utils/content/transitions'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
-import { buildResourceLink } from '~/utils/patch/patchLink'
+import { buildResourceLink } from '~/utils/game/gameLink'
 import type { KunActor } from '~/constants/role'
 
-const approvePatchResource = async (
-  input: z.infer<typeof approvePatchResourceSchema>,
+const approveGameResource = async (
+  input: z.infer<typeof approveGameResourceSchema>,
   actor: KunActor
 ) => {
   const { resourceId } = input
 
-  const resource = await prisma.patch_resource.findUnique({
+  const resource = await prisma.game_resource.findUnique({
     where: { id: resourceId },
     include: {
       user: true,
-      patch: { select: { name: true, unique_id: true } }
+      game: { select: { name: true, unique_id: true } }
     }
   })
   if (!resource) {
@@ -47,16 +47,16 @@ const approvePatchResource = async (
     await createMessage(
       {
         type: 'system',
-        content: `您上传的资源「${resource.name || resource.patch.name}」已通过审核，感谢分享！`,
+        content: `您上传的资源「${resource.name || resource.game.name}」已通过审核，感谢分享！`,
         recipient_id: resource.user_id,
-        link: buildResourceLink(resource.patch.unique_id, resource.id)
+        link: buildResourceLink(resource.game.unique_id, resource.id)
       },
       ctx.tx
     )
 
     await recordAdminAudit(ctx.tx, actor, {
       action: 'resource.approve',
-      summary: `管理员 ${actor.name} 审核通过了一条资源\n\nGalgame 名称:${resource.patch.name}\n资源 ID:${resource.id}\n资源标题:${resource.name}\n上传用户:${resource.user.name}`
+      summary: `管理员 ${actor.name} 审核通过了一条资源\n\nGalgame 名称:${resource.game.name}\n资源 ID:${resource.id}\n资源标题:${resource.name}\n上传用户:${resource.user.name}`
     })
   })
   if (typeof result === 'string') {
@@ -73,6 +73,6 @@ export const PUT = kunRoute.put({
   capability: 'admin.access',
   audit: ['resource.approve'],
   legacyDeny: { unauthenticated: '未登录', forbidden: '仅超级管理员可访问' },
-  input: approvePatchResourceSchema,
-  handler: ({ input, actor }) => approvePatchResource(input, actor)
+  input: approveGameResourceSchema,
+  handler: ({ input, actor }) => approveGameResource(input, actor)
 })

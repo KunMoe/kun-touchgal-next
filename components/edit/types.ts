@@ -1,4 +1,4 @@
-export interface PatchFormDataShape {
+export interface GameFormDataShape {
   name: string
   vndbId: string
   vndbRelationId: string

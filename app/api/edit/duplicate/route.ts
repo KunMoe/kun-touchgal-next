@@ -6,9 +6,9 @@ import { duplicateSchema } from '~/validations/edit'
 import { INT4_MAX, INT4_MIN } from '~/constants/db-limits'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 
-// 超出 int4 的值在 patch 表里必然不存在, 原样传给 Prisma 会抛 P2020 冒泡成 500,
+// 超出 int4 的值在 game 表里必然不存在, 原样传给 Prisma 会抛 P2020 冒泡成 500,
 // 跳过该条件既安全又不会漏判. 与 create / update 不同, 查重是用户输入即触发的只读
-// 探测, 静默跳过比报错合适 —— 真正的提示由提交时的 patchCreateSchema 范围校验给出.
+// 探测, 静默跳过比报错合适 —— 真正的提示由提交时的 gameCreateSchema 范围校验给出.
 // NaN / 小数 / ±Infinity 一并落到 undefined, 与原先 `if (bangumiId)` 的 falsy 跳过
 // 行为一致. 上下界都必须判: duplicateQueryField(10) 的 max(10) 挡不住指数记法,
 // `-9e9` 仅 4 字符就解析为低于 int4 下界的整数 -9000000000
@@ -31,7 +31,7 @@ const duplicate = async (input: z.infer<typeof duplicateSchema>) => {
   const title = input.title
   const excludeId = toSearchableInt(input.excludeId)
 
-  const conditions: Prisma.patchWhereInput[] = []
+  const conditions: Prisma.gameWhereInput[] = []
 
   const hasCompositeVndbKey = Boolean(vndbId && vndbRelationId)
 
@@ -78,7 +78,7 @@ const duplicate = async (input: z.infer<typeof duplicateSchema>) => {
     return {}
   }
 
-  const where: Prisma.patchWhereInput = {
+  const where: Prisma.gameWhereInput = {
     OR: conditions
   }
 
@@ -86,15 +86,15 @@ const duplicate = async (input: z.infer<typeof duplicateSchema>) => {
     where.id = { not: excludeId }
   }
 
-  const patch = await prisma.patch.findFirst({
+  const game = await prisma.game.findFirst({
     where,
     select: {
       unique_id: true
     }
   })
 
-  if (patch?.unique_id) {
-    return { uniqueId: patch.unique_id }
+  if (game?.unique_id) {
+    return { uniqueId: game.unique_id }
   }
 
   return {}

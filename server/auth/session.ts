@@ -286,7 +286,7 @@ const touchLoginSession = async (
   }
 }
 
-const KUN_AUTH_TOKEN_COOKIE = 'kun-galgame-patch-moe-token'
+const KUN_AUTH_TOKEN_COOKIE = 'kun-touchgal-token'
 
 export const KUN_BANNED_LOGIN_MESSAGE =
   '该用户已被封禁, 如果您觉得有任何问题, 请联系我们'

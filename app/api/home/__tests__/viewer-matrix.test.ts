@@ -64,17 +64,17 @@ const HOME_ALL_KEY = 'home:v2:69fdeab2a1c8368d' // sha1('all:')
 const HOME_NSFW_KEY = 'home:v2:1f035bb8804256f0' // sha1('nsfw:')
 const HOME_TTL = 60
 
-const homeQueries = (patch: object, status: object) => [
-  { call: 'patch.findMany', where: patch },
+const homeQueries = (game: object, status: object) => [
+  { call: 'game.findMany', where: game },
   {
-    call: 'patch_resource.findMany',
-    where: { patch, section: 'patch', ...status }
+    call: 'game_resource.findMany',
+    where: { game, section: 'patch', ...status }
   }
 ]
 
 interface HomeRow {
   viewer: MatrixViewer
-  patch: object
+  game: object
   status: object
   redis: RedisCall[]
 }
@@ -85,80 +85,80 @@ interface HomeRow {
 const rows: HomeRow[] = [
   {
     viewer: V.guest,
-    patch: SFW,
+    game: SFW,
     status: PUBLIC_STATUS,
     redis: sharedMissTrace(HOME_SFW_KEY, HOME_TTL)
   },
   {
     viewer: V.guestForged,
-    patch: SFW,
+    game: SFW,
     status: PUBLIC_STATUS,
     redis: sharedMissTrace(HOME_SFW_KEY, HOME_TTL)
   },
   {
     viewer: V.staleToken,
-    patch: SFW,
+    game: SFW,
     status: PUBLIC_STATUS,
     redis: sharedMissTrace(HOME_SFW_KEY, HOME_TTL)
   },
   {
     viewer: V.userSfw,
-    patch: SFW,
+    game: SFW,
     status: PUBLIC_STATUS,
     redis: sharedMissTrace(HOME_SFW_KEY, HOME_TTL)
   },
   {
     viewer: V.userAll,
-    patch: ALL,
+    game: ALL,
     status: PUBLIC_STATUS,
     redis: sharedMissTrace(HOME_ALL_KEY, HOME_TTL)
   },
   {
     viewer: V.userNsfw,
-    patch: NSFW_ONLY,
+    game: NSFW_ONLY,
     status: PUBLIC_STATUS,
     redis: sharedMissTrace(HOME_NSFW_KEY, HOME_TTL)
   },
   {
     viewer: V.blockerMirror,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     status: PUBLIC_STATUS,
     redis: []
   },
   {
     viewer: V.blockerDb,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     status: PUBLIC_STATUS,
     redis: []
   },
   {
     viewer: V.blockerBadEscape,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     status: PUBLIC_STATUS,
     redis: []
   },
   {
     viewer: V.blockerBadJson,
-    patch: SFW_BLOCK_10_20,
+    game: SFW_BLOCK_10_20,
     status: PUBLIC_STATUS,
     redis: []
   },
   {
     viewer: V.mirrorOnly,
-    patch: SFW,
+    game: SFW,
     status: PUBLIC_STATUS,
     redis: sharedMissTrace(HOME_SFW_KEY, HOME_TTL)
   },
   {
     viewer: V.pendingAuthor,
-    patch: SFW,
+    game: SFW,
     status: ownStatus(31),
     redis: []
   },
-  { viewer: V.admin, patch: SFW, status: ADMIN_STATUS, redis: [] },
+  { viewer: V.admin, game: SFW, status: ADMIN_STATUS, redis: [] },
   {
     viewer: V.adminBlocker,
-    patch: SFW_BLOCK_7_8,
+    game: SFW_BLOCK_7_8,
     status: ADMIN_STATUS,
     redis: []
   }
@@ -180,7 +180,7 @@ describe('首页 /api/home ↔ app/actions.ts kunGetActions 视角矩阵', () =>
   it.each(rows)('route: $viewer.name', async (row) => {
     const recording = await viaRoute(row.viewer)
 
-    expect(recording.prisma).toEqual(homeQueries(row.patch, row.status))
+    expect(recording.prisma).toEqual(homeQueries(row.game, row.status))
     expect(recording.redis).toEqual(row.redis)
     expect(recording.result).toEqual({ galgames: [], resources: [] })
   })
@@ -188,7 +188,7 @@ describe('首页 /api/home ↔ app/actions.ts kunGetActions 视角矩阵', () =>
   it.each(rows)('loader: $viewer.name', async (row) => {
     const recording = await viaLoader(row.viewer)
 
-    expect(recording.prisma).toEqual(homeQueries(row.patch, row.status))
+    expect(recording.prisma).toEqual(homeQueries(row.game, row.status))
     expect(recording.redis).toEqual(row.redis)
     expect(recording.result).toEqual({ galgames: [], resources: [] })
   })

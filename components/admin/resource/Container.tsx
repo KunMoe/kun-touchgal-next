@@ -55,7 +55,7 @@ const columns = [
   { name: '用户', id: 'user' },
   { name: '创建时间', id: 'created' },
   { name: '资源类别', id: 'section' },
-  { name: '所属游戏', id: 'patchName' },
+  { name: '所属游戏', id: 'gameName' },
   { name: '状态', id: 'status' },
   { name: '操作', id: 'actions' }
 ]
@@ -148,7 +148,7 @@ export const Resource = ({ initialResources, initialTotal }: Props) => {
   const [debouncedContent] = useDebounce(contentQuery, 500)
 
   // 分块大小必须不超过后端单次删除上限, 否则整块被校验拒绝; 串行发送避免
-  // 同 patch 的删除事务在通告锁上排队占满连接池
+  // 同 game 的删除事务在通告锁上排队占满连接池
   const batch = useKunChunkedBatch({
     chunkSize: ADMIN_RESOURCE_DELETE_LIMIT,
     send: async (chunk) => {

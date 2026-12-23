@@ -25,7 +25,7 @@ export const RenderCell = (
           user={user}
           userProps={{
             name: user.name,
-            description: `补丁数 - ${user._count.patch} | 资源数 - ${user._count.patch_resource}`,
+            description: `Galgame 数 - ${user._count.game} | 资源数 - ${user._count.game_resource}`,
             avatarProps: {
               src: user.avatar
             }

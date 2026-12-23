@@ -406,7 +406,7 @@ const RESOURCE_COLUMNS = [
   { name: '用户', id: 'user' },
   { name: '创建时间', id: 'created' },
   { name: '资源类别', id: 'section' },
-  { name: '所属游戏', id: 'patchName' },
+  { name: '所属游戏', id: 'gameName' },
   { name: '状态', id: 'status' },
   { name: '操作', id: 'actions' }
 ]
@@ -427,7 +427,7 @@ const RESOURCES = [
     user: '鲲',
     created: '3 天前',
     section: 'galgame',
-    patchName: '千恋＊万花',
+    gameName: '千恋＊万花',
     status: RESOURCE_STATUS.normal
   },
   {
@@ -436,7 +436,7 @@ const RESOURCES = [
     user: '月见',
     created: '5 小时前',
     section: 'patch',
-    patchName: '星空列车与白的旅行',
+    gameName: '星空列车与白的旅行',
     status: RESOURCE_STATUS.pending
   },
   {
@@ -445,7 +445,7 @@ const RESOURCES = [
     user: '千代',
     created: '2 个月前',
     section: 'galgame',
-    patchName: '魔女的夜宴',
+    gameName: '魔女的夜宴',
     status: RESOURCE_STATUS.pendingFirst
   },
   {
@@ -454,7 +454,7 @@ const RESOURCES = [
     user: '鲲',
     created: '1 年前',
     section: 'patch',
-    patchName: '千恋＊万花',
+    gameName: '千恋＊万花',
     status: RESOURCE_STATUS.hidden
   }
 ]
@@ -474,13 +474,13 @@ const renderResourceCell = (
         </Chip>
       )
     }
-    case 'patchName':
+    case 'gameName':
       return (
         <Link
           href={`/table?resource=${resource.id}`}
           className="font-medium hover:text-primary-500"
         >
-          {resource.patchName}
+          {resource.gameName}
         </Link>
       )
     case 'user':

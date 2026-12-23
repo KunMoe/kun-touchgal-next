@@ -2,28 +2,28 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
   commentPageMock,
-  patchContentMock,
+  gameContentMock,
   resourceDetailMock,
   resourceListMock,
   pendingResourceMock,
   onCommentPublishedMock
 } = vi.hoisted(() => ({
   commentPageMock: vi.fn(),
-  patchContentMock: vi.fn(),
+  gameContentMock: vi.fn(),
   resourceDetailMock: vi.fn(),
   resourceListMock: vi.fn(),
   pendingResourceMock: vi.fn(),
   onCommentPublishedMock: vi.fn()
 }))
 
-vi.mock('~/server/patch/comment/cache', () => ({
-  invalidatePatchCommentCache: commentPageMock
+vi.mock('~/server/game/comment/cache', () => ({
+  invalidateGameCommentCache: commentPageMock
 }))
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCacheByPatchId: patchContentMock
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCacheByGameId: gameContentMock
 }))
-vi.mock('~/server/patch/resource/cache', () => ({
-  invalidatePatchResourceDetailCache: resourceDetailMock
+vi.mock('~/server/game/resource/cache', () => ({
+  invalidateGameResourceDetailCache: resourceDetailMock
 }))
 vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: resourceListMock
@@ -55,11 +55,11 @@ const comment = (
   before: 0 | 1 | 2 | null,
   after: 0 | 1 | 2 | null,
   resourceId: number | null = null,
-  patchId = 10
+  gameId = 10
 ): ContentChange => ({
   kind: 'comment',
   id: 1,
-  patchId,
+  gameId,
   resourceId,
   before,
   after
@@ -71,7 +71,7 @@ const rating = (
   scoreChanged = false
 ): ContentChange => ({
   kind: 'rating',
-  patchId: 10,
+  gameId: 10,
   before,
   after,
   scoreChanged
@@ -84,7 +84,7 @@ const resource = (
 ): ContentChange => ({
   kind: 'resource',
   id: 1,
-  patchId: 10,
+  gameId: 10,
   ownerId: 7,
   before: before === null ? null : { status: before, section },
   after: after === null ? null : { status: after, section }
@@ -94,7 +94,7 @@ beforeEach(() => {
   vi.resetAllMocks()
 })
 
-describe('评论变化 → 评论分页缓存与补丁详情缓存', () => {
+describe('评论变化 → 评论分页缓存与游戏详情缓存', () => {
   it.each([
     ['公开评论被删', comment(0, null), true, true],
     ['待审通过转公开', comment(1, 0), true, true],
@@ -111,10 +111,10 @@ describe('评论变化 → 评论分页缓存与补丁详情缓存', () => {
     await flush([change])
 
     expect(commentPageMock.mock.calls).toEqual(page ? [[10]] : [])
-    expect(patchContentMock.mock.calls).toEqual(detail ? [[[10]]] : [])
+    expect(gameContentMock.mock.calls).toEqual(detail ? [[[10]]] : [])
   })
 
-  // 资源评论不计入 patch.comment_count
+  // 资源评论不计入 game.comment_count
   it.each([
     ['资源评论被删', comment(0, null, 5)],
     ['资源评论转公开', comment(1, 0, 5)]
@@ -122,7 +122,7 @@ describe('评论变化 → 评论分页缓存与补丁详情缓存', () => {
     await flush([change])
 
     expect(commentPageMock).toHaveBeenCalledTimes(1)
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 })
 
@@ -146,16 +146,16 @@ describe('评论由非公开变为公开 → 补发通知', () => {
 
     expect(keys).toEqual([
       'commentPage:10',
-      'patchContent:10',
+      'gameContent:10',
       'commentPublished:1'
     ])
     const published = onCommentPublishedMock.mock.invocationCallOrder[0]
     expect(commentPageMock.mock.invocationCallOrder[0]).toBeLessThan(published)
-    expect(patchContentMock.mock.invocationCallOrder[0]).toBeLessThan(published)
+    expect(gameContentMock.mock.invocationCallOrder[0]).toBeLessThan(published)
   })
 })
 
-describe('评价变化 → 补丁详情缓存', () => {
+describe('评价变化 → 游戏详情缓存', () => {
   it.each([
     ['公开评价被删', rating(0, null), true],
     ['待审通过转公开', rating(1, 0), true],
@@ -169,7 +169,7 @@ describe('评价变化 → 补丁详情缓存', () => {
   ])('%s', async (_name, change, detail) => {
     await flush([change])
 
-    expect(patchContentMock.mock.calls).toEqual(detail ? [[[10]]] : [])
+    expect(gameContentMock.mock.calls).toEqual(detail ? [[[10]]] : [])
     expect(commentPageMock).not.toHaveBeenCalled()
   })
 })
@@ -177,7 +177,7 @@ describe('评价变化 → 补丁详情缓存', () => {
 describe('资源变化 → 资源详情 / 列表 / 作者待审标记缓存', () => {
   it.each([
     // [名称, 变化, 详情, 列表, 待审标记]
-    ['公开的 patch 资源被删', resource(0, null), true, true, false],
+    ['公开的 game 资源被删', resource(0, null), true, true, false],
     [
       '公开的 galgame 资源被删',
       resource(0, null, 'galgame'),
@@ -201,13 +201,13 @@ describe('资源变化 → 资源详情 / 列表 / 作者待审标记缓存', ()
     expect(resourceDetailMock.mock.calls).toEqual(detail ? [[10]] : [])
     expect(resourceListMock).toHaveBeenCalledTimes(list ? 1 : 0)
     expect(pendingResourceMock.mock.calls).toEqual(pending ? [[7]] : [])
-    // 补丁聚合缓存跟随 recalcPatchType, 由命令自己登记
-    expect(patchContentMock).not.toHaveBeenCalled()
+    // 游戏聚合缓存跟随 recalcGameType, 由命令自己登记
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 })
 
 describe('批量与登记顺序', () => {
-  it('同一补丁的多条变化只失效一次, 补丁按 id 升序', async () => {
+  it('同一游戏的多条变化只失效一次, 游戏按 id 升序', async () => {
     await flush([
       comment(0, null, null, 30),
       comment(0, null, null, 10),
@@ -215,7 +215,7 @@ describe('批量与登记顺序', () => {
     ])
 
     expect(commentPageMock.mock.calls).toEqual([[10], [30]])
-    expect(patchContentMock.mock.calls).toEqual([[[10, 30]]])
+    expect(gameContentMock.mock.calls).toEqual([[[10, 30]]])
   })
 
   it('没有任何公开集变化时不登记副作用', async () => {
@@ -233,7 +233,7 @@ describe('批量与登记顺序', () => {
 
     expect(keys).toEqual([
       'commentPage:10',
-      'patchContent:10',
+      'gameContent:10',
       'resourceDetail:10',
       'resourceList',
       'pendingResource:7'

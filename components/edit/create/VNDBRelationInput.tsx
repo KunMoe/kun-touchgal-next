@@ -15,7 +15,7 @@ import {
   fetchedForCurrentId,
   mergeVndbRelationFetch
 } from '~/components/edit/form/merge'
-import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
+import type { KunFormUpdate, GameFormDataShape } from '~/components/edit/types'
 import type {
   KunFetchedFor,
   VndbRelationFetchResult
@@ -23,8 +23,8 @@ import type {
 
 interface Props {
   errors?: string
-  data: PatchFormDataShape
-  update: KunFormUpdate<PatchFormDataShape>
+  data: GameFormDataShape
+  update: KunFormUpdate<GameFormDataShape>
   enableDuplicateCheck?: boolean
   excludeId?: number
 }

@@ -57,7 +57,7 @@ export const DELETE = kunRoute.delete({
     const revokedCurrent = input.sessionId === payload.jti
     if (revokedCurrent) {
       const cookie = await cookies()
-      cookie.delete('kun-galgame-patch-moe-token')
+      cookie.delete('kun-touchgal-token')
     }
 
     return { revoked, revokedCurrent }

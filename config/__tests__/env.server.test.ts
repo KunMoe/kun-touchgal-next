@@ -13,7 +13,7 @@ const SERVER_OPTIONAL_KEYS = [
   'name',
   'NODE_APP_INSTANCE',
   'KUN_ENABLE_CRON',
-  'KUN_PATCH_DETAIL_CACHE',
+  'KUN_GAME_DETAIL_CACHE',
   'KUN_VISUAL_NOVEL_TEST_SITE_LABEL',
   'MODERATION_AI_BASE_URL',
   'MEILISEARCH_HOST',
@@ -193,7 +193,7 @@ describe('assertServerEnv: 进程启动时的闸门', () => {
 
   // 构建期内联的公开键与只给 next.config 的键在运行期缺了也照常启动: 它们的值已经在包里
   it('不管公开键与构建键', () => {
-    vi.stubEnv('NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD', undefined)
+    vi.stubEnv('NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD', undefined)
     vi.stubEnv('NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL', undefined)
     expect(() => assertServerEnv()).not.toThrow()
   })

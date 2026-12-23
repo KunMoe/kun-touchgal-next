@@ -15,11 +15,11 @@ export interface UserInfo {
   following: number
   isFollow: boolean
   _count: {
-    patch: number
-    patch_resource: number
-    patch_comment: number
-    patch_favorite: number
-    patch_rating: number
+    game: number
+    game_resource: number
+    game_comment: number
+    game_favorite: number
+    game_rating: number
   }
 }
 
@@ -35,10 +35,10 @@ export interface UserFollow {
 
 export interface UserResource {
   id: number
-  patchUniqueId: string
-  patchId: number
-  patchName: string
-  patchBanner: string
+  gameUniqueId: string
+  gameId: number
+  gameName: string
+  gameBanner: string
   type: string[]
   language: string[]
   platform: string[]
@@ -49,21 +49,21 @@ export interface UserResource {
 
 export interface UserContribute {
   id: number
-  patchUniqueId: string
-  patchId: number
-  patchName: string
+  gameUniqueId: string
+  gameId: number
+  gameName: string
   created: KunIsoDate
 }
 
 export interface UserComment {
   id: number
-  patchUniqueId: string
+  gameUniqueId: string
   content: string
   like: number
   userId: number
-  patchId: number
+  gameId: number
   resourceId?: number | null
-  patchName: string
+  gameName: string
   created: KunIsoDate
   quotedUserUid?: number | null
   quotedUsername?: string | null
@@ -71,8 +71,8 @@ export interface UserComment {
 
 export interface UserRating {
   id: number
-  patchUniqueId: string
-  patchName: string
+  gameUniqueId: string
+  gameName: string
   recommend: string
   overall: number
   playStatus: string
@@ -92,16 +92,16 @@ export interface FloatingCardUser {
   isFollow: boolean
   _count: {
     follower: number
-    patch: number
-    patch_resource: number
+    game: number
+    game_resource: number
   }
 }
 
-export interface UserFavoritePatchFolder {
+export interface UserFavoriteGameFolder {
   id: number
   name: string
   description?: string
   is_public: boolean
   isAdd: boolean
-  _count: { patch: number }
+  _count: { game: number }
 }

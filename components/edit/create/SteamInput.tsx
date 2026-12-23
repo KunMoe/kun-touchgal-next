@@ -15,14 +15,14 @@ import {
   mergeSteamFetch,
   steamAliasTitles
 } from '~/components/edit/form/merge'
-import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
+import type { KunFormUpdate, GameFormDataShape } from '~/components/edit/types'
 import type { KunFetchedFor } from '~/components/edit/form/merge'
 import type { SteamSnapshot } from '~/constants/externalSource'
 
 interface Props {
   errors?: string
-  data: PatchFormDataShape
-  update: KunFormUpdate<PatchFormDataShape>
+  data: GameFormDataShape
+  update: KunFormUpdate<GameFormDataShape>
   excludeId?: number
 }
 

@@ -18,7 +18,7 @@ vi.mock('~/lib/redis', () => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_tag: {
+    game_tag: {
       findMany: findManyMock,
       count: countMock
     }
@@ -29,7 +29,7 @@ vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { getTagListCacheKey, invalidateTagListCache } from '~/server/tag/cache'
 import { getTag } from '~/app/api/tag/all/service'
-import { PUBLIC_VISIBILITY } from '~/server/viewer/patchVisibility'
+import { PUBLIC_VISIBILITY } from '~/server/viewer/gameVisibility'
 
 const TAGS = [{ id: 1, name: 'ADV', count: 7, alias: ['AVG'] }]
 const RESPONSE = { tags: TAGS, total: 1 }

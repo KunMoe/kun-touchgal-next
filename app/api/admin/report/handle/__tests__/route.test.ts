@@ -40,7 +40,7 @@ const {
 
 const events: string[] = []
 const transactionClient = {
-  patch_report: {
+  game_report: {
     findMany: findRelatedReportsMock,
     updateMany: updateReportsMock,
     updateManyAndReturn: closeRelatedReportsMock,
@@ -48,8 +48,8 @@ const transactionClient = {
   },
   user_message: { createMany: createMessagesMock },
   // 审计要记下被删内容的开头一段: 行锁下、删除之前读
-  patch_comment: { findUnique: findCommentMock },
-  patch_rating: { findUnique: findRatingMock },
+  game_comment: { findUnique: findCommentMock },
+  game_rating: { findUnique: findRatingMock },
   admin_log: { create: createLogMock }
 }
 
@@ -72,7 +72,7 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_report: { findUnique: findReportMock },
+    game_report: { findUnique: findReportMock },
     $transaction: transactionMock
   }
 }))
@@ -144,13 +144,13 @@ beforeEach(() => {
   findRatingMock.mockResolvedValue({ short_summary: '简评正文' })
   createLogMock.mockResolvedValue({})
   planCommentRemovalMock.mockResolvedValue({
-    roots: [{ id: 5, user_id: 8, patch_id: 10, status: 0 }],
+    roots: [{ id: 5, user_id: 8, game_id: 10, status: 0 }],
     skipped: [],
     subtree: [{ id: 5 }, { id: 6 }, { id: 7 }]
   })
   executeCommentRemovalMock.mockResolvedValue({ deletedIds: [5, 6, 7] })
   planRatingRemovalMock.mockResolvedValue({
-    rows: [{ id: 5, user_id: 8, patch_id: 10, status: 0 }],
+    rows: [{ id: 5, user_id: 8, game_id: 10, status: 0 }],
     skipped: []
   })
   executeRatingRemovalMock.mockResolvedValue({ deletedIds: [5] })

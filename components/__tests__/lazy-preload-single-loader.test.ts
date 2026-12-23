@@ -18,7 +18,7 @@ const SCAN_DIRS = ['app', 'components', 'hooks']
 // R1 的存量, 只减不增。名单与扫描结果逐项相等: 修掉一个就要从这里删掉
 const R1_KNOWN = [
   // 评分分布图要不要懒加载等 C61 的裁定, 裁定之前不动
-  'components/patch/header/RatingDistributionChart.tsx'
+  'components/game/header/RatingDistributionChart.tsx'
 ]
 
 type ImportContext = 'suspense' | 'kunLazy' | 'bare'
@@ -172,17 +172,17 @@ describe('按需加载的模块预热与渲染共用同一处 import()', () => {
     expect(count('kunLazy')).toBeGreaterThan(0)
     expect(count('bare')).toBeGreaterThan(5)
     expect(
-      byModule.get('components/edit/rewrite/RewritePatchBanner.tsx')
+      byModule.get('components/edit/rewrite/RewriteGameBanner.tsx')
     ).toEqual([
       {
-        file: 'components/patch/header/EditBanner.tsx',
-        module: 'components/edit/rewrite/RewritePatchBanner.tsx',
+        file: 'components/game/header/EditBanner.tsx',
+        module: 'components/edit/rewrite/RewriteGameBanner.tsx',
         context: 'kunLazy'
       }
     ])
-    const statics = staticImports.get('components/patch/header/EditBanner.tsx')
+    const statics = staticImports.get('components/game/header/EditBanner.tsx')
     expect(statics).toContain('components/kun/lazy/kunLazy.tsx')
-    expect(statics).not.toContain('types/api/patch.ts')
+    expect(statics).not.toContain('types/api/game.ts')
   })
 
   it('R1: 没有新的「dynamic / lazy 实参里一处、实参外再一处」', () => {

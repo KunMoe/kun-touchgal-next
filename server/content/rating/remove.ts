@@ -1,5 +1,5 @@
 import { RATING_STATUS } from '~/constants/contentStatus'
-import { recomputePatchRatingStats } from '~/server/patch/rating/stat'
+import { recomputeGameRatingStats } from '~/server/game/rating/stat'
 import { deleteOrphanReports } from '~/server/report/pending'
 import { purgeContentDerivatives } from '~/server/content/derivatives'
 import { recordContentChanges } from '~/server/content/changes'
@@ -16,7 +16,7 @@ export type RatingRemovalGuard = ContentGuard<RatingStatus>
 interface RatingRow {
   id: number
   user_id: number
-  patch_id: number
+  game_id: number
   status: RatingStatus
 }
 
@@ -33,9 +33,9 @@ export const planRatingRemoval = async (
   ids: number[],
   guard?: RatingRemovalGuard
 ): Promise<RatingRemovalPlan> => {
-  // 删除公开评价要重算统计, 统计行引用 patch: 先锁涉及的 patch, 与补丁级联删除
-  // (patch → 评价) 同序, 不反向等待。守卫只放行非公开评价时 (申诉驳回只删隐藏态)
-  // 不改统计, 也就不碰 patch
+  // 删除公开评价要重算统计, 统计行引用 game: 先锁涉及的 game, 与游戏级联删除
+  // (game → 评价) 同序, 不反向等待。守卫只放行非公开评价时 (申诉驳回只删隐藏态)
+  // 不改统计, 也就不碰 game
   if (!guard || guard.statusIn.includes(RATING_STATUS.public)) {
     await tx.$executeRaw`
       SELECT id
@@ -51,7 +51,7 @@ export const planRatingRemoval = async (
   // 守卫在锁下判定, 所以并发的隐藏 / 恢复 / 送审要么已提交 (这里看到新状态), 要么
   // 排在本事务之后
   const locked = await tx.$queryRaw<RatingRow[]>`
-    SELECT id, user_id, patch_id, status
+    SELECT id, user_id, patch_id AS game_id, status
     FROM patch_rating
     WHERE id = ANY(${ids}::int[])
     ORDER BY id
@@ -75,16 +75,16 @@ export const executeRatingRemoval = async (
   }
   const { tx } = ctx
 
-  await tx.patch_rating.deleteMany({ where: { id: { in: deletedIds } } })
+  await tx.game_rating.deleteMany({ where: { id: { in: deletedIds } } })
   await purgeContentDerivatives(tx, { rating: deletedIds })
   if (options.orphanReports === 'inline') {
     await deleteOrphanReports('rating', tx)
   }
   // 统计只算公开评价: 删掉的是隐藏或待审评价时不必重算
-  await recomputePatchRatingStats(
+  await recomputeGameRatingStats(
     plan.rows
       .filter((row) => row.status === RATING_STATUS.public)
-      .map((row) => row.patch_id),
+      .map((row) => row.game_id),
     tx
   )
 
@@ -92,7 +92,7 @@ export const executeRatingRemoval = async (
     ctx,
     plan.rows.map((row) => ({
       kind: 'rating',
-      patchId: row.patch_id,
+      gameId: row.game_id,
       before: row.status,
       after: null,
       scoreChanged: false

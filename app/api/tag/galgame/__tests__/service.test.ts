@@ -9,7 +9,7 @@ const {
   releaseKvLockMock,
   relationFindManyMock,
   relationCountMock,
-  patchFindManyMock,
+  gameFindManyMock,
   isMeiliEnabledMock,
   queryGalgameIdsMock
 } = vi.hoisted(() => ({
@@ -21,7 +21,7 @@ const {
   releaseKvLockMock: vi.fn(),
   relationFindManyMock: vi.fn(),
   relationCountMock: vi.fn(),
-  patchFindManyMock: vi.fn(),
+  gameFindManyMock: vi.fn(),
   isMeiliEnabledMock: vi.fn(),
   queryGalgameIdsMock: vi.fn()
 }))
@@ -37,11 +37,11 @@ vi.mock('~/lib/redis', () => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_tag_relation: {
+    game_tag_relation: {
       findMany: relationFindManyMock,
       count: relationCountMock
     },
-    patch: { findMany: patchFindManyMock }
+    game: { findMany: gameFindManyMock }
   }
 }))
 
@@ -60,8 +60,8 @@ vi.mock('~/server/search/filter-builder', () => ({
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
-import { getPatchByTag } from '~/app/api/tag/galgame/service'
-import { toPublicListView } from '~/server/viewer/patchVisibility'
+import { getGameByTag } from '~/app/api/tag/galgame/service'
+import { toPublicListView } from '~/server/viewer/gameVisibility'
 import { GalgameCardSelectField } from '~/constants/api/select'
 import { buildGalgameSearchSort } from '~/server/search/filter-builder'
 import { meiliApiError, meiliDown } from '~/server/search/__tests__/meiliErrors'
@@ -91,7 +91,7 @@ const CACHED_RESPONSE = { galgames: [], total: 3 }
 const getRequestedCacheKey = (callIndex = 0) =>
   getKvMock.mock.calls[callIndex][0] as string
 
-describe('getPatchByTag', () => {
+describe('getGameByTag', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     relationFindManyMock.mockResolvedValue([])
@@ -106,7 +106,7 @@ describe('getPatchByTag', () => {
   it('returns cached response without querying or locking', async () => {
     getKvMock.mockResolvedValue(JSON.stringify(CACHED_RESPONSE))
 
-    const response = await getPatchByTag(INPUT, VIEW)
+    const response = await getGameByTag(INPUT, VIEW)
 
     expect(response).toEqual(CACHED_RESPONSE)
     expect(getRequestedCacheKey()).toMatch(/^galgame:list:tag:17:/)
@@ -120,7 +120,7 @@ describe('getPatchByTag', () => {
     acquireKvLockMock.mockResolvedValue('token-1')
     isMeiliEnabledMock.mockReturnValue(true)
 
-    const response = await getPatchByTag(INPUT, VIEW)
+    const response = await getGameByTag(INPUT, VIEW)
 
     const cacheKey = getRequestedCacheKey()
     expect(response).toEqual(EMPTY_RESPONSE)
@@ -139,10 +139,10 @@ describe('getPatchByTag', () => {
     acquireKvLockMock.mockResolvedValue('token-1')
     isMeiliEnabledMock.mockReturnValue(true)
     queryGalgameIdsMock.mockRejectedValue(meiliDown())
-    relationFindManyMock.mockResolvedValue([{ patch: cardRow(3) }])
+    relationFindManyMock.mockResolvedValue([{ game: cardRow(3) }])
     relationCountMock.mockResolvedValue(1)
 
-    const response = await getPatchByTag(INPUT, VIEW)
+    const response = await getGameByTag(INPUT, VIEW)
 
     expect(response).toMatchObject({ galgames: [{ id: 3 }], total: 1 })
     expect(relationFindManyMock).toHaveBeenCalledTimes(1)
@@ -157,9 +157,9 @@ describe('getPatchByTag', () => {
   it('uses a different cache key per tag and ignores minRatingCount for non-rating sorts', async () => {
     getKvMock.mockResolvedValue(JSON.stringify(CACHED_RESPONSE))
 
-    await getPatchByTag(INPUT, VIEW)
-    await getPatchByTag({ ...INPUT, tagId: 18 }, VIEW)
-    await getPatchByTag({ ...INPUT, minRatingCount: 10 }, VIEW)
+    await getGameByTag(INPUT, VIEW)
+    await getGameByTag({ ...INPUT, tagId: 18 }, VIEW)
+    await getGameByTag({ ...INPUT, minRatingCount: 10 }, VIEW)
 
     expect(getRequestedCacheKey(1)).toMatch(/^galgame:list:tag:18:/)
     expect(getRequestedCacheKey(1)).not.toBe(getRequestedCacheKey(0))
@@ -172,7 +172,7 @@ describe('getPatchByTag', () => {
     isMeiliEnabledMock.mockReturnValue(true)
     vi.mocked(buildGalgameSearchSort).mockReturnValueOnce(['sort-expr'])
 
-    await getPatchByTag(
+    await getGameByTag(
       { ...INPUT, page: 3, limit: 12, sortField: 'view', sortOrder: 'asc' },
       VIEW
     )
@@ -192,12 +192,12 @@ describe('getPatchByTag', () => {
     acquireKvLockMock.mockResolvedValue('token-1')
     isMeiliEnabledMock.mockReturnValue(true)
     queryGalgameIdsMock.mockResolvedValue({ ids: [2, 1], total: 30 })
-    patchFindManyMock.mockResolvedValue([cardRow(1), cardRow(2)])
+    gameFindManyMock.mockResolvedValue([cardRow(1), cardRow(2)])
 
-    const response = await getPatchByTag(INPUT, SFW_VIEW)
+    const response = await getGameByTag(INPUT, SFW_VIEW)
 
-    expect(patchFindManyMock).toHaveBeenCalledTimes(1)
-    expect(patchFindManyMock).toHaveBeenCalledWith({
+    expect(gameFindManyMock).toHaveBeenCalledTimes(1)
+    expect(gameFindManyMock).toHaveBeenCalledWith({
       where: { AND: [{ id: { in: [2, 1] } }, { content_limit: 'sfw' }] },
       select: GalgameCardSelectField
     })
@@ -221,7 +221,7 @@ describe('getPatchByTag', () => {
     const bug = new TypeError('boom')
     queryGalgameIdsMock.mockRejectedValue(bug)
 
-    await expect(getPatchByTag(INPUT, VIEW)).rejects.toBe(bug)
+    await expect(getGameByTag(INPUT, VIEW)).rejects.toBe(bug)
     expect(relationFindManyMock).not.toHaveBeenCalled()
     expect(relationCountMock).not.toHaveBeenCalled()
     expect(setKvMock).not.toHaveBeenCalled()
@@ -233,9 +233,9 @@ describe('getPatchByTag', () => {
     isMeiliEnabledMock.mockReturnValue(true)
     const pgDown = new Error('pg down')
     queryGalgameIdsMock.mockResolvedValue({ ids: [1], total: 1 })
-    patchFindManyMock.mockRejectedValue(pgDown)
+    gameFindManyMock.mockRejectedValue(pgDown)
 
-    await expect(getPatchByTag(INPUT, VIEW)).rejects.toBe(pgDown)
+    await expect(getGameByTag(INPUT, VIEW)).rejects.toBe(pgDown)
     expect(relationFindManyMock).not.toHaveBeenCalled()
     expect(relationCountMock).not.toHaveBeenCalled()
     expect(setKvMock).not.toHaveBeenCalled()
@@ -249,10 +249,10 @@ describe('getPatchByTag', () => {
       meiliApiError(400, 'malformed_payload')
     )
 
-    const response = await getPatchByTag(INPUT, VIEW)
+    const response = await getGameByTag(INPUT, VIEW)
 
     expect(response).toBe('筛选条件格式错误')
-    expect(patchFindManyMock).not.toHaveBeenCalled()
+    expect(gameFindManyMock).not.toHaveBeenCalled()
     expect(relationFindManyMock).not.toHaveBeenCalled()
     expect(relationCountMock).not.toHaveBeenCalled()
     expect(setKvMock).not.toHaveBeenCalled()

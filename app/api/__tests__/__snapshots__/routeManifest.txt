@@ -61,7 +61,7 @@ POST /api/admin/user/2fa/disable                         user capability=admin.a
 GET /api/admin/user/deletion                             user capability=admin.access
 GET /api/admin/user                                      user capability=admin.access
 PUT /api/admin/user                                      user capability=admin.access audit=user.update
-DELETE /api/admin/user                                   user capability=admin.access audit=user.delete_start,user.delete,patch.delete,resource.delete,comment.delete,rating.delete
+DELETE /api/admin/user                                   user capability=admin.access audit=user.delete_start,user.delete,game.delete,resource.delete,comment.delete,rating.delete
 POST /api/apply                                          user
 GET /api/apply/status                                    optional
 POST /api/auth/captcha/challenge                         public
@@ -82,7 +82,7 @@ POST /api/company/search                                 public
 POST /api/edit/bangumi                                   user abuse=external.fetch,upstream.bangumi
 POST /api/edit/dlsite                                    user abuse=external.fetch,upstream.dlsite
 GET /api/edit/duplicate                                  public
-POST /api/edit                                           user capability=galgame.create form maxBytes=KUN_BODY_BUDGET.imagePair audit=exempt(patch 行自带建档人 (user_id) 与创建时间)
+POST /api/edit                                           user capability=galgame.create form maxBytes=KUN_BODY_BUDGET.imagePair audit=exempt(game 行自带建档人 (user_id) 与创建时间)
 PUT /api/edit                                            user capability=galgame.rewrite maxBytes=KUN_BODY_BUDGET.jsonLarge
 POST /api/edit/steam                                     user abuse=external.fetch,upstream.steam
 POST /api/edit/vndb/details                              user abuse=external.fetch,upstream.vndb
@@ -90,6 +90,37 @@ POST /api/edit/vndb/relation                             user abuse=external.fet
 POST /api/forgot/request                                 public
 POST /api/forgot/reset                                   public
 GET /api/galgame                                         optional
+POST /api/game/banner                                    user capability=banner.edit form maxBytes=KUN_BODY_BUDGET.imagePair
+PUT /api/game/comment/like                               user
+GET /api/game/comment/markdown                           user
+POST /api/game/comment/report                            user abuse=report.create
+GET /api/game/comment                                    user legacyDeny.unauthenticated=用户登录失效
+POST /api/game/comment                                   user abuse=content.comment
+PUT /api/game/comment                                    user
+DELETE /api/game/comment                                 user
+PUT /api/game/favorite                                   user
+POST /api/game/feedback                                  user abuse=feedback.create
+POST /api/game/introduction/company/fetch                user capability=company.manage legacyDeny.forbidden=您没有权限执行此操作
+POST /api/game/introduction/company                      user capability=company.manage
+PUT /api/game/introduction/company                       user capability=company.manage
+GET /api/game/introduction                               public
+POST /api/game/introduction/tag                          user capability=tag.manage
+PUT /api/game/introduction/tag                           user capability=tag.manage
+GET /api/game/moyu                                       public
+PUT /api/game/rating/like                                user legacyDeny.unauthenticated=请先登录
+POST /api/game/rating/report                             user abuse=report.create
+GET /api/game/rating                                     user
+POST /api/game/rating                                    user abuse=content.rating
+PUT /api/game/rating                                     user
+DELETE /api/game/rating                                  user
+PUT /api/game/resource/download                          optional
+PUT /api/game/resource/like                              user
+GET /api/game/resource                                   optional
+POST /api/game/resource                                  user
+PUT /api/game/resource                                   user
+DELETE /api/game/resource                                user
+GET /api/game                                            optional
+DELETE /api/game                                         user capability=galgame.delete audit=game.delete
 GET /api/health                                          public
 GET /api/home/random                                     optional
 GET /api/home                                            optional
@@ -106,37 +137,6 @@ PUT /api/message/read                                    user
 DELETE /api/message/read                                 user
 POST /api/message                                        public
 GET /api/message/unread                                  user
-POST /api/patch/banner                                   user capability=banner.edit form maxBytes=KUN_BODY_BUDGET.imagePair
-PUT /api/patch/comment/like                              user
-GET /api/patch/comment/markdown                          user
-POST /api/patch/comment/report                           user abuse=report.create
-GET /api/patch/comment                                   user legacyDeny.unauthenticated=用户登录失效
-POST /api/patch/comment                                  user abuse=content.comment
-PUT /api/patch/comment                                   user
-DELETE /api/patch/comment                                user
-PUT /api/patch/favorite                                  user
-POST /api/patch/feedback                                 user abuse=feedback.create
-POST /api/patch/introduction/company/fetch               user capability=company.manage legacyDeny.forbidden=您没有权限执行此操作
-POST /api/patch/introduction/company                     user capability=company.manage
-PUT /api/patch/introduction/company                      user capability=company.manage
-GET /api/patch/introduction                              public
-POST /api/patch/introduction/tag                         user capability=tag.manage
-PUT /api/patch/introduction/tag                          user capability=tag.manage
-GET /api/patch/moyu                                      public
-PUT /api/patch/rating/like                               user legacyDeny.unauthenticated=请先登录
-POST /api/patch/rating/report                            user abuse=report.create
-GET /api/patch/rating                                    user
-POST /api/patch/rating                                   user abuse=content.rating
-PUT /api/patch/rating                                    user
-DELETE /api/patch/rating                                 user
-PUT /api/patch/resource/download                         optional
-PUT /api/patch/resource/like                             user
-GET /api/patch/resource                                  optional
-POST /api/patch/resource                                 user
-PUT /api/patch/resource                                  user
-DELETE /api/patch/resource                               user
-GET /api/patch                                           optional
-DELETE /api/patch                                        user capability=galgame.delete audit=patch.delete
 GET /api/resource                                        optional
 POST /api/search                                         optional
 POST /api/search/tag                                     public
@@ -163,7 +163,7 @@ POST /api/user/image                                     user form maxBytes=KUN_
 GET /api/user/mention/search                             user
 GET /api/user/moemoepoint/ledger                         user
 GET /api/user/profile/comment                            user legacyDeny.unauthenticated=用户登录失效
-GET /api/user/profile/favorite/folder/patch              user
+GET /api/user/profile/favorite/folder/game               user
 GET /api/user/profile/favorite/folder                    user
 POST /api/user/profile/favorite/folder                   user
 PUT /api/user/profile/favorite/folder                    user

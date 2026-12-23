@@ -6,7 +6,7 @@ export interface GalgameRewriteInitial {
   introduction: string
   released: string
   contentLimit: string
-  // 按 patch_alias.id 升序, 即上次保存时的顺序
+  // 按 game_alias.id 升序, 即上次保存时的顺序
   alias: string[]
   externalIds: {
     vndbId: string

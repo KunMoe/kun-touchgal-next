@@ -1,5 +1,5 @@
 import { RATING_STATUS } from '~/constants/contentStatus'
-import { recomputePatchRatingStat } from '~/server/patch/rating/stat'
+import { recomputeGameRatingStat } from '~/server/game/rating/stat'
 import { enqueueTextModeration } from '~/server/moderation/submit'
 import { recordContentChanges } from '~/server/content/changes'
 import { applyContentGuard } from '~/server/content/guard'
@@ -17,7 +17,7 @@ export const editRating = async (
   options: {
     // 不传即不设条件 (后台编辑)
     guard?: ContentGuard<RatingStatus>
-    data: Omit<Prisma.patch_ratingUpdateManyMutationInput, 'status'>
+    data: Omit<Prisma.game_ratingUpdateManyMutationInput, 'status'>
     // 入口在事务外算好的送审计划; 被拦截的编辑把评价转为待审核
     moderation: ModerationPlan<'rating'>
   }
@@ -27,13 +27,13 @@ export const editRating = async (
     Array<{
       id: number
       user_id: number
-      patch_id: number
+      game_id: number
       status: RatingStatus
       overall: number
       recommend: string
     }>
   >`
-    SELECT id, user_id, patch_id, status, overall, recommend
+    SELECT id, user_id, patch_id AS game_id, status, overall, recommend
     FROM patch_rating
     WHERE id = ${ratingId}
     FOR UPDATE`
@@ -49,14 +49,14 @@ export const editRating = async (
   const after = options.moderation.intercept
     ? RATING_STATUS.pending
     : row.status
-  await tx.patch_rating.updateMany({
+  await tx.game_rating.updateMany({
     where: { id: ratingId },
     data: { ...data, status: after }
   })
   if (options.moderation.queue) {
     await enqueueTextModeration(tx, options.moderation, {
       contentId: ratingId,
-      patchId: row.patch_id,
+      gameId: row.game_id,
       userId: row.user_id
     })
   }
@@ -69,13 +69,13 @@ export const editRating = async (
     row.status === RATING_STATUS.public &&
     (scoreChanged || after !== RATING_STATUS.public)
   ) {
-    await recomputePatchRatingStat(row.patch_id, tx)
+    await recomputeGameRatingStat(row.game_id, tx)
   }
 
   recordContentChanges(ctx, [
     {
       kind: 'rating',
-      patchId: row.patch_id,
+      gameId: row.game_id,
       before: row.status,
       after,
       scoreChanged

@@ -11,10 +11,10 @@ const html = renderToString(
   createElement(UserResourceCard, {
     resource: {
       id: 1,
-      patchUniqueId: 'abcd1234',
-      patchId: 1,
-      patchName: 'kun-resource',
-      patchBanner: 'https://example.com/patch/1/banner/banner.avif',
+      gameUniqueId: 'abcd1234',
+      gameId: 1,
+      gameName: 'kun-resource',
+      gameBanner: 'https://example.com/patch/1/banner/banner.avif',
       type: [],
       language: [],
       platform: [],

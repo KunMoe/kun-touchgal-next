@@ -50,7 +50,7 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_resource: { findUnique: findResourceMock },
+    game_resource: { findUnique: findResourceMock },
     user: { findUnique: findAdminMock },
     $transaction: transactionMock
   }
@@ -88,9 +88,9 @@ const pendingResource = {
   section: 'patch',
   status: 2,
   user_id: 7,
-  patch_id: 10,
+  game_id: 10,
   user: { name: 'author' },
-  patch: { name: 'p', unique_id: 'unique-x' }
+  game: { name: 'p', unique_id: 'unique-x' }
 }
 
 const txContext = expect.objectContaining({ tx: transactionClient })

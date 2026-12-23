@@ -62,7 +62,7 @@ export const ADMIN_AUDIT_ACTIONS = {
   'shop_offer.update': 'update',
   'shop_code.import': 'create',
   'shop_code.clear': 'delete',
-  'patch.delete': 'delete',
+  'game.delete': 'delete',
   'user.update': 'update',
   'user.2fa_disable': 'update',
   'user.delete_start': 'delete',

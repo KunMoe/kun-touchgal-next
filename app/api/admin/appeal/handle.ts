@@ -6,10 +6,10 @@ import { adminHandleAppealSchema } from '~/validations/admin'
 import { renderKunMarkdownForWrite } from '~/server/render/renderKunMarkdown'
 import { createMessage } from '~/server/message/message'
 import { invalidateUnread } from '~/server/message/unread/cache'
-import { prepareCommentContent } from '~/server/patch/comment/html'
+import { prepareCommentContent } from '~/server/game/comment/html'
 import { kunTx } from '~/server/db/tx'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
-import { pinPatchRowsOfComments } from '~/server/db/locks'
+import { pinGameRowsOfComments } from '~/server/db/locks'
 import {
   executeCommentRemoval,
   planCommentRemoval
@@ -54,8 +54,8 @@ const lockAppealedContent = async (
   contentId: number
 ) => {
   if (type === 'comment') {
-    // 评论行之前先钉住 patch 行: 通过申诉让评论恢复公开、驳回时删除它, 都要改 patch 行
-    await pinPatchRowsOfComments(tx, [contentId])
+    // 评论行之前先钉住 game 行: 通过申诉让评论恢复公开、驳回时删除它, 都要改 game 行
+    await pinGameRowsOfComments(tx, [contentId])
     await tx.$executeRaw`SELECT id FROM patch_comment WHERE id = ${contentId} FOR UPDATE`
   } else if (type === 'rating') {
     await tx.$executeRaw`SELECT id FROM patch_rating WHERE id = ${contentId} FOR UPDATE`
@@ -75,7 +75,7 @@ const applyAppealLinks = async (
   links: AppealLink[]
 ) => {
   const { tx } = ctx
-  const currentLinks = await tx.patch_resource_link.findMany({
+  const currentLinks = await tx.game_resource_link.findMany({
     where: { resource_id: resourceId },
     select: { id: true, storage: true }
   })
@@ -97,7 +97,7 @@ const applyAppealLinks = async (
     if (editable.length === 0) {
       continue
     }
-    await tx.patch_resource_link.update({
+    await tx.game_resource_link.update({
       where: { id: link.id },
       data: Object.fromEntries(editable.map((field) => [field, link[field]]))
     })
@@ -175,7 +175,7 @@ const approveAppeal = async (
         if (restored.length > 0 && payload.modelName !== undefined) {
           // 模型型号只属于 AI 翻译补丁, 其余类型落库恒为空串: 以库中的类型为条件写,
           // 不看载荷。资源行已被迁移命令锁住
-          await tx.patch_resource.updateMany({
+          await tx.game_resource.updateMany({
             where: { id: contentId, type: { has: 'ai' } },
             data: { model_name: payload.modelName }
           })
@@ -260,7 +260,7 @@ const rejectAppeal = async (
         }
         skipped = plan.skipped
       } else if (type === 'rating') {
-        // 隐藏评价不计入统计: 守卫只放行隐藏态, 命令不重算、也不锁 patch
+        // 隐藏评价不计入统计: 守卫只放行隐藏态, 命令不重算、也不锁 game
         const plan = await planRatingRemoval(ctx, [contentId], {
           statusIn: RATING_TRANSITIONS.appealApprove.from
         })

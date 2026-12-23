@@ -250,7 +250,7 @@ describe('enqueueTextModeration', () => {
       data: {
         content_type: 'comment',
         content_id: 12,
-        patch_id: null,
+        game_id: null,
         user_id: 7,
         payload: {
           v: 2,
@@ -270,9 +270,9 @@ describe('enqueueTextModeration', () => {
     )
   })
 
-  it('资源任务带上拒绝通知要用的资源名与 patch_id', async () => {
+  it('资源任务带上拒绝通知要用的资源名与 game_id', async () => {
     const resource = resourceSubject({
-      name: 'Patch v1',
+      name: 'Game v1',
       note: '汉化补丁',
       modelName: '',
       links: []
@@ -280,16 +280,16 @@ describe('enqueueTextModeration', () => {
 
     await enqueueTextModeration(prisma, queued(resource), {
       contentId: 5,
-      patchId: 10,
+      gameId: 10,
       userId: 7,
-      name: 'Patch v1'
+      name: 'Game v1'
     })
 
     expect(taskCreateMock.mock.calls[0][0].data).toMatchObject({
       content_type: 'resource',
       content_id: 5,
-      patch_id: 10,
-      payload: { v: 2, segments: resource.segments, name: 'Patch v1' }
+      game_id: 10,
+      payload: { v: 2, segments: resource.segments, name: 'Game v1' }
     })
   })
 

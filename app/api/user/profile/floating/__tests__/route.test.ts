@@ -57,7 +57,7 @@ const seedUser = () => {
     bio: 'alpha',
     moemoepoint: 100,
     role: 1,
-    _count: { followed_by: 5, patch: 2, patch_resource: 3 }
+    _count: { followed_by: 5, game: 2, game_resource: 3 }
   })
 }
 
@@ -91,8 +91,8 @@ describe('GET /api/user/profile/floating', () => {
         _count: {
           select: {
             followed_by: true,
-            patch: true,
-            patch_resource: true
+            game: true,
+            game_resource: true
           }
         }
       }
@@ -113,7 +113,7 @@ describe('GET /api/user/profile/floating', () => {
       moemoepoint: 100,
       role: 1,
       isFollow: false,
-      _count: { follower: 5, patch: 2, patch_resource: 3 }
+      _count: { follower: 5, game: 2, game_resource: 3 }
     })
   })
 

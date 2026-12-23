@@ -2,8 +2,8 @@ import * as z from 'zod'
 import { kunTx } from '~/server/db/tx'
 import { lockAdvisory } from '~/server/db/locks'
 import { createFavoriteFolderSchema } from '~/validations/user'
-import { USER_FAVORITE_PATCH_FOLDER_LIMIT } from '~/config/user'
-import type { UserFavoritePatchFolder } from '~/types/api/user'
+import { USER_FAVORITE_GAME_FOLDER_LIMIT } from '~/config/user'
+import type { UserFavoriteGameFolder } from '~/types/api/user'
 
 export const createFolder = async (
   input: z.infer<typeof createFavoriteFolderSchema>,
@@ -15,14 +15,14 @@ export const createFolder = async (
       // 按 uid 串行新建收藏夹 (LOCK_PROTOCOL 规则 A), 让数量上限在并发下成立
       await lockAdvisory(tx, 'favoriteFolderCreate', uid)
 
-      const folderCount = await tx.user_patch_favorite_folder.count({
+      const folderCount = await tx.user_game_favorite_folder.count({
         where: { user_id: uid }
       })
-      if (folderCount >= USER_FAVORITE_PATCH_FOLDER_LIMIT) {
-        fail(`您最多创建 ${USER_FAVORITE_PATCH_FOLDER_LIMIT} 个收藏文件夹`)
+      if (folderCount >= USER_FAVORITE_GAME_FOLDER_LIMIT) {
+        fail(`您最多创建 ${USER_FAVORITE_GAME_FOLDER_LIMIT} 个收藏文件夹`)
       }
 
-      const folder = await tx.user_patch_favorite_folder.create({
+      const folder = await tx.user_game_favorite_folder.create({
         data: {
           name: input.name,
           description: input.description,
@@ -31,12 +31,12 @@ export const createFolder = async (
         },
         include: {
           _count: {
-            select: { patch: true }
+            select: { game: true }
           }
         }
       })
 
-      const response: UserFavoritePatchFolder = {
+      const response: UserFavoriteGameFolder = {
         name: folder.name,
         id: folder.id,
         description: folder.description,

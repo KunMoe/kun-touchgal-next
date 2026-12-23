@@ -50,7 +50,7 @@ type GateFn = (
 ) => string | null
 
 export const EXPECTED_GATE: Record<string, GateFn> = {
-  // app/api/patch/comment/like/route.ts
+  // app/api/game/comment/like/route.ts
   'comment.like': (r, v) => {
     if (!r) return '未找到评论'
     if (r.user_id === v.uid) return '您不能给自己点赞'
@@ -58,7 +58,7 @@ export const EXPECTED_GATE: Record<string, GateFn> = {
     if (r.status !== 0) return '未找到评论'
     return null
   },
-  // app/api/patch/comment/report/route.ts (patch_id 的核对与状态无关, 夹具恒相等)
+  // app/api/game/comment/report/route.ts (game_id 的核对与状态无关, 夹具恒相等)
   'comment.report': (r, v) => {
     if (!r) return '评论不存在'
     if (r.user_id === v.uid) return '不能举报自己的评论'
@@ -66,14 +66,14 @@ export const EXPECTED_GATE: Record<string, GateFn> = {
     if (r.status !== 0) return '评论不存在'
     return null
   },
-  // app/api/patch/comment/create.ts 的父评论预检
+  // app/api/game/comment/create.ts 的父评论预检
   'comment.reply': (r) => {
     if (!r) return '未找到该评论'
     if (r.status === 1) return '该评论正在审核中, 暂时无法回复'
     if (r.status !== 0) return '未找到该评论'
     return null
   },
-  // app/api/patch/comment/update.ts
+  // app/api/game/comment/update.ts
   'comment.edit': (r, v, pendingTask) => {
     if (!r || r.status === 2) return '未找到该评论'
     if (r.user_id !== v.uid && !moderates(v)) return '您没有权限更改该评论'
@@ -83,14 +83,14 @@ export const EXPECTED_GATE: Record<string, GateFn> = {
       return '您发布的评论正在审核中, 暂时无法修改'
     return null
   },
-  // app/api/patch/comment/delete.ts
+  // app/api/game/comment/delete.ts
   'comment.delete': (r, v) => {
     if (!r || r.status === 2) return '未找到对应的评论'
     if (r.user_id !== v.uid && !moderates(v)) return '您没有权限删除该评论'
     if (!moderates(v) && r.status === 1) return '该评论正在审核中, 暂时无法删除'
     return null
   },
-  // app/api/patch/rating/like/route.ts
+  // app/api/game/rating/like/route.ts
   'rating.like': (r, v) => {
     if (!r) return '评价不存在'
     if (r.user_id === v.uid) return '您不能给自己点赞'
@@ -98,7 +98,7 @@ export const EXPECTED_GATE: Record<string, GateFn> = {
     if (r.status !== 0) return '评价不存在'
     return null
   },
-  // app/api/patch/rating/report/route.ts
+  // app/api/game/rating/report/route.ts
   'rating.report': (r, v) => {
     if (!r) return '评价不存在'
     if (r.user_id === v.uid) return '不能举报自己的评价'
@@ -106,7 +106,7 @@ export const EXPECTED_GATE: Record<string, GateFn> = {
     if (r.status !== 0) return '评价不存在'
     return null
   },
-  // app/api/patch/rating/update.ts
+  // app/api/game/rating/update.ts
   'rating.edit': (r, v, pendingTask) => {
     if (!r || r.status === 2) return '评价不存在'
     if (r.user_id !== v.uid && !moderates(v)) return '您没有权限更新该评价'
@@ -116,14 +116,14 @@ export const EXPECTED_GATE: Record<string, GateFn> = {
       return '您发布的评价正在审核中, 暂时无法修改'
     return null
   },
-  // app/api/patch/rating/delete.ts
+  // app/api/game/rating/delete.ts
   'rating.delete': (r, v) => {
     if (!r || r.status === 2) return '评价不存在'
     if (r.user_id !== v.uid && !moderates(v)) return '您没有权限删除该评价'
     if (!moderates(v) && r.status === 1) return '该评价正在审核中, 暂时无法删除'
     return null
   },
-  // app/api/patch/resource/like/route.ts
+  // app/api/game/resource/like/route.ts
   'resource.like': (r, v) => {
     if (!r) return '未找到资源'
     if (r.user_id === v.uid) return '您不能给自己点赞'
@@ -132,7 +132,7 @@ export const EXPECTED_GATE: Record<string, GateFn> = {
     if (r.status !== 0) return '未找到资源'
     return null
   },
-  // app/api/patch/resource/update.ts 的 resourceEditGuardError + 在途任务检查 (前台守卫)
+  // app/api/game/resource/update.ts 的 resourceEditGuardError + 在途任务检查 (前台守卫)
   'resource.edit': (r, v, pendingTask) => {
     if (!r) return '未找到该资源'
     if (!moderates(v)) {
@@ -146,7 +146,7 @@ export const EXPECTED_GATE: Record<string, GateFn> = {
     if (r.status === 1) return '未找到该资源'
     return null
   },
-  // app/api/patch/resource/delete.ts
+  // app/api/game/resource/delete.ts
   'resource.delete': (r, v) => {
     if (!r || r.status === 1) return '未找到对应的资源'
     if (r.user_id !== v.uid && !moderates(v)) return '您没有权限删除该资源'

@@ -5,7 +5,7 @@ afterEach(() => {
   vi.resetModules()
 })
 
-describe('useCreatePatchStore 草稿恢复', () => {
+describe('useCreateGameStore 草稿恢复', () => {
   // 草稿按整份 data 持久化, 新增字段之前存下的旧草稿缺这些键; 默认浅合并会让它们
   // 变成 undefined, BatchTag 遍历 dlsiteTags 时整页崩溃
   it('旧草稿缺少的字段回落为初始值, 已有字段照常恢复', async () => {
@@ -21,16 +21,16 @@ describe('useCreatePatchStore 草稿恢复', () => {
         }
       }
     })
-    const { useCreatePatchStore, createPatchEditStoreKey } =
+    const { useCreateGameStore, createGameEditStoreKey } =
       await import('~/store/editStore')
-    entries[createPatchEditStoreKey] = JSON.stringify({
+    entries[createGameEditStoreKey] = JSON.stringify({
       state: { data: { name: '旧草稿', tag: ['纯爱'] } },
       version: 0
     })
 
-    await useCreatePatchStore.persist.rehydrate()
+    await useCreateGameStore.persist.rehydrate()
 
-    const { data } = useCreatePatchStore.getState()
+    const { data } = useCreateGameStore.getState()
     expect(data.name).toBe('旧草稿')
     expect(data.tag).toEqual(['纯爱'])
     expect(data.dlsiteTags).toEqual([])
@@ -41,12 +41,12 @@ describe('useCreatePatchStore 草稿恢复', () => {
 
 // 写接口只收「要改的字段」。原先的 setData 收整个对象, 抓取组件在 await 之后拿点击
 // 时刻的快照整份回写, 请求期间的输入与另一路抓取的结果被一并抹掉
-describe('useCreatePatchStore.update', () => {
+describe('useCreateGameStore.update', () => {
   const load = async () => {
     vi.stubGlobal('window', {
       localStorage: { getItem: () => null, setItem: () => {} }
     })
-    return (await import('~/store/editStore')).useCreatePatchStore
+    return (await import('~/store/editStore')).useCreateGameStore
   }
 
   it('只覆盖传入的字段, 其余字段原样保留', async () => {

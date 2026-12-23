@@ -7,7 +7,7 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_comment: {
+    game_comment: {
       findMany: findManyMock,
       count: countMock
     }
@@ -24,10 +24,10 @@ const commentRow = (likes: number) => ({
   id: 1,
   content: '评论',
   user_id: 42,
-  patch_id: 10,
+  game_id: 10,
   resource_id: null,
   created: new Date('2026-01-01T00:00:00.000Z'),
-  patch: { unique_id: 'abcd1234', name: '游戏' },
+  game: { unique_id: 'abcd1234', name: '游戏' },
   parent: null,
   _count: { like_by: likes }
 })

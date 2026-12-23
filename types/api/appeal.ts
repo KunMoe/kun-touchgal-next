@@ -35,7 +35,7 @@ export interface UserAppealItem {
   // 具体命中点 (reject_reason) 不下发给用户
   rejectCode: string
   rejectedAt: KunIsoDate | null
-  patchName: string | null
+  gameName: string | null
   original: AppealPayload | null
   state: UserAppealState
   appeal: {
@@ -66,7 +66,7 @@ export interface AdminAppealItem {
   rejectReason: string
   user: KunUser
   // 内容所属的游戏; 内容已删除时为 null
-  patch: {
+  game: {
     uniqueId: string
     name: string
   } | null

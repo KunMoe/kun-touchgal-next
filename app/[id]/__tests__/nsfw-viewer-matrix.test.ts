@@ -8,16 +8,16 @@ import {
 } from '~/server/viewer/__tests__/viewerMatrix'
 
 const {
-  kunGetPatchPageDataActionsMock,
-  kunUpdatePatchViewsActionsMock,
+  kunGetGamePageDataActionsMock,
+  kunUpdateGameViewsActionsMock,
   kunGetResourceDetailActionsMock,
-  patchMetadataMock,
+  gameMetadataMock,
   resourceMetadataMock
 } = vi.hoisted(() => ({
-  kunGetPatchPageDataActionsMock: vi.fn(),
-  kunUpdatePatchViewsActionsMock: vi.fn(),
+  kunGetGamePageDataActionsMock: vi.fn(),
+  kunUpdateGameViewsActionsMock: vi.fn(),
   kunGetResourceDetailActionsMock: vi.fn(),
-  patchMetadataMock: vi.fn(),
+  gameMetadataMock: vi.fn(),
   resourceMetadataMock: vi.fn()
 }))
 
@@ -62,13 +62,13 @@ vi.mock('next/server', async (importOriginal) => ({
 }))
 
 vi.mock('~/app/[id]/actions', () => ({
-  kunGetPatchPageDataActions: kunGetPatchPageDataActionsMock,
-  kunUpdatePatchViewsActions: kunUpdatePatchViewsActionsMock,
+  kunGetGamePageDataActions: kunGetGamePageDataActionsMock,
+  kunUpdateGameViewsActions: kunUpdateGameViewsActionsMock,
   // 页头「购买」菜单用的 DLsite 推广设置: 这里按没配置算, 夹具里的作品也没有购买入口
   kunGetDlsiteConfigActions: async () => ({ couponLink: '', affiliateId: '' })
 }))
 vi.mock('~/app/[id]/metadata', () => ({
-  generateKunMetadataTemplate: patchMetadataMock
+  generateKunMetadataTemplate: gameMetadataMock
 }))
 vi.mock('~/app/[id]/resource/[resourceId]/actions', () => ({
   kunGetResourceDetailActions: kunGetResourceDetailActionsMock
@@ -78,8 +78,8 @@ vi.mock('~/app/[id]/resource/[resourceId]/metadata', () => ({
 }))
 
 // 子组件只作为元素类型出现, 不渲染; 替换掉以免拉进整套客户端组件
-vi.mock('~/components/patch/header/Container', () => ({
-  PatchHeaderContainer: vi.fn(() => null)
+vi.mock('~/components/game/header/Container', () => ({
+  GameHeaderContainer: vi.fn(() => null)
 }))
 vi.mock('~/components/error/ErrorComponent', () => ({
   ErrorComponent: vi.fn(() => null)
@@ -87,22 +87,22 @@ vi.mock('~/components/error/ErrorComponent', () => ({
 vi.mock('~/components/kun/BreadcrumbTitle', () => ({
   KunBreadcrumbTitle: vi.fn(() => null)
 }))
-vi.mock('~/components/patch/resource-detail/ResourceDetail', () => ({
+vi.mock('~/components/game/resource-detail/ResourceDetail', () => ({
   ResourceDetail: vi.fn(() => null)
 }))
 vi.mock('~/components/kun/Null', () => ({
   KunNull: vi.fn(() => null)
 }))
 
-import PatchPage, {
-  generateMetadata as generatePatchMetadata
+import GamePage, {
+  generateMetadata as generateGameMetadata
 } from '~/app/[id]/page'
 import ResourcePage, {
   generateMetadata as generateResourceMetadata
 } from '~/app/[id]/resource/[resourceId]/page'
-import { PatchHeaderContainer } from '~/components/patch/header/Container'
+import { GameHeaderContainer } from '~/components/game/header/Container'
 import { KunBreadcrumbTitle } from '~/components/kun/BreadcrumbTitle'
-import { ResourceDetail } from '~/components/patch/resource-detail/ResourceDetail'
+import { ResourceDetail } from '~/components/game/resource-detail/ResourceDetail'
 import { KunNull } from '~/components/kun/Null'
 
 interface RenderedElement {
@@ -120,12 +120,12 @@ const childrenOf = (element: RenderedElement): RenderedElement[] => {
 const findByType = (element: RenderedElement, type: unknown) =>
   childrenOf(element).filter((child) => child.type === type)
 
-const PATCH_ID = 'abcd1234'
+const GAME_ID = 'abcd1234'
 const RESOURCE_ID = '77'
 
 const buildPageData = (contentLimit: 'sfw' | 'nsfw') => ({
-  patch: {
-    uniqueId: PATCH_ID,
+  game: {
+    uniqueId: GAME_ID,
     name: '鲲',
     alias: ['kun'],
     platform: ['windows'],
@@ -137,16 +137,16 @@ const buildPageData = (contentLimit: 'sfw' | 'nsfw') => ({
 const RESOURCE_DETAIL = {
   resource: {
     id: 77,
-    uniqueId: PATCH_ID,
+    uniqueId: GAME_ID,
     name: 'kun 补丁',
     section: 'patch'
   },
-  patchName: '鲲',
+  gameName: '鲲',
   contentLimit: 'nsfw'
 }
 
-// getPatchPageTitle(buildPageData(..).patch): 有别名、平台只有 windows
-const PATCH_TITLE = '鲲 | kun | PC 游戏'
+// getGamePageTitle(buildPageData(..).game): 有别名、平台只有 windows
+const GAME_TITLE = '鲲 | kun | PC 游戏'
 
 interface NsfwRow {
   viewer: MatrixViewer
@@ -164,17 +164,17 @@ const rows: NsfwRow[] = [
   { viewer: V.userNsfw, nsfwAllowed: true, uid: 13 }
 ]
 
-const patchProps = { params: Promise.resolve({ id: PATCH_ID }) }
+const gameProps = { params: Promise.resolve({ id: GAME_ID }) }
 const resourceProps = {
-  params: Promise.resolve({ id: PATCH_ID, resourceId: RESOURCE_ID })
+  params: Promise.resolve({ id: GAME_ID, resourceId: RESOURCE_ID })
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
   resetMatrix()
-  kunGetPatchPageDataActionsMock.mockResolvedValue(buildPageData('nsfw'))
+  kunGetGamePageDataActionsMock.mockResolvedValue(buildPageData('nsfw'))
   kunGetResourceDetailActionsMock.mockResolvedValue(RESOURCE_DETAIL)
-  patchMetadataMock.mockReturnValue({})
+  gameMetadataMock.mockReturnValue({})
   resourceMetadataMock.mockReturnValue({})
 })
 
@@ -182,23 +182,23 @@ describe('app/[id]/page 默认导出: NSFW 视角', () => {
   it.each(rows)('nsfw 作品: $viewer.name', async (row) => {
     const recording = await record(
       row.viewer,
-      async () => (await PatchPage(patchProps)) as RenderedElement
+      async () => (await GamePage(gameProps)) as RenderedElement
     )
     const element = recording.result
 
     expect(findByType(element, KunBreadcrumbTitle).map((c) => c.props)).toEqual(
       [
         {
-          routeKey: `/${PATCH_ID}`,
-          title: row.nsfwAllowed ? PATCH_TITLE : ''
+          routeKey: `/${GAME_ID}`,
+          title: row.nsfwAllowed ? GAME_TITLE : ''
         }
       ]
     )
     expect(
-      findByType(element, PatchHeaderContainer).map((c) => c.props)
+      findByType(element, GameHeaderContainer).map((c) => c.props)
     ).toEqual([
       {
-        patch: buildPageData('nsfw').patch,
+        game: buildPageData('nsfw').game,
         intro: buildPageData('nsfw').intro,
         uid: row.uid,
         nsfwAllowed: row.nsfwAllowed,
@@ -210,19 +210,19 @@ describe('app/[id]/page 默认导出: NSFW 视角', () => {
   })
 
   it.each(rows)('sfw 作品标题对谁都不隐藏: $viewer.name', async (row) => {
-    kunGetPatchPageDataActionsMock.mockResolvedValue(buildPageData('sfw'))
+    kunGetGamePageDataActionsMock.mockResolvedValue(buildPageData('sfw'))
 
     const recording = await record(
       row.viewer,
-      async () => (await PatchPage(patchProps)) as RenderedElement
+      async () => (await GamePage(gameProps)) as RenderedElement
     )
     const element = recording.result
 
     expect(findByType(element, KunBreadcrumbTitle).map((c) => c.props)).toEqual(
-      [{ routeKey: `/${PATCH_ID}`, title: PATCH_TITLE }]
+      [{ routeKey: `/${GAME_ID}`, title: GAME_TITLE }]
     )
     expect(
-      findByType(element, PatchHeaderContainer).map((c) => c.props.nsfwAllowed)
+      findByType(element, GameHeaderContainer).map((c) => c.props.nsfwAllowed)
     ).toEqual([row.nsfwAllowed])
   })
 })
@@ -230,13 +230,13 @@ describe('app/[id]/page 默认导出: NSFW 视角', () => {
 describe('app/[id]/page generateMetadata: NSFW 视角', () => {
   it.each(rows)('$viewer.name', async (row) => {
     const recording = await record(row.viewer, () =>
-      generatePatchMetadata(patchProps)
+      generateGameMetadata(gameProps)
     )
 
     expect(recording.result).toEqual({})
-    expect(patchMetadataMock).toHaveBeenCalledTimes(1)
-    expect(patchMetadataMock).toHaveBeenCalledWith(
-      buildPageData('nsfw').patch,
+    expect(gameMetadataMock).toHaveBeenCalledTimes(1)
+    expect(gameMetadataMock).toHaveBeenCalledWith(
+      buildPageData('nsfw').game,
       buildPageData('nsfw').intro,
       row.nsfwAllowed
     )
@@ -255,9 +255,9 @@ describe('app/[id]/resource/[resourceId]/page 默认导出: NSFW 视角', () => 
 
     expect(findByType(element, KunBreadcrumbTitle).map((c) => c.props)).toEqual(
       [
-        { routeKey: `/${PATCH_ID}`, title: row.nsfwAllowed ? '鲲' : '' },
+        { routeKey: `/${GAME_ID}`, title: row.nsfwAllowed ? '鲲' : '' },
         {
-          routeKey: `/${PATCH_ID}/resource/77`,
+          routeKey: `/${GAME_ID}/resource/77`,
           title: row.nsfwAllowed ? 'kun 补丁' : ''
         }
       ]

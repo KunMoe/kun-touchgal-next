@@ -16,7 +16,7 @@ export const updateCommentShadowBan = async (
 ) => {
   const { commentId, status } = input
 
-  const comment = await prisma.patch_comment.findUnique({
+  const comment = await prisma.game_comment.findUnique({
     where: { id: commentId },
     select: {
       id: true,
@@ -42,7 +42,7 @@ export const updateCommentShadowBan = async (
     })
     // 上面判的是事务外快照; 行锁下已是目标状态, 或已被删除
     if (!moved) {
-      const exists = await ctx.tx.patch_comment.findUnique({
+      const exists = await ctx.tx.game_comment.findUnique({
         where: { id: commentId },
         select: { id: true }
       })

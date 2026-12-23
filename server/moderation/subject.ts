@@ -1,13 +1,13 @@
 import type { ModerationTextType } from '~/constants/moderation'
-import type { PatchResource, PatchResourceLink } from '~/types/api/patch'
+import type { GameResource, GameResourceLink } from '~/types/api/game'
 import { stripInvisible } from '~/utils/text/unicode'
 import {
-  patchCommentCreateSchema,
-  patchRatingCreateSchema,
-  patchResourceCreateSchema,
+  gameCommentCreateSchema,
+  gameRatingCreateSchema,
+  gameResourceCreateSchema,
   resourceLinkFields
-} from '~/validations/patch'
-import type { ResourceLinkInput } from '~/validations/patch'
+} from '~/validations/game'
+import type { ResourceLinkInput } from '~/validations/game'
 import { bioSchema } from '~/validations/user'
 
 // 送审主体: 「哪些对外字段送审、字段怎样变化才重审、以什么形态交给黑名单与模型」
@@ -49,7 +49,7 @@ const maxLengthOf = (schema: { maxLength: number | null }) => {
   return schema.maxLength
 }
 
-const resourceShape = patchResourceCreateSchema.shape
+const resourceShape = gameResourceCreateSchema.shape
 
 // audit    对外展示的自由文本, 送审
 // enum     取值受枚举或固定格式约束, 不是自由文本
@@ -88,10 +88,10 @@ export const RESOURCE_FIELD_POLICY = {
   isLike: 'internal',
   status: 'internal',
   userId: 'internal',
-  patchId: 'internal',
+  gameId: 'internal',
   created: 'internal',
   user: 'internal'
-} as const satisfies Record<keyof PatchResource, FieldPolicy>
+} as const satisfies Record<keyof GameResource, FieldPolicy>
 
 // ResourceSizeRegex 是 /^.{0,107}(mb|gb)$/i: 单位之前可以是任意 107 个字符
 const RESOURCE_LINK_SIZE_MAX_LENGTH = 109
@@ -127,7 +127,7 @@ export const RESOURCE_LINK_FIELD_POLICY = {
   },
   sortOrder: 'internal',
   download: 'internal'
-} as const satisfies Record<keyof PatchResourceLink, FieldPolicy>
+} as const satisfies Record<keyof GameResourceLink, FieldPolicy>
 
 // 策略表里标为送审的键, 就是构造器必须拿到的字段: 把某个字段改成 audit 而调用点
 // 不提供它的值, 同样编译失败
@@ -198,13 +198,13 @@ const toSegments = (
 const COMMENT_POLICY: AuditPolicy = {
   audit: 'markdown-comment',
   label: '评论',
-  maxLength: maxLengthOf(patchCommentCreateSchema.shape.content)
+  maxLength: maxLengthOf(gameCommentCreateSchema.shape.content)
 }
 
 const RATING_POLICY: AuditPolicy = {
   audit: 'plain',
   label: '评价',
-  maxLength: maxLengthOf(patchRatingCreateSchema.shape.shortSummary)
+  maxLength: maxLengthOf(gameRatingCreateSchema.shape.shortSummary)
 }
 
 const BIO_POLICY: AuditPolicy = {

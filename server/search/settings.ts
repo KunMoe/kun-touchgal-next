@@ -22,7 +22,7 @@ export const isSupportedEngineVersion = (version: string) => {
   return differs === -1 || actual[differs] > minimum[differs]
 }
 
-// 精确总数 / 深分页上限，须大于全库 patch 条数并随增长调整
+// 精确总数 / 深分页上限，须大于全库 game 条数并随增长调整
 export const GALGAME_MAX_TOTAL_HITS = 20000
 
 export const GALGAME_STOP_WORD: Record<string, true> = {
@@ -109,7 +109,7 @@ export const GALGAME_INDEX_SETTINGS: Settings = {
   // 站内俗称/缩写词库，上线后按零结果搜索词持续补充
   synonyms: {},
 
-  // 精确总数与深分页上限，须大于全库 patch 条数并随增长调整
+  // 精确总数与深分页上限，须大于全库 game 条数并随增长调整
   pagination: { maxTotalHits: GALGAME_MAX_TOTAL_HITS },
 
   // 汉字一律按中文切词 (假名在写入与查询之前已由 text.ts 隔开, 不靠引擎切)。

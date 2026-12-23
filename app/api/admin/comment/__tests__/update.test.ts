@@ -25,7 +25,7 @@ const transactionClient = {
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_comment: { findUnique: findCommentMock },
+    game_comment: { findUnique: findCommentMock },
     user: { findUnique: findAdminMock },
     $transaction: transactionMock
   }
@@ -65,7 +65,7 @@ beforeEach(() => {
     edit: '',
     status: 0,
     user_id: 101,
-    patch_id: 10,
+    game_id: 10,
     parent_id: null,
     created,
     updated: created
@@ -118,7 +118,7 @@ describe('updateComment', () => {
             type: 'update',
             user_id: 99,
             actor_name: 'admin',
-            content: `管理员 admin 更新了一条评论的内容\n原评论: {"id":1,"userId":101,"patchId":10,"parentId":null,"contentPreview":"${'评'.repeat(100)}"}`
+            content: `管理员 admin 更新了一条评论的内容\n原评论: {"id":1,"userId":101,"gameId":10,"parentId":null,"contentPreview":"${'评'.repeat(100)}"}`
           }
         }
       ]

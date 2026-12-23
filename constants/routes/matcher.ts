@@ -1,8 +1,8 @@
-export const isPatchPath = (pathname: string): boolean => {
+export const isGamePath = (pathname: string): boolean => {
   return /^\/[A-Za-z0-9]{8}$/.test(pathname)
 }
 
-export const isPatchResourcePath = (pathname: string): boolean => {
+export const isGameResourcePath = (pathname: string): boolean => {
   return /^\/[A-Za-z0-9]{8}\/resource\/\d+$/.test(pathname)
 }
 

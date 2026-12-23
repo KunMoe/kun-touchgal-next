@@ -2,7 +2,7 @@ import { hasPendingResource } from '~/server/resource/pendingResourceCache'
 import { can } from '~/constants/permission'
 import { RESOURCE_STATUS } from '~/constants/contentStatus'
 import { visibleWhere } from '~/server/content/visibility'
-import type { ListView } from '~/server/viewer/patchVisibility'
+import type { ListView } from '~/server/viewer/gameVisibility'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 
 export interface KunViewer {
@@ -41,7 +41,7 @@ export const shouldBypassSharedCache = async (viewer: KunViewer | null) => {
 export const getFavoriteFolderVisibilityWhere = (
   ownerUid: number,
   viewerUid: number
-): Prisma.user_patch_favorite_folderWhereInput =>
+): Prisma.user_game_favorite_folderWhereInput =>
   ownerUid === viewerUid
     ? { user_id: ownerUid }
     : { user_id: ownerUid, is_public: true }

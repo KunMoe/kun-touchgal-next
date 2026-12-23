@@ -12,7 +12,7 @@ import type { GalgameRewriteInitial } from '~/types/api/edit'
 export const getGalgameForRewrite = async (
   uniqueId: string
 ): Promise<GalgameRewriteInitial | null> => {
-  const patch = await prisma.patch.findUnique({
+  const game = await prisma.game.findUnique({
     where: { unique_id: uniqueId },
     select: {
       id: true,
@@ -24,14 +24,14 @@ export const getGalgameForRewrite = async (
       }
     }
   })
-  if (!patch) {
+  if (!game) {
     return null
   }
 
-  const fields = galgameEditFieldsFromRow(patch)
+  const fields = galgameEditFieldsFromRow(game)
   return {
-    id: patch.id,
-    uniqueId: patch.unique_id,
+    id: game.id,
+    uniqueId: game.unique_id,
     name: fields.name,
     introduction: fields.introduction,
     released: fields.released,
@@ -45,7 +45,7 @@ export const getGalgameForRewrite = async (
       dlsiteCode: fields.dlsiteCode ?? ''
     },
     officialLink: fields.officialLink ?? '',
-    tags: patch.tag.map((relation) => relation.tag),
+    tags: game.tag.map((relation) => relation.tag),
     baseFingerprint: galgameEditFingerprint(fields)
   }
 }

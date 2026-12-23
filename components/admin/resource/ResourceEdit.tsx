@@ -13,14 +13,14 @@ import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Edit2, Trash2 } from 'lucide-react'
 import { kunFetchDelete } from '~/utils/kunFetch'
 import { errorReporter } from '~/utils/kunErrorHandler'
-import { EditResourceDialog } from '~/components/patch/resource/edit/EditResourceDialog'
+import { EditResourceDialog } from '~/components/game/resource/edit/EditResourceDialog'
 import type { AdminResource } from '~/types/api/admin'
-import type { PatchResource } from '~/types/api/patch'
+import type { GameResource } from '~/types/api/game'
 import { KunButton } from '~/components/ui/Button'
 
 interface Props {
   initialResource: AdminResource
-  onUpdated?: (resource: PatchResource) => void
+  onUpdated?: (resource: GameResource) => void
   onDeleted?: (resourceId: number) => void
 }
 

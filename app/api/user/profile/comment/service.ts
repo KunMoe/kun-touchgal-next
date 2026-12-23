@@ -1,8 +1,8 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { getUserInfoSchema } from '~/validations/user'
-import { commentExcerpt } from '~/server/patch/comment/html'
-import { PatchRefSelectField } from '~/constants/api/select'
+import { commentExcerpt } from '~/server/game/comment/html'
+import { GameRefSelectField } from '~/constants/api/select'
 import type { KunViewer } from '~/server/viewer/contentVisibility'
 import type { UserComment } from '~/types/api/user'
 import { isContentVisible } from '~/utils/content/policy'
@@ -19,7 +19,7 @@ export const getUserComment = async (
   const visibilityWhere = commentContainerWhere(viewer)
 
   const [data, total] = await Promise.all([
-    prisma.patch_comment.findMany({
+    prisma.game_comment.findMany({
       where: { user_id: uid, ...visibilityWhere },
       select: {
         id: true,
@@ -27,10 +27,10 @@ export const getUserComment = async (
         content_html: true,
         content_html_version: true,
         user_id: true,
-        patch_id: true,
+        game_id: true,
         resource_id: true,
         created: true,
-        patch: { select: PatchRefSelectField },
+        game: { select: GameRefSelectField },
         parent: {
           select: {
             status: true,
@@ -46,7 +46,7 @@ export const getUserComment = async (
       },
       ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
     }),
-    prisma.patch_comment.count({
+    prisma.game_comment.count({
       where: { user_id: uid, ...visibilityWhere }
     })
   ])
@@ -58,13 +58,13 @@ export const getUserComment = async (
 
     return {
       id: comment.id,
-      patchUniqueId: comment.patch.unique_id,
+      gameUniqueId: comment.game.unique_id,
       content: commentExcerpt(comment, 233),
       like: comment._count.like_by,
       userId: comment.user_id,
-      patchId: comment.patch_id,
+      gameId: comment.game_id,
       resourceId: comment.resource_id,
-      patchName: comment.patch.name,
+      gameName: comment.game.name,
       created: toKunIsoDate(comment.created),
       quotedUserUid: parentVisible ? comment.parent?.user_id : undefined,
       quotedUsername: parentVisible ? comment.parent?.user.name : undefined

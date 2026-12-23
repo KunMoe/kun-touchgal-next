@@ -1,5 +1,5 @@
 import { prisma } from '~/prisma/index'
-import { deletePatchById } from '~/server/patch/delete'
+import { deleteGameById } from '~/server/game/delete'
 import { deleteResource } from '~/server/admin/resource/delete'
 import { deleteComment } from '~/server/admin/comment/delete'
 import { deleteRating } from '~/server/admin/rating/delete'
@@ -28,17 +28,17 @@ export interface AccountPurger {
   }): Promise<number[]>
 }
 
-// 删游戏逐个调用 deletePatchById, 每个游戏连同其下全部资源、评论与评价是一个事务, 比批量删
+// 删游戏逐个调用 deleteGameById, 每个游戏连同其下全部资源、评论与评价是一个事务, 比批量删
 // 资源慢得多 (生产副本上最重的游戏, 6,127 条收藏、735 条评论, 级联本身 0.87 秒): 一批取得少,
 // 批内每删一个还看一次预算
-const PATCH_PURGE_BATCH = 10
+const GAME_PURGE_BATCH = 10
 
-// 并发的另一个删号请求 (504 之后重点、两位管理员同时删) 已经删掉这个游戏: deletePatchById 事务外
-// 的预检还看得到它, 事务内等到 patch 行锁之后行已不在, patch.delete 命中 0 行抛 P2025。与其余
+// 并发的另一个删号请求 (504 之后重点、两位管理员同时删) 已经删掉这个游戏: deleteGameById 事务外
+// 的预检还看得到它, 事务内等到 game 行锁之后行已不在, game.delete 命中 0 行抛 P2025。与其余
 // 服务返回字符串同义
-const deletePatchIfPresent = async (patchId: number, actor: KunActor) => {
+const deleteGameIfPresent = async (gameId: number, actor: KunActor) => {
   try {
-    await deletePatchById({ patchId }, actor)
+    await deleteGameById({ gameId }, actor)
   } catch (error) {
     if (!(
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -52,32 +52,32 @@ const deletePatchIfPresent = async (patchId: number, actor: KunActor) => {
 const idsOf = (rows: Array<{ id: number }>) => rows.map((row) => row.id)
 
 export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
-  'patch.user_id': {
+  'game.user_id': {
     step: async ({ targetUid, actor, deadline }) => {
       const ids = idsOf(
-        await prisma.patch.findMany({
+        await prisma.game.findMany({
           where: { user_id: targetUid },
           orderBy: { id: 'asc' },
-          take: PATCH_PURGE_BATCH,
+          take: GAME_PURGE_BATCH,
           select: { id: true }
         })
       )
       const handled: number[] = []
-      for (const patchId of ids) {
+      for (const gameId of ids) {
         // 至少删一个再看预算, 每次请求都有进展
         if (handled.length && Date.now() >= deadline) {
           break
         }
-        await deletePatchIfPresent(patchId, actor)
-        handled.push(patchId)
+        await deleteGameIfPresent(gameId, actor)
+        handled.push(gameId)
       }
       return handled
     }
   },
-  'patch_resource.user_id': {
+  'game_resource.user_id': {
     step: async ({ targetUid, actor }) => {
       const ids = idsOf(
-        await prisma.patch_resource.findMany({
+        await prisma.game_resource.findMany({
           where: { user_id: targetUid },
           orderBy: { id: 'asc' },
           take: ADMIN_RESOURCE_DELETE_LIMIT,
@@ -93,10 +93,10 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
       return ids
     }
   },
-  'patch_comment.user_id': {
+  'game_comment.user_id': {
     step: async ({ targetUid, actor }) => {
       const ids = idsOf(
-        await prisma.patch_comment.findMany({
+        await prisma.game_comment.findMany({
           where: { user_id: targetUid },
           orderBy: { id: 'asc' },
           take: ADMIN_COMMENT_DELETE_LIMIT,
@@ -109,10 +109,10 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
       return ids
     }
   },
-  'patch_rating.user_id': {
+  'game_rating.user_id': {
     step: async ({ targetUid, actor }) => {
       const ids = idsOf(
-        await prisma.patch_rating.findMany({
+        await prisma.game_rating.findMany({
           where: { user_id: targetUid },
           orderBy: { id: 'asc' },
           take: ADMIN_RATING_DELETE_LIMIT,
@@ -130,8 +130,8 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
 // 清除顺序: 游戏先删, 它会连带删掉该用户挂在自己游戏下的资源、评论与评价, 后面几类就只剩
 // 挂在别人游戏下的部分; 资源先于评论, 资源评论随资源一起清
 export const ACCOUNT_PURGE_ORDER = [
-  'patch.user_id',
-  'patch_resource.user_id',
-  'patch_comment.user_id',
-  'patch_rating.user_id'
+  'game.user_id',
+  'game_resource.user_id',
+  'game_comment.user_id',
+  'game_rating.user_id'
 ] as const satisfies readonly PurgedUserReference[]

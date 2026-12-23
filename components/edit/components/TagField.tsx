@@ -15,7 +15,7 @@ import {
   removeExternalTerm
 } from '~/utils/externalSource'
 import { EXTERNAL_SOURCE_META } from '~/constants/externalSource'
-import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
+import type { KunFormUpdate, GameFormDataShape } from '~/components/edit/types'
 
 // 游戏现有的标签。按 id 标记移除, 不进文本框: 名字经逗号文本往返会被拆开
 // (名字里可以有逗号), 提交时就成了「删掉原标签、新建几个碎片」
@@ -26,8 +26,8 @@ interface ExistingTags {
 }
 
 interface Props {
-  data: PatchFormDataShape
-  update: KunFormUpdate<PatchFormDataShape>
+  data: GameFormDataShape
+  update: KunFormUpdate<GameFormDataShape>
   errors?: string
   // 只有重写页传: 建档时游戏还没有标签
   existing?: ExistingTags

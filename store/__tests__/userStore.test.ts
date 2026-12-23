@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createCookieJar } from './cookieJar'
 
-const NAME = 'kun-patch-setting-store'
+const NAME = 'kun-touchgal-setting-store'
 const JAR = {
   [`${NAME}|state|data|kunNsfwEnable`]: 'all',
   [`${NAME}|state|data|kunBlockedTagIds`]: '[10001%2C10002]',
@@ -101,7 +101,7 @@ describe('userStore 的持久化', () => {
 
     reconcileKunSession({ user: USER, unread: UNREAD })
 
-    expect(JSON.parse(items.get('kun-patch-user-store')!)).toEqual({
+    expect(JSON.parse(items.get('kun-touchgal-user-store')!)).toEqual({
       state: { user: USER },
       version: 2
     })
@@ -111,7 +111,7 @@ describe('userStore 的持久化', () => {
   it('从存储读回来的用户不算判定过的身份', async () => {
     createCookieJar()
     items.set(
-      'kun-patch-user-store',
+      'kun-touchgal-user-store',
       JSON.stringify({ state: { user: USER }, version: 2 })
     )
     const { kunUserStore } = await import('~/store/userStore')
@@ -127,7 +127,7 @@ describe('userStore 的持久化', () => {
   it('读回时只取 user, 存储里多出来的 status 不生效', async () => {
     createCookieJar()
     items.set(
-      'kun-patch-user-store',
+      'kun-touchgal-user-store',
       JSON.stringify({
         state: { user: USER, status: 'authenticated' },
         version: 2
@@ -216,7 +216,7 @@ describe('userStore 读回存储里的用户', () => {
   it('读到版本 0 的存储: 换成新形状读回, 并按版本 2 写回', async () => {
     createCookieJar()
     items.set(
-      'kun-patch-user-store',
+      'kun-touchgal-user-store',
       JSON.stringify({ state: { user: V0_USER }, version: 0 })
     )
     const { kunUserStore } = await import('~/store/userStore')
@@ -228,7 +228,7 @@ describe('userStore 读回存储里的用户', () => {
     expect(kunUserStore.getState()).toEqual({ status: 'pending', user })
     expect(kunUserStore.getState().user).not.toHaveProperty('dailyUploadLimit')
     expect(kunUserStore.getState().user).not.toHaveProperty('dailyImageLimit')
-    expect(JSON.parse(items.get('kun-patch-user-store')!)).toEqual({
+    expect(JSON.parse(items.get('kun-touchgal-user-store')!)).toEqual({
       state: { user },
       version: 2
     })
@@ -238,7 +238,7 @@ describe('userStore 读回存储里的用户', () => {
   it('读到版本 1 的存储: 去掉外链跳转三项读回, 并按版本 2 写回', async () => {
     createCookieJar()
     items.set(
-      'kun-patch-user-store',
+      'kun-touchgal-user-store',
       JSON.stringify({ state: { user: V1_USER }, version: 1 })
     )
     const { kunUserStore } = await import('~/store/userStore')
@@ -247,7 +247,7 @@ describe('userStore 读回存储里的用户', () => {
     expect(await loadKunStoredUid()).toBe(USER.uid)
 
     expect(kunUserStore.getState()).toEqual({ status: 'pending', user: USER })
-    expect(JSON.parse(items.get('kun-patch-user-store')!)).toEqual({
+    expect(JSON.parse(items.get('kun-touchgal-user-store')!)).toEqual({
       state: { user: USER },
       version: 2
     })
@@ -258,7 +258,7 @@ describe('userStore 读回存储里的用户', () => {
   it('版本号是 2、形状却是旧的存储: 读回时照样规整', async () => {
     createCookieJar()
     items.set(
-      'kun-patch-user-store',
+      'kun-touchgal-user-store',
       JSON.stringify({ state: { user: V0_USER }, version: 2 })
     )
     const { kunUserStore } = await import('~/store/userStore')
@@ -280,7 +280,7 @@ describe('userStore 读回存储里的用户', () => {
       state: { user: { ...USER, uid: 9, dailyUpload: { usedMb: 4000 } } },
       version: 3
     })
-    items.set('kun-patch-user-store', newer)
+    items.set('kun-touchgal-user-store', newer)
     const { kunUserStore, KUN_GUEST_USER } = await import('~/store/userStore')
     const { loadKunStoredUid } = await import('~/store/session')
 
@@ -290,6 +290,6 @@ describe('userStore 读回存储里的用户', () => {
       status: 'pending',
       user: KUN_GUEST_USER
     })
-    expect(items.get('kun-patch-user-store')).toBe(newer)
+    expect(items.get('kun-touchgal-user-store')).toBe(newer)
   })
 })

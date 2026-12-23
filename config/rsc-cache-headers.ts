@@ -14,7 +14,7 @@ export const kunRscCacheHeaders: KunHeaderRoute[] = [
   {
     source: '/((?!doc(?:/|$)).*)',
     has: [{ type: 'header', key: 'rsc', value: '1' }],
-    missing: [{ type: 'cookie', key: 'kun-galgame-patch-moe-token' }],
+    missing: [{ type: 'cookie', key: 'kun-touchgal-token' }],
     headers: [{ key: 'Cache-Control', value: 'private, no-cache' }]
   }
 ]

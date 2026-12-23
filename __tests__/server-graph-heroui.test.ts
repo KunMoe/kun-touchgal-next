@@ -372,7 +372,7 @@ describe('按子元素类型认子项的 components/ui 模块检测', () => {
     "import { Pagination } from '~/components/ui/Pagination'",
     "import { Navbar, NavbarItem } from '~/components/ui/Navbar'",
     "import type { Tabs } from '~/components/ui/Tabs'",
-    "import { PatchHeaderTabs } from '~/components/patch/header/Tabs'",
+    "import { GameHeaderTabs } from '~/components/game/header/Tabs'",
     "import { Tabs } from './Tabs'"
   ])('不报: %s', (source) => {
     expect(findChildTypedUiImports(source)).toEqual([])

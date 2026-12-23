@@ -24,7 +24,7 @@ export const claimDailyImageQuota = async (uid: number): Promise<boolean> => {
 // 不永久扣费. 与 claimDailyImageQuota 的 +1 对称. 用 updateMany 而非 update, 且 where
 // 带 gte: 1 下限守卫 —— 抢占与退还之间隔着编码与 S3 上传, 期间用户可能被删, 计数也可能
 // 被 resetDailyTask 清零或被 admin 下调; 三者都只让退还 0 行受影响, 既不抛错也不会把
-// 计数减成负数. 形状对齐姊妹退还 patch/resource/_helper.ts
+// 计数减成负数. 形状对齐姊妹退还 game/resource/_helper.ts
 export const refundDailyImageQuota = async (uid: number): Promise<void> => {
   await prisma.user.updateMany({
     where: { id: uid, daily_image_count: { gte: 1 } },
@@ -36,7 +36,7 @@ export const refundDailyImageQuota = async (uid: number): Promise<void> => {
 // - 抢不到: 返回限额文案, 不调 work
 // - 返回 ImageRejection: 不计费的 (排队忙) 退还, 计费的 (解码失败、编码后超限) 不退, 都返回文案
 // - 抛错: 这时只剩 S3 等基础设施错误, 退还后原样抛出; 退还自己失败不盖住原始错误
-// 形状照抄 patch/resource/_helper.ts 的退还路径
+// 形状照抄 game/resource/_helper.ts 的退还路径
 export const withDailyImageQuota = async <T>(
   uid: number,
   work: () => Promise<T | ImageRejection>

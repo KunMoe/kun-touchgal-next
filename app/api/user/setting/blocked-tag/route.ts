@@ -21,7 +21,7 @@ const getBlockedTags = async (uid: number) => {
     return []
   }
 
-  const tags = await prisma.patch_tag.findMany({
+  const tags = await prisma.game_tag.findMany({
     where: { id: { in: user.blocked_tag_ids } },
     select: {
       id: true,
@@ -39,7 +39,7 @@ const getBlockedTags = async (uid: number) => {
 const addBlockedTag = async (uid: number, tagId: number) => {
   const result = await kunTx('user.blockedTag.add', async (ctx) => {
     const { tx } = ctx
-    // 先对目标标签取 FOR KEY SHARE (与 deleteTag 的「patch_tag → user」同向, 见 LOCK_PROTOCOL),
+    // 先对目标标签取 FOR KEY SHARE (与 deleteTag 的「game_tag → user」同向, 见 LOCK_PROTOCOL),
     // 拦住「存在性校验与写回之间标签被删」把死 id 塞进 blocked_tag_ids 的窗口
     const [tag] = await tx.$queryRaw<{ id: number }[]>`
       SELECT id FROM "patch_tag" WHERE id = ${tagId}::int FOR KEY SHARE`

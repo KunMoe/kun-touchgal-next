@@ -15,7 +15,7 @@ import { GalgameCard } from '~/components/galgame/Card'
 import { KunNull } from '~/components/kun/Null'
 import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
 import { kunLazyDialogFailed } from '~/components/kun/lazy/kunLazyDialogFailed'
-import { LazyDialogFallback } from '~/components/patch/header/LazyDialogFallback'
+import { LazyDialogFallback } from '~/components/game/header/LazyDialogFallback'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { useUserStore } from '~/store/userStore'
@@ -60,14 +60,14 @@ const DeleteTagModal = kunLazy(
 
 interface Props {
   initialTag: TagDetail
-  initialPatches: GalgameCard[]
+  initialGames: GalgameCard[]
   total: number
   filterEndYear: number
 }
 
 export const TagDetailContainer = ({
   initialTag,
-  initialPatches,
+  initialGames,
   total,
   filterEndYear
 }: Props) => {
@@ -102,7 +102,7 @@ export const TagDetailContainer = ({
   const [debouncedMinRatingCount] = useDebounce(minRatingCount, 400)
 
   const [tag, setTag] = useState(initialTag)
-  const [patches, setPatches] = useState<GalgameCard[]>(initialPatches)
+  const [games, setGames] = useState<GalgameCard[]>(initialGames)
   const [totalCount, setTotalCount] = useState(total)
   const [loading, setLoading] = useState(false)
   const latestFetchRequestIdRef = useRef(0)
@@ -118,7 +118,7 @@ export const TagDetailContainer = ({
   const isBlocked = user.blockedTagIds.includes(tag.id)
   const withPageReset = useKunPageReset(setPage)
 
-  const fetchPatches = async () => {
+  const fetchGames = async () => {
     const requestId = latestFetchRequestIdRef.current + 1
     latestFetchRequestIdRef.current = requestId
 
@@ -148,7 +148,7 @@ export const TagDetailContainer = ({
 
       if (typeof response === 'string') {
         kunErrorHandler(response, () => {})
-        setPatches([])
+        setGames([])
         setTotalCount(0)
         return
       }
@@ -164,14 +164,14 @@ export const TagDetailContainer = ({
         return
       }
 
-      setPatches(response.galgames)
+      setGames(response.galgames)
       setTotalCount(response.total)
     } catch (error) {
       if (requestId !== latestFetchRequestIdRef.current) {
         return
       }
 
-      setPatches([])
+      setGames([])
       setTotalCount(0)
       errorReporter(error)
     } finally {
@@ -187,7 +187,7 @@ export const TagDetailContainer = ({
       didSkipInitialFetch.current = true
       return
     }
-    fetchPatches()
+    fetchGames()
   }, [
     page,
     selectedType,
@@ -220,9 +220,9 @@ export const TagDetailContainer = ({
 
       if (isBlocked) {
         toast.success(`已取消屏蔽标签「${tag.name}」`)
-        await fetchPatches()
+        await fetchGames()
       } else {
-        setPatches([])
+        setGames([])
         setTotalCount(0)
         toast.success(`已屏蔽标签「${tag.name}」`)
       }
@@ -372,8 +372,8 @@ export const TagDetailContainer = ({
       ) : (
         <div>
           <div className="grid grid-cols-2 gap-2 mx-auto sm:gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {patches.map((pa) => (
-              <GalgameCard key={pa.id} patch={pa} />
+            {games.map((pa) => (
+              <GalgameCard key={pa.id} game={pa} />
             ))}
           </div>
 

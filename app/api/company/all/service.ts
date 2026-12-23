@@ -10,7 +10,7 @@ import { kunPageSlice } from '~/server/db/offsetPage'
 export const getCompany = async (input: z.infer<typeof getCompanySchema>) => {
   const load = async () => {
     const [companies, total] = await Promise.all([
-      prisma.patch_company.findMany({
+      prisma.game_company.findMany({
         ...kunPageSlice(input, [{ count: 'desc' }, { id: 'desc' }]),
         select: {
           id: true,
@@ -19,7 +19,7 @@ export const getCompany = async (input: z.infer<typeof getCompanySchema>) => {
           alias: true
         }
       }),
-      prisma.patch_company.count()
+      prisma.game_company.count()
     ])
 
     return { companies, total }

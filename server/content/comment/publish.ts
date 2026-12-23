@@ -1,6 +1,6 @@
 import { prisma } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
-import { buildCommentLink } from '~/utils/patch/patchLink'
+import { buildCommentLink } from '~/utils/game/gameLink'
 import {
   buildMentionContent,
   extractMentionUserIds
@@ -8,11 +8,11 @@ import {
 import { invalidateUnread } from '~/server/message/unread/cache'
 import { reserveAbuseBudget } from '~/server/abuse/budget'
 import { kunExcerpt } from '~/server/content/text'
-import { commentText } from '~/server/patch/comment/html'
+import { commentText } from '~/server/game/comment/html'
 
 // 评论「变为公开」时要发的站内信, 全仓只有这一份: 回复通知、资源一级评论通知、提及通知。
 // 直接发布、审核通过、申诉通过、管理员恢复都走 onCommentPublished; 评论被审核拦截时
-// 不发, 等它对他人可见后再补。清理侧见 server/patch/comment/notifications.ts, 两边的
+// 不发, 等它对他人可见后再补。清理侧见 server/game/comment/notifications.ts, 两边的
 // link 都由 buildCommentLink 构造
 
 export interface CommentNotificationSubject {
@@ -22,8 +22,8 @@ export interface CommentNotificationSubject {
   text: string
   authorId: number
   authorName: string
-  patchName: string
-  patchUniqueId: string
+  gameName: string
+  gameUniqueId: string
   resourceId: number | null
   // 回复的父评论; 顶层评论为 null
   parent: { authorId: number; text: string } | null
@@ -44,7 +44,7 @@ export const planCommentNotifications = (
   subject: CommentNotificationSubject
 ): CommentNotification[] => {
   const link = buildCommentLink(
-    subject.patchUniqueId,
+    subject.gameUniqueId,
     subject.id,
     subject.resourceId
   )
@@ -84,7 +84,7 @@ export const planCommentNotifications = (
       type: 'mention',
       content: buildMentionContent(
         subject.authorName,
-        subject.patchName,
+        subject.gameName,
         subject.text
       ),
       recipient_id: mentionedId
@@ -102,7 +102,7 @@ export const planCommentNotifications = (
 // 不向调用方抛错: 通知是可丢失的副作用, 评论已经落库, 不能因为它把请求变成 500
 export const onCommentPublished = async (commentId: number) => {
   try {
-    const comment = await prisma.patch_comment.findUnique({
+    const comment = await prisma.game_comment.findUnique({
       where: { id: commentId },
       select: {
         id: true,
@@ -111,7 +111,7 @@ export const onCommentPublished = async (commentId: number) => {
         content_html_version: true,
         user_id: true,
         resource_id: true,
-        patch: { select: { name: true, unique_id: true } },
+        game: { select: { name: true, unique_id: true } },
         user: { select: { name: true, role: true } },
         parent: {
           select: {
@@ -134,8 +134,8 @@ export const onCommentPublished = async (commentId: number) => {
       text: commentText(comment),
       authorId: comment.user_id,
       authorName: comment.user.name,
-      patchName: comment.patch.name,
-      patchUniqueId: comment.patch.unique_id,
+      gameName: comment.game.name,
+      gameUniqueId: comment.game.unique_id,
       resourceId: comment.resource_id,
       parent: comment.parent
         ? {

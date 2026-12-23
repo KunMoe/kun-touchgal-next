@@ -204,7 +204,7 @@ describe.each([
 
       expect(currentLost).toBe(true)
       expect(cookieSets).toEqual([])
-      expect(cookieDeletes).toContain('kun-galgame-patch-moe-token')
+      expect(cookieDeletes).toContain('kun-touchgal-token')
       expect(redis.has(`access:token:${UID}:${stolen.payload.jti}`)).toBe(false)
       expect(await alive(stolen.token)).toBe(false)
     })

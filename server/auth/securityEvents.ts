@@ -139,7 +139,7 @@ export const applyKunCredentialChange = async (
   return { count, stamp: count ? stamp : null }
 }
 
-const KUN_AUTH_TOKEN_COOKIE = 'kun-galgame-patch-moe-token'
+const KUN_AUTH_TOKEN_COOKIE = 'kun-touchgal-token'
 
 // 提交之后的收尾: 处理当前会话, 失效会话缓存, 按策略删会话键。current 是发起这次变更的会话
 // (路由里 verifyHeaderCookie 拿到的 payload), stamp 是 applyKunCredentialChange 刚写下的戳。

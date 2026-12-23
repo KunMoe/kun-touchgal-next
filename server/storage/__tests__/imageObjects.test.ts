@@ -5,12 +5,12 @@ import {
   getUserAvatarKeys,
   getUserAvatarModerationArchiveKey,
   getUserAvatarPendingKeys,
-  isPatchBannerPointerIn,
+  isGameBannerPointerIn,
   isUserAvatarPendingKey,
   newContentImageKey,
-  newPatchBannerSet,
-  parsePatchBannerKey,
-  patchBannerKeysFromPointer
+  newGameBannerSet,
+  parseGameBannerKey,
+  gameBannerKeysFromPointer
 } from '~/server/storage/imageObjects'
 
 const BED = 'https://img.example.test'
@@ -120,13 +120,13 @@ describe('isUserAvatarPendingKey', () => {
   })
 })
 
-describe('patchBannerKeysFromPointer', () => {
+describe('gameBannerKeysFromPointer', () => {
   const UUID = '0f8c8a8e-3a3b-4c5d-9e6f-1a2b3c4d5e6f'
 
   it('存量形态: 推出固定目录下的三件套', () => {
     vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', BED)
     expect(
-      patchBannerKeysFromPointer(1, `${BED}/patch/1/banner/banner.avif`)
+      gameBannerKeysFromPointer(1, `${BED}/patch/1/banner/banner.avif`)
     ).toEqual([
       'patch/1/banner/banner.avif',
       'patch/1/banner/banner-mini.avif',
@@ -137,7 +137,7 @@ describe('patchBannerKeysFromPointer', () => {
   it('版本目录形态: 推出同一版本目录下的三件套', () => {
     vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', BED)
     expect(
-      patchBannerKeysFromPointer(
+      gameBannerKeysFromPointer(
         10,
         `${BED}/patch/10/banner/${UUID}/banner.avif`
       )
@@ -176,87 +176,87 @@ describe('patchBannerKeysFromPointer', () => {
     ['带查询串', 1, `${BED}/patch/1/banner/banner.avif?v=1`],
     ['前导零的 id', 1, `${BED}/patch/01/banner/banner.avif`],
     ['空串', 1, '']
-  ])('%s → []', (_label, patchId, pointer) => {
+  ])('%s → []', (_label, gameId, pointer) => {
     vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', BED)
     expect(
-      patchBannerKeysFromPointer(patchId as number, pointer as string)
+      gameBannerKeysFromPointer(gameId as number, pointer as string)
     ).toEqual([])
   })
 
   it('没有配置图床前缀时一律不认', () => {
     vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', '')
-    expect(
-      patchBannerKeysFromPointer(1, '/patch/1/banner/banner.avif')
-    ).toEqual([])
+    expect(gameBannerKeysFromPointer(1, '/patch/1/banner/banner.avif')).toEqual(
+      []
+    )
   })
 })
 
-describe('parsePatchBannerKey / isPatchBannerPointerIn', () => {
+describe('parseGameBannerKey / isGameBannerPointerIn', () => {
   const UUID = '0f8c8a8e-3a3b-4c5d-9e6f-1a2b3c4d5e6f'
 
   it('三种变体都归到同一个版本目录', () => {
     for (const name of ['banner', 'banner-mini', 'banner-full']) {
       expect(
-        parsePatchBannerKey(`patch/12/banner/${UUID}/${name}.avif`)
-      ).toEqual({ patchId: 12, dir: `patch/12/banner/${UUID}` })
-      expect(parsePatchBannerKey(`patch/12/banner/${name}.avif`)).toEqual({
-        patchId: 12,
+        parseGameBannerKey(`patch/12/banner/${UUID}/${name}.avif`)
+      ).toEqual({ gameId: 12, dir: `patch/12/banner/${UUID}` })
+      expect(parseGameBannerKey(`patch/12/banner/${name}.avif`)).toEqual({
+        gameId: 12,
         dir: 'patch/12/banner'
       })
     }
   })
 
   it('不是封面对象的 key 返回 null', () => {
-    expect(parsePatchBannerKey('patch/12/resource/abc/banner.avif')).toBeNull()
-    expect(parsePatchBannerKey('patch/12/banner/abc/banner.avif')).toBeNull()
-    expect(parsePatchBannerKey('user/avatar/user_1/avatar.avif')).toBeNull()
-    expect(parsePatchBannerKey('x/patch/12/banner/banner.avif')).toBeNull()
+    expect(parseGameBannerKey('patch/12/resource/abc/banner.avif')).toBeNull()
+    expect(parseGameBannerKey('patch/12/banner/abc/banner.avif')).toBeNull()
+    expect(parseGameBannerKey('user/avatar/user_1/avatar.avif')).toBeNull()
+    expect(parseGameBannerKey('x/patch/12/banner/banner.avif')).toBeNull()
   })
 
   it('指针指向同一版本目录才算在用; 不看主机与查询串', () => {
     const versioned = `patch/12/banner/${UUID}`
     expect(
-      isPatchBannerPointerIn(`${BED}/${versioned}/banner.avif`, versioned)
+      isGameBannerPointerIn(`${BED}/${versioned}/banner.avif`, versioned)
     ).toBe(true)
     expect(
-      isPatchBannerPointerIn(
+      isGameBannerPointerIn(
         `https://old.example.test/${versioned}/banner.avif?v=2`,
         versioned
       )
     ).toBe(true)
     // 换到版本目录之后, 固定目录的旧对象不再在用
     expect(
-      isPatchBannerPointerIn(
+      isGameBannerPointerIn(
         `${BED}/${versioned}/banner.avif`,
         'patch/12/banner'
       )
     ).toBe(false)
     expect(
-      isPatchBannerPointerIn(`${BED}/patch/12/banner/banner.avif`, versioned)
+      isGameBannerPointerIn(`${BED}/patch/12/banner/banner.avif`, versioned)
     ).toBe(false)
     expect(
-      isPatchBannerPointerIn(
+      isGameBannerPointerIn(
         `${BED}/patch/112/banner/banner.avif`,
         'patch/12/banner'
       )
     ).toBe(false)
-    expect(isPatchBannerPointerIn('', 'patch/12/banner')).toBe(false)
+    expect(isGameBannerPointerIn('', 'patch/12/banner')).toBe(false)
   })
 })
 
-describe('newPatchBannerSet', () => {
+describe('newGameBannerSet', () => {
   it('每次一个新的随机版本目录, 指针是主图的公开地址, 解析回来就是这一组', () => {
     vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', BED)
 
-    const a = newPatchBannerSet(12)
-    const b = newPatchBannerSet(12)
+    const a = newGameBannerSet(12)
+    const b = newGameBannerSet(12)
 
     expect(a.keys.main).toMatch(
       /^patch\/12\/banner\/[0-9a-f-]{36}\/banner\.avif$/
     )
     expect(a.keys.main).not.toBe(b.keys.main)
     expect(a.pointer).toBe(`${BED}/${a.keys.main}`)
-    expect(patchBannerKeysFromPointer(12, a.pointer)).toEqual(
+    expect(gameBannerKeysFromPointer(12, a.pointer)).toEqual(
       Object.values(a.keys)
     )
   })

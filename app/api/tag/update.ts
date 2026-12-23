@@ -15,7 +15,7 @@ import type { TagDetail } from '~/types/api/tag'
 export const updateTag = async (input: z.infer<typeof updateTagSchema>) => {
   const { tagId, name, introduction = '', alias = [] } = input
 
-  const currentTag = await prisma.patch_tag.findUnique({
+  const currentTag = await prisma.game_tag.findUnique({
     where: { id: tagId },
     select: { id: true, name: true, alias: true }
   })
@@ -28,7 +28,7 @@ export const updateTag = async (input: z.infer<typeof updateTagSchema>) => {
     return conflict
   }
 
-  // 索引文档内嵌标签名，改名须重建全部关联 patch 的文档；仅改简介/别名不入文档
+  // 索引文档内嵌标签名，改名须重建全部关联 game 的文档；仅改简介/别名不入文档
   //（别名解析在查询期实时读库），无需入队
   const shouldSyncSearch = !!currentTag && currentTag.name !== name
 
@@ -37,7 +37,7 @@ export const updateTag = async (input: z.infer<typeof updateTagSchema>) => {
     'tag.update',
     async (ctx) => {
       const { tx } = ctx
-      const updatedRow = await tx.patch_tag.update({
+      const updatedRow = await tx.game_tag.update({
         where: { id: tagId },
         data: {
           name,
@@ -47,21 +47,21 @@ export const updateTag = async (input: z.infer<typeof updateTagSchema>) => {
         select: tagDetailSelect
       })
       const newTag: TagDetail = toTagDetail(updatedRow)
-      const patchIds = shouldSyncSearch
+      const gameIds = shouldSyncSearch
         ? (
-            await tx.patch_tag_relation.findMany({
+            await tx.game_tag_relation.findMany({
               where: { tag_id: tagId },
-              select: { patch_id: true }
+              select: { game_id: true }
             })
-          ).map((relation) => relation.patch_id)
+          ).map((relation) => relation.game_id)
         : []
-      await enqueueSearchOutboxBatch(tx, patchIds)
+      await enqueueSearchOutboxBatch(tx, gameIds)
       if (shouldSyncSearch) {
         recordKunChanges(ctx, [
-          { kind: 'taxonomyRenamed', taxonomy: 'tag', patchIds }
+          { kind: 'taxonomyRenamed', taxonomy: 'tag', gameIds }
         ])
       }
-      return { newTag, patchIds }
+      return { newTag, gameIds }
     },
     // name 唯一索引兜底并发改名
     { violations: { P2002: '这个标签已经存在了' } }
@@ -69,9 +69,9 @@ export const updateTag = async (input: z.infer<typeof updateTagSchema>) => {
   if (typeof result === 'string') {
     return result
   }
-  const { newTag, patchIds } = result
+  const { newTag, gameIds } = result
   await invalidateTagListCache()
-  if (patchIds.length > 0) {
+  if (gameIds.length > 0) {
     kickSearchOutboxDrain()
   }
 

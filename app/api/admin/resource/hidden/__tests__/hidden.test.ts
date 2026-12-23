@@ -6,7 +6,7 @@ const rec = await vi.hoisted(async () =>
   ).recordingTransaction()
 )
 const {
-  patchContentMock,
+  gameContentMock,
   resourceDetailMock,
   resourceListMock,
   pendingResourceMock,
@@ -14,7 +14,7 @@ const {
   kickSearchMock,
   kickS3Mock
 } = vi.hoisted(() => ({
-  patchContentMock: vi.fn(),
+  gameContentMock: vi.fn(),
   resourceDetailMock: vi.fn(),
   resourceListMock: vi.fn(),
   pendingResourceMock: vi.fn(),
@@ -32,15 +32,15 @@ vi.mock('~/server/jobs/lease', () => ({
   withJobLease: vi.fn(async () => ({ ran: false }))
 }))
 vi.mock('~/server/moderation/config', () => ({ getModerationConfig: vi.fn() }))
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCache: patchContentMock,
-  invalidatePatchContentCacheByPatchId: vi.fn()
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCache: gameContentMock,
+  invalidateGameContentCacheByGameId: vi.fn()
 }))
-vi.mock('~/server/patch/comment/cache', () => ({
-  invalidatePatchCommentCache: vi.fn()
+vi.mock('~/server/game/comment/cache', () => ({
+  invalidateGameCommentCache: vi.fn()
 }))
-vi.mock('~/server/patch/resource/cache', () => ({
-  invalidatePatchResourceDetailCache: resourceDetailMock
+vi.mock('~/server/game/resource/cache', () => ({
+  invalidateGameResourceDetailCache: resourceDetailMock
 }))
 vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: resourceListMock
@@ -71,18 +71,18 @@ const admin = kunTestActor({ uid: 99, role: 4, name: 'admin' })
 
 const row = (
   id: number,
-  patchId: number,
+  gameId: number,
   status: number,
   section = 'patch'
-) => ({ id, user_id: 7, patch_id: patchId, status, section })
+) => ({ id, user_id: 7, game_id: gameId, status, section })
 
 // 行锁下读到的资源行
 const seed = (rows: ReturnType<typeof row>[]) => {
   rec.onRaw(/FROM patch_resource .* FOR UPDATE$/, rows)
-  // recalcPatchType 读公开资源、写补丁聚合
-  rec.on('patch_resource.findMany', [])
-  rec.on('patch.update', (args: { where: { id: number } }) => ({
-    unique_id: `patch-${args.where.id}`
+  // recalcGameType 读公开资源、写游戏聚合
+  rec.on('game_resource.findMany', [])
+  rec.on('game.update', (args: { where: { id: number } }) => ({
+    unique_id: `game-${args.where.id}`
   }))
 }
 
@@ -93,7 +93,7 @@ const shortLabels = () =>
       label.includes('FOR UPDATE')
         ? 'lock resource'
         : label.includes('FROM patch WHERE')
-          ? 'lock patch'
+          ? 'lock game'
           : label.includes('INSERT INTO search_outbox')
             ? 'search_outbox.enqueue'
             : label
@@ -132,17 +132,17 @@ describe('updateResourceHidden', () => {
     expect(result).toEqual({ count: 3 })
     expect(shortLabels()).toEqual([
       'lock resource',
-      // 写 status 之前一条语句升序锁住补丁 10、20 的行
-      'lock patch',
-      'patch_resource.updateMany',
+      // 写 status 之前一条语句升序锁住游戏 10、20 的行
+      'lock game',
+      'game_resource.updateMany',
       'moderation_task.deleteMany',
-      // 补丁按 id 升序: 10 再 20; 每次重算先锁 patch 行 (已预锁, 重入) 再读
-      'lock patch',
-      'patch_resource.findMany',
-      'patch.update',
-      'lock patch',
-      'patch_resource.findMany',
-      'patch.update',
+      // 游戏按 id 升序: 10 再 20; 每次重算先锁 game 行 (已预锁, 重入) 再读
+      'lock game',
+      'game_resource.findMany',
+      'game.update',
+      'lock game',
+      'game_resource.findMany',
+      'game.update',
       'search_outbox.enqueue',
       'admin_log.create'
     ])
@@ -156,7 +156,7 @@ describe('updateResourceHidden', () => {
         }
       }
     ])
-    expect(rec.argsOf('patch_resource.updateMany')).toEqual([
+    expect(rec.argsOf('game_resource.updateMany')).toEqual([
       {
         where: { id: { in: [1, 2, 3] }, status: { in: [0] } },
         data: { status: 1 }
@@ -164,7 +164,7 @@ describe('updateResourceHidden', () => {
     ])
     expect(
       rec
-        .argsOf('patch.update')
+        .argsOf('game.update')
         .map((args) => (args as { where: { id: number } }).where.id)
     ).toEqual([10, 20])
     expect(logContent()).toBe(
@@ -187,7 +187,7 @@ describe('updateResourceHidden', () => {
 
     await updateResourceHidden({ resourceIds: [1], status: 0 }, admin)
 
-    expect(rec.argsOf('patch_resource.updateMany')).toEqual([
+    expect(rec.argsOf('game_resource.updateMany')).toEqual([
       { where: { id: { in: [1] }, status: { in: [1] } }, data: { status: 0 } }
     ])
     expect(logContent()).toContain('状态修改为 正常')
@@ -215,16 +215,16 @@ describe('updateResourceHidden', () => {
     )
   })
 
-  it('提交后失效补丁聚合与资源详情缓存, 搜索出箱只踢一次', async () => {
+  it('提交后失效游戏聚合与资源详情缓存, 搜索出箱只踢一次', async () => {
     seed([row(1, 20, 0, 'galgame'), row(2, 10, 0, 'galgame')])
     const seenCommitted: boolean[] = []
-    patchContentMock.mockImplementation(async () => {
+    gameContentMock.mockImplementation(async () => {
       seenCommitted.push(rec.attempts[0].committed)
     })
 
     await updateResourceHidden({ resourceIds: [1, 2], status: 1 }, admin)
 
-    expect(patchContentMock.mock.calls).toEqual([['patch-10'], ['patch-20']])
+    expect(gameContentMock.mock.calls).toEqual([['game-10'], ['game-20']])
     expect(seenCommitted).toEqual([true, true])
     expect(resourceDetailMock.mock.calls).toEqual([[10], [20]])
     expect(kickSearchMock).toHaveBeenCalledTimes(1)
@@ -275,7 +275,7 @@ describe('updateResourceHidden 事务冲突', () => {
       false,
       true
     ])
-    expect(patchContentMock.mock.calls).toEqual([['patch-10'], ['patch-20']])
+    expect(gameContentMock.mock.calls).toEqual([['game-10'], ['game-20']])
     expect(resourceDetailMock.mock.calls).toEqual([[10], [20]])
     expect(kickSearchMock).toHaveBeenCalledTimes(1)
   })
@@ -303,6 +303,6 @@ describe('updateResourceHidden 事务冲突', () => {
     ).rejects.toThrow('deadlock detected')
 
     expect(rec.attempts).toHaveLength(3)
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 })

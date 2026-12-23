@@ -14,8 +14,8 @@ import {
   isUserAvatarPendingKey
 } from '~/server/storage/imageObjects'
 import { decodeModerationTask } from '~/server/moderation/taskCodec'
-import { invalidatePatchContentCacheByPatchId } from '~/server/patch/cache'
-import { invalidatePatchCommentCache } from '~/server/patch/comment/cache'
+import { invalidateGameContentCacheByGameId } from '~/server/game/cache'
+import { invalidateGameCommentCache } from '~/server/game/comment/cache'
 import { recordKunChanges } from '~/server/cache/publish'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { COMMENT_STATUS, RESOURCE_STATUS } from '~/constants/contentStatus'
@@ -41,9 +41,9 @@ import type { KunChange } from '~/server/cache/changes'
 // 该用户的行, 外键检查都要对 user 行取 FOR KEY SHARE, 与这里的 FOR UPDATE 冲突 (契约测试
 // __tests__/deleteAccount.db.test.ts)。所以锁下计数为 0 就意味着此后不会再出现新的 purge 类行:
 // 在途的插入要么已提交 (被计数看到, 回到第 2 步), 要么排在收尾之后、因 user 行已不存在而外键失败
-// (新建资源由 patch/resource/create.ts 的 abandonBoundResourceObjects 回收已复制的对象)。
-// 这只覆盖引用该用户的行: 别人在他建档的游戏下并发新建的资源不归这里管, 由 deletePatchById 在
-// patch 行锁下收集 (排在那把锁后面的插入外键失败, 走同一个回收); 剩下的残留写在 patch/delete.ts
+// (新建资源由 game/resource/create.ts 的 abandonBoundResourceObjects 回收已复制的对象)。
+// 这只覆盖引用该用户的行: 别人在他建档的游戏下并发新建的资源不归这里管, 由 deleteGameById 在
+// game 行锁下收集 (排在那把锁后面的插入外键失败, 走同一个回收); 剩下的残留写在 game/delete.ts
 // (从后台删游戏也一样)。
 //
 // 锁序: 收尾是唯一一处先锁被删用户 user 行的删除步骤, 之后才由级联碰其余子行; 清除器调用的服务
@@ -60,71 +60,69 @@ const ACCOUNT_DELETION_BUDGET_MS = 20_000
 const ACCOUNT_FINALIZE_ROUNDS = 3
 
 type CascadeProjection = {
-  // 收尾事务里、user 行锁下收集受影响的 patch
+  // 收尾事务里、user 行锁下收集受影响的 game
   collect(tx: KunTx, uid: number): Promise<number[]>
 } &
   // 报告给缓存规划器的变更, 由它决定提交后失效什么
   (
-    | { changes(patchIds: number[]): KunChange[] }
+    | { changes(gameIds: number[]): KunChange[] }
     // 规划器还没接上的族 (T15 S3): 提交之后直接失效
-    | { invalidate(patchIds: number[]): Promise<unknown> }
+    | { invalidate(gameIds: number[]): Promise<unknown> }
   )
 
-const patchIdsOf = (rows: Array<{ patch_id: number }>) =>
-  rows.map((row) => row.patch_id)
+const gameIdsOf = (rows: Array<{ game_id: number }>) =>
+  rows.map((row) => row.game_id)
 
 // cascade 行里被共享缓存内嵌的部分: 库级联删掉这些行, 缓存里的计数不会跟着变。没登记的 cascade
 // 行没有被共享缓存内嵌, 或缓存本身足够短 (站内信未读标记 30 秒)
 const CASCADE_PROJECTIONS = {
   // 与点赞入口报告的是同一个变更。资源详情缓存只装公开资源
-  'user_patch_resource_like_relation.user_id': {
+  'user_game_resource_like_relation.user_id': {
     collect: async (tx, uid) =>
-      patchIdsOf(
-        await tx.patch_resource.findMany({
+      gameIdsOf(
+        await tx.game_resource.findMany({
           where: {
             like_by: { some: { user_id: uid } },
             status: RESOURCE_STATUS.public
           },
-          select: { patch_id: true },
-          distinct: ['patch_id']
+          select: { game_id: true },
+          distinct: ['game_id']
         })
       ),
-    changes: (patchIds) =>
-      patchIds.map((patchId) => ({
+    changes: (gameIds) =>
+      gameIds.map((gameId) => ({
         kind: 'resourceReaction',
-        patchId,
+        gameId,
         reaction: 'like'
       }))
   },
   // 评论分页缓存内嵌点赞数, 只装公开评论
-  'user_patch_comment_like_relation.user_id': {
+  'user_game_comment_like_relation.user_id': {
     collect: async (tx, uid) =>
-      patchIdsOf(
-        await tx.patch_comment.findMany({
+      gameIdsOf(
+        await tx.game_comment.findMany({
           where: {
             like_by: { some: { user_id: uid } },
             status: COMMENT_STATUS.public
           },
-          select: { patch_id: true },
-          distinct: ['patch_id']
+          select: { game_id: true },
+          distinct: ['game_id']
         })
       ),
-    invalidate: (patchIds) =>
-      Promise.all(
-        patchIds.map((patchId) => invalidatePatchCommentCache(patchId))
-      )
+    invalidate: (gameIds) =>
+      Promise.all(gameIds.map((gameId) => invalidateGameCommentCache(gameId)))
   },
-  // 收藏夹 → 收藏关系两级级联, 触发器递减 patch.favorite_count, 补丁详情缓存内嵌这个数 (D06-02)
-  'user_patch_favorite_folder.user_id': {
+  // 收藏夹 → 收藏关系两级级联, 触发器递减 game.favorite_count, 游戏详情缓存内嵌这个数 (D06-02)
+  'user_game_favorite_folder.user_id': {
     collect: async (tx, uid) =>
-      patchIdsOf(
-        await tx.user_patch_favorite_folder_relation.findMany({
+      gameIdsOf(
+        await tx.user_game_favorite_folder_relation.findMany({
           where: { folder: { user_id: uid } },
-          select: { patch_id: true },
-          distinct: ['patch_id']
+          select: { game_id: true },
+          distinct: ['game_id']
         })
       ),
-    invalidate: (patchIds) => invalidatePatchContentCacheByPatchId(patchIds)
+    invalidate: (gameIds) => invalidateGameContentCacheByGameId(gameIds)
   }
 } satisfies Partial<Record<CascadedUserReference, CascadeProjection>>
 
@@ -194,15 +192,15 @@ const finalizeAccountDeletion = (user: DeletedUserSnapshot, actor: KunActor) =>
       }
 
       for (const [ref, projection] of Object.entries(CASCADE_PROJECTIONS)) {
-        const patchIds = await projection.collect(tx, user.id)
-        if (!patchIds.length) {
+        const gameIds = await projection.collect(tx, user.id)
+        if (!gameIds.length) {
           continue
         }
         if ('changes' in projection) {
-          recordKunChanges(ctx, projection.changes(patchIds))
+          recordKunChanges(ctx, projection.changes(gameIds))
         } else {
           ctx.afterCommit(`cascade:${ref}`, () =>
-            projection.invalidate(patchIds)
+            projection.invalidate(gameIds)
           )
         }
       }
@@ -243,7 +241,7 @@ const finalizeAccountDeletion = (user: DeletedUserSnapshot, actor: KunActor) =>
     },
     // 默认隔离级别 (READ COMMITTED): 锁下的计数每条语句取新快照, 看得到等锁期间提交的行。
     // 超时不用默认的 5 秒: 级联的量可以很大, 生产副本上回滚事务内实测, 一个用户的 12,147 条
-    // 收藏关系 (每行经触发器改一次 patch.favorite_count) 删了 2.2 秒, user 1 的 39.7 万条站内信
+    // 收藏关系 (每行经触发器改一次 game.favorite_count) 删了 2.2 秒, user 1 的 39.7 万条站内信
     // 2.1 秒, 本机速度还会有约 3 倍的波动
     { retry: 2, timeout: 60_000 }
   )

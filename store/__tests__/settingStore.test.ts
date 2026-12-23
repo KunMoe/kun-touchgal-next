@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createCookieJar } from './cookieJar'
 
-const NAME = 'kun-patch-setting-store'
+const NAME = 'kun-touchgal-setting-store'
 const NSFW = `${NAME}|state|data|kunNsfwEnable`
 const VERSION = `${NAME}|version`
 // 旧版本的客户端会把屏蔽标签写成这个 cookie; 服务端已不读, 客户端也不再写

@@ -1,7 +1,7 @@
 // 外部元数据来源 (T56) 的共用定义: 服务端适配器 (server/integrations/) 产出、抓取路由下发、
 // 编辑页并入表单都用这里的类型。只有类型与常量, 客户端可以导入
 
-// 导入优先级: 跨来源同名的标签与会社以先出现的来源为准。取值与 patch_tag.source 一致。
+// 导入优先级: 跨来源同名的标签与会社以先出现的来源为准。取值与 game_tag.source 一致。
 // 不要拿它当外部 ID 查重的顺序: app/api/edit/update.ts 的 vndb → dlsite → bangumi → steam
 // 是另一条已裁定的顺序
 export const EXTERNAL_SOURCES = ['vndb', 'bangumi', 'steam', 'dlsite'] as const

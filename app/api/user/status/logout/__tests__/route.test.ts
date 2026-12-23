@@ -42,7 +42,7 @@ const verifyKunTokenPayload = async (token: string) => {
 }
 
 const UID = 7
-const AUTH_COOKIE = 'kun-galgame-patch-moe-token'
+const AUTH_COOKIE = 'kun-touchgal-token'
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 

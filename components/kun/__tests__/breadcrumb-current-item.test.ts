@@ -5,7 +5,7 @@ import {
   createBreadcrumbItem,
   getBreadcrumbTitleKey
 } from '~/constants/routes/routes'
-import { buildResourceDetailPath } from '~/utils/patch/patchLink'
+import { buildResourceDetailPath } from '~/utils/game/gameLink'
 import { KunNavigationBreadcrumb } from '../NavigationBreadcrumb'
 
 // C56: 页面标题靠 KunBreadcrumbTitle 的 layout effect 注入, SSR 与 NSFW 屏蔽态 (标题为空) 下

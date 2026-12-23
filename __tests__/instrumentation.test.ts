@@ -171,7 +171,7 @@ describe('onRequestError', () => {
         path: '/api/user/setting/email/revert?token=REVERT-SECRET',
         method: 'GET',
         headers: {
-          cookie: 'kun-galgame-patch-moe-token=SESSION-SECRET',
+          cookie: 'kun-touchgal-token=SESSION-SECRET',
           authorization: 'Bearer AUTH-SECRET',
           'x-request-id': 'req-42'
         }
@@ -207,22 +207,22 @@ describe('onRequestError', () => {
     await onRequestError(
       new TypeError('x is undefined'),
       {
-        path: '/api/patch',
+        path: '/api/game',
         method: 'POST',
         headers: { 'x-request-id': ['first', 'second'] }
       },
       {
         routerKind: 'App Router',
-        routePath: '/api/patch/route',
+        routePath: '/api/game/route',
         routeType: 'route',
         revalidateReason: undefined
       } as never
     )
     const record = JSON.parse(lines[0])
     expect(record.fields).toEqual({
-      path: '/api/patch',
+      path: '/api/game',
       method: 'POST',
-      routePath: '/api/patch/route',
+      routePath: '/api/game/route',
       routeType: 'route',
       requestId: 'first'
     })

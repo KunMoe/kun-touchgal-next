@@ -7,7 +7,7 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch: {
+    game: {
       findMany: findManyMock,
       count: countMock
     }
@@ -23,7 +23,7 @@ describe('getGalgame 查询形状', () => {
     countMock.mockReset().mockResolvedValue(0)
   })
 
-  it('只 select 映射用到的六个字段, 不再 include 拉取 patch 全部标量', async () => {
+  it('只 select 映射用到的六个字段, 不再 include 拉取 game 全部标量', async () => {
     const input = adminGalgamePaginationSchema.parse({ page: 1, limit: 30 })
     await getGalgame(input)
 

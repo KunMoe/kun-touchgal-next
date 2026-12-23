@@ -1,4 +1,4 @@
-import { CreatePatch } from '~/components/edit/create/CreatePatch'
+import { CreateGame } from '~/components/edit/create/CreateGame'
 import { verifyHeaderCookie } from '~/utils/actions/verifyHeaderCookie'
 import { redirect } from 'next/navigation'
 import { kunMetadata } from './metadata'
@@ -13,5 +13,5 @@ export default async function Create() {
     redirect('/')
   }
 
-  return <CreatePatch />
+  return <CreateGame />
 }

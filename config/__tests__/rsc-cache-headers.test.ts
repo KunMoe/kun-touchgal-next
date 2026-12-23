@@ -43,15 +43,15 @@ describe('游客 RSC 响应去掉 no-store 以放行 bfcache', () => {
 
   it('游客 RSC 请求命中', () => {
     expect(applies({ rsc: '1' })).toBe(true)
-    expect(applies({ rsc: '1', cookie: 'kun-patch-setting-store|x=1' })).toBe(
-      true
-    )
+    expect(
+      applies({ rsc: '1', cookie: 'kun-touchgal-setting-store|x=1' })
+    ).toBe(true)
   })
 
   it('带登录 token 的 RSC 请求不命中, 私有载荷仍为 no-store', () => {
-    expect(
-      applies({ rsc: '1', cookie: 'a=1; kun-galgame-patch-moe-token=t' })
-    ).toBe(false)
+    expect(applies({ rsc: '1', cookie: 'a=1; kun-touchgal-token=t' })).toBe(
+      false
+    )
   })
 
   it('HTML 请求不命中, 主文档保持 no-store', () => {

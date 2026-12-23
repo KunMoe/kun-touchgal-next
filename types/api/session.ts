@@ -17,7 +17,7 @@ export interface UserState {
   blockedTagIds: number[]
 }
 
-// 登录第一步通过、等待 2FA 第二步时的临时令牌载荷 (cookie kun-galgame-patch-moe-2fa-token)
+// 登录第一步通过、等待 2FA 第二步时的临时令牌载荷 (cookie kun-touchgal-2fa-token)
 export interface KunGalgameStatelessPayload {
   require2FA: boolean
   id: number

@@ -36,7 +36,7 @@ const UID = 7
 const OLD_PASSWORD = 'oldpass123'
 const NEW_PASSWORD = 'newpass456'
 const WRONG_PASSWORD = 'wrongpass789'
-const AUTH_COOKIE = 'kun-galgame-patch-moe-token'
+const AUTH_COOKIE = 'kun-touchgal-token'
 // 慢机器上 argon2 单次可达数百毫秒, 多次校验的用例放宽时限
 const ARGON2_HEAVY_TIMEOUT = 60_000
 

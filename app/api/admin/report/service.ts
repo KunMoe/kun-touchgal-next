@@ -3,7 +3,7 @@ import { prisma } from '~/prisma/index'
 import { adminReportPaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
 import { toKunIsoDate, toKunIsoDateOrNull } from '~/utils/isoDate'
-import { commentExcerpt } from '~/server/patch/comment/html'
+import { commentExcerpt } from '~/server/game/comment/html'
 import type { AdminReport, AdminReportTargetType } from '~/types/api/admin'
 
 export const getReport = async (
@@ -17,7 +17,7 @@ export const getReport = async (
   }
 
   const [data, total] = await Promise.all([
-    prisma.patch_report.findMany({
+    prisma.game_report.findMany({
       where,
       include: {
         sender: {
@@ -29,7 +29,7 @@ export const getReport = async (
         handler: {
           select: { id: true, name: true, avatar: true }
         },
-        patch: {
+        game: {
           select: { id: true, unique_id: true, name: true }
         },
         comment: {
@@ -53,7 +53,7 @@ export const getReport = async (
       },
       ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
     }),
-    prisma.patch_report.count({ where })
+    prisma.game_report.count({ where })
   ])
 
   const reports: AdminReport[] = data.map((report) => ({
@@ -67,10 +67,10 @@ export const getReport = async (
     sender: report.sender,
     reportedUser: report.reported_user,
     handler: report.handler,
-    patch: {
-      id: report.patch.id,
-      uniqueId: report.patch.unique_id,
-      name: report.patch.name
+    game: {
+      id: report.game.id,
+      uniqueId: report.game.unique_id,
+      name: report.game.name
     },
     comment: report.comment
       ? {

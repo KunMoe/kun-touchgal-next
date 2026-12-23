@@ -56,7 +56,7 @@ export const SearchPage = ({ filterEndYear }: Props) => {
   const [query, setQuery] = useState('')
   const [debouncedQuery] = useDebounce(query, 500)
   const [hasSearched, setHasSearched] = useState(false)
-  const [patches, setPatches] = useState<GalgameCard[]>([])
+  const [games, setGames] = useState<GalgameCard[]>([])
   const [loading, setLoading] = useState(false)
   const [showSuggestions, setShowSuggestions] = useState(false)
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1)
@@ -181,7 +181,7 @@ export const SearchPage = ({ filterEndYear }: Props) => {
 
       if (typeof response === 'string') {
         kunErrorHandler(response, () => {})
-        setPatches([])
+        setGames([])
         setTotal(0)
         setHasSearched(true)
         return
@@ -205,7 +205,7 @@ export const SearchPage = ({ filterEndYear }: Props) => {
         firstPageEngineRef.current = response.engine
       }
 
-      setPatches(galgames)
+      setGames(galgames)
       setTotal(nextTotal)
       setHasSearched(true)
       if (isSearchStoreHydrated) {
@@ -216,7 +216,7 @@ export const SearchPage = ({ filterEndYear }: Props) => {
         return
       }
 
-      setPatches([])
+      setGames([])
       setTotal(0)
       setHasSearched(true)
       errorReporter(error)
@@ -287,7 +287,7 @@ export const SearchPage = ({ filterEndYear }: Props) => {
       handleSearch()
     } else {
       latestSearchRequestIdRef.current += 1
-      setPatches([])
+      setGames([])
       setHasSearched(false)
       setPage(1)
       setTotal(0)
@@ -387,13 +387,13 @@ export const SearchPage = ({ filterEndYear }: Props) => {
         aria-live="polite"
         className={cn(
           'text-sm text-default-500',
-          (loading || !hasSearched || !patches.length) && 'sr-only'
+          (loading || !hasSearched || !games.length) && 'sr-only'
         )}
       >
         {loading
           ? '正在搜索中'
           : hasSearched
-            ? patches.length
+            ? games.length
               ? `共 ${total} 个结果`
               : '未找到相关内容'
             : ''}
@@ -414,12 +414,12 @@ export const SearchPage = ({ filterEndYear }: Props) => {
       ) : (
         <div>
           <div className="grid grid-cols-2 gap-2 mx-auto mb-8 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {patches.map((pa) => (
-              <GalgameCard key={pa.id} patch={pa} />
+            {games.map((pa) => (
+              <GalgameCard key={pa.id} game={pa} />
             ))}
           </div>
 
-          {hasSearched && patches.length === 0 && (
+          {hasSearched && games.length === 0 && (
             <div className="flex flex-col items-center justify-center space-y-4 size-full">
               <Image
                 className="rounded-2xl"

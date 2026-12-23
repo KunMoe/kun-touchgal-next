@@ -18,7 +18,7 @@ const readSource = (file: string) => readFileSync(file, { encoding: 'utf-8' })
 
 // import type / export type 整句会被 TS 完全擦除 (tsconfig 无
 // verbatimModuleSyntax), 不产生运行时依赖。不排除的话, 客户端组件里那几条
-// `import type { PatchResourceDetail } from '~/app/api/patch/resource/detail'`
+// `import type { GameResourceDetail } from '~/app/api/game/resource/detail'`
 // 会把整片 app/api 拉进闭包, 满屏误报。
 // `import { type A, B }` 不在此列——B 是值导入, 模块照样进 bundle。
 //

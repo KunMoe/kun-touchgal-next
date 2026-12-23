@@ -56,7 +56,7 @@ describe('kunLog', () => {
 
   it('级别取自登记表: info 写 stdout, warn / error 写 stderr', () => {
     kunLog('job.shutdown_signal', { signal: 'SIGINT' })
-    kunLog('search.enqueue_failed', { patchId: 1 })
+    kunLog('search.enqueue_failed', { gameId: 1 })
     expect(written.map(({ stream, record }) => [stream, record.level])).toEqual(
       [
         ['stdout', 'info'],
@@ -83,7 +83,7 @@ describe('kunLog', () => {
       method: 'GET',
       path: 'x'.repeat(300),
       uid: undefined,
-      headers: { cookie: 'kun-galgame-patch-moe-token=secret' },
+      headers: { cookie: 'kun-touchgal-token=secret' },
       email: 'a@b.c'
     }
     kunLog('route.violation', fields)
@@ -177,8 +177,8 @@ describe('kunLog', () => {
   })
 
   it('不节流的事件每条都写', () => {
-    kunLog('search.enqueue_failed', { patchId: 1 })
-    kunLog('search.enqueue_failed', { patchId: 1 })
+    kunLog('search.enqueue_failed', { gameId: 1 })
+    kunLog('search.enqueue_failed', { gameId: 1 })
     expect(written).toHaveLength(2)
   })
 

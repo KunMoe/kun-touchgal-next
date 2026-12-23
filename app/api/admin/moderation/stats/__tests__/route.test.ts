@@ -45,7 +45,7 @@ import { GET } from '~/app/api/admin/moderation/stats/route'
 import { Prisma } from '~/prisma/generated/prisma/client'
 
 const request = new Request('http://localhost/api/admin/moderation/stats', {
-  headers: { cookie: 'kun-galgame-patch-moe-token=token' }
+  headers: { cookie: 'kun-touchgal-token=token' }
 }) as unknown as Parameters<typeof GET>[0]
 
 const health = {

@@ -79,7 +79,7 @@ const resolveCachedUserSessionByToken = cache(resolveUserSessionByToken)
 // 根布局用: 会话服务不可用时与未登录一样给 null (顶栏随后由客户端的 /api/user/session 复查)
 export const getServerUserSession = async (): Promise<UserSession | null> => {
   const cookieStore = await cookies()
-  const token = cookieStore.get('kun-galgame-patch-moe-token')?.value
+  const token = cookieStore.get('kun-touchgal-token')?.value
   if (!token) {
     return null
   }

@@ -667,7 +667,7 @@ const createFakeSession = () => {
 }
 
 export const FAKE_MAIL_HOST = 'https://mail.test'
-export const FAKE_EMAIL_CODE_COOKIE = 'kun-galgame-patch-moe-email-code-token'
+export const FAKE_EMAIL_CODE_COOKIE = 'kun-touchgal-email-code-token'
 export const FAKE_SITE_ADDRESS = 'https://site.test'
 
 export interface FakeMail {
@@ -725,7 +725,7 @@ const createFakeMail = () => {
     },
     install: () => {
       vi.stubEnv('KUN_VISUAL_NOVEL_EMAIL_HOST', FAKE_MAIL_HOST)
-      vi.stubEnv('NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD', FAKE_SITE_ADDRESS)
+      vi.stubEnv('NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD', FAKE_SITE_ADDRESS)
       vi.stubGlobal('fetch', fetchFake)
     },
     reset: () => {

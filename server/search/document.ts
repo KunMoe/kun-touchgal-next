@@ -7,7 +7,7 @@ import type { Prisma } from '~/prisma/generated/prisma/client'
 export const SEARCH_INTRODUCTION_MAX_LENGTH = 2000
 
 // 全量导入与增量同步共用的唯一取数投影，防止两处逻辑漂移
-export const PATCH_SEARCH_SELECT = {
+export const GAME_SEARCH_SELECT = {
   id: true,
   unique_id: true,
   name: true,
@@ -33,10 +33,10 @@ export const PATCH_SEARCH_SELECT = {
   tag: { select: { tag: { select: { id: true, name: true } } } },
   company: { select: { company: { select: { id: true, name: true } } } },
   rating_stat: { select: { avg_overall: true, count: true } }
-} satisfies Prisma.patchSelect
+} satisfies Prisma.gameSelect
 
-export type PatchSearchPayload = Prisma.patchGetPayload<{
-  select: typeof PATCH_SEARCH_SELECT
+export type GameSearchPayload = Prisma.gameGetPayload<{
+  select: typeof GAME_SEARCH_SELECT
 }>
 
 export interface GalgameSearchDoc {
@@ -147,41 +147,41 @@ export const parseReleasedDate = (released: string) => {
   return { releasedYear: match[1], releasedMonth: match[2] ?? null }
 }
 
-export const patchToSearchDoc = async (
-  patch: PatchSearchPayload
+export const gameToSearchDoc = async (
+  game: GameSearchPayload
 ): Promise<GalgameSearchDoc> => {
-  const { releasedYear, releasedMonth } = parseReleasedDate(patch.released)
+  const { releasedYear, releasedMonth } = parseReleasedDate(game.released)
   // 被检索的文本字段都要过 toSearchText: 查询词是照它规整过的, 漏掉的字段搜不到假名
   const doc: Omit<GalgameSearchDoc, 'docHash'> = {
-    id: patch.id,
-    uniqueId: patch.unique_id,
-    name: toSearchText(patch.name),
-    banner: patch.banner,
-    alias: patch.alias.map((a) => toSearchText(a.name)),
-    tag: patch.tag.map((t) => toSearchText(t.tag.name)),
-    company: patch.company.map((c) => toSearchText(c.company.name)),
-    introduction: toSearchText(await markdownToSearchText(patch.introduction)),
-    vndbId: patch.vndb_id,
-    vndbRelationId: patch.vndb_relation_id,
-    dlsiteCode: patch.dlsite_code,
-    tagIds: patch.tag.map((t) => t.tag.id),
-    companyIds: patch.company.map((c) => c.company.id),
-    type: patch.type,
-    language: patch.language,
-    platform: patch.platform,
-    contentLimit: patch.content_limit,
+    id: game.id,
+    uniqueId: game.unique_id,
+    name: toSearchText(game.name),
+    banner: game.banner,
+    alias: game.alias.map((a) => toSearchText(a.name)),
+    tag: game.tag.map((t) => toSearchText(t.tag.name)),
+    company: game.company.map((c) => toSearchText(c.company.name)),
+    introduction: toSearchText(await markdownToSearchText(game.introduction)),
+    vndbId: game.vndb_id,
+    vndbRelationId: game.vndb_relation_id,
+    dlsiteCode: game.dlsite_code,
+    tagIds: game.tag.map((t) => t.tag.id),
+    companyIds: game.company.map((c) => c.company.id),
+    type: game.type,
+    language: game.language,
+    platform: game.platform,
+    contentLimit: game.content_limit,
     releasedYear,
     releasedMonth,
-    releasedSort: patch.released_sort,
-    created: Math.floor(patch.created.getTime() / 1000),
-    resourceUpdateTime: Math.floor(patch.resource_update_time.getTime() / 1000),
-    view: patch.view,
-    download: patch.download,
-    favoriteCount: patch.favorite_count,
-    resourceCount: patch.resource_count,
-    commentCount: patch.comment_count,
-    ratingCount: patch.rating_stat?.count ?? 0,
-    avgRating: patch.rating_stat?.avg_overall ?? 0
+    releasedSort: game.released_sort,
+    created: Math.floor(game.created.getTime() / 1000),
+    resourceUpdateTime: Math.floor(game.resource_update_time.getTime() / 1000),
+    view: game.view,
+    download: game.download,
+    favoriteCount: game.favorite_count,
+    resourceCount: game.resource_count,
+    commentCount: game.comment_count,
+    ratingCount: game.rating_stat?.count ?? 0,
+    avgRating: game.rating_stat?.avg_overall ?? 0
   }
   return { ...doc, docHash: computeSearchDocHash(doc) }
 }

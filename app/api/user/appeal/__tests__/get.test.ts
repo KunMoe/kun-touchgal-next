@@ -26,9 +26,9 @@ vi.mock('~/prisma/index', () => ({
       count: countTasksMock,
       groupBy: groupTasksMock
     },
-    patch_comment: { findMany: findCommentsMock },
-    patch_rating: { findMany: findRatingsMock },
-    patch_resource: { findMany: findResourcesMock },
+    game_comment: { findMany: findCommentsMock },
+    game_rating: { findMany: findRatingsMock },
+    game_resource: { findMany: findResourcesMock },
     $queryRaw: queryRawMock
   }
 }))
@@ -79,7 +79,7 @@ beforeEach(() => {
       model_name: '',
       status: 1,
       links,
-      patch: { name: '游戏' }
+      game: { name: '游戏' }
     }
   ])
 })

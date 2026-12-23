@@ -17,7 +17,7 @@ describe.skipIf(!dbContractUrl)('manual tag change on real PostgreSQL', () => {
   beforeAll(async () => {
     prisma = await openDbContract()
     ;({ saveManualTagChange } = await import('~/app/api/edit/batchTag'))
-    const newest = await prisma.patch_tag.findFirst({
+    const newest = await prisma.game_tag.findFirst({
       orderBy: { id: 'desc' },
       select: { id: true }
     })
@@ -25,9 +25,9 @@ describe.skipIf(!dbContractUrl)('manual tag change on real PostgreSQL', () => {
   })
 
   afterEach(async () => {
-    // patch 与关联随 user 级联; 标签的建立者只是置空, 按本文件建行之前的最大 id 清
+    // game 与关联随 user 级联; 标签的建立者只是置空, 按本文件建行之前的最大 id 清
     await prisma.user.deleteMany({ where: { id: { in: userIds } } })
-    await prisma.patch_tag.deleteMany({ where: { id: { gt: tagBaseline } } })
+    await prisma.game_tag.deleteMany({ where: { id: { gt: tagBaseline } } })
     userIds = []
   })
 
@@ -47,8 +47,8 @@ describe.skipIf(!dbContractUrl)('manual tag change on real PostgreSQL', () => {
     return user
   }
 
-  const newPatch = (userId: number) =>
-    prisma.patch.create({
+  const newGame = (userId: number) =>
+    prisma.game.create({
       data: {
         unique_id: randomUUID().slice(0, 8),
         name: 'manual tag contract',
@@ -56,21 +56,21 @@ describe.skipIf(!dbContractUrl)('manual tag change on real PostgreSQL', () => {
       }
     })
 
-  // 名字带随机段: patch_tag.name 全库唯一, 不与别的用例相撞
+  // 名字带随机段: game_tag.name 全库唯一, 不与别的用例相撞
   const tagName = (label: string) => `t14-${randomUUID().slice(0, 8)}-${label}`
 
   const newTag = (name: string, alias: string[] = []) =>
-    prisma.patch_tag.create({ data: { name, alias } })
+    prisma.game_tag.create({ data: { name, alias } })
 
-  const relate = (patchId: number, tagIds: number[]) =>
-    prisma.patch_tag_relation.createMany({
-      data: tagIds.map((tagId) => ({ patch_id: patchId, tag_id: tagId }))
+  const relate = (gameId: number, tagIds: number[]) =>
+    prisma.game_tag_relation.createMany({
+      data: tagIds.map((tagId) => ({ game_id: gameId, tag_id: tagId }))
     })
 
-  const relatedNames = async (patchId: number) =>
+  const relatedNames = async (gameId: number) =>
     (
-      await prisma.patch_tag_relation.findMany({
-        where: { patch_id: patchId },
+      await prisma.game_tag_relation.findMany({
+        where: { game_id: gameId },
         select: { tag: { select: { name: true } } },
         orderBy: { tag_id: 'asc' }
       })
@@ -78,33 +78,33 @@ describe.skipIf(!dbContractUrl)('manual tag change on real PostgreSQL', () => {
 
   const countOf = async (tagId: number) =>
     (
-      await prisma.patch_tag.findUnique({
+      await prisma.game_tag.findUnique({
         where: { id: tagId },
         select: { count: true }
       })
     )?.count
 
   const tagsNamed = (name: string) =>
-    prisma.patch_tag.findMany({ where: { name } })
+    prisma.game_tag.findMany({ where: { name } })
 
   it('按 id 移除、按名新增、别名解析到规范标签, 计数由触发器跟着变', async () => {
     const user = await newUser()
-    const patch = await newPatch(user.id)
+    const game = await newGame(user.id)
     const alias = tagName('alias')
     const keep = await newTag(tagName('keep'))
     const drop = await newTag(tagName('drop'))
     const canonical = await newTag(tagName('canonical'), [alias])
-    await relate(patch.id, [keep.id, drop.id])
+    await relate(game.id, [keep.id, drop.id])
     const brandNew = tagName('brand-new')
 
     const result = await saveManualTagChange(
-      patch.id,
+      game.id,
       { removeTagIds: [drop.id], addTagNames: [alias, brandNew] },
       user.id
     )
 
     expect(result).toEqual({ changed: true })
-    expect(await relatedNames(patch.id)).toEqual([
+    expect(await relatedNames(game.id)).toEqual([
       keep.name,
       canonical.name,
       brandNew
@@ -124,37 +124,37 @@ describe.skipIf(!dbContractUrl)('manual tag change on real PostgreSQL', () => {
 
   it('空差量不动任何关联; 列全现存标签的 id 即清空', async () => {
     const user = await newUser()
-    const patch = await newPatch(user.id)
+    const game = await newGame(user.id)
     // 名字里带逗号的标签按身份处理, 不会被拆开
     const first = await newTag(tagName('治愈，催泪'))
     const second = await newTag(tagName('b'))
-    await relate(patch.id, [first.id, second.id])
+    await relate(game.id, [first.id, second.id])
 
     expect(
       await saveManualTagChange(
-        patch.id,
+        game.id,
         { removeTagIds: [], addTagNames: [] },
         user.id
       )
     ).toEqual({ changed: false })
-    expect(await relatedNames(patch.id)).toEqual([first.name, second.name])
+    expect(await relatedNames(game.id)).toEqual([first.name, second.name])
 
     expect(
       await saveManualTagChange(
-        patch.id,
+        game.id,
         { removeTagIds: [first.id, second.id], addTagNames: [] },
         user.id
       )
     ).toEqual({ changed: true })
-    expect(await relatedNames(patch.id)).toEqual([])
+    expect(await relatedNames(game.id)).toEqual([])
     expect(await countOf(first.id)).toBe(0)
     expect(await countOf(second.id)).toBe(0)
   })
 
   it('移除只作用于这个 Galgame: 别的 Galgame 的关联、没关联的 id 都不受影响', async () => {
     const user = await newUser()
-    const mine = await newPatch(user.id)
-    const other = await newPatch(user.id)
+    const mine = await newGame(user.id)
+    const other = await newGame(user.id)
     const shared = await newTag(tagName('shared'))
     const elsewhere = await newTag(tagName('elsewhere'))
     await relate(mine.id, [shared.id])
@@ -175,38 +175,38 @@ describe.skipIf(!dbContractUrl)('manual tag change on real PostgreSQL', () => {
 
   it('用别名把正要移除的标签加回来: 关联保留, 计数不变', async () => {
     const user = await newUser()
-    const patch = await newPatch(user.id)
+    const game = await newGame(user.id)
     const alias = tagName('alias')
     const canonical = await newTag(tagName('canonical'), [alias])
-    await relate(patch.id, [canonical.id])
+    await relate(game.id, [canonical.id])
 
     const result = await saveManualTagChange(
-      patch.id,
+      game.id,
       { removeTagIds: [canonical.id], addTagNames: [alias] },
       user.id
     )
 
     expect(result).toEqual({ changed: false })
-    expect(await relatedNames(patch.id)).toEqual([canonical.name])
+    expect(await relatedNames(game.id)).toEqual([canonical.name])
     expect(await countOf(canonical.id)).toBe(1)
   })
 
   it('再次提交同一份差量是幂等的', async () => {
     const user = await newUser()
-    const patch = await newPatch(user.id)
+    const game = await newGame(user.id)
     const drop = await newTag(tagName('drop'))
-    await relate(patch.id, [drop.id])
+    await relate(game.id, [drop.id])
     const added = tagName('added')
     const change = { removeTagIds: [drop.id], addTagNames: [added] }
 
-    expect(await saveManualTagChange(patch.id, change, user.id)).toEqual({
+    expect(await saveManualTagChange(game.id, change, user.id)).toEqual({
       changed: true
     })
-    expect(await saveManualTagChange(patch.id, change, user.id)).toEqual({
+    expect(await saveManualTagChange(game.id, change, user.id)).toEqual({
       changed: false
     })
 
-    expect(await relatedNames(patch.id)).toEqual([added])
+    expect(await relatedNames(game.id)).toEqual([added])
     expect(await tagsNamed(added)).toHaveLength(1)
   })
 
@@ -221,7 +221,7 @@ describe.skipIf(!dbContractUrl)('manual tag change on real PostgreSQL', () => {
     // 对方提交之后跳过并回读到那一行。没有 skipDuplicates 的话这里是唯一约束违例
     it('新标签名被另一个尚未提交的事务抢先建好: 等它提交后关联到那一行', async () => {
       const user = await newUser()
-      const patch = await newPatch(user.id)
+      const game = await newGame(user.id)
       const name = tagName('raced')
       const other = await connect()
       try {
@@ -233,7 +233,7 @@ describe.skipIf(!dbContractUrl)('manual tag change on real PostgreSQL', () => {
 
         let settled = false
         const pending = saveManualTagChange(
-          patch.id,
+          game.id,
           { removeTagIds: [], addTagNames: [name] },
           user.id
         ).finally(() => {
@@ -251,13 +251,13 @@ describe.skipIf(!dbContractUrl)('manual tag change on real PostgreSQL', () => {
       }
 
       expect(await tagsNamed(name)).toHaveLength(1)
-      expect(await relatedNames(patch.id)).toEqual([name])
+      expect(await relatedNames(game.id)).toEqual([name])
       expect((await tagsNamed(name))[0].count).toBe(1)
     })
 
     it('两次保存同时引入同一批新标签名: 都成功, 每个名字只建一行', async () => {
       const user = await newUser()
-      const [first, second] = [await newPatch(user.id), await newPatch(user.id)]
+      const [first, second] = [await newGame(user.id), await newGame(user.id)]
 
       for (let round = 0; round < 20; round++) {
         const names = [tagName(`r${round}-b`), tagName(`r${round}-a`)]
@@ -288,7 +288,7 @@ describe.skipIf(!dbContractUrl)('manual tag change on real PostgreSQL', () => {
     // B 把 y 换成 x 时, 没有事务开头的升序预锁就会互等 (40P01)
     it('两次保存反向换标签 20 轮都不死锁, 计数始终与关联一致', async () => {
       const user = await newUser()
-      const [first, second] = [await newPatch(user.id), await newPatch(user.id)]
+      const [first, second] = [await newGame(user.id), await newGame(user.id)]
       const x = await newTag(tagName('x'))
       const y = await newTag(tagName('y'))
       await relate(first.id, [x.id])

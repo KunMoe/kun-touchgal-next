@@ -5,22 +5,22 @@ const rec = await vi.hoisted(async () =>
     await import('~/server/db/__tests__/recordingTransaction')
   ).recordingTransaction()
 )
-const { commentPageMock, patchContentMock } = vi.hoisted(() => ({
+const { commentPageMock, gameContentMock } = vi.hoisted(() => ({
   commentPageMock: vi.fn(),
-  patchContentMock: vi.fn()
+  gameContentMock: vi.fn()
 }))
 
 vi.mock('~/prisma/index', () => rec.module)
 // submit.ts 读审核配置要连 Redis; 这里只用到它的 deletePendingModerationTasks
 vi.mock('~/server/moderation/config', () => ({ getModerationConfig: vi.fn() }))
-vi.mock('~/server/patch/comment/cache', () => ({
-  invalidatePatchCommentCache: commentPageMock
+vi.mock('~/server/game/comment/cache', () => ({
+  invalidateGameCommentCache: commentPageMock
 }))
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCacheByPatchId: patchContentMock
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCacheByGameId: gameContentMock
 }))
-vi.mock('~/server/patch/resource/cache', () => ({
-  invalidatePatchResourceDetailCache: vi.fn()
+vi.mock('~/server/game/resource/cache', () => ({
+  invalidateGameResourceDetailCache: vi.fn()
 }))
 vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: vi.fn()
@@ -38,10 +38,10 @@ import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 // 操作者取自会话 (kunRoute 的 actor), 服务不再为拼文案重查 user
 const admin = kunTestActor({ uid: 99, role: 4, name: 'admin' })
 
-const row = (id: number, patchId: number, status = 0) => ({
+const row = (id: number, gameId: number, status = 0) => ({
   id,
   user_id: 7,
-  patch_id: patchId,
+  game_id: gameId,
   parent_id: null,
   resource_id: null,
   status,
@@ -55,7 +55,7 @@ const seed = (
   subtree: ReturnType<typeof row>[] = lockedRows
 ) => {
   rec.on(
-    'patch_comment.findMany',
+    'game_comment.findMany',
     (args: { where: { id: { in: number[] } }; select?: unknown }) =>
       // 带 select 的是 cleanupCommentNotifications 在事务里按行反推收件人
       args.select
@@ -66,7 +66,7 @@ const seed = (
             resource_id: null,
             parent: null,
             resource: null,
-            patch: { unique_id: `patch-${item.patch_id}` }
+            game: { unique_id: `game-${item.game_id}` }
           }))
         : snapshot
   )
@@ -91,26 +91,26 @@ describe('adminDeleteComment', () => {
 
     expect(result).toEqual({ deletedIds: [11, 12] })
     expect(rec.attempts[0].committed).toBe(true)
-    // 行删除后深链无从重建, 通知清理必须在删除之前。开头五条是取锁: 钉住 patch 行、根、
-    // 子树 (第二遍确认没有新回复)、patch 行
+    // 行删除后深链无从重建, 通知清理必须在删除之前。开头五条是取锁: 钉住 game 行、根、
+    // 子树 (第二遍确认没有新回复)、game 行
     expect(
       rec
         .labels()
         .map((label) => label.replace(/^(\$queryRaw|\$executeRaw): .*$/, '$1'))
     ).toEqual([
-      // 评论行之前先钉住 patch 行 (FOR KEY SHARE)
+      // 评论行之前先钉住 game 行 (FOR KEY SHARE)
       '$executeRaw',
       '$queryRaw',
       '$queryRaw',
       '$queryRaw',
       '$executeRaw',
-      'patch_comment.findMany',
+      'game_comment.findMany',
       'user_message.deleteMany',
       'user_message.deleteMany',
-      'patch_comment.deleteMany',
+      'game_comment.deleteMany',
       'moderation_task.deleteMany',
       'moderation_appeal.deleteMany',
-      'patch_report.deleteMany',
+      'game_report.deleteMany',
       'admin_log.create'
     ])
     expect(logContent()).toContain('管理员 admin 删除了一条评论')
@@ -121,13 +121,13 @@ describe('adminDeleteComment', () => {
           user_id: 99,
           actor_name: 'admin',
           content:
-            '管理员 admin 删除了一条评论\n评论详情: {"id":11,"userId":7,"patchId":10,"parentId":null,"contentPreview":"评论正文"}'
+            '管理员 admin 删除了一条评论\n评论详情: {"id":11,"userId":7,"gameId":10,"parentId":null,"contentPreview":"评论正文"}'
         }
       }
     ])
   })
 
-  it('跨补丁批量删除: 一次清理覆盖全部子树, 各补丁的缓存都失效', async () => {
+  it('跨游戏批量删除: 一次清理覆盖全部子树, 各游戏的缓存都失效', async () => {
     seed(
       [row(11, 10), row(21, 20)],
       [row(11, 10), row(21, 20)],
@@ -137,14 +137,14 @@ describe('adminDeleteComment', () => {
     const result = await deleteComment({ commentIds: [11, 21] }, admin)
 
     expect(result).toEqual({ deletedIds: [11, 12, 21] })
-    expect(rec.argsOf('patch_comment.deleteMany')).toEqual([
+    expect(rec.argsOf('game_comment.deleteMany')).toEqual([
       { where: { id: { in: [11, 21] } } }
     ])
-    expect(rec.labels().filter((l) => l === 'patch_comment.findMany')).toEqual([
-      'patch_comment.findMany'
+    expect(rec.labels().filter((l) => l === 'game_comment.findMany')).toEqual([
+      'game_comment.findMany'
     ])
     expect(commentPageMock.mock.calls).toEqual([[10], [20]])
-    expect(patchContentMock.mock.calls).toEqual([[[10, 20]]])
+    expect(gameContentMock.mock.calls).toEqual([[[10, 20]]])
     expect(logContent()).toContain('批量删除了 2 条评论')
     expect(rec.argsOf('admin_log.create')).toEqual([
       {
@@ -153,7 +153,7 @@ describe('adminDeleteComment', () => {
           user_id: 99,
           actor_name: 'admin',
           content:
-            '管理员 admin 批量删除了 2 条评论\n评论 ID: 11, 21\n评论摘要: [{"id":11,"userId":7,"patchId":10,"parentId":null,"contentPreview":"评论正文"},{"id":21,"userId":7,"patchId":20,"parentId":null,"contentPreview":"评论正文"}]'
+            '管理员 admin 批量删除了 2 条评论\n评论 ID: 11, 21\n评论摘要: [{"id":11,"userId":7,"gameId":10,"parentId":null,"contentPreview":"评论正文"},{"id":21,"userId":7,"gameId":20,"parentId":null,"contentPreview":"评论正文"}]'
         }
       }
     ])
@@ -167,11 +167,11 @@ describe('adminDeleteComment', () => {
 
     expect(result).toEqual({ deletedIds: [11, 12] })
     // 两条都作为根被删: 入口若传了状态守卫, 隐藏的 11 会被跳过
-    expect(rec.argsOf('patch_comment.deleteMany')).toEqual([
+    expect(rec.argsOf('game_comment.deleteMany')).toEqual([
       { where: { id: { in: [11, 12] } } }
     ])
     expect(commentPageMock).not.toHaveBeenCalled()
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 
   // 读取与加锁之间有的评论已被别人删掉: 审计只记这次真正删掉的
@@ -222,7 +222,7 @@ describe('adminDeleteComment', () => {
 
     // 快照只读一次, 事务重放一次; 被回滚的那次不留下审计, 也不触发缓存失效
     expect(
-      rec.outside.filter((item) => item.label === 'patch_comment.findMany')
+      rec.outside.filter((item) => item.label === 'game_comment.findMany')
     ).toHaveLength(1)
     expect(rec.attempts.map((attempt) => attempt.committed)).toEqual([
       false,

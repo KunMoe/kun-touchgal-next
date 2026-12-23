@@ -105,7 +105,7 @@ export const defaultLinkStorage = (
 ): KunLinkStorage => allowedLinkStorages(subject, section)[0] ?? 'user'
 
 // 返回第一个不被允许的存储。哪些链接要判 (编辑时原样带回的存量不判) 由执法点决定,
-// 见 app/api/patch/resource/storageGate.ts
+// 见 app/api/game/resource/storageGate.ts
 export const findDisallowedLinkStorage = (
   subject: KunSubject | null | undefined,
   section: string,

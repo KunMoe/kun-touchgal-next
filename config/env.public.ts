@@ -16,15 +16,15 @@ export const kunIsDev = () => process.env.NODE_ENV === 'development'
 // 主机是进程的监听地址, 不是站点域名)
 export const kunSiteOrigin = () =>
   (kunIsDev()
-    ? process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV
-    : process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD) as string
+    ? process.env.NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV
+    : process.env.NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD) as string
 
 // DEV 与 PROD 两个地址, 配了哪个就有哪个 (缺失与空串不算), 不看当前是哪个环境。
 // 只给 CSRF 白名单用 (middleware/_csrf.ts); 别处要「本站地址」用上面的 kunSiteOrigin
 export const kunConfiguredSiteOrigins = () =>
   [
-    process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV,
-    process.env.NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD
+    process.env.NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV,
+    process.env.NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD
   ].filter((address): address is string => Boolean(address))
 
 // 资源桶的公开地址 (下载链接的前缀)

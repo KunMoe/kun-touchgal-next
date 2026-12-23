@@ -49,7 +49,7 @@ const main = async () => {
   }
   const { token, jti } = await mintKunSessionToken(user.id)
   testSession = { uid: user.id, jti }
-  jar.set('kun-galgame-patch-moe-token', token)
+  jar.set('kun-touchgal-token', token)
   console.log('测试用户:', user)
 
   const verifier = randomBytes(32).toString('base64url')

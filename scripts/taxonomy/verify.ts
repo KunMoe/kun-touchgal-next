@@ -42,7 +42,7 @@ kunRunCli(async () => {
   }
   if (!isTaxonomyVerified(report)) {
     throw new Error(
-      `词表核查未通过: 资源 ${report.resources.blockingRows} 行、作品 ${report.patches.blockingRows} 行带着词表外的值`
+      `词表核查未通过: 资源 ${report.resources.blockingRows} 行、作品 ${report.games.blockingRows} 行带着词表外的值`
     )
   }
   console.log('\n✓ 词表核查通过: 没有词表外的值')

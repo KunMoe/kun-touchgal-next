@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
-import { patchRatingUpdateSchema } from '~/validations/admin'
+import { gameRatingUpdateSchema } from '~/validations/admin'
 import { planTextModeration } from '~/server/moderation/submit'
 import { ratingSubject } from '~/server/moderation/subject'
 import { kunTx } from '~/server/db/tx'
@@ -9,10 +9,10 @@ import { recordAdminAudit } from '~/server/audit/adminAudit'
 import type { KunActor } from '~/constants/role'
 
 export const updateRating = async (
-  input: z.infer<typeof patchRatingUpdateSchema>,
+  input: z.infer<typeof gameRatingUpdateSchema>,
   actor: KunActor
 ) => {
-  const rating = await prisma.patch_rating.findUnique({
+  const rating = await prisma.game_rating.findUnique({
     where: { id: input.ratingId }
   })
   if (!rating) {

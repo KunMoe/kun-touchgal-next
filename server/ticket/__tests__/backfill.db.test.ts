@@ -53,7 +53,7 @@ describe.skipIf(!dbContractUrl)('ticket backfill migrations', () => {
       )
     ).id
 
-  const newPatch = async (userId: number) => {
+  const newGame = async (userId: number) => {
     const uniqueId = randomUUID().replace(/-/g, '').slice(0, 8)
     const { id } = await one<{ id: number }>(
       `INSERT INTO patch (unique_id, name, user_id, updated)
@@ -116,7 +116,7 @@ describe.skipIf(!dbContractUrl)('ticket backfill migrations', () => {
         await newUser(),
         await newUser()
       ]
-      const game = await newPatch(alice)
+      const game = await newGame(alice)
       const goneUniqueId = 'zzzzzzzz'
 
       // 申请: 0 / 1 → pending, 2 → approved, 3 → declined; 发给用户的结果通知不是工单
@@ -394,7 +394,7 @@ describe.skipIf(!dbContractUrl)('ticket backfill migrations', () => {
         await newUser(),
         await newUser()
       ]
-      const game = await newPatch(erin)
+      const game = await newGame(erin)
       const apply = (sender: number, status: number) =>
         message({
           type: 'apply',

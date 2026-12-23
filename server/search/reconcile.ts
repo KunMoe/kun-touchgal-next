@@ -3,7 +3,7 @@ import { kunLog } from '~/lib/log.server'
 import { getMeiliClient } from '~/lib/meilisearch'
 import type { JobLease } from '~/server/jobs/lease'
 import { GALGAME_INDEX } from './settings'
-import { PATCH_SEARCH_SELECT, patchToSearchDoc } from './document'
+import { GAME_SEARCH_SELECT, gameToSearchDoc } from './document'
 import { enqueueSearchOutboxBatch } from './sync'
 
 const RECONCILE_BATCH_SIZE = 1000
@@ -12,7 +12,7 @@ const RECONCILE_BATCH_SIZE = 1000
 const DOC_BUILD_CHUNK_SIZE = 50
 
 export interface SearchDrift {
-  // PG 里的 patch 条数
+  // PG 里的 game 条数
   total: number
   // PG 有、索引没有
   missing: number[]
@@ -26,7 +26,7 @@ export interface SearchDrift {
 type ReconcileControl = Partial<JobLease>
 
 // 检测器: 以 PG 为准比对索引, 全程只读, 不调用任何 Meilisearch 写 API。比的是文档摘要
-// (document.ts 的 computeSearchDocHash), 不是 patch.updated: 关联表 (别名、标签、会社) 的写入、
+// (document.ts 的 computeSearchDocHash), 不是 game.updated: 关联表 (别名、标签、会社) 的写入、
 // 标签 / 会社改名、绕过应用层的脚本都不推进 updated, 下载又推进 updated 却不改文档内容。
 // 两次扫描之间的写入最多让结果多出几个 id (多入一次箱), 不会让谁被误删: 修回只经出箱,
 // drain 按 PG 当时的状态决定写入还是删除, 所以扫描顺序不承重。
@@ -68,11 +68,11 @@ export const detectSearchDrift = async ({
   let lastId = 0
   for (;;) {
     signal?.throwIfAborted()
-    const rows = await prisma.patch.findMany({
+    const rows = await prisma.game.findMany({
       where: { id: { gt: lastId } },
       orderBy: { id: 'asc' },
       take: RECONCILE_BATCH_SIZE,
-      select: PATCH_SEARCH_SELECT
+      select: GAME_SEARCH_SELECT
     })
     if (rows.length === 0) {
       break
@@ -86,10 +86,10 @@ export const detectSearchDrift = async ({
         }
         // 构建抛错 (例如简介嵌套过深撑爆调用栈) 只算这一份过时：入箱后由 drain 计次、隔离，
         // 不让一份文档中止整次检测
-        const docHash = await patchToSearchDoc(row).then(
+        const docHash = await gameToSearchDoc(row).then(
           (doc) => doc.docHash,
           (error: unknown) => {
-            kunLog('search.reconcile_doc_failed', { patchId: row.id }, error)
+            kunLog('search.reconcile_doc_failed', { gameId: row.id }, error)
             return null
           }
         )
@@ -115,7 +115,7 @@ export interface SearchReconcileResult {
 }
 
 // 对账 = 检测 + 入箱 (对账模式: 只换发 seq, 不复位已退避 / 隔离行的失败记录), 写入由 drain
-// 完成。多出来的文档同样只入箱: drain 读不到这个 patch 就删除它的文档。检测途中被叫停时
+// 完成。多出来的文档同样只入箱: drain 读不到这个 game 就删除它的文档。检测途中被叫停时
 // 什么都不入箱, 等下一次对账 (每天 5 点, 部署链切换之后也会跑一次)
 export const reconcileSearchIndex = async (
   control?: ReconcileControl

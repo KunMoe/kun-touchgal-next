@@ -2,7 +2,7 @@
 
 import { useShallow } from 'zustand/react/shallow'
 import { Switch } from '~/components/ui/Switch'
-import { useCreatePatchStore } from '~/store/editStore'
+import { useCreateGameStore } from '~/store/editStore'
 import { GALGAME_AGE_LIMIT_MAP } from '~/constants/galgame'
 
 interface Props {
@@ -10,7 +10,7 @@ interface Props {
 }
 
 export const ContentLimit = ({ errors }: Props) => {
-  const { data, update } = useCreatePatchStore(
+  const { data, update } = useCreateGameStore(
     useShallow((state) => ({ data: state.data, update: state.update }))
   )
 

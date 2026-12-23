@@ -16,13 +16,13 @@ interface Props {
 }
 
 export const UserResource = ({ resources, total, uid }: Props) => {
-  const [patches, setPatches] = useState<UserResourceType[]>(resources)
+  const [games, setGames] = useState<UserResourceType[]>(resources)
   const [loading, setLoading] = useState(false)
   const [page, setPage] = useState(1)
   // 陈旧响应守卫: 分页输入框在 loading 期间仍可跳页, 慢响应不得覆盖新页数据
   const latestFetchRequestIdRef = useRef(0)
 
-  const fetchPatches = async () => {
+  const fetchGames = async () => {
     const requestId = latestFetchRequestIdRef.current + 1
     latestFetchRequestIdRef.current = requestId
     setLoading(true)
@@ -36,7 +36,7 @@ export const UserResource = ({ resources, total, uid }: Props) => {
       if (requestId !== latestFetchRequestIdRef.current) {
         return
       }
-      kunErrorHandler(response, (value) => setPatches(value.resources))
+      kunErrorHandler(response, (value) => setGames(value.resources))
     } catch (error) {
       errorReporter(error)
     } finally {
@@ -50,11 +50,11 @@ export const UserResource = ({ resources, total, uid }: Props) => {
     if (page === 1) {
       // 作废在途请求, 防旧页响应覆盖 resources; 其 finally 被守卫跳过故须自清 loading
       latestFetchRequestIdRef.current += 1
-      setPatches(resources)
+      setGames(resources)
       setLoading(false)
       return
     }
-    fetchPatches()
+    fetchGames()
   }, [page, resources, uid])
 
   return (
@@ -63,7 +63,7 @@ export const UserResource = ({ resources, total, uid }: Props) => {
         <KunLoading hint="正在获取资源数据..." />
       ) : (
         <>
-          {patches.map((resource) => (
+          {games.map((resource) => (
             <UserResourceCard key={resource.id} resource={resource} />
           ))}
         </>

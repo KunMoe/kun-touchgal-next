@@ -1,8 +1,8 @@
 import { createStore } from 'zustand/vanilla'
-import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
+import type { KunFormUpdate, GameFormDataShape } from '~/components/edit/types'
 import type { GalgameRewriteInitial } from '~/types/api/edit'
 
-export interface RewritePatchData extends PatchFormDataShape {
+export interface RewriteGameData extends GameFormDataShape {
   id: number
   uniqueId: string
   introduction: string
@@ -13,12 +13,12 @@ export interface RewritePatchData extends PatchFormDataShape {
 }
 
 interface StoreState {
-  data: RewritePatchData
+  data: RewriteGameData
   // 建表单时读到的基线, 与 data 同生共死: 页面重新下发一份更新的基线时, 已经填了
   // 一半的表单仍按它自己起步时的指纹提交, 不会拿新指纹盖掉别人的修改
   existingTags: GalgameRewriteInitial['tags']
   baseFingerprint: string
-  update: KunFormUpdate<RewritePatchData>
+  update: KunFormUpdate<RewriteGameData>
 }
 
 // 每次打开重写页用页面读到的基线建一个实例, 不做成全局 store: 编辑器只在初始化时读

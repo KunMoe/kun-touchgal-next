@@ -17,7 +17,7 @@ const readOne = (key: string) => {
     return versions.get(key) ?? null
   }
   readKeys.push(key)
-  return key.startsWith('patch:favorite:') ? null : '{"hit":true}'
+  return key.startsWith('game:favorite:') ? null : '{"hit":true}'
 }
 
 vi.mock('~/lib/redis', () => ({
@@ -37,12 +37,12 @@ vi.mock('~/server/cache/stats', () => ({ kunRecordCacheOutcome: vi.fn() }))
 
 import { getTagListCacheKey } from '~/server/tag/cache'
 import { getCompanyListCacheKey } from '~/server/company/cache'
-import { getPatchResourceDetailCacheKey } from '~/server/patch/resource/cache'
-import { withPatchCommentPageCache } from '~/server/patch/comment/cache'
+import { getGameResourceDetailCacheKey } from '~/server/game/resource/cache'
+import { withGameCommentPageCache } from '~/server/game/comment/cache'
 import {
-  getCachedPatchFavoriteStatus,
-  setCachedPatchFavoriteStatus
-} from '~/server/patch/cache'
+  getCachedGameFavoriteStatus,
+  setCachedGameFavoriteStatus
+} from '~/server/game/cache'
 import {
   getCachedAuthUser,
   getCachedUserSession,
@@ -77,47 +77,47 @@ describe('列表与分片缓存的键', () => {
     )
   })
 
-  it('资源详情: 版本|patchId', async () => {
-    versions.set('patch:resource:detail:version:10', 'rd1')
-    expect(await getPatchResourceDetailCacheKey(10)).toBe(
-      'patch:resource:detail:40a2de230eb1ae0d'
+  it('资源详情: 版本|gameId', async () => {
+    versions.set('game:resource:detail:version:10', 'rd1')
+    expect(await getGameResourceDetailCacheKey(10)).toBe(
+      'game:resource:detail:40a2de230eb1ae0d'
     )
   })
 
-  it('评论分页: patch、资源、版本、页、每页明文拼接', async () => {
-    versions.set('patch:comment:version:10', 'cm1')
-    await withPatchCommentPageCache(10, null, 1, 30, unreachable)
-    await withPatchCommentPageCache(10, 5, 2, 30, unreachable)
+  it('评论分页: game、资源、版本、页、每页明文拼接', async () => {
+    versions.set('game:comment:version:10', 'cm1')
+    await withGameCommentPageCache(10, null, 1, 30, unreachable)
+    await withGameCommentPageCache(10, 5, 2, 30, unreachable)
     versions.clear()
-    await withPatchCommentPageCache(11, null, 1, 30, unreachable)
+    await withGameCommentPageCache(11, null, 1, 30, unreachable)
 
     expect(readKeys).toEqual([
-      'patch:comment:10:r0:vcm1:p1:l30',
-      'patch:comment:10:r5:vcm1:p2:l30',
-      'patch:comment:11:r0:v0:p1:l30'
+      'game:comment:10:r0:vcm1:p1:l30',
+      'game:comment:10:r5:vcm1:p2:l30',
+      'game:comment:11:r0:v0:p1:l30'
     ])
   })
 })
 
 describe('收藏状态与会话缓存', () => {
   it('收藏状态: 键带 uid 与 uniqueId, 值是「版本:0/1」', async () => {
-    versions.set('patch:favorite:version:7', 'fv1')
-    const status = await getCachedPatchFavoriteStatus('abcd1234', 7)
+    versions.set('game:favorite:version:7', 'fv1')
+    const status = await getCachedGameFavoriteStatus('abcd1234', 7)
     expect(status).toEqual({ isFavorite: null, version: 'fv1', canWrite: true })
-    await setCachedPatchFavoriteStatus('abcd1234', 7, true, status.version)
+    await setCachedGameFavoriteStatus('abcd1234', 7, true, status.version)
 
     versions.clear()
-    expect(await getCachedPatchFavoriteStatus('abcd1234', 8)).toEqual({
+    expect(await getCachedGameFavoriteStatus('abcd1234', 8)).toEqual({
       isFavorite: null,
       version: '0',
       canWrite: true
     })
 
     expect(readKeys).toEqual([
-      'patch:favorite:7:abcd1234',
-      'patch:favorite:8:abcd1234'
+      'game:favorite:7:abcd1234',
+      'game:favorite:8:abcd1234'
     ])
-    expect(writes).toEqual([['patch:favorite:7:abcd1234', 'fv1:1', 60]])
+    expect(writes).toEqual([['game:favorite:7:abcd1234', 'fv1:1', 60]])
   })
 
   it('会话: 代次与按 uid 的版本都进键, 缺失回落 "0"', async () => {

@@ -5,19 +5,19 @@ const rec = await vi.hoisted(async () =>
     await import('~/server/db/__tests__/recordingTransaction')
   ).recordingTransaction()
 )
-const { patchContentMock } = vi.hoisted(() => ({ patchContentMock: vi.fn() }))
+const { gameContentMock } = vi.hoisted(() => ({ gameContentMock: vi.fn() }))
 
 vi.mock('~/prisma/index', () => rec.module)
 // submit.ts 读审核配置要连 Redis; 这里只用到它的 deletePendingModerationTasks
 vi.mock('~/server/moderation/config', () => ({ getModerationConfig: vi.fn() }))
-vi.mock('~/server/patch/comment/cache', () => ({
-  invalidatePatchCommentCache: vi.fn()
+vi.mock('~/server/game/comment/cache', () => ({
+  invalidateGameCommentCache: vi.fn()
 }))
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCacheByPatchId: patchContentMock
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCacheByGameId: gameContentMock
 }))
-vi.mock('~/server/patch/resource/cache', () => ({
-  invalidatePatchResourceDetailCache: vi.fn()
+vi.mock('~/server/game/resource/cache', () => ({
+  invalidateGameResourceDetailCache: vi.fn()
 }))
 vi.mock('~/server/resource/cache', () => ({
   invalidateResourceListCache: vi.fn()
@@ -40,7 +40,7 @@ const seed = (
   snapshotStatus: number,
   lockedStatus: number | null = snapshotStatus
 ) => {
-  rec.on('patch_rating.findUnique', (args: { select: { status?: boolean } }) =>
+  rec.on('game_rating.findUnique', (args: { select: { status?: boolean } }) =>
     // 带 status 的是事务外预检; 不带的是迁移落空后查行是否还在
     args.select.status
       ? { id: 5, status: snapshotStatus, user: { name: 'user' } }
@@ -50,7 +50,7 @@ const seed = (
   )
   rec.onRaw(
     /FROM patch_rating .* FOR UPDATE$/,
-    lockedStatus === null ? [] : [{ id: 5, patch_id: 10, status: lockedStatus }]
+    lockedStatus === null ? [] : [{ id: 5, game_id: 10, status: lockedStatus }]
   )
 }
 
@@ -75,7 +75,7 @@ beforeEach(() => {
 
 describe('updateRatingShadowBan 拒绝分支', () => {
   it('评价不存在', async () => {
-    rec.on('patch_rating.findUnique', null)
+    rec.on('game_rating.findUnique', null)
 
     expect(await updateRatingShadowBan({ ratingId: 5, status: 2 }, admin)).toBe(
       '未找到该评价'
@@ -100,8 +100,8 @@ describe('updateRatingShadowBan 拒绝分支', () => {
       '该评价已处于隐藏状态'
     )
     expect(rec.attempts[0].rolledBack).toBe(true)
-    expect(shortLabels()).toEqual(['lock rating', 'patch_rating.findUnique'])
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(shortLabels()).toEqual(['lock rating', 'game_rating.findUnique'])
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 
   it('锁下评价已被删除', async () => {
@@ -117,7 +117,7 @@ describe('updateRatingShadowBan', () => {
   // 锁序: 评价行 → 审核任务, 与审核裁决、删除一致
   it('先锁评价行, 写 status, 作废在途任务 (保留 dry_run), 提交前重算统计, 提交后失效详情缓存', async () => {
     const cacheSeesCommit: boolean[] = []
-    patchContentMock.mockImplementation(async () => {
+    gameContentMock.mockImplementation(async () => {
       cacheSeesCommit.push(rec.attempts[0].committed)
     })
 
@@ -129,14 +129,14 @@ describe('updateRatingShadowBan', () => {
     expect(result).toEqual({})
     expect(shortLabels()).toEqual([
       'lock rating',
-      'patch_rating.updateMany',
+      'game_rating.updateMany',
       'moderation_task.deleteMany',
       'stat.lock',
       'stat.upsert',
       'admin_log.create'
     ])
     // 待审核的评价也可以隐藏
-    expect(rec.argsOf('patch_rating.updateMany')).toEqual([
+    expect(rec.argsOf('game_rating.updateMany')).toEqual([
       {
         where: { id: { in: [5] }, status: { in: [0, 1] } },
         data: { status: 2 }
@@ -164,7 +164,7 @@ describe('updateRatingShadowBan', () => {
       }
     ])
     // ratingSummary 随评分统计变化 (M-05)
-    expect(patchContentMock.mock.calls).toEqual([[[10]]])
+    expect(gameContentMock.mock.calls).toEqual([[[10]]])
     expect(cacheSeesCommit).toEqual([true])
   })
 
@@ -173,14 +173,14 @@ describe('updateRatingShadowBan', () => {
 
     await updateRatingShadowBan({ ratingId: 5, status: 0 }, admin)
 
-    expect(rec.argsOf('patch_rating.updateMany')).toEqual([
+    expect(rec.argsOf('game_rating.updateMany')).toEqual([
       {
         where: { id: { in: [5] }, status: { in: [1, 2] } },
         data: { status: 0 }
       }
     ])
     expect(shortLabels()).toContain('stat.upsert')
-    expect(patchContentMock.mock.calls).toEqual([[[10]]])
+    expect(gameContentMock.mock.calls).toEqual([[[10]]])
   })
 
   // 待审核与隐藏的评价都不计入统计
@@ -190,7 +190,7 @@ describe('updateRatingShadowBan', () => {
     await updateRatingShadowBan({ ratingId: 5, status: 2 }, admin)
 
     expect(shortLabels()).not.toContain('stat.upsert')
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
     expect(
       (rec.argsOf('admin_log.create')[0] as { data: { content: string } }).data
         .content
@@ -206,6 +206,6 @@ describe('updateRatingShadowBan', () => {
       updateRatingShadowBan({ ratingId: 5, status: 2 }, admin)
     ).rejects.toThrow('rating stat failed')
     expect(rec.attempts[0].rolledBack).toBe(true)
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
   })
 })

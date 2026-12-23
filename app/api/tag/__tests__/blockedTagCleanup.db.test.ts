@@ -27,14 +27,14 @@ const {
   invalidateUserSessionsMock,
   invalidateTagListCacheMock,
   kickSearchOutboxDrainMock,
-  invalidatePatchContentCacheMock
+  invalidateGameContentCacheMock
 } = vi.hoisted(() => ({
   verifyHeaderCookieMock: vi.fn(),
   invalidateUserSessionMock: vi.fn(),
   invalidateUserSessionsMock: vi.fn(),
   invalidateTagListCacheMock: vi.fn(),
   kickSearchOutboxDrainMock: vi.fn(),
-  invalidatePatchContentCacheMock: vi.fn()
+  invalidateGameContentCacheMock: vi.fn()
 }))
 
 vi.mock('next/server', () => ({
@@ -67,8 +67,8 @@ vi.mock('~/server/search/sync', async (importOriginal) => {
   }
 })
 
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCacheByPatchId: invalidatePatchContentCacheMock
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCacheByGameId: invalidateGameContentCacheMock
 }))
 
 const MIGRATION_0034_PATH = path.resolve(
@@ -97,7 +97,7 @@ const waitUntilBlockedBy = async (holder: pg.Client) => {
 }
 
 describe.skipIf(!dbContractUrl)(
-  'patch_tag deletion blocked_tag_ids cleanup on real PostgreSQL',
+  'game_tag deletion blocked_tag_ids cleanup on real PostgreSQL',
   () => {
     let prisma: Awaited<ReturnType<typeof openDbContract>>
     let deleteTag: typeof import('~/app/api/tag/delete').deleteTag
@@ -110,7 +110,7 @@ describe.skipIf(!dbContractUrl)(
       prisma = await openDbContract()
       ;({ deleteTag } = await import('~/app/api/tag/delete'))
       ;({ POST } = await import('~/app/api/user/setting/blocked-tag/route'))
-      const newest = await prisma.patch_tag.findFirst({
+      const newest = await prisma.game_tag.findFirst({
         orderBy: { id: 'desc' },
         select: { id: true }
       })
@@ -123,7 +123,7 @@ describe.skipIf(!dbContractUrl)(
         await client.end().catch(() => {})
       }
       await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
-      await prisma.patch_tag.deleteMany({ where: { id: { gt: tagBaseline } } })
+      await prisma.game_tag.deleteMany({ where: { id: { gt: tagBaseline } } })
       createdUserIds = []
       vi.clearAllMocks()
     })
@@ -153,7 +153,7 @@ describe.skipIf(!dbContractUrl)(
     }
 
     const newTag = (label: string) =>
-      prisma.patch_tag.create({
+      prisma.game_tag.create({
         data: { name: `x14-${randomUUID().slice(0, 8)}-${label}` }
       })
 
@@ -206,7 +206,7 @@ describe.skipIf(!dbContractUrl)(
       const user = await newUser([tagC.id, tagA.id, tagB.id])
 
       // 0 行删除不报错也不改动数据
-      await prisma.patch_tag.deleteMany({ where: { id: -1 } })
+      await prisma.game_tag.deleteMany({ where: { id: -1 } })
       await expect(blockedIdsOf(user.id)).resolves.toEqual([
         tagC.id,
         tagA.id,
@@ -214,7 +214,7 @@ describe.skipIf(!dbContractUrl)(
       ])
 
       // 一次语句删两个标签
-      await prisma.patch_tag.deleteMany({
+      await prisma.game_tag.deleteMany({
         where: { id: { in: [tagA.id, tagC.id] } }
       })
       await expect(blockedIdsOf(user.id)).resolves.toEqual([tagB.id])
@@ -268,8 +268,8 @@ describe.skipIf(!dbContractUrl)(
       const user = await newUser([])
       verifyHeaderCookieMock.mockResolvedValue({ uid: user.id })
 
-      // 情形 1: 外部连接先持 patch_tag 的 FOR KEY SHARE (模拟 addBlockedTag 先到)
-      // deleteTag 在 patch_tag 锁上等待, 放行后 deleteTag 删掉并清理
+      // 情形 1: 外部连接先持 game_tag 的 FOR KEY SHARE (模拟 addBlockedTag 先到)
+      // deleteTag 在 game_tag 锁上等待, 放行后 deleteTag 删掉并清理
       const blocker = await openRawClient()
       await blocker.query('BEGIN')
       await blocker.query(
@@ -288,7 +288,7 @@ describe.skipIf(!dbContractUrl)(
       await expect(deletePromise).resolves.toEqual({})
       await expect(blockedIdsOf(user.id)).resolves.toEqual([])
 
-      // 情形 2: deleteTag 先持 patch_tag 的 FOR UPDATE, addBlockedTag 排在后面
+      // 情形 2: deleteTag 先持 game_tag 的 FOR UPDATE, addBlockedTag 排在后面
       const tag2 = await newTag('race-same-2')
       const holder = await openRawClient()
       await holder.query('BEGIN')

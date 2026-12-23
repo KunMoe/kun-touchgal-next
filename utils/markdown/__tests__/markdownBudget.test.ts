@@ -163,7 +163,7 @@ describe('measureMarkdownCost: 同段方括号个数', () => {
   })
 
   it.each([
-    ['[2026-11-17 12:00:00] [INFO] [patch] 启动完成\n'.repeat(120), 360],
+    ['[2026-11-17 12:00:00] [INFO] [game] 启动完成\n'.repeat(120), 360],
     ['[00:12.34]这一句歌词\n'.repeat(300), 300],
     ['[链接](https://a.example) '.repeat(200), 200]
   ])('日志、歌词、链接列表离上限很远: %#', (markdown, expected) => {

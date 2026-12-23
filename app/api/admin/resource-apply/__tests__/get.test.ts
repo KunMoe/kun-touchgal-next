@@ -7,29 +7,29 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_resource: {
+    game_resource: {
       findMany: findManyMock,
       count: countMock
     }
   }
 }))
 
-import { getPatchResourceApply } from '~/app/api/admin/resource-apply/get'
+import { getGameResourceApply } from '~/app/api/admin/resource-apply/get'
 import { adminResourceApplyPaginationSchema } from '~/validations/admin'
 import { RESOURCE_STATUS } from '~/constants/contentStatus'
 
-describe('getPatchResourceApply 查询过滤', () => {
+describe('getGameResourceApply 查询过滤', () => {
   beforeEach(() => {
     findManyMock.mockReset().mockResolvedValue([])
     countMock.mockReset().mockResolvedValue(0)
   })
 
-  it('无 search 时仅按待初审状态全量查询, 不附带 patch 分级过滤', async () => {
+  it('无 search 时仅按待初审状态全量查询, 不附带 game 分级过滤', async () => {
     const input = adminResourceApplyPaginationSchema.parse({
       page: 2,
       limit: 30
     })
-    await getPatchResourceApply(input)
+    await getGameResourceApply(input)
 
     const args = findManyMock.mock.calls[0][0]
     expect(args.where).toEqual({ status: RESOURCE_STATUS.awaitingApproval })
@@ -44,7 +44,7 @@ describe('getPatchResourceApply 查询过滤', () => {
       limit: 50,
       search: 'pan.example.com'
     })
-    await getPatchResourceApply(input)
+    await getGameResourceApply(input)
 
     const args = findManyMock.mock.calls[0][0]
     expect(args.where).toEqual({

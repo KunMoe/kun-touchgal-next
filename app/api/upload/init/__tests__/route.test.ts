@@ -24,7 +24,7 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 vi.mock('~/prisma', () => ({
   prisma: {
     user: { findUnique: userFindUniqueMock },
-    patch_resource: { findFirst: resourceFindFirstMock }
+    game_resource: { findFirst: resourceFindFirstMock }
   }
 }))
 

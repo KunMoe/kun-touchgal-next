@@ -5,10 +5,10 @@ import { cache } from 'react'
 import { notFound } from 'next/navigation'
 import { safeParseSchema } from '~/utils/actions/safeParseSchema'
 import { getCompanyById } from '~/app/api/company/service'
-import { getPatchByCompany } from '~/app/api/company/galgame/service'
+import { getGameByCompany } from '~/app/api/company/galgame/service'
 import {
   getCompanyByIdSchema,
-  getPatchByCompanySchema
+  getGameByCompanySchema
 } from '~/validations/company'
 import { getViewerContext } from '~/server/viewer/fromHeaders'
 
@@ -35,7 +35,7 @@ export const kunGetCompanyByIdActions = async (
 
 // 只有路由段里的会社 id 不合法才算不存在; 其余入参的校验失败与作品列表的失败仍以字符串返回
 export const kunGetCompanyPageDataActions = async (
-  params: z.infer<typeof getPatchByCompanySchema>
+  params: z.infer<typeof getGameByCompanySchema>
 ) => {
   const companyInput = safeParseSchema(getCompanyByIdSchema, {
     companyId: params.companyId
@@ -43,7 +43,7 @@ export const kunGetCompanyPageDataActions = async (
   if (typeof companyInput === 'string') {
     notFound()
   }
-  const input = safeParseSchema(getPatchByCompanySchema, params)
+  const input = safeParseSchema(getGameByCompanySchema, params)
   if (typeof input === 'string') {
     // 会社不存在优先于其余入参不合法: 否则页面是 200 的错误卡, generateMetadata 却抛 notFound
     await getCachedCompanyOrNotFound(companyInput.companyId)
@@ -53,7 +53,7 @@ export const kunGetCompanyPageDataActions = async (
   const companyPromise = getCachedCompanyOrNotFound(input.companyId)
   const responseResultPromise = getViewerContext()
     .then((ctx) => ctx.listView())
-    .then((view) => getPatchByCompany(input, view))
+    .then((view) => getGameByCompany(input, view))
     .then(
       (response) => ({ status: 'fulfilled' as const, response }),
       (error: unknown) => ({ status: 'rejected' as const, error })

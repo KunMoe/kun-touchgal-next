@@ -14,7 +14,7 @@ import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
 // 取锁顺序在真实 PostgreSQL 上的两事务复现 (运行方式见 dbContract.ts)。每个用例对应
 // server/db/locks.ts 的 LOCK_PROTOCOL 里一条已关闭的逆序。两组例外: 「删收藏夹与删游戏」守的是
 // 仍开着的 R6 (两边真的互等, 看的是被回滚的一方重放之后都做完); 末尾一组不是逆序, 是删游戏在
-// patch 行锁下才收集待清理内容 (同一种写法: 对手拿着锁, 被测入口停在它上面)。
+// game 行锁下才收集待清理内容 (同一种写法: 对手拿着锁, 被测入口停在它上面)。
 //
 // 写法: 「对手」是一条原生连接, 按对面那条路径的先后取两把锁; 被测的真实入口夹在两步之间
 // 起跑。入口得停在对手的第一把锁上, 而且此时手里没有对手第二步要的东西 —— 否则两边互等,
@@ -188,8 +188,8 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     return kunTestActor({ uid: user.id, role: 4, name: user.name })
   }
 
-  const newPatch = (userId: number) =>
-    prisma.patch.create({
+  const newGame = (userId: number) =>
+    prisma.game.create({
       data: {
         unique_id: randomUUID().slice(0, 8),
         name: 'lock order',
@@ -197,8 +197,8 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       }
     })
 
-  const newResource = (userId: number, patchId: number) =>
-    prisma.patch_resource.create({
+  const newResource = (userId: number, gameId: number) =>
+    prisma.game_resource.create({
       data: {
         section: 'galgame',
         type: ['pc'],
@@ -206,7 +206,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         platform: ['windows'],
         emulator_type: [],
         user_id: userId,
-        patch_id: patchId,
+        game_id: gameId,
         links: {
           create: [
             {
@@ -222,12 +222,12 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     })
 
   describe('R1 下载计数', () => {
-    // 对手是任何「资源行 → patch 行」的路径 (资源编辑、删除、迁移、删游戏)
-    it('先碰资源行、最后才碰 patch 行: 对手锁着资源行去拿 patch 行时不互等', async () => {
-      const { PUT } = await import('~/app/api/patch/resource/download/route')
+    // 对手是任何「资源行 → game 行」的路径 (资源编辑、删除、迁移、删游戏)
+    it('先碰资源行、最后才碰 game 行: 对手锁着资源行去拿 game 行时不互等', async () => {
+      const { PUT } = await import('~/app/api/game/resource/download/route')
       const owner = await newUser()
-      const patch = await newPatch(owner.id)
-      const resource = await newResource(owner.id, patch.id)
+      const game = await newGame(owner.id)
+      const resource = await newResource(owner.id, game.id)
       const [link] = resource.links
       verifyHeaderCookieMock.mockResolvedValue({ uid: owner.id })
 
@@ -239,15 +239,15 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           },
           second: {
             text: 'SELECT id FROM patch WHERE id = $1 FOR NO KEY UPDATE',
-            values: [patch.id]
+            values: [game.id]
           }
         },
         () =>
           PUT(
-            new Request('http://localhost/api/patch/resource/download', {
+            new Request('http://localhost/api/game/resource/download', {
               method: 'PUT',
               body: JSON.stringify({
-                patchId: patch.id,
+                gameId: game.id,
                 resourceId: resource.id,
                 linkId: link.id
               })
@@ -257,34 +257,34 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       expect(await response.json()).toEqual({})
       expect(
-        await prisma.patch_resource.findUnique({
+        await prisma.game_resource.findUnique({
           where: { id: resource.id },
           select: {
             download: true,
-            patch: { select: { download: true } },
+            game: { select: { download: true } },
             links: { select: { download: true } }
           }
         })
       ).toEqual({
         download: 1,
-        patch: { download: 1 },
+        game: { download: 1 },
         links: [{ download: 1 }]
       })
     })
   })
 
   describe('R2 发布被拦截的资源', () => {
-    // 对手是收回发布奖励的资源删除: patch 行 → 作者的 user 行。被拦截的资源不触发计数,
-    // INSERT 之后第一次碰 patch 行是写 resource_update_time
-    it('发奖励排在 patch 行之后: 对手锁着 patch 行去扣作者的萌萌点时不互等', async () => {
-      const { createPatchResource } =
-        await import('~/app/api/patch/resource/create')
+    // 对手是收回发布奖励的资源删除: game 行 → 作者的 user 行。被拦截的资源不触发计数,
+    // INSERT 之后第一次碰 game 行是写 resource_update_time
+    it('发奖励排在 game 行之后: 对手锁着 game 行去扣作者的萌萌点时不互等', async () => {
+      const { createGameResource } =
+        await import('~/app/api/game/resource/create')
       const { kunTestActor } =
         await import('~/app/api/utils/__tests__/kunTestActor')
       const author = await newUser()
-      const patch = await newPatch(author.id)
+      const game = await newGame(author.id)
       // 已有一条资源: 新发布的不走首个资源的人工初审, 而是送审并被拦截
-      await newResource(author.id, patch.id)
+      await newResource(author.id, game.id)
       moderation.enabled = true
       const before = await prisma.user.findUniqueOrThrow({
         where: { id: author.id },
@@ -295,7 +295,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         {
           first: {
             text: 'SELECT id FROM patch WHERE id = $1 FOR NO KEY UPDATE',
-            values: [patch.id]
+            values: [game.id]
           },
           second: {
             text: 'UPDATE "user" SET moemoepoint = moemoepoint - 3 WHERE id = $1',
@@ -303,9 +303,9 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           }
         },
         () =>
-          createPatchResource(
+          createGameResource(
             {
-              patchId: patch.id,
+              gameId: game.id,
               section: 'patch',
               name: '被拦截的资源',
               note: '',
@@ -352,18 +352,18 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
   describe('R3 资源删除与资源评论的审核任务', () => {
     // 对手是对资源评论的审核裁决: 评论行 → 任务行
     it('评论的待审任务在评论行随资源级联删掉之后才清: 对手锁着评论行去认领任务时不互等', async () => {
-      const { deleteResource } = await import('~/app/api/patch/resource/delete')
+      const { deleteResource } = await import('~/app/api/game/resource/delete')
       const { kunTestActor } =
         await import('~/app/api/utils/__tests__/kunTestActor')
       const author = await newUser()
-      const patch = await newPatch(author.id)
-      const resource = await newResource(author.id, patch.id)
-      const comment = await prisma.patch_comment.create({
+      const game = await newGame(author.id)
+      const resource = await newResource(author.id, game.id)
+      const comment = await prisma.game_comment.create({
         data: {
           content: '资源评论',
           status: 1,
           user_id: author.id,
-          patch_id: patch.id,
+          game_id: game.id,
           resource_id: resource.id
         }
       })
@@ -396,7 +396,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       expect(result).toEqual({})
       expect(
-        await prisma.patch_comment.count({ where: { id: comment.id } })
+        await prisma.game_comment.count({ where: { id: comment.id } })
       ).toBe(0)
       // 对手先认领了任务: 它已有结论, 留作历史
       expect(
@@ -409,18 +409,18 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
     // 对手是对资源评论的申诉处理: 评论行 → 申诉行
     it('评论的待处理申诉同样在删除之后才清: 对手锁着评论行去认领申诉时不互等', async () => {
-      const { deleteResource } = await import('~/app/api/patch/resource/delete')
+      const { deleteResource } = await import('~/app/api/game/resource/delete')
       const { kunTestActor } =
         await import('~/app/api/utils/__tests__/kunTestActor')
       const author = await newUser()
-      const patch = await newPatch(author.id)
-      const resource = await newResource(author.id, patch.id)
-      const comment = await prisma.patch_comment.create({
+      const game = await newGame(author.id)
+      const resource = await newResource(author.id, game.id)
+      const comment = await prisma.game_comment.create({
         data: {
           content: '资源评论',
           status: 2,
           user_id: author.id,
-          patch_id: patch.id,
+          game_id: game.id,
           resource_id: resource.id
         }
       })
@@ -473,18 +473,18 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
     // 上两条里任务与申诉被对手改成了有结论的。没有对手时, 待审的任务与待处理的申诉仍要被清掉
     it('没有并发时资源评论的待审任务与待处理申诉随资源删除清掉', async () => {
-      const { deleteResource } = await import('~/app/api/patch/resource/delete')
+      const { deleteResource } = await import('~/app/api/game/resource/delete')
       const { kunTestActor } =
         await import('~/app/api/utils/__tests__/kunTestActor')
       const author = await newUser()
-      const patch = await newPatch(author.id)
-      const resource = await newResource(author.id, patch.id)
-      const comment = await prisma.patch_comment.create({
+      const game = await newGame(author.id)
+      const resource = await newResource(author.id, game.id)
+      const comment = await prisma.game_comment.create({
         data: {
           content: '资源评论',
           status: 2,
           user_id: author.id,
-          patch_id: patch.id,
+          game_id: game.id,
           resource_id: resource.id
         }
       })
@@ -533,19 +533,19 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
   })
 
   describe('R4 删游戏与评论的变更', () => {
-    // 对手是删游戏: patch 行 → 级联的评论行。评论一侧先对 patch 行取 KEY SHARE 排在它后面,
-    // 不能先锁评论行、再经计数触发器去改 patch 行
-    it('屏蔽公开评论先钉住 patch 行: 对手拿着 patch 行去级联删评论时不互等', async () => {
+    // 对手是删游戏: game 行 → 级联的评论行。评论一侧先对 game 行取 KEY SHARE 排在它后面,
+    // 不能先锁评论行、再经计数触发器去改 game 行
+    it('屏蔽公开评论先钉住 game 行: 对手拿着 game 行去级联删评论时不互等', async () => {
       const { updateCommentShadowBan } =
         await import('~/app/api/admin/comment/shadow-ban/shadowBan')
       const admin = await newAdmin()
       const author = await newUser()
-      const patch = await newPatch(author.id)
-      const comment = await prisma.patch_comment.create({
+      const game = await newGame(author.id)
+      const comment = await prisma.game_comment.create({
         data: {
-          content: '公开的补丁级评论',
+          content: '公开的游戏级评论',
           user_id: author.id,
-          patch_id: patch.id
+          game_id: game.id
         }
       })
 
@@ -553,11 +553,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         {
           first: {
             text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
-            values: [patch.id]
+            values: [game.id]
           },
           second: {
             text: 'DELETE FROM patch WHERE id = $1',
-            values: [patch.id]
+            values: [game.id]
           }
         },
         () =>
@@ -566,20 +566,20 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       // 游戏先删完, 屏蔽在锁下发现评论已经不在
       expect(result).toBe('未找到该评论')
-      expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+      expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
     })
 
-    it('作者删除自己的公开评论先钉住 patch 行', async () => {
-      const { deleteComment } = await import('~/app/api/patch/comment/delete')
+    it('作者删除自己的公开评论先钉住 game 行', async () => {
+      const { deleteComment } = await import('~/app/api/game/comment/delete')
       const { kunTestActor } =
         await import('~/app/api/utils/__tests__/kunTestActor')
       const author = await newUser()
-      const patch = await newPatch(author.id)
-      const comment = await prisma.patch_comment.create({
+      const game = await newGame(author.id)
+      const comment = await prisma.game_comment.create({
         data: {
-          content: '公开的补丁级评论',
+          content: '公开的游戏级评论',
           user_id: author.id,
-          patch_id: patch.id
+          game_id: game.id
         }
       })
 
@@ -587,11 +587,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         {
           first: {
             text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
-            values: [patch.id]
+            values: [game.id]
           },
           second: {
             text: 'DELETE FROM patch WHERE id = $1',
-            values: [patch.id]
+            values: [game.id]
           }
         },
         () =>
@@ -602,22 +602,22 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       )
 
       expect(typeof result).toBe('string')
-      expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+      expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
     })
 
     // 审核裁决与申诉处理自己先锁评论行、再调命令: 命令里的钉锁排在评论行之后就晚了,
     // 这两个入口要自己先钉
-    it('审核通过待审的评论先钉住 patch 行', async () => {
+    it('审核通过待审的评论先钉住 game 行', async () => {
       const { applyModerationVerdict } =
         await import('~/server/moderation/apply')
       const author = await newUser()
-      const patch = await newPatch(author.id)
-      const comment = await prisma.patch_comment.create({
+      const game = await newGame(author.id)
+      const comment = await prisma.game_comment.create({
         data: {
-          content: '待审的补丁级评论',
+          content: '待审的游戏级评论',
           status: 1,
           user_id: author.id,
-          patch_id: patch.id
+          game_id: game.id
         }
       })
       const task = await prisma.moderation_task.create({
@@ -637,30 +637,30 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         {
           first: {
             text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
-            values: [patch.id]
+            values: [game.id]
           },
           second: {
             text: 'DELETE FROM patch WHERE id = $1',
-            values: [patch.id]
+            values: [game.id]
           }
         },
         () => applyModerationVerdict({ task, approved: true })
       )
 
-      expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+      expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
     })
 
-    it('通过隐藏评论的申诉先钉住 patch 行', async () => {
+    it('通过隐藏评论的申诉先钉住 game 行', async () => {
       const { handleAppeal } = await import('~/app/api/admin/appeal/handle')
       const admin = await newAdmin()
       const author = await newUser()
-      const patch = await newPatch(author.id)
-      const comment = await prisma.patch_comment.create({
+      const game = await newGame(author.id)
+      const comment = await prisma.game_comment.create({
         data: {
-          content: '被隐藏的补丁级评论',
+          content: '被隐藏的游戏级评论',
           status: 2,
           user_id: author.id,
-          patch_id: patch.id
+          game_id: game.id
         }
       })
       const rejected = await prisma.moderation_task.create({
@@ -686,11 +686,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         {
           first: {
             text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
-            values: [patch.id]
+            values: [game.id]
           },
           second: {
             text: 'DELETE FROM patch WHERE id = $1',
-            values: [patch.id]
+            values: [game.id]
           }
         },
         () => handleAppeal({ appealId: appeal.id, approve: true }, admin)
@@ -698,29 +698,29 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       // 游戏先删完, 申诉处理在锁下发现评论已经不在
       expect(typeof result).toBe('string')
-      expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+      expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
     })
 
     // 钉锁靠的是 PostgreSQL 的两条行为: KEY SHARE 与 FOR NO KEY UPDATE 相容; 已经拿着 KEY
     // SHARE 的事务再取 NO KEY UPDATE 时, 不排到正在等这一行的 DELETE 后面。两条评论变更都钉着
-    // 同一个 patch 行、删游戏排在它们后面, 三方都要走得完。数据库升级后这里变红: 钉锁的做法
+    // 同一个 game 行、删游戏排在它们后面, 三方都要走得完。数据库升级后这里变红: 钉锁的做法
     // 要重新评估
-    it('两条评论变更钉着同一个 patch 行、删游戏排在后面: 各自升级到写锁, 三方都走完', async () => {
+    it('两条评论变更钉着同一个 game 行、删游戏排在后面: 各自升级到写锁, 三方都走完', async () => {
       const { updateCommentShadowBan } =
         await import('~/app/api/admin/comment/shadow-ban/shadowBan')
       const admin = await newAdmin()
       const author = await newUser()
-      const patch = await newPatch(author.id)
+      const game = await newGame(author.id)
       const [first, second] = await Promise.all(
         ['一', '二'].map((content) =>
-          prisma.patch_comment.create({
-            data: { content, user_id: author.id, patch_id: patch.id }
+          prisma.game_comment.create({
+            data: { content, user_id: author.id, game_id: game.id }
           })
         )
       )
 
-      // 两个闸门各占一条评论行: 两次屏蔽都钉住 patch 行之后停在各自的评论行上
-      const [gateA, gateB, game, observer] = [
+      // 两个闸门各占一条评论行: 两次屏蔽都钉住 game 行之后停在各自的评论行上
+      const [gateA, gateB, deleter, observer] = [
         await connect(),
         await connect(),
         await connect(),
@@ -752,8 +752,8 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           await waitForBlockedBy(observer, await backendPid(gateB))
         ]
         // 删游戏排在两个钉锁者后面。一行上有多个持锁者时它逐个等, 这一刻等的是哪一个不定
-        const gamePid = await backendPid(game)
-        gameDelete = game.query('DELETE FROM patch WHERE id = $1', [patch.id])
+        const gamePid = await backendPid(deleter)
+        gameDelete = deleter.query('DELETE FROM patch WHERE id = $1', [game.id])
         for (let i = 0; ; i++) {
           const { rows } = await observer.query<{ blockers: number[] }>(
             'SELECT pg_blocking_pids($1::int) AS blockers',
@@ -785,25 +785,25 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         await gameDelete?.catch(() => undefined)
       }
 
-      expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+      expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
     })
   })
 
   describe('R9 资源删除与它下面的评论', () => {
-    // 对手是一批里既有这个资源下的评论、又有同一补丁公开补丁级评论的评论批删:
-    // 钉住 patch 行 (KS) 并锁评论行 → patch 行的写锁
-    it('先锁资源下的评论行、再拿 patch 行: 对手锁着资源评论去拿 patch 行的写锁时不互等', async () => {
-      const { deleteResource } = await import('~/app/api/patch/resource/delete')
+    // 对手是一批里既有这个资源下的评论、又有同一游戏公开游戏级评论的评论批删:
+    // 钉住 game 行 (KS) 并锁评论行 → game 行的写锁
+    it('先锁资源下的评论行、再拿 game 行: 对手锁着资源评论去拿 game 行的写锁时不互等', async () => {
+      const { deleteResource } = await import('~/app/api/game/resource/delete')
       const { kunTestActor } =
         await import('~/app/api/utils/__tests__/kunTestActor')
       const author = await newUser()
-      const patch = await newPatch(author.id)
-      const resource = await newResource(author.id, patch.id)
-      const comment = await prisma.patch_comment.create({
+      const game = await newGame(author.id)
+      const resource = await newResource(author.id, game.id)
+      const comment = await prisma.game_comment.create({
         data: {
           content: '资源评论',
           user_id: author.id,
-          patch_id: patch.id,
+          game_id: game.id,
           resource_id: resource.id
         }
       })
@@ -821,7 +821,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           },
           second: {
             text: 'SELECT id FROM patch WHERE id = $1 FOR NO KEY UPDATE',
-            values: [patch.id]
+            values: [game.id]
           }
         },
         () =>
@@ -833,27 +833,27 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       expect(result).toEqual({})
       expect(
-        await prisma.patch_resource.count({ where: { id: resource.id } })
+        await prisma.game_resource.count({ where: { id: resource.id } })
       ).toBe(0)
       expect(
-        await prisma.patch_comment.count({ where: { id: comment.id } })
+        await prisma.game_comment.count({ where: { id: comment.id } })
       ).toBe(0)
     })
   })
 
   describe('R6 取消收藏与删游戏', () => {
-    // 对手是删游戏: patch 行 → 级联的收藏关系行。取消收藏删关系行之后, 计数触发器要改 patch 行:
-    // 先对 patch 行取 KEY SHARE 排在删游戏后面, 不能先拿着关系行再去等 patch 行
-    it('取消收藏先钉住 patch 行: 对手拿着 patch 行去级联删收藏关系时不互等', async () => {
-      const { PUT } = await import('~/app/api/patch/favorite/route')
+    // 对手是删游戏: game 行 → 级联的收藏关系行。取消收藏删关系行之后, 计数触发器要改 game 行:
+    // 先对 game 行取 KEY SHARE 排在删游戏后面, 不能先拿着关系行再去等 game 行
+    it('取消收藏先钉住 game 行: 对手拿着 game 行去级联删收藏关系时不互等', async () => {
+      const { PUT } = await import('~/app/api/game/favorite/route')
       const owner = await newUser()
       const fan = await newUser()
-      const patch = await newPatch(owner.id)
-      const folder = await prisma.user_patch_favorite_folder.create({
+      const game = await newGame(owner.id)
+      const folder = await prisma.user_game_favorite_folder.create({
         data: { name: 'lock order', user_id: fan.id }
       })
-      await prisma.user_patch_favorite_folder_relation.create({
-        data: { folder_id: folder.id, patch_id: patch.id }
+      await prisma.user_game_favorite_folder_relation.create({
+        data: { folder_id: folder.id, game_id: game.id }
       })
       verifyHeaderCookieMock.mockResolvedValue({ uid: fan.id })
 
@@ -861,19 +861,19 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         {
           first: {
             text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
-            values: [patch.id]
+            values: [game.id]
           },
           second: {
             text: 'DELETE FROM patch WHERE id = $1',
-            values: [patch.id]
+            values: [game.id]
           }
         },
         () =>
           PUT(
-            new Request('http://localhost/api/patch/favorite', {
+            new Request('http://localhost/api/game/favorite', {
               method: 'PUT',
               body: JSON.stringify({
-                patchId: patch.id,
+                gameId: game.id,
                 folderId: folder.id,
                 isAdd: false
               })
@@ -883,28 +883,28 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       // 游戏先删完, 取消收藏在锁下发现它已经不在
       expect(await response.json()).toBe('未找到 Galgame')
-      expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+      expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
     })
 
     // 钉住之后同一条语句里触发器再把锁升到写锁: 游戏还在时照常取消
     it('没有并发时照常取消收藏, 收藏数回到 0', async () => {
-      const { PUT } = await import('~/app/api/patch/favorite/route')
+      const { PUT } = await import('~/app/api/game/favorite/route')
       const owner = await newUser()
       const fan = await newUser()
-      const patch = await newPatch(owner.id)
-      const folder = await prisma.user_patch_favorite_folder.create({
+      const game = await newGame(owner.id)
+      const folder = await prisma.user_game_favorite_folder.create({
         data: { name: 'lock order', user_id: fan.id }
       })
-      await prisma.user_patch_favorite_folder_relation.create({
-        data: { folder_id: folder.id, patch_id: patch.id }
+      await prisma.user_game_favorite_folder_relation.create({
+        data: { folder_id: folder.id, game_id: game.id }
       })
       verifyHeaderCookieMock.mockResolvedValue({ uid: fan.id })
 
       const response = await PUT(
-        new Request('http://localhost/api/patch/favorite', {
+        new Request('http://localhost/api/game/favorite', {
           method: 'PUT',
           body: JSON.stringify({
-            patchId: patch.id,
+            gameId: game.id,
             folderId: folder.id,
             isAdd: false
           })
@@ -913,8 +913,8 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       expect(await response.json()).toEqual({ added: false, isFavorite: false })
       expect(
-        await prisma.patch.findUniqueOrThrow({
-          where: { id: patch.id },
+        await prisma.game.findUniqueOrThrow({
+          where: { id: game.id },
           select: { favorite_count: true }
         })
       ).toEqual({ favorite_count: 0 })
@@ -922,7 +922,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
   })
 
   describe('R6 删收藏夹与删游戏 (仍开着的逆序, 靠重试)', () => {
-    // 删收藏夹经级联删收藏关系行, 计数触发器随即去改 patch 行; 对手删游戏拿着 patch 行去级联删
+    // 删收藏夹经级联删收藏关系行, 计数触发器随即去改 game 行; 对手删游戏拿着 game 行去级联删
     // 同一条关系行。这一对没有关掉 (级联钉不住), 两边真的互等: 先开始等的删收藏夹被数据库回滚,
     // 它带 retry, 重放时对手已经删完
     it('删收藏夹被判死锁回滚之后重放: 游戏先删完, 收藏夹照常删掉', async () => {
@@ -930,23 +930,23 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         await import('~/app/api/user/profile/favorite/folder/delete')
       const owner = await newUser()
       const fan = await newUser()
-      const patch = await newPatch(owner.id)
-      const folder = await prisma.user_patch_favorite_folder.create({
+      const game = await newGame(owner.id)
+      const folder = await prisma.user_game_favorite_folder.create({
         data: { name: 'lock order', user_id: fan.id }
       })
-      await prisma.user_patch_favorite_folder_relation.create({
-        data: { folder_id: folder.id, patch_id: patch.id }
+      await prisma.user_game_favorite_folder_relation.create({
+        data: { folder_id: folder.id, game_id: game.id }
       })
 
       const result = await raceAgainst(
         {
           first: {
             text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
-            values: [patch.id]
+            values: [game.id]
           },
           second: {
             text: 'DELETE FROM patch WHERE id = $1',
-            values: [patch.id]
+            values: [game.id]
           }
         },
         () => deleteFolder({ folderId: folder.id }, fan.id),
@@ -955,31 +955,31 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       expect(result).toEqual({})
       expect(
-        await prisma.user_patch_favorite_folder.count({
+        await prisma.user_game_favorite_folder.count({
           where: { id: folder.id }
         })
       ).toBe(0)
-      expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+      expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
     })
   })
 
   describe('R10 取消评论点赞与删评论', () => {
-    // 对手是删评论 (删资源同形): 钉 patch 行并锁评论行 → 按链接删这条评论的站内信 → 删评论行,
+    // 对手是删评论 (删资源同形): 钉 game 行并锁评论行 → 按链接删这条评论的站内信 → 删评论行,
     // 级联到点赞行。取消点赞是点赞行 → 这条赞的站内信: 先对评论行取 KEY SHARE 排在对手后面,
     // 不能拿着点赞行再去等站内信
     it('取消点赞先钉住评论行: 对手删掉这条赞的站内信、再去级联删点赞行时不互等', async () => {
-      const { PUT } = await import('~/app/api/patch/comment/like/route')
+      const { PUT } = await import('~/app/api/game/comment/like/route')
       const author = await newUser()
       const fan = await newUser()
-      const patch = await newPatch(author.id)
-      const comment = await prisma.patch_comment.create({
+      const game = await newGame(author.id)
+      const comment = await prisma.game_comment.create({
         data: {
           content: '被点赞的评论',
           user_id: author.id,
-          patch_id: patch.id
+          game_id: game.id
         }
       })
-      await prisma.user_patch_comment_like_relation.create({
+      await prisma.user_game_comment_like_relation.create({
         data: { user_id: fan.id, comment_id: comment.id }
       })
       const notice = await prisma.user_message.create({
@@ -988,7 +988,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           content: '赞了您的评论：被点赞的评论',
           sender_id: fan.id,
           recipient_id: author.id,
-          link: `/${patch.unique_id}?tab=comments&commentId=${comment.id}`
+          link: `/${game.unique_id}?tab=comments&commentId=${comment.id}`
         }
       })
       verifyHeaderCookieMock.mockResolvedValue({ uid: fan.id })
@@ -1017,7 +1017,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         },
         () =>
           PUT(
-            new Request('http://localhost/api/patch/comment/like', {
+            new Request('http://localhost/api/game/comment/like', {
               method: 'PUT',
               body: JSON.stringify({ commentId: comment.id, isLike: false })
             }) as unknown as Parameters<typeof PUT>[0]
@@ -1027,7 +1027,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       // 评论先删完, 取消点赞在锁下发现它已经不在
       expect(await response.json()).toBe('未找到评论')
       expect(
-        await prisma.patch_comment.count({ where: { id: comment.id } })
+        await prisma.game_comment.count({ where: { id: comment.id } })
       ).toBe(0)
     })
   })
@@ -1038,8 +1038,8 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         (section, type, language, platform, emulator_type, status, user_id, patch_id, updated)
       VALUES ('patch', '{patch}', '{zh-Hans}', '{windows}', '{}', 3, $1, $2, now())`
 
-    // 对手是一次还没提交的发布: 内容行的 INSERT 经外键检查拿着 patch 行的 KS, 随后写它的
-    // 待审任务、提交。删游戏要是在锁住 patch 行之前就收集了 id, 这条内容随级联删掉,
+    // 对手是一次还没提交的发布: 内容行的 INSERT 经外键检查拿着 game 行的 KS, 随后写它的
+    // 待审任务、提交。删游戏要是在锁住 game 行之前就收集了 id, 这条内容随级联删掉,
     // 任务却不在清理集合里, 留成孤儿
     it.each([
       {
@@ -1066,36 +1066,36 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
                FROM patch_resource WHERE patch_id = $1`
       }
     ])(
-      '锁住 patch 行之后才收集 ($kind): 排在前面提交的待审内容随游戏删掉, 它的任务一并清掉',
+      '锁住 game 行之后才收集 ($kind): 排在前面提交的待审内容随游戏删掉, 它的任务一并清掉',
       async ({ insert, task }) => {
-        const { deletePatchById } = await import('~/server/patch/delete')
+        const { deleteGameById } = await import('~/server/game/delete')
         const admin = await newAdmin()
         const author = await newUser()
-        const patch = await newPatch(author.id)
+        const game = await newGame(author.id)
 
         const result = await raceAgainst(
           {
-            first: { text: insert, values: [author.id, patch.id] },
-            second: { text: task, values: [patch.id] }
+            first: { text: insert, values: [author.id, game.id] },
+            second: { text: task, values: [game.id] }
           },
-          () => deletePatchById({ patchId: patch.id }, admin)
+          () => deleteGameById({ gameId: game.id }, admin)
         )
 
         expect(result).toEqual({})
-        expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+        expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
         expect(
           await prisma.moderation_task.count({ where: { user_id: author.id } })
         ).toBe(0)
       }
     )
 
-    // 链接同理: 对手发布的新资源带一条 s3 链接。资源与链接读在 patch 行锁之前的话, 对象随级联
+    // 链接同理: 对手发布的新资源带一条 s3 链接。资源与链接读在 game 行锁之前的话, 对象随级联
     // 失去最后一个引用, 却没有进删除出箱
-    it('锁住 patch 行之后才读资源与链接: 排在前面提交的新资源的 s3 对象进删除出箱', async () => {
-      const { deletePatchById } = await import('~/server/patch/delete')
+    it('锁住 game 行之后才读资源与链接: 排在前面提交的新资源的 s3 对象进删除出箱', async () => {
+      const { deleteGameById } = await import('~/server/game/delete')
       const admin = await newAdmin()
       const author = await newUser()
-      const patch = await newPatch(author.id)
+      const game = await newGame(author.id)
       const s3Key = `patch/lock-order/${randomUUID()}.zip`
 
       try {
@@ -1103,20 +1103,20 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           {
             first: {
               text: INSERT_PENDING_RESOURCE,
-              values: [author.id, patch.id]
+              values: [author.id, game.id]
             },
             second: {
               text: `INSERT INTO patch_resource_link (storage, s3_key, content, resource_id, updated)
                      SELECT 's3', $2, 'https://example.com/window.zip', id, now()
                      FROM patch_resource WHERE patch_id = $1`,
-              values: [patch.id, s3Key]
+              values: [game.id, s3Key]
             }
           },
-          () => deletePatchById({ patchId: patch.id }, admin)
+          () => deleteGameById({ gameId: game.id }, admin)
         )
 
         expect(result).toEqual({})
-        expect(await prisma.patch.count({ where: { id: patch.id } })).toBe(0)
+        expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
         expect(
           await prisma.s3_deletion_outbox.count({ where: { s3_key: s3Key } })
         ).toBe(1)

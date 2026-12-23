@@ -35,8 +35,8 @@ const subject = (
   text: 'comment',
   authorId: 7,
   authorName: 'kun',
-  patchName: '游戏名',
-  patchUniqueId: 'patch-10',
+  gameName: '游戏名',
+  gameUniqueId: 'game-10',
   resourceId: null,
   parent: null,
   resourceOwnerId: null,
@@ -57,7 +57,7 @@ describe('planCommentNotifications', () => {
         content: `回复了您的评论：${'p'.repeat(107)}`,
         sender_id: 7,
         recipient_id: 9,
-        link: '/patch-10?tab=comments&commentId=11'
+        link: '/game-10?tab=comments&commentId=11'
       }
     ])
   })
@@ -77,7 +77,7 @@ describe('planCommentNotifications', () => {
         content: `评论了您发布的资源：${'c'.repeat(107)}`,
         sender_id: 7,
         recipient_id: 3,
-        link: '/patch-10/resource/5?commentId=11'
+        link: '/game-10/resource/5?commentId=11'
       }
     ])
   })
@@ -97,7 +97,7 @@ describe('planCommentNotifications', () => {
         content: '回复了您的评论：parent',
         sender_id: 7,
         recipient_id: 9,
-        link: '/patch-10/resource/42?commentId=11'
+        link: '/game-10/resource/42?commentId=11'
       }
     ])
   })
@@ -115,7 +115,7 @@ describe('planCommentNotifications', () => {
       content: `kun 在「游戏名」的评论区提到了您\n@a ${'字'.repeat(47)}`,
       sender_id: 7,
       recipient_id: 5,
-      link: '/patch-10?tab=comments&commentId=11'
+      link: '/game-10?tab=comments&commentId=11'
     })
   })
 
@@ -180,7 +180,7 @@ const row = (overrides: Record<string, unknown> = {}) => ({
   content: 'comment',
   user_id: 7,
   resource_id: null,
-  patch: { name: '游戏名', unique_id: 'patch-10' },
+  game: { name: '游戏名', unique_id: 'game-10' },
   user: { name: 'kun', role: 1 },
   parent: null,
   resource: null,
@@ -205,25 +205,25 @@ beforeEach(() => {
 
 describe('onCommentPublished', () => {
   it('评论已不存在时什么都不做', async () => {
-    rec.on('patch_comment.findUnique', null)
+    rec.on('game_comment.findUnique', null)
 
     await onCommentPublished(11)
 
-    expect(outsideLabels()).toEqual(['patch_comment.findUnique'])
+    expect(outsideLabels()).toEqual(['game_comment.findUnique'])
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
   })
 
   it('没有要通知的人时不查重也不写入', async () => {
-    rec.on('patch_comment.findUnique', row())
+    rec.on('game_comment.findUnique', row())
 
     await onCommentPublished(11)
 
-    expect(outsideLabels()).toEqual(['patch_comment.findUnique'])
+    expect(outsideLabels()).toEqual(['game_comment.findUnique'])
   })
 
   it('写入通知后才失效收件人的未读缓存, 每人一次', async () => {
     rec.on(
-      'patch_comment.findUnique',
+      'game_comment.findUnique',
       row({
         content: '[@p](/user/9/comment) 你好',
         parent: { user_id: 9, content: 'parent' }
@@ -253,7 +253,7 @@ describe('onCommentPublished', () => {
   it('通知正文取评论与父评论落库 HTML 的显示文本', async () => {
     const version = KUN_MARKDOWN_PROFILES.comment.version
     rec.on(
-      'patch_comment.findUnique',
+      'game_comment.findUnique',
       row({
         content: '[@a](/user/5/comment) 看 <https://a.example>',
         content_html:
@@ -271,7 +271,7 @@ describe('onCommentPublished', () => {
     await onCommentPublished(11)
 
     const select = (
-      rec.outside.find((item) => item.label === 'patch_comment.findUnique')
+      rec.outside.find((item) => item.label === 'game_comment.findUnique')
         ?.args as { select: Record<string, unknown> }
     ).select
     expect(select).toMatchObject({
@@ -297,7 +297,7 @@ describe('onCommentPublished', () => {
 
   it('父评论的落库 HTML 版本落后时引用它的原文, 不重渲染', async () => {
     rec.on(
-      'patch_comment.findUnique',
+      'game_comment.findUnique',
       row({
         parent: {
           user_id: 9,
@@ -324,7 +324,7 @@ describe('onCommentPublished', () => {
   // 父评论被编辑后正文不同, 按全字段比对就会再发一条
   it('三类通知都按 (type, sender, recipient, link) 去重, 不比对正文', async () => {
     rec.on(
-      'patch_comment.findUnique',
+      'game_comment.findUnique',
       row({
         content: '[@a](/user/5/comment) [@b](/user/6/comment)',
         parent: { user_id: 9, content: '编辑后的父评论' }
@@ -344,7 +344,7 @@ describe('onCommentPublished', () => {
         type: { in: ['comment', 'mention'] },
         sender_id: 7,
         recipient_id: { in: [9, 5, 6] },
-        link: '/patch-10?tab=comments&commentId=11'
+        link: '/game-10?tab=comments&commentId=11'
       },
       select: { type: true, recipient_id: true }
     })
@@ -356,7 +356,7 @@ describe('onCommentPublished', () => {
 
   it('已全部通知过时不再写入', async () => {
     rec.on(
-      'patch_comment.findUnique',
+      'game_comment.findUnique',
       row({ resource_id: 5, resource: { user_id: 3 } })
     )
     rec.on('user_message.findMany', [{ type: 'comment', recipient_id: 3 }])
@@ -370,7 +370,7 @@ describe('onCommentPublished', () => {
   // 提及的 uid 取自正文, 可以是任意数字; 不过滤的话 createMany 撞外键, 整批通知都发不出去
   it('提及了不存在的用户时跳过它, 其余通知照发', async () => {
     rec.on(
-      'patch_comment.findUnique',
+      'game_comment.findUnique',
       row({
         content: '[@ghost](/user/404/comment) [@a](/user/5/comment)',
         parent: { user_id: 9, content: 'parent' }
@@ -395,7 +395,7 @@ describe('onCommentPublished', () => {
   // 回复者在正文里写一个就能让父评论作者收不到回复通知
   it('提及了越界的 uid 时不带进任何查询, 其余通知照发', async () => {
     rec.on(
-      'patch_comment.findUnique',
+      'game_comment.findUnique',
       row({
         content: '[@x](/user/2147483648/comment) [@a](/user/5/comment)',
         parent: { user_id: 9, content: 'parent' }
@@ -422,7 +422,7 @@ describe('onCommentPublished', () => {
   // 提及跨评论无界: 每一轮 (即时发布、审核通过后的补发、编辑后重审) 按真正新增的收件人计费
   it('只按去重、剔除不存在的用户之后新增的提及收件人向评论者计费', async () => {
     rec.on(
-      'patch_comment.findUnique',
+      'game_comment.findUnique',
       row({
         content:
           '[@a](/user/5/comment) [@b](/user/6/comment) [@ghost](/user/404/comment)',
@@ -448,7 +448,7 @@ describe('onCommentPublished', () => {
 
   it('没有新增的提及时不计费', async () => {
     rec.on(
-      'patch_comment.findUnique',
+      'game_comment.findUnique',
       row({ parent: { user_id: 9, content: 'parent' } })
     )
 
@@ -465,7 +465,7 @@ describe('onCommentPublished', () => {
       retryAfterSec: 3600
     })
     rec.on(
-      'patch_comment.findUnique',
+      'game_comment.findUnique',
       row({
         content: '[@a](/user/5/comment) [@b](/user/6/comment)',
         parent: { user_id: 9, content: 'parent' }
@@ -492,10 +492,7 @@ describe('onCommentPublished', () => {
       per: 'uid',
       retryAfterSec: 3600
     })
-    rec.on(
-      'patch_comment.findUnique',
-      row({ content: '[@a](/user/5/comment)' })
-    )
+    rec.on('game_comment.findUnique', row({ content: '[@a](/user/5/comment)' }))
 
     await onCommentPublished(11)
 
@@ -506,7 +503,7 @@ describe('onCommentPublished', () => {
   it('写入失败只记日志, 不向调用方抛错', async () => {
     const failure = new Error('fk violation')
     rec.on(
-      'patch_comment.findUnique',
+      'game_comment.findUnique',
       row({ parent: { user_id: 9, content: 'parent' } })
     )
     rec.on('user_message.createMany', () => {

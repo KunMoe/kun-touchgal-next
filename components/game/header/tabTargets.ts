@@ -1,0 +1,33 @@
+import { readGameTabTargets } from '~/utils/game/gameLink'
+import type { GameTabTargets } from '~/utils/game/gameLink'
+
+interface SearchParamsGetter {
+  get: (key: string) => string | null
+}
+
+// 切 tab 会把其它 tab 的深链参数从 URL 剥掉. 保活的隐藏面板若随之拿到 null, 评论会
+// 在隐藏时重拉并重挂载 (各楼的折叠状态与没发出的回复草稿随之丢失), 评价会被整体
+// 重置. 故每组目标只会被新的深链替换, 不因剥参数而清空; 资源的分区与 id 成组替换
+export const mergeGameTabTargets = (
+  current: GameTabTargets,
+  searchParams: SearchParamsGetter
+): GameTabTargets => {
+  const next = readGameTabTargets(searchParams)
+  const hasResourceTarget =
+    next.resourceId !== null || next.resourceSection !== null
+  const merged: GameTabTargets = {
+    commentId: next.commentId ?? current.commentId,
+    ratingId: next.ratingId ?? current.ratingId,
+    resourceId: hasResourceTarget ? next.resourceId : current.resourceId,
+    resourceSection: hasResourceTarget
+      ? next.resourceSection
+      : current.resourceSection
+  }
+
+  const unchanged =
+    merged.commentId === current.commentId &&
+    merged.ratingId === current.ratingId &&
+    merged.resourceId === current.resourceId &&
+    merged.resourceSection === current.resourceSection
+  return unchanged ? current : merged
+}

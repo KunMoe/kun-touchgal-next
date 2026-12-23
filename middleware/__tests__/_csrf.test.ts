@@ -11,8 +11,8 @@ const DEV = 'http://127.0.0.1:3000'
 const PROD = 'https://image.touchgal.moyu.moe'
 
 beforeAll(async () => {
-  vi.stubEnv('NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV', DEV)
-  vi.stubEnv('NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD', PROD)
+  vi.stubEnv('NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV', DEV)
+  vi.stubEnv('NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD', PROD)
   const mod = await import('~/middleware/_csrf')
   verifyKunCsrf = mod.verifyKunCsrf
   HEADER = mod.KUN_CSRF_HEADER
@@ -120,8 +120,8 @@ describe('verifyKunCsrf', () => {
 describe('verifyKunCsrf: env 缺失时 fail-closed', () => {
   it('未配置任何允许来源时, 结构合法的写请求仍被拒绝', async () => {
     vi.resetModules()
-    vi.stubEnv('NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV', '')
-    vi.stubEnv('NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD', '')
+    vi.stubEnv('NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV', '')
+    vi.stubEnv('NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD', '')
     const mod = await import('~/middleware/_csrf')
     const req = {
       method: 'POST',

@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma'
-import { getPatchByCompanySchema } from '~/validations/company'
+import { getGameByCompanySchema } from '~/validations/company'
 import { GalgameCardSelectField, toGalgameCard } from '~/constants/api/select'
 import {
   buildGalgameDateFilter,
@@ -21,19 +21,19 @@ import { MeiliBadRequestError, withMeiliEngine } from '~/server/search/failure'
 import { fetchGalgameCardsByIds } from '~/server/galgame/cards'
 import { kunPageSlice } from '~/server/db/offsetPage'
 import {
-  toPatchWhere,
+  toGameWhere,
   toSearchVisibility,
-  type PatchVisibility,
+  type GameVisibility,
   type PublicListView
-} from '~/server/viewer/patchVisibility'
+} from '~/server/viewer/gameVisibility'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 
-// 索引只给这一页的 id 与总数, 卡片由 queryPatchByCompany 回 PG 取
-const getPatchIdsByCompanyFromSearch = async (
-  input: z.infer<typeof getPatchByCompanySchema>,
+// 索引只给这一页的 id 与总数, 卡片由 queryGameByCompany 回 PG 取
+const getGameIdsByCompanyFromSearch = async (
+  input: z.infer<typeof getGameByCompanySchema>,
   years: string[],
   months: string[],
-  visibility: PatchVisibility
+  visibility: GameVisibility
 ) => {
   const filter = buildGalgameSearchFilter({
     selectedType: input.selectedType,
@@ -62,11 +62,11 @@ const getPatchIdsByCompanyFromSearch = async (
 }
 
 // basic 引擎 (PG): Meilisearch 未启用时的唯一实现, 启用时是它出故障后的降级, 勿删
-const legacyGetPatchByCompany = async (
-  input: z.infer<typeof getPatchByCompanySchema>,
+const legacyGetGameByCompany = async (
+  input: z.infer<typeof getGameByCompanySchema>,
   years: string[],
   months: string[],
-  visibilityWhere: Prisma.patchWhereInput
+  visibilityWhere: Prisma.gameWhereInput
 ) => {
   const {
     companyId,
@@ -95,12 +95,12 @@ const legacyGetPatchByCompany = async (
   }
 
   const [data, total] = await Promise.all([
-    prisma.patch.findMany({
+    prisma.game.findMany({
       where,
       select: GalgameCardSelectField,
       ...kunPageSlice(input, orderBy)
     }),
-    prisma.patch.count({
+    prisma.game.count({
       where
     })
   ])
@@ -110,16 +110,15 @@ const legacyGetPatchByCompany = async (
   return { galgames, total }
 }
 
-const queryPatchByCompany = async (
-  input: z.infer<typeof getPatchByCompanySchema>,
+const queryGameByCompany = async (
+  input: z.infer<typeof getGameByCompanySchema>,
   years: string[],
   months: string[],
-  visibility: PatchVisibility
+  visibility: GameVisibility
 ) => {
   const result = await withMeiliEngine(
-    () => getPatchIdsByCompanyFromSearch(input, years, months, visibility),
-    () =>
-      legacyGetPatchByCompany(input, years, months, toPatchWhere(visibility))
+    () => getGameIdsByCompanyFromSearch(input, years, months, visibility),
+    () => legacyGetGameByCompany(input, years, months, toGameWhere(visibility))
   )
   if (result.engine === 'basic') {
     return result.value
@@ -131,8 +130,8 @@ const queryPatchByCompany = async (
   }
 }
 
-export const getPatchByCompany = async (
-  input: z.infer<typeof getPatchByCompanySchema>,
+export const getGameByCompany = async (
+  input: z.infer<typeof getGameByCompanySchema>,
   view: PublicListView
 ) => {
   const years = parseGalgameFilterArray(input.yearString)
@@ -152,7 +151,7 @@ export const getPatchByCompany = async (
       years,
       months,
       view,
-      query: () => queryPatchByCompany(input, years, months, view.visibility)
+      query: () => queryGameByCompany(input, years, months, view.visibility)
     })
   } catch (error) {
     // 筛选值被 Meilisearch 判为非法 (如年份里带孤立代理): 不换引擎, 当业务错误回出

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
 import { generateKunMetadataTemplate } from '../metadata'
-import type { Patch, PatchIntroduction } from '~/types/api/patch'
+import type { Game, GameIntroduction } from '~/types/api/game'
 
 // 简介取真实渲染管线的产物: 描述的来源是读者实际拿到的 HTML。
 // 关掉 Redis 配置让渲染不走缓存, 测试不触网
@@ -10,7 +10,7 @@ beforeAll(() => {
   vi.stubEnv('REDIS_PORT', '')
 })
 
-const PATCH = {
+const GAME = {
   uniqueId: 'abcd1234',
   name: '某作品',
   alias: [] as string[],
@@ -20,13 +20,13 @@ const PATCH = {
   user: { id: 1, name: '某发布者', avatar: '' },
   created: '2026-01-01T00:00:00.000Z',
   updated: '2026-01-02T00:00:00.000Z'
-} as Patch
+} as Game
 
 const metadataOf = async (markdown: string) => {
   const { html } = await renderKunMarkdown('introduction', markdown)
   return generateKunMetadataTemplate(
-    PATCH,
-    { introduction: html } as PatchIntroduction,
+    GAME,
+    { introduction: html } as GameIntroduction,
     false
   )
 }

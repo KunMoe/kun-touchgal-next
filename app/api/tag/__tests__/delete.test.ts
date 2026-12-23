@@ -10,7 +10,7 @@ const {
   invalidateUserSessionsMock,
   enqueueBatchMock,
   kickDrainMock,
-  patchContentMock,
+  gameContentMock,
   tx
 } = vi.hoisted(() => {
   const deleteMock = vi.fn()
@@ -26,10 +26,10 @@ const {
     invalidateUserSessionsMock: vi.fn(),
     enqueueBatchMock: vi.fn(),
     kickDrainMock: vi.fn(),
-    patchContentMock: vi.fn(),
+    gameContentMock: vi.fn(),
     tx: {
-      patch_tag: { delete: deleteMock },
-      patch_tag_relation: { findMany: relationFindManyMock },
+      game_tag: { delete: deleteMock },
+      game_tag_relation: { findMany: relationFindManyMock },
       $queryRaw: queryRawMock
     }
   }
@@ -37,7 +37,7 @@ const {
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_tag: { findUnique: findUniqueMock },
+    game_tag: { findUnique: findUniqueMock },
     $transaction: transactionMock
   }
 }))
@@ -55,9 +55,9 @@ vi.mock('~/server/search/sync', () => ({
   kickSearchOutboxDrain: kickDrainMock
 }))
 
-// 关联补丁的详情与简介内嵌标签 / 会社名, 改名与删除要失效它们 (D06-01)
-vi.mock('~/server/patch/cache', () => ({
-  invalidatePatchContentCacheByPatchId: patchContentMock
+// 关联游戏的详情与简介内嵌标签 / 会社名, 改名与删除要失效它们 (D06-01)
+vi.mock('~/server/game/cache', () => ({
+  invalidateGameContentCacheByGameId: gameContentMock
 }))
 
 import { deleteTag } from '~/app/api/tag/delete'
@@ -69,7 +69,7 @@ describe('deleteTag 搜索索引同步与屏蔽会话失效', () => {
     vi.resetAllMocks()
     findUniqueMock.mockResolvedValue(TAG)
     deleteMock.mockResolvedValue(TAG)
-    relationFindManyMock.mockResolvedValue([{ patch_id: 11 }, { patch_id: 12 }])
+    relationFindManyMock.mockResolvedValue([{ game_id: 11 }, { game_id: 12 }])
     queryRawMock.mockImplementation(async (strings: TemplateStringsArray) => {
       const sql = strings.join('?')
       if (sql.includes('FROM "patch_tag"')) {
@@ -83,7 +83,7 @@ describe('deleteTag 搜索索引同步与屏蔽会话失效', () => {
     enqueueBatchMock.mockResolvedValue(undefined)
   })
 
-  it('删除前锁定标签并读取关联 patch（Cascade 会清关系行），入队后 kick', async () => {
+  it('删除前锁定标签并读取关联 game（Cascade 会清关系行），入队后 kick', async () => {
     const events: string[] = []
     queryRawMock.mockImplementation(async (strings: TemplateStringsArray) => {
       const sql = strings.join('?')
@@ -96,7 +96,7 @@ describe('deleteTag 搜索索引同步与屏蔽会话失效', () => {
     })
     relationFindManyMock.mockImplementation(async () => {
       events.push('relation-read')
-      return [{ patch_id: 11 }, { patch_id: 12 }]
+      return [{ game_id: 11 }, { game_id: 12 }]
     })
     deleteMock.mockImplementation(async () => {
       events.push('tag-delete')
@@ -116,10 +116,10 @@ describe('deleteTag 搜索索引同步与屏蔽会话失效', () => {
     expect(kickDrainMock).toHaveBeenCalledTimes(1)
     expect(invalidateMock).toHaveBeenCalledTimes(1)
     expect(invalidateUserSessionsMock).toHaveBeenCalledWith([101, 202])
-    expect(patchContentMock.mock.calls).toEqual([[[11, 12]]])
+    expect(gameContentMock.mock.calls).toEqual([[[11, 12]]])
   })
 
-  it('无关联 patch 且无受影响用户时入队空数组、不 kick、不失效用户会话', async () => {
+  it('无关联 game 且无受影响用户时入队空数组、不 kick、不失效用户会话', async () => {
     relationFindManyMock.mockResolvedValue([])
 
     await expect(deleteTag(1)).resolves.toEqual({})
@@ -136,7 +136,7 @@ describe('deleteTag 搜索索引同步与屏蔽会话失效', () => {
 
     expect(deleteMock).not.toHaveBeenCalled()
     expect(enqueueBatchMock).not.toHaveBeenCalled()
-    expect(patchContentMock).not.toHaveBeenCalled()
+    expect(gameContentMock).not.toHaveBeenCalled()
     expect(invalidateUserSessionsMock).not.toHaveBeenCalled()
   })
 

@@ -16,7 +16,7 @@ import { resourceSchema } from '~/validations/resource'
 import type { ResourceListResponse } from '~/types/api/resource'
 
 const RESOURCE_LIST_CACHE_KEY_PREFIX = 'resource:list'
-// 仅列表缓存自用: patch 详情缓存的版本键已按 patch 分片, 不再复用这个全局键
+// 仅列表缓存自用: game 详情缓存的版本键已按 game 分片, 不再复用这个全局键
 const RESOURCE_LIST_CONTENT_VERSION = kunVersionScope(
   'resource:list:version:content',
   KUN_PERSISTENT_VERSION

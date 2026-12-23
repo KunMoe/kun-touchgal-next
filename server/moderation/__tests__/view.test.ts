@@ -8,10 +8,10 @@ import {
 } from '../subject'
 import { buildAuditView } from '../view'
 import {
-  patchCommentCreateSchema,
-  patchRatingCreateSchema,
-  patchResourceCreateSchema
-} from '~/validations/patch'
+  gameCommentCreateSchema,
+  gameRatingCreateSchema,
+  gameResourceCreateSchema
+} from '~/validations/game'
 import { bioSchema } from '~/validations/user'
 
 // 不配 Redis: 渲染走真实管线但不经缓存, 测试不触网
@@ -58,7 +58,7 @@ describe('buildAuditView: plain 段', () => {
   it('长文介绍排在标题、型号与各条链接之后', async () => {
     const view = await buildAuditView(
       resourceSubject({
-        name: 'Patch v1',
+        name: 'Game v1',
         note: '说明',
         modelName: 'GPT-4o',
         links: [
@@ -81,7 +81,7 @@ describe('buildAuditView: plain 段', () => {
     )
 
     expect(view).toEqual([
-      { label: '标题', shown: 'Patch v1' },
+      { label: '标题', shown: 'Game v1' },
       { label: '模型型号', shown: 'GPT-4o' },
       { label: '链接 1', shown: 'https://pan.example/s/abc' },
       { label: '大小 1', shown: '1.5 GB' },
@@ -210,7 +210,7 @@ describe('buildAuditView: markdown 段审「读者所见 + 原文」两面', () 
   it('资源介绍走介绍的渲染管线', async () => {
     const view = await buildAuditView(
       resourceSubject({
-        name: 'Patch v1',
+        name: 'Game v1',
         note: '下载见 [网盘](https://pan.example/s/abc)',
         modelName: '',
         links: []
@@ -218,7 +218,7 @@ describe('buildAuditView: markdown 段审「读者所见 + 原文」两面', () 
     )
 
     expect(view).toEqual([
-      { label: '标题', shown: 'Patch v1' },
+      { label: '标题', shown: 'Game v1' },
       {
         label: '介绍',
         shown: '下载见 网盘 [https://pan.example/s/abc]',
@@ -231,7 +231,7 @@ describe('buildAuditView: markdown 段审「读者所见 + 原文」两面', () 
   it('渲染不出来时只送原文, 不让任务失败', async () => {
     const note = `${'>'.repeat(300)} 加群 98**76**54321`
     const view = await buildAuditView(
-      resourceSubject({ name: 'Patch v1', note, modelName: '', links: [] })
+      resourceSubject({ name: 'Game v1', note, modelName: '', links: [] })
     )
 
     expect(view[1]).toEqual({ label: '介绍', shown: note })
@@ -263,12 +263,12 @@ describe('buildAuditView: 写入校验允许的最长输入整段送审', () => 
   it.each([
     [
       '评论',
-      patchCommentCreateSchema.shape.content,
+      gameCommentCreateSchema.shape.content,
       (text: string) => commentSubject(text)
     ],
     [
       '评价',
-      patchRatingCreateSchema.shape.shortSummary,
+      gameRatingCreateSchema.shape.shortSummary,
       (text: string) => ratingSubject(text)
     ],
     ['签名', bioSchema.shape.bio, (text: string) => bioSubject(text)]
@@ -281,8 +281,8 @@ describe('buildAuditView: 写入校验允许的最长输入整段送审', () => 
   })
 
   it('资源标题: 全由平面外字符组成也不截断', async () => {
-    const name = longest(patchResourceCreateSchema.shape.name)
-    expect(patchResourceCreateSchema.shape.name.safeParse(name).success).toBe(
+    const name = longest(gameResourceCreateSchema.shape.name)
+    expect(gameResourceCreateSchema.shape.name.safeParse(name).success).toBe(
       true
     )
 

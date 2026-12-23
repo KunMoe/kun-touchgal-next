@@ -9,8 +9,8 @@ import { sliceCodePoints } from '~/utils/text/unicode'
 import { MeiliProtocolError } from './failure'
 import { GALGAME_INDEX } from './settings'
 import {
-  PATCH_SEARCH_SELECT,
-  patchToSearchDoc,
+  GAME_SEARCH_SELECT,
+  gameToSearchDoc,
   type GalgameSearchCountsDoc,
   type GalgameSearchDoc
 } from './document'
@@ -78,44 +78,41 @@ const callMeili = async <T>(call: () => Promise<T>) => {
   }
 }
 
-// 低层应用器：按 patchId 读取补丁最新状态后写入 Meilisearch —— 存在则 upsert 文档，
+// 低层应用器：按 gameId 读取游戏最新状态后写入 Meilisearch —— 存在则 upsert 文档，
 // 已删除则删除索引文档。必须 waitTask 等到任务终态：SDK 的 addDocuments/deleteDocument
 // 仅返回“已入队”任务，后台处理失败不会 reject；不等终态会把静默失败误判为成功、
 // 使删除/更新永久停留在陈旧值。只由 drain 在写锁内调用 (别处导入它由 lint
 // kun/inv-search-03 拦下)
-export const syncPatchToSearch = async (patchId: number) => {
+export const syncGameToSearch = async (gameId: number) => {
   const client = getMeiliClient()
   if (!client) {
     return
   }
   const index = client.index(GALGAME_INDEX)
 
-  const patch = await prisma.patch.findUnique({
-    where: { id: patchId },
-    select: PATCH_SEARCH_SELECT
+  const game = await prisma.game.findUnique({
+    where: { id: gameId },
+    select: GAME_SEARCH_SELECT
   })
 
-  if (!patch) {
+  if (!game) {
     const task = await callMeili(() =>
       index
-        .deleteDocument(patchId)
+        .deleteDocument(gameId)
         .waitTask({ timeout: SEARCH_SYNC_TASK_TIMEOUT_MS })
     )
     if (task.status !== 'succeeded') {
-      throw new SearchTaskFailedError(
-        `搜索索引删除 patch ${patchId} 失败`,
-        task
-      )
+      throw new SearchTaskFailedError(`搜索索引删除 game ${gameId} 失败`, task)
     }
     return
   }
 
-  const doc = await patchToSearchDoc(patch)
+  const doc = await gameToSearchDoc(game)
   const task = await callMeili(() =>
     index.addDocuments([doc]).waitTask({ timeout: SEARCH_SYNC_TASK_TIMEOUT_MS })
   )
   if (task.status !== 'succeeded') {
-    throw new SearchTaskFailedError(`搜索索引同步 patch ${patchId} 失败`, task)
+    throw new SearchTaskFailedError(`搜索索引同步 game ${gameId} 失败`, task)
   }
 }
 
@@ -188,7 +185,7 @@ export interface SearchWriter {
   // 做完一段 (出箱的一批或逐行处理的一行、计数的一批): 写锁的停滞看门狗重新计时 (server/jobs/lease.ts)
   progress: () => void
   // 把计数 partial 文档写进索引，返回实际写入的那些。出箱里还挂着行 (待同步或已隔离) 的 id
-  // 先剔除：它们可能还不在索引里 (新建的 patch、写入一直失败的)，PUT 会为不存在的 id 建出
+  // 先剔除：它们可能还不在索引里 (新建的 game、写入一直失败的)，PUT 会为不存在的 id 建出
   // 只有计数的残缺文档；它们的计数随后由 drain 写全量文档时一并带上。漏了入箱、又不在索引里
   // 的 id 仍会被 PUT 成残缺文档，由下一次对账 (没有摘要，判为过时) 修回。引擎升到 ≥ 1.31 后
   // 改用 updateDocuments 的 skipCreation，这层剔除就可以删掉
@@ -202,13 +199,13 @@ const applyCounts = async (docs: GalgameSearchCountsDoc[]) => {
   if (!client || docs.length === 0) {
     return []
   }
-  // 持锁期间 drain 不会运行：被删的 patch 要么删除已经应用 (调用方从 PG 读不到它)，要么
-  // 还挂着出箱行 (在这里被剔除)；新建的 patch 在出箱排空之前同样被剔除
+  // 持锁期间 drain 不会运行：被删的 game 要么删除已经应用 (调用方从 PG 读不到它)，要么
+  // 还挂着出箱行 (在这里被剔除)；新建的 game 在出箱排空之前同样被剔除
   const pending = await prisma.search_outbox.findMany({
-    where: { patch_id: { in: docs.map((doc) => doc.id) } },
-    select: { patch_id: true }
+    where: { game_id: { in: docs.map((doc) => doc.id) } },
+    select: { game_id: true }
   })
-  const pendingIds = new Set(pending.map((row) => row.patch_id))
+  const pendingIds = new Set(pending.map((row) => row.game_id))
   const applicable = docs.filter((doc) => !pendingIds.has(doc.id))
   if (applicable.length === 0) {
     return []
@@ -240,20 +237,20 @@ export const withSearchWriter = async <T>(
 
 type EnqueueMode = 'write' | 'reconcile'
 
-// 写出箱入队：每个 patch 至多一行待同步意图，每次入队都换发 seq 作为认领令牌 (见批量版)。
+// 写出箱入队：每个 game 至多一行待同步意图，每次入队都换发 seq 作为认领令牌 (见批量版)。
 // 单一 worker 串行消费 + 应用器读取最新状态，从根本上消除并发写的反序覆盖：
-// 无论多少次并发变更，同一 patch 最终只会被读到“当前”状态并写入。
-// client 传业务写所在事务的 tx，使入队与补丁变更原子提交（C-full，关闭“提交后再
+// 无论多少次并发变更，同一 game 最终只会被读到“当前”状态并写入。
+// client 传业务写所在事务的 tx，使入队与游戏变更原子提交（C-full，关闭“提交后再
 // 入队”的崩溃丢失窗口）；传顶层 prisma 则独立自动提交（queueSearchSync 兜底路径）。
 export const enqueueSearchOutbox = async (
   client: KunTx,
-  patchId: number,
+  gameId: number,
   options?: { mode?: EnqueueMode }
 ) => {
-  await enqueueSearchOutboxBatch(client, [patchId], options)
+  await enqueueSearchOutboxBatch(client, [gameId], options)
 }
 
-// 批量入队：标签/会社改名或删除会波及其下全部关联 patch（热门标签可达数百上千），
+// 批量入队：标签/会社改名或删除会波及其下全部关联 game（热门标签可达数百上千），
 // 逐条 upsert 的往返次数会打满交互事务超时，故单条 SQL 完成整批。updated 是
 // @updatedAt（应用层维护，原生 SQL 必须显式赋值），时间写 UTC 墙钟与 Prisma 一致。
 // seq 新插入由列默认值、冲突时显式从同一个全局序列取值，永不重复：从 0 起计、冲突加 1 的话，
@@ -264,15 +261,15 @@ export const enqueueSearchOutbox = async (
 // 隔离的行保持原样，确定性失败的文档不会每晚被拉回重试
 export const enqueueSearchOutboxBatch = async (
   client: KunTx,
-  patchIds: number[],
+  gameIds: number[],
   { mode = 'write' }: { mode?: EnqueueMode } = {}
 ) => {
-  if (patchIds.length === 0) {
+  if (gameIds.length === 0) {
     return
   }
   // 去重防同语句二次命中同行（21000 直接炸事务）；升序统一锁序，与并发的
   // 批量/循环入队互不死锁（项目惯例：批内加锁一律升序）
-  const ids = [...new Set(patchIds)].sort((a, b) => a - b)
+  const ids = [...new Set(gameIds)].sort((a, b) => a - b)
   if (mode === 'reconcile') {
     await client.$executeRaw`
       INSERT INTO search_outbox (patch_id, created, updated)
@@ -296,7 +293,7 @@ export const enqueueSearchOutboxBatch = async (
 }
 
 interface OutboxRow {
-  patch_id: number
+  game_id: number
   seq: number
   attempts: number
 }
@@ -308,9 +305,9 @@ const recordOutboxFailure = async (
   row: OutboxRow,
   error: unknown
 ): Promise<Exclude<RowOutcome, 'synced'>> => {
-  // 两种记账都按 (patch_id, seq) 条件更新：处理期间有新的入队时 seq 已变，这次失败不算在
+  // 两种记账都按 (game_id, seq) 条件更新：处理期间有新的入队时 seq 已变，这次失败不算在
   // 新内容头上。updateMany 会顺带刷新 @updatedAt，这一行于是排到队尾
-  const cas = { patch_id: row.patch_id, seq: row.seq }
+  const cas = { game_id: row.game_id, seq: row.seq }
   if (isEngineWideWriteFailure(error)) {
     // 不计次数，但把这一行往后挪：引擎真的不可用时每轮只碰一行；若失败其实只属于这份文档
     // (引擎处理它时崩溃、处理它超过 30 秒)，它也不会一直顶在队头挡住后面的行
@@ -320,8 +317,8 @@ const recordOutboxFailure = async (
         next_attempt_at: new Date(Date.now() + OUTBOX_ENGINE_RETRY_DELAY_MS)
       }
     })
-    // 本轮出箱消费在这一行处提前结束。总是同一个 patch 时多半是这份文档自己的问题
-    kunLog('search.outbox_deferred', { patchId: row.patch_id }, error)
+    // 本轮出箱消费在这一行处提前结束。总是同一个 game 时多半是这份文档自己的问题
+    kunLog('search.outbox_deferred', { gameId: row.game_id }, error)
     return 'engine-unavailable'
   }
   const attempts = row.attempts + 1
@@ -341,7 +338,7 @@ const recordOutboxFailure = async (
         : `第 ${attempts} 次`
   kunLog(
     'search.outbox_row_failed',
-    { patchId: row.patch_id, attempts, accounting },
+    { gameId: row.game_id, attempts, accounting },
     error
   )
   return 'failed'
@@ -349,14 +346,14 @@ const recordOutboxFailure = async (
 
 const applyOutboxRow = async (row: OutboxRow): Promise<RowOutcome> => {
   try {
-    await syncPatchToSearch(row.patch_id)
+    await syncGameToSearch(row.game_id)
   } catch (error) {
     return recordOutboxFailure(row, error)
   }
-  // 成功才按 (patch_id, seq) 条件删除：处理期间有并发入队使 seq 变化，则条件不命中、该行
+  // 成功才按 (game_id, seq) 条件删除：处理期间有并发入队使 seq 变化，则条件不命中、该行
   // 滞留等待下一轮，不丢失新变更
   await prisma.search_outbox.deleteMany({
-    where: { patch_id: row.patch_id, seq: row.seq }
+    where: { game_id: row.game_id, seq: row.seq }
   })
   return 'synced'
 }
@@ -392,8 +389,8 @@ interface BatchOutcome {
   retry: OutboxRow[]
 }
 
-// 把一批出箱行合成两个写入任务: 一条 findMany 读这些 patch 的最新状态, 存在的构建成文档、
-// 一个 addDocuments, 读不到的 (已删除) 一个 deleteDocuments, 都等到终态, 写成的按 (patch_id, seq)
+// 把一批出箱行合成两个写入任务: 一条 findMany 读这些 game 的最新状态, 存在的构建成文档、
+// 一个 addDocuments, 读不到的 (已删除) 一个 deleteDocuments, 都等到终态, 写成的按 (game_id, seq)
 // 条件删行 (与逐行时同一个 CAS: 处理期间有新的入队, 这一行留到下一轮)。构建文档抛错的那一行
 // 当场按它自己的失败记账。合并任务失败时, 它的行退回逐行处理: 一份文档被拒, 逐行才分得清是谁,
 // 其余照常写入; 引擎整体收不了写入时, 逐行的第一行照旧挪后并结束本轮。读 PG 抛错同样退回逐行,
@@ -402,17 +399,17 @@ const applyOutboxBatch = async (
   index: Index,
   rows: OutboxRow[]
 ): Promise<BatchOutcome> => {
-  let patches
+  let games
   try {
-    patches = await prisma.patch.findMany({
-      where: { id: { in: rows.map((row) => row.patch_id) } },
-      select: PATCH_SEARCH_SELECT
+    games = await prisma.game.findMany({
+      where: { id: { in: rows.map((row) => row.game_id) } },
+      select: GAME_SEARCH_SELECT
     })
   } catch (error) {
     kunLog('search.outbox_batch_fallback', { rows: rows.length }, error)
     return { synced: 0, failed: 0, retry: rows }
   }
-  const patchById = new Map(patches.map((patch) => [patch.id, patch]))
+  const gameById = new Map(games.map((game) => [game.id, game]))
 
   const upserts: OutboxRow[] = []
   const docs: GalgameSearchDoc[] = []
@@ -422,13 +419,13 @@ const applyOutboxBatch = async (
     if (i > 0 && i % DOC_BUILD_YIELD_EVERY === 0) {
       await new Promise((resolve) => setImmediate(resolve))
     }
-    const patch = patchById.get(row.patch_id)
-    if (!patch) {
+    const game = gameById.get(row.game_id)
+    if (!game) {
       removals.push(row)
       continue
     }
     try {
-      docs.push(await patchToSearchDoc(patch))
+      docs.push(await gameToSearchDoc(game))
       upserts.push(row)
     } catch (error) {
       if ((await recordOutboxFailure(row, error)) === 'failed') {
@@ -460,12 +457,12 @@ const applyOutboxBatch = async (
   }
   await write(upserts, () => index.addDocuments(docs))
   await write(removals, () =>
-    index.deleteDocuments(removals.map((row) => row.patch_id))
+    index.deleteDocuments(removals.map((row) => row.game_id))
   )
   if (written.length > 0) {
     await prisma.search_outbox.deleteMany({
       where: {
-        OR: written.map((row) => ({ patch_id: row.patch_id, seq: row.seq }))
+        OR: written.map((row) => ({ game_id: row.game_id, seq: row.seq }))
       }
     })
   }
@@ -518,7 +515,7 @@ export const drainSearchOutbox = async ({
           },
           orderBy: { updated: 'asc' },
           take: batchSize,
-          select: { patch_id: true, seq: true, attempts: true }
+          select: { game_id: true, seq: true, attempts: true }
         })
 
         let pending = rows
@@ -583,8 +580,8 @@ export const getSearchOutboxBacklog = async () => {
     }),
     prisma.search_outbox.findMany({
       where: { attempts: { gte: SEARCH_OUTBOX_MAX_ATTEMPTS } },
-      orderBy: { patch_id: 'asc' },
-      select: { patch_id: true, last_error: true }
+      orderBy: { game_id: 'asc' },
+      select: { game_id: true, last_error: true }
     })
   ])
   return { ready, backoff, quarantined }
@@ -646,7 +643,7 @@ const kickDrain = () => {
 
 // 仅触发即时消费、不入队：供已在事务内 enqueueSearchOutbox 的 C-full 调用点在事务
 // 提交后调用，避免事务后再重复 upsert（seq 空转 + re-dirty updated 扰乱排序）；
-// 批量场景一次 kick 即可，drain 会处理整箱、无需逐 patch 各 kick 一次。
+// 批量场景一次 kick 即可，drain 会处理整箱、无需逐 game 各 kick 一次。
 export const kickSearchOutboxDrain = () => {
   if (!getMeiliClient()) {
     return
@@ -656,15 +653,15 @@ export const kickSearchOutboxDrain = () => {
 
 // 写路径出口在事务成功后调用；入队与即时消费均 fire-and-forget，绝不阻塞主业务。
 // 只要配置了引擎就保持索引新鲜，KUN_MEILISEARCH_ENABLED 仅控制查询路径。
-// 增删共用同一入口：应用器据补丁当前是否存在决定 upsert 或删除，因此删除也走此函数。
-const queueSearchOutbox = (patchId: number) => {
+// 增删共用同一入口：应用器据游戏当前是否存在决定 upsert 或删除，因此删除也走此函数。
+const queueSearchOutbox = (gameId: number) => {
   if (!getMeiliClient()) {
     return
   }
-  void enqueueSearchOutbox(prisma, patchId)
+  void enqueueSearchOutbox(prisma, gameId)
     .then(kickDrain)
     .catch((error) => {
-      kunLog('search.enqueue_failed', { patchId }, error)
+      kunLog('search.enqueue_failed', { gameId }, error)
     })
 }
 

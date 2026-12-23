@@ -6,7 +6,7 @@ const { deleteManyMock } = vi.hoisted(() => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_report: { deleteMany: deleteManyMock }
+    game_report: { deleteMany: deleteManyMock }
   }
 }))
 
@@ -39,7 +39,7 @@ describe('deleteOrphanReports', () => {
   it('传入事务客户端时在该客户端上执行', async () => {
     const txDeleteMany = vi.fn(async () => ({ count: 0 }))
     const tx = {
-      patch_report: { deleteMany: txDeleteMany }
+      game_report: { deleteMany: txDeleteMany }
     } as unknown as Prisma.TransactionClient
 
     await deleteOrphanReports('comment', tx)

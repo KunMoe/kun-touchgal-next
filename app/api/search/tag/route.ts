@@ -8,7 +8,7 @@ const searchTag = async (input: z.infer<typeof searchTagSchema>) => {
   const { query } = input
 
   const [tags, companies] = await Promise.all([
-    prisma.patch_tag.findMany({
+    prisma.game_tag.findMany({
       where: {
         OR: query.flatMap((q) => [
           { name: { contains: q, mode: 'insensitive' } },
@@ -23,7 +23,7 @@ const searchTag = async (input: z.infer<typeof searchTagSchema>) => {
       orderBy: { count: 'desc' },
       take: 50
     }),
-    prisma.patch_company.findMany({
+    prisma.game_company.findMany({
       where: {
         OR: query.flatMap((q) => [
           { name: { contains: q, mode: 'insensitive' } },

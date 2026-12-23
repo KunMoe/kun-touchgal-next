@@ -25,7 +25,7 @@ export const countsFingerprint = (doc: GalgameSearchCountsDoc) =>
 // 未变的长尾静态行不重推，消除对 Meili 的周期性写放大。
 // 快照纯为优化：Meili 写成功后才更新，故快照丢失只会导致一次全量重推、绝不漏推。
 // 出箱里还挂着行的 id 由 applyCounts 剔除，不写快照，下一轮照旧比对。
-// 已删除 patch 会在快照里残留死字段：不被任何现存行的 diff 命中、无正确性影响，
+// 已删除 game 会在快照里残留死字段：不被任何现存行的 diff 命中、无正确性影响，
 // 仅极缓慢占用内存（每条数十字节）；确需回收时整键删除 COUNTS_SNAPSHOT_KEY 即可。
 // 写锁丢失或关停 (writer.signal 中止) 时停在两批之间, 剩下的行等下一轮
 export const refreshSearchCounts = async ({
@@ -38,7 +38,7 @@ export const refreshSearchCounts = async ({
   let lastId = 0
   for (; ; progress()) {
     signal.throwIfAborted()
-    const rows = await prisma.patch.findMany({
+    const rows = await prisma.game.findMany({
       where: { id: { gt: lastId } },
       orderBy: { id: 'asc' },
       take: COUNTS_REFRESH_BATCH_SIZE,

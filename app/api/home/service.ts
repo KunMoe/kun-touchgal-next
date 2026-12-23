@@ -7,9 +7,9 @@ import { createKunJsonCache } from '~/server/cache/jsonCache'
 import { getListResourceStatusWhere } from '~/server/viewer/contentVisibility'
 import {
   toCacheVariant,
-  toPatchWhere,
+  toGameWhere,
   type ListView
-} from '~/server/viewer/patchVisibility'
+} from '~/server/viewer/gameVisibility'
 import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { HomeResource } from '~/types/api/home'
 
@@ -36,19 +36,19 @@ const homeCache = createKunJsonCache<HomeResponse>({
 })
 
 const queryHomeData = async (
-  visibilityWhere: Prisma.patchWhereInput,
-  statusWhere: Prisma.patch_resourceWhereInput
+  visibilityWhere: Prisma.gameWhereInput,
+  statusWhere: Prisma.game_resourceWhereInput
 ): Promise<HomeResponse> => {
   const [data, resourcesData] = await Promise.all([
-    prisma.patch.findMany({
+    prisma.game.findMany({
       orderBy: { created: 'desc' },
       where: visibilityWhere,
       select: GalgameCardSelectField,
       take: 24
     }),
-    prisma.patch_resource.findMany({
+    prisma.game_resource.findMany({
       orderBy: { created: 'desc' },
-      where: { patch: visibilityWhere, section: 'patch', ...statusWhere },
+      where: { game: visibilityWhere, section: 'patch', ...statusWhere },
       select: {
         id: true,
         name: true,
@@ -59,9 +59,9 @@ const queryHomeData = async (
         emulator_type: true,
         model_name: true,
         download: true,
-        patch_id: true,
+        game_id: true,
         created: true,
-        patch: {
+        game: {
           select: {
             name: true,
             unique_id: true
@@ -74,7 +74,7 @@ const queryHomeData = async (
             avatar: true,
             role: true,
             _count: {
-              select: { patch_resource: true }
+              select: { game_resource: true }
             }
           }
         },
@@ -96,7 +96,7 @@ const queryHomeData = async (
     id: resource.id,
     name: resource.name,
     section: resource.section,
-    uniqueId: resource.patch.unique_id,
+    uniqueId: resource.game.unique_id,
     type: resource.type,
     language: resource.language,
     platform: resource.platform,
@@ -104,14 +104,14 @@ const queryHomeData = async (
     modelName: resource.model_name,
     primaryLink: resource.links[0] ? { size: resource.links[0].size } : null,
     download: resource.download,
-    patchId: resource.patch_id,
-    patchName: resource.patch.name,
+    gameId: resource.game_id,
+    gameName: resource.game.name,
     created: toKunIsoDate(resource.created),
     user: {
       id: resource.user.id,
       name: resource.user.name,
       avatar: resource.user.avatar,
-      resourceCount: resource.user._count.patch_resource,
+      resourceCount: resource.user._count.game_resource,
       role: resource.user.role
     }
   }))
@@ -120,7 +120,7 @@ const queryHomeData = async (
 }
 
 export const getHomeData = async (view: ListView): Promise<HomeResponse> => {
-  const visibilityWhere = toPatchWhere(view.visibility)
+  const visibilityWhere = toGameWhere(view.visibility)
   const statusWhere = getListResourceStatusWhere(view)
 
   const load = () => queryHomeData(visibilityWhere, statusWhere)

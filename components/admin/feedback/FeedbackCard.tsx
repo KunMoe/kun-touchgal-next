@@ -36,8 +36,8 @@ export const FeedbackCard = ({ feedback, onHandled }: Props) => {
                 </span>
               </div>
               <p className="mt-1 text-sm text-default-500">
-                {feedback.patch
-                  ? `对「${feedback.patch.name}」的反馈`
+                {feedback.game
+                  ? `对「${feedback.game.name}」的反馈`
                   : '游戏已删除或无法关联'}
               </p>
               <p className="mt-1 whitespace-pre-wrap">{feedback.content}</p>
@@ -51,12 +51,12 @@ export const FeedbackCard = ({ feedback, onHandled }: Props) => {
                 <Chip color={handled ? 'success' : 'danger'} variant="flat">
                   {handled ? '已处理' : '未处理'}
                 </Chip>
-                {feedback.patch && (
+                {feedback.game && (
                   <KunLinkButton
                     size="sm"
                     color="primary"
                     variant="flat"
-                    href={`/${feedback.patch.uniqueId}`}
+                    href={`/${feedback.game.uniqueId}`}
                   >
                     前往游戏
                   </KunLinkButton>

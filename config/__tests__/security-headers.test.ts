@@ -167,7 +167,7 @@ describe('与 kunRscCacheHeaders 组合', () => {
       await responseHeadersOf(
         '/galgame',
         { rsc: '1' },
-        { 'kun-galgame-patch-moe-token': 't' }
+        { 'kun-touchgal-token': 't' }
       )
     ).toEqual(SECURITY_HEADERS)
     expect(await responseHeadersOf('/galgame')).toEqual(SECURITY_HEADERS)

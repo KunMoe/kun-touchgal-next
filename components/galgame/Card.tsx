@@ -24,18 +24,18 @@ const PC_PLATFORMS = ['windows', 'macos', 'linux']
 const PE_PLATFORMS = ['apk', 'ipa']
 const CHINESE_LANGUAGES = ['zh-Hans', 'zh-Hant']
 
-const getCardAttributeLabels = (patch: GalgameCard) => {
+const getCardAttributeLabels = (game: GalgameCard) => {
   const labels: string[] = []
 
-  if (patch.platform.some((p) => PC_PLATFORMS.includes(p))) {
+  if (game.platform.some((p) => PC_PLATFORMS.includes(p))) {
     labels.push('PC')
   }
 
-  if (patch.platform.some((p) => PE_PLATFORMS.includes(p))) {
+  if (game.platform.some((p) => PE_PLATFORMS.includes(p))) {
     labels.push('PE')
   }
 
-  if (patch.language.some((l) => CHINESE_LANGUAGES.includes(l))) {
+  if (game.language.some((l) => CHINESE_LANGUAGES.includes(l))) {
     labels.push('中文')
   }
 
@@ -50,24 +50,24 @@ const getRatingText = (rating: number) => {
 }
 
 interface Props {
-  patch: GalgameCard
+  game: GalgameCard
   openOnNewTab?: boolean
 }
 
 export const GalgameCard = memo(function GalgameCard({
-  patch,
+  game,
   openOnNewTab = true
 }: Props) {
   const [bannerFailed, setBannerFailed] = useState(false)
-  const attributeLabels = getCardAttributeLabels(patch)
-  const averageRating = patch.averageRating
+  const attributeLabels = getCardAttributeLabels(game)
+  const averageRating = game.averageRating
   const ratingText = hasRating(averageRating)
     ? getRatingText(averageRating)
     : null
 
   return (
     <KunCardLink
-      href={`/${patch.uniqueId}`}
+      href={`/${game.uniqueId}`}
       prefetch={false}
       target={openOnNewTab ? '_blank' : '_self'}
       rel={openOnNewTab ? 'noopener noreferrer' : undefined}
@@ -76,12 +76,12 @@ export const GalgameCard = memo(function GalgameCard({
       <div className="relative w-full overflow-hidden bg-default-100">
         <KunImage
           radius="none"
-          alt={patch.name}
+          alt={game.name}
           className={IMAGE_CLASS_NAME}
           removeWrapper={true}
           src={
-            patch.banner && !bannerFailed
-              ? bannerVariantUrl(patch.banner, 'mini')
+            game.banner && !bannerFailed
+              ? bannerVariantUrl(game.banner, 'mini')
               : '/touchgal.avif'
           }
           style={{ aspectRatio: '16/9' }}
@@ -93,10 +93,10 @@ export const GalgameCard = memo(function GalgameCard({
         <h2
           className={cn(
             'text-base font-bold leading-tight tracking-wide text-foreground transition-colors line-clamp-2 sm:text-lg group-hover:text-primary-500',
-            kunCjkIndentClass(patch.name)
+            kunCjkIndentClass(game.name)
           )}
         >
-          {patch.name}
+          {game.name}
         </h2>
 
         <div className="mt-auto space-y-2 sm:space-y-3">
@@ -127,7 +127,7 @@ export const GalgameCard = memo(function GalgameCard({
               <Eye aria-hidden="true" className="size-4" />
               <span>
                 <span className="sr-only">浏览量 </span>
-                {formatNumber(patch.view)}
+                {formatNumber(game.view)}
               </span>
             </div>
           </div>

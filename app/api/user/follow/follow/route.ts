@@ -39,7 +39,7 @@ const followUser = async (uid: number, currentUserUid: number) => {
     },
     // 外键命中 = 用户不存在或被并发注销. 事务内 follower_id / following_id /
     // user_message 两侧外键任一违规都归结为此, 不读 meta 区分 (adapter 下不可靠,
-    // 且两种都是「用户不存在」). 取舍同 patch/comment/like/route.ts
+    // 且两种都是「用户不存在」). 取舍同 game/comment/like/route.ts
     { violations: { P2003: '未找到用户' } }
   )
 

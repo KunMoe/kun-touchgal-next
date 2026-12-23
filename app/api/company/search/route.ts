@@ -7,7 +7,7 @@ import { termAliasFilter } from '~/server/term/match'
 const searchCompany = async (input: z.infer<typeof searchCompanySchema>) => {
   const { query } = input
 
-  const companies = await prisma.patch_company.findMany({
+  const companies = await prisma.game_company.findMany({
     where: {
       AND: query.map((q) => ({
         OR: [

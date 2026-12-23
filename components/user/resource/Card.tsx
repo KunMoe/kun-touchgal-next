@@ -7,7 +7,7 @@ import { KunImage } from '~/components/ui/Image'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunResourceAttribute } from '~/components/kun/ResourceAttribute'
 import { bannerVariantUrl } from '~/utils/imageVariant'
-import { buildResourceLink } from '~/utils/patch/patchLink'
+import { buildResourceLink } from '~/utils/game/gameLink'
 
 import type { UserResource as UserResourceType } from '~/types/api/user'
 
@@ -18,13 +18,13 @@ interface Props {
 export const UserResourceCard = ({ resource }: Props) => {
   const [bannerFailed, setBannerFailed] = useState(false)
   const bannerImageSrc =
-    resource.patchBanner && !bannerFailed
-      ? bannerVariantUrl(resource.patchBanner, 'mini')
+    resource.gameBanner && !bannerFailed
+      ? bannerVariantUrl(resource.gameBanner, 'mini')
       : '/touchgal.avif'
 
   return (
     <KunCardLink
-      href={buildResourceLink(resource.patchUniqueId, resource.id)}
+      href={buildResourceLink(resource.gameUniqueId, resource.id)}
       prefetch={false}
       className="w-full"
     >
@@ -33,7 +33,7 @@ export const UserResourceCard = ({ resource }: Props) => {
           <div className="relative w-full sm:h-auto sm:w-40">
             <KunImage
               src={bannerImageSrc}
-              alt={resource.patchName}
+              alt={resource.gameName}
               className="object-cover w-full rounded-lg max-h-52 bg-default-100"
               radius="lg"
               removeWrapper
@@ -44,7 +44,7 @@ export const UserResourceCard = ({ resource }: Props) => {
           <div className="flex-1 space-y-3">
             <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
               <h2 className="text-lg font-semibold transition-colors line-clamp-2 hover:text-primary-500">
-                {resource.patchName}
+                {resource.gameName}
               </h2>
               <Chip variant="flat">
                 <KunTimeAgo date={resource.created} />

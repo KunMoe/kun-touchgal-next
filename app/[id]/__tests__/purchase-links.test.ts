@@ -18,33 +18,33 @@ vi.mock('~/server/viewer/fromHeaders', () => ({
   })
 }))
 vi.mock('~/app/[id]/actions', () => ({
-  kunGetPatchPageDataActions: pageDataMock,
-  kunUpdatePatchViewsActions: vi.fn(),
+  kunGetGamePageDataActions: pageDataMock,
+  kunUpdateGameViewsActions: vi.fn(),
   kunGetDlsiteConfigActions: dlsiteConfigMock
 }))
 vi.mock('~/app/[id]/metadata', () => ({
   generateKunMetadataTemplate: vi.fn()
 }))
 // 子组件只作为元素类型出现, 不渲染
-vi.mock('~/components/patch/header/Container', () => ({
-  PatchHeaderContainer: vi.fn(() => null)
+vi.mock('~/components/game/header/Container', () => ({
+  GameHeaderContainer: vi.fn(() => null)
 }))
 vi.mock('~/components/kun/BreadcrumbTitle', () => ({
   KunBreadcrumbTitle: vi.fn(() => null)
 }))
 
-import PatchPage from '~/app/[id]/page'
-import { PatchHeaderContainer } from '~/components/patch/header/Container'
+import GamePage from '~/app/[id]/page'
+import { GameHeaderContainer } from '~/components/game/header/Container'
 
 interface RenderedElement {
   type: unknown
   props: Record<string, unknown> & { children?: unknown }
 }
 
-const PATCH_ID = 'abcd1234'
+const GAME_ID = 'abcd1234'
 const pageData = (fields: Record<string, unknown>) => ({
-  patch: {
-    uniqueId: PATCH_ID,
+  game: {
+    uniqueId: GAME_ID,
     name: '鲲',
     alias: [],
     platform: ['windows'],
@@ -55,13 +55,13 @@ const pageData = (fields: Record<string, unknown>) => ({
 })
 
 // 页面交给页头的购买入口: 条目的三个字段与后台的 DLsite 推广设置在服务端拼好 (规则在
-// utils/patch/purchaseLink.ts, 这里只钉接线)
+// utils/game/purchaseLink.ts, 这里只钉接线)
 const renderPurchaseLinks = async () => {
-  const page = (await PatchPage({
-    params: Promise.resolve({ id: PATCH_ID })
+  const page = (await GamePage({
+    params: Promise.resolve({ id: GAME_ID })
   })) as RenderedElement
   const children = page.props.children as RenderedElement[]
-  const header = children.find((child) => child.type === PatchHeaderContainer)
+  const header = children.find((child) => child.type === GameHeaderContainer)
   expect(header).toBeDefined()
   return header!.props.purchaseLinks
 }

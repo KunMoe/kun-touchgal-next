@@ -12,14 +12,14 @@ import {
   fetchedForCurrentId,
   mergeVndbFetch
 } from '~/components/edit/form/merge'
-import type { KunFormUpdate, PatchFormDataShape } from '~/components/edit/types'
+import type { KunFormUpdate, GameFormDataShape } from '~/components/edit/types'
 import type { KunFetchedFor } from '~/components/edit/form/merge'
 import type { VndbSnapshot } from '~/constants/externalSource'
 
 interface Props {
   errors: string | undefined
-  data: PatchFormDataShape
-  update: KunFormUpdate<PatchFormDataShape>
+  data: GameFormDataShape
+  update: KunFormUpdate<GameFormDataShape>
 }
 
 export const VNDBInput = ({ errors, data, update }: Props) => {

@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto'
 import { kunServerEnv } from '~/config/env.server'
 import { kunLog } from '~/lib/log.server'
 
-const KUN_PATCH_REDIS_PREFIX = 'kun:touchgal'
+const KUN_REDIS_PREFIX = 'kun:touchgal'
 const REDIS_MULTI_KEY_BATCH_SIZE = 500
 const REDIS_CONNECT_TIMEOUT_MS = 2000
 const REDIS_COMMAND_TIMEOUT_MS = 2000
@@ -109,7 +109,7 @@ export const evalKvScript = async <T>(
   keys: string[],
   args: Array<string | number>
 ) => {
-  const keyStrings = keys.map((key) => `${KUN_PATCH_REDIS_PREFIX}:${key}`)
+  const keyStrings = keys.map((key) => `${KUN_REDIS_PREFIX}:${key}`)
   const result = await runRedisCommand(() =>
     redis.eval(
       script,
@@ -122,7 +122,7 @@ export const evalKvScript = async <T>(
 }
 
 export const setKv = async (key: string, value: string, time?: number) => {
-  const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
+  const keyString = `${KUN_REDIS_PREFIX}:${key}`
   if (time) {
     await runRedisCommand(() => redis.setex(keyString, time, value))
   } else {
@@ -131,7 +131,7 @@ export const setKv = async (key: string, value: string, time?: number) => {
 }
 
 export const getKv = async (key: string) => {
-  const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
+  const keyString = `${KUN_REDIS_PREFIX}:${key}`
   const value = await runRedisCommand(() => redis.get(keyString))
   return value
 }
@@ -141,7 +141,7 @@ export const setKvIfAbsent = async (
   value: string,
   time: number
 ) => {
-  const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
+  const keyString = `${KUN_REDIS_PREFIX}:${key}`
   const result = await runRedisCommand(() =>
     redis.set(keyString, value, 'EX', time, 'NX')
   )
@@ -153,18 +153,18 @@ export const getKvs = async (keys: string[]) => {
     return []
   }
 
-  const keyStrings = keys.map((key) => `${KUN_PATCH_REDIS_PREFIX}:${key}`)
+  const keyStrings = keys.map((key) => `${KUN_REDIS_PREFIX}:${key}`)
   return runRedisCommand(() => redis.mget(...keyStrings))
 }
 
 export const delKv = async (key: string) => {
-  const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
+  const keyString = `${KUN_REDIS_PREFIX}:${key}`
   await runRedisCommand(() => redis.del(keyString))
 }
 
 // 原子消费一次性 KV: 以 DEL 返回值判定, 并发携同一 key 只有一个调用方拿到 true
 export const takeKv = async (key: string) => {
-  const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
+  const keyString = `${KUN_REDIS_PREFIX}:${key}`
   const deleted = await runRedisCommand(() => redis.del(keyString))
   return deleted === 1
 }
@@ -174,7 +174,7 @@ export const delKvs = async (keys: string[]) => {
     return
   }
 
-  const keyStrings = keys.map((key) => `${KUN_PATCH_REDIS_PREFIX}:${key}`)
+  const keyStrings = keys.map((key) => `${KUN_REDIS_PREFIX}:${key}`)
   for (let i = 0; i < keyStrings.length; i += REDIS_MULTI_KEY_BATCH_SIZE) {
     await runRedisCommand(() =>
       redis.del(...keyStrings.slice(i, i + REDIS_MULTI_KEY_BATCH_SIZE))
@@ -205,10 +205,10 @@ export const setKvsAndAddKvSetMembers = async (
     return
   }
 
-  const setKeyString = `${KUN_PATCH_REDIS_PREFIX}:${setKey}`
+  const setKeyString = `${KUN_REDIS_PREFIX}:${setKey}`
   if (shouldExtendSetTtl) {
     const keys = [
-      ...values.map(({ key }) => `${KUN_PATCH_REDIS_PREFIX}:${key}`),
+      ...values.map(({ key }) => `${KUN_REDIS_PREFIX}:${key}`),
       setKeyString
     ]
     const args = [values.length.toString(), setTtlSeconds.toString()]
@@ -231,7 +231,7 @@ export const setKvsAndAddKvSetMembers = async (
   await runRedisCommand(async () => {
     const multi = redis.multi()
     for (const { key, value, ttlSeconds } of values) {
-      const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
+      const keyString = `${KUN_REDIS_PREFIX}:${key}`
       if (ttlSeconds) {
         multi.setex(keyString, ttlSeconds, value)
       } else {
@@ -262,10 +262,10 @@ export const delKvsAndRemoveKvSetMembers = async (
     return
   }
 
-  const setKeyString = `${KUN_PATCH_REDIS_PREFIX}:${setKey}`
+  const setKeyString = `${KUN_REDIS_PREFIX}:${setKey}`
   await runRedisCommand(async () => {
     const multi = redis.multi()
-    const keyStrings = keys.map((key) => `${KUN_PATCH_REDIS_PREFIX}:${key}`)
+    const keyStrings = keys.map((key) => `${KUN_REDIS_PREFIX}:${key}`)
     for (let i = 0; i < keyStrings.length; i += REDIS_MULTI_KEY_BATCH_SIZE) {
       multi.del(...keyStrings.slice(i, i + REDIS_MULTI_KEY_BATCH_SIZE))
     }
@@ -320,7 +320,7 @@ export const replaceKvIfExists = async (
   value: string,
   time: number
 ) => {
-  const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
+  const keyString = `${KUN_REDIS_PREFIX}:${key}`
   const result = await runRedisCommand(() =>
     redis.set(keyString, value, 'EX', time, 'XX')
   )
@@ -328,7 +328,7 @@ export const replaceKvIfExists = async (
 }
 
 export const getKvSetMembers = async (key: string) => {
-  const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
+  const keyString = `${KUN_REDIS_PREFIX}:${key}`
   return runRedisCommand(() => redis.smembers(keyString))
 }
 
@@ -337,7 +337,7 @@ export const addKvSetMembers = async (key: string, members: string[]) => {
     return
   }
 
-  const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
+  const keyString = `${KUN_REDIS_PREFIX}:${key}`
   await runRedisCommand(() => redis.sadd(keyString, ...members))
 }
 
@@ -346,12 +346,12 @@ export const removeKvSetMembers = async (key: string, members: string[]) => {
     return
   }
 
-  const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
+  const keyString = `${KUN_REDIS_PREFIX}:${key}`
   await runRedisCommand(() => redis.srem(keyString, ...members))
 }
 
 export const getKvHashAll = async (key: string) => {
-  const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
+  const keyString = `${KUN_REDIS_PREFIX}:${key}`
   return runRedisCommand(() => redis.hgetall(keyString))
 }
 
@@ -363,7 +363,7 @@ export const setKvHashFields = async (
     return
   }
 
-  const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
+  const keyString = `${KUN_REDIS_PREFIX}:${key}`
   await runRedisCommand(() => redis.hset(keyString, fields))
 }
 
@@ -378,8 +378,8 @@ export const setKvAndExpireKvIfTtlLessThan = async (
     return
   }
 
-  const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
-  const ttlKeyString = `${KUN_PATCH_REDIS_PREFIX}:${ttlKey}`
+  const keyString = `${KUN_REDIS_PREFIX}:${key}`
+  const ttlKeyString = `${KUN_REDIS_PREFIX}:${ttlKey}`
   await runRedisCommand(async () => {
     const pipeline = redis.pipeline()
     pipeline.setex(keyString, keyTime, value)
@@ -399,7 +399,7 @@ export const setKvAndExpireKvIfTtlLessThan = async (
 }
 
 export const acquireKvLock = async (key: string, ttlSeconds = 10) => {
-  const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
+  const keyString = `${KUN_REDIS_PREFIX}:${key}`
   const token = randomUUID()
   const result = await runRedisCommand(() =>
     redis.set(keyString, token, 'EX', ttlSeconds, 'NX')
@@ -413,7 +413,7 @@ export const acquireKvLock = async (key: string, ttlSeconds = 10) => {
 }
 
 export const releaseKvLock = async (key: string, token: string) => {
-  const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
+  const keyString = `${KUN_REDIS_PREFIX}:${key}`
   await runRedisCommand(() =>
     redis.eval(
       `
@@ -437,7 +437,7 @@ export const renewKvLock = async (
   token: string,
   ttlSeconds: number
 ) => {
-  const keyString = `${KUN_PATCH_REDIS_PREFIX}:${key}`
+  const keyString = `${KUN_REDIS_PREFIX}:${key}`
   const renewed = await runRedisCommand(() =>
     redis.eval(
       `

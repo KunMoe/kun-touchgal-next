@@ -1,11 +1,11 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
-import { patchCommentUpdateSchema } from '~/validations/patch'
+import { gameCommentUpdateSchema } from '~/validations/game'
 import { planTextModeration } from '~/server/moderation/submit'
 import { commentSubject } from '~/server/moderation/subject'
 import { kunTx } from '~/server/db/tx'
 import { editComment } from '~/server/content/comment/edit'
-import { prepareCommentContent } from '~/server/patch/comment/html'
+import { prepareCommentContent } from '~/server/game/comment/html'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { adminCommentExcerpt } from './get'
 import type { KunActor } from '~/constants/role'
@@ -13,10 +13,10 @@ import type { KunActor } from '~/constants/role'
 const adminUpdateCommentPreviewLimit = 100
 
 export const updateComment = async (
-  input: z.infer<typeof patchCommentUpdateSchema>,
+  input: z.infer<typeof gameCommentUpdateSchema>,
   actor: KunActor
 ) => {
-  const comment = await prisma.patch_comment.findUnique({
+  const comment = await prisma.game_comment.findUnique({
     where: { id: input.commentId }
   })
   if (!comment) {
@@ -53,7 +53,7 @@ export const updateComment = async (
     const summary = {
       id: comment.id,
       userId: comment.user_id,
-      patchId: comment.patch_id,
+      gameId: comment.game_id,
       parentId: comment.parent_id,
       contentPreview: comment.content.slice(0, adminUpdateCommentPreviewLimit)
     }

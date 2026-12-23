@@ -72,7 +72,7 @@ export const POST = kunRoute.post({
       return RESOURCE_DAILY_UPLOAD_LIMIT_ERROR
     }
 
-    const pending = await prisma.patch_resource.findFirst({
+    const pending = await prisma.game_resource.findFirst({
       where: {
         user_id: payload.uid,
         status: RESOURCE_STATUS.awaitingApproval

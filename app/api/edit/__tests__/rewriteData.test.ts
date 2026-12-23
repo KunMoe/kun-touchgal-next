@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { patchFindUniqueMock } = vi.hoisted(() => ({
-  patchFindUniqueMock: vi.fn()
+const { gameFindUniqueMock } = vi.hoisted(() => ({
+  gameFindUniqueMock: vi.fn()
 }))
 
 vi.mock('~/prisma/index', () => ({
-  prisma: { patch: { findUnique: patchFindUniqueMock } }
+  prisma: { game: { findUnique: gameFindUniqueMock } }
 }))
 
 import { getGalgameForRewrite } from '../rewriteData'
@@ -40,7 +40,7 @@ beforeEach(() => {
 
 describe('getGalgameForRewrite', () => {
   it('把库里的行映射成表单基线', async () => {
-    patchFindUniqueMock.mockResolvedValue(makeRow())
+    gameFindUniqueMock.mockResolvedValue(makeRow())
 
     expect(await getGalgameForRewrite('abcd1234')).toEqual({
       id: 5,
@@ -71,12 +71,12 @@ describe('getGalgameForRewrite', () => {
 
   // 别名的顺序进指纹, 标签按关联的先后展示: 两处都要显式排序, 不能靠库的默认顺序
   it('按 unique_id 直接读库, 别名与标签关联都按 id 升序', async () => {
-    patchFindUniqueMock.mockResolvedValue(makeRow())
+    gameFindUniqueMock.mockResolvedValue(makeRow())
 
     await getGalgameForRewrite('abcd1234')
 
-    expect(patchFindUniqueMock).toHaveBeenCalledTimes(1)
-    const args = patchFindUniqueMock.mock.calls[0][0]
+    expect(gameFindUniqueMock).toHaveBeenCalledTimes(1)
+    const args = gameFindUniqueMock.mock.calls[0][0]
     expect(args.where).toEqual({ unique_id: 'abcd1234' })
     expect(args.select.official_link).toBe(true)
     expect(args.select.alias).toEqual({
@@ -90,7 +90,7 @@ describe('getGalgameForRewrite', () => {
   })
 
   it('没有外部 ID、官方链接、别名与标签的条目映射成空串与空数组', async () => {
-    patchFindUniqueMock.mockResolvedValue({
+    gameFindUniqueMock.mockResolvedValue({
       ...makeRow(),
       vndb_id: null,
       bangumi_id: null,
@@ -115,7 +115,7 @@ describe('getGalgameForRewrite', () => {
   })
 
   it('条目不存在时返回 null', async () => {
-    patchFindUniqueMock.mockResolvedValue(null)
+    gameFindUniqueMock.mockResolvedValue(null)
 
     expect(await getGalgameForRewrite('deadbeef')).toBeNull()
   })

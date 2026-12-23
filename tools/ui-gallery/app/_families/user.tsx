@@ -144,7 +144,7 @@ const kunUser: GalleryCase[] = [
 const plain: GalleryCase[] = [
   // 名片 (KunUserCard)
   { id: 'u-card', width: 340, node: <UserCard /> },
-  // 资源页的「官方」分区标题 (components/patch/resource/Tabs.tsx)
+  // 资源页的「官方」分区标题 (components/game/resource/Tabs.tsx)
   {
     id: 'u-official',
     node: (
@@ -181,7 +181,7 @@ const plain: GalleryCase[] = [
       </Link>
     )
   },
-  // 鲲补丁资源的发布者 (components/patch/resource/kun/KunResourceDownload.tsx): 头像加载成功与失败
+  // 鲲补丁资源的发布者 (components/game/resource/kun/KunResourceDownload.tsx): 头像加载成功与失败
   {
     id: 'u-download',
     node: (

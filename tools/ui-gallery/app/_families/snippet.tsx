@@ -24,7 +24,7 @@ const copyable: GalleryCase[] = [
     waitMs: 1300
   },
   {
-    // 对象存储资源的校验码 (components/patch/resource/DownloadCard.tsx): 长串折行。
+    // 对象存储资源的校验码 (components/game/resource/DownloadCard.tsx): 长串折行。
     // 只截聚焦: 复制按钮排在不折行的长串后面, 落在格子右边之外 (Snippet 横向滚动), 悬停 / 按下的截图里看不到它
     id: 's-hash',
     states: ['focus'] as const,

@@ -18,8 +18,8 @@ import { basicKeywordSearch } from '~/server/galgame/basicSearch'
 import { fetchGalgameCardsByIds } from '~/server/galgame/cards'
 import {
   toSearchVisibility,
-  type PatchVisibility
-} from '~/server/viewer/patchVisibility'
+  type GameVisibility
+} from '~/server/viewer/gameVisibility'
 import type { GalgameIndexQuery } from '~/server/search/query'
 import type { GalgameListResponse } from '~/app/api/utils/galgameListCache'
 import {
@@ -126,7 +126,7 @@ const namesWithoutId = (...groups: GalgameSuggestionRef[][]) =>
 // 全是符号)
 const toIndexQuery = async (
   spec: GalgameKeywordSearchSpec,
-  visibility: PatchVisibility
+  visibility: GameVisibility
 ): Promise<GalgameIndexQuery | null> => {
   const { include, exclude, searchIn, filter, sort } = spec
   // 索引里没有符号, 全是符号的关键词规整后什么都不剩: 空的 q 会变成浏览全部
@@ -180,7 +180,7 @@ const toIndexQuery = async (
 
 export const searchGalgames = async (
   spec: GalgameKeywordSearchSpec,
-  visibility: PatchVisibility
+  visibility: GameVisibility
 ): Promise<GalgameSearchResponse> => {
   const result = await withMeiliEngine(
     async () => {

@@ -20,7 +20,7 @@ export interface ManualTagChange {
 // 「一次保存一个事务」只需改调用点
 export const applyManualTagChange = async (
   tx: KunTx,
-  patchId: number,
+  gameId: number,
   change: ManualTagChange,
   uid: number
 ): Promise<{ changed: boolean }> => {
@@ -41,8 +41,8 @@ export const applyManualTagChange = async (
   // 只移除这个 Galgame 确实关联着的: 表单基线陈旧时带来的 id (已被别人解除、标签已删)
   // 落空即可
   const relatedToRemove = removeIds.length
-    ? await tx.patch_tag_relation.findMany({
-        where: { patch_id: patchId, tag_id: { in: removeIds } },
+    ? await tx.game_tag_relation.findMany({
+        where: { game_id: gameId, tag_id: { in: removeIds } },
         select: { tag_id: true }
       })
     : []
@@ -64,7 +64,7 @@ export const applyManualTagChange = async (
   }
 
   // 新标签按名排序后一条语句插入、skipDuplicates 跳过并发方刚建好的同名行 (否则撞唯一索引,
-  // 而这时 patch 的主事务已经提交), 再按名回读拿到那一行; 见 createTerms
+  // 而这时 game 的主事务已经提交), 再按名回读拿到那一行; 见 createTerms
   const createdCount = await createTerms(
     tx,
     tagTerms,
@@ -80,9 +80,9 @@ export const applyManualTagChange = async (
   const tagIdsToRelate = [...resolvedTagIds, ...newTagIds.values()]
   const inserted =
     tagIdsToRelate.length > 0
-      ? await tx.patch_tag_relation.createMany({
+      ? await tx.game_tag_relation.createMany({
           data: tagIdsToRelate.map((tagId) => ({
-            patch_id: patchId,
+            game_id: gameId,
             tag_id: tagId
           })),
           skipDuplicates: true
@@ -91,8 +91,8 @@ export const applyManualTagChange = async (
 
   const deleted =
     tagIdsToRemove.length > 0
-      ? await tx.patch_tag_relation.deleteMany({
-          where: { patch_id: patchId, tag_id: { in: tagIdsToRemove } }
+      ? await tx.game_tag_relation.deleteMany({
+          where: { game_id: gameId, tag_id: { in: tagIdsToRemove } }
         })
       : { count: 0 }
 
@@ -102,7 +102,7 @@ export const applyManualTagChange = async (
 }
 
 export const saveManualTagChange = async (
-  patchId: number,
+  gameId: number,
   change: ManualTagChange,
   uid: number
 ): Promise<{ changed: boolean }> => {
@@ -110,12 +110,12 @@ export const saveManualTagChange = async (
     return { changed: false }
   }
 
-  // 这一步排在 patch 主事务提交之后, 一次事务冲突不重放就成了「字段已保存、随后 500」。
+  // 这一步排在 game 主事务提交之后, 一次事务冲突不重放就成了「字段已保存、随后 500」。
   // 预锁挡不住全部互等: 新标签被并发事务抢先建好时, 回读到的那一行不在预锁集里。
   // 事务体的读与写都走 tx、输出只走返回值, 整段重放是安全的
   const result = await kunTx(
     'edit.manualTag',
-    ({ tx }) => applyManualTagChange(tx, patchId, change, uid),
+    ({ tx }) => applyManualTagChange(tx, gameId, change, uid),
     { timeout: 60000, retry: 2 }
   )
   // 回调里没有 fail, 走不到字符串结果

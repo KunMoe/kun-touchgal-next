@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { z } from 'zod'
 import { galgameSchema } from '~/validations/galgame'
-import { getPatchByTagSchema } from '~/validations/tag'
-import { getPatchByCompanySchema } from '~/validations/company'
+import { getGameByTagSchema } from '~/validations/tag'
+import { getGameByCompanySchema } from '~/validations/company'
 import { searchSchema } from '~/validations/search'
 import {
   DEFAULT_GALGAME_MIN_RATING_COUNT,
@@ -56,12 +56,12 @@ const listEntries: [
   [
     '/tag',
     (extra) =>
-      getPatchByTagSchema.safeParse({ ...baseInput, tagId: 1, ...extra })
+      getGameByTagSchema.safeParse({ ...baseInput, tagId: 1, ...extra })
   ],
   [
     '/company',
     (extra) =>
-      getPatchByCompanySchema.safeParse({
+      getGameByCompanySchema.safeParse({
         ...baseInput,
         companyId: 1,
         ...extra
@@ -107,9 +107,9 @@ describe('galgameSchema 年份 / 月份元素数上限', () => {
 })
 
 // tag / company 列表 schema 经 pick 继承字段级 refine, 防 pick 结构改动丢失硬拒
-describe('getPatchByTagSchema / getPatchByCompanySchema 继承越界硬拒', () => {
+describe('getGameByTagSchema / getGameByCompanySchema 继承越界硬拒', () => {
   it('tag 端点年份超上限时硬拒', () => {
-    const result = getPatchByTagSchema.safeParse({
+    const result = getGameByTagSchema.safeParse({
       ...baseInput,
       tagId: 1,
       yearString: overLimitString
@@ -119,7 +119,7 @@ describe('getPatchByTagSchema / getPatchByCompanySchema 继承越界硬拒', () 
   })
 
   it('company 端点年份超上限时硬拒', () => {
-    const result = getPatchByCompanySchema.safeParse({
+    const result = getGameByCompanySchema.safeParse({
       ...baseInput,
       companyId: 1,
       yearString: overLimitString
@@ -150,11 +150,11 @@ describe('galgameSchema 数字参数硬拒', () => {
       false
     )
     expect(
-      getPatchByTagSchema.safeParse({ ...baseInput, tagId: 1, limit: 1.5 })
+      getGameByTagSchema.safeParse({ ...baseInput, tagId: 1, limit: 1.5 })
         .success
     ).toBe(false)
     expect(
-      getPatchByCompanySchema.safeParse({
+      getGameByCompanySchema.safeParse({
         ...baseInput,
         companyId: 1,
         limit: 1.5
@@ -167,7 +167,7 @@ describe('galgameSchema 数字参数硬拒', () => {
       galgameSchema.safeParse({ ...baseInput, minRatingCount: 5.5 }).success
     ).toBe(false)
     expect(
-      getPatchByTagSchema.safeParse({
+      getGameByTagSchema.safeParse({
         ...baseInput,
         tagId: 1,
         minRatingCount: 5.5
@@ -180,11 +180,11 @@ describe('sortField 发售时间排序', () => {
   it('galgame / tag / company 端点接受 released', () => {
     const input = { ...baseInput, sortField: 'released' }
     expect(galgameSchema.safeParse(input).success).toBe(true)
-    expect(getPatchByTagSchema.safeParse({ ...input, tagId: 1 }).success).toBe(
+    expect(getGameByTagSchema.safeParse({ ...input, tagId: 1 }).success).toBe(
       true
     )
     expect(
-      getPatchByCompanySchema.safeParse({ ...input, companyId: 1 }).success
+      getGameByCompanySchema.safeParse({ ...input, companyId: 1 }).success
     ).toBe(true)
   })
 })
@@ -206,7 +206,7 @@ describe('minRatingCount 必须是 0～999999 的整数', () => {
     [
       '/tag',
       (v: unknown) =>
-        getPatchByTagSchema.safeParse({
+        getGameByTagSchema.safeParse({
           ...baseInput,
           tagId: 1,
           minRatingCount: v
@@ -215,7 +215,7 @@ describe('minRatingCount 必须是 0～999999 的整数', () => {
     [
       '/company',
       (v: unknown) =>
-        getPatchByCompanySchema.safeParse({
+        getGameByCompanySchema.safeParse({
           ...baseInput,
           companyId: 1,
           minRatingCount: v

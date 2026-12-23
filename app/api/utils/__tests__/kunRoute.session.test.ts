@@ -26,7 +26,7 @@ import { GET as GET_2FA_STATUS } from '~/app/api/user/setting/2fa/status/route'
 import { kunLog } from '~/lib/log.server'
 
 const UID = 7
-const AUTH_COOKIE = 'kun-galgame-patch-moe-token'
+const AUTH_COOKIE = 'kun-touchgal-token'
 
 const seen: (number | null)[] = []
 

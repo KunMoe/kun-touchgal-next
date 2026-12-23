@@ -34,32 +34,32 @@
       "count": 1
     }
   },
-  "app/api/patch/comment/delete.ts": {
+  "app/api/game/comment/delete.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
-  "app/api/patch/comment/report/route.ts": {
+  "app/api/game/comment/report/route.ts": {
     "kun/inv-status-01": {
       "count": 1
     }
   },
-  "app/api/patch/get.ts": {
+  "app/api/game/get.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
-  "app/api/patch/introduction/service.ts": {
+  "app/api/game/introduction/service.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
-  "app/api/patch/moyu/service.ts": {
+  "app/api/game/moyu/service.ts": {
     "kun/inv-config-01": {
       "count": 2
     }
   },
-  "app/api/patch/pageData.ts": {
+  "app/api/game/pageData.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
@@ -67,22 +67,22 @@
       "count": 1
     }
   },
-  "app/api/patch/rating/delete.ts": {
+  "app/api/game/rating/delete.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
-  "app/api/patch/rating/report/route.ts": {
+  "app/api/game/rating/report/route.ts": {
     "kun/inv-status-01": {
       "count": 1
     }
   },
-  "app/api/patch/resource/delete.ts": {
+  "app/api/game/resource/delete.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
-  "app/api/patch/resource/get.ts": {
+  "app/api/game/resource/get.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -268,7 +268,7 @@
       "count": 1
     }
   },
-  "components/patch/comment/Comments.tsx": {
+  "components/game/comment/Comments.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
     },
@@ -276,22 +276,22 @@
       "count": 1
     }
   },
-  "components/patch/header/button/favorite/FavoriteModal.tsx": {
+  "components/game/header/button/favorite/FavoriteModal.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 3
     }
   },
-  "components/patch/rating/RatingLike.tsx": {
+  "components/game/rating/RatingLike.tsx": {
     "kun/inv-list-01": {
       "count": 2
     }
   },
-  "components/patch/rating/RatingModal.tsx": {
+  "components/game/rating/RatingModal.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
-  "components/patch/resource/Resource.tsx": {
+  "components/game/resource/Resource.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
     },
@@ -299,7 +299,7 @@
       "count": 1
     }
   },
-  "components/patch/resource/Tabs.tsx": {
+  "components/game/resource/Tabs.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
     },
@@ -494,7 +494,7 @@
       "count": 1
     }
   },
-  "server/patch/delete.ts": {
+  "server/game/delete.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }

@@ -36,7 +36,7 @@ vi.mock('~/lib/redis', () => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch_resource: {
+    game_resource: {
       findMany: resourceFindManyMock,
       count: resourceCountMock
     }
@@ -49,8 +49,8 @@ vi.mock('~/server/cache/stats', () => ({
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
-import { getPatchResource } from '~/app/api/resource/service'
-import { toPublicListView } from '~/server/viewer/patchVisibility'
+import { getGameResource } from '~/app/api/resource/service'
+import { toPublicListView } from '~/server/viewer/gameVisibility'
 
 // 分级不限、无屏蔽标签的共享视角
 const ALL_VIEW = toPublicListView({ contentLimit: null, blockedTagIds: [] })
@@ -76,7 +76,7 @@ const getRequestedCacheKey = () => getKvMock.mock.calls[0][0] as string
 const recordedOutcomes = () =>
   recordOutcomeMock.mock.calls.map((call) => [call[0], call[1]])
 
-describe('getPatchResource', () => {
+describe('getGameResource', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     getKvsMock.mockResolvedValue([null, null])
@@ -88,7 +88,7 @@ describe('getPatchResource', () => {
   })
 
   it('skips the shared cache entirely when any tag is blocked', async () => {
-    const response = await getPatchResource(INPUT, blockedView(1))
+    const response = await getGameResource(INPUT, blockedView(1))
 
     expect(response).toEqual(EMPTY_RESPONSE)
     expect(resourceFindManyMock).toHaveBeenCalledTimes(1)
@@ -101,7 +101,7 @@ describe('getPatchResource', () => {
   })
 
   it('skips the shared cache for large blocked tag sets too', async () => {
-    const response = await getPatchResource(INPUT, blockedView(60))
+    const response = await getGameResource(INPUT, blockedView(60))
 
     expect(response).toEqual(EMPTY_RESPONSE)
     expect(resourceFindManyMock).toHaveBeenCalledTimes(1)
@@ -116,7 +116,7 @@ describe('getPatchResource', () => {
     ['最大页码', { page: 9999999 }],
     ['非界面的每页条数', { limit: 49 }]
   ])('does not touch redis for %s', async (_name, patch) => {
-    const response = await getPatchResource({ ...INPUT, ...patch }, ALL_VIEW)
+    const response = await getGameResource({ ...INPUT, ...patch }, ALL_VIEW)
 
     expect(response).toEqual(EMPTY_RESPONSE)
     expect(resourceFindManyMock).toHaveBeenCalledTimes(1)
@@ -134,7 +134,7 @@ describe('getPatchResource', () => {
       for (const sortOrder of ['asc', 'desc'] as const) {
         for (let page = 1; page <= 20; page++) {
           for (let limit = 1; limit <= 50; limit++) {
-            await getPatchResource(
+            await getGameResource(
               { sortField, sortOrder, page, limit },
               ALL_VIEW
             )
@@ -151,7 +151,7 @@ describe('getPatchResource', () => {
   it('returns cached response without querying or locking', async () => {
     getKvMock.mockResolvedValue(JSON.stringify(CACHED_RESPONSE))
 
-    const response = await getPatchResource(INPUT, ALL_VIEW)
+    const response = await getGameResource(INPUT, ALL_VIEW)
 
     expect(response).toEqual(CACHED_RESPONSE)
     expect(acquireKvLockMock).not.toHaveBeenCalled()
@@ -164,7 +164,7 @@ describe('getPatchResource', () => {
     async (sortField) => {
       getKvMock.mockResolvedValue(JSON.stringify(CACHED_RESPONSE))
 
-      await getPatchResource({ ...INPUT, sortField }, ALL_VIEW)
+      await getGameResource({ ...INPUT, sortField }, ALL_VIEW)
 
       expect(recordedOutcomes()).toEqual([['resource:list:stats', 'hit']])
     }
@@ -176,7 +176,7 @@ describe('getPatchResource', () => {
     async (sortField) => {
       getKvMock.mockResolvedValue(JSON.stringify(CACHED_RESPONSE))
 
-      await getPatchResource({ ...INPUT, sortField }, ALL_VIEW)
+      await getGameResource({ ...INPUT, sortField }, ALL_VIEW)
 
       expect(getKvsMock.mock.calls).toEqual([
         [['resource:list:version:content']]
@@ -188,7 +188,7 @@ describe('getPatchResource', () => {
     getKvMock.mockResolvedValue(null)
     acquireKvLockMock.mockResolvedValue('token-1')
 
-    const response = await getPatchResource(INPUT, ALL_VIEW)
+    const response = await getGameResource(INPUT, ALL_VIEW)
 
     const cacheKey = getRequestedCacheKey()
     expect(response).toEqual(EMPTY_RESPONSE)
@@ -208,18 +208,18 @@ describe('getPatchResource', () => {
   })
 
   // C15: 资源级 _count (like_by/links) 从未被渲染, 且 Prisma 7 会把它编译成
-  // 点赞表/链接表整表 GROUP BY; 上传者的 _count.patch_resource 仍被渲染须保留
-  it('does not select resource-level _count but keeps the uploader patch count', async () => {
+  // 点赞表/链接表整表 GROUP BY; 上传者的 _count.game_resource 仍被渲染须保留
+  it('does not select resource-level _count but keeps the uploader game count', async () => {
     getKvMock.mockResolvedValue(null)
     acquireKvLockMock.mockResolvedValue('token-1')
 
-    await getPatchResource(INPUT, ALL_VIEW)
+    await getGameResource(INPUT, ALL_VIEW)
 
     expect(resourceFindManyMock).toHaveBeenCalledTimes(1)
     const { select } = resourceFindManyMock.mock.calls[0][0]
     expect(select).not.toHaveProperty('_count')
     expect(select.user.select._count).toStrictEqual({
-      select: { patch_resource: true }
+      select: { game_resource: true }
     })
   })
 
@@ -227,7 +227,7 @@ describe('getPatchResource', () => {
     getKvMock.mockResolvedValue(null)
     acquireKvLockMock.mockResolvedValue('token-1')
 
-    await getPatchResource(
+    await getGameResource(
       { ...INPUT, sortField: 'like', sortOrder: 'asc' },
       ALL_VIEW
     )
@@ -250,7 +250,7 @@ describe('getPatchResource', () => {
       getKvMock.mockResolvedValue(null)
       acquireKvLockMock.mockResolvedValue('token-1')
 
-      await getPatchResource({ ...INPUT, sortField, sortOrder }, ALL_VIEW)
+      await getGameResource({ ...INPUT, sortField, sortOrder }, ALL_VIEW)
 
       expect(resourceFindManyMock.mock.calls[0][0].orderBy).toStrictEqual([
         { [sortField]: sortOrder },
@@ -265,7 +265,7 @@ describe('getPatchResource', () => {
       .mockResolvedValue(JSON.stringify(CACHED_RESPONSE))
     acquireKvLockMock.mockResolvedValue(null)
 
-    const response = await getPatchResource(INPUT, ALL_VIEW)
+    const response = await getGameResource(INPUT, ALL_VIEW)
 
     expect(response).toEqual(CACHED_RESPONSE)
     expect(resourceFindManyMock).not.toHaveBeenCalled()
@@ -278,7 +278,7 @@ describe('getPatchResource', () => {
     getKvMock.mockResolvedValue(null)
     acquireKvLockMock.mockResolvedValue(null)
 
-    const response = await getPatchResource(INPUT, ALL_VIEW)
+    const response = await getGameResource(INPUT, ALL_VIEW)
 
     expect(response).toEqual(EMPTY_RESPONSE)
     expect(getKvMock).toHaveBeenCalledTimes(4)
@@ -294,7 +294,7 @@ describe('getPatchResource', () => {
   })
 
   it('bypasses cache and singleflight for personalized viewers', async () => {
-    const response = await getPatchResource(INPUT, {
+    const response = await getGameResource(INPUT, {
       kind: 'personal',
       visibility: { contentLimit: null, blockedTagIds: [] },
       viewer: { uid: 1, role: 3 }
@@ -317,7 +317,7 @@ describe('getPatchResource', () => {
   it('skips singleflight when the cache version read fails', async () => {
     getKvsMock.mockRejectedValue(new Error('redis down'))
 
-    const response = await getPatchResource(INPUT, ALL_VIEW)
+    const response = await getGameResource(INPUT, ALL_VIEW)
 
     expect(response).toEqual(EMPTY_RESPONSE)
     expect(getKvMock).not.toHaveBeenCalled()
@@ -330,7 +330,7 @@ describe('getPatchResource', () => {
   it('queries directly without locking when the cache read fails', async () => {
     getKvMock.mockRejectedValue(new Error('redis down'))
 
-    const response = await getPatchResource(INPUT, ALL_VIEW)
+    const response = await getGameResource(INPUT, ALL_VIEW)
 
     expect(response).toEqual(EMPTY_RESPONSE)
     expect(acquireKvLockMock).not.toHaveBeenCalled()

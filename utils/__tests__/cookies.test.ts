@@ -23,8 +23,8 @@ describe('parseCookies', () => {
     const token = 'eyJhbGciOiJIUzI1NiJ9.eyJ1aWQiOjF9.ab-_9xQwErTyUiOp'
 
     expect(encodeURIComponent(token)).toBe(token)
-    expect(parseCookies(`kun-galgame-patch-moe-token=${token}`)).toEqual({
-      'kun-galgame-patch-moe-token': token
+    expect(parseCookies(`kun-touchgal-token=${token}`)).toEqual({
+      'kun-touchgal-token': token
     })
   })
 
@@ -47,11 +47,9 @@ describe('parseCookies', () => {
   // proxy 在 /admin /user /edit 上读 token, 一个第三方坏 cookie 不能让它 500
   it('isolates a malformed cookie from the rest of the header', () => {
     const token = 'eyJhbGciOiJIUzI1NiJ9.eyJ1aWQiOjF9.ab-_9xQwErTyUiOp'
-    const cookies = parseCookies(
-      `_third=100%; kun-galgame-patch-moe-token=${token}`
-    )
+    const cookies = parseCookies(`_third=100%; kun-touchgal-token=${token}`)
 
     expect(cookies._third).toBe('100%')
-    expect(cookies['kun-galgame-patch-moe-token']).toBe(token)
+    expect(cookies['kun-touchgal-token']).toBe(token)
   })
 })

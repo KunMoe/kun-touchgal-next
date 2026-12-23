@@ -7,11 +7,11 @@ const {
   deleteFileFromS3Mock,
   enqueueS3DeletionMock,
   kickS3DeletionDrainMock,
-  patchFindFirstMock,
-  patchFindUniqueMock,
-  reservePatchIdMock,
+  gameFindFirstMock,
+  gameFindUniqueMock,
+  reserveGameIdMock,
   transactionMock,
-  patchCreateMock,
+  gameCreateMock,
   ratingStatCreateMock,
   aliasCreateManyMock,
   userUpdateMock,
@@ -26,11 +26,11 @@ const {
   deleteFileFromS3Mock: vi.fn(),
   enqueueS3DeletionMock: vi.fn(),
   kickS3DeletionDrainMock: vi.fn(),
-  patchFindFirstMock: vi.fn(),
-  patchFindUniqueMock: vi.fn(),
-  reservePatchIdMock: vi.fn(),
+  gameFindFirstMock: vi.fn(),
+  gameFindUniqueMock: vi.fn(),
+  reserveGameIdMock: vi.fn(),
   transactionMock: vi.fn(),
-  patchCreateMock: vi.fn(),
+  gameCreateMock: vi.fn(),
   ratingStatCreateMock: vi.fn(),
   aliasCreateManyMock: vi.fn(),
   userUpdateMock: vi.fn(),
@@ -43,9 +43,9 @@ const {
 }))
 
 const transactionClient = {
-  patch: { create: patchCreateMock },
-  patch_rating_stat: { create: ratingStatCreateMock },
-  patch_alias: { createMany: aliasCreateManyMock },
+  game: { create: gameCreateMock },
+  game_rating_stat: { create: ratingStatCreateMock },
+  game_alias: { createMany: aliasCreateManyMock },
   user: { update: userUpdateMock },
   point_ledger: { createMany: ledgerCreateManyMock }
 }
@@ -62,8 +62,8 @@ vi.mock('~/server/storage/s3Outbox', () => ({
 
 vi.mock('~/prisma/index', () => ({
   prisma: {
-    patch: { findFirst: patchFindFirstMock, findUnique: patchFindUniqueMock },
-    $queryRaw: reservePatchIdMock,
+    game: { findFirst: gameFindFirstMock, findUnique: gameFindUniqueMock },
+    $queryRaw: reserveGameIdMock,
     $transaction: transactionMock
   }
 }))
@@ -133,7 +133,7 @@ const makeInput = (banner: ArrayBuffer) => ({
   contentLimit: 'nsfw'
 })
 
-// 封面写进随机版本目录 patch/42/banner/{uuid}/ (newPatchBannerSet): 从实际写入的主图 key 取目录
+// 封面写进随机版本目录 patch/42/banner/{uuid}/ (newGameBannerSet): 从实际写入的主图 key 取目录
 const VERSION_DIR = /^patch\/42\/banner\/[0-9a-f-]{36}$/
 const bannerDir = () => {
   const [mainKey] = uploadImageToS3Mock.mock.calls[0] as [string]
@@ -165,11 +165,11 @@ describe('createGalgame', () => {
     committed = false
     uploadImageToS3Mock.mockResolvedValue(undefined)
     deleteFileFromS3Mock.mockResolvedValue(undefined)
-    patchFindFirstMock.mockResolvedValue(null)
+    gameFindFirstMock.mockResolvedValue(null)
     // 补偿清理的守卫查询: 默认 null = 事务确已回滚
-    patchFindUniqueMock.mockResolvedValue(null)
-    reservePatchIdMock.mockResolvedValue([{ id: 42 }])
-    patchCreateMock.mockResolvedValue({ id: 42 })
+    gameFindUniqueMock.mockResolvedValue(null)
+    reserveGameIdMock.mockResolvedValue([{ id: 42 }])
+    gameCreateMock.mockResolvedValue({ id: 42 })
     transactionMock.mockImplementation(
       async (callback: (tx: typeof transactionClient) => unknown) => {
         const result = await callback(transactionClient)
@@ -185,9 +185,9 @@ describe('createGalgame', () => {
     const res = await createGalgame(makeInput(bomb), 1)
 
     expect(res).toBe('图片尺寸过大')
-    expect(reservePatchIdMock).not.toHaveBeenCalled()
+    expect(reserveGameIdMock).not.toHaveBeenCalled()
     expect(transactionMock).not.toHaveBeenCalled()
-    expect(patchCreateMock).not.toHaveBeenCalled()
+    expect(gameCreateMock).not.toHaveBeenCalled()
     expect(uploadImageToS3Mock).not.toHaveBeenCalled()
   }, 30000)
 
@@ -203,7 +203,7 @@ describe('createGalgame', () => {
 
   it('bangumi_id 预检命中时返回重复提示, 不开启事务', async () => {
     const image = await createPng(400, 300)
-    patchFindFirstMock.mockResolvedValue({ unique_id: 'deadbeef' })
+    gameFindFirstMock.mockResolvedValue({ unique_id: 'deadbeef' })
 
     const res = await createGalgame(
       { ...makeInput(image), bangumiId: '123456' },
@@ -211,7 +211,7 @@ describe('createGalgame', () => {
     )
 
     expect(res).toBe('Galgame Bangumi ID 与游戏 ID 为 deadbeef 的游戏重复')
-    expect(patchFindFirstMock).toHaveBeenCalledWith({
+    expect(gameFindFirstMock).toHaveBeenCalledWith({
       where: { bangumi_id: 123456 },
       select: { unique_id: true }
     })
@@ -220,7 +220,7 @@ describe('createGalgame', () => {
 
   it('单独 vndb_id (relation 为空) 预检命中时返回重复提示, 查询须按 null 精确匹配形态', async () => {
     const image = await createPng(400, 300)
-    patchFindFirstMock.mockResolvedValue({ unique_id: 'deadbeef' })
+    gameFindFirstMock.mockResolvedValue({ unique_id: 'deadbeef' })
 
     const res = await createGalgame(
       { ...makeInput(image), vndbId: 'V19658' },
@@ -230,7 +230,7 @@ describe('createGalgame', () => {
     expect(res).toBe('Galgame VNDB ID 与游戏 ID 为 deadbeef 的游戏重复')
     // vndb_relation_id 必须显式为 null: 裸单字段查询会把 (v, r) 形态的行也判为
     // 重复, 错误拦截"同 vndb_id 不同 relation"的合法共存
-    expect(patchFindFirstMock).toHaveBeenCalledWith({
+    expect(gameFindFirstMock).toHaveBeenCalledWith({
       where: { vndb_id: 'v19658', vndb_relation_id: null },
       select: { unique_id: true }
     })
@@ -239,7 +239,7 @@ describe('createGalgame', () => {
 
   it('单独 relation_id (vndb_id 为空) 预检命中时返回重复提示, 不开启事务', async () => {
     const image = await createPng(400, 300)
-    patchFindFirstMock.mockResolvedValue({ unique_id: 'deadbeef' })
+    gameFindFirstMock.mockResolvedValue({ unique_id: 'deadbeef' })
 
     const res = await createGalgame(
       { ...makeInput(image), vndbRelationId: 'R57171' },
@@ -249,7 +249,7 @@ describe('createGalgame', () => {
     expect(res).toBe(
       'Galgame VNDB Relation ID 与游戏 ID 为 deadbeef 的游戏重复'
     )
-    expect(patchFindFirstMock).toHaveBeenCalledWith({
+    expect(gameFindFirstMock).toHaveBeenCalledWith({
       where: { vndb_id: null, vndb_relation_id: 'r57171' },
       select: { unique_id: true }
     })
@@ -258,7 +258,7 @@ describe('createGalgame', () => {
 
   it('预检与 create 之间的并发窗口撞唯一索引时翻成字符串而非 500', async () => {
     const image = await createPng(400, 300)
-    patchCreateMock.mockRejectedValue(
+    gameCreateMock.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError('unique constraint', {
         code: 'P2002',
         clientVersion: 'test'
@@ -297,11 +297,11 @@ describe('createGalgame', () => {
     await expect(createGalgame(makeInput(image), 1)).rejects.toThrow(
       'pool timeout'
     )
-    expect(patchCreateMock).not.toHaveBeenCalled()
+    expect(gameCreateMock).not.toHaveBeenCalled()
     expectBannerRecycled()
   }, 30000)
 
-  it('commit 抛错而 patch 行已指向这个版本 (其实提交了) 时不回收', async () => {
+  it('commit 抛错而 game 行已指向这个版本 (其实提交了) 时不回收', async () => {
     const image = await createPng(400, 300)
     transactionMock.mockImplementation(
       async (callback: (tx: typeof transactionClient) => unknown) => {
@@ -309,14 +309,14 @@ describe('createGalgame', () => {
         throw new Error('connection reset')
       }
     )
-    patchFindUniqueMock.mockImplementation(async () => ({
-      banner: patchCreateMock.mock.calls[0][0].data.banner
+    gameFindUniqueMock.mockImplementation(async () => ({
+      banner: gameCreateMock.mock.calls[0][0].data.banner
     }))
 
     await expect(createGalgame(makeInput(image), 1)).rejects.toThrow(
       'connection reset'
     )
-    expect(patchFindUniqueMock).toHaveBeenCalledWith({
+    expect(gameFindUniqueMock).toHaveBeenCalledWith({
       where: { id: 42 },
       select: { banner: true }
     })
@@ -326,7 +326,7 @@ describe('createGalgame', () => {
 
   it('非 P2002 的错误继续抛出', async () => {
     const image = await createPng(400, 300)
-    patchCreateMock.mockRejectedValue(new Error('connection lost'))
+    gameCreateMock.mockRejectedValue(new Error('connection lost'))
 
     await expect(createGalgame(makeInput(image), 1)).rejects.toThrow(
       'connection lost'
@@ -343,21 +343,21 @@ describe('createGalgame', () => {
     // 事务里只剩数据库写入, 用默认超时; 执行器自己的选项不能混进 Prisma 的事务选项
     expect(transactionMock.mock.calls).toEqual([[expect.any(Function)]])
     // 取号 → 上传 → 开事务: 上传期间不占着数据库连接
-    const [reserved] = reservePatchIdMock.mock.invocationCallOrder
+    const [reserved] = reserveGameIdMock.mock.invocationCallOrder
     const uploads = uploadImageToS3Mock.mock.invocationCallOrder
     const [began] = transactionMock.mock.invocationCallOrder
     expect(reserved).toBeLessThan(Math.min(...uploads))
     expect(Math.max(...uploads)).toBeLessThan(began)
-    expect(patchCreateMock).toHaveBeenCalledTimes(1)
+    expect(gameCreateMock).toHaveBeenCalledTimes(1)
     // 没填官方链接: 可空列存 NULL, 不存空串
-    expect(patchCreateMock.mock.calls[0][0].data.official_link).toBeNull()
+    expect(gameCreateMock.mock.calls[0][0].data.official_link).toBeNull()
     expect(uploadImageToS3Mock).toHaveBeenCalledTimes(2)
     expect(bannerDir()).toMatch(VERSION_DIR)
     expect(uploadImageToS3Mock.mock.calls.map(([key]) => key)).toEqual(
       bannerKeys().slice(0, 2)
     )
     // 行用预先取好的 id 建, 指针就是写入的主图地址, 不再回写一次
-    expect(patchCreateMock.mock.calls[0][0].data).toMatchObject({
+    expect(gameCreateMock.mock.calls[0][0].data).toMatchObject({
       id: 42,
       banner: `${process.env.KUN_VISUAL_NOVEL_IMAGE_BED_URL}/${bannerDir()}/banner.avif`
     })
@@ -402,7 +402,7 @@ describe('createGalgame', () => {
     expect(events).toEqual(['ingested', 'kick'])
   }, 30000)
 
-  it('官方链接去掉首尾空白后写进 patch 行', async () => {
+  it('官方链接去掉首尾空白后写进 game 行', async () => {
     const image = await createPng(400, 300)
 
     await createGalgame(
@@ -410,7 +410,7 @@ describe('createGalgame', () => {
       1
     )
 
-    expect(patchCreateMock.mock.calls[0][0].data.official_link).toBe(
+    expect(gameCreateMock.mock.calls[0][0].data.official_link).toBe(
       'https://example.com/game'
     )
   }, 30000)
