@@ -34,7 +34,7 @@ const TRUNCATED = '<p>……（备注较长, 未完整显示）</p>'
 
 const resource = {
   id: '10463',
-  game_id: '11617',
+  patch_id: '11617',
   name: '汉化补丁',
   storage: 's3',
   size: '0.571 MB',
