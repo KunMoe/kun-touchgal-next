@@ -1,6 +1,7 @@
-import { Editor, parserCtx, serializerCtx } from '@milkdown/core'
+import { Editor, parserCtx, schemaCtx, serializerCtx } from '@milkdown/core'
 import { commonmark } from '@milkdown/preset-commonmark'
 import { gfm } from '@milkdown/preset-gfm'
+import { Transform } from '@milkdown/prose/transform'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { kunMarkdownCorpus } from '~/server/render/__tests__/fixtures/markdownCorpus'
 import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
@@ -9,6 +10,7 @@ import { configureKunWriteBack } from '../plugins/components/writeBack'
 import { kunDirectives } from '../plugins/components/kunDirectives'
 import { kunLinkNode } from '../plugins/components/link/linkPlugin'
 import { videoNode } from '../plugins/components/video/videoPlugin'
+import type { Node } from '@milkdown/prose/model'
 
 // 可视化编辑器的 markdown 往返: 用编辑器真实的解析器、序列化器与节点定义, 把 markdown
 // 读成文档再写回 markdown。不需要浏览器 —— 这两步不碰视图, 以 enableView(false) 启动
@@ -17,13 +19,8 @@ import { videoNode } from '../plugins/components/video/videoPlugin'
 // 守的是简介编辑的三件事: 任何内容都能打开 (P24-01), 写回的 markdown 不改变发布结果
 // (P24-02), 再次打开、保存得到同样的 markdown
 
-type Parser = (markdown: string) => {
-  toString: () => string
-  descendants: (
-    visit: (node: { type: { name: string }; attrs: unknown }) => void
-  ) => void
-}
-type Serializer = (doc: ReturnType<Parser>) => string
+type Parser = (markdown: string) => Node
+type Serializer = (doc: Node) => string
 
 let editor: Editor
 let parse: Parser
@@ -210,6 +207,42 @@ describe('自动链接里的反斜杠', () => {
   })
 })
 
+// 选中「注意：」点加粗, 后面紧跟着正文: 裸的 `**注意：**先看说明` 不是加粗 (结束的星号前面
+// 是标点、后面是字), 编辑器里看着是加粗, 发布出来是字面星号。序列化器要把紧挨着标记的那个字
+// 写成字符引用 (`**注意：**&#x5148;看说明`), 两边才都读成加粗。
+// 写标记的 handler 只带一个 attention 字段, 检查由 mdast-util-to-markdown 做, 它从 2.1.3 起才认
+// 这个字段; 删除线的 handler 从 mdast-util-gfm-strikethrough 2.0.1 起才带它。这里变红, 先看锁文件
+// 里这两个包是不是又解析到了更老的版本 (pnpm-workspace.yaml 的 overrides)
+describe.each([
+  ['加粗', 'strong', 'strong'],
+  ['斜体', 'emphasis', 'em'],
+  ['删除线', 'strike_through', 'del']
+])('给以中文标点开头或结尾的文字加%s', (_name, mark, tag) => {
+  it.each([
+    ['', '注意：', '先看说明'],
+    ['请看', '「重点」', '这里的说明'],
+    ['请看', '“重点”', '这里的说明'],
+    ['本作', '（重要）', '需要补丁'],
+    ['改编自', '《原作》', '的前半部'],
+    ['剧情', '真棒！', '强烈推荐']
+  ])('%s[%s]%s: 发布出来有格式', async (before, marked, after) => {
+    const from = 1 + before.length
+    const doc = new Transform(parse(before + marked + after)).addMark(
+      from,
+      from + marked.length,
+      editor.ctx.get(schemaCtx).marks[mark].create()
+    ).doc
+    const written = serialize(doc)
+
+    expect(await publish(written)).toBe(
+      `<p>${before}<${tag}>${marked}</${tag}>${after}</p>`
+    )
+    // 再次打开还是这一份文档, 写出的 markdown 也不变 (门禁不会把它判成有损)
+    expect(parse(written).toString()).toBe(doc.toString())
+    expect(roundTrip(written)).toBe(written)
+  })
+})
+
 // 编辑器写回后发布结果会变的语料。修好之后这里的条目要删掉
 const KNOWN_DIVERGENCE = new Set([
   // 紧凑列表里, 还原出的原文行与下一行本是两段、中间却没有空行。markdown 写不出
@@ -305,13 +338,13 @@ describe('编辑器自己写出的结尾空段落', () => {
   })
 })
 
-// 本机库里的全部简介过一遍, 编辑器写回后发布结果会变的只有两篇, 是下面两种写法。
-// 都是上游序列化器的缺陷; 哪天修好了这里会红, 把那一条删掉
+// 本机库里的全部简介过一遍, 编辑器写回后发布结果会变的只有一篇, 是下面这种写法: 编辑器按
+// 固定的次序写标记, 加粗套斜体写回成斜体套加粗, 看着一样, 标签的嵌套变了。
+// 哪天不变了这里会红, 那时换一种仍然有损的写法, 门禁不能没有反例
 describe('门禁拦得住眼下真实存在的有损往返', () => {
-  it.each([
-    ['加粗套斜体、里面是转义的下划线', '无论被**_\\_ 或\\__** 多少次'],
-    ['行内 HTML 前面的换行', '如下：\n<b>甲</b>\n结尾']
-  ])('%s', (_name, markdown) => {
+  it('加粗套斜体', () => {
+    const markdown = '无论被**_\\_ 或\\__** 多少次'
+
     expect(classifyKunRoundTrip(markdown, roundTrip(markdown)).kind).toBe(
       'lossy'
     )

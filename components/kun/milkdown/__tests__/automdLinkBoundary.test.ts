@@ -184,3 +184,15 @@ describe('邮箱与网址的自动链接照旧', () => {
     expect(typeAfter(markdown, before, typed)).toBe(expected)
   })
 })
+
+// 重读的那一份是先写成 markdown 再读回来的: 写出的标记读不回来, 在加粗过的段落里接着打
+// 一个字, 编辑器里的加粗当场就变成字面星号。写法的由来见 markdownRoundTrip.test.ts
+describe('automd 重读带中文标点的标记', () => {
+  it.each([
+    ['加粗', '**注意：**&#x5148;看说明'],
+    ['斜体', '*注意：*&#x5148;看说明'],
+    ['删除线', '~~注意：~~&#x5148;看说明']
+  ])('%s的后面接着打字, 标记还在', (_name, markdown) => {
+    expect(typeAfter(markdown, '说明', '。')).toBe(`${markdown}。\n`)
+  })
+})

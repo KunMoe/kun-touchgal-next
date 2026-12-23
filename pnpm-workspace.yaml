@@ -51,6 +51,13 @@ overrides:
   # 分别要 8 秒与 27 秒。渲染输出不变 (profileLock.test.ts 守着)
   mdast-util-from-markdown: '>=2.1.0 <3'
   micromark-extension-gfm-table: '>=2.1.2 <3'
+  # 可视化编辑器给贴着正文的中文标点加粗 (「注意：」加粗、后面直接跟字) 时, 紧挨着标记的那个字要写成
+  # 字符引用, 发布端才读成加粗。写标记的 handler 只带一个 attention 字段, 检查由 to-markdown 做, 它从
+  # 2.1.3 起才认这个字段; 删除线的 handler 从 gfm-strikethrough 2.0.1 起才带它。依赖这两个包的
+  # @milkdown/transformer、remark-stringify、mdast-util-gfm 声明的范围都收更老的版本, 不写在这里,
+  # 锁文件会停在 2.1.2 与 2.0.0, 加粗发布成字面星号 (markdownRoundTrip.test.ts 守着)
+  mdast-util-to-markdown: '>=2.2.6 <3'
+  mdast-util-gfm-strikethrough: '>=2.0.1 <3'
 
 allowBuilds:
   '@prisma/client': true
