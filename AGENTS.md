@@ -78,6 +78,13 @@ pnpm prisma:generate
 ## Code Conventions & Common Patterns
 
 - 使用 `~/...` 根路径别名；类型导入使用 `import type`。React 组件/PascalCase 文件，普通 helper/camelCase；内部聚合 helper 常以 `_` 开头，项目 helper 常以 `kun` 开头。
+- 命名里的 `game`、`Galgame`、`patch` 各有所指，由 `__tests__/patch-naming.test.ts` 扫描全部受管文件执法：
+  - `game` / `Game` / `gameId`：一条游戏条目，以及挂在它下面的评论、评价、资源、标签等。注释与文案里叫「游戏」或「作品」，不叫「补丁」。
+  - `Galgame*`：作品列表、搜索与卡片（`GalgameCard`、`server/galgame/`、`/api/galgame`）；资源分区 `'galgame'` 是「游戏本体」。
+  - `patch`：只剩两种意思。一是补丁，即资源分区 `'patch'` 与鲲补丁（moyu，`KunMoyuPatch*`）；二是部分更新，即 `patchKunUser`、`patchLocal`、表单的 `update(patch)`、HTTP `PATCH`。
+  - 库里的表、列、索引与约束仍是旧名（`patch`、`patch_comment`、`patch_id` 等），`prisma/schema/game*.prisma` 用 `@@map` / `@map` 对应。原生 SQL 写旧名，返回给 TypeScript 的列写别名（`patch_id AS game_id`）：`$queryRaw<T>` 的 `T` 不受校验，漏了别名字段会静默变成 `undefined`。迁移、数据库运维脚本（`scripts/db/`）与断言 SQL 的测试同样写旧名。
+  - S3 目录 `patch/` 不改名，理由写在 `server/storage/gameObjectDir.ts`；代码里取它的 `GAME_OBJECT_DIR`，不写字面量。
+  - `/api/patch/introduction` 与 `/api/patch/moyu` 是给站外调用方保留的旧地址（`config/api-rewrites.ts`），站内只用 `/api/game/*`。
 - Prettier：单引号、无分号、2 空格、无尾逗号、LF。不要手工重排无关代码。
 - 依赖方向：`app/` 是传输层，`app/` 之外的一切源码（`server/`、`lib/`、`middleware/`、`utils/`、`components/`、`hooks/`、`store/`、`scripts/`、`migration/`、根下的 `proxy.ts`、`instrumentation.ts` 等，不分服务端与客户端）不得值导入 `app/**`——静态导入、转出与 `import()` 都算，纯类型导入除外，测试不拦（`kun/inv-layer-01`，零豁免，`eslint-suppressions.json` 里不得有它的条目，lint 的测试会核对）。规则按说明符的写法认（`~/app/`、`./app/`、`../app/`），绕着写的路径与拼出来的 `import()` 它看不到。一段服务端代码要被 `app/` 之外的入口（cron 任务、审核 worker、proxy、脚本、别的 `server/` 模块）复用时，把它连同它在 `app/` 里值导入的模块一起移到 `server/<域>/`（不带领域的基础设施放 `lib/`），在同一次改动里改完全部导入方与 `vi.mock` 的目标，不在旧路径留 re-export：`vi.mock` 按解析后的模块匹配，留着垫片时写在旧路径上的 mock 照样解析得到，却拦不住走新路径的源码。`app/` 内部的流向（页面读取器 → `app/api/**/service.ts`）不受这一条限制。搬到 `server/` 的模块不写 `import 'server-only'`（其中的渲染管线与评论 HTML 被 `scripts/` 经 esno 导入，默认条件下那个包一导入就抛错），`server/` 整个目录由客户端边界守护拦；搬到 `lib/` 的，要核对那道守护的谓词表里有它所在的目录（`lib/` 不是整个都在表里）。
 - 默认保留 Server Component；只有 hooks、浏览器 API、Zustand 或交互式组件才加 `'use client'`。`actions.ts` 与 `utils/actions/` 是页面读取器，首行写 `import 'server-only'`，不写 `'use server'`：那个指令不是「仅服务端」标记，它会把每个导出登记成可被直接 POST 的 Server Function（入参来自客户端，也不经页面守卫）。全仓目前没有由客户端调用的 Server Function，`kun/inv-server-01` 拦住这个指令；确实需要时把文件加进该条的 `ignores`，并在函数内自行校验入参与鉴权。

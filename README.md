@@ -33,8 +33,8 @@ KUN_DATABASE_URL = "postgresql://postgres:kunloveren@localhost:5432/touchgal?sch
 KUN_VISUAL_NOVEL_SITE_URL = "https://www.touchgal.pro"
 
 # 开发环境 URL, 不变即可
-NEXT_PUBLIC_KUN_PATCH_ADDRESS_DEV = "http://127.0.0.1:3000"
-NEXT_PUBLIC_KUN_PATCH_ADDRESS_PROD = "https://image.touchgal.moyu.moe"
+NEXT_PUBLIC_KUN_SITE_ADDRESS_DEV = "http://127.0.0.1:3000"
+NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD = "https://image.touchgal.moyu.moe"
 
 # 本地 Redis 端口、地址和密码, 无密码时留空
 REDIS_HOST = '127.0.0.1'

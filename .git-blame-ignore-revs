@@ -1,0 +1,5 @@
+# git blame 跳过的机械改动。本机启用: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# (GitHub 的 blame 页自动读取这个文件)
+
+# 游戏条目从 patch 改名为 game
+a466d6ff897a1d45d964a7856bef3060652397c9
