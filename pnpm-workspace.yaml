@@ -17,7 +17,7 @@ overrides:
   valibot: '>=1.4.2'
   sharp: '>=0.35.6'
   colord: '>=2.9.4 <3'
-  mysql2: '>=3.23.1 <4'
+  mysql2: '>=3.25.0 <4'
   'gray-matter>js-yaml': '>=3.15.2 <4'
   # js-yaml@3 只在 bin/js-yaml.js 里用 argparse，库入口不加载；剥掉它连带去掉无修复版的 sprintf-js（GHSA-hp3w-g68c-fv3c）
   'js-yaml@3>argparse': '-'
@@ -46,6 +46,13 @@ overrides:
   prosemirror-view: '>=1.42.3'
   source-map-js: '>=1.2.2 <2'
   'semver@6': '>=6.3.2 <7'
+  es-toolkit: '>=1.53.1 <2'
+  # 3.3.1 不在 GHSA-hmmp-q352-cg4j 的受影响范围里, 但它的 host / hostname 与 3.3.0 相同, 问题并没有修。
+  # 本站靠的是 lib/oidc/webToNode.ts 的 normalizeOidcRequestView: 请求自带的 Host 到不了 koa
+  koa: '>=3.3.1 <4'
+  # domutils 3 没有修复版。htmlparser2 10 声明的是 ^3.2.2, 但只用到 getFeed 与整体转出, 两样在 4 里都在;
+  # 解析器本身不动, html-to-text 的输出 (搜索文档的摘要由它算) 不变。htmlparser2 升到 >=11 后仍要留着下限
+  domutils: '>=4.1.0 <5'
   # markdown 解析里两处平方级耗时, 上游已在这两个版本修掉: 整理列表时反复挪动全文的事件数组
   # (from-markdown), 以及全文表格共用一张线性查找的编辑表 (gfm-table)。10 万字符的简介
   # 分别要 8 秒与 27 秒。渲染输出不变 (profileLock.test.ts 守着)
