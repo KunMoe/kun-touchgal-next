@@ -75,7 +75,6 @@ import type * as r_game_favorite from '~/app/api/game/favorite/route'
 import type * as r_game_feedback from '~/app/api/game/feedback/route'
 import type * as r_game_introduction_company_fetch from '~/app/api/game/introduction/company/fetch/route'
 import type * as r_game_introduction_company from '~/app/api/game/introduction/company/route'
-import type * as r_game_introduction from '~/app/api/game/introduction/route'
 import type * as r_game_introduction_tag from '~/app/api/game/introduction/tag/route'
 import type * as r_game_moyu from '~/app/api/game/moyu/route'
 import type * as r_game_rating_like from '~/app/api/game/rating/like/route'
@@ -217,7 +216,6 @@ export interface KunApiRouteModules {
   '/game/feedback': typeof r_game_feedback
   '/game/introduction/company/fetch': typeof r_game_introduction_company_fetch
   '/game/introduction/company': typeof r_game_introduction_company
-  '/game/introduction': typeof r_game_introduction
   '/game/introduction/tag': typeof r_game_introduction_tag
   '/game/moyu': typeof r_game_moyu
   '/game/rating/like': typeof r_game_rating_like

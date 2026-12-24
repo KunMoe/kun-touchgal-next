@@ -103,7 +103,6 @@ POST /api/game/feedback                                  user abuse=feedback.cre
 POST /api/game/introduction/company/fetch                user capability=company.manage legacyDeny.forbidden=您没有权限执行此操作
 POST /api/game/introduction/company                      user capability=company.manage
 PUT /api/game/introduction/company                       user capability=company.manage
-GET /api/game/introduction                               public
 POST /api/game/introduction/tag                          user capability=tag.manage
 PUT /api/game/introduction/tag                           user capability=tag.manage
 GET /api/game/moyu                                       public

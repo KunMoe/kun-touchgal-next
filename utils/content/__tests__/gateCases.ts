@@ -1,6 +1,6 @@
 // 12 个内容闸门的期望结果表: 逐条转录自 T29 动手前的 HEAD (85b355ac) 各入口的事务外预检,
 // 以及编辑 / 删除入口把行锁下被跳过的行映射成文案的那几行。
-// 入口测试 (app/api/patch/*/__tests__/gate-matrix.test.ts) 拿它驱动真实的入口, 策略测试
+// 入口测试 (app/api/game/*/__tests__/gate-matrix.test.ts) 拿它驱动真实的入口, 策略测试
 // (utils/content/__tests__/policy.test.ts) 拿它比对 decideContentAction: 两边都对得上,
 // 入口改调策略之前与之后的行为就逐格相同。
 // 这里刻意写成与入口当时一样的分支, 不复用任何产品代码; 要改的只有「产品口径真的变了」

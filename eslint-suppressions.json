@@ -49,11 +49,6 @@
       "count": 1
     }
   },
-  "app/api/game/introduction/service.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "app/api/game/moyu/service.ts": {
     "kun/inv-config-01": {
       "count": 2

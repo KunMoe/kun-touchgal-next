@@ -66,22 +66,6 @@ export const getGameSummaryByUniqueId = async (uniqueId: string) =>
     }
   })
 
-export const getGameIntroductionContentByUniqueId = async (uniqueId: string) =>
-  prisma.game.findUnique({
-    where: { unique_id: uniqueId },
-    include: {
-      alias: {
-        select: gameAliasSelect
-      },
-      tag: {
-        select: gameTagDetailSelect
-      },
-      company: {
-        select: gameCompanyDetailSelect
-      }
-    }
-  })
-
 export const getGamePageContentByUniqueId = async (uniqueId: string) =>
   prisma.game.findUnique({
     where: { unique_id: uniqueId },

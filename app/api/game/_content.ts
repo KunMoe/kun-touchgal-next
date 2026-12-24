@@ -22,7 +22,6 @@ import type {
   GameRatingSummary
 } from '~/types/api/game'
 import type {
-  getGameIntroductionContentByUniqueId,
   getGamePageContentByUniqueId,
   getGameSummaryByUniqueId
 } from './_queries'
@@ -38,11 +37,7 @@ type GameSummaryContent = NonNullable<
 type GamePageContent = NonNullable<
   Awaited<ReturnType<typeof getGamePageContentByUniqueId>>
 >
-type GameIntroductionContent = NonNullable<
-  Awaited<ReturnType<typeof getGameIntroductionContentByUniqueId>>
->
 type CachedGameSource = GameSummaryContent | GamePageContent
-type GameIntroductionSource = GameIntroductionContent | GamePageContent
 
 const getEmptyRatingSummary = (): GameRatingSummary => ({
   average: 0,
@@ -128,7 +123,7 @@ export const buildCachedGame = (game: CachedGameSource): CachedGame => ({
 })
 
 export const buildGameIntroduction = async (
-  game: GameIntroductionSource
+  game: GamePageContent
 ): Promise<GameIntroduction> => ({
   vndbId: game.vndb_id,
   vndbRelationId: game.vndb_relation_id,

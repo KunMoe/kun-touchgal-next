@@ -84,7 +84,6 @@ vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 import { kunLog } from '~/lib/log.server'
 import { getGameById } from '~/app/api/game/get'
 import { getGamePageData } from '~/app/api/game/pageData'
-import { getGameIntroduction } from '~/app/api/game/introduction/service'
 import {
   getGameCacheKey,
   getGameIntroductionCacheKey
@@ -469,46 +468,6 @@ describe('详情的 officialLink', () => {
   })
 })
 
-describe('getGameIntroduction', () => {
-  it('缓存命中时不查询数据库、不加锁', async () => {
-    await getGameIntroduction(input)
-    findUniqueMock.mockClear()
-    acquireKvLockMock.mockClear()
-
-    const result = await getGameIntroduction(input)
-
-    expect(findUniqueMock).not.toHaveBeenCalled()
-    expect(acquireKvLockMock).not.toHaveBeenCalled()
-    expect(result).toMatchObject({ introduction: '<p># intro</p>' })
-  })
-
-  it('并发 miss 时仅持锁者回源, 等待者从缓存读取', async () => {
-    const [first, second] = await Promise.all([
-      getGameIntroduction(input),
-      getGameIntroduction(input)
-    ])
-
-    expect(findUniqueMock).toHaveBeenCalledTimes(1)
-    expect(markdownMock).toHaveBeenCalledTimes(1)
-    expect(acquireKvLockMock).toHaveBeenCalledWith(
-      `${getGameIntroductionCacheKey(uniqueId)}:intro:lock`,
-      expect.any(Number)
-    )
-    expect(first).toEqual(second)
-    expect(first).toMatchObject({ introduction: '<p># intro</p>' })
-    expect(kvStore.has(getGameIntroductionCacheKey(uniqueId))).toBe(true)
-  })
-
-  it('查无此作品时返回错误消息且不写缓存', async () => {
-    findUniqueMock.mockResolvedValue(null)
-
-    await expect(getGameIntroduction(input)).resolves.toBe('未找到对应 Galgame')
-
-    expect(setKvMock).not.toHaveBeenCalled()
-    expect(setKvIfAbsentMock).not.toHaveBeenCalled()
-  })
-})
-
 describe('Redis 故障降级', () => {
   const redisError = new Error('Redis unavailable')
   const viewer = { uid: 42, role: 1 }
@@ -550,17 +509,6 @@ describe('Redis 故障降级', () => {
     expect(acquireKvLockMock).not.toHaveBeenCalled()
     expect(setKvMock).not.toHaveBeenCalled()
     expect(recordedOutcomes('game:page')).toEqual([['degraded', true]])
-  })
-
-  it('读缓存抛错时 getGameIntroduction 直连数据库且不参与单飞', async () => {
-    getKvMock.mockRejectedValue(redisError)
-
-    const result = await getGameIntroduction(input)
-
-    expect(result).toMatchObject({ introduction: '<p># intro</p>' })
-    expect(findUniqueMock).toHaveBeenCalledTimes(1)
-    expect(acquireKvLockMock).not.toHaveBeenCalled()
-    expect(setKvMock).not.toHaveBeenCalled()
   })
 
   it('写缓存抛错时持锁者仍返回回源结果', async () => {

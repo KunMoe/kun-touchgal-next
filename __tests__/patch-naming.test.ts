@@ -31,7 +31,6 @@ const ALLOWED: [reason: string, pattern: RegExp][] = [
     'S3 目录与公开地址',
     /(?<!api\/)\bpatch\\?\/(?=tmp|\d|\\d|\$\{|\{|<|\(|\*|\.\.\.|lock-order|['"`）)\s])/g
   ],
-  ['给站外保留的旧接口地址', /\/api\/patch\/(?:introduction|moyu|\*)/g],
   [
     '鲲补丁 (moyu)',
     /\b\w*(?:MoyuPatch|MOYU_PATCH)\w*|\bmoyu:patch-resource|\/v2\/moyu\/patches|\bfetchKunPatchData\b/g
@@ -112,7 +111,6 @@ const BARE_PATCH: Record<string, string[]> = {
     'AGENTS.md',
     'CLAUDE.md',
     'app/api/edit/create.ts',
-    'config/api-rewrites.ts',
     'lint/kunInvariants.mjs'
   ],
   '版本号的 patch 位, 或依赖补丁': [

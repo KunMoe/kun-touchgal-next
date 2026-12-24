@@ -1,7 +1,6 @@
 // import { fileURLToPath } from 'url'
 // 只为副作用导入: 读 .env 并校验 (构建期的环境闸门, 不过就不构建), 它导出的值这里不用
 import './validations/dotenv-check'
-import { kunApiRewrites } from './config/api-rewrites'
 import { kunImagesConfig } from './config/image-optimizer'
 import { kunRscCacheHeaders } from './config/rsc-cache-headers'
 import { kunSecurityHeaders } from './config/security-headers'
@@ -40,7 +39,6 @@ const nextConfig: NextConfig = {
   },
   serverExternalPackages: ['oidc-provider', 'capjs-core'],
   headers: async () => [...kunRscCacheHeaders, ...kunSecurityHeaders],
-  rewrites: async () => kunApiRewrites,
   poweredByHeader: false,
   experimental: {
     optimizePackageImports: ['framer-motion'],
