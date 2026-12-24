@@ -36,7 +36,7 @@ export const KUN_MARKDOWN_PROFILES = {
   },
   // 游戏简介
   introduction: {
-    version: 12,
+    version: 13,
     directives: 'render',
     wrapScreenshots: true,
     schema: markdownExtendSanitizeSchema

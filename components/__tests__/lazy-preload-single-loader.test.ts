@@ -12,7 +12,7 @@ import { repoRoot, resolveSpecifier } from '~/__tests__/importGraph'
 // R1 同一个模块不得既在 dynamic() / lazy() 的实参里、又在实参外被 import()
 // R2 经 kunLazy 加载的模块, 全仓只有 kunLazy 实参里那一处 import(); 这处 import() 要就地写在实参里
 // R3 写着 kunLazy 的文件自己不静态导入它懒加载的模块 (分块会并回这个文件所在的入口)
-// 不要求「每个模块全仓只有一处 import()」: 灯箱 (3 处)、Plyr (2 处) 各有几个互不相干的 dynamic()
+// 不要求「每个模块全仓只有一处 import()」: 灯箱 (3 处)、视频播放器 (2 处) 各有几个互不相干的 dynamic()
 const SCAN_DIRS = ['app', 'components', 'hooks']
 
 // R1 的存量, 只减不增。名单与扫描结果逐项相等: 修掉一个就要从这里删掉

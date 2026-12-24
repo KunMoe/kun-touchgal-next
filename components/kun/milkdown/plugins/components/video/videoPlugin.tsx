@@ -13,9 +13,10 @@ import {
   readKunDirective
 } from '~/utils/markdown/kunDialect'
 
-const KunPlyr = dynamic(() => import('./Plyr').then((mod) => mod.KunPlyr), {
-  ssr: false
-})
+const KunVideoPlayer = dynamic(
+  () => import('./KunVideoPlayer').then((mod) => mod.KunVideoPlayer),
+  { ssr: false }
+)
 
 // leaf 节点: 从不带子节点。之前声明的 block+ 只会让 transformer 的 createAndFill
 // 塞进一个隐形空段落, 也会让 adapter 的 nodeView 多挂一个永不附着的 contentDOM
@@ -62,17 +63,19 @@ export const videoNode = $node('kun-video', () => ({
 
 const KunVideoView = () => {
   const { node } = useNodeViewContext()
-  return <KunPlyr src={node.attrs.src} />
+  return <KunVideoPlayer src={node.attrs.src} />
 }
 
 // React 生命周期交给 @prosemirror-adapter: 节点销毁 / 编辑器卸载时摘掉 portal,
-// KunPlyr 的 effect cleanup 才会跑到 player.destroy()。旧写法在 toDOM 里 createRoot
-// 且从不 unmount, 每个 Plyr 实例向 document 注册的监听会把整棵 fiber 树钉住
+// KunVideoPlayer 才会卸载、放掉在途的下载。旧写法在 toDOM 里 createRoot 且从不 unmount,
+// 每个播放器实例向 document 注册的监听会把整棵 fiber 树钉住
 export const kunVideoNodeViewOptions: ReactNodeViewUserOptions = {
   component: KunVideoView,
   as: () => {
     const dom = document.createElement('div')
-    dom.className = 'w-full my-4 overflow-hidden shadow-lg rounded-xl'
+    // 与发布后的点击占位同样的 16:9 黑底: 播放器的分块取回来之前先把位置占住。不写 overflow-hidden:
+    // 圆角由播放器自己裁, 外壳再裁会把它画在外面的键盘焦点环裁掉
+    dom.className = 'my-4 aspect-video w-full rounded-xl bg-black shadow-lg'
     return dom
   }
 }

@@ -3,6 +3,7 @@
 @import './prose.css';
 @import './overlay.css';
 @import './overlay-surface.css';
+@import './video-player.css';
 
 [data-overlay-container='true'] {
   height: 100%;

@@ -70,7 +70,6 @@ allowBuilds:
   '@tailwindcss/oxide': true
   bcrypt: true
   esbuild: true
-  plyr: false
   # 8 已经没有安装脚本, 这一行仍要留着: 检出里的依赖树是带着它装出来的, 去掉之后在原地重装时 pnpm 把
   # prisma 算成「构建脚本被忽略」, 以退出码 1 失败 (部署链的 pnpm install 就断在这里)
   prisma: true

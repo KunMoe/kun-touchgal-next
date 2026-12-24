@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Card, CardBody } from '~/components/ui/Card'
 import dynamic from 'next/dynamic'
@@ -12,12 +12,20 @@ import { isKunActivationKey } from '~/utils/kunKeyboard'
 import { KunRichText } from '~/components/kun/rich-text/KunRichText'
 import type { GameIntroduction } from '~/types/api/game'
 
-const KunPlyr = dynamic(
+// 黑底由点击占位的外壳给, 这里只画转圈
+const VideoLoadingPlaceholder = () => (
+  <div className="absolute inset-0 flex items-center justify-center">
+    <div className="size-10 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+  </div>
+)
+
+// 播放器的分块取回来之前显示占位; 之后的缓冲、出错、被浏览器拦下的自动播放都由播放器自己的界面表示
+const KunVideoPlayer = dynamic(
   () =>
-    import('~/components/kun/milkdown/plugins/components/video/Plyr').then(
-      (mod) => mod.KunPlyr
+    import('~/components/kun/milkdown/plugins/components/video/KunVideoPlayer').then(
+      (mod) => mod.KunVideoPlayer
     ),
-  { ssr: false }
+  { ssr: false, loading: VideoLoadingPlaceholder }
 )
 
 const getClosestVideoPlayer = (target: EventTarget | null) => {
@@ -33,39 +41,6 @@ const scheduleRootUnmount = (root: Root) => {
   window.setTimeout(() => {
     root.unmount()
   }, 0)
-}
-
-const VideoLoadingPlaceholder = () => (
-  <>
-    <div className="absolute inset-0 bg-black" />
-    <div className="absolute inset-0 flex items-center justify-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#00b3ff] shadow-lg">
-        <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-      </div>
-    </div>
-  </>
-)
-
-const LazyKunPlyr = ({ src, autoPlay }: { src: string; autoPlay: boolean }) => {
-  const [isReady, setIsReady] = useState(false)
-
-  return (
-    <div className="relative w-full aspect-video overflow-hidden rounded-xl bg-black">
-      {!isReady && <VideoLoadingPlaceholder />}
-      <div
-        className={`absolute inset-0 [&_.plyr]:h-full [&_.plyr]:w-full [&_.plyr__video-wrapper]:h-full [&_video]:h-full [&_video]:w-full [&_video]:object-contain [&_video]:object-center ${
-          isReady ? 'opacity-100' : 'pointer-events-none opacity-0'
-        }`}
-      >
-        <KunPlyr
-          src={src}
-          className="h-full w-full object-contain object-center"
-          autoPlay={autoPlay}
-          onReady={() => setIsReady(true)}
-        />
-      </div>
-    </div>
-  )
 }
 
 interface Props {
@@ -104,15 +79,17 @@ export const IntroductionTab = memo(function IntroductionTab({
       }
 
       const rootElement = document.createElement('div')
-      rootElement.className = 'w-full'
       element.setAttribute('data-video-loaded', '')
+      // 外壳不再是按钮。tabindex 改成 -1 而不是删掉: 焦点留在外壳上, 等播放器挂上来接走
+      // (KunVideoPlayer 的 KunVideoFocus); 删掉的话焦点落回 body, 接走时浏览器会当成键盘聚焦画出焦点环
       element.removeAttribute('role')
-      element.removeAttribute('tabindex')
+      element.removeAttribute('aria-label')
+      element.tabIndex = -1
       element.replaceChildren(rootElement)
 
       const root = createRoot(rootElement)
       videoRoots.set(element, root)
-      root.render(<LazyKunPlyr src={safeSrc} autoPlay />)
+      root.render(<KunVideoPlayer src={safeSrc} autoPlay />)
     }
 
     const handleVideoClick = (event: MouseEvent) => {

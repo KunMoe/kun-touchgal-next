@@ -1,0 +1,65 @@
+/* 视频播放器 (components/kun/milkdown/plugins/components/video/KunVideoPlayer.tsx: Video.js 的 Neutral 皮肤)。
+   皮肤自己的样式表由播放器的懒加载块导入, 整份写在 @layer 里。这里只放它给不了的三样: 本站的品牌变量、
+   挡住正文规则的复位、点击占位在播放器接手之后的收尾。kun-video-player 是组件挂在皮肤根元素上的类名;
+   皮肤内部的元素与类名随版本会变, 这里不引用 */
+
+.kun-video-player {
+  /* 皮肤公开的定制入口。强调色管进度条与菜单里的选中项; 不认 contrast-color() 的浏览器按默认的白色
+     强调色配字, 所以两项成对给 */
+  --media-accent-color: hsl(var(--heroui-primary));
+  --media-accent-text-color: hsl(var(--heroui-primary-foreground));
+  /* 缺省是 Inter, 页面没加载它就落到系统界面字体; 这里接上站点的字体栈 */
+  --media-font-family: var(--font-sans);
+  /* 键盘聚焦时画在播放器外面的那一圈。缺省取 currentColor, 而皮肤根元素带着 data-theme, 会被主题层的
+     [data-theme] 规则染成站点前景色; 不靠这个巧合, 明说用站点的焦点色 */
+  --media-focus-ring-color: hsl(var(--heroui-focus));
+  /* 编辑器里的播放器长在 .ProseMirror 里面, 会继承它的 pre-wrap */
+  white-space: normal;
+}
+
+/* 播放器长在正文容器里 (简介的 .kun-prose, 编辑器的 .milkdown), 而那两份正文规则都不分层: 不分层的规则
+   不论特异性都压过 @layer 里的皮肤样式, 出错对话框的标题与说明、右键菜单里的链接、海报与预览图就会被排成
+   正文的样子。对正文规则点名的元素一律退回分层的结果 (revert-layer), 皮肤的样式重新生效。
+   - 类名写三遍只为特异性: 要压过 .milkdown table tr:last-child td 这一档
+   - 不写成 `*`: 皮肤有随组件注入的不分层规则 (缓冲转圈的动画, 落在 svg 的 path 上), 这张表碰不到它们
+   - 表要盖住 prose.css 与 editor.css 点名的每一种元素, 漏了由 styles/__tests__/video-player-reset.test.ts 报 */
+.kun-video-player.kun-video-player.kun-video-player
+  :is(
+    a,
+    blockquote,
+    code,
+    dd,
+    del,
+    dt,
+    figcaption,
+    figure,
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    hr,
+    img,
+    kbd,
+    li,
+    mark,
+    ol,
+    p,
+    pre,
+    table,
+    td,
+    th,
+    thead,
+    tr,
+    ul
+  ) {
+  all: revert-layer;
+}
+
+/* 点击占位 (server/render/remarkKunVideo.ts) 整块可点 (cursor-pointer), 并用 overflow-hidden 把黑底裁成圆角。
+   播放器接手之后指针交还给它; 圆角它自己会裁, 外壳再裁就把它画在外面的焦点环裁没了 */
+[data-video-player][data-video-loaded] {
+  cursor: auto;
+  overflow: visible;
+}
