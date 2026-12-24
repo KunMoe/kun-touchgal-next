@@ -34,8 +34,17 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     '*': ['node_modules/.pnpm/@img+sharp-libvips-*/**', 'posts/**/*.mdx']
   },
+  // @esbuild 那一条不是私有内容: capjs-core 依赖 esbuild, 追踪除了带上 esbuild 自己目录下指向平台包的软链,
+  // 还会带上 pnpm 提升目录里的同名软链。依赖树里有两个 esbuild 时, 提升的那条指向哪个版本随安装历史而定
+  // (全新安装与原地升级不同), 指向没被追踪的那个版本, 它在 standalone 里就是悬空的, 发布自检不过。
+  // esbuild 用不到这条软链
   outputFileTracingExcludes: {
-    '*': ['docs/**', 'migration/backup/**', '.playwright-mcp/**']
+    '*': [
+      'docs/**',
+      'migration/backup/**',
+      '.playwright-mcp/**',
+      'node_modules/.pnpm/node_modules/@esbuild/**'
+    ]
   },
   serverExternalPackages: [
     'oidc-provider',
