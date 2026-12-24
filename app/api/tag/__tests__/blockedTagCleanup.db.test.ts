@@ -1,6 +1,4 @@
 import { randomUUID } from 'crypto'
-import { readFileSync } from 'fs'
-import path from 'path'
 import pg from 'pg'
 import {
   afterAll,
@@ -12,14 +10,12 @@ import {
   vi
 } from 'vitest'
 import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
-import { kunSplitSqlStatements } from '~/scripts/db/lib/migrationFiles'
 
 // 删除标签时清理 user.blocked_tag_ids 的真实 PostgreSQL 契约 (运行方式见
 // server/db/__tests__/dbContract.ts):
 // 1. 0034 的 AFTER DELETE 语句级触发器: 单删、批量删、0 行删、保序、全删变空数组
-// 2. 0034 的存量修剪逻辑对死 id 的幂等清理与保序
-// 3. 0033 的部分 GIN 索引能被受影响用户查询命中
-// 4. deleteTag ↔ addBlockedTag / deleteTag ↔ deleteTag 并发下既不死锁也不残留死 id
+// 2. 0033 的部分 GIN 索引能被受影响用户查询命中
+// 3. deleteTag ↔ addBlockedTag / deleteTag ↔ deleteTag 并发下既不死锁也不残留死 id
 
 const {
   verifyHeaderCookieMock,
@@ -70,14 +66,6 @@ vi.mock('~/server/search/sync', async (importOriginal) => {
 vi.mock('~/server/game/cache', () => ({
   invalidateGameContentCacheByGameId: invalidateGameContentCacheMock
 }))
-
-const MIGRATION_0034_PATH = path.resolve(
-  process.cwd(),
-  'db/migrations/0034_patch_tag_blocked_ids_cleanup.sql'
-)
-const BACKFILL_STATEMENT = kunSplitSqlStatements(
-  readFileSync(MIGRATION_0034_PATH, 'utf8')
-).find((statement) => statement.startsWith('DO $$'))!
 
 const waitUntilBlockedBy = async (holder: pg.Client) => {
   const deadline = Date.now() + 3000
@@ -218,32 +206,6 @@ describe.skipIf(!dbContractUrl)(
         where: { id: { in: [tagA.id, tagC.id] } }
       })
       await expect(blockedIdsOf(user.id)).resolves.toEqual([tagB.id])
-    })
-
-    it('0034 的存量修剪语句能按原顺序清掉存量死 id 且可幂等重跑', async () => {
-      const alive1 = await newTag('alive-1')
-      const alive2 = await newTag('alive-2')
-      const deadId1 = alive2.id + 100001
-      const deadId2 = alive2.id + 100002
-
-      const mixedUser = await newUser([alive2.id, deadId1, alive1.id, deadId2])
-      const allDeadUser = await newUser([deadId1])
-      const cleanUser = await newUser([alive1.id])
-
-      await prisma.$executeRawUnsafe(BACKFILL_STATEMENT)
-      await expect(blockedIdsOf(mixedUser.id)).resolves.toEqual([
-        alive2.id,
-        alive1.id
-      ])
-      await expect(blockedIdsOf(allDeadUser.id)).resolves.toEqual([])
-      await expect(blockedIdsOf(cleanUser.id)).resolves.toEqual([alive1.id])
-
-      // 重复执行无副作用
-      await prisma.$executeRawUnsafe(BACKFILL_STATEMENT)
-      await expect(blockedIdsOf(mixedUser.id)).resolves.toEqual([
-        alive2.id,
-        alive1.id
-      ])
     })
 
     it('0033 的部分 GIN 索引能被查询计划命中', async () => {

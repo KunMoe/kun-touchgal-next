@@ -7,11 +7,3 @@
 
 DROP INDEX "game_released_idx";
 CREATE INDEX "game_released_idx" ON "game"("released" text_pattern_ops);
-
--- 旧列名 patch_id 的兼容列 (迁移 0035、0036): 表名没变的三张表靠触发器让新旧两个列名同时可用, schema 里
--- 不声明它们。收尾迁移删掉兼容视图时一起删, 这四条随之移走。
-
-DROP INDEX "search_outbox_patch_id_key";
-ALTER TABLE "moderation_task" DROP COLUMN "patch_id";
-ALTER TABLE "search_outbox" DROP COLUMN "patch_id";
-ALTER TABLE "user_feedback" DROP COLUMN "patch_id";

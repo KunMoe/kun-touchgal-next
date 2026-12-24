@@ -16,8 +16,6 @@ const ALLOWED: [reason: string, pattern: RegExp][] = [
   ['dispatch 恰好含这几个字母', /dispatch\w*/gi],
   ['HTTP 方法', /\bPATCH\b/g],
   ['迁移文件名', /\b\d{4}_\w*patch\w*/g],
-  // 旧表名的视图与旧列名, 收尾迁移删掉之后这一条随之移走
-  ['文档里说到的兼容物', /`patch_(?:comment|id)`/g],
   ['鲲补丁接口应答里的字段', /\bpatch_id: (?:string\b|'\d+')/g],
   // 'patch' 作为值是资源分区, 或类型里的历史值; 别的联合里误写它过不了类型检查
   ['资源分区的值', /(['"`])patch\1/g],
