@@ -95,16 +95,16 @@ const followListRequest = new Request(
 ) as unknown as Parameters<typeof getFollowerRoute>[0]
 
 const commentLikes = {
-  relationTable: 'user_patch_comment_like_relation',
-  parentTable: 'patch_comment'
+  relationTable: 'user_game_comment_like_relation',
+  parentTable: 'game_comment'
 }
 const ratingLikes = {
-  relationTable: 'patch_rating_like',
-  parentTable: 'patch_rating'
+  relationTable: 'game_rating_like',
+  parentTable: 'game_rating'
 }
 const resourceLikes = {
-  relationTable: 'user_patch_resource_like_relation',
-  parentTable: 'patch_resource'
+  relationTable: 'user_game_resource_like_relation',
+  parentTable: 'game_resource'
 }
 
 const pushdownCases = [
@@ -112,7 +112,7 @@ const pushdownCases = [
     site: '评论列表',
     file: 'app/api/game/comment/_dto.ts',
     run: () => getGameComment({ gameId: GAME_ID, ...page }, guest),
-    pushdown: { ...commentLikes, predicateColumn: 'patch_id' },
+    pushdown: { ...commentLikes, predicateColumn: 'game_id' },
     wholeTable: []
   },
   {
@@ -123,7 +123,7 @@ const pushdownCases = [
         { gameId: GAME_ID, ...page, onlyWithShortSummary: false },
         guest
       ),
-    pushdown: { ...ratingLikes, predicateColumn: 'patch_id' },
+    pushdown: { ...ratingLikes, predicateColumn: 'game_id' },
     wholeTable: []
   },
   {
@@ -139,7 +139,7 @@ const pushdownCases = [
         },
         guest
       ),
-    pushdown: { ...ratingLikes, predicateColumn: 'patch_id' },
+    pushdown: { ...ratingLikes, predicateColumn: 'game_id' },
     wholeTable: []
   },
   {
@@ -147,15 +147,15 @@ const pushdownCases = [
     site: '资源 tab (公开视角)',
     file: 'app/api/game/resource/_dto.ts',
     run: () => getGameResource({ gameId: GAME_ID }, null),
-    pushdown: { ...resourceLikes, predicateColumn: 'patch_id' },
-    wholeTable: ['patch_resource']
+    pushdown: { ...resourceLikes, predicateColumn: 'game_id' },
+    wholeTable: ['game_resource']
   },
   {
     site: '资源 tab (可见待审核内容的视角)',
     file: 'app/api/game/resource/_dto.ts',
     run: () => getGameResource({ gameId: GAME_ID }, moderator),
-    pushdown: { ...resourceLikes, predicateColumn: 'patch_id' },
-    wholeTable: ['patch_resource']
+    pushdown: { ...resourceLikes, predicateColumn: 'game_id' },
+    wholeTable: ['game_resource']
   },
   {
     site: '用户主页的评论',
@@ -176,8 +176,8 @@ const pushdownCases = [
     file: 'app/api/user/profile/favorite/folder/get.ts',
     run: () => getFolders({ gameId: GAME_ID }, USER_ID, USER_ID),
     pushdown: {
-      relationTable: 'user_patch_favorite_folder_relation',
-      parentTable: 'user_patch_favorite_folder',
+      relationTable: 'user_game_favorite_folder_relation',
+      parentTable: 'user_game_favorite_folder',
       predicateColumn: 'user_id'
     },
     wholeTable: []
@@ -193,31 +193,31 @@ const wholeTableCases = [
     site: '后台评论列表的点赞数',
     file: 'app/api/admin/comment/get.ts',
     run: () => getAdminComment({ ...page, searchType: 'content' }),
-    wholeTable: ['user_patch_comment_like_relation']
+    wholeTable: ['user_game_comment_like_relation']
   },
   {
     site: '后台评价列表的点赞数',
     file: 'app/api/admin/rating/get.ts',
     run: () => getAdminRating({ ...page, searchType: 'content' }),
-    wholeTable: ['patch_rating_like']
+    wholeTable: ['game_rating_like']
   },
   {
     site: '后台用户列表的资源数与 Galgame 数',
     file: 'app/api/admin/user/get.ts',
     run: () => getAdminUser({ ...page, searchType: 'name' }),
-    wholeTable: ['patch_resource', 'patch']
+    wholeTable: ['game_resource', 'game']
   },
   {
     site: '后台创作者申请列表的申请人资源数',
     file: 'server/ticket/creatorApplication.ts',
     run: () => listCreatorApplications(page),
-    wholeTable: ['patch_resource']
+    wholeTable: ['game_resource']
   },
   {
     site: '首页最新资源的上传者资源数',
     file: 'app/api/home/service.ts',
     run: () => getHomeData(filteredView),
-    wholeTable: ['patch_resource']
+    wholeTable: ['game_resource']
   },
   {
     site: '/resource 列表的上传者资源数',
@@ -227,7 +227,7 @@ const wholeTableCases = [
         { sortField: 'created', sortOrder: 'desc', ...page },
         filteredView
       ),
-    wholeTable: ['patch_resource']
+    wholeTable: ['game_resource']
   },
   {
     // 排序键本身是点赞数的聚合, 比上一条多一张表
@@ -238,7 +238,7 @@ const wholeTableCases = [
         { sortField: 'like', sortOrder: 'desc', ...page },
         filteredView
       ),
-    wholeTable: ['user_patch_resource_like_relation', 'patch_resource']
+    wholeTable: ['user_game_resource_like_relation', 'game_resource']
   },
   {
     site: '粉丝列表的关注数与粉丝数',

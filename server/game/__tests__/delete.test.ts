@@ -246,11 +246,11 @@ describe('deleteGameById', () => {
       mock.mock.invocationCallOrder[0]
     expect(txQueryRawMock).toHaveBeenCalledTimes(1)
     expect(sqlOf(txQueryRawMock)).toBe(
-      'SELECT id FROM patch_resource WHERE patch_id = ? ORDER BY id FOR UPDATE'
+      'SELECT id FROM game_resource WHERE game_id = ? ORDER BY id FOR UPDATE'
     )
     expect(txExecuteRawMock).toHaveBeenCalledTimes(1)
     expect(sqlOf(txExecuteRawMock)).toBe(
-      'SELECT id FROM patch WHERE id = ? FOR UPDATE'
+      'SELECT id FROM game WHERE id = ? FOR UPDATE'
     )
     expect(orderOf(txQueryRawMock)).toBeLessThan(orderOf(txExecuteRawMock))
     for (const read of [findResourcesMock, findCommentsMock, findRatingsMock]) {

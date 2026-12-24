@@ -42,18 +42,18 @@ const lockSubtree = (tx: KunTx, rootIds: number[]) =>
   tx.$queryRaw<CommentRemovalPlan['subtree']>`
     WITH RECURSIVE subtree AS (
       SELECT id
-      FROM patch_comment
+      FROM game_comment
       WHERE id = ANY(${rootIds}::int[])
       UNION
-      SELECT pc.id
-      FROM patch_comment pc
-      INNER JOIN subtree s ON pc.parent_id = s.id
+      SELECT gc.id
+      FROM game_comment gc
+      INNER JOIN subtree s ON gc.parent_id = s.id
     )
-    SELECT pc.id, pc.patch_id AS game_id, pc.resource_id, pc.status
-    FROM patch_comment pc
-    WHERE pc.id IN (SELECT id FROM subtree)
-    ORDER BY pc.id
-    FOR UPDATE OF pc`
+    SELECT gc.id, gc.game_id, gc.resource_id, gc.status
+    FROM game_comment gc
+    WHERE gc.id IN (SELECT id FROM subtree)
+    ORDER BY gc.id
+    FOR UPDATE OF gc`
 
 export const planCommentRemoval = async (
   { tx }: KunTxContext,
@@ -67,8 +67,8 @@ export const planCommentRemoval = async (
   // 锁, 见 lockSubtree 的说明与 LOCK_PROTOCOL 的已知逆序 R5)。
   // 守卫在锁下判定, 所以并发的隐藏 / 送审要么已提交 (这里看到新状态), 要么排在本事务之后
   const locked = await tx.$queryRaw<CommentRow[]>`
-    SELECT id, user_id, patch_id AS game_id, resource_id, status
-    FROM patch_comment
+    SELECT id, user_id, game_id, resource_id, status
+    FROM game_comment
     WHERE id = ANY(${rootIds}::int[])
     ORDER BY id
     FOR UPDATE`

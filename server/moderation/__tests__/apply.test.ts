@@ -163,7 +163,7 @@ describe('applyModerationVerdict', () => {
     expect(executeRawMock.mock.calls[0][1]).toBe(100)
 
     const contentLockSql = joinSql(executeRawMock.mock.calls[1])
-    expect(contentLockSql).toContain('FROM patch_rating')
+    expect(contentLockSql).toContain('FROM game_rating')
     expect(contentLockSql).toContain('FOR UPDATE')
     expect(executeRawMock.mock.calls[1][1]).toBe(5)
 
@@ -217,8 +217,8 @@ describe('applyModerationVerdict', () => {
 
     expect(executeRawMock.mock.calls.map(joinSql)).toEqual([
       'SELECT id FROM "user" WHERE id = ? FOR KEY SHARE',
-      'SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE',
-      'SELECT id FROM patch_comment WHERE id = ? FOR UPDATE'
+      'SELECT id FROM game WHERE id IN ( SELECT game_id FROM game_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE',
+      'SELECT id FROM game_comment WHERE id = ? FOR UPDATE'
     ])
     expect(executeRawMock.mock.calls[1][1]).toEqual([7])
     expect(executeRawMock.mock.invocationCallOrder[2]).toBeLessThan(

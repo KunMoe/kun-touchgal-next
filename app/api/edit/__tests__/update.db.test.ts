@@ -328,7 +328,7 @@ describe.skipIf(!dbContractUrl)('galgame rewrite on real PostgreSQL', () => {
     try {
       await blocker.query('BEGIN')
       await blocker.query(
-        'SELECT id FROM patch WHERE id = $1 FOR NO KEY UPDATE',
+        'SELECT id FROM game WHERE id = $1 FOR NO KEY UPDATE',
         [game.id]
       )
       const pending = Promise.all(
@@ -370,19 +370,18 @@ describe.skipIf(!dbContractUrl)('galgame rewrite on real PostgreSQL', () => {
       // 闸门占住 game_alias: 提交拿到 game 行锁之后读别名时停在这里, 正好卡在
       // 「已持行锁、还没执行 UPDATE」之间
       await gate.query('BEGIN')
-      await gate.query('LOCK TABLE patch_alias IN ACCESS EXCLUSIVE MODE')
+      await gate.query('LOCK TABLE game_alias IN ACCESS EXCLUSIVE MODE')
       const pending = updateGalgame(submission, user.id)
       await sleep(300)
 
       // 子表插入对 game 行做的两件事: 外键检查取 FOR KEY SHARE, 计数触发器再 UPDATE 它
       await child.query('BEGIN')
       const childDone = child
-        .query('SELECT id FROM patch WHERE id = $1 FOR KEY SHARE', [game.id])
+        .query('SELECT id FROM game WHERE id = $1 FOR KEY SHARE', [game.id])
         .then(() =>
-          child.query(
-            'UPDATE patch SET download = download + 1 WHERE id = $1',
-            [game.id]
-          )
+          child.query('UPDATE game SET download = download + 1 WHERE id = $1', [
+            game.id
+          ])
         )
         .then(() => child.query('COMMIT'))
       await sleep(300)

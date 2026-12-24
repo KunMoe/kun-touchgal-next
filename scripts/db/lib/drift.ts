@@ -2,10 +2,11 @@ import { kunSplitSqlStatements } from './migrationFiles'
 
 // 「期望状态」与「库的实际状态」的两种比对, 纯函数:
 // 1. db/objects.snapshot.sql —— Prisma schema 看不见的库级对象 (函数、触发器、
-//    部分索引与表达式索引、CHECK 约束)。Prisma 7.10 的差异比对完全忽略这四类
+//    部分索引与表达式索引、CHECK 约束、视图)。Prisma 7.10 的差异比对完全忽略这五类
 // 2. prisma migrate diff 的输出扣掉 db/prisma-diff-allowlist.sql 里的已知噪音
 
-export type KunDbObjectKind = 'function' | 'trigger' | 'index' | 'check'
+export type KunDbObjectKind =
+  'function' | 'trigger' | 'index' | 'check' | 'view'
 
 export interface KunDbObject {
   kind: KunDbObjectKind
@@ -13,11 +14,17 @@ export interface KunDbObject {
   definition: string
 }
 
-const KIND_ORDER: KunDbObjectKind[] = ['function', 'trigger', 'index', 'check']
-const MARKER_PATTERN = /^-- (function|trigger|index|check): (.+)$/
+const KIND_ORDER: KunDbObjectKind[] = [
+  'function',
+  'trigger',
+  'index',
+  'check',
+  'view'
+]
+const MARKER_PATTERN = /^-- (function|trigger|index|check|view): (.+)$/
 
 const SNAPSHOT_HEADER = `-- 生成物, 不要手改。由 \`pnpm db:snapshot\` 从空库按序回放 db/migrations 后导出,
--- 只含 Prisma schema 看不见的库级对象: 函数、触发器、部分索引与表达式索引、CHECK 约束。
+-- 只含 Prisma schema 看不见的库级对象: 函数、触发器、部分索引与表达式索引、CHECK 约束、视图。
 -- 表、列与普通索引由 \`pnpm db:verify --prisma\` 对照 prisma/schema 比对。
 -- \`pnpm db:verify\` 拿各环境的实际对象与本文件逐个比对, 它也是所装对象的版本标识。
 `

@@ -685,7 +685,7 @@ describe('enqueueSearchOutboxBatch 批量事务性入队', () => {
     expect(txExecuteRaw).toHaveBeenCalledTimes(1)
     const sql = sqlOf(txExecuteRaw)
     expect(sql).toContain('INSERT INTO search_outbox')
-    expect(sql).toContain('ON CONFLICT (patch_id)')
+    expect(sql).toContain('ON CONFLICT (game_id)')
     expect(sql).toContain(
       "seq = nextval(pg_get_serial_sequence('search_outbox', 'seq'))"
     )

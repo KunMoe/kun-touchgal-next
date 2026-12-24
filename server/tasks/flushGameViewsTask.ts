@@ -35,7 +35,7 @@ export const flushGameViews = async (signal?: AbortSignal) => {
     const uniqueIdList = batch.map(([uniqueId]) => uniqueId)
 
     await prisma.$executeRaw`
-        UPDATE patch
+        UPDATE game
         SET view = view + CASE unique_id
           ${Prisma.join(caseFragments, ' ')}
           ELSE 0

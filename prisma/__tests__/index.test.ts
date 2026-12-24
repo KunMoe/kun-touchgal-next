@@ -5,9 +5,9 @@ import {
 } from '~/prisma/index'
 
 describe('statementNameGenerator', () => {
-  const sql3 = 'SELECT "id" FROM "patch" WHERE "id" IN ($1,$2,$3) OFFSET $4'
+  const sql3 = 'SELECT "id" FROM "game" WHERE "id" IN ($1,$2,$3) OFFSET $4'
   const sql5 =
-    'SELECT "id" FROM "patch" WHERE "id" IN ($1,$2,$3,$4,$5) OFFSET $6'
+    'SELECT "id" FROM "game" WHERE "id" IN ($1,$2,$3,$4,$5) OFFSET $6'
 
   it('derives the same name for the same sql text', () => {
     expect(statementNameGenerator({ sql: sql3 })).toBe(

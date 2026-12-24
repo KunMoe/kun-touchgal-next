@@ -33,7 +33,7 @@ describe('GET /api/edit/duplicate 发出的 SQL', () => {
     const statements = dataStatements(recorder.take())
     expect(statements).toHaveLength(1)
     expect(statements[0].sql.match(/"name" ILIKE \$\d+/g)).toHaveLength(2)
-    expect(statements[0].sql).toContain('"patch_alias"')
+    expect(statements[0].sql).toContain('"game_alias"')
     expectEscapedIlike(statements, {
       column: 'name',
       bound: '\\_summer\\%100\\\\'

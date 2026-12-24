@@ -38,7 +38,7 @@ export const seedResourceRemoval = (
   rows: ResourceRowFixture[],
   commentedIds: number[] = []
 ) => {
-  rec.onRaw(/^SELECT id FROM patch_resource .* FOR UPDATE$/, () =>
+  rec.onRaw(/^SELECT id FROM game_resource .* FOR UPDATE$/, () =>
     rows.map((item) => ({ id: item.id }))
   )
   rec.on(
@@ -91,11 +91,11 @@ export const shortResourceLabels = (rec: RecordingTransaction) =>
     .map((label) =>
       label.includes('FROM "user"')
         ? 'lock user'
-        : label.includes('FROM patch_resource') && label.includes('FOR UPDATE')
+        : label.includes('FROM game_resource') && label.includes('FOR UPDATE')
           ? 'lock resource'
-          : label.includes('FROM patch_comment') && label.includes('FOR UPDATE')
+          : label.includes('FROM game_comment') && label.includes('FOR UPDATE')
             ? 'lock resource comments'
-            : label.includes('FROM patch WHERE')
+            : label.includes('FROM game WHERE')
               ? 'lock game'
               : label.includes('INSERT INTO search_outbox')
                 ? 'search_outbox.enqueue'

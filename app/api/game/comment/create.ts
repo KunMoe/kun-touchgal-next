@@ -94,18 +94,18 @@ export const createGameComment = async (
       // 去级联删评论, 这里锁着评论行去等资源行, 两边互等
       if (resourceId) {
         const resources = await tx.$queryRaw<Array<{ id: number }>>`
-        SELECT id FROM patch_resource WHERE id = ${resourceId} FOR KEY SHARE`
+        SELECT id FROM game_resource WHERE id = ${resourceId} FOR KEY SHARE`
         if (!resources.length) {
           ctx.fail('未找到该资源')
         }
       }
       if (input.parentId) {
         // 游戏被整体删除时父评论随之消失, 由下面的父评论检查给出结果
-        await tx.$executeRaw`SELECT id FROM patch WHERE id = ${input.gameId} FOR KEY SHARE`
+        await tx.$executeRaw`SELECT id FROM game WHERE id = ${input.gameId} FOR KEY SHARE`
         const [parent] = await tx.$queryRaw<
           Array<{ status: number; user_id: number }>
         >`
-        SELECT status, user_id FROM patch_comment WHERE id = ${input.parentId} FOR KEY SHARE`
+        SELECT status, user_id FROM game_comment WHERE id = ${input.parentId} FOR KEY SHARE`
         const parentError = replyParentError(parent, actor)
         if (parentError) {
           ctx.fail(parentError)

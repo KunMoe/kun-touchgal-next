@@ -65,7 +65,7 @@ const statusMatchSql = (column: Prisma.Sql, codes: number[]) =>
 export const visibleSql = (
   kind: ContentKind,
   viewer: ContentViewer | null,
-  alias: 'patch_comment' | 'pc'
+  alias: 'game_comment' | 'gc'
 ) => {
   const { anyone, ownerOnly } = visibleStatuses(kind, viewer)
   const status = Prisma.raw(`${alias}.status`)

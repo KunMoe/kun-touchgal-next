@@ -389,7 +389,7 @@ describe.skipIf(!scratchUrl)('迁移执行器 (实库)', () => {
 
         expect(migrateCli(args).stderr).toContain('不在台账里')
         expect(await exists('kun_meta.schema_migration')).toBe(false)
-        expect(await exists('public.patch')).toBe(false)
+        expect(await exists('public.game')).toBe(false)
       }
     )
 
@@ -469,28 +469,28 @@ describe.skipIf(!scratchUrl)('迁移执行器 (实库)', () => {
 
     it('不把待执行迁移要重建的 INVALID 索引算作故障, 来路不明的照报', async () => {
       await kunRunMigrations(client, kunLoadMigrationFiles(), 'all')
-      // 把 0007 还原成「建索引时进程被杀」: 台账没写, 目标索引以 INVALID 留下。
-      // 比它晚的版本改记成登记行: 它们若以「已执行」的身份排在待执行的 0007 之后, 台账
+      // 把 0033 还原成「建索引时进程被杀」: 台账没写, 目标索引以 INVALID 留下。
+      // 比它晚的版本改记成登记行: 它们若以「已执行」的身份排在待执行的 0033 之后, 台账
       // 本身就是乱序, 校验会因此失败, 而不是因为这条索引
       await client.query(`
-        DELETE FROM kun_meta.schema_migration WHERE version = '0007';
-        UPDATE kun_meta.schema_migration SET baseline = true WHERE version > '0007';
-        DROP INDEX patch_vndb_id_solo_key;
+        DELETE FROM kun_meta.schema_migration WHERE version = '0033';
+        UPDATE kun_meta.schema_migration SET baseline = true WHERE version > '0033';
+        DROP INDEX user_blocked_tag_ids_gin_idx;
         CREATE TABLE dup (x int); INSERT INTO dup VALUES (1), (1);
       `)
       await client
         .query(
-          'CREATE UNIQUE INDEX CONCURRENTLY patch_vndb_id_solo_key ON dup (x)'
+          'CREATE UNIQUE INDEX CONCURRENTLY user_blocked_tag_ids_gin_idx ON dup (x)'
         )
         .catch(() => {})
       expect(await kunFindInvalidIndexes(client)).toEqual([
-        'patch_vndb_id_solo_key'
+        'user_blocked_tag_ids_gin_idx'
       ])
 
       const leftover = verifyCli(['--phase', 'pre'])
       expect(leftover.failed).toBe(false)
       expect(leftover.stdout).toContain(
-        'patch_vndb_id_solo_key 是被打断的迁移留下的'
+        'user_blocked_tag_ids_gin_idx 是被打断的迁移留下的'
       )
 
       await client
@@ -499,7 +499,9 @@ describe.skipIf(!scratchUrl)('迁移执行器 (实库)', () => {
       const unrelated = verifyCli(['--phase', 'pre'])
       expect(unrelated.failed).toBe(true)
       expect(unrelated.stdout).toContain('INVALID dup_x_key')
-      expect(unrelated.stdout).not.toContain('INVALID patch_vndb_id_solo_key')
+      expect(unrelated.stdout).not.toContain(
+        'INVALID user_blocked_tag_ids_gin_idx'
+      )
     }, 30_000)
 
     it('--expand 只能与 --phase pre 连用', () => {

@@ -54,8 +54,8 @@ describe('lockGameRows', () => {
     })
 
     const [lock] = expectSameClientTransaction(recorder.take(), [
-      /^SELECT id FROM patch WHERE id = ANY\(\$1::int\[\]\) ORDER BY id FOR NO KEY UPDATE$/,
-      /^UPDATE "public"\."patch"/
+      /^SELECT id FROM game WHERE id = ANY\(\$1::int\[\]\) ORDER BY id FOR NO KEY UPDATE$/,
+      /^UPDATE "public"\."game"/
     ])
     expect(lock.values).toEqual([[20, 10]])
   })
@@ -86,7 +86,7 @@ describe('lockAdvisory', () => {
 
     const [lock] = expectSameClientTransaction(recorder.take(), [
       /^SELECT pg_advisory_xact_lock\(\$1::int, \$2::int\)$/,
-      /^DELETE FROM "public"\."patch_rating_stat"/
+      /^DELETE FROM "public"\."game_rating_stat"/
     ])
     expect(lock.values).toEqual([ADVISORY_DOMAIN.ratingStat, 5])
   })

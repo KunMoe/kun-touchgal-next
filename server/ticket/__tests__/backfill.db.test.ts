@@ -56,7 +56,7 @@ describe.skipIf(!dbContractUrl)('ticket backfill migrations', () => {
   const newGame = async (userId: number) => {
     const uniqueId = randomUUID().replace(/-/g, '').slice(0, 8)
     const { id } = await one<{ id: number }>(
-      `INSERT INTO patch (unique_id, name, user_id, updated)
+      `INSERT INTO game (unique_id, name, user_id, updated)
        VALUES ($1, '搬迁', $2, now()) RETURNING id`,
       [uniqueId, userId]
     )
@@ -101,7 +101,7 @@ describe.skipIf(!dbContractUrl)('ticket backfill migrations', () => {
   const feedbacks = async () =>
     (
       await client.query(
-        `SELECT legacy_message_id AS legacy, user_id, patch_id, status, content, handler_reply,
+        `SELECT legacy_message_id AS legacy, user_id, game_id, status, content, handler_reply,
                 handled_at::text AS handled_at
          FROM user_feedback ORDER BY id`
       )
@@ -249,7 +249,7 @@ describe.skipIf(!dbContractUrl)('ticket backfill migrations', () => {
         {
           legacy: newFormat,
           user_id: alice,
-          patch_id: game.id,
+          game_id: game.id,
           status: 'open',
           content: newBody,
           handler_reply: '',
@@ -258,7 +258,7 @@ describe.skipIf(!dbContractUrl)('ticket backfill migrations', () => {
         {
           legacy: legacyFormat,
           user_id: bob,
-          patch_id: game.id,
+          game_id: game.id,
           status: 'handled',
           content: '解压要密码\n',
           handler_reply: '',
@@ -267,7 +267,7 @@ describe.skipIf(!dbContractUrl)('ticket backfill migrations', () => {
         {
           legacy: goneGame,
           user_id: carol,
-          patch_id: null,
+          game_id: null,
           status: 'open',
           content: 'carol 对「已删除的游戏」提交了反馈\n\n打不开',
           handler_reply: '',
@@ -276,7 +276,7 @@ describe.skipIf(!dbContractUrl)('ticket backfill migrations', () => {
         {
           legacy: emptyLink,
           user_id: dave,
-          patch_id: null,
+          game_id: null,
           status: 'open',
           content:
             '用户: dave 对 游戏: 没有链接 提交了一个反馈\n\n反馈内容\n\n缺资源',
@@ -372,7 +372,7 @@ describe.skipIf(!dbContractUrl)('ticket backfill migrations', () => {
       })
       expect(feedbacksAfter[4]).toMatchObject({
         legacy: windowFeedback,
-        patch_id: game.id,
+        game_id: game.id,
         status: 'open',
         content: '窗口里提交的'
       })

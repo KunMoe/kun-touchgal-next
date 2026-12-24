@@ -39,9 +39,9 @@ export const planRatingRemoval = async (
   if (!guard || guard.statusIn.includes(RATING_STATUS.public)) {
     await tx.$executeRaw`
       SELECT id
-      FROM patch
+      FROM game
       WHERE id IN (
-        SELECT patch_id FROM patch_rating WHERE id = ANY(${ids}::int[])
+        SELECT game_id FROM game_rating WHERE id = ANY(${ids}::int[])
       )
       ORDER BY id
       FOR KEY SHARE`
@@ -51,8 +51,8 @@ export const planRatingRemoval = async (
   // 守卫在锁下判定, 所以并发的隐藏 / 恢复 / 送审要么已提交 (这里看到新状态), 要么
   // 排在本事务之后
   const locked = await tx.$queryRaw<RatingRow[]>`
-    SELECT id, user_id, patch_id AS game_id, status
-    FROM patch_rating
+    SELECT id, user_id, game_id, status
+    FROM game_rating
     WHERE id = ANY(${ids}::int[])
     ORDER BY id
     FOR UPDATE`

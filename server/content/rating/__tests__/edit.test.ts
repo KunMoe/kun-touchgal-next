@@ -35,7 +35,7 @@ import { ratingSubject } from '~/server/moderation/subject'
 import { MODERATION_SKIP } from '~/server/moderation/submit'
 
 const LOCK =
-  '$queryRaw: SELECT id, user_id, patch_id AS game_id, status, overall, recommend FROM patch_rating WHERE id = ? FOR UPDATE'
+  '$queryRaw: SELECT id, user_id, game_id, status, overall, recommend FROM game_rating WHERE id = ? FOR UPDATE'
 
 const row = (status: number, overrides: Record<string, unknown> = {}) => ({
   id: 5,
@@ -62,7 +62,7 @@ const shortLabels = () =>
     .map((label) =>
       label.includes('pg_advisory_xact_lock')
         ? 'stat.lock'
-        : label.includes('INSERT INTO patch_rating_stat')
+        : label.includes('INSERT INTO game_rating_stat')
           ? 'stat.upsert'
           : label
     )
@@ -162,7 +162,7 @@ describe('评价编辑', () => {
 
   it('统计重算失败时编辑一并回滚', async () => {
     rec.onRaw(/FOR UPDATE$/, [row(0)])
-    rec.onRaw(/^INSERT INTO patch_rating_stat/, () => {
+    rec.onRaw(/^INSERT INTO game_rating_stat/, () => {
       throw new Error('rating stat failed')
     })
 

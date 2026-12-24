@@ -16,7 +16,7 @@ model game_rating {
 
   user_id Int
   user    user @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  game_id Int  @map("patch_id")
+  game_id Int
   game    game @relation(fields: [game_id], references: [id], onDelete: Cascade)
 
   like   game_rating_like[]
@@ -28,13 +28,12 @@ model game_rating {
   // user can rating a game only once
   @@unique([user_id, game_id])
   @@index([game_id])
-  @@map("patch_rating")
 }
 
 model game_rating_like {
   id Int @id @default(autoincrement())
 
-  game_rating_id Int         @map("patch_rating_id")
+  game_rating_id Int
   game_rating    game_rating @relation(fields: [game_rating_id], references: [id], onDelete: Cascade)
   user_id        Int
   user           user        @relation(fields: [user_id], references: [id], onDelete: Cascade)
@@ -44,13 +43,12 @@ model game_rating_like {
 
   @@unique([game_rating_id, user_id])
   @@index([user_id])
-  @@map("patch_rating_like")
 }
 
 /// Aggregated statistics for game ratings to speed up reads and sorting
 model game_rating_stat {
   // Primary key also references game
-  game_id Int  @id @map("patch_id")
+  game_id Int  @id
   game    game @relation(fields: [game_id], references: [id], onDelete: Cascade)
 
   // Average overall (1-10), one decimal is enough but use Float
@@ -81,5 +79,4 @@ model game_rating_stat {
 
   @@index([avg_overall])
   @@index([count])
-  @@map("patch_rating_stat")
 }

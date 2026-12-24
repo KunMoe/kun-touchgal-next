@@ -11,8 +11,8 @@ const recomputeGameRatingStatsLocked = async (gameIds: number[], tx: KunTx) => {
 
   // 从仍存在的 game 出发: 已被级联删除的 game 自动跳过, 无评价的 game 写入零统计
   await tx.$executeRaw`
-    INSERT INTO patch_rating_stat (
-      patch_id,
+    INSERT INTO game_rating_stat (
+      game_id,
       avg_overall,
       count,
       rec_strong_no,
@@ -34,7 +34,7 @@ const recomputeGameRatingStatsLocked = async (gameIds: number[], tx: KunTx) => {
       updated
     )
     SELECT
-      p.id,
+      g.id,
       COALESCE(AVG(r.overall), 0)::double precision,
       COUNT(r.id)::int,
       COUNT(r.id) FILTER (WHERE r.recommend = 'strong_no')::int AS rec_strong_no,
@@ -54,12 +54,12 @@ const recomputeGameRatingStatsLocked = async (gameIds: number[], tx: KunTx) => {
       COUNT(r.id) FILTER (WHERE r.overall = 10)::int AS o10,
       statement_timestamp() AT TIME ZONE 'UTC',
       statement_timestamp() AT TIME ZONE 'UTC'
-    FROM patch AS p
-    LEFT JOIN patch_rating AS r
-      ON r.patch_id = p.id AND r.status = ${statusSql(RATING_STATUS.public)}
-    WHERE p.id IN (${Prisma.join(gameIds)})
-    GROUP BY p.id
-    ON CONFLICT (patch_id) DO UPDATE SET
+    FROM game AS g
+    LEFT JOIN game_rating AS r
+      ON r.game_id = g.id AND r.status = ${statusSql(RATING_STATUS.public)}
+    WHERE g.id IN (${Prisma.join(gameIds)})
+    GROUP BY g.id
+    ON CONFLICT (game_id) DO UPDATE SET
       avg_overall = EXCLUDED.avg_overall,
       count = EXCLUDED.count,
       rec_strong_no = EXCLUDED.rec_strong_no,

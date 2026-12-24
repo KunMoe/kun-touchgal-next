@@ -43,15 +43,15 @@ import type {
 } from '~/server/content/comment/remove'
 
 const LOCK =
-  '$queryRaw: SELECT id, user_id, patch_id AS game_id, resource_id, status FROM patch_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+  '$queryRaw: SELECT id, user_id, game_id, resource_id, status FROM game_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
 const SUBTREE =
-  '$queryRaw: WITH RECURSIVE subtree AS ( SELECT id FROM patch_comment WHERE id = ANY(?::int[]) UNION SELECT pc.id FROM patch_comment pc INNER JOIN subtree s ON pc.parent_id = s.id ) SELECT pc.id, pc.patch_id AS game_id, pc.resource_id, pc.status FROM patch_comment pc WHERE pc.id IN (SELECT id FROM subtree) ORDER BY pc.id FOR UPDATE OF pc'
+  '$queryRaw: WITH RECURSIVE subtree AS ( SELECT id FROM game_comment WHERE id = ANY(?::int[]) UNION SELECT gc.id FROM game_comment gc INNER JOIN subtree s ON gc.parent_id = s.id ) SELECT gc.id, gc.game_id, gc.resource_id, gc.status FROM game_comment gc WHERE gc.id IN (SELECT id FROM subtree) ORDER BY gc.id FOR UPDATE OF gc'
 const GAME_LOCK =
-  '$executeRaw: SELECT id FROM patch WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
+  '$executeRaw: SELECT id FROM game WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
 // 评论行之前先钉住 game 行 (server/db/locks.ts 的 pinGameRowsOfComments): 删游戏拿着 game 行
 // 去级联删评论, 评论一侧不能先锁评论行再去改 game 行
 const GAME_PIN =
-  '$executeRaw: SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
+  '$executeRaw: SELECT id FROM game WHERE id IN ( SELECT game_id FROM game_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
 
 const row = (
   id: number,

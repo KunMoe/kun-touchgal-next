@@ -125,16 +125,16 @@ const buildCommentPage = async (
     const descendantIdRows = await prisma.$queryRaw<{ id: number }[]>`
       WITH RECURSIVE descendants AS (
         SELECT id, parent_id
-        FROM patch_comment
+        FROM game_comment
         WHERE parent_id IN (${Prisma.join(rootIds)})
-          AND patch_id = ${gameId}
-          AND ${visibleSql('comment', viewer, 'patch_comment')}
+          AND game_id = ${gameId}
+          AND ${visibleSql('comment', viewer, 'game_comment')}
         UNION ALL
-        SELECT pc.id, pc.parent_id
-        FROM patch_comment pc
-        INNER JOIN descendants d ON pc.parent_id = d.id
-        WHERE pc.patch_id = ${gameId}
-          AND ${visibleSql('comment', viewer, 'pc')}
+        SELECT gc.id, gc.parent_id
+        FROM game_comment gc
+        INNER JOIN descendants d ON gc.parent_id = d.id
+        WHERE gc.game_id = ${gameId}
+          AND ${visibleSql('comment', viewer, 'gc')}
       )
       SELECT id FROM descendants
     `

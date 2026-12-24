@@ -32,7 +32,7 @@ const commentLikeTarget = defineLikeTarget({
   // 就知道, 不再往下走
   pin: async (ctx, comment) => {
     const pinned = await ctx.tx.$queryRaw<Array<{ id: number }>>`
-      SELECT id FROM patch_comment WHERE id = ${comment.id} FOR KEY SHARE`
+      SELECT id FROM game_comment WHERE id = ${comment.id} FOR KEY SHARE`
     if (!pinned.length) {
       ctx.fail('未找到评论')
     }

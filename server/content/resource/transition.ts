@@ -35,8 +35,8 @@ export const transitionResources = async (
       section: string
     }>
   >`
-    SELECT id, user_id, patch_id AS game_id, status, section
-    FROM patch_resource
+    SELECT id, user_id, game_id, status, section
+    FROM game_resource
     WHERE id = ANY(${ids}::int[])
     ORDER BY id
     FOR UPDATE`

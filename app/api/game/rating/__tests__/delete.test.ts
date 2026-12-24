@@ -47,7 +47,7 @@ const seed = (
 ) => {
   rec.on('game_rating.findUnique', row)
   rec.onRaw(
-    /FROM patch_rating WHERE id = ANY\(\?::int\[\]\) ORDER BY id FOR UPDATE$/,
+    /FROM game_rating WHERE id = ANY\(\?::int\[\]\) ORDER BY id FOR UPDATE$/,
     lockedRows
   )
 }
@@ -62,7 +62,7 @@ const shortLabels = () =>
           ? 'lock rating'
           : label.includes('pg_advisory_xact_lock')
             ? 'stat.lock'
-            : label.includes('INSERT INTO patch_rating_stat')
+            : label.includes('INSERT INTO game_rating_stat')
               ? 'stat.upsert'
               : label
     )
@@ -149,7 +149,7 @@ describe('deleteGameRating 删除', () => {
 
   it('统计重算失败时删除一并回滚', async () => {
     seed(snapshot(), [locked(0)])
-    rec.onRaw(/^INSERT INTO patch_rating_stat/, () => {
+    rec.onRaw(/^INSERT INTO game_rating_stat/, () => {
       throw new Error('rating stat failed')
     })
 

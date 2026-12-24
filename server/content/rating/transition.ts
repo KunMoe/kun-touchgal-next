@@ -24,8 +24,8 @@ export const transitionRatings = async (
   const locked = await tx.$queryRaw<
     Array<{ id: number; game_id: number; status: RatingStatus }>
   >`
-    SELECT id, patch_id AS game_id, status
-    FROM patch_rating
+    SELECT id, game_id, status
+    FROM game_rating
     WHERE id = ANY(${ids}::int[])
     ORDER BY id
     FOR UPDATE`

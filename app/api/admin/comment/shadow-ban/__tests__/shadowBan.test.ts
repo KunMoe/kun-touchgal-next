@@ -41,12 +41,12 @@ import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 const admin = kunTestActor({ uid: 99, role: 4, name: 'admin' })
 
 const LOCK =
-  '$queryRaw: SELECT id, patch_id AS game_id, resource_id, status FROM patch_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+  '$queryRaw: SELECT id, game_id, resource_id, status FROM game_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
 
 // 评论行之前先钉住 game 行 (server/db/locks.ts 的 pinGameRowsOfComments): 删游戏拿着 game 行
 // 去级联删评论, 评论一侧不能先锁评论行再去改 game 行
 const GAME_PIN =
-  '$executeRaw: SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
+  '$executeRaw: SELECT id FROM game WHERE id IN ( SELECT game_id FROM game_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
 
 // snapshotStatus 是事务外预检读到的状态; lockedStatus 是行锁下读到的 (null 即已删除)
 const seed = (

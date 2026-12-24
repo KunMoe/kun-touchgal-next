@@ -25,10 +25,10 @@ const input = {
 }
 
 const COUNT_FOLDERS =
-  /^SELECT COUNT\(\*\).*"public"\."user_patch_favorite_folder"/
-const INSERT_FOLDER = /^INSERT INTO "public"\."user_patch_favorite_folder"/
+  /^SELECT COUNT\(\*\).*"public"\."user_game_favorite_folder"/
+const INSERT_FOLDER = /^INSERT INTO "public"\."user_game_favorite_folder"/
 const SELECT_CREATED_FOLDER =
-  /^SELECT "public"\."user_patch_favorite_folder"\."id"/
+  /^SELECT "public"\."user_game_favorite_folder"\."id"/
 
 beforeEach(() => {
   recorder.reset()

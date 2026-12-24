@@ -273,7 +273,7 @@ describe.skipIf(!dbContractUrl)(
       const blocker = await openRawClient()
       await blocker.query('BEGIN')
       await blocker.query(
-        'SELECT id FROM "patch_tag" WHERE id = $1 FOR KEY SHARE',
+        'SELECT id FROM "game_tag" WHERE id = $1 FOR KEY SHARE',
         [tag.id]
       )
       await blocker.query(
@@ -292,14 +292,13 @@ describe.skipIf(!dbContractUrl)(
       const tag2 = await newTag('race-same-2')
       const holder = await openRawClient()
       await holder.query('BEGIN')
-      await holder.query(
-        'SELECT id FROM "patch_tag" WHERE id = $1 FOR UPDATE',
-        [tag2.id]
-      )
+      await holder.query('SELECT id FROM "game_tag" WHERE id = $1 FOR UPDATE', [
+        tag2.id
+      ])
 
       const addPromise = POST(addBlockedTagRequest(tag2.id))
       await waitUntilBlockedBy(holder)
-      await holder.query('DELETE FROM "patch_tag" WHERE id = $1', [tag2.id])
+      await holder.query('DELETE FROM "game_tag" WHERE id = $1', [tag2.id])
       await holder.query('COMMIT')
 
       const response = await addPromise

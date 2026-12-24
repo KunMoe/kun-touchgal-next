@@ -25,15 +25,15 @@ import type { Client } from 'pg'
 // 迁移与待执行一次性脚本的数据前置, 期望全为 0
 const DATA_PRECONDITIONS: { label: string; sql: string }[] = [
   {
-    label: 'patch_alias 重复组 (0005 会清掉)',
+    label: 'game_alias 重复组 (0005 会清掉)',
     sql: `SELECT COUNT(*)::int AS n FROM (
-            SELECT 1 FROM "patch_alias" GROUP BY patch_id, name HAVING COUNT(*) > 1
+            SELECT 1 FROM "game_alias" GROUP BY game_id, name HAVING COUNT(*) > 1
           ) t`
   },
   {
     label: '单独 vndb_id 重复组 (非 0 时 0006 会停下)',
     sql: `SELECT COUNT(*)::int AS n FROM (
-            SELECT 1 FROM "patch"
+            SELECT 1 FROM "game"
             WHERE vndb_id IS NOT NULL AND vndb_relation_id IS NULL
             GROUP BY vndb_id HAVING COUNT(*) > 1
           ) t`
@@ -41,7 +41,7 @@ const DATA_PRECONDITIONS: { label: string; sql: string }[] = [
   {
     label: '单独 vndb_relation_id 重复组 (非 0 时 0006 会停下)',
     sql: `SELECT COUNT(*)::int AS n FROM (
-            SELECT 1 FROM "patch"
+            SELECT 1 FROM "game"
             WHERE vndb_relation_id IS NOT NULL AND vndb_id IS NULL
             GROUP BY vndb_relation_id HAVING COUNT(*) > 1
           ) t`
@@ -165,9 +165,9 @@ kunRunCli(async () => {
       `SELECT name || ' ' || CASE WHEN to_regclass('public.' || name) IS NULL THEN '缺失' ELSE '存在' END
        FROM unnest(ARRAY['admin_setting', 'search_outbox', 's3_deletion_outbox']) AS name
        UNION ALL
-       SELECT 'patch_resource_link.' || column_name || ' ' || data_type
+       SELECT 'game_resource_link.' || column_name || ' ' || data_type
        FROM information_schema.columns
-       WHERE table_schema = 'public' AND table_name = 'patch_resource_link'
+       WHERE table_schema = 'public' AND table_name = 'game_resource_link'
          AND column_name IN ('created', 'updated')
        UNION ALL
        SELECT 'public 下表 ' || COUNT(*) FILTER (WHERE relkind IN ('r', 'p'))

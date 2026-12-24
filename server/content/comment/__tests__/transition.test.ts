@@ -39,12 +39,12 @@ import { kunTx } from '~/server/db/tx'
 import { transitionComments } from '~/server/content/comment/transition'
 
 const LOCK =
-  '$queryRaw: SELECT id, patch_id AS game_id, resource_id, status FROM patch_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+  '$queryRaw: SELECT id, game_id, resource_id, status FROM game_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
 
 // 评论行之前先钉住 game 行 (server/db/locks.ts 的 pinGameRowsOfComments): 删游戏拿着 game 行
 // 去级联删评论, 评论一侧不能先锁评论行再去改 game 行
 const GAME_PIN =
-  '$executeRaw: SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
+  '$executeRaw: SELECT id FROM game WHERE id IN ( SELECT game_id FROM game_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
 
 const row = (id: number, status: number, resourceId: number | null = null) => ({
   id,

@@ -172,13 +172,13 @@ export const applyModerationVerdict = async (
           case 'comment':
             // 评论行之前先钉住 game 行: 裁决让评论公开或下架时计数触发器要改它
             await pinGameRowsOfComments(tx, [contentId])
-            await tx.$executeRaw`SELECT id FROM patch_comment WHERE id = ${contentId} FOR UPDATE`
+            await tx.$executeRaw`SELECT id FROM game_comment WHERE id = ${contentId} FOR UPDATE`
             break
           case 'rating':
-            await tx.$executeRaw`SELECT id FROM patch_rating WHERE id = ${contentId} FOR UPDATE`
+            await tx.$executeRaw`SELECT id FROM game_rating WHERE id = ${contentId} FOR UPDATE`
             break
           case 'resource':
-            await tx.$executeRaw`SELECT id FROM patch_resource WHERE id = ${contentId} FOR UPDATE`
+            await tx.$executeRaw`SELECT id FROM game_resource WHERE id = ${contentId} FOR UPDATE`
             break
         }
       }

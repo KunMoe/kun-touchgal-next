@@ -42,7 +42,7 @@ const addBlockedTag = async (uid: number, tagId: number) => {
     // 先对目标标签取 FOR KEY SHARE (与 deleteTag 的「game_tag → user」同向, 见 LOCK_PROTOCOL),
     // 拦住「存在性校验与写回之间标签被删」把死 id 塞进 blocked_tag_ids 的窗口
     const [tag] = await tx.$queryRaw<{ id: number }[]>`
-      SELECT id FROM "patch_tag" WHERE id = ${tagId}::int FOR KEY SHARE`
+      SELECT id FROM "game_tag" WHERE id = ${tagId}::int FOR KEY SHARE`
     if (!tag) {
       ctx.fail('未找到标签')
     }

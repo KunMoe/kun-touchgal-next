@@ -58,7 +58,7 @@ const setGameFavorite = async (
       // KEY SHARE (LOCK_PROTOCOL 规则 P 的例外), 不拿着关系行去等它。游戏已被删掉的话在这里
       // 就知道, 不再往下走
       const pinned = await tx.$queryRaw<Array<{ id: number }>>`
-        SELECT id FROM patch WHERE id = ${input.gameId} FOR KEY SHARE`
+        SELECT id FROM game WHERE id = ${input.gameId} FOR KEY SHARE`
       if (!pinned.length) {
         ctx.fail('未找到 Galgame')
       }

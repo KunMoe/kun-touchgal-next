@@ -60,7 +60,7 @@ export const applyManualTagChange = async (
     (a, b) => a - b
   )
   if (lockIds.length > 0) {
-    await tx.$queryRaw`SELECT id FROM patch_tag WHERE id = ANY(${lockIds}::int4[]) ORDER BY id FOR NO KEY UPDATE`
+    await tx.$queryRaw`SELECT id FROM game_tag WHERE id = ANY(${lockIds}::int4[]) ORDER BY id FOR NO KEY UPDATE`
   }
 
   // 新标签按名排序后一条语句插入、skipDuplicates 跳过并发方刚建好的同名行 (否则撞唯一索引,

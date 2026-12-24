@@ -56,11 +56,11 @@ const lockAppealedContent = async (
   if (type === 'comment') {
     // 评论行之前先钉住 game 行: 通过申诉让评论恢复公开、驳回时删除它, 都要改 game 行
     await pinGameRowsOfComments(tx, [contentId])
-    await tx.$executeRaw`SELECT id FROM patch_comment WHERE id = ${contentId} FOR UPDATE`
+    await tx.$executeRaw`SELECT id FROM game_comment WHERE id = ${contentId} FOR UPDATE`
   } else if (type === 'rating') {
-    await tx.$executeRaw`SELECT id FROM patch_rating WHERE id = ${contentId} FOR UPDATE`
+    await tx.$executeRaw`SELECT id FROM game_rating WHERE id = ${contentId} FOR UPDATE`
   } else {
-    await tx.$executeRaw`SELECT id FROM patch_resource WHERE id = ${contentId} FOR UPDATE`
+    await tx.$executeRaw`SELECT id FROM game_resource WHERE id = ${contentId} FOR UPDATE`
   }
 }
 

@@ -186,7 +186,7 @@ describe('PUT /api/game/favorite', () => {
       expect(queryRawMock).toHaveBeenCalledTimes(1)
       const [strings, ...values] = queryRawMock.mock.calls[0]
       expect((strings as string[]).join('?').replace(/\s+/g, ' ').trim()).toBe(
-        'SELECT id FROM patch WHERE id = ? FOR KEY SHARE'
+        'SELECT id FROM game WHERE id = ? FOR KEY SHARE'
       )
       expect(values).toEqual([7])
       expect(queryRawMock.mock.invocationCallOrder[0]).toBeLessThan(

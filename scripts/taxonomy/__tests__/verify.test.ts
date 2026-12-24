@@ -33,7 +33,7 @@ const clientOf = (
   games: ReturnType<typeof game>[]
 ) => ({
   query: vi.fn(async (sql: string, [cursor, limit]: unknown[]) => {
-    const table: { id: number }[] = sql.includes('patch_resource')
+    const table: { id: number }[] = sql.includes('game_resource')
       ? resources
       : games
     return {
@@ -71,7 +71,7 @@ describe('verifyResourceTaxonomy: game_resource', () => {
     expect(resources.clean).toBe(2001)
     expect(
       client.query.mock.calls
-        .filter(([sql]) => sql.includes('patch_resource'))
+        .filter(([sql]) => sql.includes('game_resource'))
         .map(([, values]) => values)
     ).toEqual([
       [0, 2000],

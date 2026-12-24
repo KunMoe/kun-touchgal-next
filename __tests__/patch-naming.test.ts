@@ -16,20 +16,16 @@ const ALLOWED: [reason: string, pattern: RegExp][] = [
   ['dispatch 恰好含这几个字母', /dispatch\w*/gi],
   ['HTTP 方法', /\bPATCH\b/g],
   ['迁移文件名', /\b\d{4}_\w*patch\w*/g],
-  // 表、列、索引、约束的物理名。Prisma 的模型与字段早已是 game, 在 TypeScript 里误用它们过不了类型检查
-  ['库里的物理名', /\b(?:user_|upffr_)?patch_(?:[a-z0-9_]+\b|(?=\())/g],
-  [
-    '原生 SQL 里的 patch 表',
-    /\b(?:FROM|JOIN|INTO|UPDATE|ON|ONLY|TABLE)\s+(?:"?public"?\\?\.)?"?patch\b/g
-  ],
-  ['Prisma 编译出的表名', /"public"(?:\\?\.)"patch"/g],
+  // 旧表名的视图与旧列名, 收尾迁移删掉之后这一条随之移走
+  ['文档里说到的兼容物', /`patch_(?:comment|id)`/g],
+  ['鲲补丁接口应答里的字段', /\bpatch_id: (?:string\b|'\d+')/g],
   // 'patch' 作为值是资源分区, 或类型里的历史值; 别的联合里误写它过不了类型检查
   ['资源分区的值', /(['"`])patch\1/g],
   ['深链与查询里的资源分区', /\b(?:resourceSection|section)[=:]\s*patch\b/g],
   ['数组字面量里的历史类型值', /\{(?:\w+,)?patch\}/g],
   [
     'S3 目录与公开地址',
-    /(?<!api\/)\bpatch\\?\/(?=tmp|\d|\\d|\$\{|\{|<|\(|\*|\.\.\.|lock-order|['"`）)\s])/g
+    /(?<!(?:api|server|components|utils)\/)\bpatch\\?\/(?=tmp|\d|\\d|\$\{|\{|<|\(|\*|\.\.\.|lock-order|['"`）)\s])/g
   ],
   [
     '鲲补丁 (moyu)',
@@ -41,10 +37,7 @@ const ALLOWED: [reason: string, pattern: RegExp][] = [
     /\b(?:patchKunUser|adminPatchUserSchema|AdminUserPatchResult|UserStatePatch|patchUser|patchLocal)\b/g
   ],
   ['上游仓库与域名', /kun-galgame-patch(?:-next)?|touchgal-patch\.moyu\.moe/g],
-  [
-    '恰好带着这几个字母的词与示例',
-    /\b(?:patched|xpatch|(?:add|drop)_patch_(?:foo|bar))\b/g
-  ],
+  ['恰好带着这几个字母的词与示例', /\b(?:patched|xpatch)\b/g],
   [
     'pnpm 的依赖补丁',
     /\bpatches\/(?:@?[\w@./-]+\.patch)?|\bpatchedDependencies\b/g
@@ -102,15 +95,9 @@ const BARE_PATCH: Record<string, string[]> = {
     'app/api/utils/kunRoute.ts',
     'app/oidc/[...path]/route.ts'
   ],
-  数据库运维脚本报的是物理列名: [
-    'scripts/db/__tests__/migrationFiles.test.ts',
-    'scripts/db/__tests__/runtime.db.test.ts',
-    'scripts/db/lib/derivedColumns.ts'
-  ],
   '说明改名本身, 或同时提到上面几种意思': [
     'AGENTS.md',
     'CLAUDE.md',
-    'app/api/edit/create.ts',
     'lint/kunInvariants.mjs'
   ],
   '版本号的 patch 位, 或依赖补丁': [
@@ -182,7 +169,12 @@ describe('patch 只指补丁与部分更新, 游戏条目叫 game', () => {
     ["import { x } from '~/server/patch/cache'", ['patch']],
     ['return tx.patch.findMany()', ['patch']],
     ["{ section: 'patch' }", []],
-    ['SELECT id, patch_id AS game_id FROM patch_comment', []],
+    ['`server/patch/`', ['patch']],
+    ['SELECT id FROM patch WHERE id = 1', ['patch']],
+    [
+      'SELECT patch_id AS game_id FROM patch_comment',
+      ['patch_id', 'patch_comment']
+    ],
     ['patchKunUser({ name })', []]
   ])('%s', (source, words) => {
     expect(leftovers(source).map(({ word }) => word)).toEqual(words)

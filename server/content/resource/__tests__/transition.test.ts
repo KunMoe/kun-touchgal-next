@@ -67,10 +67,10 @@ import { kunTx } from '~/server/db/tx'
 import { transitionResources } from '~/server/content/resource/transition'
 
 const LOCK =
-  '$queryRaw: SELECT id, user_id, patch_id AS game_id, status, section FROM patch_resource WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+  '$queryRaw: SELECT id, user_id, game_id, status, section FROM game_resource WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
 
 const GAME_LOCK =
-  '$executeRaw: SELECT id FROM patch WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
+  '$executeRaw: SELECT id FROM game WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
 
 const row = (
   id: number,
@@ -79,7 +79,7 @@ const row = (
 ) => ({ id, user_id: 7, game_id: 10, status, section: 'patch', ...overrides })
 
 const seed = (rows: ReturnType<typeof row>[]) => {
-  rec.onRaw(/FROM patch_resource .* FOR UPDATE$/, rows)
+  rec.onRaw(/FROM game_resource .* FOR UPDATE$/, rows)
   // recalcGameType 读公开资源、写游戏聚合
   rec.on('game_resource.findMany', [])
   rec.on('game.update', (args: { where: { id: number } }) => ({

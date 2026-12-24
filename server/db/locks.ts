@@ -63,7 +63,7 @@ import type { KunTx } from '~/prisma/index'
 //      的第一条语句是对申请人自己的 user 行取 FU, 让同一个人的提交排队; 之后只读计数、插入申请
 //      行 (外键检查对同一行取 KS, 已被 FU 覆盖), 不碰内容行与 game 行。
 //      屏蔽标签与删标签: deleteTag (app/api/tag/delete.ts) 先对 game_tag 取 FU, DELETE 之后由
-//      patch_tag_blocked_ids_trg_del (迁移 0034) 按 user.id 升序对屏蔽了该标签的 user 行取 NKU;
+//      game_tag_blocked_ids_trg_del (迁移 0034) 按 user.id 升序对屏蔽了该标签的 user 行取 NKU;
 //      addBlockedTag (app/api/user/setting/blocked-tag/route.ts) 同向取「game_tag KS → 本人
 //      user NKU」(KS 与计数触发器 / batchTag / 删号置空的 NKU 均相容), deleteBlockedTag 只取
 //      本人 user NKU。删号收尾 (user FU → game_tag.user_id 置空 NKU) 与 deleteTag 只有在被删
@@ -122,7 +122,7 @@ import type { KunTx } from '~/prisma/index'
 //      (RI 触发器按名字序): 先删评价行不成环, 先删统计行则读代码成环。按迁移回放出来的库与
 //      生产库 (2026-11-29 查过) 都是评价先于统计行, 生产库里也没有「有评价却没有统计行」的游戏:
 //      眼下触发不了。这个先后来自触发器名字, 不是被约束住的: 重建这两条外键之一或重建库之后
-//      要重查 —— pg_trigger 连 pg_constraint (tgrelid = 'patch'::regclass、contype = 'f'、
+//      要重查 —— pg_trigger 连 pg_constraint (tgrelid = 'game'::regclass、contype = 'f'、
 //      tgtype & 8 = 8) 按 tgname 排, 看 game_rating 与 game_rating_stat 谁在前 (名字按文本比,
 //      OID 位数不同时与创建先后相反); 再数有评价却没有统计行的游戏。修法与 R4 相同 (评价一侧
 //      先钉 game 行), 没有做
@@ -195,7 +195,7 @@ export const lockGameRows = async (tx: KunTx, gameIds: number[]) => {
   }
   await tx.$executeRaw`
     SELECT id
-    FROM patch
+    FROM game
     WHERE id = ANY(${gameIds}::int[])
     ORDER BY id
     FOR NO KEY UPDATE`
@@ -218,9 +218,9 @@ export const pinGameRowsOfComments = async (
   }
   await tx.$executeRaw`
     SELECT id
-    FROM patch
+    FROM game
     WHERE id IN (
-      SELECT patch_id FROM patch_comment WHERE id = ANY(${commentIds}::int[])
+      SELECT game_id FROM game_comment WHERE id = ANY(${commentIds}::int[])
     )
     ORDER BY id
     FOR KEY SHARE`

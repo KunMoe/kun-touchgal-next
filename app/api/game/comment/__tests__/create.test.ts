@@ -118,9 +118,9 @@ beforeEach(() => {
     const sql = template.join('?')
     return sql.includes('WITH RECURSIVE ancestors')
       ? locked.root
-      : sql.includes('FROM patch_resource')
+      : sql.includes('FROM game_resource')
         ? locked.resource
-        : sql.includes('FROM patch_comment')
+        : sql.includes('FROM game_comment')
           ? locked.parent
           : [{ id: 10 }]
   })
@@ -301,10 +301,10 @@ describe('createGameComment 事务内的行锁', () => {
       (template as string[]).join('?').replace(/\s+/g, ' ').trim()
     )
   const RESOURCE_LOCK =
-    'SELECT id FROM patch_resource WHERE id = ? FOR KEY SHARE'
-  const GAME_LOCK = 'SELECT id FROM patch WHERE id = ? FOR KEY SHARE'
+    'SELECT id FROM game_resource WHERE id = ? FOR KEY SHARE'
+  const GAME_LOCK = 'SELECT id FROM game WHERE id = ? FOR KEY SHARE'
   const PARENT_LOCK =
-    'SELECT status, user_id FROM patch_comment WHERE id = ? FOR KEY SHARE'
+    'SELECT status, user_id FROM game_comment WHERE id = ? FOR KEY SHARE'
 
   beforeEach(() => {
     parentFindFirstMock.mockResolvedValue({ status: 0, resource_id: null })

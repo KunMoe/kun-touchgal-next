@@ -41,7 +41,7 @@ export const deleteGameById = async (
       // links 必须锁下重读: 事务外快照与级联删除之间的并发重绑会换 s3 对象, 快照入队漏删新对象
       // (级联删除绕过应用层, 永无二次机会)
       await prisma.$queryRaw`
-      SELECT id FROM patch_resource WHERE patch_id = ${gameId} ORDER BY id FOR UPDATE`
+      SELECT id FROM game_resource WHERE game_id = ${gameId} ORDER BY id FOR UPDATE`
       // game 行取 FOR UPDATE (规则 M): 往这个游戏下面插资源 / 评论 / 评价都要它的 KS, 拿到之后
       // 新内容进不来, 排在前面的已经提交、下面的读是新语句看得见。级联会带走的内容因此要在这把
       // 锁之后才收集: 之前收集的话, 其间提交的内容随级联删掉, 它的待审任务与 s3 对象却不在
@@ -50,7 +50,7 @@ export const deleteGameById = async (
       // 先锁住它、再去碰 game 行的事务 (编辑、删除、下载计数、审核裁决、申诉处理、在它下面
       // 发评论) 会与随后的级联互等, 由数据库判死锁回滚其一 (须删游戏、新建资源与这样一个事务
       // 三者同刻, 发生率极低)
-      await prisma.$executeRaw`SELECT id FROM patch WHERE id = ${gameId} FOR UPDATE`
+      await prisma.$executeRaw`SELECT id FROM game WHERE id = ${gameId} FOR UPDATE`
       const gameResources = await prisma.game_resource.findMany({
         where: { game_id: gameId },
         include: {

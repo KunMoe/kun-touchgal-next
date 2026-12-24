@@ -33,7 +33,7 @@ import { kunTx } from '~/server/db/tx'
 import { transitionRatings } from '~/server/content/rating/transition'
 
 const LOCK =
-  '$queryRaw: SELECT id, patch_id AS game_id, status FROM patch_rating WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+  '$queryRaw: SELECT id, game_id, status FROM game_rating WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
 
 const row = (id: number, gameId: number, status: number) => ({
   id,
@@ -47,7 +47,7 @@ const shortLabels = () =>
     .map((label) =>
       label.includes('pg_advisory_xact_lock')
         ? 'stat.lock'
-        : label.includes('INSERT INTO patch_rating_stat')
+        : label.includes('INSERT INTO game_rating_stat')
           ? 'stat.upsert'
           : label
     )
@@ -160,7 +160,7 @@ describe('评价状态迁移的统计重算与缓存失效', () => {
 
   it('统计重算失败时迁移一并回滚', async () => {
     rec.onRaw(/FOR UPDATE$/, [row(5, 10, 1)])
-    rec.onRaw(/^INSERT INTO patch_rating_stat/, () => {
+    rec.onRaw(/^INSERT INTO game_rating_stat/, () => {
       throw new Error('rating stat failed')
     })
 

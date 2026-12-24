@@ -172,9 +172,9 @@ export const verifyResourceTaxonomy = async (
   }
   await scan<ResourceRow>(
     client,
-    `SELECT r.id, p.unique_id, r.section, r.type, r.language, r.platform,
+    `SELECT r.id, g.unique_id, r.section, r.type, r.language, r.platform,
             r.emulator_type, r.model_name
-       FROM patch_resource r JOIN patch p ON p.id = r.patch_id
+       FROM game_resource r JOIN game g ON g.id = r.game_id
       WHERE r.id > $1 ORDER BY r.id LIMIT $2`,
     (row) => {
       resources.scanned++
@@ -243,7 +243,7 @@ export const verifyResourceTaxonomy = async (
   await scan<GameRow>(
     client,
     `SELECT id, unique_id, type, language, platform
-       FROM patch WHERE id > $1 ORDER BY id LIMIT $2`,
+       FROM game WHERE id > $1 ORDER BY id LIMIT $2`,
     (row) => {
       games.scanned++
       const ref = { id: row.id, path: `/${row.unique_id}` }

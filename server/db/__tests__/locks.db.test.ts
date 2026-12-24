@@ -156,7 +156,7 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
       game.id
     ])
     await holder.query('BEGIN')
-    await holder.query('SELECT id FROM patch WHERE id = $1 FOR NO KEY UPDATE', [
+    await holder.query('SELECT id FROM game WHERE id = $1 FOR NO KEY UPDATE', [
       game.id
     ])
 
@@ -166,12 +166,12 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
       const waiter = await waitForLockWaiter(observer, holder)
       // 停在锁语句上, 不是读完资源之后停在末尾的 UPDATE 上
       expect(waiter.query.replace(/\s+/g, ' ').trim()).toBe(
-        'SELECT id FROM patch WHERE id = ANY($1::int[]) ORDER BY id FOR NO KEY UPDATE'
+        'SELECT id FROM game WHERE id = ANY($1::int[]) ORDER BY id FOR NO KEY UPDATE'
       )
 
       // 持锁的一方改掉资源的三列: 不改 status, 计数触发器不动
       await holder.query(
-        `UPDATE patch_resource
+        `UPDATE game_resource
          SET type = '{after}', language = '{after}', platform = '{after}'
          WHERE id = $1`,
         [resource.id]

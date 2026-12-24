@@ -17,7 +17,7 @@ import {
 const GAME_ID = 1
 const UID = 7
 const LOCK_SQL =
-  '$queryRaw: SELECT id FROM patch_tag WHERE id = ANY(?::int4[]) ORDER BY id FOR NO KEY UPDATE'
+  '$queryRaw: SELECT id FROM game_tag WHERE id = ANY(?::int4[]) ORDER BY id FOR NO KEY UPDATE'
 
 interface FakeTag {
   id: number

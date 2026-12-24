@@ -31,8 +31,8 @@ export const transitionComments = async (
       status: CommentStatus
     }>
   >`
-    SELECT id, patch_id AS game_id, resource_id, status
-    FROM patch_comment
+    SELECT id, game_id, resource_id, status
+    FROM game_comment
     WHERE id = ANY(${ids}::int[])
     ORDER BY id
     FOR UPDATE`

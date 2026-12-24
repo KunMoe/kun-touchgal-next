@@ -69,7 +69,7 @@ describe('recalcGameType', () => {
         (template as string[]).join('?').replace(/\s+/g, ' ').trim()
       )
     ).toEqual([
-      'SELECT id FROM patch WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
+      'SELECT id FROM game WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
     ])
     expect(tx.$executeRaw.mock.calls[0][1]).toEqual([1])
     expect(tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(

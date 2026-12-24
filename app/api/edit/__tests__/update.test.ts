@@ -377,7 +377,7 @@ describe('updateGalgame', () => {
     // 行锁一步取到 FOR UPDATE: 先取较弱的锁再升级会与子表插入互等 (update.db.test 实测)
     const [lockSql, lockedId] = lockGameRowMock.mock.calls[0]
     expect(lockSql.join('?')).toBe(
-      'SELECT id FROM patch WHERE id = ? FOR UPDATE'
+      'SELECT id FROM game WHERE id = ? FOR UPDATE'
     )
     expect(lockedId).toBe(5)
     expect(processSubmittedExternalDataMock).toHaveBeenCalledTimes(1)

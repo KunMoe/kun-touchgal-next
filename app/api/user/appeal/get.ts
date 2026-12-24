@@ -43,17 +43,17 @@ const findAppealableTaskIds = async (uid: number) => {
       )
       AND CASE t.content_type
         WHEN 'comment' THEN EXISTS (
-          SELECT 1 FROM patch_comment c
+          SELECT 1 FROM game_comment c
           WHERE c.id = t.content_id
             AND c.status = ${statusSql(COMMENT_STATUS.hidden)}
         )
         WHEN 'rating' THEN EXISTS (
-          SELECT 1 FROM patch_rating r
+          SELECT 1 FROM game_rating r
           WHERE r.id = t.content_id
             AND r.status = ${statusSql(RATING_STATUS.hidden)}
         )
         WHEN 'resource' THEN EXISTS (
-          SELECT 1 FROM patch_resource r
+          SELECT 1 FROM game_resource r
           WHERE r.id = t.content_id
             AND r.status = ${statusSql(RESOURCE_STATUS.hidden)}
         )

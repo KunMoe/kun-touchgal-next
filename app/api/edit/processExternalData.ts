@@ -103,7 +103,7 @@ export const ensureCompanies = async (
     { matchAlias: true }
   )
   const toCreate = validNames.filter((n) => !existing.has(n))
-  // skipDuplicates 依赖 patch_company_name_key 唯一索引兜底并发创建
+  // skipDuplicates 依赖 game_company_name_key 唯一索引兜底并发创建
   const createdCount = await createTerms(
     prisma,
     companyTerms,

@@ -37,8 +37,8 @@ export const editComment = async (
       status: CommentStatus
     }>
   >`
-    SELECT id, user_id, patch_id AS game_id, resource_id, status
-    FROM patch_comment
+    SELECT id, user_id, game_id, resource_id, status
+    FROM game_comment
     WHERE id = ${commentId}
     FOR UPDATE`
   const {

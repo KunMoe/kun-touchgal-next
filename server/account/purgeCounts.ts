@@ -50,28 +50,28 @@ export const countRemaining = async (db: PurgeCountDb, uid: number) => {
 const countCollateral = async (uid: number) => {
   const [collateral] = await prisma.$queryRaw<AdminUserDeletionCollateral[]>`
     WITH RECURSIVE owned_game AS (
-      SELECT id FROM patch WHERE user_id = ${uid}
+      SELECT id FROM game WHERE user_id = ${uid}
     ),
     doomed_resource AS (
-      SELECT id, user_id FROM patch_resource WHERE user_id = ${uid}
+      SELECT id, user_id FROM game_resource WHERE user_id = ${uid}
       UNION
-      SELECT id, user_id FROM patch_resource
-      WHERE patch_id IN (SELECT id FROM owned_game)
+      SELECT id, user_id FROM game_resource
+      WHERE game_id IN (SELECT id FROM owned_game)
     ),
     doomed_comment AS (
       (
-        SELECT id, user_id FROM patch_comment WHERE user_id = ${uid}
+        SELECT id, user_id FROM game_comment WHERE user_id = ${uid}
         UNION
-        SELECT id, user_id FROM patch_comment
-        WHERE patch_id IN (SELECT id FROM owned_game)
+        SELECT id, user_id FROM game_comment
+        WHERE game_id IN (SELECT id FROM owned_game)
         UNION
-        SELECT id, user_id FROM patch_comment
+        SELECT id, user_id FROM game_comment
         WHERE resource_id IN (SELECT id FROM doomed_resource)
       )
       UNION
-      SELECT pc.id, pc.user_id
-      FROM patch_comment pc
-      INNER JOIN doomed_comment d ON pc.parent_id = d.id
+      SELECT gc.id, gc.user_id
+      FROM game_comment gc
+      INNER JOIN doomed_comment d ON gc.parent_id = d.id
     )
     SELECT
       (
@@ -81,14 +81,14 @@ const countCollateral = async (uid: number) => {
         SELECT count(*) FROM doomed_comment WHERE user_id <> ${uid}
       )::int AS comment,
       (
-        SELECT count(*) FROM patch_rating
-        WHERE patch_id IN (SELECT id FROM owned_game) AND user_id <> ${uid}
+        SELECT count(*) FROM game_rating
+        WHERE game_id IN (SELECT id FROM owned_game) AND user_id <> ${uid}
       )::int AS rating,
       (
         SELECT count(*)
-        FROM user_patch_favorite_folder_relation fr
-        INNER JOIN user_patch_favorite_folder f ON f.id = fr.folder_id
-        WHERE fr.patch_id IN (SELECT id FROM owned_game)
+        FROM user_game_favorite_folder_relation fr
+        INNER JOIN user_game_favorite_folder f ON f.id = fr.folder_id
+        WHERE fr.game_id IN (SELECT id FROM owned_game)
           AND f.user_id <> ${uid}
       )::int AS favorite`
   return collateral

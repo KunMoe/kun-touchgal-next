@@ -49,7 +49,7 @@ const seed = (
         : { id: 5 }
   )
   rec.onRaw(
-    /FROM patch_rating .* FOR UPDATE$/,
+    /FROM game_rating .* FOR UPDATE$/,
     lockedStatus === null ? [] : [{ id: 5, game_id: 10, status: lockedStatus }]
   )
 }
@@ -62,7 +62,7 @@ const shortLabels = () =>
         ? 'lock rating'
         : label.includes('pg_advisory_xact_lock')
           ? 'stat.lock'
-          : label.includes('INSERT INTO patch_rating_stat')
+          : label.includes('INSERT INTO game_rating_stat')
             ? 'stat.upsert'
             : label
     )
@@ -198,7 +198,7 @@ describe('updateRatingShadowBan', () => {
   })
 
   it('统计重算失败时状态迁移一并回滚', async () => {
-    rec.onRaw(/^INSERT INTO patch_rating_stat/, () => {
+    rec.onRaw(/^INSERT INTO game_rating_stat/, () => {
       throw new Error('rating stat failed')
     })
 

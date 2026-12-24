@@ -119,7 +119,7 @@ export const updateGalgame = async (
       // 改到它们的 UPDATE 本来就要取 FOR UPDATE 级的行锁。先拿较弱的锁、读完再升级的话,
       // 夹在中间经外键取到 FOR KEY SHARE 的子表插入 (回复评论、发资源、收藏) 接着要等我们
       // 才能更新计数, 我们升级锁又要等它, 互等。一步到位则只是让对方等到本事务结束
-      await tx.$executeRaw`SELECT id FROM patch WHERE id = ${id} FOR UPDATE`
+      await tx.$executeRaw`SELECT id FROM game WHERE id = ${id} FOR UPDATE`
       const stored = await tx.game.findUnique({
         where: { id },
         select: GALGAME_EDIT_SELECT

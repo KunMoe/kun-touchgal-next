@@ -112,9 +112,9 @@ describe('待审内容可见性的角色边界 (content.viewPending)', () => {
     expect(getResourceVisibilityWhere(viewer)).toEqual({
       OR: [{ status: 0 }, { status: { in: [2, 3] }, user_id: 7 }]
     })
-    const sql = visibleSql('comment', viewer, 'pc')
+    const sql = visibleSql('comment', viewer, 'gc')
     expect(sql.sql).toBe(
-      '(pc.status = 0 OR (pc.status = 1 AND pc.user_id = ?))'
+      '(gc.status = 0 OR (gc.status = 1 AND gc.user_id = ?))'
     )
     expect(sql.values).toEqual([7])
   })
@@ -129,8 +129,8 @@ describe('待审内容可见性的角色边界 (content.viewPending)', () => {
     expect(getResourceVisibilityWhere(viewer)).toEqual({
       status: { in: [0, 2, 3] }
     })
-    const sql = visibleSql('comment', viewer, 'pc')
-    expect(sql.sql).toBe('pc.status IN (0, 1)')
+    const sql = visibleSql('comment', viewer, 'gc')
+    expect(sql.sql).toBe('gc.status IN (0, 1)')
     expect(sql.values).toEqual([])
   })
 

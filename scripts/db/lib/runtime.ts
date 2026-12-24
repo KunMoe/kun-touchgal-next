@@ -456,6 +456,13 @@ export const kunExportObjects = async (
       JOIN pg_class c ON c.oid = k.conrelid
       JOIN pg_namespace n ON n.oid = k.connamespace
       WHERE n.nspname = 'public' AND k.contype = 'c'
+      UNION ALL
+      SELECT 'view', c.relname,
+             format('CREATE OR REPLACE VIEW %s AS%s%s', c.oid::regclass, chr(10),
+                    rtrim(pg_get_viewdef(c.oid), ';'))
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind = 'v'
       ORDER BY 1, 2
     `)
     return rows

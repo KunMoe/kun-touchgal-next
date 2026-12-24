@@ -84,11 +84,11 @@ import {
 import type { ResourceRowFixture } from './removalFixture'
 
 const RESOURCE_LOCK =
-  '$queryRaw: SELECT id FROM patch_resource WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+  '$queryRaw: SELECT id FROM game_resource WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
 const COMMENT_LOCK =
-  '$executeRaw: SELECT id FROM patch_comment WHERE resource_id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+  '$executeRaw: SELECT id FROM game_comment WHERE resource_id = ANY(?::int[]) ORDER BY id FOR UPDATE'
 const GAME_LOCK =
-  '$executeRaw: SELECT id FROM patch WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
+  '$executeRaw: SELECT id FROM game WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
 
 const row = resourceRow
 const seed = (rows: ResourceRowFixture[], commentedIds: number[] = []) =>

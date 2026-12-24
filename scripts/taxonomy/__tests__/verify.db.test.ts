@@ -29,27 +29,27 @@ describe.skipIf(!dbContractUrl)(
       userId = user.id
 
       const games = await prisma.$queryRaw<{ id: number }[]>`
-        INSERT INTO patch (unique_id, name, user_id, updated, type, language, platform)
+        INSERT INTO game (unique_id, name, user_id, updated, type, language, platform)
         SELECT 'v' || lpad(n::text, 7, '0'), 't44', ${userId}, now(),
                '{game}', '{zh-Hans}', '{windows}'
           FROM generate_series(1, ${TOTAL}) AS n
         RETURNING id`
       gameIds = games.map((game) => game.id).sort((a, b) => a - b)
       await prisma.$executeRaw`
-        UPDATE patch SET name = name WHERE id <= ${gameIds[999]}`
+        UPDATE game SET name = name WHERE id <= ${gameIds[999]}`
       // 第一批的最后一行带旧值 (status 不是 0 的作品照样核查), 第二批的第一行三列都是 NULL
       await prisma.$executeRaw`
-        UPDATE patch
+        UPDATE game
            SET type = '{chinese,patch}', platform = '{android}', status = 1
          WHERE id = ${gameIds[1999]}`
       await prisma.$executeRaw`
-        UPDATE patch SET type = NULL, language = NULL, platform = NULL
+        UPDATE game SET type = NULL, language = NULL, platform = NULL
          WHERE id = ${gameIds[2000]}`
 
       // emulator_type 不给值, 落库是 NULL: 与加列之前的存量行一样
       const resources = await prisma.$queryRaw<{ id: number }[]>`
-        INSERT INTO patch_resource
-          (section, user_id, patch_id, updated, type, language, platform, model_name)
+        INSERT INTO game_resource
+          (section, user_id, game_id, updated, type, language, platform, model_name)
         SELECT 'galgame', ${userId}, ${gameIds[0]}, now(),
                '{game}', '{zh-Hans}', '{windows}', ''
           FROM generate_series(1, ${TOTAL})
@@ -57,21 +57,21 @@ describe.skipIf(!dbContractUrl)(
       resourceIds = resources.map((row) => row.id).sort((a, b) => a - b)
 
       await prisma.$executeRaw`
-        UPDATE patch_resource SET model_name = model_name
+        UPDATE game_resource SET model_name = model_name
          WHERE id <= ${resourceIds[999]}`
       await prisma.$executeRaw`
-        UPDATE patch_resource SET type = '{chinese,pc}'
+        UPDATE game_resource SET type = '{chinese,pc}'
          WHERE id = ${resourceIds[10]}`
       // 第一批的最后一行: 隐藏的资源, 旧平台值
       await prisma.$executeRaw`
-        UPDATE patch_resource SET platform = '{android}', status = 1
+        UPDATE game_resource SET platform = '{android}', status = 1
          WHERE id = ${resourceIds[1999]}`
       // 第二批的第一行
       await prisma.$executeRaw`
-        UPDATE patch_resource SET type = '{pc}'
+        UPDATE game_resource SET type = '{pc}'
          WHERE id = ${resourceIds[2000]}`
       await prisma.$executeRaw`
-        UPDATE patch_resource SET platform = NULL
+        UPDATE game_resource SET platform = NULL
          WHERE id = ${resourceIds[TOTAL - 1]}`
 
       const client = await kunConnect(dbContractUrl, 'KUN_DB_CONTRACT_URL', {
@@ -86,8 +86,8 @@ describe.skipIf(!dbContractUrl)(
 
     afterAll(async () => {
       await prisma.$executeRaw`
-        DELETE FROM patch_resource WHERE user_id = ${userId}`
-      await prisma.$executeRaw`DELETE FROM patch WHERE user_id = ${userId}`
+        DELETE FROM game_resource WHERE user_id = ${userId}`
+      await prisma.$executeRaw`DELETE FROM game WHERE user_id = ${userId}`
       await prisma.$executeRaw`DELETE FROM "user" WHERE id = ${userId}`
       await prisma.$disconnect()
     })

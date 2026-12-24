@@ -12,9 +12,9 @@ import {
 } from './lib/runtime'
 
 // 新建一个迁移文件草稿。改 prisma/schema 之后:
-//   pnpm db:new add_patch_foo            草稿 = 「已有迁移的回放结果 → 当前 schema」的差异
-//   pnpm db:new drop_patch_bar --phase post   需要新代码先上线的收缩 / 回填
-//   pnpm db:new patch_foo_idx --notx     并发建索引 (文件里只能放 CONCURRENTLY 语句)
+//   pnpm db:new add_game_foo            草稿 = 「已有迁移的回放结果 → 当前 schema」的差异
+//   pnpm db:new drop_game_bar --phase post   需要新代码先上线的收缩 / 回填
+//   pnpm db:new game_foo_idx --notx     并发建索引 (文件里只能放 CONCURRENTLY 语句)
 // 草稿必须基于回放库而不是开发库: 开发库若先跑过 prisma:push, 对它做差异结果是空的。
 // 生成后按需手改 (大表上的索引拆到 .notx 文件、补 USING、补回填), 再跑 pnpm db:snapshot
 

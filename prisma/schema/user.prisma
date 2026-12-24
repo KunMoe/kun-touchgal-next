@@ -152,20 +152,18 @@ model user_game_favorite_folder {
   updated     DateTime                             @updatedAt
 
   @@unique([user_id, name])
-  @@map("user_patch_favorite_folder")
 }
 
 model user_game_favorite_folder_relation {
   id        Int                       @id @default(autoincrement())
   folder_id Int
-  game_id   Int                       @map("patch_id")
+  game_id   Int
   folder    user_game_favorite_folder @relation(fields: [folder_id], references: [id], onDelete: Cascade)
   game      game                      @relation(fields: [game_id], references: [id], onDelete: Cascade)
   created   DateTime                  @default(now())
   updated   DateTime                  @updatedAt
 
   @@unique([folder_id, game_id])
-  @@index([game_id], map: "upffr_patch_id_idx")
-  @@index([folder_id, created(sort: Desc), id], map: "upffr_folder_created_id_idx")
-  @@map("user_patch_favorite_folder_relation")
+  @@index([game_id], map: "ugffr_game_id_idx")
+  @@index([folder_id, created(sort: Desc), id], map: "ugffr_folder_created_id_idx")
 }

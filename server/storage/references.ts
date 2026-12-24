@@ -9,7 +9,7 @@ type RefDb = Pick<Prisma.TransactionClient, '$queryRaw'>
 // 的对象按「游戏 + 内容 BLAKE3 + 文件名」寻址, 同一游戏重复上传同一文件的几条链接共用一个
 // 对象, 入队端怎么写都会删掉别人的文件。
 //
-// 引用就是 s3_key 精确相等, 走 patch_resource_link_s3_key_idx 的索引点查。早先 s3_key 为空的
+// 引用就是 s3_key 精确相等, 走 game_resource_link_s3_key_idx 的索引点查。早先 s3_key 为空的
 // 历史行另按 content 尾段匹配; 2026-11-19 生产回填 (migration/backfillResourceLinkS3Key.ts,
 // 已移出仓库, 取回用 git show 553662bc:migration/backfillResourceLinkS3Key.ts) 报告剩余 0 行之后
 // 收窄成现在这样。库若从那之前的备份恢复, 先跑该脚本到剩余 0 行再放开删除, 否则会删掉共享对象。
@@ -34,13 +34,13 @@ export const isS3ObjectReferenced = async (
   const banner = parseGameBannerKey(key)
   if (banner) {
     const [game] = await db.$queryRaw<{ banner: string }[]>`
-      SELECT banner FROM patch WHERE id = ${banner.gameId}`
+      SELECT banner FROM game WHERE id = ${banner.gameId}`
     return game ? isGameBannerPointerIn(game.banner, banner.dir) : false
   }
 
   const [row] = await db.$queryRaw<{ referenced: boolean }[]>`
     SELECT EXISTS (
-      SELECT 1 FROM patch_resource_link WHERE s3_key = ${key}::text
+      SELECT 1 FROM game_resource_link WHERE s3_key = ${key}::text
     ) AS referenced`
   return row.referenced
 }

@@ -125,22 +125,22 @@ export const findCommentRoot = async (
   gameId: number,
   visibleTo?: ContentViewer
 ): Promise<CommentRoot | null> => {
-  const visible = (alias: 'patch_comment' | 'pc') =>
+  const visible = (alias: 'game_comment' | 'gc') =>
     visibleTo ? visibleSql('comment', visibleTo, alias) : Prisma.sql`TRUE`
   const rows = await db.$queryRaw<CommentRoot[]>`
     WITH RECURSIVE ancestors AS (
-      SELECT id, patch_id, parent_id, resource_id, created
-      FROM patch_comment
-      WHERE id = ${commentId} AND patch_id = ${gameId}
-        AND ${visible('patch_comment')}
+      SELECT id, game_id, parent_id, resource_id, created
+      FROM game_comment
+      WHERE id = ${commentId} AND game_id = ${gameId}
+        AND ${visible('game_comment')}
       UNION ALL
-      SELECT pc.id, pc.patch_id, pc.parent_id, pc.resource_id, pc.created
-      FROM patch_comment pc
-      INNER JOIN ancestors a ON pc.id = a.parent_id
-      WHERE pc.patch_id = ${gameId}
-        AND ${visible('pc')}
+      SELECT gc.id, gc.game_id, gc.parent_id, gc.resource_id, gc.created
+      FROM game_comment gc
+      INNER JOIN ancestors a ON gc.id = a.parent_id
+      WHERE gc.game_id = ${gameId}
+        AND ${visible('gc')}
     )
-    SELECT id, patch_id AS game_id, parent_id, resource_id, created
+    SELECT id, game_id, parent_id, resource_id, created
     FROM ancestors
     WHERE parent_id IS NULL
     LIMIT 1

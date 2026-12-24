@@ -272,19 +272,19 @@ export const enqueueSearchOutboxBatch = async (
   const ids = [...new Set(gameIds)].sort((a, b) => a - b)
   if (mode === 'reconcile') {
     await client.$executeRaw`
-      INSERT INTO search_outbox (patch_id, created, updated)
+      INSERT INTO search_outbox (game_id, created, updated)
       SELECT unnest(${ids}::int[]),
         now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
-      ON CONFLICT (patch_id) DO UPDATE
+      ON CONFLICT (game_id) DO UPDATE
         SET seq = nextval(pg_get_serial_sequence('search_outbox', 'seq')),
           updated = now() AT TIME ZONE 'UTC'`
     return
   }
   await client.$executeRaw`
-    INSERT INTO search_outbox (patch_id, created, updated)
+    INSERT INTO search_outbox (game_id, created, updated)
     SELECT unnest(${ids}::int[]),
       now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
-    ON CONFLICT (patch_id) DO UPDATE
+    ON CONFLICT (game_id) DO UPDATE
       SET seq = nextval(pg_get_serial_sequence('search_outbox', 'seq')),
         updated = now() AT TIME ZONE 'UTC',
         attempts = 0,

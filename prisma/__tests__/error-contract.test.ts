@@ -167,12 +167,12 @@ describe.each([
       () =>
         prisma.$transaction(
           (tx) =>
-            tx.$executeRaw`UPDATE patch SET view = view + 1 WHERE id = ${1}`
+            tx.$executeRaw`UPDATE game SET view = view + 1 WHERE id = ${1}`
         )
     ],
     [
       '事务外',
-      () => prisma.$executeRaw`UPDATE patch SET view = view + 1 WHERE id = ${1}`
+      () => prisma.$executeRaw`UPDATE game SET view = view + 1 WHERE id = ${1}`
     ]
   ])('%s的原生语句: P2010, 判据靠 originalCode 认出', async (_where, run) => {
     recorder.reply(/^UPDATE/, { error: conflict })

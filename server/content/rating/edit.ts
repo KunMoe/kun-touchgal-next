@@ -33,8 +33,8 @@ export const editRating = async (
       recommend: string
     }>
   >`
-    SELECT id, user_id, patch_id AS game_id, status, overall, recommend
-    FROM patch_rating
+    SELECT id, user_id, game_id, status, overall, recommend
+    FROM game_rating
     WHERE id = ${ratingId}
     FOR UPDATE`
   const {

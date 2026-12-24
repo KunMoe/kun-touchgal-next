@@ -75,7 +75,7 @@ const encoded = {
 }
 
 const LOCK =
-  /SELECT banner, unique_id FROM patch WHERE id = \? FOR NO KEY UPDATE/
+  /SELECT banner, unique_id FROM game WHERE id = \? FOR NO KEY UPDATE/
 
 // 事务外写入的那组 key (从实际 PUT 的主图 key 推出)
 const newKeys = () => {

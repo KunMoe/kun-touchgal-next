@@ -716,20 +716,20 @@ describe('recordingTransaction', () => {
 
     await expect(
       kunTx('probe', async ({ tx }) => {
-        await tx.$queryRaw`SELECT id FROM patch_comment WHERE id = ${1} FOR UPDATE`
+        await tx.$queryRaw`SELECT id FROM game_comment WHERE id = ${1} FOR UPDATE`
       })
-    ).rejects.toThrow('未配置查询 SELECT id FROM patch_comment')
+    ).rejects.toThrow('未配置查询 SELECT id FROM game_comment')
   })
 
   it('原生 SQL 展平内嵌片段, 记录取锁语句与参数', async () => {
     const { Prisma } = await import('~/prisma/generated/prisma/client')
-    rec.onRaw(/FROM patch_rating/, [{ id: 3 }, { id: 5 }])
+    rec.onRaw(/FROM game_rating/, [{ id: 3 }, { id: 5 }])
 
     const rows = await kunTx(
       'probe',
       async ({ tx }) =>
         tx.$queryRaw<{ id: number }[]>`
-        SELECT id FROM patch_rating
+        SELECT id FROM game_rating
         WHERE id IN (${Prisma.join([5, 3])})
         ORDER BY id
         FOR UPDATE
@@ -738,7 +738,7 @@ describe('recordingTransaction', () => {
 
     expect(rows).toEqual([{ id: 3 }, { id: 5 }])
     expect(rec.labels()).toEqual([
-      '$queryRaw: SELECT id FROM patch_rating WHERE id IN (?,?) ORDER BY id FOR UPDATE'
+      '$queryRaw: SELECT id FROM game_rating WHERE id IN (?,?) ORDER BY id FOR UPDATE'
     ])
     expect(rec.argsOf(rec.labels()[0])).toEqual([[5, 3]])
   })

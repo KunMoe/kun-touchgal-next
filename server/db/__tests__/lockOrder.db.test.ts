@@ -234,11 +234,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const response = await raceAgainst(
         {
           first: {
-            text: 'SELECT id FROM patch_resource WHERE id = $1 FOR UPDATE',
+            text: 'SELECT id FROM game_resource WHERE id = $1 FOR UPDATE',
             values: [resource.id]
           },
           second: {
-            text: 'SELECT id FROM patch WHERE id = $1 FOR NO KEY UPDATE',
+            text: 'SELECT id FROM game WHERE id = $1 FOR NO KEY UPDATE',
             values: [game.id]
           }
         },
@@ -294,7 +294,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const created = await raceAgainst(
         {
           first: {
-            text: 'SELECT id FROM patch WHERE id = $1 FOR NO KEY UPDATE',
+            text: 'SELECT id FROM game WHERE id = $1 FOR NO KEY UPDATE',
             values: [game.id]
           },
           second: {
@@ -379,7 +379,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const result = await raceAgainst(
         {
           first: {
-            text: 'SELECT id FROM patch_comment WHERE id = $1 FOR UPDATE',
+            text: 'SELECT id FROM game_comment WHERE id = $1 FOR UPDATE',
             values: [comment.id]
           },
           second: {
@@ -446,7 +446,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const result = await raceAgainst(
         {
           first: {
-            text: 'SELECT id FROM patch_comment WHERE id = $1 FOR UPDATE',
+            text: 'SELECT id FROM game_comment WHERE id = $1 FOR UPDATE',
             values: [comment.id]
           },
           second: {
@@ -552,11 +552,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const result = await raceAgainst(
         {
           first: {
-            text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
+            text: 'SELECT id FROM game WHERE id = $1 FOR UPDATE',
             values: [game.id]
           },
           second: {
-            text: 'DELETE FROM patch WHERE id = $1',
+            text: 'DELETE FROM game WHERE id = $1',
             values: [game.id]
           }
         },
@@ -586,11 +586,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const result = await raceAgainst(
         {
           first: {
-            text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
+            text: 'SELECT id FROM game WHERE id = $1 FOR UPDATE',
             values: [game.id]
           },
           second: {
-            text: 'DELETE FROM patch WHERE id = $1',
+            text: 'DELETE FROM game WHERE id = $1',
             values: [game.id]
           }
         },
@@ -636,11 +636,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       await raceAgainst(
         {
           first: {
-            text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
+            text: 'SELECT id FROM game WHERE id = $1 FOR UPDATE',
             values: [game.id]
           },
           second: {
-            text: 'DELETE FROM patch WHERE id = $1',
+            text: 'DELETE FROM game WHERE id = $1',
             values: [game.id]
           }
         },
@@ -685,11 +685,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const result = await raceAgainst(
         {
           first: {
-            text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
+            text: 'SELECT id FROM game WHERE id = $1 FOR UPDATE',
             values: [game.id]
           },
           second: {
-            text: 'DELETE FROM patch WHERE id = $1',
+            text: 'DELETE FROM game WHERE id = $1',
             values: [game.id]
           }
         },
@@ -732,7 +732,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       ] as const) {
         await gate.query('BEGIN')
         await gate.query(
-          'SELECT id FROM patch_comment WHERE id = $1 FOR UPDATE',
+          'SELECT id FROM game_comment WHERE id = $1 FOR UPDATE',
           [comment.id]
         )
       }
@@ -753,7 +753,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         ]
         // 删游戏排在两个钉锁者后面。一行上有多个持锁者时它逐个等, 这一刻等的是哪一个不定
         const gamePid = await backendPid(deleter)
-        gameDelete = deleter.query('DELETE FROM patch WHERE id = $1', [game.id])
+        gameDelete = deleter.query('DELETE FROM game WHERE id = $1', [game.id])
         for (let i = 0; ; i++) {
           const { rows } = await observer.query<{ blockers: number[] }>(
             'SELECT pg_blocking_pids($1::int) AS blockers',
@@ -812,15 +812,15 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         {
           first: {
             text: `SELECT c.id
-                   FROM patch_comment AS c
-                   JOIN patch AS p ON p.id = c.patch_id
+                   FROM game_comment AS c
+                   JOIN game AS g ON g.id = c.game_id
                    WHERE c.id = $1
-                   FOR KEY SHARE OF p
+                   FOR KEY SHARE OF g
                    FOR UPDATE OF c`,
             values: [comment.id]
           },
           second: {
-            text: 'SELECT id FROM patch WHERE id = $1 FOR NO KEY UPDATE',
+            text: 'SELECT id FROM game WHERE id = $1 FOR NO KEY UPDATE',
             values: [game.id]
           }
         },
@@ -860,11 +860,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const response = await raceAgainst(
         {
           first: {
-            text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
+            text: 'SELECT id FROM game WHERE id = $1 FOR UPDATE',
             values: [game.id]
           },
           second: {
-            text: 'DELETE FROM patch WHERE id = $1',
+            text: 'DELETE FROM game WHERE id = $1',
             values: [game.id]
           }
         },
@@ -941,11 +941,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const result = await raceAgainst(
         {
           first: {
-            text: 'SELECT id FROM patch WHERE id = $1 FOR UPDATE',
+            text: 'SELECT id FROM game WHERE id = $1 FOR UPDATE',
             values: [game.id]
           },
           second: {
-            text: 'DELETE FROM patch WHERE id = $1',
+            text: 'DELETE FROM game WHERE id = $1',
             values: [game.id]
           }
         },
@@ -998,10 +998,10 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
           first: [
             {
               text: `SELECT c.id
-                     FROM patch_comment AS c
-                     JOIN patch AS p ON p.id = c.patch_id
+                     FROM game_comment AS c
+                     JOIN game AS g ON g.id = c.game_id
                      WHERE c.id = $1
-                     FOR KEY SHARE OF p
+                     FOR KEY SHARE OF g
                      FOR UPDATE OF c`,
               values: [comment.id]
             },
@@ -1011,7 +1011,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
             }
           ],
           second: {
-            text: 'DELETE FROM patch_comment WHERE id = $1',
+            text: 'DELETE FROM game_comment WHERE id = $1',
             values: [comment.id]
           }
         },
@@ -1034,8 +1034,8 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
   describe('删游戏收集待清理内容的时机', () => {
     const INSERT_PENDING_RESOURCE = `
-      INSERT INTO patch_resource
-        (section, type, language, platform, emulator_type, status, user_id, patch_id, updated)
+      INSERT INTO game_resource
+        (section, type, language, platform, emulator_type, status, user_id, game_id, updated)
       VALUES ('patch', '{patch}', '{zh-Hans}', '{windows}', '{}', 3, $1, $2, now())`
 
     // 对手是一次还没提交的发布: 内容行的 INSERT 经外键检查拿着 game 行的 KS, 随后写它的
@@ -1044,26 +1044,26 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     it.each([
       {
         kind: '评论',
-        insert: `INSERT INTO patch_comment (content, status, user_id, patch_id, updated)
+        insert: `INSERT INTO game_comment (content, status, user_id, game_id, updated)
                  VALUES ('窗口里提交的评论', 1, $1, $2, now())`,
         task: `INSERT INTO moderation_task (content_type, content_id, payload, user_id, updated)
                SELECT 'comment', id, '{}'::jsonb, user_id, now()
-               FROM patch_comment WHERE patch_id = $1`
+               FROM game_comment WHERE game_id = $1`
       },
       {
         kind: '评价',
-        insert: `INSERT INTO patch_rating (recommend, overall, status, user_id, patch_id, updated)
+        insert: `INSERT INTO game_rating (recommend, overall, status, user_id, game_id, updated)
                  VALUES ('yes', 8, 1, $1, $2, now())`,
-        task: `INSERT INTO moderation_task (content_type, content_id, patch_id, payload, user_id, updated)
-               SELECT 'rating', id, patch_id, '{}'::jsonb, user_id, now()
-               FROM patch_rating WHERE patch_id = $1`
+        task: `INSERT INTO moderation_task (content_type, content_id, game_id, payload, user_id, updated)
+               SELECT 'rating', id, game_id, '{}'::jsonb, user_id, now()
+               FROM game_rating WHERE game_id = $1`
       },
       {
         kind: '资源',
         insert: INSERT_PENDING_RESOURCE,
-        task: `INSERT INTO moderation_task (content_type, content_id, patch_id, payload, user_id, updated)
-               SELECT 'resource', id, patch_id, '{}'::jsonb, user_id, now()
-               FROM patch_resource WHERE patch_id = $1`
+        task: `INSERT INTO moderation_task (content_type, content_id, game_id, payload, user_id, updated)
+               SELECT 'resource', id, game_id, '{}'::jsonb, user_id, now()
+               FROM game_resource WHERE game_id = $1`
       }
     ])(
       '锁住 game 行之后才收集 ($kind): 排在前面提交的待审内容随游戏删掉, 它的任务一并清掉',
@@ -1106,9 +1106,9 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
               values: [author.id, game.id]
             },
             second: {
-              text: `INSERT INTO patch_resource_link (storage, s3_key, content, resource_id, updated)
+              text: `INSERT INTO game_resource_link (storage, s3_key, content, resource_id, updated)
                      SELECT 's3', $2, 'https://example.com/window.zip', id, now()
-                     FROM patch_resource WHERE patch_id = $1`,
+                     FROM game_resource WHERE game_id = $1`,
               values: [game.id, s3Key]
             }
           },

@@ -7,7 +7,7 @@ model moderation_task {
   content_id    Int?
   // game this content belongs to; set for resource/rating so the worker can
   // group by game (同一 game 串行、不同 game 并行), null for others
-  game_id       Int?      @map("patch_id")
+  game_id       Int?
   // snapshot of the text under review, or staged values for avatar/bio
   payload       Json
   status        String    @default("pending") @db.VarChar(107)

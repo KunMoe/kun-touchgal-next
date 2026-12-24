@@ -118,7 +118,7 @@ describe('deleteResource 批量删除', () => {
     expect(rec.attempts).toHaveLength(1)
     const lock = rec.labels()[0]
     expect(lock).toBe(
-      '$queryRaw: SELECT id FROM patch_resource WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+      '$queryRaw: SELECT id FROM game_resource WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
     )
     expect(rec.argsOf(lock)).toEqual([[[3, 1, 2]]])
     // 后台删除收回发布奖励, 不预先锁作者行: user 行排在资源行与 game 行之后

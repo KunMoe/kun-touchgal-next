@@ -57,7 +57,7 @@ const locked = (id: number, gameId: number, status: number) => ({
 })
 
 const RATING_LOCK =
-  /FROM patch_rating WHERE id = ANY\(\?::int\[\]\) ORDER BY id FOR UPDATE$/
+  /FROM game_rating WHERE id = ANY\(\?::int\[\]\) ORDER BY id FOR UPDATE$/
 
 const shortLabels = () =>
   rec
@@ -69,7 +69,7 @@ const shortLabels = () =>
           ? 'lock rating'
           : label.includes('pg_advisory_xact_lock')
             ? 'stat.lock'
-            : label.includes('INSERT INTO patch_rating_stat')
+            : label.includes('INSERT INTO game_rating_stat')
               ? 'stat.upsert'
               : label
     )

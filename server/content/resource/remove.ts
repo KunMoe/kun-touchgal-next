@@ -50,7 +50,7 @@ export const planResourceRemoval = async (
   // 升序锁资源行: 与编辑、审核裁决的 FOR UPDATE 互斥, 批与批之间不会在资源行上反序
   const locked = await tx.$queryRaw<Array<{ id: number }>>`
     SELECT id
-    FROM patch_resource
+    FROM game_resource
     WHERE id = ANY(${ids}::int[])
     ORDER BY id
     FOR UPDATE`
@@ -74,7 +74,7 @@ export const planResourceRemoval = async (
   if (rows.length) {
     await tx.$executeRaw`
       SELECT id
-      FROM patch_comment
+      FROM game_comment
       WHERE resource_id = ANY(${rows.map((row) => row.id)}::int[])
       ORDER BY id
       FOR UPDATE`

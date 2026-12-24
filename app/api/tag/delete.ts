@@ -27,7 +27,7 @@ export const deleteTag = async (tagId: number) => {
     async (ctx) => {
       const { tx } = ctx
       const locked = await tx.$queryRaw<{ id: number }[]>`
-        SELECT id FROM "patch_tag" WHERE id = ${tagId}::int FOR UPDATE`
+        SELECT id FROM "game_tag" WHERE id = ${tagId}::int FOR UPDATE`
       if (!locked.length) {
         ctx.fail('未找到对应的标签')
       }

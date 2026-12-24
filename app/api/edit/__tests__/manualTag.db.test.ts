@@ -227,7 +227,7 @@ describe.skipIf(!dbContractUrl)('manual tag change on real PostgreSQL', () => {
       try {
         await other.query('BEGIN')
         await other.query(
-          `INSERT INTO patch_tag (name, alias, updated) VALUES ($1, '{}', now())`,
+          `INSERT INTO game_tag (name, alias, updated) VALUES ($1, '{}', now())`,
           [name]
         )
 

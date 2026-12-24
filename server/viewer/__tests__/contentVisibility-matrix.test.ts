@@ -85,7 +85,7 @@ describe('评论可见性的 SQL 方言', () => {
   // 两种方言必须同口径: 原生 SQL 只有两种写法, 逐类 viewer 与表别名钉住文本与参数
   it.each(
     VIEWERS.flatMap(({ name, viewer }) =>
-      (['patch_comment', 'pc'] as const).map(
+      (['game_comment', 'gc'] as const).map(
         (alias) => [`${name} ${alias}`, viewer, alias] as const
       )
     )

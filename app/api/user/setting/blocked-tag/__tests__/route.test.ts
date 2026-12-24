@@ -88,7 +88,7 @@ beforeEach(() => {
   queryRawMock.mockImplementation(
     async (strings: TemplateStringsArray, id: number) => {
       const sql = strings.join('?')
-      if (sql.includes('FROM "patch_tag"')) {
+      if (sql.includes('FROM "game_tag"')) {
         return tagExists ? [{ id }] : []
       }
       if (sql.includes('FROM "user"')) {

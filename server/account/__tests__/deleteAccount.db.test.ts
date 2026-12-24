@@ -36,7 +36,7 @@ vi.mock('~/server/storage/s3Outbox', async (importOriginal) => ({
 }))
 
 const INSERT_RESOURCE = `
-  INSERT INTO patch_resource (section, user_id, patch_id, updated)
+  INSERT INTO game_resource (section, user_id, game_id, updated)
   VALUES ('patch', $1, $2, now())
   RETURNING id`
 
@@ -62,8 +62,8 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     counts = await import('~/server/account/purgeCounts')
     baseline = {
       adminLog: await maxId('admin_log'),
-      tag: await maxId('patch_tag'),
-      company: await maxId('patch_company'),
+      tag: await maxId('game_tag'),
+      company: await maxId('game_company'),
       blacklist: await maxId('moderation_blacklist')
     }
   })
@@ -352,7 +352,7 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
 
         const failed = await pending
         expect(failed?.code).toBe('23503')
-        expect(failed?.constraint).toBe('patch_resource_user_id_fkey')
+        expect(failed?.constraint).toBe('game_resource_user_id_fkey')
         expect(
           await prisma.game_resource.count({ where: { user_id: target.id } })
         ).toBe(0)

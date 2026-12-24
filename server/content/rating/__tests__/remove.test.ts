@@ -40,11 +40,11 @@ import type {
 } from '~/server/content/rating/remove'
 
 const GAME_LOCK =
-  '$executeRaw: SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_rating WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
+  '$executeRaw: SELECT id FROM game WHERE id IN ( SELECT game_id FROM game_rating WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
 const RATING_LOCK =
-  '$queryRaw: SELECT id, user_id, patch_id AS game_id, status FROM patch_rating WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+  '$queryRaw: SELECT id, user_id, game_id, status FROM game_rating WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
 const STAT_LOCK_PREFIX = '$executeRaw: SELECT pg_advisory_xact_lock('
-const STAT_UPSERT_PREFIX = '$executeRaw: INSERT INTO patch_rating_stat'
+const STAT_UPSERT_PREFIX = '$executeRaw: INSERT INTO game_rating_stat'
 
 const row = (id: number, gameId: number, status = 0) => ({
   id,
@@ -55,7 +55,7 @@ const row = (id: number, gameId: number, status = 0) => ({
 
 const seed = (locked: ReturnType<typeof row>[]) => {
   rec.onRaw(
-    /FROM patch_rating WHERE id = ANY\(\?::int\[\]\) ORDER BY id FOR UPDATE$/,
+    /FROM game_rating WHERE id = ANY\(\?::int\[\]\) ORDER BY id FOR UPDATE$/,
     locked
   )
 }
@@ -253,7 +253,7 @@ describe('提交后的缓存失效由被删行的状态推导', () => {
 
   it('统计重算失败时整个事务回滚, 不失效缓存', async () => {
     seed([row(5, 10)])
-    rec.onRaw(/^INSERT INTO patch_rating_stat/, () => {
+    rec.onRaw(/^INSERT INTO game_rating_stat/, () => {
       throw new Error('rating stat failed')
     })
 

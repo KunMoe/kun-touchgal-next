@@ -171,7 +171,7 @@ describe('PUT /api/game/comment/like', () => {
       expect(queryRawMock).toHaveBeenCalledTimes(1)
       const [strings, ...values] = queryRawMock.mock.calls[0]
       expect((strings as string[]).join('?').replace(/\s+/g, ' ').trim()).toBe(
-        'SELECT id FROM patch_comment WHERE id = ? FOR KEY SHARE'
+        'SELECT id FROM game_comment WHERE id = ? FOR KEY SHARE'
       )
       expect(values).toEqual([8])
       expect(queryRawMock.mock.invocationCallOrder[0]).toBeLessThan(

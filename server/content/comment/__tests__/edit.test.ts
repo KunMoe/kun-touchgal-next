@@ -41,12 +41,12 @@ import { commentSubject } from '~/server/moderation/subject'
 import { MODERATION_SKIP } from '~/server/moderation/submit'
 
 const LOCK =
-  '$queryRaw: SELECT id, user_id, patch_id AS game_id, resource_id, status FROM patch_comment WHERE id = ? FOR UPDATE'
+  '$queryRaw: SELECT id, user_id, game_id, resource_id, status FROM game_comment WHERE id = ? FOR UPDATE'
 
 // 评论行之前先钉住 game 行 (server/db/locks.ts 的 pinGameRowsOfComments): 删游戏拿着 game 行
 // 去级联删评论, 评论一侧不能先锁评论行再去改 game 行
 const GAME_PIN =
-  '$executeRaw: SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
+  '$executeRaw: SELECT id FROM game WHERE id IN ( SELECT game_id FROM game_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
 
 const row = (status: number, overrides: Record<string, unknown> = {}) => ({
   id: 5,

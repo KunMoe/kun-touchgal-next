@@ -70,7 +70,7 @@ describe('Prisma 发出的 SQL', () => {
 
   it('include 进来的 user 关系同样不含被隐藏的列', async () => {
     // 预置一行资源只为让关系查询发出; 行不完整, 结果的反序列化会失败, 不看结果
-    recorder.reply(/FROM "public"\."patch_resource"/, {
+    recorder.reply(/FROM "public"\."game_resource"/, {
       rows: [{ id: 1, user_id: 2 }]
     })
     await prisma.game_resource

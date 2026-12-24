@@ -302,9 +302,9 @@ describe('kunNotxCreatedIndexName', () => {
   it('取出并发建索引语句里的索引名, 其余语句为 null', () => {
     expect(
       kunNotxCreatedIndexName(
-        'CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS patch_vndb_id_solo_key\n  ON patch (vndb_id)'
+        'CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS game_vndb_id_solo_key\n  ON game (vndb_id)'
       )
-    ).toBe('patch_vndb_id_solo_key')
+    ).toBe('game_vndb_id_solo_key')
     expect(
       kunNotxCreatedIndexName(
         'CREATE INDEX CONCURRENTLY IF NOT EXISTS "Mixed Idx" ON t (x)'
@@ -486,12 +486,12 @@ describe('对象快照', () => {
 
 describe('kunFilterPrismaDiff', () => {
   const allowlist =
-    '-- 已知噪音\nDROP INDEX "patch_released_idx";\nCREATE INDEX "patch_released_idx" ON "patch"("released" text_pattern_ops);\n'
+    '-- 已知噪音\nDROP INDEX "game_released_idx";\nCREATE INDEX "game_released_idx" ON "game"("released" text_pattern_ops);\n'
 
   it('只剩白名单噪音时两项皆空', () => {
     expect(
       kunFilterPrismaDiff(
-        '-- DropIndex\nDROP INDEX "patch_released_idx";\n\n-- CreateIndex\nCREATE INDEX "patch_released_idx" ON "patch"("released" text_pattern_ops);\n',
+        '-- DropIndex\nDROP INDEX "game_released_idx";\n\n-- CreateIndex\nCREATE INDEX "game_released_idx" ON "game"("released" text_pattern_ops);\n',
         allowlist
       )
     ).toEqual({ unexpected: [], stale: [] })
@@ -500,13 +500,13 @@ describe('kunFilterPrismaDiff', () => {
   it('白名单之外的语句与不再出现的白名单条目分别报告', () => {
     expect(
       kunFilterPrismaDiff(
-        'DROP INDEX "patch_released_idx";\nALTER TABLE "patch" ADD COLUMN "foo" INTEGER;',
+        'DROP INDEX "game_released_idx";\nALTER TABLE "game" ADD COLUMN "foo" INTEGER;',
         allowlist
       )
     ).toEqual({
-      unexpected: ['ALTER TABLE "patch" ADD COLUMN "foo" INTEGER'],
+      unexpected: ['ALTER TABLE "game" ADD COLUMN "foo" INTEGER'],
       stale: [
-        'CREATE INDEX "patch_released_idx" ON "patch"("released" text_pattern_ops)'
+        'CREATE INDEX "game_released_idx" ON "game"("released" text_pattern_ops)'
       ]
     })
   })
@@ -530,18 +530,18 @@ describe('kunFilterPrismaDiff', () => {
 describe('kunSelectMissingTablesAndColumns', () => {
   it('只留下建表与加列: 新代码一启动就要用的东西', () => {
     const createTable = 'CREATE TABLE "t" (\n    "id" SERIAL NOT NULL\n)'
-    const addColumn = 'ALTER TABLE "patch" ADD COLUMN     "foo" INTEGER'
+    const addColumn = 'ALTER TABLE "game" ADD COLUMN     "foo" INTEGER'
     // Prisma 把同一张表的改动合成一条语句, 加列可能排在删列后面
     const dropAndAdd =
-      'ALTER TABLE "patch" DROP COLUMN "old",\nADD COLUMN     "new" TEXT'
+      'ALTER TABLE "game" DROP COLUMN "old",\nADD COLUMN     "new" TEXT'
 
     expect(
       kunSelectMissingTablesAndColumns([
         createTable,
-        'ALTER TABLE "patch" DROP COLUMN "legacy"',
+        'ALTER TABLE "game" DROP COLUMN "legacy"',
         addColumn,
-        'ALTER TABLE "patch" ALTER COLUMN "name" SET NOT NULL',
-        'CREATE UNIQUE INDEX "patch_name_key" ON "patch"("name")',
+        'ALTER TABLE "game" ALTER COLUMN "name" SET NOT NULL',
+        'CREATE UNIQUE INDEX "game_name_key" ON "game"("name")',
         'DROP TABLE "gone"',
         dropAndAdd,
         'ALTER TABLE "a" ADD CONSTRAINT "a_b_fkey" FOREIGN KEY ("b") REFERENCES "b"("id")'
@@ -580,15 +580,16 @@ describe('db/migrations 现有文件', () => {
     const normalize = (sql: string) =>
       sql.replaceAll('NEW.', '').replace(/\s+/g, ' ')
     const triggerSource = normalize(
+      // 函数在 0036 只改了名, 函数体仍以建它的那个迁移为准, 所以不认前缀
       files.findLast((migration) =>
-        migration.sql.includes('FUNCTION patch_released_sort_trg()')
+        /REPLACE FUNCTION \w+_released_sort_trg\(\)/.test(migration.sql)
       )!.sql
     )
     const condition = /IF (released ~ .+?) THEN/.exec(triggerSource)![1]
     const expression = /released_sort := (.+?);/.exec(triggerSource)![1]
     const checkSql = normalize(
       KUN_DERIVED_COLUMN_CHECKS.find(
-        (check) => check.column === 'patch.released_sort'
+        (check) => check.column === 'game.released_sort'
       )!.sql
     )
 

@@ -60,9 +60,9 @@ describe('game rating statistics', () => {
     const upsertCall = executeRawMock.mock.calls[1]
     const upsertSql = getSql(upsertCall)
     expect(getJoinedValues(upsertCall)).toEqual([7, 42])
-    expect(upsertSql).toContain('INSERT INTO patch_rating_stat')
-    expect(upsertSql).toContain('FROM patch AS p')
-    expect(upsertSql).toContain('LEFT JOIN patch_rating AS r')
+    expect(upsertSql).toContain('INSERT INTO game_rating_stat')
+    expect(upsertSql).toContain('FROM game AS g')
+    expect(upsertSql).toContain('LEFT JOIN game_rating AS r')
     expect(upsertSql).toContain('r.status = 0')
     expect(upsertSql).toContain('COALESCE(AVG(r.overall), 0)::double precision')
     expect(upsertSql).toContain('COUNT(r.id)::int')
@@ -82,7 +82,7 @@ describe('game rating statistics', () => {
         `COUNT(r.id) FILTER (WHERE r.overall = ${overall})::int AS o${overall}`
       )
     }
-    expect(upsertSql).toContain('ON CONFLICT (patch_id) DO UPDATE')
+    expect(upsertSql).toContain('ON CONFLICT (game_id) DO UPDATE')
     expect(upsertSql.match(/statement_timestamp\(\)/g)).toHaveLength(2)
     expect(
       upsertSql.match(/statement_timestamp\(\) AT TIME ZONE 'UTC'/g)

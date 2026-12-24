@@ -185,13 +185,13 @@ describe('handleAppeal 预检', () => {
 // 与并发的删除就各拿一把、互等对方那把。评论还要在评论行之前钉住 game 行: 通过申诉让评论
 // 恢复公开、驳回时删除它都要改 game 行, 而删游戏是拿着 game 行去级联删评论
 const GAME_PIN =
-  'SELECT id FROM patch WHERE id IN ( SELECT patch_id FROM patch_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
+  'SELECT id FROM game WHERE id IN ( SELECT game_id FROM game_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
 
 describe('handleAppeal 锁序', () => {
   it.each([
-    ['rating', 'patch_rating', { text: 'restored' }],
-    ['comment', 'patch_comment', { text: 'restored' }],
-    ['resource', 'patch_resource', { name: 'n', note: '' }]
+    ['rating', 'game_rating', { text: 'restored' }],
+    ['comment', 'game_comment', { text: 'restored' }],
+    ['resource', 'game_resource', { name: 'n', note: '' }]
   ])(
     '%s: 通过与拒绝都先锁内容行, 再认领申诉行',
     async (type, table, payload) => {

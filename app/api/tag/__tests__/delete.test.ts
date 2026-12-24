@@ -72,7 +72,7 @@ describe('deleteTag 搜索索引同步与屏蔽会话失效', () => {
     relationFindManyMock.mockResolvedValue([{ game_id: 11 }, { game_id: 12 }])
     queryRawMock.mockImplementation(async (strings: TemplateStringsArray) => {
       const sql = strings.join('?')
-      if (sql.includes('FROM "patch_tag"')) {
+      if (sql.includes('FROM "game_tag"')) {
         return [{ id: TAG.id }]
       }
       return []
@@ -87,7 +87,7 @@ describe('deleteTag 搜索索引同步与屏蔽会话失效', () => {
     const events: string[] = []
     queryRawMock.mockImplementation(async (strings: TemplateStringsArray) => {
       const sql = strings.join('?')
-      if (sql.includes('FROM "patch_tag"')) {
+      if (sql.includes('FROM "game_tag"')) {
         events.push('tag-lock')
         return [{ id: TAG.id }]
       }

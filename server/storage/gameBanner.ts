@@ -156,7 +156,7 @@ export const replaceGameBanner = async (
       // 的插入 (收藏、公开的游戏级评论、公开资源) 仍要等到本事务结束
       const [game] = await tx.$queryRaw<
         Array<{ banner: string; unique_id: string }>
-      >`SELECT banner, unique_id FROM patch WHERE id = ${gameId} FOR NO KEY UPDATE`
+      >`SELECT banner, unique_id FROM game WHERE id = ${gameId} FOR NO KEY UPDATE`
       if (!game) {
         ctx.fail('这个 Galgame 不存在')
       }

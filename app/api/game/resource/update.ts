@@ -219,7 +219,7 @@ export const updateGameResource = async (
     // 与 moderation apply 的 FOR UPDATE 互斥, 加锁顺序 (先 game_resource 后 game) 与其一致
     const [previous] = await prisma.$queryRaw<
       Array<{ status: number; section: string }>
-    >`SELECT status, section FROM patch_resource WHERE id = ${resourceId} FOR UPDATE`
+    >`SELECT status, section FROM game_resource WHERE id = ${resourceId} FOR UPDATE`
     // 锁下复检事务外守卫: 快照与事务开始之间隔着 S3 绑定/预筛的秒级窗口, 并发的
     // 管理员隐藏 (0→1) 若不复检, 预筛拦截会把隐藏行写回待审核 (3), AI 放行 (3→0)
     // 即静默撤销管理员隐藏. 拦截型任务与 status=3 同事务写入, status 复检已覆盖

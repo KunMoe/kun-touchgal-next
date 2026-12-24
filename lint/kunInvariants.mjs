@@ -69,7 +69,7 @@ const detachedContentDelegate = (methods) => [
 
 // raw SQL 里的三张内容表: 可带 schema 前缀与双引号; 表名后不得紧挨标识符字符, 不误伤
 // game_rating_stat、game_resource_link 这类同前缀的表
-const CONTENT_TABLE = String.raw`(?:"?\w+"?\.)?"?patch_(?:comment|rating|resource)\b"?`
+const CONTENT_TABLE = String.raw`(?:"?\w+"?\.)?"?game_(?:comment|rating|resource)\b"?`
 // SET 列表到 WHERE / RETURNING 为止: 只在条件或返回列里出现的 status 不算写。单引号字符串整段跳过, 且引号
 // 只能这样成对消耗: SET note = 'where' 不会提前截断, 也拼不出跨过 WHERE 的假配对 ('a' WHERE b = 'c')
 const SET_STATUS = String.raw`SET\b(?:'[^']*'|(?!\b(?:WHERE|RETURNING)\b)[^'])*?\bstatus\b`
@@ -461,9 +461,9 @@ export const KUN_INVARIANTS = [
         'export const run = (tx: any) => purgeAll(tx.game_resource)',
         "export const run = (tx: any) => tx.game_comment['delete']({ where: { id: 1 } })",
         'export const run = (tx: any) => { const remove = tx.game_comment.delete; return remove({ where: { id: 1 } }) }',
-        'export const run = (tx: any, id: number) => tx.$executeRaw`DELETE FROM patch_comment WHERE id = ${id}`',
-        'export const run = (tx: any, id: number) => tx.$executeRawUnsafe(\'delete from only "public"."patch_resource" where id = $1\', id)',
-        'export const run = (tx: any) => tx.$executeRaw`TRUNCATE patch_report, patch_rating`',
+        'export const run = (tx: any, id: number) => tx.$executeRaw`DELETE FROM game_comment WHERE id = ${id}`',
+        'export const run = (tx: any, id: number) => tx.$executeRawUnsafe(\'delete from only "public"."game_resource" where id = $1\', id)',
+        'export const run = (tx: any) => tx.$executeRaw`TRUNCATE game_report, game_rating`',
         'export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { comment: { deleteMany: {} } } })',
         'export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { reply: { deleteMany: {} } } })',
         'export const run = (tx: any) => tx.game_report.update({ where: { id: 1 }, data: { comment: { delete: true } } })',
@@ -485,9 +485,9 @@ export const KUN_INVARIANTS = [
         'export const pick = (tx: any) => [tx.game_comment.findMany, tx.game_resource.count]',
         'export const count = (user: any, { _count }: any) => user._count.game_resource + user.sender?._count.game_comment + _count.game_rating',
         'export const run = (tx: any) => { const { game_report } = tx; return game_report.deleteMany({ where: { id: 1 } }) }',
-        'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT id FROM patch_comment WHERE id = ${id} FOR UPDATE`',
-        'export const run = (tx: any, id: number) => tx.$executeRaw`DELETE FROM patch_resource_link WHERE resource_id = ${id}`',
-        "export const run = (tx: any, id: number) => tx.$executeRawUnsafe('DELETE FROM patch_rating_like WHERE patch_rating_id = $1', id)",
+        'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT id FROM game_comment WHERE id = ${id} FOR UPDATE`',
+        'export const run = (tx: any, id: number) => tx.$executeRaw`DELETE FROM game_resource_link WHERE resource_id = ${id}`',
+        "export const run = (tx: any, id: number) => tx.$executeRawUnsafe('DELETE FROM game_rating_like WHERE game_rating_id = $1', id)",
         "export const message = '正文过长, truncate 后再写回 game_comment'",
         'export const run = (user: any, p: any) => { for (const r of user.game_resource) r.id; const { game_comment } = p._count; const { game_rating } = _count; const { _count: { game_resource } } = user; return game_comment + game_rating + game_resource }',
         'export const run = (tx: any, links: any[]) => tx.game_resource.update({ where: { id: 1 }, data: { links: { deleteMany: {}, create: links } } })',
@@ -567,11 +567,11 @@ export const KUN_INVARIANTS = [
         "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, 'data': { status: 2 } })",
         "export const run = (tx: any) => tx.game_resource.upsert({ where: { id: 1 }, create: { name: 'x' }, update: { status: 1 } })",
         "export const run = (tx: any, patch: any) => tx.game_resource.upsert({ where: { id: 1 }, create: { name: 'x' }, update: patch })",
-        'export const run = (tx: any, s: number, id: number) => tx.$executeRaw`UPDATE patch_comment SET status = ${s} WHERE id = ${id}`',
-        'export const run = (tx: any, n: string, s: number, id: number) => tx.$executeRaw`UPDATE patch_resource SET name = ${n}, status = ${s} WHERE id = ${id}`',
-        'export const run = (tx: any, s: number, id: number) => tx.$executeRawUnsafe(\'update only "patch_rating" as r set "status" = $1 where r.id = $2\', s, id)',
-        'export const run = (id: number) => Prisma.sql`INSERT INTO patch_comment (id, status) VALUES (${id}, 1) ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status`',
-        "export const run = (tx: any, s: number, id: number) => tx.$executeRaw`UPDATE patch_comment SET content = 'where', status = ${s} WHERE id = ${id}`",
+        'export const run = (tx: any, s: number, id: number) => tx.$executeRaw`UPDATE game_comment SET status = ${s} WHERE id = ${id}`',
+        'export const run = (tx: any, n: string, s: number, id: number) => tx.$executeRaw`UPDATE game_resource SET name = ${n}, status = ${s} WHERE id = ${id}`',
+        'export const run = (tx: any, s: number, id: number) => tx.$executeRawUnsafe(\'update only "game_rating" as r set "status" = $1 where r.id = $2\', s, id)',
+        'export const run = (id: number) => Prisma.sql`INSERT INTO game_comment (id, status) VALUES (${id}, 1) ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status`',
+        "export const run = (tx: any, s: number, id: number) => tx.$executeRaw`UPDATE game_comment SET content = 'where', status = ${s} WHERE id = ${id}`",
         'export const run = (tx: any, fields: any) => tx.game_comment.update({ where: { id: 1 }, data: fields satisfies object })',
         'export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { status: 2 } satisfies object })',
         'export const steps = (tx: any) => ({ where: () => tx.game_comment.update({ where: { id: 1 }, data: { status: 2 } }) })',
@@ -598,14 +598,14 @@ export const KUN_INVARIANTS = [
         'export const run = (tx: any, prepared: any) => tx.game_comment.create({ data: { ...prepared, status: 1 } })',
         'export const pick = (tx: any) => [tx.game_comment.findMany, tx.game_resource.count]',
         'export const count = (user: any, { _count }: any) => user._count.game_resource + user.sender?._count.game_comment + _count.game_rating',
-        'export const run = (tx: any, c: string, id: number) => tx.$executeRaw`UPDATE patch_comment SET content = ${c} WHERE id = ${id} AND status = 0`',
-        'export const run = (tx: any, id: number) => tx.$executeRaw`UPDATE patch_resource SET download = download + 1 WHERE id = ${id}`',
-        'export const run = (tx: any, p: string, id: number) => tx.$executeRaw`UPDATE patch_rating SET play_status = ${p} WHERE id = ${id}`',
-        'export const run = (tx: any, c: string, id: number) => tx.$executeRaw`INSERT INTO patch_comment (id, content) VALUES (${id}, ${c}) ON CONFLICT (id) DO UPDATE SET content = EXCLUDED.content RETURNING id, status`',
-        'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT status FROM patch_resource WHERE id = ${id} FOR UPDATE`',
-        'export const run = (tx: any, id: number) => tx.$executeRaw`INSERT INTO patch_rating_stat (patch_id, count) VALUES (${id}, 1) ON CONFLICT (patch_id) DO UPDATE SET count = EXCLUDED.count`',
-        'export const run = (tx: any, s: number, id: number) => tx.$executeRaw`UPDATE patch_rating_like SET status = ${s} WHERE id = ${id}`',
-        "export const run = (tx: any, id: number) => tx.$executeRaw`UPDATE patch_comment SET content = 'a' WHERE note = 'b' AND status = 0 AND id = ${id}`",
+        'export const run = (tx: any, c: string, id: number) => tx.$executeRaw`UPDATE game_comment SET content = ${c} WHERE id = ${id} AND status = 0`',
+        'export const run = (tx: any, id: number) => tx.$executeRaw`UPDATE game_resource SET download = download + 1 WHERE id = ${id}`',
+        'export const run = (tx: any, p: string, id: number) => tx.$executeRaw`UPDATE game_rating SET play_status = ${p} WHERE id = ${id}`',
+        'export const run = (tx: any, c: string, id: number) => tx.$executeRaw`INSERT INTO game_comment (id, content) VALUES (${id}, ${c}) ON CONFLICT (id) DO UPDATE SET content = EXCLUDED.content RETURNING id, status`',
+        'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT status FROM game_resource WHERE id = ${id} FOR UPDATE`',
+        'export const run = (tx: any, id: number) => tx.$executeRaw`INSERT INTO game_rating_stat (game_id, count) VALUES (${id}, 1) ON CONFLICT (game_id) DO UPDATE SET count = EXCLUDED.count`',
+        'export const run = (tx: any, s: number, id: number) => tx.$executeRaw`UPDATE game_rating_like SET status = ${s} WHERE id = ${id}`',
+        "export const run = (tx: any, id: number) => tx.$executeRaw`UPDATE game_comment SET content = 'a' WHERE note = 'b' AND status = 0 AND id = ${id}`",
         "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { content: 'x' } satisfies object })",
         "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { content: 'x' } as object })",
         "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { reply: { create: { content: 'x', status: 1 } } } })",
@@ -1220,7 +1220,7 @@ export const KUN_INVARIANTS = [
       ],
       good: [
         "import { lockAdvisory } from '~/server/db/locks'\nexport const run = (tx: any, gameId: number) => lockAdvisory(tx, 'ratingStat', gameId)",
-        'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT id FROM patch WHERE id = ${id} FOR NO KEY UPDATE`',
+        'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT id FROM game WHERE id = ${id} FOR NO KEY UPDATE`',
         '// pg_advisory_xact_lock 的域号登记在 server/db/locks.ts\nexport const a = 1',
         "export const q = `SELECT pid FROM pg_locks WHERE locktype = 'advisory'`"
       ]

@@ -83,7 +83,7 @@ const lockContentForAppeal = async (
 ) => {
   if (contentType === 'comment') {
     const rows = await tx.$queryRaw<{ id: number }[]>`
-      SELECT id FROM patch_comment
+      SELECT id FROM game_comment
       WHERE id = ${contentId} AND user_id = ${uid}
         AND status = ${statusSql(COMMENT_STATUS.hidden)}
       FOR UPDATE
@@ -92,7 +92,7 @@ const lockContentForAppeal = async (
   }
   if (contentType === 'rating') {
     const rows = await tx.$queryRaw<{ id: number }[]>`
-      SELECT id FROM patch_rating
+      SELECT id FROM game_rating
       WHERE id = ${contentId} AND user_id = ${uid}
         AND status = ${statusSql(RATING_STATUS.hidden)}
       FOR UPDATE
@@ -100,7 +100,7 @@ const lockContentForAppeal = async (
     return rows.length > 0
   }
   const rows = await tx.$queryRaw<{ id: number }[]>`
-    SELECT id FROM patch_resource
+    SELECT id FROM game_resource
     WHERE id = ${contentId} AND user_id = ${uid}
       AND status = ${statusSql(RESOURCE_STATUS.hidden)}
     FOR UPDATE

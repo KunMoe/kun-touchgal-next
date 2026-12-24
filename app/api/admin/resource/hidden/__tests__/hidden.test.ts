@@ -78,7 +78,7 @@ const row = (
 
 // 行锁下读到的资源行
 const seed = (rows: ReturnType<typeof row>[]) => {
-  rec.onRaw(/FROM patch_resource .* FOR UPDATE$/, rows)
+  rec.onRaw(/FROM game_resource .* FOR UPDATE$/, rows)
   // recalcGameType 读公开资源、写游戏聚合
   rec.on('game_resource.findMany', [])
   rec.on('game.update', (args: { where: { id: number } }) => ({
@@ -92,7 +92,7 @@ const shortLabels = () =>
     .map((label) =>
       label.includes('FOR UPDATE')
         ? 'lock resource'
-        : label.includes('FROM patch WHERE')
+        : label.includes('FROM game WHERE')
           ? 'lock game'
           : label.includes('INSERT INTO search_outbox')
             ? 'search_outbox.enqueue'

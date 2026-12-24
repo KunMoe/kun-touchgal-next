@@ -139,7 +139,7 @@ describe('条件更新 (CAS)', () => {
     expect(statements[0].sql).toContain('EXISTS')
     expect(() =>
       expectFlatConditionalUpdate(statements, {
-        table: 'patch_resource',
+        table: 'game_resource',
         guards: ['id', 'status']
       })
     ).toThrow('子查询')
@@ -197,7 +197,7 @@ describe('删除', () => {
   it('delete 是单条 DELETE … RETURNING', async () => {
     await prisma.game_resource.delete({ where: { id: 7 } }).catch(() => null)
 
-    expectSingleDeleteReturning(recorder.take(), 'patch_resource')
+    expectSingleDeleteReturning(recorder.take(), 'game_resource')
   })
 })
 
@@ -253,9 +253,9 @@ describe('大小写不敏感的精确匹配', () => {
 
 describe('关系 _count', () => {
   const likes = {
-    relationTable: 'user_patch_comment_like_relation',
-    parentTable: 'patch_comment',
-    predicateColumn: 'patch_id'
+    relationTable: 'user_game_comment_like_relation',
+    parentTable: 'game_comment',
+    predicateColumn: 'game_id'
   }
   const likeCount = (like_by: true | { where: object }) =>
     prisma.game_comment.findMany({
@@ -332,7 +332,7 @@ describe('关系 _count', () => {
     await likeCount({ where: { comment: { game_id: { gt: 0 } } } })
 
     const statements = recorder.take()
-    expect(statements[0].sql).toMatch(/"patch_id" > \$\d+/)
+    expect(statements[0].sql).toMatch(/"game_id" > \$\d+/)
     expect(wholeTableAggregates(statements)).toEqual([likes.relationTable])
   })
 })
@@ -348,7 +348,7 @@ describe('事务级通告锁', () => {
 
     const [lock] = expectSameClientTransaction(recorder.take(), [
       /^SELECT pg_advisory_xact_lock\(\$1::int, \$2::int\)$/,
-      /^DELETE FROM "public"\."patch_rating_stat"/
+      /^DELETE FROM "public"\."game_rating_stat"/
     ])
     expect(lock.values).toEqual([481002, 5])
   })
@@ -459,7 +459,7 @@ describe('参数编码', () => {
 describe('语句名', () => {
   it('模型调用、原生语句与事务控制语句都带着由自身文本派生的名字', async () => {
     await prisma.user.findFirst({ where: { id: 1 }, select: { id: true } })
-    await prisma.$queryRaw`SELECT id FROM patch WHERE id = ${1}`
+    await prisma.$queryRaw`SELECT id FROM game WHERE id = ${1}`
     await prisma.$transaction(async (tx) => {
       await tx.user.updateMany({ where: { id: 1 }, data: { bio: '' } })
     })

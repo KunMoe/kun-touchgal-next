@@ -167,7 +167,7 @@ const applyPlan = async (row: Candidate, plan: MigratePlan) => {
         const { tx } = ctx
         // FOR UPDATE: 要回填的 dlsite_code / steam_id 是唯一索引列 (LOCK_PROTOCOL 规则 M, 与
         // app/api/edit/update.ts 同一个理由)。之后只写这一行与它的出箱行, 不碰内容行与 user 行
-        await tx.$executeRaw`SELECT id FROM patch WHERE id = ${row.id} FOR UPDATE`
+        await tx.$executeRaw`SELECT id FROM game WHERE id = ${row.id} FOR UPDATE`
         const current = await tx.game.findUnique({
           where: { id: row.id },
           select: {
