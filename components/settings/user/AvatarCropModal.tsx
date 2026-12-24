@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react'
 import type { SyntheticEvent } from 'react'
-import ReactCrop from 'react-image-crop'
+import { ReactCrop } from 'react-image-crop'
 import type { PercentCrop } from 'react-image-crop'
 import 'react-image-crop/dist/ReactCrop.css'
 import {

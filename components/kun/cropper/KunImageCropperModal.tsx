@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import toast from 'react-hot-toast'
-import ReactCrop, { type PercentCrop } from 'react-image-crop'
+import { ReactCrop, type PercentCrop } from 'react-image-crop'
 import {
   Modal,
   ModalBody,

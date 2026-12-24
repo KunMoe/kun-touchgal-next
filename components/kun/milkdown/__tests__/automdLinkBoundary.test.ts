@@ -19,7 +19,7 @@ import type { Plugin, Transaction } from '@milkdown/prose/state'
 // 换回去 (下一帧)。@milkdown/plugin-automd 7.23 重读时会把「链接 + 紧跟着的普通文字」并成
 // 一个链接 (为了让邮箱自动链接跟着输入变长, 却没有限定在邮箱上): 在含链接的段落里改一个字,
 // 链接后面的文字就进了链接, 写回表单、发布出去的内容随之改变。
-// patches/@milkdown__plugin-automd@7.25.0.patch 把合并限定在 mailto 链接上。
+// patches/@milkdown__plugin-automd@7.26.1.patch 把合并限定在 mailto 链接上。
 //
 // 这里用编辑器真实的 schema、解析器、序列化器与 automd 插件，以 enableView(false) 启动
 // 无视图实例；automd 只向视图要 hasFocus / editable / state / dispatch，给它一个顶替的
