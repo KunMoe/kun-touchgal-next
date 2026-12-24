@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { uniqueViolation } from '~/prisma/__tests__/support/dbErrors'
 import { SHOP_MESSAGE } from '~/constants/shop'
 
 // 购买的业务分支 (mock 掉库与扣点)。语句真正发成什么样由 service.sql.test.ts 钉住, 并发下的
@@ -79,15 +79,15 @@ const seed = ({
   byKey = [null, null]
 }: { offer?: OfferRow | null; byKey?: Array<OrderRow | null> } = {}) => {
   const keyReads = [...byKey]
-  rec.on('shop_order.findUnique', () => keyReads.shift() ?? null)
-  rec.on('shop_offer.findUnique', offer)
+  rec.on('shop_order.first', () => keyReads.shift() ?? null)
+  rec.on('shop_offer.first', offer)
   rec.on('shop_order.count', 0)
   rec.onRaw(CLAIM, [{ id: 77 }])
-  rec.on('shop_code.findFirst', null)
+  rec.on('shop_code.first', null)
   rec.on('shop_order.create', orderRow())
-  rec.on('shop_code.groupBy', [{ offer_id: 5, _count: { _all: 2 } }])
-  rec.on('shop_order.groupBy', [{ offer_id: 5, _count: { _all: 1 } }])
-  rec.on('user.findUnique', { moemoepoint: 20 })
+  rec.on('shop_code.groupBy', [{ offer_id: 5, total: 2 }])
+  rec.on('shop_order.groupBy', [{ offer_id: 5, total: 1 }])
+  rec.on('user.first', { moemoepoint: 20 })
 }
 
 const attempt = () => {
@@ -145,19 +145,19 @@ describe('purchaseShopOffer 成交', () => {
     // 扣点拿到的是事务客户端, 不是顶层 prisma
     expect(client).not.toBe(rec.module.prisma)
     expect(statements.map(({ label }) => label.split(':')[0])).toEqual([
-      'shop_offer.findUnique',
-      '$queryRaw',
+      'shop_offer.first',
+      'query',
       'shop_order.create'
     ])
     expect(timeline).toEqual(['spend@0', 'invalidate:committed'])
     expect(invalidateMock).toHaveBeenCalledWith(UID)
     // 事务外: 快路径按键查一次、快速失败读一次商品, 提交之后读库存、用量与余额; 成交了就不再按键回读
     expect(outsideLabels()).toEqual([
-      'shop_order.findUnique',
-      'shop_offer.findUnique',
+      'shop_order.first',
+      'shop_offer.first',
       'shop_code.groupBy',
       'shop_order.groupBy',
-      'user.findUnique'
+      'user.first'
     ])
   })
 
@@ -200,9 +200,9 @@ describe('purchaseShopOffer 成交', () => {
       })
 
       expect(rec.labels().map((label) => label.split(':')[0])).toEqual([
-        'shop_offer.findUnique',
+        'shop_offer.first',
         'shop_order.count',
-        '$queryRaw',
+        'query',
         'shop_order.create'
       ])
       expect(rec.argsOf('shop_order.count')).toEqual([
@@ -234,7 +234,7 @@ describe('purchaseShopOffer 幂等键的快路径', () => {
     expect(invalidateMock).toHaveBeenCalledTimes(1)
     expect(invalidateMock).toHaveBeenCalledWith(UID)
     // 重放不经过快速失败: 商品此刻下架了也照样返回原订单
-    expect(outsideLabels()).not.toContain('shop_offer.findUnique')
+    expect(outsideLabels()).not.toContain('shop_offer.first')
   })
 
   it('重放不看商品当前是否在售', async () => {
@@ -292,7 +292,7 @@ describe('purchaseShopOffer 事务里的失败: 回滚, 不失效会话, 按键�
     expect(invalidateMock).not.toHaveBeenCalled()
     // 快路径一次, 失败之后一次
     expect(
-      outsideLabels().filter((label) => label === 'shop_order.findUnique')
+      outsideLabels().filter((label) => label === 'shop_order.first')
     ).toHaveLength(2)
   }
 
@@ -314,7 +314,7 @@ describe('purchaseShopOffer 事务里的失败: 回滚, 不失效会话, 按键�
     await expect(purchaseShopOffer(input, UID)).rejects.toThrow('正整数')
     expect(rec.labels()).toEqual([])
     expect(
-      outsideLabels().filter((label) => label === 'shop_order.findUnique')
+      outsideLabels().filter((label) => label === 'shop_order.first')
     ).toHaveLength(1)
   })
 
@@ -335,10 +335,10 @@ describe('purchaseShopOffer 事务里的失败: 回滚, 不失效会话, 按键�
     '扣点之后读商品: $name → $message, 不数限购、不认领',
     async ({ current, message }) => {
       const reads = [offerRow(), current]
-      rec.on('shop_offer.findUnique', () => reads.shift())
+      rec.on('shop_offer.first', () => reads.shift())
 
       await expect(purchaseShopOffer(input, UID)).resolves.toBe(message)
-      expect(rec.labels()).toEqual(['shop_offer.findUnique'])
+      expect(rec.labels()).toEqual(['shop_offer.first'])
       expectRolledBack()
     }
   )
@@ -350,7 +350,7 @@ describe('purchaseShopOffer 事务里的失败: 回滚, 不失效会话, 按键�
     await expect(purchaseShopOffer(input, UID)).resolves.toBe(
       SHOP_MESSAGE.limitReached
     )
-    expect(rec.labels()).toEqual(['shop_offer.findUnique', 'shop_order.count'])
+    expect(rec.labels()).toEqual(['shop_offer.first', 'shop_order.count'])
     expectRolledBack()
   })
 
@@ -363,16 +363,16 @@ describe('purchaseShopOffer 事务里的失败: 回滚, 不失效会话, 按键�
     { name: '真卖完了', waiting: null, message: SHOP_MESSAGE.soldOut }
   ])('认领不到码, $name → $message, 不写订单', async ({ waiting, message }) => {
     rec.onRaw(CLAIM, [])
-    rec.on('shop_code.findFirst', waiting)
+    rec.on('shop_code.first', waiting)
 
     await expect(purchaseShopOffer(input, UID)).resolves.toBe(message)
     expect(rec.labels().map((label) => label.split(':')[0])).toEqual([
-      'shop_offer.findUnique',
-      '$queryRaw',
-      'shop_code.findFirst'
+      'shop_offer.first',
+      'query',
+      'shop_code.first'
     ])
     // 「还有没有」与库存同一个口径: 没卖出、没过期
-    expect(rec.argsOf('shop_code.findFirst')).toEqual([
+    expect(rec.argsOf('shop_code.first')).toEqual([
       {
         where: {
           offer_id: 5,
@@ -387,10 +387,7 @@ describe('purchaseShopOffer 事务里的失败: 回滚, 不失效会话, 按键�
 
   it('撞唯一索引且按键查不到订单: 页面已更新', async () => {
     rec.on('shop_order.create', () => {
-      throw new Prisma.PrismaClientKnownRequestError('Unique constraint', {
-        code: 'P2002',
-        clientVersion: 'test'
-      })
+      throw uniqueViolation()
     })
 
     await expect(purchaseShopOffer(input, UID)).resolves.toBe(
@@ -414,12 +411,6 @@ describe('purchaseShopOffer 事务里的失败: 回滚, 不失效会话, 按键�
 
 // 同一把键的并发请求: 先到的那个成交了, 后到的在事务里因各种原因失败, 但这把键其实已经成交
 describe('purchaseShopOffer 失败之后按键回读到订单: 作为重放返回', () => {
-  const duplicate = () =>
-    new Prisma.PrismaClientKnownRequestError('Unique constraint', {
-      code: 'P2002',
-      clientVersion: 'test'
-    })
-
   it.each([
     {
       name: '余额已被先到的那一单扣过 (不足)',
@@ -428,7 +419,7 @@ describe('purchaseShopOffer 失败之后按键回读到订单: 作为重放返�
     {
       name: '先到的那一单占满了限购',
       arrange: () => {
-        rec.on('shop_offer.findUnique', offerRow({ limit_quantity: 1 }))
+        rec.on('shop_offer.first', offerRow({ limit_quantity: 1 }))
         rec.on('shop_order.count', 1)
       }
     },
@@ -436,7 +427,7 @@ describe('purchaseShopOffer 失败之后按键回读到订单: 作为重放返�
       name: '撞 (user_id, request_key) 唯一索引',
       arrange: () =>
         rec.on('shop_order.create', () => {
-          throw duplicate()
+          throw uniqueViolation()
         })
     },
     {
@@ -463,7 +454,7 @@ describe('purchaseShopOffer 失败之后按键回读到订单: 作为重放返�
   it('回读到的订单是别的商品的: 页面已更新', async () => {
     seed({ byKey: [null, orderRow({ offer_id: 6 })] })
     rec.on('shop_order.create', () => {
-      throw duplicate()
+      throw uniqueViolation()
     })
 
     await expect(purchaseShopOffer(input, UID)).resolves.toBe(
@@ -475,21 +466,21 @@ describe('purchaseShopOffer 失败之后按键回读到订单: 作为重放返�
 
 describe('listShopOrders', () => {
   it('按 user_id 过滤, id 降序分页, 列表与总数同一个 where', async () => {
-    rec.on('shop_order.findMany', [orderRow()])
+    rec.on('shop_order.all', [orderRow()])
     rec.on('shop_order.count', 21)
 
     await expect(listShopOrders({ page: 3, limit: 10 }, UID)).resolves.toEqual({
       orders: [orderView],
       total: 21
     })
-    const [findMany] = rec.outside
-      .filter(({ label }) => label === 'shop_order.findMany')
+    const [list] = rec.outside
+      .filter(({ label }) => label === 'shop_order.all')
       .map(({ args }) => args)
-    expect(findMany).toMatchObject({
+    expect(list).toMatchObject({
       where: { user_id: UID },
       orderBy: [{ id: 'desc' }],
-      skip: 20,
-      take: 10
+      offset: 20,
+      limit: 10
     })
     const [count] = rec.outside
       .filter(({ label }) => label === 'shop_order.count')

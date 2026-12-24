@@ -28,6 +28,7 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({ delete: cookieDeleteMock })
 }))
 
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 import {
   applyKunCredentialChange,
   finishKunSecurityEvent,
@@ -36,10 +37,7 @@ import {
 import type { KunGalgamePayload } from '~/server/auth/session'
 
 const NOW = new Date('2027-01-15T08:00:00.000Z')
-// applyKunCredentialChange 只用到 user.updateMany
-const db = { user: { updateMany: updateManyMock } } as unknown as Parameters<
-  typeof applyKunCredentialChange
->[0]
+const db = kunTxDouble({ user: { updateAndCount: updateManyMock } })
 const current: KunGalgamePayload = {
   iss: 'i',
   aud: 'a',
@@ -55,7 +53,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
-  updateManyMock.mockResolvedValue({ count: 1 })
+  updateManyMock.mockResolvedValue(1)
   deleteOthersMock.mockResolvedValue(2)
   reissueMock.mockResolvedValue(true)
 })
@@ -115,13 +113,13 @@ describe('applyKunCredentialChange', () => {
     const result = await applyKunCredentialChange(db, {
       uid: 7,
       event: 'password-changed',
-      where: { password: 'old-hash' },
+      where: (user) => user.password.eq('old-hash'),
       data: { password: 'new-hash' }
     })
 
     expect(updateManyMock).toHaveBeenCalledTimes(1)
     expect(updateManyMock).toHaveBeenCalledWith({
-      where: { password: 'old-hash', id: 7 },
+      where: { id: 7, password: 'old-hash' },
       data: { password: 'new-hash', security_stamp: NOW }
     })
     expect(result).toEqual({ count: 1, stamp: NOW })
@@ -145,11 +143,15 @@ describe('applyKunCredentialChange', () => {
     await applyKunCredentialChange(db, {
       uid: 7,
       event: 'admin-edited',
-      where: { id: 8 } as never,
+      where: (user) => user.id.eq(8),
       data: { status: 2 }
     })
 
-    expect(updateManyMock.mock.calls[0][0].where.id).toBe(7)
+    // 两个条件都在, 哪一行都不匹配
+    expect(updateManyMock.mock.calls[0][0].where).toEqual({
+      id: 7,
+      AND: [{ id: 8 }]
+    })
   })
 
   it.each([
@@ -188,7 +190,7 @@ describe('applyKunCredentialChange', () => {
   })
 
   it('命中 0 行 (前置条件落空): 没有写下戳', async () => {
-    updateManyMock.mockResolvedValue({ count: 0 })
+    updateManyMock.mockResolvedValue(0)
 
     expect(
       await applyKunCredentialChange(db, {

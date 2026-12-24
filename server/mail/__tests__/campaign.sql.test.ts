@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   expectFlatConditionalUpdate,
-  expectSameClientTransaction
+  expectSameClientTransaction,
+  whereConjuncts
 } from '~/prisma/__tests__/support/sqlShape'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 import { KUN_ROLE } from '~/constants/role'
 import type { RecordedStatement } from '~/prisma/__tests__/support/sqlRecorder'
 
 // 群发任务依赖的编译器输出, 不连库。认领、推进、暂停、取消后的补记、收尾、取消与继续都把
-// 条件 updateMany 的 count 当 CAS 用: 守卫必须平铺在 UPDATE 自己的 WHERE 里, 并发的另一方
+// 条件更新的影响行数当 CAS 用: 守卫必须平铺在 UPDATE 自己的 WHERE 里, 并发的另一方
 // 提交之后库才会在这一行上重新求值它们 (取消检测、重叠防护都靠这一点)。库拿到这些 SQL 之后
 // 在并发下的行为由 campaign.db.test.ts 在真库上守护
 
@@ -61,7 +62,7 @@ const campaignRow = {
 const SENDING_CAMPAIGN = /"content_html".* FROM "public"\."mail_campaign"/
 const FINISHED_COUNTS =
   /^SELECT (?!.*"content_html").* FROM "public"\."mail_campaign"/
-const RECIPIENTS = /"public"\."user"\."email" FROM "public"\."user"/
+const RECIPIENTS = /^SELECT "user".*"email" AS "email" FROM "public"\."user"/
 const UPDATE_CAMPAIGN = /^UPDATE "public"\."mail_campaign"/
 const INSERT_LOG = /^INSERT INTO "public"\."admin_log"/
 
@@ -127,13 +128,11 @@ describe('runCampaignStep 发出的 SQL', () => {
     ).resolves.toEqual({ kind: 'idle' })
 
     const [find] = recorder.take()
-    expect(find.sql).toMatch(
-      /WHERE \("public"\."mail_campaign"\."status" = \$1 AND "public"\."mail_campaign"\."site_origin" = \$2\)/
-    )
-    expect(find.values.slice(0, 2)).toEqual([
-      'sending',
-      'https://www.example.com'
+    expect(whereConjuncts(find)).toEqual([
+      '"mail_campaign"."status" = $1',
+      '"mail_campaign"."site_origin" = $2'
     ])
+    expect(find.values).toEqual(['sending', 'https://www.example.com'])
   })
 
   it('发信之前的认领与发完之后的推进都是条件更新: 任务 id、发送中、发这一批之前的游标平铺在各自的 WHERE 里', async () => {
@@ -284,14 +283,14 @@ describe('createCampaign 发出的 SQL', () => {
     contentHtml: '<p>正文</p>'
   }
   const ACTIVE_CHECK =
-    /FROM "public"\."mail_campaign" WHERE "public"\."mail_campaign"\."status" IN/
+    /FROM "public"\."mail_campaign" WHERE "mail_campaign"\."status" IN/
   const COUNT_RECIPIENTS = /^SELECT COUNT\(\*\)/
 
   it('通告锁是事务里的第一条语句, 与随后的查、插在同一条连接上; 数人数不在这个事务里', async () => {
-    recorder.reply(/ORDER BY "public"\."user"\."id" DESC/, {
+    recorder.reply(/ORDER BY "user"\."id" DESC/, {
       rows: [{ id: 500 }]
     })
-    recorder.reply(COUNT_RECIPIENTS, { rows: [{ _count$_all: 321n }] })
+    recorder.reply(COUNT_RECIPIENTS, { rows: [{ total: 321 }] })
     recorder.reply(/^INSERT INTO "public"\."mail_campaign"/, {
       rows: [{ id: 9 }]
     })
@@ -302,7 +301,7 @@ describe('createCampaign 发出的 SQL', () => {
 
     const statements = recorder.take()
     const body = expectSameClientTransaction(statements, [
-      /^SELECT pg_advisory_xact_lock\(\$1::int, \$2::int\)$/,
+      /^SELECT pg_advisory_xact_lock\(\$1, \$2\)$/,
       ACTIVE_CHECK,
       /^INSERT INTO "public"\."mail_campaign"/,
       INSERT_LOG
@@ -316,7 +315,6 @@ describe('createCampaign 发出的 SQL', () => {
   })
 
   it('已有进行中的任务时回滚, 不插入', async () => {
-    recorder.reply(COUNT_RECIPIENTS, { rows: [{ _count$_all: 0n }] })
     recorder.reply(ACTIVE_CHECK, { rows: [{ id: 5 }] })
 
     await expect(createCampaign(input, actor)).resolves.toBe(
@@ -340,9 +338,10 @@ describe('transitionCampaign 发出的 SQL', () => {
       guards: ['id']
     })
     // 状态守卫是 IN 列表, 同样是 UPDATE 自己的 WHERE 里的一个合取条件
-    expect(cancel.sql.replace(/\s+/g, ' ')).toMatch(
-      / AND "public"\."mail_campaign"\."status" IN \(\$\d+,\$\d+\)\)$/
-    )
+    expect(whereConjuncts(cancel)).toEqual([
+      expect.stringMatching(/^"mail_campaign"\."id" = \$\d+$/),
+      expect.stringMatching(/^"mail_campaign"\."status" IN \(\$\d+, \$\d+\)$/)
+    ])
     expect(cancel.values).toEqual(
       expect.arrayContaining(['cancelled', 7, 'sending', 'paused'])
     )

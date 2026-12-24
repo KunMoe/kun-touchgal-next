@@ -1,6 +1,8 @@
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { formatModerationContentTypeLabel } from '~/constants/moderation'
 import { prisma } from '~/prisma/index'
+import { kunList } from '~/server/db/lists'
+import { kunExisting } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { toKunIsoDate } from '~/utils/isoDate'
@@ -14,19 +16,15 @@ export const GET = kunRoute.get({
   auth: 'user',
   capability: 'admin.access',
   handler: async () => {
-    const data = await prisma.moderation_blacklist.findMany({
-      orderBy: { created: 'desc' },
-      include: {
-        user: {
-          select: { id: true, name: true, avatar: true }
-        }
-      }
-    })
+    const data = await prisma.orm.public.moderation_blacklist
+      .include('user', (user) => user.select('id', 'name', 'avatar'))
+      .orderBy((rule) => rule.created.desc())
+      .all()
 
     const items: AdminModerationBlacklistItem[] = data.map((item) => ({
       id: item.id,
       pattern: item.pattern,
-      contentTypes: item.content_types,
+      contentTypes: kunList(item.content_types),
       user: item.user,
       created: toKunIsoDate(item.created)
     }))
@@ -41,9 +39,10 @@ export const POST = kunRoute.post({
   audit: ['moderation_blacklist.create'],
   input: adminModerationBlacklistCreateSchema,
   handler: async ({ input, actor }) => {
-    const duplicated = await prisma.moderation_blacklist.findFirst({
-      where: { pattern: input.pattern }
-    })
+    const duplicated = await prisma.orm.public.moderation_blacklist
+      .where({ pattern: input.pattern })
+      .select('id')
+      .first()
     if (duplicated) {
       return '该模式已在黑名单中'
     }
@@ -52,12 +51,10 @@ export const POST = kunRoute.post({
     const failure = await kunTx(
       'admin.moderation.blacklist.create',
       async ({ tx }) => {
-        await tx.moderation_blacklist.create({
-          data: {
-            pattern: input.pattern,
-            content_types: input.contentTypes,
-            user_id: actor.uid
-          }
+        await tx.orm.public.moderation_blacklist.create({
+          pattern: input.pattern,
+          content_types: input.contentTypes,
+          user_id: actor.uid
         })
         await recordAdminAudit(tx, actor, {
           action: 'moderation_blacklist.create',
@@ -76,9 +73,9 @@ export const DELETE = kunRoute.delete({
   audit: ['moderation_blacklist.delete'],
   input: adminModerationBlacklistDeleteSchema,
   handler: async ({ input, actor }) => {
-    const item = await prisma.moderation_blacklist.findUnique({
-      where: { id: input.blacklistId }
-    })
+    const item = await prisma.orm.public.moderation_blacklist
+      .where({ id: input.blacklistId })
+      .first()
     if (!item) {
       return '未找到该黑名单模式'
     }
@@ -86,7 +83,12 @@ export const DELETE = kunRoute.delete({
     const failure = await kunTx(
       'admin.moderation.blacklist.delete',
       async ({ tx }) => {
-        await tx.moderation_blacklist.delete({ where: { id: item.id } })
+        kunExisting(
+          await tx.orm.public.moderation_blacklist
+            .where({ id: item.id })
+            .select('id')
+            .deleteFirst()
+        )
         await recordAdminAudit(tx, actor, {
           action: 'moderation_blacklist.delete',
           summary: `管理员删除了审核黑名单模式: ${item.pattern}`

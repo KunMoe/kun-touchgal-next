@@ -9,7 +9,15 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import { or } from '@prisma/orm-postgres/orm-client'
+import { kunSql } from '~/prisma/builder'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract,
+  statementOf
+} from '~/server/db/__tests__/dbContract'
+import { kunCount } from '~/server/db/rows'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 import { KUN_ROLE } from '~/constants/role'
 
@@ -50,8 +58,10 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
   let baseline = { adminLog: 0, tag: 0, company: 0, blacklist: 0 }
 
   const maxId = async (table: string) => {
-    const [row] = await prisma.$queryRawUnsafe<{ max: number | null }[]>(
-      `SELECT max(id) AS max FROM ${table}`
+    const [row] = await prisma.query(
+      statementOf(`SELECT max(id) AS max FROM ${table}`)
+        .returnsRow({ max: { codecId: 'pg/int4@1', nullable: true } })
+        .build()
     )
     return row.max ?? 0
   }
@@ -70,23 +80,27 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
 
   afterEach(async () => {
     // 置空归属的行不随 user 级联, 按本文件建行之前的最大 id 清
-    await prisma.admin_log.deleteMany({
-      where: { id: { gt: baseline.adminLog } }
-    })
-    await prisma.game_tag.deleteMany({ where: { id: { gt: baseline.tag } } })
-    await prisma.game_company.deleteMany({
-      where: { id: { gt: baseline.company } }
-    })
-    await prisma.moderation_blacklist.deleteMany({
-      where: { id: { gt: baseline.blacklist } }
-    })
-    await prisma.user.deleteMany({ where: { id: { in: userIds } } })
-    await prisma.search_outbox.deleteMany({
-      where: { game_id: { in: gameIds } }
-    })
-    await prisma.s3_deletion_outbox.deleteMany({
-      where: { s3_key: { in: s3Keys } }
-    })
+    await prisma.orm.public.admin_log
+      .where((log) => log.id.gt(baseline.adminLog))
+      .deleteAndCount()
+    await prisma.orm.public.game_tag
+      .where((tag) => tag.id.gt(baseline.tag))
+      .deleteAndCount()
+    await prisma.orm.public.game_company
+      .where((company) => company.id.gt(baseline.company))
+      .deleteAndCount()
+    await prisma.orm.public.moderation_blacklist
+      .where((rule) => rule.id.gt(baseline.blacklist))
+      .deleteAndCount()
+    await prisma.orm.public.user
+      .where((user) => user.id.in(userIds))
+      .deleteAndCount()
+    await prisma.orm.public.search_outbox
+      .where((entry) => entry.game_id.in(gameIds))
+      .deleteAndCount()
+    await prisma.orm.public.s3_deletion_outbox
+      .where((entry) => entry.s3_key.in(s3Keys))
+      .deleteAndCount()
     userIds = []
     gameIds = []
     s3Keys = []
@@ -94,29 +108,27 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const newUser = async (role: number = KUN_ROLE.USER) => {
-    const user = await prisma.user.create({
-      data: {
+    const user = await prisma.orm.public.user
+      .select('id', 'name', 'status')
+      .create({
         name: randomUUID().slice(0, 17),
         email: `${randomUUID()}@example.com`,
         password: 'x',
         role
-      }
-    })
+      })
     userIds.push(user.id)
     return user
   }
 
   const newGame = async (userId: number) => {
-    const game = await prisma.game.create({
-      data: {
-        unique_id: randomUUID().slice(0, 8),
-        name: 'account deletion contract',
-        user_id: userId
-      }
+    const game = await prisma.orm.public.game.create({
+      unique_id: randomUUID().slice(0, 8),
+      name: 'account deletion contract',
+      user_id: userId
     })
     gameIds.push(game.id)
     return game
@@ -129,21 +141,20 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     withS3: boolean
   ) => {
     const s3Key = `patch/${gameId}/resource/${randomUUID()}/file.zip`
-    const resource = await prisma.game_resource.create({
-      data: {
-        section: 'patch',
-        user_id: userId,
-        game_id: gameId,
-        links: withS3
-          ? {
-              create: {
+    const resource = await prisma.orm.public.game_resource.create({
+      section: 'patch',
+      user_id: userId,
+      game_id: gameId,
+      links: withS3
+        ? (link) =>
+            link.create([
+              {
                 storage: 's3',
                 s3_key: s3Key,
                 content: `https://cloud.example.test/${s3Key}`
               }
-            }
-          : undefined
-      }
+            ])
+        : undefined
     })
     if (withS3) {
       s3Keys.push(s3Key)
@@ -152,18 +163,19 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
   }
 
   const newComment = (userId: number, gameId: number, parentId?: number) =>
-    prisma.game_comment.create({
-      data: {
-        content: 'c',
-        user_id: userId,
-        game_id: gameId,
-        parent_id: parentId ?? null
-      }
+    prisma.orm.public.game_comment.create({
+      content: 'c',
+      user_id: userId,
+      game_id: gameId,
+      parent_id: parentId ?? null
     })
 
   const newRating = (userId: number, gameId: number) =>
-    prisma.game_rating.create({
-      data: { recommend: 'yes', overall: 8, user_id: userId, game_id: gameId }
+    prisma.orm.public.game_rating.create({
+      recommend: 'yes',
+      overall: 8,
+      user_id: userId,
+      game_id: gameId
     })
 
   // 目标用户 T、他人 O、执行删除的超级管理员 A。T 建档 P1, O 建档 P2
@@ -190,58 +202,50 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     const otherReply = await newComment(other.id, p2.id, targetOnP2.comment.id)
     const otherResourceOnP2 = await newResource(other.id, p2.id, false)
     const otherCommentOnP2 = await newComment(other.id, p2.id)
-    await prisma.user_game_resource_like_relation.create({
-      data: {
-        user_id: target.id,
-        resource_id: otherResourceOnP2.resource.id
-      }
+    await prisma.orm.public.user_game_resource_like_relation.create({
+      user_id: target.id,
+      resource_id: otherResourceOnP2.resource.id
     })
-    await prisma.user_game_comment_like_relation.create({
-      data: { user_id: target.id, comment_id: otherCommentOnP2.id }
+    await prisma.orm.public.user_game_comment_like_relation.create({
+      user_id: target.id,
+      comment_id: otherCommentOnP2.id
     })
-    await prisma.user_game_favorite_folder.create({
-      data: {
-        name: 'fav',
-        user_id: target.id,
-        game: { create: { game_id: p2.id } }
-      }
+    await prisma.orm.public.user_game_favorite_folder.create({
+      name: 'fav',
+      user_id: target.id,
+      game: (favorite) => favorite.create([{ game_id: p2.id }])
     })
-    await prisma.user_follow_relation.createMany({
-      data: [
-        { follower_id: target.id, following_id: other.id },
-        { follower_id: other.id, following_id: target.id }
-      ]
-    })
-    await prisma.user_message.create({
-      data: {
-        type: 'follow',
-        content: 'm',
-        sender_id: target.id,
-        recipient_id: other.id
-      }
+    await prisma.orm.public.user_follow_relation.createAndCount([
+      { follower_id: target.id, following_id: other.id },
+      { follower_id: other.id, following_id: target.id }
+    ])
+    await prisma.orm.public.user_message.create({
+      type: 'follow',
+      content: 'm',
+      sender_id: target.id,
+      recipient_id: other.id
     })
 
     // T 建的共享词条与他写的审计、黑名单: 删号后保留, 归属置空
     const authored = {
-      tag: await prisma.game_tag.create({
-        data: {
-          name: `tag-${randomUUID()}`,
-          user_id: target.id,
-          game_relation: { create: { game_id: p2.id } }
-        }
+      tag: await prisma.orm.public.game_tag.create({
+        name: `tag-${randomUUID()}`,
+        user_id: target.id,
+        game_relation: (link) => link.create([{ game_id: p2.id }])
       }),
-      company: await prisma.game_company.create({
-        data: {
-          name: `company-${randomUUID()}`,
-          user_id: target.id,
-          game_relations: { create: { game_id: p2.id } }
-        }
+      company: await prisma.orm.public.game_company.create({
+        name: `company-${randomUUID()}`,
+        user_id: target.id,
+        game_relations: (link) => link.create([{ game_id: p2.id }])
       }),
-      blacklist: await prisma.moderation_blacklist.create({
-        data: { pattern: `p-${randomUUID()}`, user_id: target.id }
+      blacklist: await prisma.orm.public.moderation_blacklist.create({
+        pattern: `p-${randomUUID()}`,
+        user_id: target.id
       }),
-      adminLog: await prisma.admin_log.create({
-        data: { type: 'update', content: 'by target', user_id: target.id }
+      adminLog: await prisma.orm.public.admin_log.create({
+        type: 'update',
+        content: 'by target',
+        user_id: target.id
       })
     }
 
@@ -335,9 +339,13 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
 
         // 等 B 确实排在 user 行的锁上, 再提交删除
         for (let i = 0; ; i++) {
-          const [activity] = await prisma.$queryRaw<
-            { wait_event_type: string | null }[]
-          >`SELECT wait_event_type FROM pg_stat_activity WHERE pid = ${pid}`
+          const [activity] = await prisma.query(
+            kunSql`SELECT wait_event_type FROM pg_stat_activity WHERE pid = ${pid}`
+              .returnsRow({
+                wait_event_type: { codecId: 'pg/text@1', nullable: true }
+              })
+              .build()
+          )
           if (activity?.wait_event_type === 'Lock') {
             break
           }
@@ -354,7 +362,9 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
         expect(failed?.code).toBe('23503')
         expect(failed?.constraint).toBe('game_resource_user_id_fkey')
         expect(
-          await prisma.game_resource.count({ where: { user_id: target.id } })
+          await kunCount(
+            prisma.orm.public.game_resource.where({ user_id: target.id })
+          )
         ).toBe(0)
       } finally {
         await a.end()
@@ -366,124 +376,140 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
   it('端到端: 清除、级联、置空与出箱都落在库里', async () => {
     const f = await buildFixture()
     expect(
-      (await prisma.game.findUniqueOrThrow({ where: { id: f.p2.id } }))
+      (await prisma.orm.public.game.where({ id: f.p2.id }).firstOrThrow())
         .favorite_count
     ).toBe(1)
 
     const result = await account.deleteAccount(f.target.id, f.actor)
 
     expect(result).toEqual({ done: true })
-    expect(await prisma.user.findUnique({ where: { id: f.target.id } })).toBe(
-      null
-    )
+    expect(
+      await prisma.orm.public.user
+        .where({ id: f.target.id })
+        .select('id')
+        .first()
+    ).toBe(null)
 
     // 建档的游戏连同他人挂在下面的内容一起删
-    expect(await prisma.game.findUnique({ where: { id: f.p1.id } })).toBe(null)
+    expect(await prisma.orm.public.game.where({ id: f.p1.id }).first()).toBe(
+      null
+    )
     expect(
-      await prisma.game_resource.findUnique({
-        where: { id: f.otherOnP1.resource.resource.id }
-      })
+      await prisma.orm.public.game_resource
+        .where({ id: f.otherOnP1.resource.resource.id })
+        .first()
     ).toBe(null)
     expect(
-      await prisma.game_comment.findUnique({
-        where: { id: f.otherOnP1.comment.id }
-      })
+      await prisma.orm.public.game_comment
+        .where({ id: f.otherOnP1.comment.id })
+        .first()
     ).toBe(null)
     expect(
-      await prisma.game_rating.findUnique({
-        where: { id: f.otherOnP1.rating.id }
-      })
+      await prisma.orm.public.game_rating
+        .where({ id: f.otherOnP1.rating.id })
+        .first()
     ).toBe(null)
 
     // 他人游戏上的本人内容删掉 (评论连同他人的回复), 他人的内容留着
-    const p2 = await prisma.game.findUniqueOrThrow({ where: { id: f.p2.id } })
+    const p2 = await prisma.orm.public.game
+      .where({ id: f.p2.id })
+      .firstOrThrow()
     expect(
-      await prisma.game_resource.findUnique({
-        where: { id: f.targetOnP2.resource.resource.id }
-      })
+      await prisma.orm.public.game_resource
+        .where({ id: f.targetOnP2.resource.resource.id })
+        .first()
     ).toBe(null)
     expect(
-      await prisma.game_comment.findMany({
-        where: { id: { in: [f.targetOnP2.comment.id, f.otherReply.id] } }
-      })
+      await prisma.orm.public.game_comment
+        .where((comment) =>
+          comment.id.in([f.targetOnP2.comment.id, f.otherReply.id])
+        )
+        .all()
     ).toEqual([])
     expect(
-      await prisma.game_rating.findUnique({
-        where: { id: f.targetOnP2.rating.id }
-      })
+      await prisma.orm.public.game_rating
+        .where({ id: f.targetOnP2.rating.id })
+        .first()
     ).toBe(null)
     expect(
-      await prisma.game_resource.findUnique({
-        where: { id: f.otherResourceOnP2.resource.id }
-      })
+      await prisma.orm.public.game_resource
+        .where({ id: f.otherResourceOnP2.resource.id })
+        .first()
     ).not.toBe(null)
     expect(
-      await prisma.game_comment.findUnique({
-        where: { id: f.otherCommentOnP2.id }
-      })
+      await prisma.orm.public.game_comment
+        .where({ id: f.otherCommentOnP2.id })
+        .first()
     ).not.toBe(null)
     // 收藏夹两级级联经触发器递减收藏数; 评价统计按剩下的公开评价重算
     expect(p2.favorite_count).toBe(0)
     expect(
       (
-        await prisma.game_rating_stat.findUnique({
-          where: { game_id: f.p2.id }
-        })
+        await prisma.orm.public.game_rating_stat
+          .where({ game_id: f.p2.id })
+          .first()
       )?.count ?? 0
     ).toBe(0)
 
     // cascade 类随 user 行由库删掉
     expect(
-      await prisma.user_follow_relation.count({
-        where: {
-          OR: [{ follower_id: f.target.id }, { following_id: f.target.id }]
-        }
-      })
+      await kunCount(
+        prisma.orm.public.user_follow_relation.where((follow) =>
+          or(
+            follow.follower_id.eq(f.target.id),
+            follow.following_id.eq(f.target.id)
+          )
+        )
+      )
     ).toBe(0)
     expect(
-      await prisma.user_message.count({ where: { sender_id: f.target.id } })
+      await kunCount(
+        prisma.orm.public.user_message.where({ sender_id: f.target.id })
+      )
     ).toBe(0)
     expect(
-      await prisma.user_game_favorite_folder.count({
-        where: { user_id: f.target.id }
-      })
+      await kunCount(
+        prisma.orm.public.user_game_favorite_folder.where({
+          user_id: f.target.id
+        })
+      )
     ).toBe(0)
 
     // set-null 类: 行保留, 归属置空; 标签与会社仍挂在 P2 上
-    const tag = await prisma.game_tag.findUniqueOrThrow({
-      where: { id: f.authored.tag.id },
-      include: { game_relation: true }
-    })
+    const tag = await prisma.orm.public.game_tag
+      .where({ id: f.authored.tag.id })
+      .include('game_relation')
+      .firstOrThrow()
     expect(tag.user_id).toBe(null)
     expect(tag.game_relation.map((relation) => relation.game_id)).toEqual([
       f.p2.id
     ])
-    const company = await prisma.game_company.findUniqueOrThrow({
-      where: { id: f.authored.company.id },
-      include: { game_relations: true }
-    })
+    const company = await prisma.orm.public.game_company
+      .where({ id: f.authored.company.id })
+      .include('game_relations')
+      .firstOrThrow()
     expect(company.user_id).toBe(null)
     expect(company.game_relations).toHaveLength(1)
     expect(
       (
-        await prisma.moderation_blacklist.findUniqueOrThrow({
-          where: { id: f.authored.blacklist.id }
-        })
+        await prisma.orm.public.moderation_blacklist
+          .where({ id: f.authored.blacklist.id })
+          .firstOrThrow()
       ).user_id
     ).toBe(null)
     expect(
       (
-        await prisma.admin_log.findUniqueOrThrow({
-          where: { id: f.authored.adminLog.id }
-        })
+        await prisma.orm.public.admin_log
+          .where({ id: f.authored.adminLog.id })
+          .firstOrThrow()
       ).user_id
     ).toBe(null)
 
     // 两个正式头像 key 与被删资源的 s3 对象都进了删除出箱
-    const outbox = await prisma.s3_deletion_outbox.findMany({
-      where: { s3_key: { in: s3Keys } },
-      select: { s3_key: true }
-    })
+    const outbox = await prisma.orm.public.s3_deletion_outbox
+      .where((entry) => entry.s3_key.in(s3Keys))
+      .select('s3_key')
+      .all()
     expect(outbox.map((row) => row.s3_key).sort()).toEqual(
       [
         ...f.avatarKeys,
@@ -493,18 +519,19 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     )
 
     // 审计: 开始与收尾各一条, 都记在执行删除的管理员名下
-    const logs = await prisma.admin_log.findMany({
-      where: { user_id: f.admin.id },
-      orderBy: { id: 'asc' },
-      select: { content: true }
-    })
+    const logs = await prisma.orm.public.admin_log
+      .where({ user_id: f.admin.id })
+      .select('content')
+      .orderBy((log) => log.id.asc())
+      .all()
     expect(logs[0].content).toContain('开始删除一个用户')
     expect(logs.at(-1)?.content).toContain('删除了一个用户')
 
     // 他人账号不受影响
-    const other = await prisma.user.findUniqueOrThrow({
-      where: { id: f.other.id }
-    })
+    const other = await prisma.orm.public.user
+      .where({ id: f.other.id })
+      .select('status')
+      .firstOrThrow()
     expect(other.status).toBe(f.other.status)
   })
 
@@ -515,38 +542,33 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     // 再补上其余的来源与互相重叠的行:
     // 别人收藏了 P1 (两人各一次); T 自己也收藏了 P1, 不算别人的
     for (const user of [f.other, third]) {
-      await prisma.user_game_favorite_folder.create({
-        data: {
-          name: 'fav',
-          user_id: user.id,
-          game: { create: { game_id: f.p1.id } }
-        }
+      await prisma.orm.public.user_game_favorite_folder.create({
+        name: 'fav',
+        user_id: user.id,
+        game: (favorite) => favorite.create([{ game_id: f.p1.id }])
       })
     }
-    const ownFolder = await prisma.user_game_favorite_folder.findFirstOrThrow({
-      where: { user_id: f.target.id }
-    })
-    await prisma.user_game_favorite_folder_relation.create({
-      data: { folder_id: ownFolder.id, game_id: f.p1.id }
+    const ownFolder = await prisma.orm.public.user_game_favorite_folder
+      .where({ user_id: f.target.id })
+      .firstOrThrow()
+    await prisma.orm.public.user_game_favorite_folder_relation.create({
+      folder_id: ownFolder.id,
+      game_id: f.p1.id
     })
     // T 挂在 P2 下的资源, 下面有别人的评论与对它的回复
     const targetResourceId = f.targetOnP2.resource.resource.id
-    const resourceComment = await prisma.game_comment.create({
-      data: {
-        content: 'c',
-        user_id: f.other.id,
-        game_id: f.p2.id,
-        resource_id: targetResourceId
-      }
+    const resourceComment = await prisma.orm.public.game_comment.create({
+      content: 'c',
+      user_id: f.other.id,
+      game_id: f.p2.id,
+      resource_id: targetResourceId
     })
-    await prisma.game_comment.create({
-      data: {
-        content: 'c',
-        user_id: third.id,
-        game_id: f.p2.id,
-        resource_id: targetResourceId,
-        parent_id: resourceComment.id
-      }
+    await prisma.orm.public.game_comment.create({
+      content: 'c',
+      user_id: third.id,
+      game_id: f.p2.id,
+      resource_id: targetResourceId,
+      parent_id: resourceComment.id
     })
     // 回复的回复: 与 T 的评论隔着 O 的那条回复
     await newComment(third.id, f.p2.id, f.otherReply.id)
@@ -559,16 +581,22 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     )
     await newComment(third.id, f.p1.id, targetReplyOnP1.id)
 
-    const others = { in: [f.other.id, third.id] }
+    const others = [f.other.id, third.id]
     const countOthers = async () => ({
-      resource: await prisma.game_resource.count({
-        where: { user_id: others }
-      }),
-      comment: await prisma.game_comment.count({ where: { user_id: others } }),
-      rating: await prisma.game_rating.count({ where: { user_id: others } }),
-      favorite: await prisma.user_game_favorite_folder_relation.count({
-        where: { folder: { user_id: others } }
-      })
+      resource: await kunCount(
+        prisma.orm.public.game_resource.where((row) => row.user_id.in(others))
+      ),
+      comment: await kunCount(
+        prisma.orm.public.game_comment.where((row) => row.user_id.in(others))
+      ),
+      rating: await kunCount(
+        prisma.orm.public.game_rating.where((row) => row.user_id.in(others))
+      ),
+      favorite: await kunCount(
+        prisma.orm.public.user_game_favorite_folder_relation.where((favorite) =>
+          favorite.folder.some((folder) => folder.user_id.in(others))
+        )
+      )
     })
     const before = await countOthers()
 
@@ -620,8 +648,12 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
       collateral: { resource: 1, comment: 2, rating: 1, favorite: 0 }
     })
     expect(
-      (await prisma.user.findUniqueOrThrow({ where: { id: f.target.id } }))
-        .status
+      (
+        await prisma.orm.public.user
+          .where({ id: f.target.id })
+          .select('status')
+          .firstOrThrow()
+      ).status
     ).toBe(0)
 
     const first = await account.deleteAccount(f.target.id, f.actor, {
@@ -629,25 +661,31 @@ describe.skipIf(!dbContractUrl)('account deletion on real PostgreSQL', () => {
     })
 
     expect(first).toEqual({ done: false, remaining })
-    const banned = await prisma.user.findUniqueOrThrow({
-      where: { id: f.target.id }
-    })
+    const banned = await prisma.orm.public.user
+      .where({ id: f.target.id })
+      .select('status')
+      .firstOrThrow()
     expect(banned.status).toBe(2)
-    expect(await prisma.game.findUnique({ where: { id: f.p1.id } })).not.toBe(
-      null
-    )
     expect(
-      await prisma.game_comment.findUnique({
-        where: { id: f.targetOnP2.comment.id }
-      })
+      await prisma.orm.public.game.where({ id: f.p1.id }).first()
+    ).not.toBe(null)
+    expect(
+      await prisma.orm.public.game_comment
+        .where({ id: f.targetOnP2.comment.id })
+        .first()
     ).not.toBe(null)
 
     const second = await account.deleteAccount(f.target.id, f.actor)
 
     expect(second).toEqual({ done: true })
-    expect(await prisma.user.findUnique({ where: { id: f.target.id } })).toBe(
+    expect(
+      await prisma.orm.public.user
+        .where({ id: f.target.id })
+        .select('id')
+        .first()
+    ).toBe(null)
+    expect(await prisma.orm.public.game.where({ id: f.p1.id }).first()).toBe(
       null
     )
-    expect(await prisma.game.findUnique({ where: { id: f.p1.id } })).toBe(null)
   })
 })

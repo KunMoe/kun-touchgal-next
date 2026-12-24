@@ -1,5 +1,5 @@
-// /api/search 在 Meilisearch 关闭时走 Prisma 降级路径: 钉住它交给 prisma.game.findMany /
-// count 的完整参数与响应映射。只经导出的 POST 调用, 只 mock 会话 / Redis / Prisma /
+// /api/search 在 Meilisearch 关闭时走 Prisma 降级路径: 钉住它在 game 上取列表与计数的完整
+// 参数和响应映射。只经导出的 POST 调用, 只 mock 会话 / Redis / Prisma /
 // Meilisearch 这些接缝; 校验、可见性、筛选与排序 helper、卡片映射都走真实代码
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -13,8 +13,8 @@ import {
   type MatrixViewer
 } from '~/server/viewer/__tests__/viewerMatrix'
 
-const { findManyMock, countMock } = vi.hoisted(() => ({
-  findManyMock: vi.fn(),
+const { listMock, countMock } = vi.hoisted(() => ({
+  listMock: vi.fn(),
   countMock: vi.fn()
 }))
 
@@ -33,16 +33,19 @@ vi.mock(
     (await import('~/server/viewer/__tests__/viewerMatrix'))
       .pendingResourceModule
 )
-// 只有 game 的两个方法: 降级路径之外的 Prisma 访问会直接抛错
-vi.mock('~/prisma/index', () => ({
-  prisma: { game: { findMany: findManyMock, count: countMock } }
-}))
+// 只有 game 的两种查询: 降级路径之外的 Prisma 访问会直接抛错
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { all: listMock, count: countMock }
+  })
+)
 vi.mock('~/lib/meilisearch', () => ({
   isMeiliEnabled: () => false,
   getMeiliClient: () => null
 }))
 
 import { POST } from '~/app/api/search/route'
+import { allOf } from '~/prisma/__tests__/support/queryShape'
 import { GALGAME_SORT_FIELDS } from '~/utils/galgameFilter'
 
 const BASE_BODY = {
@@ -84,26 +87,26 @@ const search = async (
     )
   )
 
-interface FindManyArgs {
-  take: unknown
-  skip: unknown
+interface ListArgs {
+  limit: unknown
+  offset: unknown
   orderBy: unknown
   where: unknown
   select: unknown
 }
 
-// findMany 与 count 各调一次; count 只收 where, 且与 findMany 的 where 相同
-const capturedArgs = (): FindManyArgs => {
-  expect(findManyMock).toHaveBeenCalledTimes(1)
+// 取列表与计数各一次; 计数只收 where, 且与列表的 where 相同
+const capturedArgs = (): ListArgs => {
+  expect(listMock).toHaveBeenCalledTimes(1)
   expect(countMock).toHaveBeenCalledTimes(1)
-  const [args] = findManyMock.mock.calls[0] as [FindManyArgs]
+  const [args] = listMock.mock.calls[0] as [ListArgs]
   expect(countMock.mock.calls[0]).toEqual([{ where: args.where }])
   return args
 }
 
 const capturedWhere = () => capturedArgs().where
 
-const ci = (value: string) => ({ contains: value, mode: 'insensitive' })
+const ci = (value: string) => ({ ilike: `%${value}%` })
 
 // 三个检索选项都关闭时, 一个包含 / 排除关键词各自的条件
 const keywordInclude = (keyword: string) => ({
@@ -115,16 +118,15 @@ const keywordInclude = (keyword: string) => ({
   ]
 })
 
-const keywordExclude = (keyword: string) => ({
-  AND: [
+const keywordExclude = (keyword: string) =>
+  allOf(
     { NOT: { name: ci(keyword) } },
     { OR: [{ vndb_id: null }, { vndb_id: { not: keyword } }] },
     {
       OR: [{ vndb_relation_id: null }, { vndb_relation_id: { not: keyword } }]
     },
     { OR: [{ dlsite_code: null }, { dlsite_code: { not: keyword } }] }
-  ]
-})
+  )
 
 // 无 id 的标签 / 会社建议项: 放在 some 里的按名匹配。名字原样比较; 别名与母品牌按
 // aliasLookupForms 的形态比较 (小写规范形), forms 写成字面量
@@ -144,32 +146,25 @@ const companyByName = (name: string, forms: string[]) => ({
 
 beforeEach(() => {
   vi.resetAllMocks()
-  findManyMock.mockResolvedValue([])
+  listMock.mockResolvedValue([])
   countMock.mockResolvedValue(0)
 })
 
 describe('/api/search POST Prisma 降级路径: 关键词', () => {
-  it('单个包含关键词、检索选项全关、游客: findMany 与 count 的完整参数', async () => {
+  it('单个包含关键词、检索选项全关、游客: 列表与计数的完整参数', async () => {
     await search()
 
     expect(capturedArgs()).toEqual({
-      take: 24,
-      skip: 0,
+      limit: 24,
+      offset: 0,
       orderBy: [{ resource_update_time: 'desc' }, { id: 'desc' }],
       where: {
-        AND: [
-          {
-            OR: [
-              { name: { contains: 'kun', mode: 'insensitive' } },
-              { vndb_id: 'kun' },
-              { vndb_relation_id: 'kun' },
-              { dlsite_code: 'kun' }
-            ]
-          },
-          // 可见性第一次出现: AND 数组的一项
-          { content_limit: 'sfw' }
+        OR: [
+          { name: { ilike: '%kun%' } },
+          { vndb_id: 'kun' },
+          { vndb_relation_id: 'kun' },
+          { dlsite_code: 'kun' }
         ],
-        // 第二次: 经 buildGalgameWhere 展开在顶层
         content_limit: 'sfw'
       },
       select: {
@@ -219,7 +214,7 @@ describe('/api/search POST Prisma 降级路径: 关键词', () => {
       await search({ searchOption })
 
       expect(capturedWhere()).toEqual({
-        AND: [{ OR: [...keywordInclude('kun').OR, ...extra] }, SFW],
+        OR: [...keywordInclude('kun').OR, ...extra],
         ...SFW
       })
     }
@@ -229,38 +224,23 @@ describe('/api/search POST Prisma 降级路径: 关键词', () => {
     {
       name: '检索选项全关',
       searchOption: BASE_BODY.searchOption,
-      condition: keywordExclude('kun')
+      extra: []
     },
     // 逐项开启: 三个开关各管各的那一段, 写反了会在这里露出来
     {
       name: '只开简介',
       searchOption: { searchInIntroduction: true },
-      condition: {
-        AND: [
-          ...keywordExclude('kun').AND,
-          { NOT: { introduction: ci('kun') } }
-        ]
-      }
+      extra: [{ NOT: { introduction: ci('kun') } }]
     },
     {
       name: '只开别名',
       searchOption: { searchInAlias: true },
-      condition: {
-        AND: [
-          ...keywordExclude('kun').AND,
-          { alias: { none: { name: ci('kun') } } }
-        ]
-      }
+      extra: [{ alias: { none: { name: ci('kun') } } }]
     },
     {
       name: '只开标签',
       searchOption: { searchInTag: true },
-      condition: {
-        AND: [
-          ...keywordExclude('kun').AND,
-          { tag: { none: { tag: { name: ci('kun') } } } }
-        ]
-      }
+      extra: [{ tag: { none: { tag: { name: ci('kun') } } } }]
     },
     {
       name: '检索选项全开',
@@ -269,28 +249,27 @@ describe('/api/search POST Prisma 降级路径: 关键词', () => {
         searchInAlias: true,
         searchInTag: true
       },
-      condition: {
-        AND: [
-          ...keywordExclude('kun').AND,
-          { NOT: { introduction: ci('kun') } },
-          { alias: { none: { name: ci('kun') } } },
-          { tag: { none: { tag: { name: ci('kun') } } } }
-        ]
-      }
+      extra: [
+        { NOT: { introduction: ci('kun') } },
+        { alias: { none: { name: ci('kun') } } },
+        { tag: { none: { tag: { name: ci('kun') } } } }
+      ]
     }
   ])(
     '排除关键词, $name: 名称不含、三个外部 ID 为空或不等, 选项开启时追加简介 / 别名 / 标签',
-    async ({ searchOption, condition }) => {
+    async ({ searchOption, extra }) => {
       await search({
         searchOption,
         queryString: queryOf({ type: 'keyword', mode: 'exclude', name: 'kun' })
       })
 
-      expect(capturedWhere()).toEqual({ AND: [SFW, condition], ...SFW })
+      expect(capturedWhere()).toEqual(
+        allOf(keywordExclude('kun'), ...extra, SFW)
+      )
     }
   )
 
-  it('多个包含关键词各占 AND 的一项, 重复的不去重', async () => {
+  it('多个包含关键词各是一项条件, 重复的不去重', async () => {
     await search({
       queryString: queryOf(
         { type: 'keyword', name: 'kun' },
@@ -299,15 +278,14 @@ describe('/api/search POST Prisma 降级路径: 关键词', () => {
       )
     })
 
-    expect(capturedWhere()).toEqual({
-      AND: [
+    expect(capturedWhere()).toEqual(
+      allOf(
         keywordInclude('kun'),
         keywordInclude('galgame'),
         keywordInclude('kun'),
         SFW
-      ],
-      ...SFW
-    })
+      )
+    )
   })
 
   it('关键词去掉首尾空白、空白的丢弃, 关键词的 id 被忽略; 标签 / 会社名原样保留, 空名也不丢', async () => {
@@ -327,19 +305,18 @@ describe('/api/search POST Prisma 降级路径: 关键词', () => {
       )
     })
 
-    expect(capturedWhere()).toEqual({
-      AND: [
+    expect(capturedWhere()).toEqual(
+      allOf(
         keywordInclude('kun'),
         keywordInclude('星'),
         keywordInclude('galgame'),
-        SFW,
         { tag: { some: tagByName(' 纯爱 ', ['纯爱']) } },
         { tag: { some: tagByName('', ['']) } },
         keywordExclude('nsfw'),
-        { NOT: { company: { some: companyByName('  ', ['']) } } }
-      ],
-      ...SFW
-    })
+        { NOT: { company: { some: companyByName('  ', ['']) } } },
+        SFW
+      )
+    )
   })
 
   it.each([
@@ -351,10 +328,10 @@ describe('/api/search POST Prisma 降级路径: 关键词', () => {
         { type: 'keyword', mode: 'exclude', name: '' }
       )
     }
-  ])('$name: AND 里只剩可见性, 不加任何关键词约束', async ({ queryString }) => {
+  ])('$name: 只剩可见性, 不加任何关键词约束', async ({ queryString }) => {
     await search({ queryString })
 
-    expect(capturedWhere()).toEqual({ AND: [SFW], ...SFW })
+    expect(capturedWhere()).toEqual(SFW)
   })
 })
 
@@ -369,9 +346,8 @@ describe('/api/search POST Prisma 降级路径: 标签与会社', () => {
       )
     })
 
-    expect(capturedWhere()).toEqual({
-      AND: [
-        SFW,
+    expect(capturedWhere()).toEqual(
+      allOf(
         { tag: { some: { tag_id: 7 } } },
         {
           tag: {
@@ -393,10 +369,10 @@ describe('/api/search POST Prisma 降级路径: 标签与会社', () => {
               }
             }
           }
-        }
-      ],
-      ...SFW
-    })
+        },
+        SFW
+      )
+    )
   })
 
   it('排除标签 / 会社: 同样的匹配条件包在 NOT 里', async () => {
@@ -409,9 +385,8 @@ describe('/api/search POST Prisma 降级路径: 标签与会社', () => {
       )
     })
 
-    expect(capturedWhere()).toEqual({
-      AND: [
-        SFW,
+    expect(capturedWhere()).toEqual(
+      allOf(
         { NOT: { tag: { some: { tag_id: 7 } } } },
         {
           NOT: {
@@ -439,13 +414,13 @@ describe('/api/search POST Prisma 降级路径: 标签与会社', () => {
               }
             }
           }
-        }
-      ],
-      ...SFW
-    })
+        },
+        SFW
+      )
+    )
   })
 
-  it('AND 的分组次序与建议项的输入次序无关: 包含关键词 → 可见性 → 包含标签 → 包含会社 → 排除关键词 → 排除标签 → 排除会社, 组内保持输入次序', async () => {
+  it('条件的分组次序与建议项的输入次序无关: 包含关键词 → 包含标签 → 包含会社 → 排除关键词 → 排除标签 → 排除会社 → 可见性, 组内保持输入次序', async () => {
     await search({
       queryString: queryOf(
         { type: 'company', mode: 'exclude', name: 'Leaf' },
@@ -459,20 +434,19 @@ describe('/api/search POST Prisma 降级路径: 标签与会社', () => {
       )
     })
 
-    expect(capturedWhere()).toEqual({
-      AND: [
+    expect(capturedWhere()).toEqual(
+      allOf(
         keywordInclude('kun'),
         keywordInclude('galgame'),
-        SFW,
         { tag: { some: { tag_id: 8 } } },
         { tag: { some: tagByName('纯爱', ['纯爱']) } },
         { company: { some: { company_id: 5 } } },
         keywordExclude('nsfw'),
         { NOT: { tag: { some: { tag_id: 9 } } } },
-        { NOT: { company: { some: companyByName('Leaf', ['leaf']) } } }
-      ],
-      ...SFW
-    })
+        { NOT: { company: { some: companyByName('Leaf', ['leaf']) } } },
+        SFW
+      )
+    )
   })
 })
 
@@ -506,17 +480,13 @@ describe('/api/search POST Prisma 降级路径: 筛选', () => {
         platform: { has: 'android' }
       }
     }
-  ])('$name不为 all 时顶层加 has 条件', async ({ filters, top }) => {
+  ])('$name不为 all 时加 has 条件', async ({ filters, top }) => {
     await search(filters)
 
-    expect(capturedWhere()).toEqual({
-      AND: [keywordInclude('kun'), SFW],
-      ...SFW,
-      ...top
-    })
+    expect(capturedWhere()).toEqual(allOf(keywordInclude('kun'), top, SFW))
   })
 
-  const startsWith = (prefix: string) => ({ released: { startsWith: prefix } })
+  const startsWith = (prefix: string) => ({ released: { like: `${prefix}%` } })
 
   it.each([
     {
@@ -589,11 +559,7 @@ describe('/api/search POST Prisma 降级路径: 筛选', () => {
   ])('发售年月, $name', async ({ years, months, date }) => {
     await search({ selectedYears: years, selectedMonths: months })
 
-    expect(capturedWhere()).toEqual({
-      AND: [keywordInclude('kun'), SFW],
-      ...SFW,
-      ...date
-    })
+    expect(capturedWhere()).toEqual(allOf(keywordInclude('kun'), date, SFW))
   })
 
   it.each([
@@ -616,13 +582,13 @@ describe('/api/search POST Prisma 降级路径: 筛选', () => {
     await search({ sortField, minRatingCount: min })
 
     expect(capturedWhere()).toEqual({
-      AND: [keywordInclude('kun'), SFW],
-      ...SFW,
-      ...(gte === null ? {} : { rating_stat: { count: { gte } } })
+      ...keywordInclude('kun'),
+      ...(gte === null ? {} : { rating_stat: { count: { gte } } }),
+      ...SFW
     })
   })
 
-  it('全部筛选同时生效: 顶层同时带可见性、日期 OR、has 条件与评分人数', async () => {
+  it('全部筛选同时生效: 日期、has 条件、评分人数与可见性', async () => {
     await search({
       selectedType: 'adv',
       selectedLanguage: 'ja',
@@ -633,15 +599,17 @@ describe('/api/search POST Prisma 降级路径: 筛选', () => {
       minRatingCount: 3
     })
 
-    expect(capturedWhere()).toEqual({
-      AND: [keywordInclude('kun'), SFW],
-      OR: [{ released: 'future' }, startsWith('2020')],
-      type: { has: 'adv' },
-      language: { has: 'ja' },
-      platform: { has: 'android' },
-      rating_stat: { count: { gte: 3 } },
-      content_limit: 'sfw'
-    })
+    expect(capturedWhere()).toEqual(
+      allOf(
+        keywordInclude('kun'),
+        { OR: [{ released: 'future' }, startsWith('2020')] },
+        { type: { has: 'adv' } },
+        { language: { has: 'ja' } },
+        { platform: { has: 'android' } },
+        { rating_stat: { count: { gte: 3 } } },
+        SFW
+      )
+    )
   })
 })
 
@@ -681,26 +649,25 @@ describe('/api/search POST: 到不了 basic 引擎的输入', () => {
     }
   ])('$name: 回业务错误, 不查库', async ({ overrides, message }) => {
     expect(await search(overrides)).toBe(message)
-    expect(findManyMock).not.toHaveBeenCalled()
+    expect(listMock).not.toHaveBeenCalled()
     expect(countMock).not.toHaveBeenCalled()
   })
 })
 
 describe('/api/search POST Prisma 降级路径: 分页与排序', () => {
   it.each([
-    { page: 1, limit: 24, take: 24, skip: 0 },
-    { page: 3, limit: 10, take: 10, skip: 20 },
-    { page: 9999999, limit: 1, take: 1, skip: 9999998 },
+    { page: 1, limit: 24, expected: { limit: 24, offset: 0 } },
+    { page: 3, limit: 10, expected: { limit: 10, offset: 20 } },
+    { page: 9999999, limit: 1, expected: { limit: 1, offset: 9999998 } },
     // 数字字段由 schema 从字符串转成数字
-    { page: '2', limit: '5', take: 5, skip: 5 }
+    { page: '2', limit: '5', expected: { limit: 5, offset: 5 } }
   ])(
-    'page $page、limit $limit → take $take、skip $skip',
-    async ({ page, limit, take, skip }) => {
+    'page $page、limit $limit → $expected',
+    async ({ page, limit, expected }) => {
       await search({ page, limit })
 
       const args = capturedArgs()
-      expect(args.take).toBe(take)
-      expect(args.skip).toBe(skip)
+      expect({ limit: args.limit, offset: args.offset }).toEqual(expected)
     }
   )
 
@@ -757,30 +724,24 @@ describe('/api/search POST Prisma 降级路径: 视角', () => {
     { viewer: V.guest, visibility: SFW },
     // 没有会话时伪造的 NSFW 与屏蔽标签 cookie 不被采信
     { viewer: V.guestForged, visibility: SFW },
-    // NSFW 设置为 all: 没有 content_limit, AND 里是一个空对象
+    // NSFW 设置为 all: 没有 content_limit
     { viewer: V.userAll, visibility: ALL },
     { viewer: V.userNsfw, visibility: NSFW_ONLY },
     { viewer: V.blockerDb, visibility: SFW_BLOCK_10_20 },
     {
       viewer: V.superAdminBlocker,
-      visibility: { NOT: { tag: { some: { tag_id: { in: [7, 8] } } } } }
+      visibility: { tag: { none: { tag_id: { in: [7, 8] } } } }
     }
-  ])(
-    '$viewer.name: 可见性同时出现在 AND 里与顶层',
-    async ({ viewer, visibility }) => {
-      await search({}, viewer)
+  ])('$viewer.name: 带上这个视角的可见性', async ({ viewer, visibility }) => {
+    await search({}, viewer)
 
-      expect(capturedWhere()).toEqual({
-        AND: [keywordInclude('kun'), visibility],
-        ...visibility
-      })
-    }
-  )
+    expect(capturedWhere()).toEqual({ ...keywordInclude('kun'), ...visibility })
+  })
 })
 
 describe('/api/search POST Prisma 降级路径: 响应', () => {
   it('查询行经 toGalgameCard 逐字段映射, total 取 count 的结果', async () => {
-    findManyMock.mockResolvedValueOnce([
+    listMock.mockResolvedValueOnce([
       {
         id: 1,
         unique_id: 'kun00001',
@@ -869,7 +830,7 @@ describe('/api/search POST Prisma 降级路径: 响应', () => {
     { name: '缺 name', queryString: '[{"type":"keyword"}]' }
   ])('建议项$name: 回业务错误字符串, 不查库', async ({ queryString }) => {
     expect(await search({ queryString })).toBe('搜索条件格式错误')
-    expect(findManyMock).not.toHaveBeenCalled()
+    expect(listMock).not.toHaveBeenCalled()
     expect(countMock).not.toHaveBeenCalled()
   })
 })

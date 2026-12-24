@@ -63,6 +63,7 @@ vi.mock('~/server/storage/s3Outbox', async (importOriginal) => ({
   kickS3DeletionDrain: kickS3Mock
 }))
 
+import { deadlockDetected } from '~/prisma/__tests__/support/dbErrors'
 import { updateResourceHidden } from '~/app/api/admin/resource/hidden/hidden'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 
@@ -78,10 +79,10 @@ const row = (
 
 // 行锁下读到的资源行
 const seed = (rows: ReturnType<typeof row>[]) => {
-  rec.onRaw(/FROM game_resource .* FOR UPDATE$/, rows)
+  rec.on('game_resource.all FOR UPDATE', rows)
   // recalcGameType 读公开资源、写游戏聚合
-  rec.on('game_resource.findMany', [])
-  rec.on('game.update', (args: { where: { id: number } }) => ({
+  rec.on('game_resource.all', [])
+  rec.on('game.updateFirst', (args: { where: { id: number } }) => ({
     unique_id: `game-${args.where.id}`
   }))
 }
@@ -90,9 +91,9 @@ const shortLabels = () =>
   rec
     .labels()
     .map((label) =>
-      label.includes('FOR UPDATE')
+      label === 'game_resource.all FOR UPDATE'
         ? 'lock resource'
-        : label.includes('FROM game WHERE')
+        : label === 'game.all FOR NO KEY UPDATE'
           ? 'lock game'
           : label.includes('INSERT INTO search_outbox')
             ? 'search_outbox.enqueue'
@@ -134,19 +135,19 @@ describe('updateResourceHidden', () => {
       'lock resource',
       // 写 status 之前一条语句升序锁住游戏 10、20 的行
       'lock game',
-      'game_resource.updateMany',
-      'moderation_task.deleteMany',
+      'game_resource.updateAndCount',
+      'moderation_task.deleteAndCount',
       // 游戏按 id 升序: 10 再 20; 每次重算先锁 game 行 (已预锁, 重入) 再读
       'lock game',
-      'game_resource.findMany',
-      'game.update',
+      'game_resource.all',
+      'game.updateFirst',
       'lock game',
-      'game_resource.findMany',
-      'game.update',
+      'game_resource.all',
+      'game.updateFirst',
       'search_outbox.enqueue',
       'admin_log.create'
     ])
-    expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_task.deleteAndCount')).toEqual([
       {
         where: {
           content_type: 'resource',
@@ -156,7 +157,7 @@ describe('updateResourceHidden', () => {
         }
       }
     ])
-    expect(rec.argsOf('game_resource.updateMany')).toEqual([
+    expect(rec.argsOf('game_resource.updateAndCount')).toEqual([
       {
         where: { id: { in: [1, 2, 3] }, status: { in: [0] } },
         data: { status: 1 }
@@ -164,7 +165,7 @@ describe('updateResourceHidden', () => {
     ])
     expect(
       rec
-        .argsOf('game.update')
+        .argsOf('game.updateFirst')
         .map((args) => (args as { where: { id: number } }).where.id)
     ).toEqual([10, 20])
     expect(logContent()).toBe(
@@ -187,7 +188,7 @@ describe('updateResourceHidden', () => {
 
     await updateResourceHidden({ resourceIds: [1], status: 0 }, admin)
 
-    expect(rec.argsOf('game_resource.updateMany')).toEqual([
+    expect(rec.argsOf('game_resource.updateAndCount')).toEqual([
       { where: { id: { in: [1] }, status: { in: [1] } }, data: { status: 0 } }
     ])
     expect(logContent()).toContain('状态修改为 正常')
@@ -205,7 +206,7 @@ describe('updateResourceHidden', () => {
     )
 
     expect(result).toEqual({ count: 2 })
-    expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_task.deleteAndCount')).toEqual([
       expect.objectContaining({
         where: expect.objectContaining({ content_id: { in: [1, 3] } })
       })
@@ -243,16 +244,6 @@ describe('updateResourceHidden', () => {
 
 // 与别的入口在行锁上互等时, 数据库判死锁回滚其中一方: 事务整体回滚、无副作用, 重放即可
 describe('updateResourceHidden 事务冲突', () => {
-  const deadlock = () =>
-    Object.assign(new Error('deadlock detected'), {
-      code: 'P2010',
-      meta: {
-        driverAdapterError: {
-          cause: { kind: 'postgres', originalCode: '40P01' }
-        }
-      }
-    })
-
   beforeEach(() => {
     seed([row(1, 20, 0, 'galgame'), row(2, 10, 0, 'galgame')])
   })
@@ -262,7 +253,7 @@ describe('updateResourceHidden 事务冲突', () => {
     rec.on('admin_log.create', () => {
       logCalls++
       if (logCalls === 1) {
-        throw deadlock()
+        throw deadlockDetected()
       }
       return {}
     })
@@ -295,7 +286,7 @@ describe('updateResourceHidden 事务冲突', () => {
 
   it('连续 3 次冲突后放弃', async () => {
     rec.on('admin_log.create', () => {
-      throw deadlock()
+      throw deadlockDetected()
     })
 
     await expect(

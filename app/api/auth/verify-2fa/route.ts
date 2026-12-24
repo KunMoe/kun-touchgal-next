@@ -34,10 +34,18 @@ const verifyLogin2FA = async (
   const { token, isBackupCode } = input
   const { id: uid, jti } = challenge
 
-  const user = await prisma.user.findUnique({
-    where: { id: uid },
-    omit: { two_factor_secret: false }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: uid })
+    .select(
+      'id',
+      'name',
+      'role',
+      'status',
+      'security_stamp',
+      'enable_2fa',
+      'two_factor_secret'
+    )
+    .first()
 
   if (!user || !user.enable_2fa) {
     return '用户未启用 2FA'

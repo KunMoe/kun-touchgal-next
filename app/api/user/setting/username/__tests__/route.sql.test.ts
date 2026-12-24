@@ -76,7 +76,7 @@ describe('POST /api/user/setting/username 发出的 SQL', () => {
     })
     expect(update.values).toContain('k_n%')
     // 查重在事务之前, 走自动提交通道
-    expect(precheck.clientId).toBe(0)
+    expect(precheck.transactionId).toBe(0)
     const body = expectSameClientTransaction(statements, [
       /^UPDATE "public"\."user"/,
       /^INSERT INTO "public"\."point_ledger"/
@@ -102,8 +102,7 @@ describe('POST /api/user/setting/username 发出的 SQL', () => {
     expect(sent).not.toContain('COMMIT')
   })
 
-  // 撞上之后事务已经中止, 回调里接不住: adapter 把 23505 映射成 P2002, 由 kunTx 的 violations
-  // 翻成同名文案
+  // 撞上之后事务已经中止, 回调里接不住: 由 kunTx 的 violations 把驱动的 23505 翻成同名文案
   it('UPDATE 撞上用户名的唯一索引: 驱动的 23505 被认作同名, 不外抛, 不记流水', async () => {
     recorder.reply(/^UPDATE "public"\."user"/, {
       error: pgErrors.uniqueViolation

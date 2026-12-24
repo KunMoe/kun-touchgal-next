@@ -8,7 +8,12 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
+import { kunExisting } from '~/server/db/rows'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 import type { GameComment, GameResource } from '~/types/api/game'
 
@@ -72,29 +77,33 @@ describe.skipIf(!dbContractUrl)(
     })
 
     afterEach(async () => {
-      await prisma.search_outbox.deleteMany({
-        where: { game_id: { in: gameIds } }
-      })
-      await prisma.game.deleteMany({ where: { id: { in: gameIds } } })
-      await prisma.user.deleteMany({ where: { id: { in: userIds } } })
+      await prisma.orm.public.search_outbox
+        .where((entry) => entry.game_id.in(gameIds))
+        .deleteAndCount()
+      await prisma.orm.public.game
+        .where((game) => game.id.in(gameIds))
+        .deleteAndCount()
+      await prisma.orm.public.user
+        .where((user) => user.id.in(userIds))
+        .deleteAndCount()
       userIds = []
       gameIds = []
       moderation.plan = SKIP
     })
 
     afterAll(async () => {
-      await prisma?.$disconnect()
+      await closeDbContract()
     })
 
     const newUser = async (role: 1 | 2 = 2) => {
-      const user = await prisma.user.create({
-        data: {
+      const user = await prisma.orm.public.user
+        .select('id', 'name', 'avatar')
+        .create({
           name: randomUUID().slice(0, 17),
           email: `${randomUUID()}@example.com`,
           password: 'x',
           role
-        }
-      })
+        })
       userIds.push(user.id)
       return {
         ...user,
@@ -104,15 +113,13 @@ describe.skipIf(!dbContractUrl)(
     }
 
     const newGame = async (userId: number) => {
-      const game = await prisma.game.create({
-        data: {
-          unique_id: randomUUID().slice(0, 8),
-          name: '写响应契约',
-          introduction: '用来核对写接口响应的游戏介绍文本',
-          content_limit: 'sfw',
-          released: '2025-12-31',
-          user_id: userId
-        }
+      const game = await prisma.orm.public.game.create({
+        unique_id: randomUUID().slice(0, 8),
+        name: '写响应契约',
+        introduction: '用来核对写接口响应的游戏介绍文本',
+        content_limit: 'sfw',
+        released: '2025-12-31',
+        user_id: userId
       })
       gameIds.push(game.id)
       return game
@@ -151,16 +158,14 @@ describe.skipIf(!dbContractUrl)(
         const other = await newUser(1)
         const game = await newGame(author.id)
         // 已有一条资源: 新发布的不走首次人工审批
-        await prisma.game_resource.create({
-          data: {
-            game_id: game.id,
-            user_id: author.id,
-            section: 'patch',
-            type: ['patch'],
-            language: ['zh-cn'],
-            platform: ['windows'],
-            emulator_type: []
-          }
+        await prisma.orm.public.game_resource.create({
+          game_id: game.id,
+          user_id: author.id,
+          section: 'patch',
+          type: ['patch'],
+          language: ['zh-cn'],
+          platform: ['windows'],
+          emulator_type: []
         })
 
         const created = (await resource.create(
@@ -172,12 +177,12 @@ describe.skipIf(!dbContractUrl)(
           created
         )
 
-        await prisma.user_game_resource_like_relation.createMany({
-          data: [
+        await prisma.orm.public.user_game_resource_like_relation.createAndCount(
+          [
             { user_id: author.id, resource_id: created.id },
             { user_id: other.id, resource_id: created.id }
           ]
-        })
+        )
 
         const edited = (await resource.update(
           { ...input(game.id, '改过的名字'), resourceId: created.id },
@@ -277,12 +282,10 @@ describe.skipIf(!dbContractUrl)(
         const root = await post(x.actor, game.id, null, '一级评论')
         const reply = await post(y.actor, game.id, root.id, '回复')
         const nested = await post(x.actor, game.id, reply.id, '回复的回复')
-        await prisma.user_game_comment_like_relation.createMany({
-          data: [
-            { user_id: x.id, comment_id: nested.id },
-            { user_id: y.id, comment_id: nested.id }
-          ]
-        })
+        await prisma.orm.public.user_game_comment_like_relation.createAndCount([
+          { user_id: x.id, comment_id: nested.id },
+          { user_id: y.id, comment_id: nested.id }
+        ])
 
         const edited = await edit(x.actor, nested.id, '改过的回复')
         expect(edited).toMatchObject({
@@ -319,10 +322,12 @@ describe.skipIf(!dbContractUrl)(
         const middle = await post(y.actor, game.id, root.id, '中间那条')
         const leaf = await post(z.actor, game.id, middle.id, '回复中间那条')
         // 中间那条的编辑被拦下, 转为待审核: 只有 y 与管理员看得到
-        await prisma.game_comment.update({
-          where: { id: middle.id },
-          data: { status: 1 }
-        })
+        kunExisting(
+          await prisma.orm.public.game_comment
+            .where({ id: middle.id })
+            .select('id')
+            .updateFirst({ status: 1 })
+        )
 
         const posted = await post(x.actor, game.id, leaf.id, '回复最下面那条')
 

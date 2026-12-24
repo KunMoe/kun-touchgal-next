@@ -2,12 +2,16 @@ import { randomUUID } from 'crypto'
 import pg from 'pg'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { pgErrors } from '~/prisma/__tests__/support/pgErrorFixtures'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
 import type { PgErrorFields } from '~/prisma/__tests__/support/sqlRecorder'
 
 // 错误夹具的保鲜 (运行方式见 server/db/__tests__/dbContract.ts)。
 // prisma/__tests__/support/pgErrorFixtures.ts 里的字段集由不连库的录制客户端回放,
-// error-contract.test.ts 据此断言 adapter 的错误映射。这里在真实 PostgreSQL 上把每种违例
+// error-contract.test.ts 据此断言 Prisma 的错误映射。这里在真实 PostgreSQL 上把每种违例
 // 重新造一遍, 拿驱动抛出的原始字段与夹具逐项比对: 库升了主版本、或有人手改了夹具,
 // 夹具与真库对不上时在这里变红, 而不是让映射契约对着虚构的输入继续绿
 
@@ -68,15 +72,17 @@ describe.skipIf(!dbContractUrl)('pg error fixtures on real PostgreSQL', () => {
   afterEach(async () => {
     // 先收连接: 失败的用例可能还握着事务与行锁, 不收的话下面的删除会一直等
     await Promise.all(clients.splice(0).map((client) => client.end()))
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
+    await prisma.orm.public.user
+      .where((user) => user.id.in(createdUserIds))
+      .deleteAndCount()
     createdUserIds = []
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
-  // 原生连接: 要的是驱动抛出的原始错误, 不经 adapter。openDbContract 核对过目标库之后才建
+  // 原生连接: 要的是驱动抛出的原始错误, 不经 Prisma。openDbContract 核对过目标库之后才建
   const connect = async () => {
     const client = new pg.Client({ connectionString: dbContractUrl })
     await client.connect()
@@ -85,12 +91,10 @@ describe.skipIf(!dbContractUrl)('pg error fixtures on real PostgreSQL', () => {
   }
 
   const newUser = async () => {
-    const user = await prisma.user.create({
-      data: {
-        name: randomUUID().slice(0, 17),
-        email: `${randomUUID()}@example.com`,
-        password: 'hash'
-      }
+    const user = await prisma.orm.public.user.select('id', 'name').create({
+      name: randomUUID().slice(0, 17),
+      email: `${randomUUID()}@example.com`,
+      password: 'hash'
     })
     createdUserIds.push(user.id)
     return user
@@ -151,6 +155,16 @@ describe.skipIf(!dbContractUrl)('pg error fixtures on real PostgreSQL', () => {
     )
 
     expectMatchesFixture(error, pgErrors.valueOutOfRange)
+  })
+
+  it('invalidInteger: 给 int4 列绑小数', async () => {
+    const client = await connect()
+
+    const error = await failureOf(
+      client.query('SELECT id FROM "user" WHERE id = $1', ['5.5'])
+    )
+
+    expectMatchesFixture(error, pgErrors.invalidInteger)
   })
 
   // 两条连接各自先更新一行 (语句返回即已持锁), 再去更新对方那一行。先等 a 确实排在 b 的

@@ -1,7 +1,11 @@
 import * as z from 'zod'
+import { and } from '@prisma/orm-postgres/orm-client'
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { adminCommentPaginationSchema } from '~/validations/admin'
+import { containsPattern } from '~/server/db/likePattern'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import { toKunIsoDate } from '~/utils/isoDate'
 import { commentExcerpt } from '~/server/game/comment/html'
 import type { AdminComment } from '~/types/api/admin'
@@ -18,45 +22,27 @@ export const getComment = async (
   const { search, searchType, userId } = input
   const normalizedSearch = search?.trim()
 
-  const where = (() => {
+  const matched = prisma.orm.public.game_comment.where((comment) => {
     if (searchType === 'user' && userId) {
-      return { user_id: userId }
+      return comment.user_id.eq(userId)
     }
 
-    if (!normalizedSearch) {
-      return {}
-    }
-
-    return {
-      content: {
-        contains: normalizedSearch,
-        mode: 'insensitive' as const
-      }
-    }
-  })()
+    return normalizedSearch
+      ? comment.content.ilike(containsPattern(normalizedSearch))
+      : and()
+  })
 
   const [data, total] = await Promise.all([
-    prisma.game_comment.findMany({
-      where,
+    matched
+      .include('game', (game) => kunRequired(game.with(GameRefSelectField)))
+      .include('user', (user) =>
+        kunRequired(user.select('id', 'name', 'avatar'))
+      )
+      .include('like_by', (like) => like.count())
       // 只按主键排: created 没有单独的索引, 按它排每页都要排序整张 game_comment; id 自增, 与 created 同序
-      ...kunPageSlice(input, [{ id: 'desc' }]),
-      include: {
-        game: { select: GameRefSelectField },
-        user: {
-          select: {
-            id: true,
-            name: true,
-            avatar: true
-          }
-        },
-        _count: {
-          select: {
-            like_by: true
-          }
-        }
-      }
-    }),
-    prisma.game_comment.count({ where })
+      .with(kunPageSlice(input, [{ id: 'desc' }]))
+      .all(),
+    kunCount(matched)
   ])
 
   const comments: AdminComment[] = data.map((comment) => ({
@@ -66,7 +52,7 @@ export const getComment = async (
     content: adminCommentExcerpt(comment),
     gameName: comment.game.name,
     gameId: comment.game_id,
-    like: comment._count.like_by,
+    like: comment.like_by,
     status: comment.status,
     created: toKunIsoDate(comment.created)
   }))

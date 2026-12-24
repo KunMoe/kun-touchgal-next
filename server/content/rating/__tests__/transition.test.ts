@@ -32,8 +32,7 @@ vi.mock('~/server/content/comment/publish', () => ({
 import { kunTx } from '~/server/db/tx'
 import { transitionRatings } from '~/server/content/rating/transition'
 
-const LOCK =
-  '$queryRaw: SELECT id, game_id, status FROM game_rating WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+const LOCK = 'game_rating.all FOR UPDATE'
 
 const row = (id: number, gameId: number, status: number) => ({
   id,
@@ -64,7 +63,7 @@ beforeEach(() => {
 
 describe('评价状态迁移', () => {
   it('锁行 → 写 status → 作废在途任务 (保留 dry_run) → 重算统计', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(5, 10, 0)])
+    rec.on(LOCK, [row(5, 10, 0)])
 
     const moved = await transition([5], {
       from: [0, 1],
@@ -75,18 +74,18 @@ describe('评价状态迁移', () => {
     expect(moved).toEqual([{ id: 5, from: 0 }])
     expect(shortLabels()).toEqual([
       LOCK,
-      'game_rating.updateMany',
-      'moderation_task.deleteMany',
+      'game_rating.updateAndCount',
+      'moderation_task.deleteAndCount',
       'stat.lock',
       'stat.upsert'
     ])
-    expect(rec.argsOf('game_rating.updateMany')).toEqual([
+    expect(rec.argsOf('game_rating.updateAndCount')).toEqual([
       {
         where: { id: { in: [5] }, status: { in: [0, 1] } },
         data: { status: 2 }
       }
     ])
-    expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_task.deleteAndCount')).toEqual([
       {
         where: {
           content_type: 'rating',
@@ -99,7 +98,7 @@ describe('评价状态迁移', () => {
   })
 
   it('只迁移锁下状态在 from 里的行', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(1, 10, 1), row(2, 20, 0)])
+    rec.on(LOCK, [row(1, 10, 1), row(2, 20, 0)])
 
     const moved = await transition([1, 2, 3], {
       from: [1],
@@ -108,14 +107,14 @@ describe('评价状态迁移', () => {
     })
 
     expect(moved).toEqual([{ id: 1, from: 1 }])
-    expect(rec.argsOf('game_rating.updateMany')).toEqual([
+    expect(rec.argsOf('game_rating.updateAndCount')).toEqual([
       { where: { id: { in: [1] }, status: { in: [1] } }, data: { status: 0 } }
     ])
-    expect(rec.labels()).not.toContain('moderation_task.deleteMany')
+    expect(rec.labels()).not.toContain('moderation_task.deleteAndCount')
   })
 
   it('没有行可迁移时只有取锁语句', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(5, 10, 0)])
+    rec.on(LOCK, [row(5, 10, 0)])
 
     expect(
       await transition([5], { from: [2], to: 0, openTasks: 'keep' })
@@ -124,7 +123,7 @@ describe('评价状态迁移', () => {
   })
 
   it('data 里的字段随状态一起写', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(5, 10, 2)])
+    rec.on(LOCK, [row(5, 10, 2)])
 
     await transition([5], {
       from: [2],
@@ -133,7 +132,7 @@ describe('评价状态迁移', () => {
       openTasks: 'keep'
     })
 
-    expect(rec.argsOf('game_rating.updateMany')).toEqual([
+    expect(rec.argsOf('game_rating.updateAndCount')).toEqual([
       {
         where: { id: { in: [5] }, status: { in: [2] } },
         data: { short_summary: 'restored', status: 0 }
@@ -150,7 +149,7 @@ describe('评价状态迁移的统计重算与缓存失效', () => {
     ['公开评价被隐藏', 0, 2, true],
     ['待审被拒', 1, 2, false]
   ] as const)('%s', async (_name, from, to, touched) => {
-    rec.onRaw(/FOR UPDATE$/, [row(5, 10, from)])
+    rec.on(LOCK, [row(5, 10, from)])
 
     await transition([5], { from: [from], to, openTasks: 'keep' })
 
@@ -159,7 +158,7 @@ describe('评价状态迁移的统计重算与缓存失效', () => {
   })
 
   it('统计重算失败时迁移一并回滚', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(5, 10, 1)])
+    rec.on(LOCK, [row(5, 10, 1)])
     rec.onRaw(/^INSERT INTO game_rating_stat/, () => {
       throw new Error('rating stat failed')
     })

@@ -1,3 +1,4 @@
+import { and, or } from '@prisma/orm-postgres/orm-client'
 import { prisma } from '~/prisma/index'
 import { getCachedUnread, setCachedUnread } from '~/server/message/unread/cache'
 import { kunRecordCacheOutcome } from '~/server/cache/stats'
@@ -33,19 +34,25 @@ export const getUnreadMessageStatus = async (
   const asOf = Date.now()
   const queryStartedAt = performance.now()
   const [unreadNotification, unreadConversation] = await Promise.all([
-    prisma.user_message.findFirst({
-      where: { recipient_id: uid, status: 0 },
-      select: { id: true }
-    }),
-    prisma.user_conversation.findFirst({
-      where: {
-        OR: [
-          { user_a_id: uid, user_a_unread_count: { gt: 0 } },
-          { user_b_id: uid, user_b_unread_count: { gt: 0 } }
-        ]
-      },
-      select: { id: true }
-    })
+    prisma.orm.public.user_message
+      .where({ recipient_id: uid, status: 0 })
+      .select('id')
+      .first(),
+    prisma.orm.public.user_conversation
+      .where((conversation) =>
+        or(
+          and(
+            conversation.user_a_id.eq(uid),
+            conversation.user_a_unread_count.gt(0)
+          ),
+          and(
+            conversation.user_b_id.eq(uid),
+            conversation.user_b_unread_count.gt(0)
+          )
+        )
+      )
+      .select('id')
+      .first()
   ])
 
   const sourceMs = performance.now() - queryStartedAt

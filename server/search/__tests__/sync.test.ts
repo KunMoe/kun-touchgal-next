@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 import { meiliApiError, meiliDown } from './meiliErrors'
 
 const {
@@ -35,25 +36,26 @@ const {
   outboxCountMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    $executeRaw: executeRawMock,
-    game: { findUnique: gameFindUniqueMock, findMany: gameFindManyMock },
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    execute: executeRawMock,
+    game: { first: gameFindUniqueMock, all: gameFindManyMock },
     search_outbox: {
-      findMany: outboxFindManyMock,
-      deleteMany: outboxDeleteManyMock,
-      updateMany: outboxUpdateManyMock,
+      all: outboxFindManyMock,
+      deleteAndCount: outboxDeleteManyMock,
+      updateAndCount: outboxUpdateManyMock,
       count: outboxCountMock
     }
-  }
-}))
+  })
+)
 
 vi.mock('~/lib/meilisearch', () => ({
   getMeiliClient: getMeiliClientMock
 }))
 
 vi.mock('~/server/search/document', () => ({
-  GAME_SEARCH_SELECT: {},
+  GAME_SEARCH_SELECT: (games: { select(name: 'id'): unknown }) =>
+    games.select('id'),
   gameToSearchDoc: gameToSearchDocMock
 }))
 
@@ -123,8 +125,8 @@ beforeEach(() => {
     )
   executeRawMock.mockReset().mockResolvedValue(1)
   outboxFindManyMock.mockReset().mockResolvedValue([])
-  outboxDeleteManyMock.mockReset().mockResolvedValue({ count: 1 })
-  outboxUpdateManyMock.mockReset().mockResolvedValue({ count: 1 })
+  outboxDeleteManyMock.mockReset().mockResolvedValue(1)
+  outboxUpdateManyMock.mockReset().mockResolvedValue(1)
   addDocumentsMock.mockReset().mockReturnValue({ waitTask: waitTaskMock })
   deleteDocumentMock.mockReset().mockReturnValue({ waitTask: waitTaskMock })
   deleteDocumentsMock.mockReset().mockReturnValue({ waitTask: waitTaskMock })
@@ -217,7 +219,7 @@ describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
     expect(where.attempts).toEqual({ lt: SEARCH_OUTBOX_MAX_ATTEMPTS })
     expect(where.OR[0]).toEqual({ next_attempt_at: null })
     expect(where.OR[1].next_attempt_at.lte).toBeInstanceOf(Date)
-    expect(orderBy).toEqual({ updated: 'asc' })
+    expect(orderBy).toEqual([{ updated: 'asc' }])
   })
 
   it('每写完一批、逐行处理的每一行报一次进度 (写锁的停滞看门狗), 被拒的行也算', async () => {
@@ -233,7 +235,7 @@ describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
     expect(progressMock).toHaveBeenCalledTimes(3)
   })
 
-  it('取到多行时合成写入任务: 存在的一个 addDocuments, 读不到的一个 deleteDocuments, 写成后一条 deleteMany 按 (game_id, seq) 删行', async () => {
+  it('取到多行时合成写入任务: 存在的一个 addDocuments, 读不到的一个 deleteDocuments, 写成后一条 DELETE 按 (game_id, seq) 删行', async () => {
     outboxFindManyMock.mockResolvedValueOnce([
       row(1, 11),
       row(2, 12),
@@ -245,7 +247,7 @@ describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
 
     expect(gameFindManyMock).toHaveBeenCalledExactlyOnceWith({
       where: { id: { in: [1, 2, 3] } },
-      select: {}
+      select: { id: true }
     })
     expect(addDocumentsMock).toHaveBeenCalledExactlyOnceWith([
       { id: 1 },
@@ -376,7 +378,7 @@ describe('drainSearchOutbox 单消费者 + CAS 删除', () => {
     const result = await drainSearchOutbox()
 
     expect(outboxFindManyMock).toHaveBeenCalledTimes(1)
-    expect(outboxFindManyMock.mock.calls[0][0].take).toBe(200)
+    expect(outboxFindManyMock.mock.calls[0][0].limit).toBe(200)
     expect(addDocumentsMock).toHaveBeenCalledTimes(1)
     expect(result).toEqual({ outcome: 'paused', synced: 200, failed: 0 })
   })
@@ -567,7 +569,7 @@ describe('drainSearchOutbox 失败记账', () => {
   it('处理期间又有新的入队 (CAS 没命中): 不说成第 N 次失败', async () => {
     outboxFindManyMock.mockResolvedValueOnce([row(5, 3, 9)])
     waitTaskMock.mockResolvedValue(rejectedTask)
-    outboxUpdateManyMock.mockResolvedValue({ count: 0 })
+    outboxUpdateManyMock.mockResolvedValue(0)
 
     await drainSearchOutbox()
 
@@ -613,7 +615,7 @@ describe('queueSearchSync/Remove 入写出箱并即时消费', () => {
     await flush()
 
     expect(executeRawMock).toHaveBeenCalledTimes(1)
-    expect(executeRawMock.mock.calls[0][1]).toEqual([9])
+    expect(executeRawMock.mock.calls[0][0].values).toEqual([[9]])
     // kick 触发了一次 drain（无行可处理）
     expect(withJobLeaseMock).toHaveBeenCalledTimes(1)
   })
@@ -634,7 +636,7 @@ describe('queueSearchSync/Remove 入写出箱并即时消费', () => {
     await flush()
 
     expect(outboxDeleteManyMock).toHaveBeenCalledTimes(2)
-    expect(outboxFindManyMock.mock.calls.map(([args]) => args.take)).toEqual([
+    expect(outboxFindManyMock.mock.calls.map(([args]) => args.limit)).toEqual([
       20, 20
     ])
   })
@@ -644,7 +646,7 @@ describe('queueSearchSync/Remove 入写出箱并即时消费', () => {
     await flush()
 
     expect(executeRawMock).toHaveBeenCalledTimes(1)
-    expect(executeRawMock.mock.calls[0][1]).toEqual([9])
+    expect(executeRawMock.mock.calls[0][0].values).toEqual([[9]])
   })
 
   it('未配置 Meili 时不入队', async () => {
@@ -660,13 +662,13 @@ describe('queueSearchSync/Remove 入写出箱并即时消费', () => {
 describe('enqueueSearchOutbox 事务性入队（C-full）', () => {
   it('对传入的 client（事务 tx）执行 upsert，而非顶层 prisma', async () => {
     const txExecuteRaw = vi.fn().mockResolvedValue(1)
-    const tx = { $executeRaw: txExecuteRaw } as never
+    const tx = kunTxDouble({ execute: txExecuteRaw })
 
     await enqueueSearchOutbox(tx, 42)
 
     // 与批量入队同一条语句：冲突时同样从序列换发 seq
     expect(txExecuteRaw).toHaveBeenCalledTimes(1)
-    expect(txExecuteRaw.mock.calls[0][1]).toEqual([42])
+    expect(txExecuteRaw.mock.calls[0][0].values).toEqual([[42]])
     // 未落到顶层 prisma：证明入队参与调用方事务、与游戏变更原子提交
     expect(executeRawMock).not.toHaveBeenCalled()
   })
@@ -674,11 +676,11 @@ describe('enqueueSearchOutbox 事务性入队（C-full）', () => {
 
 describe('enqueueSearchOutboxBatch 批量事务性入队', () => {
   const sqlOf = (txExecuteRaw: ReturnType<typeof vi.fn>) =>
-    (txExecuteRaw.mock.calls[0][0] as readonly string[]).join('?')
+    txExecuteRaw.mock.calls[0][0].sql as string
 
   it('对传入的 client 以单条 SQL 批量 upsert，冲突从序列换发 seq', async () => {
     const txExecuteRaw = vi.fn().mockResolvedValue(2)
-    const tx = { $executeRaw: txExecuteRaw } as never
+    const tx = kunTxDouble({ execute: txExecuteRaw })
 
     await enqueueSearchOutboxBatch(tx, [7, 3, 7])
 
@@ -690,13 +692,13 @@ describe('enqueueSearchOutboxBatch 批量事务性入队', () => {
       "seq = nextval(pg_get_serial_sequence('search_outbox', 'seq'))"
     )
     // 去重（重复 id 同语句二次命中同行报 21000）且升序（统一锁序防死锁）
-    expect(txExecuteRaw.mock.calls[0][1]).toEqual([3, 7])
+    expect(txExecuteRaw.mock.calls[0][0].values).toEqual([[3, 7]])
   })
 
   it('应用写入 (默认) 复位失败记录: 内容变了, 被拒的那一版可能已经修好', async () => {
     const txExecuteRaw = vi.fn().mockResolvedValue(1)
 
-    await enqueueSearchOutboxBatch({ $executeRaw: txExecuteRaw } as never, [1])
+    await enqueueSearchOutboxBatch(kunTxDouble({ execute: txExecuteRaw }), [1])
 
     const sql = sqlOf(txExecuteRaw)
     expect(sql).toContain('attempts = 0')
@@ -708,7 +710,7 @@ describe('enqueueSearchOutboxBatch 批量事务性入队', () => {
     const txExecuteRaw = vi.fn().mockResolvedValue(1)
 
     await enqueueSearchOutboxBatch(
-      { $executeRaw: txExecuteRaw } as never,
+      kunTxDouble({ execute: txExecuteRaw }),
       [1],
       { mode: 'reconcile' }
     )
@@ -722,7 +724,7 @@ describe('enqueueSearchOutboxBatch 批量事务性入队', () => {
 
   it('空数组直接返回、不触库', async () => {
     const txExecuteRaw = vi.fn()
-    const tx = { $executeRaw: txExecuteRaw } as never
+    const tx = kunTxDouble({ execute: txExecuteRaw })
 
     await enqueueSearchOutboxBatch(tx, [])
 

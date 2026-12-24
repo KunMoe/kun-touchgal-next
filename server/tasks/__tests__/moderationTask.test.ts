@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { moderation_taskModel } from '~/prisma/generated/prisma/models'
+import type { KunRow } from '~/prisma/builder'
 import { KUN_MODERATION_VERDICT_CACHE_KEY } from '~/config/redis'
 import { MODERATION_VERDICT_CACHE_DURATION } from '~/constants/moderation'
 import { hashModerationTexts } from '~/server/moderation/prefilter'
@@ -27,7 +27,9 @@ const {
   markTaskManualMock: vi.fn()
 }))
 
-vi.mock('~/prisma', () => ({ prisma: {} }))
+vi.mock('~/prisma', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({})
+)
 vi.mock('~/lib/redis', () => ({ getKv: getKvMock, setKv: setKvMock }))
 vi.mock('~/lib/s3', () => ({ getFileFromS3: getFileFromS3Mock }))
 vi.mock('~/server/image/transcode', () => ({
@@ -60,7 +62,7 @@ const policy = loadModerationPolicy({
 } as unknown as NodeJS.ProcessEnv)
 
 const runTextTask = (
-  task: moderation_taskModel,
+  task: KunRow<'moderation_task'>,
   blacklistEntries: ModerationBlacklistEntry[],
   taskPolicy = policy
 ) => processTextTask(task, blacklistEntries, taskPolicy)
@@ -68,7 +70,7 @@ const runTextTask = (
 const makeTask = (
   contentType: string,
   payload: Record<string, unknown>
-): moderation_taskModel =>
+): KunRow<'moderation_task'> =>
   ({
     id: 1,
     content_type: contentType,
@@ -79,7 +81,7 @@ const makeTask = (
     retry: 0,
     picked_at: null,
     dry_run: false
-  }) as unknown as moderation_taskModel
+  }) as unknown as KunRow<'moderation_task'>
 
 // 模型收到的用户消息: 服务端标注字段的 JSON 封装
 const envelope = (view: AuditSegment[]) => buildModerationUserMessage(view)
@@ -121,7 +123,7 @@ beforeEach(() => {
   applyModerationVerdictMock.mockResolvedValue(undefined)
 })
 
-const expectBlacklisted = (task: moderation_taskModel) => {
+const expectBlacklisted = (task: KunRow<'moderation_task'>) => {
   expect(applyModerationVerdictMock).toHaveBeenCalledTimes(1)
   expect(applyModerationVerdictMock).toHaveBeenCalledWith({
     task,

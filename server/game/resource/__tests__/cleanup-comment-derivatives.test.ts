@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {}
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({})
+)
 
 vi.mock('~/server/game/cache', () => ({
   invalidateGameContentCache: vi.fn()
@@ -29,6 +29,7 @@ vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: vi.fn()
 }))
 
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 import { cleanupResourceCommentNotifications } from '~/server/game/resource/_helper'
 
 type CommentRow = {
@@ -56,10 +57,10 @@ const makeRow = (overrides: Partial<CommentRow> = {}): CommentRow => ({
 // 由调用方做), 这里直接抛错
 const makeTx = (rows: CommentRow[]) => ({
   game_comment: {
-    findMany: vi.fn().mockResolvedValue(rows)
+    all: vi.fn().mockResolvedValue(rows)
   },
   user_message: {
-    deleteMany: vi.fn().mockResolvedValue({ count: 0 })
+    deleteAndCount: vi.fn().mockResolvedValue(0)
   }
 })
 
@@ -75,13 +76,16 @@ describe('cleanupResourceCommentNotifications', () => {
       makeRow({ id: 12, user_id: 9, parent_id: 11, parent: { user_id: 7 } })
     ])
 
-    const commentIds = await cleanupResourceCommentNotifications(tx as any, 5)
+    const commentIds = await cleanupResourceCommentNotifications(
+      kunTxDouble(tx),
+      5
+    )
 
-    expect(tx.game_comment.findMany).toHaveBeenNthCalledWith(1, {
+    expect(tx.game_comment.all).toHaveBeenNthCalledWith(1, {
       where: { resource_id: { in: [5] } },
       select: { id: true }
     })
-    expect(tx.game_comment.findMany).toHaveBeenNthCalledWith(
+    expect(tx.game_comment.all).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({ where: { id: { in: [11, 12] } } })
     )
@@ -91,7 +95,7 @@ describe('cleanupResourceCommentNotifications', () => {
         '/game-10/resource/5?commentId=12'
       ]
     }
-    expect(tx.user_message.deleteMany.mock.calls).toEqual([
+    expect(tx.user_message.deleteAndCount.mock.calls).toEqual([
       [
         {
           where: {
@@ -118,17 +122,17 @@ describe('cleanupResourceCommentNotifications', () => {
     ])
 
     const commentIds = await cleanupResourceCommentNotifications(
-      tx as any,
+      kunTxDouble(tx),
       [5, 6, 8]
     )
 
-    expect(tx.game_comment.findMany).toHaveBeenCalledTimes(2)
-    expect(tx.game_comment.findMany).toHaveBeenNthCalledWith(1, {
+    expect(tx.game_comment.all).toHaveBeenCalledTimes(2)
+    expect(tx.game_comment.all).toHaveBeenNthCalledWith(1, {
       where: { resource_id: { in: [5, 6, 8] } },
       select: { id: true }
     })
-    expect(tx.user_message.deleteMany).toHaveBeenCalledTimes(2)
-    for (const [args] of tx.user_message.deleteMany.mock.calls) {
+    expect(tx.user_message.deleteAndCount).toHaveBeenCalledTimes(2)
+    for (const [args] of tx.user_message.deleteAndCount.mock.calls) {
       expect(args.where.link).toEqual({
         in: [
           '/game-10/resource/5?commentId=11',
@@ -143,10 +147,10 @@ describe('cleanupResourceCommentNotifications', () => {
     const tx = makeTx([])
 
     await expect(
-      cleanupResourceCommentNotifications(tx as any, 5)
+      cleanupResourceCommentNotifications(kunTxDouble(tx), 5)
     ).resolves.toEqual([])
 
-    expect(tx.game_comment.findMany).toHaveBeenCalledTimes(1)
-    expect(tx.user_message.deleteMany).not.toHaveBeenCalled()
+    expect(tx.game_comment.all).toHaveBeenCalledTimes(1)
+    expect(tx.user_message.deleteAndCount).not.toHaveBeenCalled()
   })
 })

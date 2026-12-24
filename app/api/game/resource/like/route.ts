@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { kunRequired } from '~/prisma/builder'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
 import { defineLikeTarget, setLike } from '~/app/api/game/_like'
@@ -15,35 +16,34 @@ const resourceLikeTarget = defineLikeTarget({
   load: async (id, viewer) =>
     decideContentAction(
       'resource',
-      await prisma.game_resource.findUnique({
-        where: { id },
-        include: {
-          game: { select: { name: true, unique_id: true } }
-        }
-      }),
+      await prisma.orm.public.game_resource
+        .where({ id })
+        .include('game', (game) =>
+          kunRequired(game.select('name', 'unique_id'))
+        )
+        .first(),
       viewer,
       'like'
     ),
   notFound: '未找到资源',
   insertLike: (tx, uid, resource) =>
-    tx.user_game_resource_like_relation.createMany({
-      data: { user_id: uid, resource_id: resource.id },
-      skipDuplicates: true
-    }),
+    tx.orm.public.user_game_resource_like_relation.createAndCount(
+      [{ user_id: uid, resource_id: resource.id }],
+      { onConflict: 'skip' }
+    ),
   deleteLike: (tx, uid, resource) =>
-    tx.user_game_resource_like_relation.deleteMany({
-      where: { user_id: uid, resource_id: resource.id }
-    }),
+    tx.orm.public.user_game_resource_like_relation
+      .where({ user_id: uid, resource_id: resource.id })
+      .deleteAndCount(),
   notice: (resource) => ({
     content: `赞了您在「${resource.game.name}」下发布的资源`,
     link: buildResourceLink(resource.game.unique_id, resource.id)
   }),
   // 改分区之前点的赞, 通知里带着当时的分区 (T55 之前的链接都带): 新旧形态一起认
-  noticeMatch: (resource) => ({
-    link: {
-      in: resourceLikeLinkVariants(resource.game.unique_id, resource.id)
-    }
-  }),
+  noticeMatch: (resource) => (message) =>
+    message.link.in(
+      resourceLikeLinkVariants(resource.game.unique_id, resource.id)
+    ),
   invalidate: (ctx, resource) =>
     recordKunChanges(ctx, [
       {

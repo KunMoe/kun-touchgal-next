@@ -1,6 +1,5 @@
 import { prisma } from '~/prisma/index'
-import { Prisma } from '~/prisma/generated/prisma/client'
-import type { moderation_taskModel } from '~/prisma/generated/prisma/models'
+import type { KunJson, KunRow } from '~/prisma/builder'
 import { createMessage } from '~/server/message/message'
 import { invalidateUserSession } from '~/server/auth/sessionCache'
 import { invalidateUnread } from '~/server/message/unread/cache'
@@ -9,6 +8,7 @@ import { copyObject, deleteFileFromS3 } from '~/lib/s3'
 import { kunServerEnv } from '~/config/env.server'
 import { kunLog } from '~/lib/log.server'
 import { toDependencyFailure } from '~/lib/resilience/failure'
+import { kunExisting } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
 import { pinGameRowsOfComments } from '~/server/db/locks'
 import { transitionComments } from '~/server/content/comment/transition'
@@ -35,13 +35,13 @@ import {
 } from '~/utils/content/transitions'
 
 export interface ApplyVerdictOptions {
-  task: moderation_taskModel
+  task: KunRow<'moderation_task'>
   approved: boolean
   // verdict m=1: 内容保持待审核, task 转人工复审, 等人工最终裁决
   manual?: boolean
   rejectCode?: string
   rejectReason?: string
-  verdict?: Prisma.InputJsonValue
+  verdict?: KunJson
   model?: string
   tokensIn?: number
   tokensOut?: number
@@ -58,23 +58,23 @@ export const markTaskManual = async (
   taskId: number,
   failure: { kind: ModerationFailureKind; reason: string }
 ) =>
-  prisma.moderation_task.updateMany({
-    where: { id: taskId, status: 'pending' },
-    data: {
+  prisma.orm.public.moderation_task
+    .where({ id: taskId, status: 'pending' })
+    .updateAndCount({
       status: 'manual',
       failure_kind: failure.kind,
       reject_reason: failure.reason.slice(0, 500)
-    }
-  })
+    })
 
 // 人工把转人工的任务重新丢回队列. 认领守卫同时要求 verdict 为空:
 // 否则与 worker 的 m=1 回写 (verdict 非空 + status manual) 构成分钟级 TOCTOU
 // 竞态——AI 拿不准转人工的任务会被重新丢回队列, 下一轮 worker 自动放行/拒绝,
 // 绕过人工最终裁决
 export const requeueModerationTask = async (taskId: number) =>
-  prisma.moderation_task.updateMany({
-    where: { id: taskId, status: 'manual', verdict: { equals: Prisma.DbNull } },
-    data: {
+  prisma.orm.public.moderation_task
+    .where({ id: taskId, status: 'manual' })
+    .where((task) => task.verdict.isNull())
+    .updateAndCount({
       status: 'pending',
       // 两份失败预算与失败类别一起清零: 重排是管理员说「再从头试一遍」
       retry: 0,
@@ -84,8 +84,7 @@ export const requeueModerationTask = async (taskId: number) =>
       // 清掉上次处理遗留的租约, 否则未过期的租约会阻塞重新认领
       picked_at: null,
       reject_reason: ''
-    }
-  })
+    })
 
 const resolveRejectReason = (rejectCode?: string, rejectReason?: string) =>
   rejectReason ||
@@ -164,29 +163,49 @@ export const applyModerationVerdict = async (
     // 后续查询自然落空
     if (!task.dry_run && !manual) {
       if (task.content_type === 'avatar' || task.content_type === 'bio') {
-        await tx.$executeRaw`SELECT id FROM "user" WHERE id = ${task.user_id} FOR UPDATE`
+        await tx.orm.public.user
+          .where({ id: task.user_id })
+          .select('id')
+          .forUpdate()
+          .all()
       } else {
-        await tx.$executeRaw`SELECT id FROM "user" WHERE id = ${task.user_id} FOR KEY SHARE`
+        await tx.orm.public.user
+          .where({ id: task.user_id })
+          .select('id')
+          .forKeyShare()
+          .all()
 
         switch (task.content_type) {
           case 'comment':
             // 评论行之前先钉住 game 行: 裁决让评论公开或下架时计数触发器要改它
             await pinGameRowsOfComments(tx, [contentId])
-            await tx.$executeRaw`SELECT id FROM game_comment WHERE id = ${contentId} FOR UPDATE`
+            await tx.orm.public.game_comment
+              .where({ id: contentId })
+              .select('id')
+              .forUpdate()
+              .all()
             break
           case 'rating':
-            await tx.$executeRaw`SELECT id FROM game_rating WHERE id = ${contentId} FOR UPDATE`
+            await tx.orm.public.game_rating
+              .where({ id: contentId })
+              .select('id')
+              .forUpdate()
+              .all()
             break
           case 'resource':
-            await tx.$executeRaw`SELECT id FROM game_resource WHERE id = ${contentId} FOR UPDATE`
+            await tx.orm.public.game_resource
+              .where({ id: contentId })
+              .select('id')
+              .forUpdate()
+              .all()
             break
         }
       }
     }
 
-    const claim = await tx.moderation_task.updateMany({
-      where: { id: task.id, status: fromStatus },
-      data: {
+    const claimed = await tx.orm.public.moderation_task
+      .where({ id: task.id, status: fromStatus })
+      .updateAndCount({
         status: taskStatus,
         // 裁决落定: 之前失败过的类别不再有意义 (否则 AI 拿不准转人工的任务会被
         // 管理端按失败类别归错类)
@@ -200,9 +219,8 @@ export const applyModerationVerdict = async (
         ...(tokensIn !== undefined ? { tokens_in: tokensIn } : {}),
         ...(tokensOut !== undefined ? { tokens_out: tokensOut } : {}),
         reviewed: taskStatus === 'manual' ? null : new Date()
-      }
-    })
-    if (claim.count === 0) {
+      })
+    if (claimed === 0) {
       return { claimed: false }
     }
 
@@ -250,32 +268,40 @@ export const applyModerationVerdict = async (
           if (!avatar) {
             throw new Error(MODERATION_PAYLOAD_UNREADABLE)
           }
-          await tx.user.update({
-            where: { id: task.user_id },
-            data: { avatar: avatar.avatarLink, avatar_status: 0 }
-          })
+          kunExisting(
+            await tx.orm.public.user
+              .where({ id: task.user_id })
+              .select('id')
+              .updateFirst({ avatar: avatar.avatarLink, avatar_status: 0 })
+          )
         } else {
           // pending 头像从未落地到 user.avatar (仍是旧头像), 拒绝时仅清除审核标记,
           // 保留用户原头像; pending S3 对象在提交后副作用中删除
-          await tx.user.update({
-            where: { id: task.user_id },
-            data: { avatar_status: 0 }
-          })
+          kunExisting(
+            await tx.orm.public.user
+              .where({ id: task.user_id })
+              .select('id')
+              .updateFirst({ avatar_status: 0 })
+          )
         }
         break
       }
       case 'bio': {
         if (approved) {
-          await tx.user.update({
-            where: { id: task.user_id },
-            data: { bio: text?.bio ?? '', bio_status: 0 }
-          })
+          kunExisting(
+            await tx.orm.public.user
+              .where({ id: task.user_id })
+              .select('id')
+              .updateFirst({ bio: text?.bio ?? '', bio_status: 0 })
+          )
         } else {
           // 新签名从未落地到 user.bio (仍是旧签名), 拒绝时仅清除审核标记, 保留原签名
-          await tx.user.update({
-            where: { id: task.user_id },
-            data: { bio_status: 0 }
-          })
+          kunExisting(
+            await tx.orm.public.user
+              .where({ id: task.user_id })
+              .select('id')
+              .updateFirst({ bio_status: 0 })
+          )
         }
         break
       }

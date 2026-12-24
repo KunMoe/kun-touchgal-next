@@ -1,10 +1,22 @@
+import {
+  calledMethod,
+  collectionModel,
+  kunTypeServices,
+  readContractModels,
+  unionMembers
+} from './prismaTypes.mjs'
+
 // 类型感知 lint 子集 (T40 门控片 G1): 这里的规则要 TypeScript 的类型信息才判断得了,
 // 仓库里其余规则都只看语法。
 //
-// 为什么留这几条: Prisma 的查询是惰性的 (PrismaPromise 不被 await / then / catch / finally,
-// 也没交给 $transaction([...]), 就不会发出), 漏写 await 的写入什么都不做, 而 mock 掉 prisma 的
-// 单测照样记到这次调用、照样通过; 取反的条件 `if (!异步检查())` 恒为假, tsc 自己不报
-// (TS2801 只管不取反的写法)。这两类只有类型感知的 lint 看得见。
+// 为什么留这几条:
+// - 没人等的 Promise: 失败没有人接, 事务里还可能在提交之后才发出。取反的条件 `if (!异步检查())`
+//   恒为假, tsc 自己不报 (TS2801 只管不取反的写法)
+// - Prisma 的一部分查询是惰性的 (.all()、createAll / updateAll / deleteAll、query(…)): 不取用就
+//   不会发出, 而 mock 掉 prisma 的单测照样通过
+// - 对有隐藏列的表漏写 select, 要到执行时才被客户端拒绝; kunRequired 套在可空的关系上, 类型不再
+//   提醒那个 null。这两件事在结果类型与 contract 里都看得见
+// 这几类只有类型感知的 lint 看得见。
 //
 // 代价 (2026-11-27 实测, 1643 个文件, 本机 16 GB): 全仓 lint 约 23 秒 → 38 秒 (建 program
 // 约 5 秒, no-floating-promises 约 7 秒, no-misused-promises 约 3 秒), 内存峰值约 1.2 GB →
@@ -19,9 +31,8 @@
 //   的断言判成多余, 全仓 --fix 之后 tsc 报 13 处错 (lib/oidc/siteLogout.ts 等 8 个文件)
 // - no-unsafe-return: 114 条里 98 条在测试文件里, 非测试的没有现成的故障路径
 //
-// 摘除: 删掉 eslint.config.mjs 里的 import 与展开 kunTypeAwareConfigs() 的那一行, 删掉
-// lint/__tests__/kunTypeAware.test.ts, 再跑一次 pnpm lint:prune。本文件留着:
-// kunInvariants.test.ts 还从这里导入 kunWithoutTypeInfo。
+// 类型服务由下面的 kunTypeAwareConfigs() 打开。lint/kunInvariants.mjs 里按类型认 Prisma 写入的几条
+// (enforce.prisma) 也靠它, 所以这一块不能单独摘掉: 摘掉之后那几条一运行就抛错。
 //
 // 不直接依赖 typescript-eslint: 规则按名字引用 eslint-config-next/typescript 已经注册的
 // 插件, 自己再注册一份会撞上 "Cannot redefine plugin"; 也不用 configs.*TypeChecked
@@ -35,41 +46,176 @@
 
 const TS_FILES = ['**/*.ts', '**/*.tsx']
 
-// no-floating-promises 的报文与 IDE 的第一个快速修复都是「加 void」, 而 void 不会去碰
-// then / catch / finally: `void prisma.x.update(…)` 永远不执行。这条规则把这个出口堵上。
-// 认的是类型上的 [Symbol.toStringTag]: 'PrismaPromise' (PrismaPromise 与各 model 的
-// Prisma__xxxClient 都带, 与运行时对象上的标记是同一个); 接了 .catch(…) 之后是普通 Promise, 不报
+/** @typedef {import('typescript').Type} Type */
+
+// Prisma 的惰性结果 (AsyncIterableResult): 被 await、逐行迭代或调 toArray() / first() 时才发出语句。
+// 它不是 Promise, no-floating-promises 看不见; 写成 void 同样不执行
 /** @type {import('eslint').Rule.RuleModule} */
-const kunNoVoidPrisma = {
+const kunNoIdleQuery = {
   meta: {
     type: 'problem',
     schema: [],
     messages: {
-      lazy: 'Prisma 的查询是惰性的, 只写 void 不会执行。要结果就 await; 不等结果就接 .catch(…) (事务里只能 await, 否则可能在提交之后才发出)'
+      idle: '这条查询是惰性的, 没人取用就不会执行, 写 void 也一样。要 await; 不等结果就接 .toArray().catch(…) (事务里只能 await, 否则可能在提交之后才发出)'
     }
   },
   create(context) {
-    const services = context.sourceCode.parserServices
-    if (!services?.program) {
-      throw new Error(
-        'kun-typed/no-void-prisma 需要类型信息 (parserOptions.projectService)'
+    const services = kunTypeServices(context)
+    const reportIdle = (expression) => {
+      const isLazy = unionMembers(services.getTypeAtLocation(expression)).some(
+        (type) => type.getSymbol()?.getName() === 'AsyncIterableResult'
       )
+      if (isLazy) {
+        context.report({ node: expression, messageId: 'idle' })
+      }
     }
-    const checker = services.program.getTypeChecker()
-    const isPrismaPromise = (type) =>
-      type.isUnion()
-        ? type.types.some(isPrismaPromise)
-        : checker.getPropertiesOfType(type).some((property) => {
-            if (!property.getName().startsWith('__@toStringTag')) {
-              return false
-            }
-            const tag = checker.getTypeOfSymbol(property)
-            return tag.isStringLiteral() && tag.value === 'PrismaPromise'
-          })
     return {
-      "UnaryExpression[operator='void']"(node) {
-        if (isPrismaPromise(services.getTypeAtLocation(node.argument))) {
-          context.report({ node, messageId: 'lazy' })
+      ExpressionStatement: (node) => reportIdle(node.expression),
+      "UnaryExpression[operator='void']": (node) => reportIdle(node.argument)
+    }
+  }
+}
+
+// 只能点名读取的表。与 prisma/columnPolicy.ts 的 KUN_HIDDEN_COLUMNS 是同一份名单
+// (lint 的配置导入不了带路径别名的 .ts), 由 lint/__tests__/kunTypeAware.test.ts 核对
+export const KUN_GUARDED_MODELS = ['user', 'oidc_client', 'shop_code']
+
+// 取回行的终结方法
+const ROW_TERMINALS = new Set([
+  'all',
+  'first',
+  'firstOrThrow',
+  'create',
+  'createAll',
+  'updateFirst',
+  'updateAll',
+  'deleteFirst',
+  'deleteAll',
+  'upsert'
+])
+
+// 对有隐藏列的表整行读取 (没写 select, 或 include 进来的关系没写), 执行时会被
+// prisma/hiddenColumnGuard.ts 拒绝。tsc 不报, mock 掉 prisma 的单测也未必走得到, 这里在结果类型上看
+/** @type {import('eslint').Rule.RuleModule} */
+const kunNoWholeRow = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      wholeRow:
+        '取回的 {{path}} 是整行, 而 {{model}} 有不该离开数据访问层的列, 执行时会被拒绝。写 .select(…) 点名要读的列 (关系写在 include 的回调里); 只要影响行数就用 updateAndCount / deleteAndCount / createAndCount'
+    }
+  },
+  create(context) {
+    const services = kunTypeServices(context)
+    const checker = services.program.getTypeChecker()
+
+    /** @type {(type: Type) => Type[]} */
+    const rowsIn = (type) =>
+      unionMembers(type).flatMap((member) => {
+        const element = checker.isArrayLikeType(member)
+          ? member.getNumberIndexType()
+          : undefined
+        return element ? rowsIn(element) : [member]
+      })
+
+    /** @type {(type: Type, model: string, path: string, node: import('estree').Node) => { model: string, path: string } | undefined} */
+    const findWholeRow = (type, model, path, node) => {
+      const { fields, relations } = readContractModels()[model]
+      for (const row of rowsIn(type)) {
+        const names = new Set(
+          checker.getPropertiesOfType(row).map((property) => property.getName())
+        )
+        if (
+          KUN_GUARDED_MODELS.includes(model) &&
+          Object.keys(fields).every((column) => names.has(column))
+        ) {
+          return { model, path }
+        }
+        for (const [relation, { to }] of Object.entries(relations)) {
+          if (!names.has(relation)) {
+            continue
+          }
+          const related = checker.getTypeOfSymbolAtLocation(
+            checker.getPropertyOfType(row, relation),
+            services.esTreeNodeToTSNodeMap.get(node)
+          )
+          const found = findWholeRow(
+            related,
+            to.model,
+            `${path}.${relation}`,
+            node
+          )
+          if (found) {
+            return found
+          }
+        }
+      }
+      return undefined
+    }
+
+    return {
+      CallExpression(node) {
+        if (!ROW_TERMINALS.has(calledMethod(node))) {
+          return
+        }
+        const model = collectionModel(
+          checker,
+          services.getTypeAtLocation(node.callee.object)
+        )
+        const result = checker.getAwaitedType(services.getTypeAtLocation(node))
+        const found =
+          model && result && findWholeRow(result, model, model, node)
+        if (found) {
+          context.report({ node, messageId: 'wholeRow', data: found })
+        }
+      }
+    }
+  }
+}
+
+// kunRequired 把关系上的 | null 从结果类型里去掉。只有外键非空的多对一关系当得起:
+// 套在可空的关系上, 类型说一定有, 运行时读到 null
+/** @type {import('eslint').Rule.RuleModule} */
+const kunRequiredRelation = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      optional:
+        '{{model}}.{{relation}} 可能没有对应的行, 不能套 kunRequired: 去掉它, 在用到的地方处理 null',
+      misplaced:
+        "kunRequired 只写在 .include('关系', (回调参数) => kunRequired(…)) 里: 离开 include 就核对不了这个关系是否必有"
+    }
+  },
+  create(context) {
+    const services = kunTypeServices(context)
+    const checker = services.program.getTypeChecker()
+    return {
+      "CallExpression[callee.name='kunRequired']"(node) {
+        const callback = node.parent
+        const include = callback.parent
+        const [relation, given] = include?.arguments ?? []
+        if (
+          callback.type !== 'ArrowFunctionExpression' ||
+          calledMethod(include) !== 'include' ||
+          given !== callback ||
+          typeof relation?.value !== 'string'
+        ) {
+          context.report({ node, messageId: 'misplaced' })
+          return
+        }
+        const model = collectionModel(
+          checker,
+          services.getTypeAtLocation(include.callee.object)
+        )
+        const declared = readContractModels()[model]?.relations[relation.value]
+        if (declared?.nullable !== false) {
+          context.report({
+            node,
+            messageId: 'optional',
+            data: { model: String(model), relation: relation.value }
+          })
         }
       }
     }
@@ -88,7 +234,9 @@ const TYPE_AWARE_RULES = {
     'error',
     { checksVoidReturn: { attributes: false } }
   ],
-  'kun-typed/no-void-prisma': 'error'
+  'kun-typed/no-idle-query': 'error',
+  'kun-typed/no-whole-row': 'error',
+  'kun-typed/required-relation': 'error'
 }
 
 export const KUN_TYPE_AWARE_RULE_NAMES = Object.keys(TYPE_AWARE_RULES)
@@ -103,7 +251,11 @@ export const kunTypeAwareConfigs = (tsconfigRootDir) => [
     plugins: {
       'kun-typed': {
         meta: { name: 'kun-typed' },
-        rules: { 'no-void-prisma': kunNoVoidPrisma }
+        rules: {
+          'no-idle-query': kunNoIdleQuery,
+          'no-whole-row': kunNoWholeRow,
+          'required-relation': kunRequiredRelation
+        }
       }
     },
     languageOptions: {
@@ -120,6 +272,8 @@ export const kunTypeAwareConfigs = (tsconfigRootDir) => [
 export const kunWithoutTypeInfo = {
   files: TS_FILES,
   languageOptions: { parserOptions: { projectService: false } },
+  // kunInvariants 里按类型执法的几条看到它就跳过那一部分 (没有类型信息又没有它时抛错)
+  settings: { kunWithoutTypeInfo: true },
   rules: Object.fromEntries(
     KUN_TYPE_AWARE_RULE_NAMES.map((rule) => [rule, 'off'])
   )

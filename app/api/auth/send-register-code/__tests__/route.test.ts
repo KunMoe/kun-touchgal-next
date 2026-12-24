@@ -41,10 +41,11 @@ vi.mock('~/lib/redis', () => ({
   getKv: getKvMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  // $queryRaw 是 server/identity/lookup.ts 按 lower() 的查重
-  prisma: { $queryRaw: queryRawMock }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    query: queryRawMock
+  })
+)
 
 import { POST } from '~/app/api/auth/send-register-code/route'
 

@@ -1,7 +1,7 @@
 import { settleOpenTasks } from '~/server/content/derivatives'
 import { recordContentChanges } from '~/server/content/changes'
 import { pinGameRowsOfComments } from '~/server/db/locks'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunUpdate } from '~/prisma/builder'
 import type { CommentStatus } from '~/constants/contentStatus'
 import type { OpenTasksPolicy } from '~/server/content/derivatives'
 import type { KunTxContext } from '~/server/db/tx'
@@ -17,25 +17,23 @@ export const transitionComments = async (
     from: readonly CommentStatus[]
     to: CommentStatus
     // 随状态一起写的字段 (申诉通过时写回申诉的正文)
-    data?: Omit<Prisma.game_commentUpdateManyMutationInput, 'status'>
+    data?: Omit<KunUpdate<'game_comment'>, 'status'>
     openTasks: OpenTasksPolicy
   }
 ) => {
   const { tx } = ctx
   await pinGameRowsOfComments(tx, ids)
-  const locked = await tx.$queryRaw<
-    Array<{
-      id: number
-      game_id: number
-      resource_id: number | null
-      status: CommentStatus
-    }>
-  >`
-    SELECT id, game_id, resource_id, status
-    FROM game_comment
-    WHERE id = ANY(${ids}::int[])
-    ORDER BY id
-    FOR UPDATE`
+  const locked = (await tx.orm.public.game_comment
+    .where((comment) => comment.id.in(ids))
+    .select('id', 'game_id', 'resource_id', 'status')
+    .orderBy((comment) => comment.id.asc())
+    .forUpdate()
+    .all()) as Array<{
+    id: number
+    game_id: number
+    resource_id: number | null
+    status: CommentStatus
+  }>
   const moving = locked.filter((row) => options.from.includes(row.status))
   if (!moving.length) {
     return []
@@ -43,10 +41,10 @@ export const transitionComments = async (
   const movingIds = moving.map((row) => row.id)
 
   // 行已在锁下按 from 过滤过; where 里的 status 是双保险
-  await tx.game_comment.updateMany({
-    where: { id: { in: movingIds }, status: { in: [...options.from] } },
-    data: { ...options.data, status: options.to }
-  })
+  await tx.orm.public.game_comment
+    .where((comment) => comment.id.in(movingIds))
+    .where((comment) => comment.status.in([...options.from]))
+    .updateAndCount({ ...options.data, status: options.to })
   await settleOpenTasks(tx, 'comment', movingIds, options.openTasks)
 
   recordContentChanges(

@@ -50,10 +50,10 @@ const seed = (
   lockedRows: ReturnType<typeof locked>[],
   subtree: ReturnType<typeof locked>[] = lockedRows
 ) => {
-  rec.on('game_comment.findUnique', snapshot)
-  rec.onRaw(/FOR UPDATE$/, lockedRows)
+  rec.on('game_comment.first', snapshot)
+  rec.on('game_comment.all FOR UPDATE', lockedRows)
   rec.onRaw(/^WITH RECURSIVE subtree/, subtree)
-  rec.on('game_comment.findMany', () =>
+  rec.on('game_comment.all', () =>
     subtree.map((row) => ({
       id: row.id,
       user_id: row.user_id,
@@ -69,9 +69,9 @@ const seed = (
 const snapshot = (status = 0) => ({ id: 11, user_id: 7, status })
 
 const expectNothingRemoved = () => {
-  expect(rec.labels()).not.toContain('game_comment.deleteMany')
-  expect(rec.labels()).not.toContain('user_message.deleteMany')
-  expect(rec.labels()).not.toContain('moderation_task.deleteMany')
+  expect(rec.labels()).not.toContain('game_comment.deleteAndCount')
+  expect(rec.labels()).not.toContain('user_message.deleteAndCount')
+  expect(rec.labels()).not.toContain('moderation_task.deleteAndCount')
   expect(commentPageMock).not.toHaveBeenCalled()
 }
 
@@ -119,27 +119,27 @@ describe('deleteComment 删除', () => {
     expect(
       rec
         .labels()
-        .map((label) => label.replace(/^(\$queryRaw|\$executeRaw): .*$/, '$1'))
+        .map((label) => label.replace(/^query: (WITH RECURSIVE \w+) .*$/, '$1'))
     ).toEqual([
-      // 评论行之前先钉住 game 行 (FOR KEY SHARE)
-      '$executeRaw',
-      '$queryRaw',
-      '$queryRaw',
-      '$queryRaw',
-      '$executeRaw',
-      'game_comment.findMany',
-      'user_message.deleteMany',
-      'user_message.deleteMany',
-      'game_comment.deleteMany',
-      'moderation_task.deleteMany',
-      'moderation_appeal.deleteMany',
-      'game_report.deleteMany'
+      // 评论行之前先钉住 game 行
+      'game.all FOR KEY SHARE',
+      'game_comment.all FOR UPDATE',
+      'WITH RECURSIVE subtree',
+      'WITH RECURSIVE subtree',
+      'game.all FOR NO KEY UPDATE',
+      'game_comment.all',
+      'user_message.deleteAndCount',
+      'user_message.deleteAndCount',
+      'game_comment.deleteAndCount',
+      'moderation_task.deleteAndCount',
+      'moderation_appeal.deleteAndCount',
+      'game_report.deleteAndCount'
     ])
     // 只删根, 回复随外键级联; 任务按整棵子树清
-    expect(rec.argsOf('game_comment.deleteMany')).toEqual([
+    expect(rec.argsOf('game_comment.deleteAndCount')).toEqual([
       { where: { id: { in: [11] } } }
     ])
-    expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_task.deleteAndCount')).toEqual([
       expect.objectContaining({
         where: expect.objectContaining({ content_id: { in: [11, 12] } })
       })
@@ -164,7 +164,7 @@ describe('deleteComment 删除', () => {
     expect(
       await deleteComment({ commentId: 11 }, kunTestActor({ uid: 9, role: 3 }))
     ).toEqual({})
-    expect(rec.labels()).toContain('game_comment.deleteMany')
+    expect(rec.labels()).toContain('game_comment.deleteAndCount')
   })
 })
 

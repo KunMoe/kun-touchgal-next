@@ -1,4 +1,4 @@
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { kunModels, kunRequired, kunSql, kunTables } from '~/prisma/builder'
 import { visibleSql } from '~/server/content/visibility'
 import { commentHtmlText } from '~/server/game/comment/html'
 import { toKunIsoDate } from '~/utils/isoDate'
@@ -6,67 +6,72 @@ import type { KunTx } from '~/prisma/index'
 import type { GameComment } from '~/types/api/game'
 import type { KunSafeHtml } from '~/types/content'
 import type { ContentViewer } from '~/utils/content/policy'
+import type { KunRowOf } from '~/prisma/builder'
 
 // 评论 DTO 只在这里产出: 评论分页, 以及发布与编辑的响应。前端拿发布 / 编辑的响应整条
 // 换进评论树 (components/game/comment/ 的 upsertComment / replaceComment), 所以写接口的
 // 响应必须与分页出自同一个投影、同一个映射, 树里的位置 (所在根评论、回复了谁) 也由服务端
 // 按分页的语义算
 
-export const commentDtoSelect = (gameId: number) =>
-  ({
-    id: true,
-    content: true,
-    content_html: true,
-    content_html_version: true,
-    is_spoiler: true,
-    status: true,
-    parent_id: true,
-    user_id: true,
-    game_id: true,
-    created: true,
-    updated: true,
-    user: {
-      select: {
-        id: true,
-        name: true,
-        avatar: true
-      }
-    },
-    game: {
-      select: {
-        unique_id: true
-      }
-    },
-    // game_id 过滤对根评论与后代评论恒真, 勿删: 无外层条件时 Prisma 把 _count
-    // 编译成点赞表整表 GROUP BY, 有它才下推成按本 game 聚合
-    _count: {
-      select: { like_by: { where: { comment: { game_id: gameId } } } }
-    }
-  }) satisfies Prisma.game_commentSelect
+const commentUserSelect = kunModels.user.fragment((users) =>
+  users.select('id', 'name', 'avatar')
+)
 
-// 发布与编辑写入之后读回这一行: 再带上父评论 (推出它在树里的位置) 与操作者自己的点赞关系。
-// gameId 取行自己的 game_id: 对不上的话上面的过滤把这一行的点赞全滤掉
-export const commentWriteSelect = (gameId: number, uid: number) =>
-  ({
-    ...commentDtoSelect(gameId),
-    like_by: { where: { user_id: uid }, select: { user_id: true } },
-    parent: {
-      select: {
-        id: true,
-        parent_id: true,
-        game_id: true,
-        user: { select: { id: true, name: true, avatar: true } }
-      }
-    }
-  }) satisfies Prisma.game_commentSelect
+export const commentDtoSelect = kunModels.game_comment.fragment((comments) =>
+  comments
+    .select(
+      'id',
+      'content',
+      'content_html',
+      'content_html_version',
+      'is_spoiler',
+      'status',
+      'parent_id',
+      'user_id',
+      'game_id',
+      'created',
+      'updated'
+    )
+    .include('user', (user) => kunRequired(user.with(commentUserSelect)))
+    .include('game', (game) => kunRequired(game.select('unique_id')))
+    .include('like_by', (like) => like.count())
+)
 
-type CommentDtoRow = Prisma.game_commentGetPayload<{
-  select: ReturnType<typeof commentDtoSelect>
-}>
+// 发布与编辑写入之后读回这一行: 再带上父评论 (推出它在树里的位置) 与操作者自己的点赞关系
+export const commentWriteSelect = (uid: number) =>
+  kunModels.game_comment.fragment((comments) =>
+    comments
+      .select(
+        'id',
+        'content',
+        'content_html',
+        'content_html_version',
+        'is_spoiler',
+        'status',
+        'parent_id',
+        'user_id',
+        'game_id',
+        'created',
+        'updated'
+      )
+      .include('user', (user) => kunRequired(user.with(commentUserSelect)))
+      .include('game', (game) => kunRequired(game.select('unique_id')))
+      .include('like_by', (like) =>
+        like.combine({
+          total: like.count(),
+          mine: like.where({ user_id: uid }).select('user_id')
+        })
+      )
+      .include('parent', (parent) =>
+        parent
+          .select('id', 'parent_id', 'game_id')
+          .include('user', (user) => kunRequired(user.with(commentUserSelect)))
+      )
+  )
 
-type CommentWriteRow = Prisma.game_commentGetPayload<{
-  select: ReturnType<typeof commentWriteSelect>
-}>
+type CommentDtoRow = KunRowOf<typeof commentDtoSelect>
+
+type CommentWriteRow = KunRowOf<ReturnType<typeof commentWriteSelect>>
 
 // 评论在树里的位置。树只有两层: 根评论的全部后代都摊平在它的 reply 里, 所以 rootId 是
 // 所在根评论的 id (根评论自己为 null), replyToUser 是直接父评论的作者 (直接回复根评论时为 null)
@@ -84,8 +89,12 @@ const toKunUser = (user: KunUser): KunUser => ({
 // html 由调用方给: 分页取落库的或回落重渲染的 (html.ts 的 resolveCommentHtml), 写入取这次
 // 渲染的。摘要只在这里由 html 派生
 export const toGameComment = (
-  row: CommentDtoRow,
-  ctx: CommentThread & { html: KunSafeHtml; isLike: boolean },
+  row: Omit<CommentDtoRow, 'like_by'>,
+  ctx: CommentThread & {
+    html: KunSafeHtml
+    likeCount: number
+    isLike: boolean
+  },
   reply: GameComment[] = []
 ): GameComment => ({
   id: row.id,
@@ -95,7 +104,7 @@ export const toGameComment = (
   isLike: ctx.isLike,
   isSpoiler: row.is_spoiler,
   status: row.status,
-  likeCount: row._count.like_by,
+  likeCount: ctx.likeCount,
   parentId: ctx.rootId,
   replyToId: row.parent_id,
   userId: row.user_id,
@@ -126,25 +135,32 @@ export const findCommentRoot = async (
   visibleTo?: ContentViewer
 ): Promise<CommentRoot | null> => {
   const visible = (alias: 'game_comment' | 'gc') =>
-    visibleTo ? visibleSql('comment', visibleTo, alias) : Prisma.sql`TRUE`
-  const rows = await db.$queryRaw<CommentRoot[]>`
-    WITH RECURSIVE ancestors AS (
+    visibleTo
+      ? visibleSql('comment', visibleTo, alias)
+      : kunSql`TRUE`.returns('pg/bool@1')
+  const { id, game_id, parent_id, resource_id, created } =
+    kunTables.game_comment.columns
+  const rows = await db.query(
+    kunSql`
+      WITH RECURSIVE ancestors AS (
+        SELECT id, game_id, parent_id, resource_id, created
+        FROM game_comment
+        WHERE id = ${commentId} AND game_id = ${gameId}
+          AND ${visible('game_comment')}
+        UNION ALL
+        SELECT gc.id, gc.game_id, gc.parent_id, gc.resource_id, gc.created
+        FROM game_comment gc
+        INNER JOIN ancestors a ON gc.id = a.parent_id
+        WHERE gc.game_id = ${gameId}
+          AND ${visible('gc')}
+      )
       SELECT id, game_id, parent_id, resource_id, created
-      FROM game_comment
-      WHERE id = ${commentId} AND game_id = ${gameId}
-        AND ${visible('game_comment')}
-      UNION ALL
-      SELECT gc.id, gc.game_id, gc.parent_id, gc.resource_id, gc.created
-      FROM game_comment gc
-      INNER JOIN ancestors a ON gc.id = a.parent_id
-      WHERE gc.game_id = ${gameId}
-        AND ${visible('gc')}
-    )
-    SELECT id, game_id, parent_id, resource_id, created
-    FROM ancestors
-    WHERE parent_id IS NULL
-    LIMIT 1
-  `
+      FROM ancestors
+      WHERE parent_id IS NULL
+      LIMIT 1`
+      .returnsRow({ id, game_id, parent_id, resource_id, created })
+      .build()
+  )
   return rows[0] ?? null
 }
 
@@ -181,6 +197,7 @@ export const toWrittenComment = async (
 ): Promise<GameComment> =>
   toGameComment(row, {
     html,
-    isLike: row.like_by.length > 0,
+    likeCount: row.like_by.total,
+    isLike: row.like_by.mine.length > 0,
     ...(await resolveCommentThread(db, row.parent))
   })

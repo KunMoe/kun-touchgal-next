@@ -21,16 +21,10 @@ export const deleteComment = async (
   input: z.infer<typeof commentIdSchema>,
   actor: KunActor
 ) => {
-  const found = await prisma.game_comment.findUnique({
-    where: {
-      id: input.commentId
-    },
-    select: {
-      id: true,
-      user_id: true,
-      status: true
-    }
-  })
+  const found = await prisma.orm.public.game_comment
+    .where({ id: input.commentId })
+    .select('id', 'user_id', 'status')
+    .first()
   const decision = decideContentAction('comment', found, actor, 'delete')
   if (!decision.ok) {
     return decision.message

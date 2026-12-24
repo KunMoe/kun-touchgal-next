@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 const {
   outboxFindManyMock,
@@ -20,16 +21,16 @@ const {
   withJobLeaseMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    $executeRaw: executeRawMock,
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    execute: executeRawMock,
     s3_deletion_outbox: {
-      findMany: outboxFindManyMock,
-      deleteMany: outboxDeleteManyMock,
-      updateMany: outboxUpdateManyMock
+      all: outboxFindManyMock,
+      deleteAndCount: outboxDeleteManyMock,
+      updateAndCount: outboxUpdateManyMock
     }
-  }
-}))
+  })
+)
 
 // 引用判定的 SQL 语义 (content 尾段、patch/1 与 patch/10 的边界) 由 s3Outbox.db.test.ts
 // 在真实 PostgreSQL 上守护; 这里只测 drain 怎么用它的结论
@@ -65,8 +66,8 @@ const progressMock = vi.fn()
 beforeEach(() => {
   vi.mocked(kunLog).mockReset()
   outboxFindManyMock.mockReset().mockResolvedValue([])
-  outboxDeleteManyMock.mockReset().mockResolvedValue({ count: 1 })
-  outboxUpdateManyMock.mockReset().mockResolvedValue({ count: 1 })
+  outboxDeleteManyMock.mockReset().mockResolvedValue(1)
+  outboxUpdateManyMock.mockReset().mockResolvedValue(1)
   executeRawMock.mockReset().mockResolvedValue(0)
   deleteFileFromS3Mock.mockReset().mockResolvedValue(undefined)
   deleteFilesFromS3Mock
@@ -96,19 +97,17 @@ beforeEach(() => {
 describe('enqueueS3Deletion 事务性入队', () => {
   it('在传入的 client（事务 tx）上执行一条去重、排序后的 upsert', async () => {
     const txExecuteRaw = vi.fn().mockResolvedValue(2)
-    const tx = { $executeRaw: txExecuteRaw } as never
+    const tx = kunTxDouble({ execute: txExecuteRaw })
 
     await enqueueS3Deletion(tx, ['b', 'a', 'b'])
 
     expect(txExecuteRaw).toHaveBeenCalledTimes(1)
-    const [strings, keys] = txExecuteRaw.mock.calls[0]
+    const [{ sql, values }] = txExecuteRaw.mock.calls[0]
     // 同语句重复 key 会报 21000; 排序统一锁序
-    expect(keys).toEqual(['a', 'b'])
-    // 重复入队递增认领令牌, 而不是 skipDuplicates 式的静默合并
-    expect((strings as string[]).join('?')).toContain(
-      'ON CONFLICT (s3_key) DO UPDATE'
-    )
-    expect((strings as string[]).join('?')).toContain(
+    expect(values[0]).toEqual(['a', 'b'])
+    // 重复入队递增认领令牌, 而不是 onConflict: 'skip' 式的静默合并
+    expect(sql).toContain('ON CONFLICT (s3_key) DO UPDATE')
+    expect(sql).toContain(
       "seq = nextval(pg_get_serial_sequence('s3_deletion_outbox', 'seq'))"
     )
     // 未落到顶层 prisma：证明入队参与调用方事务、与行删除原子提交
@@ -117,14 +116,15 @@ describe('enqueueS3Deletion 事务性入队', () => {
 
   it('不传 delayMs 时时刻参数为 NULL (立即); 传了就按毫秒交给库算, 合并取更早、立即优先', async () => {
     const txExecuteRaw = vi.fn().mockResolvedValue(1)
-    const tx = { $executeRaw: txExecuteRaw } as never
+    const tx = kunTxDouble({ execute: txExecuteRaw })
 
     await enqueueS3Deletion(tx, ['a'])
     await enqueueS3Deletion(tx, ['a'], { delayMs: 86_400_000 })
 
-    expect(txExecuteRaw.mock.calls[0][2]).toBeNull()
-    expect(txExecuteRaw.mock.calls[1][2]).toBe(86_400_000)
-    const sql = (txExecuteRaw.mock.calls[1][0] as string[]).join('?')
+    const [now, delayed] = txExecuteRaw.mock.calls.map(([call]) => call)
+    expect(now.values).toEqual([['a'], null])
+    expect(delayed.values).toEqual([['a'], 86_400_000])
+    const { sql } = delayed
     expect(sql).toContain(
       "(now() AT TIME ZONE 'UTC') + ?::bigint * interval '1 millisecond'"
     )
@@ -135,7 +135,7 @@ describe('enqueueS3Deletion 事务性入队', () => {
 
   it('空 keys 时不触库', async () => {
     const txExecuteRaw = vi.fn()
-    const tx = { $executeRaw: txExecuteRaw } as never
+    const tx = kunTxDouble({ execute: txExecuteRaw })
 
     await enqueueS3Deletion(tx, [])
 

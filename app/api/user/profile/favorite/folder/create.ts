@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { kunCount } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
 import { lockAdvisory } from '~/server/db/locks'
 import { createFavoriteFolderSchema } from '~/validations/user'
@@ -15,26 +16,21 @@ export const createFolder = async (
       // 按 uid 串行新建收藏夹 (LOCK_PROTOCOL 规则 A), 让数量上限在并发下成立
       await lockAdvisory(tx, 'favoriteFolderCreate', uid)
 
-      const folderCount = await tx.user_game_favorite_folder.count({
-        where: { user_id: uid }
-      })
+      const folderCount = await kunCount(
+        tx.orm.public.user_game_favorite_folder.where({ user_id: uid })
+      )
       if (folderCount >= USER_FAVORITE_GAME_FOLDER_LIMIT) {
         fail(`您最多创建 ${USER_FAVORITE_GAME_FOLDER_LIMIT} 个收藏文件夹`)
       }
 
-      const folder = await tx.user_game_favorite_folder.create({
-        data: {
+      const folder = await tx.orm.public.user_game_favorite_folder
+        .include('game', (favorite) => favorite.count())
+        .create({
           name: input.name,
           description: input.description,
           is_public: input.isPublic,
           user_id: uid
-        },
-        include: {
-          _count: {
-            select: { game: true }
-          }
-        }
-      })
+        })
 
       const response: UserFavoriteGameFolder = {
         name: folder.name,
@@ -42,15 +38,15 @@ export const createFolder = async (
         description: folder.description,
         is_public: folder.is_public,
         isAdd: false,
-        _count: folder._count
+        _count: { game: folder.game }
       }
 
       return response
     },
     {
-      // 该表唯一约束只有 [user_id, name], P2002 必为同名, 无需读 meta 区分字段
+      // 该表唯一约束只有 [user_id, name], 命中必为同名, 无需区分约束名
       violations: {
-        P2002: '您已有同名的收藏夹, 请更换名称'
+        unique: '您已有同名的收藏夹, 请更换名称'
       }
     }
   )

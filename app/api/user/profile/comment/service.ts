@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { getUserInfoSchema } from '~/validations/user'
 import { commentExcerpt } from '~/server/game/comment/html'
@@ -8,6 +9,7 @@ import type { UserComment } from '~/types/api/user'
 import { isContentVisible } from '~/utils/content/policy'
 import { commentContainerWhere } from '~/server/content/visibility'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import { toKunIsoDate } from '~/utils/isoDate'
 
 export const getUserComment = async (
@@ -16,39 +18,32 @@ export const getUserComment = async (
 ) => {
   const { uid } = input
   // 评论自身可见, 且所属资源 (若有) 对 viewer 可见: 资源被隐藏或仍在待审时, 它下面的评论不列出
-  const visibilityWhere = commentContainerWhere(viewer)
+  const matched = prisma.orm.public.game_comment
+    .where({ user_id: uid })
+    .where(commentContainerWhere(viewer))
 
   const [data, total] = await Promise.all([
-    prisma.game_comment.findMany({
-      where: { user_id: uid, ...visibilityWhere },
-      select: {
-        id: true,
-        content: true,
-        content_html: true,
-        content_html_version: true,
-        user_id: true,
-        game_id: true,
-        resource_id: true,
-        created: true,
-        game: { select: GameRefSelectField },
-        parent: {
-          select: {
-            status: true,
-            user_id: true,
-            user: { select: { name: true } }
-          }
-        },
-        // user_id 过滤对返回行恒真, 勿删: 无外层条件时 Prisma 把 _count
-        // 编译成点赞表整表 GROUP BY, 有它才下推成按该用户聚合
-        _count: {
-          select: { like_by: { where: { comment: { user_id: uid } } } }
-        }
-      },
-      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
-    }),
-    prisma.game_comment.count({
-      where: { user_id: uid, ...visibilityWhere }
-    })
+    matched
+      .select(
+        'id',
+        'content',
+        'content_html',
+        'content_html_version',
+        'user_id',
+        'game_id',
+        'resource_id',
+        'created'
+      )
+      .include('game', (game) => kunRequired(game.with(GameRefSelectField)))
+      .include('parent', (parent) =>
+        parent
+          .select('status', 'user_id')
+          .include('user', (user) => kunRequired(user.select('name')))
+      )
+      .include('like_by', (like) => like.count())
+      .with(kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]))
+      .all(),
+    kunCount(matched)
   ])
 
   const comments: UserComment[] = data.map((comment) => {
@@ -60,7 +55,7 @@ export const getUserComment = async (
       id: comment.id,
       gameUniqueId: comment.game.unique_id,
       content: commentExcerpt(comment, 233),
-      like: comment._count.like_by,
+      like: comment.like_by,
       userId: comment.user_id,
       gameId: comment.game_id,
       resourceId: comment.resource_id,

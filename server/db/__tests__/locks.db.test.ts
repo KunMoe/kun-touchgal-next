@@ -9,7 +9,11 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
 
 // server/db/locks.ts 的两把锁在真实 PostgreSQL 上的样子 (运行方式见 dbContract.ts)。
 // 1. game 聚合的重算只剩 game 行锁这一把互斥量: 行锁被别人拿着时, 重算必须停在它的第一条
@@ -72,12 +76,14 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
     // 先收连接: 失败的用例可能还握着锁, 不收的话下面的删除会一直等
     await Promise.all(clients.splice(0).map((client) => client.end()))
     // Galgame 与资源都随 user 级联
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
+    await prisma.orm.public.user
+      .where((user) => user.id.in(createdUserIds))
+      .deleteAndCount()
     createdUserIds = []
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const connect = async () => {
@@ -114,34 +120,28 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
   }
 
   it('聚合重算停在 game 行锁上: 对方提交之前不读资源, 放行后按提交后的资源集写三列; 不取退役的 481001 通告锁', async () => {
-    const user = await prisma.user.create({
-      data: {
-        name: randomUUID().slice(0, 17),
-        email: `${randomUUID()}@example.com`,
-        password: 'hash'
-      }
+    const user = await prisma.orm.public.user.select('id').create({
+      name: randomUUID().slice(0, 17),
+      email: `${randomUUID()}@example.com`,
+      password: 'hash'
     })
     createdUserIds.push(user.id)
-    const game = await prisma.game.create({
-      data: {
-        unique_id: randomUUID().slice(0, 8),
-        name: 'game aggregate lock',
-        user_id: user.id,
-        type: ['before'],
-        language: ['before'],
-        platform: ['before']
-      }
+    const game = await prisma.orm.public.game.create({
+      unique_id: randomUUID().slice(0, 8),
+      name: 'game aggregate lock',
+      user_id: user.id,
+      type: ['before'],
+      language: ['before'],
+      platform: ['before']
     })
-    const resource = await prisma.game_resource.create({
-      data: {
-        section: 'galgame',
-        type: ['before'],
-        language: ['before'],
-        platform: ['before'],
-        emulator_type: [],
-        user_id: user.id,
-        game_id: game.id
-      }
+    const resource = await prisma.orm.public.game_resource.create({
+      section: 'galgame',
+      type: ['before'],
+      language: ['before'],
+      platform: ['before'],
+      emulator_type: [],
+      user_id: user.id,
+      game_id: game.id
     })
 
     const [holder, observer, retired] = [
@@ -166,7 +166,7 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
       const waiter = await waitForLockWaiter(observer, holder)
       // 停在锁语句上, 不是读完资源之后停在末尾的 UPDATE 上
       expect(waiter.query.replace(/\s+/g, ' ').trim()).toBe(
-        'SELECT id FROM game WHERE id = ANY($1::int[]) ORDER BY id FOR NO KEY UPDATE'
+        'SELECT "game"."id" AS "id" FROM "public"."game" WHERE "game"."id" IN ($1) ORDER BY "game"."id" ASC FOR NO KEY UPDATE OF "game"'
       )
 
       // 持锁的一方改掉资源的三列: 不改 status, 计数触发器不动
@@ -184,10 +184,10 @@ describe.skipIf(!dbContractUrl)('locks on real PostgreSQL', () => {
     await pending
 
     expect(
-      await prisma.game.findUnique({
-        where: { id: game.id },
-        select: { type: true, language: true, platform: true }
-      })
+      await prisma.orm.public.game
+        .where({ id: game.id })
+        .select('type', 'language', 'platform')
+        .first()
     ).toEqual({ type: ['after'], language: ['after'], platform: ['after'] })
   })
 

@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
+import {
+  foreignKeyViolation,
+  uniqueViolation
+} from '~/prisma/__tests__/support/dbErrors'
 
 const {
   findUniqueMock,
@@ -24,12 +28,12 @@ const transactionClient = {
   }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_rating: { findUnique: findUniqueMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_rating: { first: findUniqueMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/game/rating/stat', () => ({
   recomputeGameRatingStat: recomputeOneMock
@@ -68,15 +72,8 @@ const rating = {
   updated: created,
   game: { unique_id: 'game-10' },
   user: { id: 7, name: 'user', avatar: 'avatar' },
-  _count: { like: 0 },
-  like: []
+  like: { total: 0, mine: [] }
 }
-
-const prismaKnownError = (code: string) =>
-  new Prisma.PrismaClientKnownRequestError('constraint failed', {
-    code,
-    clientVersion: 'test'
-  })
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -104,7 +101,7 @@ beforeEach(() => {
   recomputeOneMock.mockImplementation(
     async (gameId: number, tx: typeof transactionClient) => {
       expect(gameId).toBe(10)
-      expect(tx).toBe(transactionClient)
+      expect(tx).toBe(kunTxDouble(transactionClient))
       events.push('recompute')
     }
   )
@@ -116,7 +113,10 @@ describe('public game rating write transactions', () => {
 
     await createGameRating(createInput, kunTestActor({ uid: 7, role: 2 }))
 
-    expect(recomputeOneMock).toHaveBeenCalledWith(10, transactionClient)
+    expect(recomputeOneMock).toHaveBeenCalledWith(
+      10,
+      kunTxDouble(transactionClient)
+    )
     expect(events).toEqual([
       'transaction-start',
       'recompute',
@@ -150,7 +150,7 @@ describe('public game rating write transactions', () => {
 
   it('并发重复评价撞唯一约束时返回业务错误而非抛出', async () => {
     findUniqueMock.mockResolvedValueOnce(null)
-    createMock.mockRejectedValueOnce(prismaKnownError('P2002'))
+    createMock.mockRejectedValueOnce(uniqueViolation())
 
     await expect(
       createGameRating(createInput, kunTestActor({ uid: 7, role: 2 }))
@@ -160,14 +160,14 @@ describe('public game rating write transactions', () => {
 
   it('游戏外键失效时返回未找到 Galgame', async () => {
     findUniqueMock.mockResolvedValueOnce(null)
-    createMock.mockRejectedValueOnce(prismaKnownError('P2003'))
+    createMock.mockRejectedValueOnce(foreignKeyViolation())
 
     await expect(
       createGameRating(createInput, kunTestActor({ uid: 7, role: 2 }))
     ).resolves.toBe('未找到 Galgame')
   })
 
-  it('无关的 prisma 错误继续抛出', async () => {
+  it('无关的数据库错误继续抛出', async () => {
     findUniqueMock.mockResolvedValueOnce(null)
     createMock.mockRejectedValueOnce(new Error('connection lost'))
 

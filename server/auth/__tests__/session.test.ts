@@ -18,9 +18,11 @@ const { findUniqueMock, userUpdateMock, cookieSetMock, stampMode } = vi.hoisted(
 )
 
 vi.mock('~/lib/redis', () => redis.module)
-vi.mock('~/prisma/index', () => ({
-  prisma: { user: { findUnique: findUniqueMock, update: userUpdateMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { first: findUniqueMock, updateFirst: userUpdateMock }
+  })
+)
 vi.mock('next/headers', () => ({
   cookies: async () => ({ set: cookieSetMock })
 }))
@@ -175,7 +177,7 @@ describe('establishKunSession', () => {
     )
     expect(userUpdateMock).toHaveBeenCalledWith({
       where: { id: UID },
-      data: { last_login_time: { set: String(T0) } }
+      data: { last_login_time: String(T0) }
     })
     expect(redis.has(`session:user:last-active:${UID}`)).toBe(true)
   })

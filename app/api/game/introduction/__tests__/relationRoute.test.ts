@@ -7,9 +7,11 @@ const { gameFindUniqueMock, invalidateContentMock, queueSearchSyncMock } =
     queueSearchSyncMock: vi.fn()
   }))
 
-vi.mock('~/prisma', () => ({
-  prisma: { game: { findUnique: gameFindUniqueMock } }
-}))
+vi.mock('~/prisma', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: gameFindUniqueMock }
+  })
+)
 
 vi.mock('~/server/game/cache', () => ({
   invalidateGameContentCache: invalidateContentMock

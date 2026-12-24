@@ -29,6 +29,7 @@ vi.mock('~/server/content/comment/publish', () => ({
   onCommentPublished: vi.fn()
 }))
 
+import { lockingRead } from '~/server/db/__tests__/recordingTransaction'
 import { kunTx } from '~/server/db/tx'
 import {
   executeRatingRemoval,
@@ -39,12 +40,10 @@ import type {
   RatingRemovalPlan
 } from '~/server/content/rating/remove'
 
-const GAME_LOCK =
-  '$executeRaw: SELECT id FROM game WHERE id IN ( SELECT game_id FROM game_rating WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
-const RATING_LOCK =
-  '$queryRaw: SELECT id, user_id, game_id, status FROM game_rating WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
-const STAT_LOCK_PREFIX = '$executeRaw: SELECT pg_advisory_xact_lock('
-const STAT_UPSERT_PREFIX = '$executeRaw: INSERT INTO game_rating_stat'
+const GAME_LOCK = 'game.all FOR KEY SHARE'
+const RATING_LOCK = 'game_rating.all FOR UPDATE'
+const STAT_LOCK_PREFIX = 'execute: SELECT pg_advisory_xact_lock('
+const STAT_UPSERT_PREFIX = 'execute: INSERT INTO game_rating_stat'
 
 const row = (id: number, gameId: number, status = 0) => ({
   id,
@@ -54,10 +53,7 @@ const row = (id: number, gameId: number, status = 0) => ({
 })
 
 const seed = (locked: ReturnType<typeof row>[]) => {
-  rec.onRaw(
-    /FROM game_rating WHERE id = ANY\(\?::int\[\]\) ORDER BY id FOR UPDATE$/,
-    locked
-  )
+  rec.on(RATING_LOCK, locked)
 }
 
 // 统计重算的两条原生语句只看前缀
@@ -99,17 +95,17 @@ describe('评价删除的语句顺序', () => {
     expect(shortLabels()).toEqual([
       GAME_LOCK,
       RATING_LOCK,
-      'game_rating.deleteMany',
-      'moderation_task.deleteMany',
-      'moderation_appeal.deleteMany',
-      'game_report.deleteMany',
+      'game_rating.deleteAndCount',
+      'moderation_task.deleteAndCount',
+      'moderation_appeal.deleteAndCount',
+      'game_report.deleteAndCount',
       'stat.lock',
       'stat.upsert'
     ])
-    expect(rec.argsOf('game_rating.deleteMany')).toEqual([
+    expect(rec.argsOf('game_rating.deleteAndCount')).toEqual([
       { where: { id: { in: [5] } } }
     ])
-    expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_task.deleteAndCount')).toEqual([
       {
         where: {
           content_type: 'rating',
@@ -119,7 +115,7 @@ describe('评价删除的语句顺序', () => {
       }
     ])
     // 孤儿举报: 目标已被级联置空且仍未处理
-    expect(rec.argsOf('game_report.deleteMany')).toEqual([
+    expect(rec.argsOf('game_report.deleteAndCount')).toEqual([
       { where: { target_type: 'rating', status: 0, rating_id: null } }
     ])
   })
@@ -129,9 +125,19 @@ describe('评价删除的语句顺序', () => {
 
     await remove([3, 1, 2])
 
-    expect(rec.argsOf(GAME_LOCK)).toEqual([[[3, 1, 2]]])
-    expect(rec.argsOf(RATING_LOCK)).toEqual([[[3, 1, 2]]])
-    expect(rec.argsOf('game_rating.deleteMany')).toEqual([
+    const ids = { id: { in: [3, 1, 2] } }
+    expect(rec.argsOf(GAME_LOCK)).toEqual([
+      lockingRead(GAME_LOCK, { rating: { some: ids } })
+    ])
+    expect(rec.argsOf(RATING_LOCK)).toEqual([
+      lockingRead(RATING_LOCK, ids, {
+        id: true,
+        user_id: true,
+        game_id: true,
+        status: true
+      })
+    ])
+    expect(rec.argsOf('game_rating.deleteAndCount')).toEqual([
       { where: { id: { in: [1, 2, 3] } } }
     ])
   })
@@ -146,7 +152,7 @@ describe('评价删除的语句顺序', () => {
       .labels()
       .find((label) => label.startsWith(STAT_LOCK_PREFIX)) as string
     // 通告锁与重算的参数里只有游戏 10
-    expect(rec.argsOf(statLock)).toEqual([[481002, [10]]])
+    expect(rec.argsOf(statLock)).toEqual([[481002, '10']])
   })
 
   it('删掉的全是隐藏或待审评价时不重算统计', async () => {
@@ -164,7 +170,7 @@ describe('评价删除的语句顺序', () => {
 
     await remove([5], undefined, 'caller')
 
-    expect(rec.labels()).not.toContain('game_report.deleteMany')
+    expect(rec.labels()).not.toContain('game_report.deleteAndCount')
   })
 })
 
@@ -178,10 +184,10 @@ describe('守卫在行锁下判定', () => {
     expect(deletedIds).toEqual([5])
     expect(shortLabels()).toEqual([
       RATING_LOCK,
-      'game_rating.deleteMany',
-      'moderation_task.deleteMany',
-      'moderation_appeal.deleteMany',
-      'game_report.deleteMany'
+      'game_rating.deleteAndCount',
+      'moderation_task.deleteAndCount',
+      'moderation_appeal.deleteAndCount',
+      'game_report.deleteAndCount'
     ])
   })
 

@@ -7,6 +7,7 @@
 // hasPendingResource / Meilisearch 查询), 可见性 helper 与列表 service 全部走真实代码
 import { NextRequest } from 'next/server'
 import { RequestCookies } from 'next/dist/compiled/@edge-runtime/cookies'
+import { createDbDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 export const TOKEN_COOKIE = 'kun-touchgal-token'
 export const NSFW_COOKIE = 'kun-touchgal-setting-store|state|data|kunNsfwEnable'
@@ -162,11 +163,11 @@ export const NSFW_ONLY = { content_limit: 'nsfw' }
 export const ALL = {}
 export const SFW_BLOCK_7_8 = {
   content_limit: 'sfw',
-  NOT: { tag: { some: { tag_id: { in: [7, 8] } } } }
+  tag: { none: { tag_id: { in: [7, 8] } } }
 }
 export const SFW_BLOCK_10_20 = {
   content_limit: 'sfw',
-  NOT: { tag: { some: { tag_id: { in: [10, 20] } } } }
+  tag: { none: { tag_id: { in: [10, 20] } } }
 }
 
 // getResourceVisibilityWhere 的三种输出
@@ -178,7 +179,7 @@ export const ownStatus = (uid: number) => ({
 
 // 索引命中的 id 回 PG 取卡片 (fetchGalgameCardsByIds): 同一个视角的可见性与 id 条件 AND 在一起
 export const hydrationQueries = (ids: number[], game: object) => [
-  { call: 'game.findMany', where: { AND: [{ id: { in: ids } }, game] } }
+  { call: 'game.all', where: { id: { in: ids }, ...game } }
 ]
 
 // ---- 记录器 ----
@@ -436,7 +437,7 @@ export const redisModule = {
 }
 
 const defaultPrismaResult = (method: string) => {
-  if (method === 'findMany') {
+  if (method === 'all') {
     return []
   }
   if (method === 'count') {
@@ -445,36 +446,26 @@ const defaultPrismaResult = (method: string) => {
   return null
 }
 
-// prisma.<model>.<method>(args): 记录 where, 按配置或方法名返回
-const prismaProxy = new Proxy(
-  {},
+// 每次模型调用记下还原出来的 where (见 prisma/__tests__/support/queryShape.ts), 按配置或方法名返回
+const prisma = createDbDouble(
   {
-    get: (_target, model) => {
-      if (typeof model !== 'string' || model === 'then') {
-        return undefined
-      }
-      return new Proxy(
-        {},
-        {
-          get: (_modelTarget, method) => {
-            if (typeof method !== 'string' || method === 'then') {
-              return undefined
-            }
-            return async (args?: { where?: unknown }) => {
-              const call = `${model}.${method}`
-              matrixState.prisma.push({ call, where: clone(args?.where) })
-              return call in matrixState.prismaResults
-                ? clone(matrixState.prismaResults[call])
-                : defaultPrismaResult(method)
-            }
-          }
-        }
-      )
+    model({ model, method, args }) {
+      const call = `${model}.${method}`
+      matrixState.prisma.push({ call, where: clone(args.where ?? {}) })
+      return call in matrixState.prismaResults
+        ? clone(matrixState.prismaResults[call])
+        : defaultPrismaResult(method)
+    },
+    raw({ sql }) {
+      throw new Error(`viewerMatrix: 没有预期的原生 SQL ${sql}`)
     }
+  },
+  async () => {
+    throw new Error('viewerMatrix: 没有预期的事务')
   }
 )
 
-export const prismaModule = { prisma: prismaProxy }
+export const prismaModule = { prisma }
 
 export const pendingResourceModule = {
   hasPendingResource: async (uid: number) => PENDING_RESOURCE_UIDS.has(uid),

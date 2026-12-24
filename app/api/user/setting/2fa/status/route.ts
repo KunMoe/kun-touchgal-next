@@ -9,14 +9,10 @@ const get2FAStatus = async (uid?: number) => {
     return { enabled: false, hasSecret: false, backupCodeLength: 0 }
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: uid },
-    select: {
-      enable_2fa: true,
-      two_factor_secret: true,
-      two_factor_backup: true
-    }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: uid })
+    .select('enable_2fa', 'two_factor_secret', 'two_factor_backup')
+    .first()
 
   return {
     enabled: user?.enable_2fa || false,

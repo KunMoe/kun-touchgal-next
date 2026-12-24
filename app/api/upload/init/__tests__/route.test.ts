@@ -21,12 +21,12 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma', () => ({
-  prisma: {
-    user: { findUnique: userFindUniqueMock },
-    game_resource: { findFirst: resourceFindFirstMock }
-  }
-}))
+vi.mock('~/prisma', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { first: userFindUniqueMock },
+    game_resource: { first: resourceFindFirstMock }
+  })
+)
 
 vi.mock('~/app/api/utils/verifyKunCaptcha', () => ({
   checkKunCaptchaExist: checkKunCaptchaExistMock
@@ -171,7 +171,15 @@ describe('POST /api/upload/init 前置闸门顺序', () => {
     const res = await POST(postRequest(validBody()))
 
     expect(await res.json()).toBe('用户未找到')
-    expect(userFindUniqueMock).toHaveBeenCalledWith({ where: { id: UID } })
+    expect(userFindUniqueMock).toHaveBeenCalledWith({
+      where: { id: UID },
+      select: {
+        id: true,
+        role: true,
+        moemoepoint: true,
+        daily_upload_size: true
+      }
+    })
     expect(checkKunCaptchaExistMock).not.toHaveBeenCalled()
   })
 })
@@ -352,7 +360,8 @@ describe('POST /api/upload/init 每日额度与待审资源', () => {
 
       expect(await res.json()).toBe(PENDING_ERROR)
       expect(resourceFindFirstMock).toHaveBeenCalledWith({
-        where: { user_id: UID, status: 2 }
+        where: { user_id: UID, status: 2 },
+        select: { id: true }
       })
       expect(presignPutObjectMock).not.toHaveBeenCalled()
       expect(setKvMock).not.toHaveBeenCalled()

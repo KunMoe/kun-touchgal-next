@@ -24,13 +24,13 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     user: {
-      findMany: userFindManyMock
+      all: userFindManyMock
     }
-  }
-}))
+  })
+)
 
 import { GET as searchMentionUserRoute } from '~/app/api/user/mention/search/route'
 
@@ -68,20 +68,21 @@ describe('GET /api/user/mention/search', () => {
     expect(body).toEqual([{ id: 11, name: 'Alice', avatar: '/alice.webp' }])
   })
 
-  it('查询按大小写不敏感 contains 匹配且 take 收敛为 10', async () => {
+  it('按大小写不敏感的包含匹配, 按 id 升序取前 10 个', async () => {
     const response = await searchMentionUserRoute(mockRequest)
     await response.json()
 
     expect(userFindManyMock).toHaveBeenCalledWith({
       where: {
-        name: { contains: 'alice', mode: 'insensitive' }
+        name: { ilike: '%alice%' }
       },
       select: {
         id: true,
         name: true,
         avatar: true
       },
-      take: 10
+      orderBy: [{ id: 'asc' }],
+      limit: 10
     })
   })
 })

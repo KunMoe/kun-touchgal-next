@@ -50,7 +50,7 @@ const {
     rootFindManyMock: vi.fn(),
     likeFindManyMock: vi.fn(),
     queryRawMock: vi.fn(),
-    updateManyMock: vi.fn(async () => ({ count: 1 })),
+    updateManyMock: vi.fn(async () => 1),
     renderMock: vi.fn()
   }
 })
@@ -64,21 +64,21 @@ vi.mock('~/lib/redis', () => ({
   releaseKvLock: releaseKvLockMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findUnique: gameFindUniqueMock },
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: gameFindUniqueMock },
     game_comment: {
       count: countMock,
-      findMany: rootFindManyMock,
-      updateMany: updateManyMock
+      all: rootFindManyMock,
+      updateAndCount: updateManyMock
     },
     user_game_comment_like_relation: {
-      findMany: likeFindManyMock
+      all: likeFindManyMock
     },
-    game_resource: { findFirst: vi.fn(async () => ({ id: 5 })) },
-    $queryRaw: queryRawMock
-  }
-}))
+    game_resource: { first: vi.fn(async () => ({ id: 5 })) },
+    query: queryRawMock
+  })
+)
 
 vi.mock('~/server/render/profiles', () => ({
   KUN_MARKDOWN_PROFILES: { comment: { version: 1 } }
@@ -116,7 +116,7 @@ const rootComment = {
   updated: new Date('2026-01-01T00:00:00.000Z'),
   user: { id: 5, name: 'author', avatar: '' },
   game: { unique_id: 'game-10' },
-  _count: { like_by: 3 }
+  like_by: 3
 }
 
 const input = { gameId: 10, page: 1, limit: GAME_COMMENT_PAGE_SIZE }

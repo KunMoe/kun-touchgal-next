@@ -28,12 +28,12 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-// 额度的抢占与退还走真实的 imageQuota, 这里只替换它下面的 updateMany
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    user: { findUnique: userFindUniqueMock, updateMany: userUpdateManyMock }
-  }
-}))
+// 额度的抢占与退还走真实的 imageQuota, 这里只替换它下面的 updateAndCount
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { first: userFindUniqueMock, updateAndCount: userUpdateManyMock }
+  })
+)
 
 vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateUserSessionMock
@@ -71,7 +71,7 @@ beforeEach(() => {
   vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', IMAGE_BED_URL)
   verifyHeaderCookieMock.mockResolvedValue({ uid: 7, name: 'kun', role: 1 })
   userFindUniqueMock.mockResolvedValue({ id: 7 })
-  userUpdateManyMock.mockResolvedValue({ count: 1 })
+  userUpdateManyMock.mockResolvedValue(1)
   uploadImageToS3Mock.mockResolvedValue(undefined)
 })
 
@@ -111,7 +111,7 @@ describe('POST /api/user/image', () => {
   })
 
   it('额度用尽时直接拒绝, 不编码也不写入', async () => {
-    userUpdateManyMock.mockResolvedValue({ count: 0 })
+    userUpdateManyMock.mockResolvedValue(0)
 
     expect(await (await postImage(await createPng(120, 80))).json()).toBe(
       '您今日上传的图片已达到 50 张限额'

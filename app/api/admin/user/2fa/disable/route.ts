@@ -12,15 +12,10 @@ const disableUser2FAByAdmin = async (
   input: { uid: number },
   actor: KunActor
 ) => {
-  const user = await prisma.user.findUnique({
-    where: { id: input.uid },
-    select: {
-      id: true,
-      name: true,
-      role: true,
-      enable_2fa: true
-    }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: input.uid })
+    .select('id', 'name', 'role', 'enable_2fa')
+    .first()
   if (!user) {
     return '未找到该用户'
   }

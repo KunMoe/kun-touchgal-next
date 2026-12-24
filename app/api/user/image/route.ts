@@ -9,9 +9,10 @@ import { withDailyImageQuota } from '~/app/api/utils/imageQuota'
 import { ImageRejection, admitImage } from '~/server/image/pipeline'
 
 const uploadImage = async (uid: number, image: ArrayBuffer) => {
-  const user = await prisma.user.findUnique({
-    where: { id: uid }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: uid })
+    .select('id')
+    .first()
   if (!user) {
     return '用户未找到'
   }

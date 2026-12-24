@@ -5,7 +5,6 @@ const {
   kunParseDeleteQueryMock,
   verifyHeaderCookieMock,
   findFirstMock,
-  findUniqueMock,
   transactionMock,
   createBlacklistMock,
   deleteBlacklistMock,
@@ -15,7 +14,6 @@ const {
   kunParseDeleteQueryMock: vi.fn(),
   verifyHeaderCookieMock: vi.fn(),
   findFirstMock: vi.fn(),
-  findUniqueMock: vi.fn(),
   transactionMock: vi.fn(),
   createBlacklistMock: vi.fn(),
   deleteBlacklistMock: vi.fn(),
@@ -25,7 +23,7 @@ const {
 const transactionClient = {
   moderation_blacklist: {
     create: createBlacklistMock,
-    delete: deleteBlacklistMock
+    deleteFirst: deleteBlacklistMock
   },
   admin_log: { create: createAdminLogMock }
 }
@@ -48,15 +46,14 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     moderation_blacklist: {
-      findFirst: findFirstMock,
-      findUnique: findUniqueMock
+      first: findFirstMock
     },
-    $transaction: transactionMock
-  }
-}))
+    transaction: transactionMock
+  })
+)
 
 import { DELETE, POST } from '~/app/api/admin/moderation/blacklist/route'
 
@@ -109,7 +106,7 @@ describe('POST /api/admin/moderation/blacklist', () => {
 describe('DELETE /api/admin/moderation/blacklist', () => {
   it('在同一事务里删除模式并记审计', async () => {
     kunParseDeleteQueryMock.mockResolvedValue({ blacklistId: 3 })
-    findUniqueMock.mockResolvedValue({ id: 3, pattern: 'spam' })
+    findFirstMock.mockResolvedValue({ id: 3, pattern: 'spam' })
 
     const response = await DELETE(request('DELETE'))
 

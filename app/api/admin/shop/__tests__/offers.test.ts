@@ -9,13 +9,28 @@ const rec = await vi.hoisted(async () =>
 vi.mock('~/prisma/index', () => rec.module)
 
 import {
-  adminShopOfferSelect,
   getAdminShopOffer,
   listAdminShopOffers
 } from '~/app/api/admin/shop/_offers'
 
-// 后台商品列表的码数: 一条按 (商品, 有效期) 分组、限定在列出的商品 id 上的聚合, 不用关系 _count
-// (Prisma 会把它编译成码池整表的 GROUP BY)。过没过期拿读回的有效期与 now 在这里比
+// 后台商品列表的码数: 一条按 (商品, 有效期) 分组、限定在列出的商品 id 上的聚合, 四个数出自同一个
+// 快照。过没过期拿读回的有效期与 now 在这里比
+
+const OFFER_COLUMNS = {
+  id: true,
+  title: true,
+  description: true,
+  price: true,
+  limit_quantity: true,
+  limit_period: true,
+  on_sale: true,
+  created: true,
+  updated: true
+}
+const CODE_COUNTS = {
+  total: { count: true },
+  claimed: { count: 'claimed_at' }
+}
 
 const NOW = new Date('2026-12-12T00:00:00.000Z')
 const created = new Date('2026-12-01T00:00:00.000Z')
@@ -41,7 +56,8 @@ const group = (
 ) => ({
   offer_id: offerId,
   expires_at: expiresAt,
-  _count: { _all: all, claimed_at: claimed }
+  total: all,
+  claimed
 })
 
 beforeEach(() => {
@@ -50,7 +66,7 @@ beforeEach(() => {
 
 describe('listAdminShopOffers', () => {
   it('全部商品新建的在前; 码数出自一条限定在这些 id 上的分组聚合', async () => {
-    rec.on('shop_offer.findMany', [offerRow(9), offerRow(4), offerRow(2)])
+    rec.on('shop_offer.all', [offerRow(9), offerRow(4), offerRow(2)])
     rec.on('shop_code.groupBy', [
       // 长期有效: 未卖出的都可卖
       group(9, null, 5, 2),
@@ -64,17 +80,17 @@ describe('listAdminShopOffers', () => {
     const offers = await listAdminShopOffers(undefined, NOW)
 
     expect(rec.outside.map(({ label }) => label)).toEqual([
-      'shop_offer.findMany',
+      'shop_offer.all',
       'shop_code.groupBy'
     ])
     expect(rec.outside[0].args).toEqual({
-      select: adminShopOfferSelect,
-      orderBy: { id: 'desc' }
+      select: OFFER_COLUMNS,
+      orderBy: [{ id: 'desc' }]
     })
     expect(rec.outside[1].args).toEqual({
       by: ['offer_id', 'expires_at'],
       where: { offer_id: { in: [9, 4, 2] } },
-      _count: { _all: true, claimed_at: true }
+      aggregate: CODE_COUNTS
     })
     expect(offers.map(({ id, codes }) => ({ id, codes }))).toEqual([
       { id: 9, codes: { total: 12, claimed: 3, available: 6, expired: 3 } },
@@ -85,7 +101,7 @@ describe('listAdminShopOffers', () => {
   })
 
   it('映射: 驼峰字段、ISO 时间, 库里认不出的限购周期按每人累计', async () => {
-    rec.on('shop_offer.findMany', [
+    rec.on('shop_offer.all', [
       offerRow(3, { limit_period: 'weekly', limit_quantity: 2, on_sale: false })
     ])
     rec.on('shop_code.groupBy', [])
@@ -107,18 +123,16 @@ describe('listAdminShopOffers', () => {
   })
 
   it('没有商品: 不发聚合查询', async () => {
-    rec.on('shop_offer.findMany', [])
+    rec.on('shop_offer.all', [])
 
     await expect(listAdminShopOffers()).resolves.toEqual([])
-    expect(rec.outside.map(({ label }) => label)).toEqual([
-      'shop_offer.findMany'
-    ])
+    expect(rec.outside.map(({ label }) => label)).toEqual(['shop_offer.all'])
   })
 })
 
 describe('getAdminShopOffer', () => {
   it('按 id 取一行, 聚合只限定在这一个 id 上', async () => {
-    rec.on('shop_offer.findUnique', offerRow(9))
+    rec.on('shop_offer.first', offerRow(9))
     rec.on('shop_code.groupBy', [group(9, null, 3, 1)])
 
     const offer = await getAdminShopOffer(9, undefined, NOW)
@@ -130,17 +144,17 @@ describe('getAdminShopOffer', () => {
       expired: 0
     })
     expect(rec.outside.map(({ args }) => args)).toEqual([
-      { where: { id: 9 }, select: adminShopOfferSelect },
+      { where: { id: 9 }, select: OFFER_COLUMNS },
       {
         by: ['offer_id', 'expires_at'],
         where: { offer_id: { in: [9] } },
-        _count: { _all: true, claimed_at: true }
+        aggregate: CODE_COUNTS
       }
     ])
   })
 
   it('不存在时 null, 不发聚合查询', async () => {
-    rec.on('shop_offer.findUnique', null)
+    rec.on('shop_offer.first', null)
 
     await expect(getAdminShopOffer(9)).resolves.toBeNull()
     expect(rec.outside).toHaveLength(1)

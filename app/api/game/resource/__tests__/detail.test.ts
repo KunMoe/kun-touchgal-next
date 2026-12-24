@@ -8,12 +8,12 @@ const { findFirstMock, findManyMock, followFindUniqueMock } = vi.hoisted(
   })
 )
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_resource: { findFirst: findFirstMock, findMany: findManyMock },
-    user_follow_relation: { findUnique: followFindUniqueMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_resource: { first: findFirstMock, all: findManyMock },
+    user_follow_relation: { first: followFindUniqueMock }
+  })
+)
 
 vi.mock('~/server/render/renderKunMarkdown', () => ({
   renderKunMarkdown: vi.fn(async (_profile: string, markdown: string) => ({
@@ -62,11 +62,10 @@ const resourceRow = {
     name: 'uploader',
     avatar: '',
     role: 1,
-    _count: { game_resource: 2 }
+    game_resource: 2
   },
   links: [],
-  _count: { like_by: 1 },
-  like_by: []
+  like_by: { total: 1, mine: [] }
 }
 
 beforeEach(() => {
@@ -100,13 +99,14 @@ describe('getGameResourceDetail', () => {
     )
   })
 
-  // C15: 列表查询的 _count 带 game_id 冗余过滤以免整表 GROUP BY; 详情按 id
-  // findFirst 本身即可下推, 保持无过滤形式, 勿与列表「统一」
-  it('详情查询的点赞计数保持无过滤的 _count', async () => {
-    await getGameResourceDetail(5, null)
+  it('点赞数数全部点赞, 另外只取访客自己的那一行', async () => {
+    await getGameResourceDetail(5, { uid: 7, role: 1 })
 
-    expect(findFirstMock.mock.calls[0]?.[0].include._count).toStrictEqual({
-      select: { like_by: true }
+    expect(findFirstMock.mock.calls[0]?.[0].include.like_by).toStrictEqual({
+      combine: {
+        total: { count: true },
+        mine: { where: { user_id: 7 }, select: { user_id: true } }
+      }
     })
   })
 
@@ -139,7 +139,7 @@ describe('getGameResourceDetail', () => {
   it('viewer 已点赞时 isLike 为 true', async () => {
     findFirstMock.mockResolvedValue({
       ...resourceRow,
-      like_by: [{ user_id: 7 }]
+      like_by: { total: 1, mine: [{ user_id: 7 }] }
     })
 
     const result = await getGameResourceDetail(5, { uid: 7, role: 1 })
@@ -158,8 +158,8 @@ describe('getGameResourceDetail', () => {
           id: { not: 5 },
           status: 0
         },
-        orderBy: { created: 'desc' },
-        take: 12
+        orderBy: [{ created: 'desc' }],
+        limit: 12
       })
     )
   })
@@ -194,9 +194,7 @@ describe('getGameResourceDetail', () => {
     const result = await getGameResourceDetail(5, { uid: 7, role: 1 })
 
     expect(followFindUniqueMock).toHaveBeenCalledWith({
-      where: {
-        follower_id_following_id: { follower_id: 7, following_id: 3 }
-      },
+      where: { follower_id: 7, following_id: 3 },
       select: { id: true }
     })
     expect(result?.isFollowingUploader).toBe(true)

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 const {
   kunParsePostBodyMock,
@@ -41,15 +42,15 @@ const {
 const events: string[] = []
 const transactionClient = {
   game_report: {
-    findMany: findRelatedReportsMock,
-    updateMany: updateReportsMock,
-    updateManyAndReturn: closeRelatedReportsMock,
-    deleteMany: deleteReportsMock
+    all: findRelatedReportsMock,
+    updateAndCount: updateReportsMock,
+    updateAll: closeRelatedReportsMock,
+    deleteAndCount: deleteReportsMock
   },
-  user_message: { createMany: createMessagesMock },
+  user_message: { createAndCount: createMessagesMock },
   // 审计要记下被删内容的开头一段: 行锁下、删除之前读
-  game_comment: { findUnique: findCommentMock },
-  game_rating: { findUnique: findRatingMock },
+  game_comment: { first: findCommentMock },
+  game_rating: { first: findRatingMock },
   admin_log: { create: createLogMock }
 }
 
@@ -70,12 +71,12 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_report: { findUnique: findReportMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_report: { first: findReportMock },
+    transaction: transactionMock
+  })
+)
 
 // 删除的锁、清理顺序、统计重算与缓存失效由命令自己的测试覆盖; 这里只看入口怎么用它
 vi.mock('~/server/content/comment/remove', () => ({
@@ -115,7 +116,9 @@ const commentReport = {
 }
 
 const handledData = expect.objectContaining({ status: 2, handler_id: 99 })
-const txContext = expect.objectContaining({ tx: transactionClient })
+const txContext = expect.objectContaining({
+  tx: kunTxDouble(transactionClient)
+})
 
 // 断言一组 mock 的首次 (或指定次) 调用按给定先后发生
 const expectInOrder = (calls: number[]) =>
@@ -133,13 +136,13 @@ beforeEach(() => {
   findReportMock.mockResolvedValue(ratingReport)
   // 本条举报在认领时已转为已处理, 「同目标的其余未处理举报」里不含它
   findRelatedReportsMock.mockResolvedValue([])
-  updateReportsMock.mockResolvedValue({ count: 1 })
+  updateReportsMock.mockResolvedValue(1)
   // 其余举报的结案缺省全部命中: 原样返回被结案的行
   closeRelatedReportsMock.mockImplementation(
     async () => findRelatedReportsMock.mock.results.at(-1)?.value
   )
-  deleteReportsMock.mockResolvedValue({ count: 0 })
-  createMessagesMock.mockResolvedValue({ count: 1 })
+  deleteReportsMock.mockResolvedValue(0)
+  createMessagesMock.mockResolvedValue(1)
   findCommentMock.mockResolvedValue({ content: '评论正文' })
   findRatingMock.mockResolvedValue({ short_summary: '简评正文' })
   createLogMock.mockResolvedValue({})
@@ -210,7 +213,7 @@ describe('POST /api/admin/report/handle 删除评价', () => {
 
   // 两个管理员同时处理同一条举报: 后到的一方认领落空, 整个事务回滚
   it('rejects a report that was handled between the read and the claim', async () => {
-    updateReportsMock.mockResolvedValue({ count: 0 })
+    updateReportsMock.mockResolvedValue(0)
 
     const response = await POST(request)
 
@@ -360,7 +363,7 @@ describe('POST /api/admin/report/handle 删除评论', () => {
       data: expect.objectContaining({ status: 3, handler_reply: '已驳回' })
     })
     expect(findRelatedReportsMock).toHaveBeenCalledWith({
-      where: { status: 0, target_type: 'comment', comment_id: 5 },
+      where: { status: 0, target_type: 'comment', comment_id: { in: [5] } },
       select: { id: true, sender_id: true, reason: true }
     })
     expect(createMessagesMock.mock.calls[0][0].data).toEqual([

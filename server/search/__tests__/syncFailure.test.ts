@@ -10,11 +10,14 @@ vi.mock('~/lib/meilisearch', () => ({
   getMeiliClient: () =>
     new Meilisearch({ host: 'http://meili.invalid', apiKey: 'k' })
 }))
-vi.mock('~/prisma/index', () => ({
-  prisma: { game: { findUnique: async () => ({ id: 1 }) } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: async () => ({ id: 1 }) }
+  })
+)
 vi.mock('~/server/search/document', () => ({
-  GAME_SEARCH_SELECT: {},
+  GAME_SEARCH_SELECT: (games: { select(name: 'id'): unknown }) =>
+    games.select('id'),
   gameToSearchDoc: async () => ({ id: 1 })
 }))
 

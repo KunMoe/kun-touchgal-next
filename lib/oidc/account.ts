@@ -16,18 +16,10 @@ export const findAccount: FindAccount = async (_ctx, id, token) => {
     return undefined
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: uid },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      avatar: true,
-      bio: true,
-      status: true,
-      security_stamp: true
-    }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: uid })
+    .select('id', 'name', 'email', 'avatar', 'bio', 'status', 'security_stamp')
+    .first()
   // status === 2 为封禁用户，与登录/JWT 校验一致，拒绝签发任何 OIDC 身份。
   if (!user || user.status === 2) {
     return undefined

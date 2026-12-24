@@ -5,9 +5,11 @@ const { findManyMock, updateManyMock } = vi.hoisted(() => ({
   updateManyMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { user: { findMany: findManyMock, updateMany: updateManyMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { all: findManyMock, updateAndCount: updateManyMock }
+  })
+)
 vi.mock('~/lib/redis', () => ({}))
 vi.mock('~/server/auth/attemptBudget', () => ({}))
 
@@ -18,11 +20,11 @@ const totpBox = createSecretBox('KUN_TWO_FACTOR_SECRET_ENC_KEY')
 
 type Row = { id: number; two_factor_secret: string }
 
-// 按 findMany 的 where.id.gt 与 take 从 rows 里分页, 模拟按 id 升序的游标扫描
+// 按查询的 where.id.gt 与 limit 从 rows 里分页, 模拟按 id 升序的游标扫描
 const serve = (rows: Row[]) =>
   findManyMock.mockImplementation(
-    async (args: { where: { id: { gt: number } }; take: number }) =>
-      rows.filter((row) => row.id > args.where.id.gt).slice(0, args.take)
+    async (args: { where: { id: { gt: number } }; limit: number }) =>
+      rows.filter((row) => row.id > args.where.id.gt).slice(0, args.limit)
   )
 
 beforeEach(() => {
@@ -31,7 +33,7 @@ beforeEach(() => {
     'KUN_TWO_FACTOR_SECRET_ENC_KEY',
     'test-only-two-factor-secret-kek-1234567890'
   )
-  updateManyMock.mockResolvedValue({ count: 1 })
+  updateManyMock.mockResolvedValue(1)
 })
 
 describe('sealLegacyTotpSecrets', () => {
@@ -52,7 +54,7 @@ describe('sealLegacyTotpSecrets', () => {
     expect(findManyMock.mock.calls[0][0]).toMatchObject({
       where: { id: { gt: 0 }, two_factor_secret: { not: '' } },
       select: { id: true, two_factor_secret: true },
-      orderBy: { id: 'asc' }
+      orderBy: [{ id: 'asc' }]
     })
   })
 
@@ -78,7 +80,7 @@ describe('sealLegacyTotpSecrets', () => {
 
   it('counts a row rebound or disabled after the scan instead of overwriting it', async () => {
     serve([{ id: 1, two_factor_secret: 'JBSWY3DPEHPK3PXP' }])
-    updateManyMock.mockResolvedValue({ count: 0 })
+    updateManyMock.mockResolvedValue(0)
 
     await expect(sealLegacyTotpSecrets({ apply: true })).resolves.toEqual({
       pending: 1,

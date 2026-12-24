@@ -10,7 +10,12 @@ import {
 } from 'vitest'
 import { SHOP_MESSAGE } from '~/constants/shop'
 import { getKunSiteMonthStart } from '~/utils/time'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
+import { kunExisting } from '~/server/db/rows'
 import {
   LOCK_OFFER,
   LOCK_USER,
@@ -66,7 +71,7 @@ describe.skipIf(!dbContractUrl)('shop purchase on real PostgreSQL', () => {
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const buy = (uid: number, offerId: number, price = 10, key = randomUUID()) =>
@@ -253,10 +258,10 @@ describe.skipIf(!dbContractUrl)('shop purchase on real PostgreSQL', () => {
     expect(await ordersOf(offerId)).toEqual([
       expect.objectContaining({ code_id: valid })
     ])
-    const left = await prisma.shop_code.findUniqueOrThrow({
-      where: { id: expired },
-      select: { claimed_at: true }
-    })
+    const left = await prisma.orm.public.shop_code
+      .where({ id: expired })
+      .select('claimed_at')
+      .firstOrThrow()
     expect(left.claimed_at).toBeNull()
     // 购买应答里的商品是买完之后的状态
     expect(isOrder(result) && result.offer).toMatchObject({
@@ -307,10 +312,10 @@ describe.skipIf(!dbContractUrl)('shop purchase on real PostgreSQL', () => {
     expect(await ordersOf(offerId)).toEqual([
       expect.objectContaining({ user_id: uid, code_id: first })
     ])
-    const codes = await prisma.shop_code.findMany({
-      where: { offer_id: offerId },
-      select: { id: true, claimed_at: true }
-    })
+    const codes = await prisma.orm.public.shop_code
+      .where({ offer_id: offerId })
+      .select('id', 'claimed_at')
+      .all()
     expect(codes).toEqual([{ id: first, claimed_at: expect.any(Date) }])
     expect(codes.map(({ id }) => id)).not.toContain(second)
   })
@@ -321,15 +326,13 @@ describe.skipIf(!dbContractUrl)('shop purchase on real PostgreSQL', () => {
     // 摆一单在指定时刻 (码直接标成已认领)
     const seedOrder = async (offerId: number, created: Date) => {
       const [codeId] = await addCodes(offerId, [{ claimed_at: created }])
-      await prisma.shop_order.create({
-        data: {
-          price: 10,
-          request_key: randomUUID(),
-          user_id: uid,
-          offer_id: offerId,
-          code_id: codeId,
-          created
-        }
+      await prisma.orm.public.shop_order.create({
+        price: 10,
+        request_key: randomUUID(),
+        user_id: uid,
+        offer_id: offerId,
+        code_id: codeId,
+        created
       })
     }
     const lastMonth = await newOffer({
@@ -415,10 +418,9 @@ describe.skipIf(!dbContractUrl)('shop purchase on real PostgreSQL', () => {
       1,
       () => [buy(uid, offerId, 10)],
       () =>
-        prisma.shop_offer.update({
-          where: { id: offerId },
-          data: { price: 12 }
-        })
+        prisma.orm.public.shop_offer
+          .where({ id: offerId })
+          .updateFirst({ price: 12 })
     )
     expect(result).toBe(SHOP_MESSAGE.priceChanged)
 
@@ -436,13 +438,18 @@ describe.skipIf(!dbContractUrl)('shop purchase on real PostgreSQL', () => {
       replayed: false
     })
 
-    await prisma.user.delete({ where: { id: buyer } })
+    kunExisting(
+      await prisma.orm.public.user
+        .where({ id: buyer })
+        .select('id')
+        .deleteFirst()
+    )
 
     expect(await ordersOf(offerId)).toEqual([])
-    const code = await prisma.shop_code.findUniqueOrThrow({
-      where: { id: codeId },
-      select: { claimed_at: true }
-    })
+    const code = await prisma.orm.public.shop_code
+      .where({ id: codeId })
+      .select('claimed_at')
+      .firstOrThrow()
     expect(code.claimed_at).toBeInstanceOf(Date)
 
     const next = await newUser(10)

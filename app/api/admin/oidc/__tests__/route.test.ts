@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
 // 走真实的 kunRoute 与解析器。id 只有 .int().positive() 时, (int4 上界, 2^53) 之间的值直达
-// Prisma 抛 P2020, PUT / DELETE 返回无 body 的 500 (F06-01)。应在边界返回业务错误
+// 数据库、被以 22003 拒绝, PUT / DELETE 返回无 body 的 500 (F06-01)。应在边界返回业务错误
 
 const { verifyHeaderCookieMock, updateOidcClientMock, deleteOidcClientMock } =
   vi.hoisted(() => ({

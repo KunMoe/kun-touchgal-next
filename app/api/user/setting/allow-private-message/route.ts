@@ -7,10 +7,9 @@ const updateAllowPrivateMessage = async (
   uid: number,
   allowPrivateMessage: boolean
 ) => {
-  const { count } = await prisma.user.updateMany({
-    where: { id: uid },
-    data: { allow_private_message: allowPrivateMessage }
-  })
+  const count = await prisma.orm.public.user
+    .where({ id: uid })
+    .updateAndCount({ allow_private_message: allowPrivateMessage })
   if (count === 0) {
     return '未找到用户'
   }

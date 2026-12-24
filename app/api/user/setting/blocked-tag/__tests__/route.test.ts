@@ -4,24 +4,25 @@ import { MAX_BLOCKED_TAG_IDS } from '~/utils/blockedTag'
 const {
   verifyHeaderCookieMock,
   userUpdateMock,
-  queryRawMock,
+  tagLockMock,
+  userLockMock,
   transactionMock,
   invalidateUserSessionMock,
   tx
 } = vi.hoisted(() => {
   const userUpdateMock = vi.fn()
-  const queryRawMock = vi.fn()
+  const tagLockMock = vi.fn()
+  const userLockMock = vi.fn()
   return {
     verifyHeaderCookieMock: vi.fn(),
     userUpdateMock,
-    queryRawMock,
+    tagLockMock,
+    userLockMock,
     transactionMock: vi.fn(),
     invalidateUserSessionMock: vi.fn(),
     tx: {
-      user: {
-        update: userUpdateMock
-      },
-      $queryRaw: queryRawMock
+      game_tag: { forKeyShare: tagLockMock },
+      user: { forNoKeyUpdate: userLockMock, updateFirst: userUpdateMock }
     }
   }
 })
@@ -39,11 +40,11 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateUserSessionMock
@@ -76,7 +77,8 @@ const givenBlockedTagIds = (ids: number[]) => {
 beforeEach(() => {
   verifyHeaderCookieMock.mockReset()
   userUpdateMock.mockReset()
-  queryRawMock.mockReset()
+  tagLockMock.mockReset()
+  userLockMock.mockReset()
   transactionMock.mockReset()
   invalidateUserSessionMock.mockReset()
 
@@ -85,20 +87,14 @@ beforeEach(() => {
 
   verifyHeaderCookieMock.mockResolvedValue({ uid: 7 })
   transactionMock.mockImplementation(async (fn) => fn(tx))
-  queryRawMock.mockImplementation(
-    async (strings: TemplateStringsArray, id: number) => {
-      const sql = strings.join('?')
-      if (sql.includes('FROM "game_tag"')) {
-        return tagExists ? [{ id }] : []
-      }
-      if (sql.includes('FROM "user"')) {
-        return [{ blocked_tag_ids: currentBlockedTagIds }]
-      }
-      return []
-    }
+  tagLockMock.mockImplementation(async ({ where }) =>
+    tagExists ? { id: where.id } : null
   )
+  userLockMock.mockImplementation(async () => ({
+    blocked_tag_ids: currentBlockedTagIds
+  }))
   userUpdateMock.mockImplementation(async ({ data }) => ({
-    blocked_tag_ids: data.blocked_tag_ids.set
+    blocked_tag_ids: data.blocked_tag_ids
   }))
   invalidateUserSessionMock.mockResolvedValue(undefined)
 })
@@ -159,6 +155,22 @@ describe('屏蔽列表改动后让鉴权缓存失效', () => {
     const response = await POST(createRequest(3))
 
     expect(await response.json()).toEqual({ blockedTagIds: [1, 2, 3] })
+    // 先钉住标签再锁本人的行, 与删除标签同向
+    expect(tagLockMock.mock.calls).toEqual([
+      [{ where: { id: 3 }, select: { id: true }, lock: 'FOR KEY SHARE' }]
+    ])
+    expect(userLockMock.mock.calls).toEqual([
+      [
+        {
+          where: { id: 7 },
+          select: { blocked_tag_ids: true },
+          lock: 'FOR NO KEY UPDATE'
+        }
+      ]
+    ])
+    expect(tagLockMock.mock.invocationCallOrder[0]).toBeLessThan(
+      userLockMock.mock.invocationCallOrder[0]
+    )
     expect(invalidateUserSessionMock).toHaveBeenCalledTimes(1)
     expect(invalidateUserSessionMock).toHaveBeenCalledWith(7)
     expect(userUpdateMock.mock.invocationCallOrder[0]).toBeLessThan(
@@ -174,7 +186,7 @@ describe('屏蔽列表改动后让鉴权缓存失效', () => {
     expect(await response.json()).toEqual({ blockedTagIds: [1, 3] })
     expect(userUpdateMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { blocked_tag_ids: { set: [1, 3] } }
+        data: { blocked_tag_ids: [1, 3] }
       })
     )
     expect(invalidateUserSessionMock).toHaveBeenCalledTimes(1)

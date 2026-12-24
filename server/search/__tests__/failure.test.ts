@@ -181,8 +181,8 @@ describe('classifyMeiliFailure: 判别方式', () => {
     [
       'Prisma 错误',
       Object.assign(new Error('pool timeout'), {
-        name: 'PrismaClientKnownRequestError',
-        code: 'P2024'
+        name: 'SqlQueryError',
+        code: 'RUNTIME.TRANSACTION_COMMIT_FAILED'
       })
     ],
     // 带 code 但不是 Meilisearch 的错误: 不能因为 code 撞名就被当成请求参数非法

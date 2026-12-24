@@ -1,6 +1,9 @@
 import 'dotenv/config'
 import { parseArgs } from 'util'
-import { kunSelectMissingTablesAndColumns } from './lib/drift'
+import {
+  kunDescribePrismaIssue,
+  kunSelectMissingTablesAndColumns
+} from './lib/drift'
 import { kunPlanMigrations } from './lib/migrationFiles'
 import {
   kunCheckObjectDrift,
@@ -84,33 +87,28 @@ kunRunCli(async () => {
       )
     }
 
+    const objects = await kunExportObjects(client)
     if (values.phase === 'all') {
       report(
         '库级对象与 db/objects.snapshot.sql 一致',
-        kunCheckObjectDrift(await kunExportObjects(client))
+        kunCheckObjectDrift(objects)
       )
     }
 
     if (values.prisma) {
-      const drift = kunCheckPrismaDrift()
-      report('表结构与 prisma/schema 一致 (已扣除白名单噪音)', [
-        ...drift.unexpected.map((statement) => `白名单之外: ${statement}`),
-        ...drift.stale.map((statement) => `白名单条目未再出现: ${statement}`)
-      ])
-      if (drift.unexpected.length > 0) {
-        console.log(
-          '    以上是让库对齐 schema 所需的语句, 只用来说明差异, 不要照抄到生产执行'
-        )
-      }
+      report(
+        '表结构与 prisma/schema 一致',
+        kunCheckPrismaDrift(objects).map(kunDescribePrismaIssue)
+      )
     }
 
     if (values.expand) {
       const missing = kunSelectMissingTablesAndColumns(
-        kunCheckPrismaDrift().unexpected
+        kunCheckPrismaDrift(objects)
       )
       report(
         'schema 里的表与列库里都已存在',
-        missing.map((statement) => `库里还没有: ${statement}`)
+        missing.map(kunDescribePrismaIssue)
       )
       if (missing.length > 0) {
         console.log(

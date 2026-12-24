@@ -10,7 +10,13 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import { kunSql } from '~/prisma/builder'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
+import { kunExisting } from '~/server/db/rows'
 
 // 每日重置在真实 PostgreSQL 上的样子 (运行方式见 server/db/__tests__/dbContract.ts)。
 // resetDailyTask.sql.test.ts 只能证明推进日戳的 UPDATE 是平铺的条件更新; 「并发的执行者里
@@ -49,6 +55,9 @@ describe.skipIf(!dbContractUrl)('daily reset on real PostgreSQL', () => {
   let createdUserIds: number[] = []
   const clients: pg.Client[] = []
 
+  const run = (statement: ReturnType<typeof kunSql>) =>
+    prisma.execute(statement.affectedCount().build())
+
   beforeAll(async () => {
     prisma = await openDbContract()
     ;({ runDailyResetIfDue } = await import('~/server/tasks/resetDailyTask'))
@@ -61,15 +70,17 @@ describe.skipIf(!dbContractUrl)('daily reset on real PostgreSQL', () => {
   afterEach(async () => {
     // 先收连接: 失败的用例可能还握着行锁, 不收的话下面的删除会一直等
     await Promise.all(clients.splice(0).map((client) => client.end()))
-    await prisma.$executeRaw`DROP TRIGGER IF EXISTS kun_reset_contract_fail ON "user"`
-    await prisma.$executeRaw`DROP FUNCTION IF EXISTS kun_reset_contract_fail()`
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
-    await prisma.admin_setting.deleteMany({ where: { key: KEY } })
+    await run(kunSql`DROP TRIGGER IF EXISTS kun_reset_contract_fail ON "user"`)
+    await run(kunSql`DROP FUNCTION IF EXISTS kun_reset_contract_fail()`)
+    await prisma.orm.public.user
+      .where((user) => user.id.in(createdUserIds))
+      .deleteAndCount()
+    await prisma.orm.public.admin_setting.where({ key: KEY }).deleteAndCount()
     createdUserIds = []
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const connect = async () => {
@@ -84,34 +95,32 @@ describe.skipIf(!dbContractUrl)('daily reset on real PostgreSQL', () => {
     daily_image_count?: number
     daily_upload_size?: number
   }) => {
-    const user = await prisma.user.create({
-      data: {
-        name: randomUUID().slice(0, 17),
-        email: `${randomUUID()}@example.com`,
-        password: 'hash',
-        ...daily
-      }
+    const user = await prisma.orm.public.user.select('id').create({
+      name: randomUUID().slice(0, 17),
+      email: `${randomUUID()}@example.com`,
+      password: 'hash',
+      ...daily
     })
     createdUserIds.push(user.id)
     return user
   }
 
   const dailyOf = (id: number) =>
-    prisma.user.findUniqueOrThrow({
-      where: { id },
-      select: {
-        daily_check_in: true,
-        daily_image_count: true,
-        daily_upload_size: true,
-        updated: true
-      }
-    })
+    prisma.orm.public.user
+      .where({ id })
+      .select(
+        'daily_check_in',
+        'daily_image_count',
+        'daily_upload_size',
+        'updated'
+      )
+      .firstOrThrow()
 
   const setStamp = (value: number) =>
-    prisma.admin_setting.create({ data: { key: KEY, value } })
+    prisma.orm.public.admin_setting.create({ key: KEY, value })
 
   const stamp = async () =>
-    (await prisma.admin_setting.findUnique({ where: { key: KEY } }))?.value
+    (await prisma.orm.public.admin_setting.where({ key: KEY }).first())?.value
 
   // 等到恰有 expected 个会话排在锁上。观察用的连接不开事务: pg_stat_activity 在同一个事务
   // 里读到的是第一次读取时的快照
@@ -178,10 +187,12 @@ describe.skipIf(!dbContractUrl)('daily reset on real PostgreSQL', () => {
     expect(invalidateAllUserSessionsMock).toHaveBeenCalledTimes(1)
 
     // 清零之后又有人签到: 同一个站点日里不再清
-    await prisma.user.update({
-      where: { id: active.id },
-      data: { daily_check_in: 1 }
-    })
+    kunExisting(
+      await prisma.orm.public.user
+        .where({ id: active.id })
+        .select('id')
+        .updateFirst({ daily_check_in: 1 })
+    )
     await expect(runDailyResetIfDue(NOW)).resolves.toBe('not-due')
     await expect(dailyOf(active.id)).resolves.toMatchObject({
       daily_check_in: 1
@@ -194,7 +205,7 @@ describe.skipIf(!dbContractUrl)('daily reset on real PostgreSQL', () => {
     ['比明天还新', 202611140],
     ['被写成了日期字符串', '2026-11-13']
   ])('日戳%s: 改回今天、这一次不清零, 第二天照常清', async (_label, value) => {
-    await prisma.admin_setting.create({ data: { key: KEY, value } })
+    await prisma.orm.public.admin_setting.create({ key: KEY, value })
     const user = await newUser({ daily_check_in: 1 })
 
     await expect(runDailyResetIfDue(NOW)).resolves.toBe('seeded')
@@ -252,14 +263,14 @@ describe.skipIf(!dbContractUrl)('daily reset on real PostgreSQL', () => {
   it('清零失败: 日戳留在昨天, 下一次补上', async () => {
     await setStamp(YESTERDAY)
     const user = await newUser({ daily_check_in: 1 })
-    await prisma.$executeRaw`
+    await run(kunSql`
       CREATE FUNCTION kun_reset_contract_fail() RETURNS trigger AS $$
       BEGIN
         RAISE EXCEPTION 'kun reset contract: forced failure';
-      END $$ LANGUAGE plpgsql`
-    await prisma.$executeRaw`
+      END $$ LANGUAGE plpgsql`)
+    await run(kunSql`
       CREATE TRIGGER kun_reset_contract_fail BEFORE UPDATE ON "user"
-      FOR EACH ROW EXECUTE FUNCTION kun_reset_contract_fail()`
+      FOR EACH ROW EXECUTE FUNCTION kun_reset_contract_fail()`)
 
     await expect(runDailyResetIfDue(NOW)).rejects.toThrow()
 
@@ -267,7 +278,7 @@ describe.skipIf(!dbContractUrl)('daily reset on real PostgreSQL', () => {
     await expect(dailyOf(user.id)).resolves.toMatchObject({ daily_check_in: 1 })
     expect(invalidateAllUserSessionsMock).not.toHaveBeenCalled()
 
-    await prisma.$executeRaw`DROP TRIGGER kun_reset_contract_fail ON "user"`
+    await run(kunSql`DROP TRIGGER kun_reset_contract_fail ON "user"`)
     await expect(runDailyResetIfDue(NOW)).resolves.toBe('reset')
 
     await expect(stamp()).resolves.toBe(TODAY)

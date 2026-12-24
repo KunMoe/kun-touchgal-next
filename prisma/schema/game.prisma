@@ -50,13 +50,15 @@ model game {
 
   // 单独 vndb_id / 单独 relation_id (另一半为 NULL) 的唯一性由两个 Prisma 无法
   // 声明的部分唯一索引兜底, 见 db/migrations/0007_patch_vndb_solo_unique.notx.sql
-  // (schema engine 的 diff 会忽略部分索引, db push 不会误删)
+  // (prisma db update 会把它们当成多余的删掉, 本地原型用绕开了这一点的 pnpm prisma:push)
   @@unique([vndb_id, vndb_relation_id])
   @@index([created])
   @@index([resource_update_time])
   @@index([content_limit])
   @@index([content_limit, id])
-  @@index([released(ops: raw("text_pattern_ops"))])
+  // 库里的操作符类是 text_pattern_ops (年月筛选是前缀匹配), schema 里写不出来,
+  // 由 db/objects.snapshot.sql 守护
+  @@index([released])
   @@index([favorite_count])
   @@index([type], type: Gin)
   @@index([language], type: Gin)

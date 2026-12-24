@@ -1,5 +1,6 @@
+import { and } from '@prisma/orm-postgres/orm-client'
 import { buildBlockedTagWhere } from '~/utils/blockedTag'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunFilter } from '~/prisma/builder'
 import type { KunViewer } from '~/server/viewer/contentVisibility'
 
 export type ContentLimit = 'sfw' | 'nsfw'
@@ -17,14 +18,15 @@ export const PUBLIC_VISIBILITY: GameVisibility = Object.freeze({
   blockedTagIds: Object.freeze([])
 })
 
-export const toGameWhere = (
-  visibility: GameVisibility
-): Prisma.gameWhereInput => ({
-  ...(visibility.contentLimit
-    ? { content_limit: visibility.contentLimit }
-    : {}),
-  ...buildBlockedTagWhere(visibility.blockedTagIds)
-})
+export const toGameWhere =
+  (visibility: GameVisibility): KunFilter<'game'> =>
+  (game) =>
+    and(
+      ...(visibility.contentLimit
+        ? [game.content_limit.eq(visibility.contentLimit)]
+        : []),
+      buildBlockedTagWhere(visibility.blockedTagIds)(game)
+    )
 
 // Meilisearch 过滤条件要的原始值, 与 toGameWhere 表达同一个视角
 export const toSearchVisibility = (visibility: GameVisibility) =>

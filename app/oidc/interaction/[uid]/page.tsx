@@ -57,10 +57,10 @@ export default async function OidcInteractionPage({
   }
 
   if (prompt === 'consent') {
-    const client = await prisma.oidc_client.findUnique({
-      where: { client_id: clientId },
-      select: { client_name: true }
-    })
+    const client = await prisma.orm.public.oidc_client
+      .where({ client_id: clientId })
+      .select('client_name')
+      .first()
     const scopes = scope.split(' ').filter(Boolean)
 
     return (

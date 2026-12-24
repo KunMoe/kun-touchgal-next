@@ -34,8 +34,7 @@ import { editRating } from '~/server/content/rating/edit'
 import { ratingSubject } from '~/server/moderation/subject'
 import { MODERATION_SKIP } from '~/server/moderation/submit'
 
-const LOCK =
-  '$queryRaw: SELECT id, user_id, game_id, status, overall, recommend FROM game_rating WHERE id = ? FOR UPDATE'
+const LOCK = 'game_rating.all FOR UPDATE'
 
 const row = (status: number, overrides: Record<string, unknown> = {}) => ({
   id: 5,
@@ -80,7 +79,7 @@ beforeEach(() => {
 
 describe('评价编辑', () => {
   it('只改短评: 锁行后写入, 评分没变所以不重算统计、不失效缓存', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(0)])
+    rec.on(LOCK, [row(0)])
 
     const { edited } = await edit({
       data: textOnly,
@@ -88,8 +87,8 @@ describe('评价编辑', () => {
     })
 
     expect(edited).toMatchObject({ id: 5 })
-    expect(shortLabels()).toEqual([LOCK, 'game_rating.updateMany'])
-    expect(rec.argsOf('game_rating.updateMany')).toEqual([
+    expect(shortLabels()).toEqual([LOCK, 'game_rating.updateAndCount'])
+    expect(rec.argsOf('game_rating.updateAndCount')).toEqual([
       { where: { id: 5 }, data: { ...textOnly, status: 0 } }
     ])
     expect(gameContentMock).not.toHaveBeenCalled()
@@ -99,7 +98,7 @@ describe('评价编辑', () => {
     ['评分', { ...textOnly, overall: 3 }],
     ['推荐度', { ...textOnly, recommend: 'no' }]
   ])('公开评价改了%s: 提交前重算统计, 提交后失效详情缓存', async (_n, data) => {
-    rec.onRaw(/FOR UPDATE$/, [row(0)])
+    rec.on(LOCK, [row(0)])
     const cacheSeesCommit: boolean[] = []
     gameContentMock.mockImplementation(async () => {
       cacheSeesCommit.push(rec.attempts[0].committed)
@@ -109,7 +108,7 @@ describe('评价编辑', () => {
 
     expect(shortLabels()).toEqual([
       LOCK,
-      'game_rating.updateMany',
+      'game_rating.updateAndCount',
       'stat.lock',
       'stat.upsert'
     ])
@@ -119,19 +118,19 @@ describe('评价编辑', () => {
 
   // 管理员代改他人评价: 任务仍归评价作者, 并带上游戏 id
   it('预筛拦截: 评价转待审核并退出统计, 同一事务内按作者建任务', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(0)])
+    rec.on(LOCK, [row(0)])
 
     await edit({ data: textOnly, moderation: INTERCEPT })
 
     expect(shortLabels()).toEqual([
       LOCK,
-      'game_rating.updateMany',
-      'moderation_task.updateMany',
+      'game_rating.updateAndCount',
+      'moderation_task.updateAndCount',
       'moderation_task.create',
       'stat.lock',
       'stat.upsert'
     ])
-    expect(rec.argsOf('game_rating.updateMany')).toEqual([
+    expect(rec.argsOf('game_rating.updateAndCount')).toEqual([
       { where: { id: 5 }, data: { ...textOnly, status: 1 } }
     ])
     expect(rec.argsOf('moderation_task.create')).toEqual([
@@ -149,19 +148,19 @@ describe('评价编辑', () => {
 
   // 待审与隐藏的评价不计入统计, 怎么改都不必重算
   it('编辑待审评价的评分不重算统计', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(1)])
+    rec.on(LOCK, [row(1)])
 
     await edit({
       data: { ...textOnly, overall: 1 },
       moderation: MODERATION_SKIP
     })
 
-    expect(shortLabels()).toEqual([LOCK, 'game_rating.updateMany'])
+    expect(shortLabels()).toEqual([LOCK, 'game_rating.updateAndCount'])
     expect(gameContentMock).not.toHaveBeenCalled()
   })
 
   it('统计重算失败时编辑一并回滚', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(0)])
+    rec.on(LOCK, [row(0)])
     rec.onRaw(/^INSERT INTO game_rating_stat/, () => {
       throw new Error('rating stat failed')
     })
@@ -175,7 +174,7 @@ describe('评价编辑', () => {
 
 describe('评价编辑的守卫在行锁下判定', () => {
   it('锁下已被隐藏: 不写入、不建任务、不重算', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(2)])
+    rec.on(LOCK, [row(2)])
 
     const { edited, skipped } = await edit({
       guard: { statusIn: [0], ownerUid: 7 },
@@ -190,7 +189,7 @@ describe('评价编辑的守卫在行锁下判定', () => {
   })
 
   it('不是作者', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(0)])
+    rec.on(LOCK, [row(0)])
 
     const { skipped } = await edit({
       guard: { statusIn: [0], ownerUid: 8 },
@@ -202,7 +201,7 @@ describe('评价编辑的守卫在行锁下判定', () => {
   })
 
   it('行已不存在', async () => {
-    rec.onRaw(/FOR UPDATE$/, [])
+    rec.on(LOCK, [])
 
     const { skipped } = await edit({
       data: textOnly,
@@ -214,14 +213,14 @@ describe('评价编辑的守卫在行锁下判定', () => {
 
   // 后台编辑不设守卫: 隐藏的评价也能改短评, 改完仍是隐藏
   it('不传守卫时隐藏的评价也能改, 状态不变', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(2)])
+    rec.on(LOCK, [row(2)])
 
     await edit({
       data: { short_summary: 'after' },
       moderation: MODERATION_SKIP
     })
 
-    expect(rec.argsOf('game_rating.updateMany')).toEqual([
+    expect(rec.argsOf('game_rating.updateAndCount')).toEqual([
       { where: { id: 5 }, data: { short_summary: 'after', status: 2 } }
     ])
     expect(shortLabels()).not.toContain('stat.upsert')

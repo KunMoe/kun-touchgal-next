@@ -1,6 +1,6 @@
 import type { PgErrorFields } from '~/prisma/__tests__/support/sqlRecorder'
 
-// PostgreSQL 报错时驱动抛出的字段集, 供录制客户端回放, 好让 adapter 的错误映射在不连库时跑起来。
+// PostgreSQL 报错时驱动抛出的字段集, 供录制客户端回放, 好让 Prisma 的错误映射在不连库时跑起来。
 // 取自 PostgreSQL 17.11 上的真实违例 (与生产同主版本), 去掉了随构建变化的 file / line /
 // routine / length。prisma/__tests__/pgErrorFixtures.db.test.ts 在真库上重新造出这些违例,
 // 逐字段与这里比对 —— 手写的夹具没有东西对照, 就会像旧的 kind: 'postgres' 那样悄悄过期
@@ -42,6 +42,13 @@ export const pgErrors = {
     severity: 'ERROR',
     code: '22003',
     message: 'value "2147483648" is out of range for type integer',
+    where: "unnamed portal parameter $1 = '...'"
+  },
+  // 给 int4 列绑了一个小数
+  invalidInteger: {
+    severity: 'ERROR',
+    code: '22P02',
+    message: 'invalid input syntax for type integer: "5.5"',
     where: "unnamed portal parameter $1 = '...'"
   },
   deadlockDetected: {

@@ -9,10 +9,10 @@ const redis = await vi.hoisted(async () =>
 )
 
 vi.mock('~/lib/redis', () => redis.module)
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     user: {
-      findUnique: async ({ where }: { where: { id: number } }) => ({
+      first: async ({ where }: { where: { id: number } }) => ({
         id: where.id,
         name: 'kun',
         role: 1,
@@ -20,8 +20,8 @@ vi.mock('~/prisma/index', () => ({
         blocked_tag_ids: []
       })
     }
-  }
-}))
+  })
+)
 
 import {
   deleteKunToken,

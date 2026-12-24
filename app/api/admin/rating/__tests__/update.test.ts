@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 const {
   findRatingMock,
@@ -20,13 +21,13 @@ const transactionClient = {
   admin_log: { create: createLogMock }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_rating: { findUnique: findRatingMock },
-    user: { findUnique: findAdminMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_rating: { first: findRatingMock },
+    user: { first: findAdminMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/moderation/submit', () => ({
   planTextModeration: planTextModerationMock
@@ -82,7 +83,7 @@ describe('updateRating', () => {
     // 参数整体精确匹配: 只写短评; 后台编辑不设守卫 (隐藏、待审的评价都能改)
     expect(editRatingMock).toHaveBeenCalledTimes(1)
     expect(editRatingMock).toHaveBeenCalledWith(
-      expect.objectContaining({ tx: transactionClient }),
+      expect.objectContaining({ tx: kunTxDouble(transactionClient) }),
       1,
       { data: { short_summary: 'new' }, moderation: SKIP }
     )

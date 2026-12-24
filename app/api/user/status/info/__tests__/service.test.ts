@@ -7,13 +7,13 @@ const { userFindUniqueMock, relationCountMock, followFindUniqueMock } =
     followFindUniqueMock: vi.fn()
   }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    user: { findUnique: userFindUniqueMock },
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { first: userFindUniqueMock },
     user_game_favorite_folder_relation: { count: relationCountMock },
-    user_follow_relation: { findUnique: followFindUniqueMock }
-  }
-}))
+    user_follow_relation: { first: followFindUniqueMock }
+  })
+)
 
 import { getUserProfile } from '~/app/api/user/status/info/service'
 
@@ -29,14 +29,12 @@ const userRow = {
   status: 0,
   register_time: new Date('2026-01-01T00:00:00Z'),
   moemoepoint: 7,
-  _count: {
-    game_resource: 1,
-    game: 2,
-    game_comment: 3,
-    game_rating: 4,
-    follows: 5,
-    followed_by: 6
-  }
+  game_resource: 1,
+  game: 2,
+  game_comment: 3,
+  game_rating: 4,
+  follows: 5,
+  followed_by: 6
 }
 
 const viewer = (uid: number) => ({ uid, role: 1 })
@@ -80,14 +78,18 @@ describe('邮箱只回给本人', () => {
   it('他人视角不读 email 列, 返回空串', async () => {
     const profile = await getUserProfile({ id: OWNER }, viewer(9))
 
-    expect(userFindUniqueMock.mock.calls[0][0].omit).toEqual({ email: true })
+    expect(userFindUniqueMock.mock.calls[0][0].select).not.toHaveProperty(
+      'email'
+    )
     expect(profile).toMatchObject({ email: '' })
   })
 
   it('本人视角显式取回 email', async () => {
     const profile = await getUserProfile({ id: OWNER }, viewer(OWNER))
 
-    expect(userFindUniqueMock.mock.calls[0][0].omit).toEqual({ email: false })
+    expect(userFindUniqueMock.mock.calls[0][0].select).toMatchObject({
+      email: true
+    })
     expect(profile).toMatchObject({ email: 'kun@example.com' })
   })
 })

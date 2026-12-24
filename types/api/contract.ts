@@ -46,20 +46,23 @@ export type KunRouteBody<H> = H extends (...args: never[]) => Promise<infer R>
   : never
 
 // 经过 JSON.stringify / JSON.parse 之后的形状: 带 toJSON 的 (Date、Prisma 的 Decimal) 换成它的返回值,
-// 函数、symbol 没有了。undefined 要留着: 值可能缺席的字段不能被收窄成必有
+// 函数、symbol 没有了。undefined 要留着: 值可能缺席的字段不能被收窄成必有。
+// 库里 varchar(n) 列读出来的类型是带长度标记的 string, 标记不带给客户端 (手写的值赋不进去)
 export type KunJson<T> = 0 extends 1 & T
   ? any
   : unknown extends T
     ? unknown
-    : T extends { toJSON(): infer J }
-      ? KunJson<J>
-      : T extends string | number | boolean | null | undefined
-        ? T
-        : T extends bigint | symbol | ((...args: never[]) => unknown)
-          ? never
-          : T extends readonly (infer U)[]
-            ? KunJson<U>[]
-            : { [K in keyof T]: KunJson<T[K]> }
+    : T extends { readonly __varcharLength: number }
+      ? string
+      : T extends { toJSON(): infer J }
+        ? KunJson<J>
+        : T extends string | number | boolean | null | undefined
+          ? T
+          : T extends bigint | symbol | ((...args: never[]) => unknown)
+            ? never
+            : T extends readonly (infer U)[]
+              ? KunJson<U>[]
+              : { [K in keyof T]: KunJson<T[K]> }
 
 // handler 成功体的原始形状 (经 JSON 往返之前), 供契约测试核对服务端没有直接吐出裸 Date
 export type KunApiRawOut<

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
+import { foreignKeyViolation } from '~/prisma/__tests__/support/dbErrors'
 
 const {
   parsePostMock,
@@ -46,14 +47,14 @@ vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: invalidateUnreadMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    $transaction: transactionMock,
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    transaction: transactionMock,
     user_follow_relation: {
-      deleteMany: relationDeleteManyMock
+      deleteAndCount: relationDeleteManyMock
     }
-  }
-}))
+  })
+)
 
 import { POST as followRoute } from '~/app/api/user/follow/follow/route'
 import { POST as unfollowRoute } from '~/app/api/user/follow/unfollow/route'
@@ -63,7 +64,7 @@ const mockRequest = new Request('http://localhost') as unknown as Parameters<
 >[0]
 
 const txClient = {
-  user_follow_relation: { createMany: relationCreateManyMock }
+  user_follow_relation: { createAndCount: relationCreateManyMock }
 }
 
 beforeEach(() => {
@@ -77,8 +78,8 @@ beforeEach(() => {
     events.push('transaction-commit')
     return result
   })
-  relationCreateManyMock.mockResolvedValue({ count: 1 })
-  relationDeleteManyMock.mockResolvedValue({ count: 1 })
+  relationCreateManyMock.mockResolvedValue(1)
+  relationDeleteManyMock.mockResolvedValue(1)
   createDedupMessageMock.mockResolvedValue(undefined)
   invalidateUnreadMock.mockImplementation(async (uid: number) => {
     events.push(`invalidate-unread:${uid}`)
@@ -86,17 +87,17 @@ beforeEach(() => {
 })
 
 describe('POST /api/user/follow/follow', () => {
-  it('成功关注: skipDuplicates 幂等插入并经事务客户端发通知', async () => {
+  it('成功关注: 幂等插入 (冲突即跳过)并经事务客户端发通知', async () => {
     const res = await followRoute(mockRequest)
     await expect(res.json()).resolves.toEqual({})
 
     expect(relationCreateManyMock).toHaveBeenCalledWith({
       data: [{ follower_id: 99, following_id: 7 }],
-      skipDuplicates: true
+      onConflict: 'skip'
     })
     expect(createDedupMessageMock).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'follow', recipient_id: 7 }),
-      txClient
+      kunTxDouble(txClient)
     )
     // 被关注者未读缓存须在提交后失效 (L-01): 事务内失效会被并发读回填旧值
     expect(events).toEqual([
@@ -107,7 +108,7 @@ describe('POST /api/user/follow/follow', () => {
   })
 
   it('重复关注 (count 0) 幂等返回成功且不发通知', async () => {
-    relationCreateManyMock.mockResolvedValue({ count: 0 })
+    relationCreateManyMock.mockResolvedValue(0)
 
     const res = await followRoute(mockRequest)
     await expect(res.json()).resolves.toEqual({})
@@ -125,13 +126,8 @@ describe('POST /api/user/follow/follow', () => {
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
   })
 
-  it('目标用户不存在 (P2003) 返回业务错误而非 500', async () => {
-    relationCreateManyMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('FK violation', {
-        code: 'P2003',
-        clientVersion: 'test'
-      })
-    )
+  it('目标用户不存在 (外键违例) 返回业务错误而非 500', async () => {
+    relationCreateManyMock.mockRejectedValue(foreignKeyViolation())
 
     const res = await followRoute(mockRequest)
     await expect(res.json()).resolves.toBe('未找到用户')
@@ -140,7 +136,7 @@ describe('POST /api/user/follow/follow', () => {
     expect(events).toEqual(['transaction-start'])
   })
 
-  it('非 P2003 的事务失败原样抛出', async () => {
+  it('外键违例之外的事务失败原样抛出', async () => {
     relationCreateManyMock.mockRejectedValue(new Error('boom'))
 
     await expect(followRoute(mockRequest)).rejects.toThrow('boom')
@@ -149,7 +145,7 @@ describe('POST /api/user/follow/follow', () => {
 })
 
 describe('POST /api/user/follow/unfollow', () => {
-  it('用 deleteMany 平铺条件删除关系', async () => {
+  it('用平铺条件的 DELETE 删除关系', async () => {
     const res = await unfollowRoute(mockRequest)
     await expect(res.json()).resolves.toEqual({})
 
@@ -159,7 +155,7 @@ describe('POST /api/user/follow/unfollow', () => {
   })
 
   it('关系已在别处取消时不抛错', async () => {
-    relationDeleteManyMock.mockResolvedValue({ count: 0 })
+    relationDeleteManyMock.mockResolvedValue(0)
 
     const res = await unfollowRoute(mockRequest)
     await expect(res.json()).resolves.toEqual({})

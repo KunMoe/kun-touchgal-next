@@ -9,7 +9,12 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
+import { kunCount } from '~/server/db/rows'
 
 // 收藏 / 取消收藏在真实 PostgreSQL 上的并发契约 (运行方式见 server/db/__tests__/dbContract.ts)。
 // 请求带期望状态 isAdd, 事务内的通知增删只在关系行的 count 为 1 时做。同一 (收藏夹, Galgame)
@@ -74,12 +79,14 @@ describe.skipIf(!dbContractUrl)('favorite on real PostgreSQL', () => {
     // 先收连接: 失败的用例可能还握着锁, 不收的话下面的删除会一直等
     await Promise.all(clients.splice(0).map((client) => client.end()))
     // Galgame、收藏夹、收藏关系、通知都随 user 级联
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
+    await prisma.orm.public.user
+      .where((user) => user.id.in(createdUserIds))
+      .deleteAndCount()
     createdUserIds = []
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const connect = async () => {
@@ -90,12 +97,10 @@ describe.skipIf(!dbContractUrl)('favorite on real PostgreSQL', () => {
   }
 
   const newUser = async () => {
-    const user = await prisma.user.create({
-      data: {
-        name: randomUUID().slice(0, 17),
-        email: `${randomUUID()}@example.com`,
-        password: 'hash'
-      }
+    const user = await prisma.orm.public.user.select('id').create({
+      name: randomUUID().slice(0, 17),
+      email: `${randomUUID()}@example.com`,
+      password: 'hash'
     })
     createdUserIds.push(user.id)
     return user
@@ -105,15 +110,15 @@ describe.skipIf(!dbContractUrl)('favorite on real PostgreSQL', () => {
   // 作者发通知, 这里数的是通知
   const newScene = async () => {
     const [owner, fan] = [await newUser(), await newUser()]
-    const game = await prisma.game.create({
-      data: {
-        unique_id: randomUUID().slice(0, 8),
-        name: 'favorite contract',
-        user_id: owner.id
-      }
+    const game = await prisma.orm.public.game.create({
+      unique_id: randomUUID().slice(0, 8),
+      name: 'favorite contract',
+      user_id: owner.id
     })
-    const folder = await prisma.user_game_favorite_folder.create({
-      data: { name: randomUUID(), user_id: fan.id, is_public: true }
+    const folder = await prisma.orm.public.user_game_favorite_folder.create({
+      name: randomUUID(),
+      user_id: fan.id,
+      is_public: true
     })
     verifyHeaderCookieMock.mockResolvedValue({ uid: fan.id })
     return { owner, game, folder }
@@ -133,14 +138,18 @@ describe.skipIf(!dbContractUrl)('favorite on real PostgreSQL', () => {
   }
 
   const favoritesIn = (folderId: number) =>
-    prisma.user_game_favorite_folder_relation.count({
-      where: { folder_id: folderId }
-    })
+    kunCount(
+      prisma.orm.public.user_game_favorite_folder_relation.where({
+        folder_id: folderId
+      })
+    )
 
-  const noticesFor = (folderId: number) =>
-    prisma.user_message.count({
-      where: { type: 'favorite', link: { endsWith: `?folderId=${folderId}` } }
-    })
+  const noticesOf = (folderId: number) =>
+    prisma.orm.public.user_message
+      .where({ type: 'favorite' })
+      .where((message) => message.link.like(`%?folderId=${folderId}`))
+
+  const noticesFor = (folderId: number) => kunCount(noticesOf(folderId))
 
   const ownerRowGate = (ownerId: number) => ({
     text: 'SELECT 1 FROM "user" WHERE id = $1 FOR UPDATE',
@@ -148,10 +157,7 @@ describe.skipIf(!dbContractUrl)('favorite on real PostgreSQL', () => {
   })
 
   const noticeRowGate = async (folderId: number) => {
-    const notice = await prisma.user_message.findFirstOrThrow({
-      where: { type: 'favorite', link: { endsWith: `?folderId=${folderId}` } },
-      select: { id: true }
-    })
+    const notice = await noticesOf(folderId).select('id').firstOrThrow()
     return {
       text: 'SELECT 1 FROM user_message WHERE id = $1 FOR UPDATE',
       values: [notice.id]
@@ -313,12 +319,10 @@ describe.skipIf(!dbContractUrl)('favorite on real PostgreSQL', () => {
   // 都冻在写通知的外键检查上, 放行后一起走完
   it('同一收藏夹同时收藏同一作者的两部 Galgame: 两行、两条通知', async () => {
     const { owner, game, folder } = await newScene()
-    const another = await prisma.game.create({
-      data: {
-        unique_id: randomUUID().slice(0, 8),
-        name: 'favorite contract 2',
-        user_id: owner.id
-      }
+    const another = await prisma.orm.public.game.create({
+      unique_id: randomUUID().slice(0, 8),
+      name: 'favorite contract 2',
+      user_id: owner.id
     })
 
     const results = await raceInOrder(ownerRowGate(owner.id), folder.id, [
@@ -340,9 +344,7 @@ describe.skipIf(!dbContractUrl)('favorite on real PostgreSQL', () => {
   it('已收藏、通知已被清掉: 两路并发的收藏都是空操作, 不重发通知', async () => {
     const { game, folder } = await newScene()
     await setFavorite(folder.id, game.id, true)
-    await prisma.user_message.deleteMany({
-      where: { type: 'favorite', link: { endsWith: `?folderId=${folder.id}` } }
-    })
+    await noticesOf(folder.id).deleteAndCount()
 
     const results = await Promise.all([
       setFavorite(folder.id, game.id, true),

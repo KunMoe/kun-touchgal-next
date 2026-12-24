@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 const {
   findUniqueMock,
   deleteMock,
   relationFindManyMock,
-  queryRawMock,
+  tagLockMock,
+  affectedUsersMock,
   transactionMock,
   invalidateMock,
   invalidateUserSessionsMock,
@@ -15,12 +17,14 @@ const {
 } = vi.hoisted(() => {
   const deleteMock = vi.fn()
   const relationFindManyMock = vi.fn()
-  const queryRawMock = vi.fn()
+  const tagLockMock = vi.fn()
+  const affectedUsersMock = vi.fn()
   return {
     findUniqueMock: vi.fn(),
     deleteMock,
     relationFindManyMock,
-    queryRawMock,
+    tagLockMock,
+    affectedUsersMock,
     transactionMock: vi.fn(),
     invalidateMock: vi.fn(),
     invalidateUserSessionsMock: vi.fn(),
@@ -28,19 +32,20 @@ const {
     kickDrainMock: vi.fn(),
     gameContentMock: vi.fn(),
     tx: {
-      game_tag: { delete: deleteMock },
-      game_tag_relation: { findMany: relationFindManyMock },
-      $queryRaw: queryRawMock
+      game_tag: { forUpdate: tagLockMock, deleteFirst: deleteMock },
+      game_tag_relation: { all: relationFindManyMock },
+      // 事务里唯一的原生查询: 屏蔽了这个标签的用户
+      query: affectedUsersMock
     }
   }
 })
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_tag: { findUnique: findUniqueMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_tag: { first: findUniqueMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/tag/cache', () => ({
   invalidateTagListCache: invalidateMock
@@ -70,13 +75,8 @@ describe('deleteTag 搜索索引同步与屏蔽会话失效', () => {
     findUniqueMock.mockResolvedValue(TAG)
     deleteMock.mockResolvedValue(TAG)
     relationFindManyMock.mockResolvedValue([{ game_id: 11 }, { game_id: 12 }])
-    queryRawMock.mockImplementation(async (strings: TemplateStringsArray) => {
-      const sql = strings.join('?')
-      if (sql.includes('FROM "game_tag"')) {
-        return [{ id: TAG.id }]
-      }
-      return []
-    })
+    tagLockMock.mockResolvedValue({ id: TAG.id })
+    affectedUsersMock.mockResolvedValue([])
     transactionMock.mockImplementation(async (fn) => fn(tx))
     invalidateMock.mockResolvedValue(undefined)
     invalidateUserSessionsMock.mockResolvedValue(undefined)
@@ -85,12 +85,11 @@ describe('deleteTag 搜索索引同步与屏蔽会话失效', () => {
 
   it('删除前锁定标签并读取关联 game（Cascade 会清关系行），入队后 kick', async () => {
     const events: string[] = []
-    queryRawMock.mockImplementation(async (strings: TemplateStringsArray) => {
-      const sql = strings.join('?')
-      if (sql.includes('FROM "game_tag"')) {
-        events.push('tag-lock')
-        return [{ id: TAG.id }]
-      }
+    tagLockMock.mockImplementation(async () => {
+      events.push('tag-lock')
+      return { id: TAG.id }
+    })
+    affectedUsersMock.mockImplementation(async () => {
       events.push('affected-users-read')
       return [{ id: 101 }, { id: 202 }]
     })
@@ -111,8 +110,15 @@ describe('deleteTag 搜索索引同步与屏蔽会话失效', () => {
       'affected-users-read',
       'tag-delete'
     ])
+    expect(tagLockMock.mock.calls).toEqual([
+      [{ where: { id: 1 }, select: { id: true }, lock: 'FOR UPDATE' }]
+    ])
+    const [{ sql, values }] = affectedUsersMock.mock.calls[0]
+    expect(sql).toContain('cardinality("blocked_tag_ids") > 0')
+    expect(sql).toContain('"blocked_tag_ids" && ?')
+    expect(values).toEqual([[1]])
     // 入队作用在事务 tx 上，与删除原子提交
-    expect(enqueueBatchMock).toHaveBeenCalledWith(tx, [11, 12])
+    expect(enqueueBatchMock).toHaveBeenCalledWith(kunTxDouble(tx), [11, 12])
     expect(kickDrainMock).toHaveBeenCalledTimes(1)
     expect(invalidateMock).toHaveBeenCalledTimes(1)
     expect(invalidateUserSessionsMock).toHaveBeenCalledWith([101, 202])
@@ -124,7 +130,7 @@ describe('deleteTag 搜索索引同步与屏蔽会话失效', () => {
 
     await expect(deleteTag(1)).resolves.toEqual({})
 
-    expect(enqueueBatchMock).toHaveBeenCalledWith(tx, [])
+    expect(enqueueBatchMock).toHaveBeenCalledWith(kunTxDouble(tx), [])
     expect(kickDrainMock).not.toHaveBeenCalled()
     expect(invalidateUserSessionsMock).not.toHaveBeenCalled()
   })
@@ -141,7 +147,7 @@ describe('deleteTag 搜索索引同步与屏蔽会话失效', () => {
   })
 
   it('锁下发现标签已被并发删除时返回错误且不失效缓存', async () => {
-    queryRawMock.mockResolvedValue([])
+    tagLockMock.mockResolvedValue(null)
 
     await expect(deleteTag(1)).resolves.toBe('未找到对应的标签')
 

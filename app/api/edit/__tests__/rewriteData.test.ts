@@ -4,9 +4,11 @@ const { gameFindUniqueMock } = vi.hoisted(() => ({
   gameFindUniqueMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { game: { findUnique: gameFindUniqueMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: gameFindUniqueMock }
+  })
+)
 
 import { getGalgameForRewrite } from '../rewriteData'
 import {
@@ -81,11 +83,11 @@ describe('getGalgameForRewrite', () => {
     expect(args.select.official_link).toBe(true)
     expect(args.select.alias).toEqual({
       select: { name: true },
-      orderBy: { id: 'asc' }
+      orderBy: [{ id: 'asc' }]
     })
     expect(args.select.tag).toEqual({
-      select: { tag: { select: { id: true, name: true } } },
-      orderBy: { id: 'asc' }
+      select: { id: true, tag: { select: { id: true, name: true } } },
+      orderBy: [{ id: 'asc' }]
     })
   })
 

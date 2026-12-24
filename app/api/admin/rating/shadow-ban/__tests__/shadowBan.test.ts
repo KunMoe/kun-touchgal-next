@@ -40,7 +40,7 @@ const seed = (
   snapshotStatus: number,
   lockedStatus: number | null = snapshotStatus
 ) => {
-  rec.on('game_rating.findUnique', (args: { select: { status?: boolean } }) =>
+  rec.on('game_rating.first', (args: { select: { status?: boolean } }) =>
     // 带 status 的是事务外预检; 不带的是迁移落空后查行是否还在
     args.select.status
       ? { id: 5, status: snapshotStatus, user: { name: 'user' } }
@@ -48,8 +48,8 @@ const seed = (
         ? null
         : { id: 5 }
   )
-  rec.onRaw(
-    /FROM game_rating .* FOR UPDATE$/,
+  rec.on(
+    'game_rating.all FOR UPDATE',
     lockedStatus === null ? [] : [{ id: 5, game_id: 10, status: lockedStatus }]
   )
 }
@@ -58,7 +58,7 @@ const shortLabels = () =>
   rec
     .labels()
     .map((label) =>
-      label.includes('FOR UPDATE')
+      label === 'game_rating.all FOR UPDATE'
         ? 'lock rating'
         : label.includes('pg_advisory_xact_lock')
           ? 'stat.lock'
@@ -75,7 +75,7 @@ beforeEach(() => {
 
 describe('updateRatingShadowBan 拒绝分支', () => {
   it('评价不存在', async () => {
-    rec.on('game_rating.findUnique', null)
+    rec.on('game_rating.first', null)
 
     expect(await updateRatingShadowBan({ ratingId: 5, status: 2 }, admin)).toBe(
       '未找到该评价'
@@ -100,7 +100,7 @@ describe('updateRatingShadowBan 拒绝分支', () => {
       '该评价已处于隐藏状态'
     )
     expect(rec.attempts[0].rolledBack).toBe(true)
-    expect(shortLabels()).toEqual(['lock rating', 'game_rating.findUnique'])
+    expect(shortLabels()).toEqual(['lock rating', 'game_rating.first'])
     expect(gameContentMock).not.toHaveBeenCalled()
   })
 
@@ -129,20 +129,20 @@ describe('updateRatingShadowBan', () => {
     expect(result).toEqual({})
     expect(shortLabels()).toEqual([
       'lock rating',
-      'game_rating.updateMany',
-      'moderation_task.deleteMany',
+      'game_rating.updateAndCount',
+      'moderation_task.deleteAndCount',
       'stat.lock',
       'stat.upsert',
       'admin_log.create'
     ])
     // 待审核的评价也可以隐藏
-    expect(rec.argsOf('game_rating.updateMany')).toEqual([
+    expect(rec.argsOf('game_rating.updateAndCount')).toEqual([
       {
         where: { id: { in: [5] }, status: { in: [0, 1] } },
         data: { status: 2 }
       }
     ])
-    expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_task.deleteAndCount')).toEqual([
       {
         where: {
           content_type: 'rating',
@@ -173,7 +173,7 @@ describe('updateRatingShadowBan', () => {
 
     await updateRatingShadowBan({ ratingId: 5, status: 0 }, admin)
 
-    expect(rec.argsOf('game_rating.updateMany')).toEqual([
+    expect(rec.argsOf('game_rating.updateAndCount')).toEqual([
       {
         where: { id: { in: [5] }, status: { in: [1, 2] } },
         data: { status: 0 }

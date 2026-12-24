@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { kunInt } from '~/validations/primitives'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
+import { kunCount } from '~/server/db/rows'
 import type { OverviewData } from '~/types/api/admin'
 
 const daysSchema = z.object({
@@ -14,41 +15,23 @@ const getOverviewData = async (days: number): Promise<OverviewData> => {
 
   const [newUser, newActiveUser, newGalgame, newGalgameResource, newComment] =
     await Promise.all([
-      prisma.user.count({
-        where: {
-          created: {
-            gte: time
-          }
-        }
-      }),
-      prisma.user.count({
-        where: {
-          last_login_time: {
-            gte: time.getTime().toString()
-          }
-        }
-      }),
-      prisma.game.count({
-        where: {
-          created: {
-            gte: time
-          }
-        }
-      }),
-      prisma.game_resource.count({
-        where: {
-          created: {
-            gte: time
-          }
-        }
-      }),
-      prisma.game_comment.count({
-        where: {
-          created: {
-            gte: time
-          }
-        }
-      })
+      kunCount(prisma.orm.public.user.where((user) => user.created.gte(time))),
+      kunCount(
+        prisma.orm.public.user.where((user) =>
+          user.last_login_time.gte(time.getTime().toString())
+        )
+      ),
+      kunCount(prisma.orm.public.game.where((game) => game.created.gte(time))),
+      kunCount(
+        prisma.orm.public.game_resource.where((resource) =>
+          resource.created.gte(time)
+        )
+      ),
+      kunCount(
+        prisma.orm.public.game_comment.where((comment) =>
+          comment.created.gte(time)
+        )
+      )
     ])
 
   return { newUser, newActiveUser, newGalgame, newGalgameResource, newComment }

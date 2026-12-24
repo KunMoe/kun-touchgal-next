@@ -60,8 +60,8 @@ const PROFILE_UID = 55
 const profileQueries = (game: object, status: object) => {
   const where = { user_id: PROFILE_UID, game, ...status }
   return [
-    { call: 'game_resource.findMany', where },
-    { call: 'game_resource.count', where }
+    { call: 'game_resource.count', where },
+    { call: 'game_resource.all', where }
   ]
 }
 

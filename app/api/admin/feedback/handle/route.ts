@@ -18,10 +18,10 @@ const handleFeedback = async (
 ) => {
   const { feedbackId, content: reply } = input
   // 反馈人与正文都不会变, 在事务之前读出来; 「还没被处理」只由事务的第一条语句判定
-  const feedback = await prisma.user_feedback.findUnique({
-    where: { id: feedbackId },
-    select: { user_id: true, content: true }
-  })
+  const feedback = await prisma.orm.public.user_feedback
+    .where({ id: feedbackId })
+    .select('user_id', 'content')
+    .first()
   if (!feedback) {
     return '未找到该反馈'
   }
@@ -31,16 +31,15 @@ const handleFeedback = async (
   const failure = await kunTx('admin.feedback.handle', async (ctx) => {
     const { tx } = ctx
     // 幂等闸门: 只有还没处理的反馈命中, 防止并发双击重复通知
-    const handled = await tx.user_feedback.updateMany({
-      where: { id: feedbackId, status: 'open' },
-      data: {
+    const handled = await tx.orm.public.user_feedback
+      .where({ id: feedbackId, status: 'open' })
+      .updateAndCount({
         status: 'handled',
         handler_reply: reply,
         handler_id: actor.uid,
         handled_at: new Date()
-      }
-    })
-    if (!handled.count) {
+      })
+    if (handled === 0) {
       ctx.fail('该反馈已被处理')
     }
 

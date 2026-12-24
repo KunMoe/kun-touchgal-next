@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { moderation_taskModel } from '~/prisma/generated/prisma/models'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
+import type { KunRow } from '~/prisma/builder'
 
 const {
   transactionMock,
-  executeRawMock,
+  rowLockMock,
   claimMock,
   updateUserMock,
   transitionCommentsMock,
@@ -14,7 +15,8 @@ const {
 } = vi.hoisted(() => ({
   taskUpdateMock: vi.fn(),
   transactionMock: vi.fn(),
-  executeRawMock: vi.fn(),
+  // 收 (表名, 查询): 几张表的行锁按先后记在一起
+  rowLockMock: vi.fn(),
   claimMock: vi.fn(),
   updateUserMock: vi.fn(),
   transitionCommentsMock: vi.fn(),
@@ -23,20 +25,29 @@ const {
   invalidateUnreadMock: vi.fn()
 }))
 
+const lockOf = (table: string) => (args: unknown) => rowLockMock(table, args)
+
 const transactionClient = {
-  $executeRaw: executeRawMock,
-  moderation_task: { updateMany: claimMock },
-  user: { update: updateUserMock }
+  moderation_task: { updateAndCount: claimMock },
+  user: {
+    forKeyShare: lockOf('user'),
+    forUpdate: lockOf('user'),
+    updateFirst: updateUserMock
+  },
+  game: { forKeyShare: lockOf('game') },
+  game_comment: { forUpdate: lockOf('game_comment') },
+  game_rating: { forUpdate: lockOf('game_rating') },
+  game_resource: { forUpdate: lockOf('game_resource') }
 }
 
 const events: string[] = []
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    $transaction: transactionMock,
-    moderation_task: { updateMany: taskUpdateMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    transaction: transactionMock,
+    moderation_task: { updateAndCount: taskUpdateMock }
+  })
+)
 
 vi.mock('~/server/message/message', () => ({
   createMessage: vi.fn()
@@ -82,7 +93,6 @@ import {
   requeueModerationTask
 } from '~/server/moderation/apply'
 import { DependencyFailure } from '~/lib/resilience/failure'
-import { Prisma } from '~/prisma/generated/prisma/client'
 import { purgeCloudflareCache } from '~/server/cdn/purgeCloudflareCache'
 import { copyObject, deleteFileFromS3 } from '~/lib/s3'
 import { invalidateUserSession } from '~/server/auth/sessionCache'
@@ -94,7 +104,7 @@ import {
 import { APPEAL_SETTINGS_LINK } from '~/constants/appeal'
 
 const created = new Date('2026-01-01T00:00:00.000Z')
-const ratingTask = (overrides: Partial<moderation_taskModel> = {}) =>
+const ratingTask = (overrides: Partial<KunRow<'moderation_task'>> = {}) =>
   ({
     id: 1,
     content_type: 'rating',
@@ -119,18 +129,23 @@ const ratingTask = (overrides: Partial<moderation_taskModel> = {}) =>
     created,
     updated: created,
     ...overrides
-  }) as moderation_taskModel
+  }) as KunRow<'moderation_task'>
 
-const joinSql = (call: unknown[]) =>
-  (call[0] as TemplateStringsArray).join('?').replace(/\s+/g, ' ').trim()
+// 只锁一行的读
+const lockedRow = (table: string, id: number, lock: string) => [
+  table,
+  { where: { id }, select: { id: true }, lock }
+]
 
-const txContext = expect.objectContaining({ tx: transactionClient })
+const txContext = expect.objectContaining({
+  tx: kunTxDouble(transactionClient)
+})
 
 beforeEach(() => {
   vi.clearAllMocks()
   events.length = 0
-  executeRawMock.mockResolvedValue(1)
-  claimMock.mockResolvedValue({ count: 1 })
+  rowLockMock.mockResolvedValue([])
+  claimMock.mockResolvedValue(1)
   updateUserMock.mockResolvedValue({})
   transitionCommentsMock.mockResolvedValue([{ id: 7, from: 1 }])
   transitionRatingsMock.mockResolvedValue([{ id: 5, from: 1 }])
@@ -156,21 +171,11 @@ describe('applyModerationVerdict', () => {
       applyModerationVerdict({ task: ratingTask(), approved: true })
     ).resolves.toBe(true)
 
-    expect(executeRawMock).toHaveBeenCalledTimes(2)
-    const userLockSql = joinSql(executeRawMock.mock.calls[0])
-    expect(userLockSql).toContain('FROM "user"')
-    expect(userLockSql).toContain('FOR KEY SHARE')
-    expect(executeRawMock.mock.calls[0][1]).toBe(100)
-
-    const contentLockSql = joinSql(executeRawMock.mock.calls[1])
-    expect(contentLockSql).toContain('FROM game_rating')
-    expect(contentLockSql).toContain('FOR UPDATE')
-    expect(executeRawMock.mock.calls[1][1]).toBe(5)
-
-    expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
-      executeRawMock.mock.invocationCallOrder[1]
-    )
-    expect(executeRawMock.mock.invocationCallOrder[1]).toBeLessThan(
+    expect(rowLockMock.mock.calls).toEqual([
+      lockedRow('user', 100, 'FOR KEY SHARE'),
+      lockedRow('game_rating', 5, 'FOR UPDATE')
+    ])
+    expect(rowLockMock.mock.invocationCallOrder[1]).toBeLessThan(
       claimMock.mock.invocationCallOrder[0]
     )
 
@@ -190,7 +195,7 @@ describe('applyModerationVerdict', () => {
   })
 
   it('does nothing when the claim loses to a concurrent verdict', async () => {
-    claimMock.mockResolvedValue({ count: 0 })
+    claimMock.mockResolvedValue(0)
 
     await expect(
       applyModerationVerdict({
@@ -215,13 +220,20 @@ describe('applyModerationVerdict', () => {
       })
     ).resolves.toBe(true)
 
-    expect(executeRawMock.mock.calls.map(joinSql)).toEqual([
-      'SELECT id FROM "user" WHERE id = ? FOR KEY SHARE',
-      'SELECT id FROM game WHERE id IN ( SELECT game_id FROM game_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE',
-      'SELECT id FROM game_comment WHERE id = ? FOR UPDATE'
+    expect(rowLockMock.mock.calls).toEqual([
+      lockedRow('user', 100, 'FOR KEY SHARE'),
+      [
+        'game',
+        {
+          where: { comment: { some: { id: { in: [7] } } } },
+          select: { id: true },
+          orderBy: [{ id: 'asc' }],
+          lock: 'FOR KEY SHARE'
+        }
+      ],
+      lockedRow('game_comment', 7, 'FOR UPDATE')
     ])
-    expect(executeRawMock.mock.calls[1][1]).toEqual([7])
-    expect(executeRawMock.mock.invocationCallOrder[2]).toBeLessThan(
+    expect(rowLockMock.mock.invocationCallOrder[2]).toBeLessThan(
       claimMock.mock.invocationCallOrder[0]
     )
   })
@@ -239,13 +251,10 @@ describe('applyModerationVerdict', () => {
       })
     ).resolves.toBe(true)
 
-    expect(executeRawMock).toHaveBeenCalledTimes(1)
-    const userLockSql = joinSql(executeRawMock.mock.calls[0])
-    expect(userLockSql).toContain('FROM "user"')
-    expect(userLockSql).toContain('FOR UPDATE')
-    expect(userLockSql).not.toContain('FOR KEY SHARE')
-    expect(executeRawMock.mock.calls[0][1]).toBe(100)
-    expect(executeRawMock.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(rowLockMock.mock.calls).toEqual([
+      lockedRow('user', 100, 'FOR UPDATE')
+    ])
+    expect(rowLockMock.mock.invocationCallOrder[0]).toBeLessThan(
       claimMock.mock.invocationCallOrder[0]
     )
 
@@ -263,7 +272,7 @@ describe('applyModerationVerdict', () => {
       })
     ).resolves.toBe(true)
 
-    expect(executeRawMock).not.toHaveBeenCalled()
+    expect(rowLockMock).not.toHaveBeenCalled()
     expect(claimMock).toHaveBeenCalledTimes(1)
     expect(transitionRatingsMock).not.toHaveBeenCalled()
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
@@ -278,7 +287,7 @@ describe('applyModerationVerdict', () => {
       })
     ).resolves.toBe(true)
 
-    expect(executeRawMock).not.toHaveBeenCalled()
+    expect(rowLockMock).not.toHaveBeenCalled()
     expect(claimMock).toHaveBeenCalledTimes(1)
     expect(transitionRatingsMock).not.toHaveBeenCalled()
     // 转人工不写驳回通知, 不失效
@@ -359,7 +368,7 @@ describe('applyModerationVerdict', () => {
         link: APPEAL_SETTINGS_LINK,
         recipient_id: 100
       },
-      transactionClient
+      kunTxDouble(transactionClient)
     )
     // 驳回通知写入后, 作者未读缓存在提交后失效 (L-01)
     expect(invalidateUnreadMock).toHaveBeenCalledWith(100)
@@ -463,7 +472,7 @@ describe('applyModerationVerdict', () => {
           link: '',
           recipient_id: 100
         },
-        transactionClient
+        kunTxDouble(transactionClient)
       )
       expect(events).toEqual([
         'transaction-start',
@@ -520,7 +529,7 @@ describe('applyModerationVerdict', () => {
         link: APPEAL_SETTINGS_LINK,
         recipient_id: 100
       },
-      transactionClient
+      kunTxDouble(transactionClient)
     )
   })
 
@@ -551,7 +560,7 @@ describe('applyModerationVerdict', () => {
         link: APPEAL_SETTINGS_LINK,
         recipient_id: 100
       },
-      transactionClient
+      kunTxDouble(transactionClient)
     )
     expect(invalidateUnreadMock).toHaveBeenCalledWith(100)
   })
@@ -598,7 +607,7 @@ describe('applyModerationVerdict', () => {
         link: '',
         recipient_id: 100
       },
-      transactionClient
+      kunTxDouble(transactionClient)
     )
   })
 })
@@ -646,7 +655,7 @@ describe('applyModerationVerdict: 载荷解码', () => {
       expect.objectContaining({
         content: MODERATION_REJECT_NOTICE.resource('Game v1')
       }),
-      transactionClient
+      kunTxDouble(transactionClient)
     )
   })
 
@@ -818,7 +827,7 @@ describe('失败记账留下的痕迹', () => {
   )
 
   it('转人工时写下失败类别与原因, 只动仍在待处理的任务', async () => {
-    taskUpdateMock.mockResolvedValue({ count: 1 })
+    taskUpdateMock.mockResolvedValue(1)
 
     await markTaskManual(9, {
       kind: 'deferral_exhausted',
@@ -836,7 +845,7 @@ describe('失败记账留下的痕迹', () => {
   })
 
   it('重排把两份预算与失败类别一起清零', async () => {
-    taskUpdateMock.mockResolvedValue({ count: 1 })
+    taskUpdateMock.mockResolvedValue(1)
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(created)
     try {
@@ -846,7 +855,7 @@ describe('失败记账留下的痕迹', () => {
     }
 
     expect(taskUpdateMock).toHaveBeenCalledWith({
-      where: { id: 9, status: 'manual', verdict: { equals: Prisma.DbNull } },
+      where: { id: 9, status: 'manual', verdict: null },
       data: {
         status: 'pending',
         retry: 0,

@@ -6,20 +6,26 @@ const { findManyMock, findFirstMock, countMock } = vi.hoisted(() => ({
   countMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     game_rating: {
-      findMany: findManyMock,
-      findFirst: findFirstMock,
+      all: findManyMock,
+      first: findFirstMock,
       count: countMock
     }
-  }
-}))
+  })
+)
 
 import { getGameRating } from '~/app/api/game/rating/get'
+import { kunModels } from '~/prisma/builder'
+import { whereOf } from '~/prisma/__tests__/support/queryShape'
 import { visibleWhere } from '~/server/content/visibility'
+import type { KunViewer } from '~/server/viewer/contentVisibility'
 
 const input = { gameId: 10, page: 1, limit: 10, onlyWithShortSummary: false }
+
+const visibleTo = (viewer: KunViewer) =>
+  whereOf(kunModels.game_rating, visibleWhere('rating', viewer))
 
 const ratingRow = (likes: number, overrides: Record<string, unknown> = {}) => ({
   id: 1,
@@ -30,8 +36,7 @@ const ratingRow = (likes: number, overrides: Record<string, unknown> = {}) => ({
   short_summary: '',
   spoiler_level: 'none',
   status: 0,
-  like: [],
-  _count: { like: likes },
+  like: { total: likes, mine: [] },
   user_id: 3,
   game_id: 10,
   created: new Date('2026-01-01T00:00:00.000Z'),
@@ -47,21 +52,15 @@ beforeEach(() => {
   countMock.mockResolvedValue(0)
 })
 
-// 关系 _count 会被 Prisma 编译成点赞表整表 GROUP BY (C15), 必须带 game_id 过滤才能走索引
-describe('评价点赞计数限定在本 game 内', () => {
-  it('_count 带 game_rating.game_id 过滤', async () => {
-    await getGameRating(input, { uid: 7, role: 1 })
+describe('评价点赞数与访客自己的点赞关系', () => {
+  it.each([7, 0])('两者一次取齐, 只取这位访客 (%i) 的点赞', async (uid) => {
+    await getGameRating(input, { uid, role: uid ? 1 : 0 })
 
-    expect(findManyMock.mock.calls[0][0].include._count).toEqual({
-      select: { like: { where: { game_rating: { game_id: 10 } } } }
-    })
-  })
-
-  it('游客视角同样按 game_id 过滤', async () => {
-    await getGameRating(input, { uid: 0, role: 0 })
-
-    expect(findManyMock.mock.calls[0][0].include._count).toEqual({
-      select: { like: { where: { game_rating: { game_id: 10 } } } }
+    expect(findManyMock.mock.calls[0][0].include.like).toEqual({
+      combine: {
+        total: { count: true },
+        mine: { where: { user_id: uid }, select: { user_id: true } }
+      }
     })
   })
 
@@ -98,7 +97,11 @@ describe('评价深链 targetRatingId 解析', () => {
       ratingRow(1, { id: 29, short_summary: '次新' })
     ])
     findFirstMock.mockResolvedValue(
-      ratingRow(4, { id: 5, short_summary: '', like: [{ id: 1 }] })
+      ratingRow(4, {
+        id: 5,
+        short_summary: '',
+        like: { total: 4, mine: [{ user_id: 7 }] }
+      })
     )
     countMock.mockResolvedValue(25)
 
@@ -109,17 +112,8 @@ describe('评价深链 targetRatingId 解析', () => {
 
     expect(findFirstMock).toHaveBeenCalledTimes(1)
     expect(findFirstMock.mock.calls[0][0]).toMatchObject({
-      where: {
-        id: 5,
-        game_id: 10,
-        AND: [visibleWhere('rating', viewer)]
-      },
-      include: {
-        _count: {
-          select: { like: { where: { game_rating: { game_id: 10 } } } }
-        },
-        like: { where: { user_id: 7 } }
-      }
+      where: { id: 5, game_id: 10, ...visibleTo(viewer) },
+      include: findManyMock.mock.calls[0][0].include
     })
     expect(result.ratings.map((r) => r.id)).toEqual([5, 30, 29])
     expect(result.ratings[0]).toMatchObject({
@@ -144,7 +138,7 @@ describe('评价深链 targetRatingId 解析', () => {
     expect(findFirstMock.mock.calls[0][0].where).toEqual({
       id: 99,
       game_id: 10,
-      AND: [visibleWhere('rating', moderator)]
+      ...visibleTo(moderator)
     })
     expect(result.ratings.map((r) => r.id)).toEqual([30])
     expect(result.total).toBe(1)
@@ -163,7 +157,7 @@ describe('评价深链 targetRatingId 解析', () => {
     expect(findFirstMock.mock.calls[0][0].where).toEqual({
       id: 777,
       game_id: 10,
-      AND: [visibleWhere('rating', viewer)]
+      ...visibleTo(viewer)
     })
     expect(result.ratings.map((r) => r.id)).toEqual([30])
   })

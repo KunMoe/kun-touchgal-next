@@ -1,7 +1,9 @@
 import * as z from 'zod'
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { adminModerationPaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import { toKunIsoDate, toKunIsoDateOrNull } from '~/utils/isoDate'
 import { decodeModerationTask } from '~/server/moderation/taskCodec'
 import type { AdminModerationTask } from '~/types/api/admin'
@@ -45,20 +47,14 @@ export const getModerationTasks = async (
   }
 
   const [data, total] = await Promise.all([
-    prisma.moderation_task.findMany({
-      where,
-      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            avatar: true
-          }
-        }
-      }
-    }),
-    prisma.moderation_task.count({ where })
+    prisma.orm.public.moderation_task
+      .where(where)
+      .include('user', (user) =>
+        kunRequired(user.select('id', 'name', 'avatar'))
+      )
+      .with(kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]))
+      .all(),
+    kunCount(prisma.orm.public.moderation_task.where(where))
   ])
 
   // rating / resource 任务创建时写入 game_id; comment 任务无 game_id, 经 game_comment 反查
@@ -72,20 +68,19 @@ export const getModerationTasks = async (
   )
   const [games, comments] = await Promise.all([
     gameIds.length
-      ? prisma.game.findMany({
-          where: { id: { in: gameIds } },
-          select: { id: true, name: true, unique_id: true }
-        })
+      ? prisma.orm.public.game
+          .where((game) => game.id.in(gameIds))
+          .select('id', 'name', 'unique_id')
+          .all()
       : [],
     commentIds.length
-      ? prisma.game_comment.findMany({
-          where: { id: { in: commentIds } },
-          select: {
-            id: true,
-            resource_id: true,
-            game: { select: { name: true, unique_id: true } }
-          }
-        })
+      ? prisma.orm.public.game_comment
+          .where((comment) => comment.id.in(commentIds))
+          .select('id', 'resource_id')
+          .include('game', (game) =>
+            kunRequired(game.select('name', 'unique_id'))
+          )
+          .all()
       : []
   ])
   const gameMap = new Map(

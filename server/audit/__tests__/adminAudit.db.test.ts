@@ -1,7 +1,13 @@
 import { randomUUID } from 'crypto'
 import { readFileSync } from 'fs'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract,
+  statementOf
+} from '~/server/db/__tests__/dbContract'
+import { kunExisting } from '~/server/db/rows'
 import { ADMIN_LOG_CONTENT_LIMIT } from '~/constants/admin'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 
@@ -22,38 +28,42 @@ describe.skipIf(!dbContractUrl)('管理审计 on real PostgreSQL', () => {
     ;({ kunTx } = await import('~/server/db/tx'))
     audit = await import('~/server/audit/adminAudit')
     ;({ getLog } = await import('~/app/api/admin/log/service'))
-    baselineLogId =
-      (await prisma.admin_log.aggregate({ _max: { id: true } }))._max.id ?? 0
+    const { newest } = await prisma.orm.public.admin_log.aggregate((log) => ({
+      newest: log.max('id')
+    }))
+    baselineLogId = newest ?? 0
   })
 
   afterEach(async () => {
-    await prisma.admin_log.deleteMany({ where: { id: { gt: baselineLogId } } })
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
+    await prisma.orm.public.admin_log
+      .where((log) => log.id.gt(baselineLogId))
+      .deleteAndCount()
+    await prisma.orm.public.user
+      .where((user) => user.id.in(createdUserIds))
+      .deleteAndCount()
     createdUserIds = []
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const newAdmin = async () => {
-    const user = await prisma.user.create({
-      data: {
-        name: randomUUID().slice(0, 17),
-        email: `${randomUUID()}@example.com`,
-        password: 'hash',
-        role: 4
-      }
+    const user = await prisma.orm.public.user.select('id', 'name').create({
+      name: randomUUID().slice(0, 17),
+      email: `${randomUUID()}@example.com`,
+      password: 'hash',
+      role: 4
     })
     createdUserIds.push(user.id)
     return kunTestActor({ uid: user.id, role: 4, name: user.name })
   }
 
   const logs = () =>
-    prisma.admin_log.findMany({
-      where: { id: { gt: baselineLogId } },
-      orderBy: { id: 'asc' }
-    })
+    prisma.orm.public.admin_log
+      .where((log) => log.id.gt(baselineLogId))
+      .orderBy((log) => log.id.asc())
+      .all()
 
   it('写入一行: 类型由动作查表, 带操作者的 uid 与名称快照', async () => {
     const admin = await newAdmin()
@@ -101,14 +111,12 @@ describe.skipIf(!dbContractUrl)('管理审计 on real PostgreSQL', () => {
     const admin = await newAdmin()
 
     await expect(
-      prisma.admin_log.create({
-        data: {
-          type: 'update',
-          user_id: admin.uid,
-          content: '长'.repeat(ADMIN_LOG_CONTENT_LIMIT + 1)
-        }
+      prisma.orm.public.admin_log.create({
+        type: 'update',
+        user_id: admin.uid,
+        content: '长'.repeat(ADMIN_LOG_CONTENT_LIMIT + 1)
       })
-    ).rejects.toMatchObject({ code: 'P2000' })
+    ).rejects.toMatchObject({ kind: 'sql_query', sqlState: '22001' })
     expect(await logs()).toEqual([])
   })
 
@@ -135,7 +143,12 @@ describe.skipIf(!dbContractUrl)('管理审计 on real PostgreSQL', () => {
       summary: '管理员关闭了用户注册'
     })
 
-    await prisma.user.delete({ where: { id: admin.uid } })
+    kunExisting(
+      await prisma.orm.public.user
+        .where({ id: admin.uid })
+        .select('id')
+        .deleteFirst()
+    )
 
     expect(await logs()).toMatchObject([
       { user_id: null, actor_name: admin.name, content: '管理员关闭了用户注册' }
@@ -146,7 +159,7 @@ describe.skipIf(!dbContractUrl)('管理审计 on real PostgreSQL', () => {
     ).toMatchObject({ user: null, actorName: admin.name })
   })
 
-  it('操作者不存在: 外键拒收 (P2003), 同事务的写入不落库', async () => {
+  it('操作者不存在: 外键拒收, 同事务的写入不落库', async () => {
     const ghost = kunTestActor({ uid: 2147480000, role: 4, name: 'ghost' })
 
     await expect(
@@ -154,7 +167,7 @@ describe.skipIf(!dbContractUrl)('管理审计 on real PostgreSQL', () => {
         action: 'user.update',
         summary: 'x'
       })
-    ).rejects.toMatchObject({ code: 'P2003' })
+    ).rejects.toMatchObject({ kind: 'sql_query', sqlState: '23503' })
     expect(await logs()).toEqual([])
   })
 
@@ -180,20 +193,22 @@ describe.skipIf(!dbContractUrl)('管理审计 on real PostgreSQL', () => {
   it('0023 的回填: 账号还在的补上现在的名字, 账号已删的留空, 已有快照的不动', async () => {
     const admin = await newAdmin()
     const gone = await newAdmin()
-    const rows = await prisma.admin_log.createManyAndReturn({
-      data: [
-        { type: 'update', user_id: admin.uid, content: '旧行' },
-        { type: 'update', user_id: gone.uid, content: '账号将被删除的旧行' },
-        {
-          type: 'update',
-          user_id: admin.uid,
-          actor_name: '写入时的名字',
-          content: '新行'
-        }
-      ],
-      select: { id: true }
-    })
-    await prisma.user.delete({ where: { id: gone.uid } })
+    const rows = await prisma.orm.public.admin_log.select('id').createAll([
+      { type: 'update', user_id: admin.uid, content: '旧行' },
+      { type: 'update', user_id: gone.uid, content: '账号将被删除的旧行' },
+      {
+        type: 'update',
+        user_id: admin.uid,
+        actor_name: '写入时的名字',
+        content: '新行'
+      }
+    ])
+    kunExisting(
+      await prisma.orm.public.user
+        .where({ id: gone.uid })
+        .select('id')
+        .deleteFirst()
+    )
 
     const backfill = readFileSync(
       new URL(
@@ -202,8 +217,9 @@ describe.skipIf(!dbContractUrl)('管理审计 on real PostgreSQL', () => {
       ),
       'utf-8'
     )
-    await prisma.$executeRawUnsafe(backfill)
-    await prisma.$executeRawUnsafe(backfill)
+    const fillNames = statementOf(backfill).affectedCount().build()
+    await prisma.execute(fillNames)
+    await prisma.execute(fillNames)
 
     expect(
       (await logs())

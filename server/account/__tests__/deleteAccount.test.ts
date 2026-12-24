@@ -67,9 +67,14 @@ import { ACCOUNT_PURGERS, ACCOUNT_PURGE_ORDER } from '~/server/account/purgers'
 import { USER_REFERENCES } from '~/server/account/userReferences'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 import { KUN_ROLE } from '~/constants/role'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import {
+  deadlockDetected,
+  transactionTimeout
+} from '~/prisma/__tests__/support/dbErrors'
+import { KunRowMissingError } from '~/server/db/rows'
 
 const TARGET = 7
+const USER_LOCK = 'user.first FOR UPDATE'
 const admin = kunTestActor({
   uid: 1,
   role: KUN_ROLE.SUPER_ADMIN,
@@ -106,7 +111,7 @@ const remove = (table: Table, ids: number[]) => {
 }
 
 const configureReads = () => {
-  rec.on('user.findUnique', snapshot)
+  rec.on('user.first', snapshot)
   for (const table of [
     'game',
     'game_resource',
@@ -115,42 +120,42 @@ const configureReads = () => {
   ] as const) {
     rec.on(`${table}.count`, () => rows[table].length)
   }
-  rec.on('game.findMany', ({ take }: { take: number }) =>
-    rows.game.slice(0, take).map((id) => ({ id }))
+  rec.on('game.all', ({ limit }: { limit: number }) =>
+    rows.game.slice(0, limit).map((id) => ({ id }))
   )
   // 清除器取批 (where.user_id) 与收尾收集点赞投影 (where.like_by) 共用这两个方法
   rec.on(
-    'game_resource.findMany',
-    ({ where, take }: { where: { like_by?: unknown }; take: number }) =>
+    'game_resource.all',
+    ({ where, limit }: { where: { like_by?: unknown }; limit: number }) =>
       where.like_by
         ? likedResourceGames.map((game_id) => ({ game_id }))
-        : rows.game_resource.slice(0, take).map((id) => ({ id }))
+        : rows.game_resource.slice(0, limit).map((id) => ({ id }))
   )
   rec.on(
-    'game_comment.findMany',
-    ({ where, take }: { where: { like_by?: unknown }; take: number }) =>
+    'game_comment.all',
+    ({ where, limit }: { where: { like_by?: unknown }; limit: number }) =>
       where.like_by
         ? likedCommentGames.map((game_id) => ({ game_id }))
-        : rows.game_comment.slice(0, take).map((id) => ({ id }))
+        : rows.game_comment.slice(0, limit).map((id) => ({ id }))
   )
-  rec.on('game_rating.findMany', ({ take }: { take: number }) =>
-    rows.game_rating.slice(0, take).map((id) => ({ id }))
+  rec.on('game_rating.all', ({ limit }: { limit: number }) =>
+    rows.game_rating.slice(0, limit).map((id) => ({ id }))
   )
-  rec.on('user_game_favorite_folder_relation.findMany', () =>
+  rec.on('user_game_favorite_folder_relation.all', () =>
     favoriteGames.map((game_id) => ({ game_id }))
   )
-  rec.on('moderation_task.findMany', () => avatarTasks)
+  rec.on('moderation_task.all', () => avatarTasks)
   rec.onRaw(/WITH RECURSIVE owned_game/, () => [collateral])
-  rec.onRaw(/FROM "user" WHERE id = \? FOR UPDATE/, () => {
+  rec.on(USER_LOCK, () => {
     events.push('finalize:lock')
     onUserLocked()
-    return [{ id: TARGET }]
+    return { id: TARGET }
   })
 }
 
 const finalizeAttempts = () =>
   rec.attempts.filter((attempt) =>
-    attempt.statements.some((s) => s.label.includes('FOR UPDATE'))
+    attempt.statements.some((s) => s.label === USER_LOCK)
   )
 
 const labelsOf = (attempt: (typeof rec.attempts)[number]) =>
@@ -208,10 +213,10 @@ afterEach(() => {
 
 describe('deleteAccount', () => {
   it('找不到用户、删除自己: 什么都不做', async () => {
-    rec.on('user.findUnique', null)
+    rec.on('user.first', null)
     expect(await deleteAccount(TARGET, admin)).toBe('未找到用户')
 
-    rec.on('user.findUnique', { ...snapshot, id: admin.uid })
+    rec.on('user.first', { ...snapshot, id: admin.uid })
     expect(await deleteAccount(admin.uid, admin)).toBe('请勿删除自己')
 
     expect(rec.attempts).toHaveLength(0)
@@ -276,8 +281,8 @@ describe('deleteAccount', () => {
     expect(mocks.deleteGameById).toHaveBeenCalledTimes(25)
     expect(
       rec.outside
-        .filter((statement) => statement.label === 'game.findMany')
-        .map((statement) => (statement.args as { take: number }).take)
+        .filter((statement) => statement.label === 'game.all')
+        .map((statement) => (statement.args as { limit: number }).limit)
     ).toEqual([10, 10, 10, 10])
     expect(
       mocks.deleteResource.mock.calls.map(([input]) => input.resourceIds)
@@ -380,9 +385,9 @@ describe('deleteAccount', () => {
     let now = 1_000_000
     vi.spyOn(Date, 'now').mockImplementation(() => now)
     rows.game = [1, 2, 3]
-    rec.on('game.findMany', ({ take }: { take: number }) => {
+    rec.on('game.all', ({ limit }: { limit: number }) => {
       now += 30_000
-      return rows.game.slice(0, take).map((id) => ({ id }))
+      return rows.game.slice(0, limit).map((id) => ({ id }))
     })
 
     const result = await deleteAccount(TARGET, admin, { budgetMs: 15_000 })
@@ -394,14 +399,11 @@ describe('deleteAccount', () => {
     })
   })
 
-  it('游戏已被并发的删号请求删掉 (deleteGameById 抛 P2025): 当作已删除, 继续', async () => {
+  it('游戏已被并发的删号请求删掉 (deleteGameById 抛「行不存在」): 当作已删除, 继续', async () => {
     rows.game = [1, 2]
     mocks.deleteGameById.mockImplementationOnce(async ({ gameId }) => {
       remove('game', [gameId])
-      throw new Prisma.PrismaClientKnownRequestError('Record not found', {
-        code: 'P2025',
-        clientVersion: 'test'
-      })
+      throw new KunRowMissingError()
     })
 
     expect(await deleteAccount(TARGET, admin)).toEqual({ done: true })
@@ -410,12 +412,7 @@ describe('deleteAccount', () => {
 
   it('删游戏抛出别的错误: 照常往外抛', async () => {
     rows.game = [1]
-    mocks.deleteGameById.mockRejectedValueOnce(
-      new Prisma.PrismaClientKnownRequestError('timeout', {
-        code: 'P2028',
-        clientVersion: 'test'
-      })
-    )
+    mocks.deleteGameById.mockRejectedValueOnce(transactionTimeout())
 
     await expect(deleteAccount(TARGET, admin)).rejects.toThrow('timeout')
     expect(finalizeAttempts()).toHaveLength(0)
@@ -435,7 +432,7 @@ describe('deleteAccount', () => {
     const [first, second] = finalizeAttempts()
     expect(first.committed).toBe(true)
     expect(labelsOf(first)).toEqual([
-      expect.stringContaining('FOR UPDATE'),
+      USER_LOCK,
       'game.count',
       'game_resource.count',
       'game_comment.count',
@@ -445,7 +442,7 @@ describe('deleteAccount', () => {
       { commentIds: [77] },
       admin
     )
-    expect(labelsOf(second)).toContain('user.delete')
+    expect(labelsOf(second)).toContain('user.deleteFirst')
     expect(events.filter((e) => e === 'finalize:enqueueAvatar')).toHaveLength(1)
   })
 
@@ -463,7 +460,9 @@ describe('deleteAccount', () => {
     })
     expect(finalizeAttempts()).toHaveLength(3)
     expect(
-      rec.attempts.flatMap(labelsOf).filter((label) => label === 'user.delete')
+      rec.attempts
+        .flatMap(labelsOf)
+        .filter((label) => label === 'user.deleteFirst')
     ).toHaveLength(0)
     expect(mocks.enqueueS3Deletion).not.toHaveBeenCalled()
   })
@@ -481,11 +480,11 @@ describe('deleteAccount', () => {
     ])
     const [finalize] = finalizeAttempts()
     const labels = labelsOf(finalize)
-    expect(labels.indexOf('user.delete')).toBeGreaterThan(
-      labels.indexOf('user_game_favorite_folder_relation.findMany')
+    expect(labels.indexOf('user.deleteFirst')).toBeGreaterThan(
+      labels.indexOf('user_game_favorite_folder_relation.all')
     )
-    expect(labels.slice(-2)).toEqual(['user.delete', 'admin_log.create'])
-    expect(rec.argsOf('user.delete')).toEqual([{ where: { id: TARGET } }])
+    expect(labels.slice(-2)).toEqual(['user.deleteFirst', 'admin_log.create'])
+    expect(rec.argsOf('user.deleteFirst')).toEqual([{ where: { id: TARGET } }])
     expect(rec.argsOf('admin_log.create')[0]).toEqual({
       data: {
         type: 'delete',
@@ -497,7 +496,7 @@ describe('deleteAccount', () => {
     // 投影只算公开的资源 / 评论
     expect(
       rec
-        .argsOf('game_resource.findMany')
+        .argsOf('game_resource.all')
         .map((args) => (args as { where: object }).where)
     ).toEqual([{ like_by: { some: { user_id: TARGET } }, status: 0 }])
 
@@ -541,7 +540,7 @@ describe('deleteAccount', () => {
 
     expect(await deleteAccount(TARGET, admin)).toEqual({ done: true })
 
-    expect(rec.argsOf('moderation_task.findMany')).toEqual([
+    expect(rec.argsOf('moderation_task.all')).toEqual([
       {
         where: { user_id: TARGET, content_type: 'avatar' },
         select: { content_type: true, payload: true }
@@ -556,8 +555,8 @@ describe('deleteAccount', () => {
     ])
     const [finalize] = finalizeAttempts()
     const labels = labelsOf(finalize)
-    expect(labels.indexOf('moderation_task.findMany')).toBeLessThan(
-      labels.indexOf('user.delete')
+    expect(labels.indexOf('moderation_task.all')).toBeLessThan(
+      labels.indexOf('user.deleteFirst')
     )
   })
 
@@ -571,7 +570,7 @@ describe('deleteAccount', () => {
   })
 
   it('收尾时 user 行已不在 (被并发删掉): 回未找到用户, 不写任何东西', async () => {
-    rec.onRaw(/FROM "user" WHERE id = \? FOR UPDATE/, [])
+    rec.on(USER_LOCK, null)
 
     expect(await deleteAccount(TARGET, admin)).toBe('未找到用户')
     const [finalize] = finalizeAttempts()
@@ -584,7 +583,7 @@ describe('deleteAccount', () => {
     onUserLocked = () => {
       locks++
       if (locks === 1) {
-        throw Object.assign(new Error('deadlock detected'), { code: 'P2034' })
+        throw deadlockDetected()
       }
     }
 
@@ -594,7 +593,7 @@ describe('deleteAccount', () => {
     expect(deadlocked.rolledBack).toBe(true)
     expect(replayed.committed).toBe(true)
     expect(replayed.options).toEqual({ timeout: 60_000 })
-    expect(labelsOf(replayed)).toContain('user.delete')
+    expect(labelsOf(replayed)).toContain('user.deleteFirst')
   })
 
   it('三个模块都不出现 isolationLevel', () => {
@@ -626,14 +625,14 @@ describe('previewAccountDeletion', () => {
     expect(rec.attempts).toHaveLength(0)
     const labels = rec.outside.map((statement) => statement.label)
     expect(labels.slice(0, 5)).toEqual([
-      'user.findUnique',
+      'user.first',
       'game.count',
       'game_resource.count',
       'game_comment.count',
       'game_rating.count'
     ])
     expect(labels).toHaveLength(6)
-    expect(labels[5]).toMatch(/^\$queryRaw: \s*WITH RECURSIVE owned_game/)
+    expect(labels[5]).toMatch(/^query: WITH RECURSIVE owned_game/)
     expect(labels[5]).not.toMatch(/\b(INSERT|UPDATE|DELETE|FOR)\b/)
     // 连带计数的每个占位符都是这个用户
     expect(new Set(rec.outside[5].args as number[])).toEqual(new Set([TARGET]))
@@ -674,11 +673,11 @@ describe('previewAccountDeletion', () => {
   })
 
   it('找不到用户: 回文案, 不统计', async () => {
-    rec.on('user.findUnique', null)
+    rec.on('user.first', null)
 
     expect(await previewAccountDeletion(TARGET)).toBe('未找到用户')
     expect(rec.outside.map((statement) => statement.label)).toEqual([
-      'user.findUnique'
+      'user.first'
     ])
   })
 })
@@ -714,17 +713,17 @@ describe('ACCOUNT_PURGERS', () => {
         statements
           .filter((statement) => statement.label === label)
           .map((statement) => (statement.args as { where: object }).where)
-          // 收尾收集点赞投影也用这两张表的 findMany
+          // 收尾收集点赞投影也读这两张表
           .filter((where) => !('like_by' in where))
           .map((where) => JSON.stringify(where))
       )
     ]
     for (const ref of ACCOUNT_PURGE_ORDER) {
       const table = ref.split('.')[0]
-      expect(wheresOf(`${table}.findMany`)).toEqual([
+      expect(wheresOf(`${table}.all`)).toEqual([
         JSON.stringify({ user_id: TARGET })
       ])
-      expect(wheresOf(`${table}.count`)).toEqual(wheresOf(`${table}.findMany`))
+      expect(wheresOf(`${table}.count`)).toEqual(wheresOf(`${table}.all`))
     }
   })
 })

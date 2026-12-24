@@ -13,7 +13,7 @@ const runCommand = (command: string) => {
 
 runCommand('pnpm install')
 
-// 新环境的入口: 从空库按序建起全部表、触发器与索引 (不分阶段)。由 db push 建起来、
+// 新环境的入口: 从空库按序建起全部表、触发器与索引 (不分阶段)。由 prisma:push 建起来、
 // 还没登记迁移台账的库会被 db:migrate 拒绝, 并提示先盘点登记。
 // 已上线的环境不要用这个命令更新依赖: post 迁移会赶在新构建上线之前执行
 runCommand('pnpm db:migrate')

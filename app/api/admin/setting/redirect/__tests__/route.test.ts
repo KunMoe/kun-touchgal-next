@@ -50,10 +50,10 @@ const transactionClient = {
   admin_log: { create: createLogMock }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    admin_setting: { findUnique: findSettingMock },
-    $transaction: async (
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    admin_setting: { first: findSettingMock },
+    transaction: async (
       run: (tx: typeof transactionClient) => Promise<unknown>
     ) => {
       events.push('transaction-start')
@@ -61,8 +61,8 @@ vi.mock('~/prisma/index', () => ({
       events.push('transaction-commit')
       return result
     }
-  }
-}))
+  })
+)
 
 // 路由已经不导入它: 留着这个 mock, 只为断言改设置不再失效会话 (加回去的话下面的用例会红)
 vi.mock('~/server/auth/sessionCache', () => ({
@@ -163,9 +163,9 @@ describe('PUT /api/admin/setting/redirect', () => {
 
     await expect(response.json()).resolves.toEqual({})
     expect(upsertSettingMock).toHaveBeenCalledWith({
-      where: { key: 'redirect' },
       create: { key: 'redirect', value: savedConfig },
-      update: { value: savedConfig }
+      update: { value: savedConfig },
+      conflictOn: ['key']
     })
     expect(setKvMock).toHaveBeenCalledWith(
       REDIS_KEY,
@@ -232,9 +232,9 @@ describe('PUT /api/admin/setting/redirect', () => {
       excludedDomains: ['a\ufffd.example', 'b.example']
     }
     expect(upsertSettingMock).toHaveBeenCalledWith({
-      where: { key: 'redirect' },
       create: { key: 'redirect', value: written },
-      update: { value: written }
+      update: { value: written },
+      conflictOn: ['key']
     })
     expect(setKvMock).toHaveBeenCalledWith(
       REDIS_KEY,

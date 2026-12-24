@@ -35,7 +35,10 @@ export const POST = kunRoute.post({
   auth: 'user',
   input: gameResourceCreateSchema,
   handler: async ({ input, actor: payload }) => {
-    const user = await prisma.user.findUnique({ where: { id: payload.uid } })
+    const user = await prisma.orm.public.user
+      .where({ id: payload.uid })
+      .select('moemoepoint')
+      .first()
     if (!user) {
       return NextResponse.json('未找到该用户')
     }
@@ -71,13 +74,13 @@ export const POST = kunRoute.post({
     try {
       // 待初审检查必须在按用户的提交锁内执行: 与 createGameResource 里的首次资源计数、
       // 落库同处一个互斥域, 避免并发请求凭锁前旧快照在首资源 status=2 提交后越过初审闸门
-      const resource = await prisma.game_resource.findFirst({
-        where: {
+      const resource = await prisma.orm.public.game_resource
+        .where({
           user_id: payload.uid,
           status: RESOURCE_STATUS.awaitingApproval
-        },
-        select: { id: true }
-      })
+        })
+        .select('id')
+        .first()
       if (resource) {
         return NextResponse.json(
           '您有至少一个 Galgame 资源在待审核阶段, 请等待审核结束后再发布资源'

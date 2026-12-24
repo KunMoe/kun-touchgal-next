@@ -1,9 +1,10 @@
 import * as z from 'zod'
 import { INT4_MAX } from '~/constants/db-limits'
 
-// 数值入参的值域只在这里定 (T27)。z.coerce.number() 默认放行小数, 而 Prisma 会把 Int 字段上的
-// 5.5 静默截成 5: 守卫、Redis 键、raw SQL 的 ::int 用原值, 落库用截断值, 两边悄悄分叉
-// (小数 uid 绕过「不能关注自己」就是这样来的)。所以落 Int 列的字段一律用 kunInt / kunId,
+// 数值入参的值域只在这里定 (T27)。z.coerce.number() 默认放行小数, 而小数交给 Int 列, PostgreSQL
+// 拒绝整条语句 (22P02, 越界的整数是 22003): 请求回 500, 不是一句「参数无效」, 而语句发出之前的守卫
+// 与 Redis 键已经拿着 5.5 跑过一遍。(Prisma 7 更糟: 它把 5.5 静默截成 5 再落库, 小数 uid 绕过
+// 「不能关注自己」就是这样来的。) 所以落 Int 列的字段一律用 kunInt / kunId,
 // 确实允许小数、也不落 Int 列的字段 (跳转延时) 才用 kunNumber。在本文件之外写 z.coerce.number
 // 由 lint 的 kun/inv-value-01 报错。
 //

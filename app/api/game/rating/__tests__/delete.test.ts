@@ -45,11 +45,8 @@ const seed = (
   row: ReturnType<typeof snapshot> | null,
   lockedRows: ReturnType<typeof locked>[]
 ) => {
-  rec.on('game_rating.findUnique', row)
-  rec.onRaw(
-    /FROM game_rating WHERE id = ANY\(\?::int\[\]\) ORDER BY id FOR UPDATE$/,
-    lockedRows
-  )
+  rec.on('game_rating.first', row)
+  rec.on('game_rating.all FOR UPDATE', lockedRows)
 }
 
 const shortLabels = () =>
@@ -68,8 +65,8 @@ const shortLabels = () =>
     )
 
 const expectNothingRemoved = () => {
-  expect(rec.labels()).not.toContain('game_rating.deleteMany')
-  expect(rec.labels()).not.toContain('moderation_task.deleteMany')
+  expect(rec.labels()).not.toContain('game_rating.deleteAndCount')
+  expect(rec.labels()).not.toContain('moderation_task.deleteAndCount')
   expect(shortLabels()).not.toContain('stat.upsert')
   expect(gameContentMock).not.toHaveBeenCalled()
 }
@@ -121,14 +118,14 @@ describe('deleteGameRating 删除', () => {
     expect(shortLabels()).toEqual([
       'lock game',
       'lock rating',
-      'game_rating.deleteMany',
-      'moderation_task.deleteMany',
-      'moderation_appeal.deleteMany',
-      'game_report.deleteMany',
+      'game_rating.deleteAndCount',
+      'moderation_task.deleteAndCount',
+      'moderation_appeal.deleteAndCount',
+      'game_report.deleteAndCount',
       'stat.lock',
       'stat.upsert'
     ])
-    expect(rec.argsOf('game_rating.deleteMany')).toEqual([
+    expect(rec.argsOf('game_rating.deleteAndCount')).toEqual([
       { where: { id: { in: [5] } } }
     ])
     // ratingSummary 随评分统计变化 (M-05)
@@ -142,7 +139,7 @@ describe('deleteGameRating 删除', () => {
     expect(
       await deleteGameRating({ ratingId: 5 }, kunTestActor({ uid: 9, role: 3 }))
     ).toEqual({})
-    expect(rec.labels()).toContain('game_rating.deleteMany')
+    expect(rec.labels()).toContain('game_rating.deleteAndCount')
     expect(shortLabels()).not.toContain('stat.upsert')
     expect(gameContentMock).not.toHaveBeenCalled()
   })

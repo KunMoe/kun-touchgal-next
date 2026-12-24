@@ -52,7 +52,12 @@ vi.mock('~/app/api/utils/parseQuery', () => ({
 
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { kunLog } from '~/lib/log.server'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import {
+  deadlockDetected,
+  foreignKeyViolation,
+  uniqueViolation
+} from '~/prisma/__tests__/support/dbErrors'
+import { KunRowMissingError } from '~/server/db/rows'
 
 const req = new Request('http://localhost/api/x') as unknown as NextRequest
 const schema = z.object({ id: z.coerce.number() })
@@ -548,11 +553,6 @@ describe('返回值', () => {
 })
 
 describe('违例兜底', () => {
-  const violation = (code: string) =>
-    new Prisma.PrismaClientKnownRequestError(`violation ${code}`, {
-      code,
-      clientVersion: 'test'
-    })
   const throwing = (error: unknown) =>
     kunRoute.post({
       auth: 'user',
@@ -566,11 +566,19 @@ describe('违例兜底', () => {
   })
 
   it.each([
-    ['P2003', '相关内容不存在或已被删除, 请刷新页面后重试'],
-    ['P2025', '相关内容不存在或已被删除, 请刷新页面后重试'],
-    ['P2002', '数据已存在或已被修改, 请刷新页面后重试']
-  ])('%s 回 200 + 通用文案并记 warn', async (code, message) => {
-    const response = await throwing(violation(code))(req)
+    [
+      'foreignKey',
+      foreignKeyViolation(),
+      '相关内容不存在或已被删除, 请刷新页面后重试'
+    ],
+    [
+      'rowMissing',
+      new KunRowMissingError(),
+      '相关内容不存在或已被删除, 请刷新页面后重试'
+    ],
+    ['unique', uniqueViolation(), '数据已存在或已被修改, 请刷新页面后重试']
+  ])('%s 回 200 + 通用文案并记 warn', async (violation, error, message) => {
+    const response = await throwing(error)(req)
 
     expect(response.status).toBe(200)
     await expect(body(response)).resolves.toBe(message)
@@ -579,27 +587,30 @@ describe('违例兜底', () => {
       method: 'POST',
       path: '/api/x',
       uid: user.uid,
-      code
+      violation
     })
   })
 
   // 重抛的异常由 instrumentation.ts 的 onRequestError 记为 request.unhandled, 这里再记就多一份堆栈
-  it('其余 Prisma 已知错误 (P2034 等) 这里不记, 原样重抛', async () => {
-    const error = violation('P2034')
+  it('其余数据库错误 (死锁等) 这里不记, 原样重抛', async () => {
+    const error = deadlockDetected()
 
     await expect(throwing(error)(req)).rejects.toBe(error)
     expect(kunLog).not.toHaveBeenCalled()
   })
 
-  it('不是 Prisma 已知错误的异常原样重抛, 只看类型不看 code 字段', async () => {
-    const error = Object.assign(new Error('fk'), { code: 'P2003' })
+  it('不是数据库错误的异常原样重抛, 只看类型不看 SQLSTATE 字段', async () => {
+    const error = Object.assign(new Error('fk'), {
+      code: '23503',
+      sqlState: '23503'
+    })
 
     await expect(throwing(error)(req)).rejects.toBe(error)
     expect(kunLog).not.toHaveBeenCalled()
   })
 
   it('解析与鉴权抛出的异常不归兜底管', async () => {
-    const error = violation('P2003')
+    const error = foreignKeyViolation()
     verifyHeaderCookieMock.mockRejectedValue(error)
 
     await expect(throwing(new Error('unreachable'))(req)).rejects.toBe(error)
@@ -675,7 +686,7 @@ describe('类型', () => {
     kunRoute.post({
       auth: 'optional',
       // @ts-expect-error audit 只能跟 user (游客入口没有可以记名的操作者)
-      audit: ['user.update'],
+      audit: ['user.updateFirst'],
       handler: async () => ({})
     })
 

@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import type { KunTx } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunJson } from '~/prisma/builder'
 import type { KunTxContext } from '~/server/db/tx'
 import { submitAppealSchema } from '~/validations/appeal'
 import { renderKunMarkdownForWrite } from '~/server/render/renderKunMarkdown'
@@ -26,7 +26,6 @@ import {
   RATING_STATUS,
   RESOURCE_STATUS
 } from '~/constants/contentStatus'
-import { statusSql } from '~/server/content/visibility'
 
 type SubmitAppealInput = z.infer<typeof submitAppealSchema>
 type ResourceAppealInput = Extract<
@@ -41,10 +40,10 @@ const checkContentAppealable = async (
   uid: number
 ) => {
   if (contentType === 'comment') {
-    const comment = await prisma.game_comment.findUnique({
-      where: { id: contentId },
-      select: { user_id: true, status: true }
-    })
+    const comment = await prisma.orm.public.game_comment
+      .where({ id: contentId })
+      .select('user_id', 'status')
+      .first()
     return (
       !!comment &&
       comment.user_id === uid &&
@@ -52,20 +51,20 @@ const checkContentAppealable = async (
     )
   }
   if (contentType === 'rating') {
-    const rating = await prisma.game_rating.findUnique({
-      where: { id: contentId },
-      select: { user_id: true, status: true }
-    })
+    const rating = await prisma.orm.public.game_rating
+      .where({ id: contentId })
+      .select('user_id', 'status')
+      .first()
     return (
       !!rating &&
       rating.user_id === uid &&
       rating.status === RATING_STATUS.hidden
     )
   }
-  const resource = await prisma.game_resource.findUnique({
-    where: { id: contentId },
-    select: { user_id: true, status: true }
-  })
+  const resource = await prisma.orm.public.game_resource
+    .where({ id: contentId })
+    .select('user_id', 'status')
+    .first()
   return (
     !!resource &&
     resource.user_id === uid &&
@@ -81,31 +80,37 @@ const lockContentForAppeal = async (
   uid: number,
   tx: KunTx
 ) => {
-  if (contentType === 'comment') {
-    const rows = await tx.$queryRaw<{ id: number }[]>`
-      SELECT id FROM game_comment
-      WHERE id = ${contentId} AND user_id = ${uid}
-        AND status = ${statusSql(COMMENT_STATUS.hidden)}
-      FOR UPDATE
-    `
-    return rows.length > 0
-  }
-  if (contentType === 'rating') {
-    const rows = await tx.$queryRaw<{ id: number }[]>`
-      SELECT id FROM game_rating
-      WHERE id = ${contentId} AND user_id = ${uid}
-        AND status = ${statusSql(RATING_STATUS.hidden)}
-      FOR UPDATE
-    `
-    return rows.length > 0
-  }
-  const rows = await tx.$queryRaw<{ id: number }[]>`
-    SELECT id FROM game_resource
-    WHERE id = ${contentId} AND user_id = ${uid}
-      AND status = ${statusSql(RESOURCE_STATUS.hidden)}
-    FOR UPDATE
-  `
-  return rows.length > 0
+  const locked =
+    contentType === 'comment'
+      ? await tx.orm.public.game_comment
+          .where({
+            id: contentId,
+            user_id: uid,
+            status: COMMENT_STATUS.hidden
+          })
+          .select('id')
+          .forUpdate()
+          .first()
+      : contentType === 'rating'
+        ? await tx.orm.public.game_rating
+            .where({
+              id: contentId,
+              user_id: uid,
+              status: RATING_STATUS.hidden
+            })
+            .select('id')
+            .forUpdate()
+            .first()
+        : await tx.orm.public.game_resource
+            .where({
+              id: contentId,
+              user_id: uid,
+              status: RESOURCE_STATUS.hidden
+            })
+            .select('id')
+            .forUpdate()
+            .first()
+  return locked !== null
 }
 
 // 资源申诉的链接必须与库中的链接行一一对应: 申诉只改已有链接的字段, 不增删链接。须在
@@ -117,11 +122,10 @@ const buildResourceAppealLinks = async (
   ctx: KunTxContext
 ) => {
   const { tx } = ctx
-  const currentLinks = await tx.game_resource_link.findMany({
-    where: { resource_id: resourceId },
-    orderBy: { sort_order: 'asc' },
-    select: APPEAL_LINK_SELECT
-  })
+  const currentLinks = await tx.orm.public.game_resource_link
+    .where({ resource_id: resourceId })
+    .with(APPEAL_LINK_SELECT)
+    .all()
   if (inputLinks.length !== currentLinks.length) {
     ctx.fail('资源链接已变更, 请刷新后重试')
   }
@@ -163,10 +167,10 @@ const resolveAppealModelName = async (
   ctx: KunTxContext
 ) => {
   const { tx } = ctx
-  const resource = await tx.game_resource.findUniqueOrThrow({
-    where: { id: resourceId },
-    select: { type: true, model_name: true }
-  })
+  const resource = await tx.orm.public.game_resource
+    .where({ id: resourceId })
+    .select('type', 'model_name')
+    .firstOrThrow()
   if (getAppealModelName(resource) === undefined) {
     return undefined
   }
@@ -194,10 +198,10 @@ const buildResourceAppealPayload = async (
 }
 
 export const submitAppeal = async (input: SubmitAppealInput, uid: number) => {
-  const task = await prisma.moderation_task.findUnique({
-    where: { id: input.taskId },
-    include: { appeal: true }
-  })
+  const task = await prisma.orm.public.moderation_task
+    .where({ id: input.taskId })
+    .include('appeal')
+    .first()
   if (!task || task.user_id !== uid) {
     return '未找到该审核记录'
   }
@@ -222,28 +226,28 @@ export const submitAppeal = async (input: SubmitAppealInput, uid: number) => {
 
   // 同一内容可能有多条被拒任务 (管理员恢复后再次被拒), 只允许在最新一条上申诉,
   // 防止同一内容产生多个待处理申诉
-  const newerTask = await prisma.moderation_task.findFirst({
-    where: {
+  const newerTask = await prisma.orm.public.moderation_task
+    .where({
       content_type: input.contentType,
       content_id: contentId,
       status: 'rejected',
-      dry_run: false,
-      id: { gt: task.id }
-    },
-    select: { id: true }
-  })
+      dry_run: false
+    })
+    .where((row) => row.id.gt(task.id))
+    .select('id')
+    .first()
   if (newerTask) {
     return '该审核记录已失效, 请在最新的拒绝记录上申诉'
   }
-  const otherPendingAppeal = await prisma.moderation_appeal.findFirst({
-    where: {
+  const otherPendingAppeal = await prisma.orm.public.moderation_appeal
+    .where({
       content_type: input.contentType,
       content_id: contentId,
-      status: 'pending',
-      task_id: { not: task.id }
-    },
-    select: { id: true }
-  })
+      status: 'pending'
+    })
+    .where((appeal) => appeal.task_id.neq(task.id))
+    .select('id')
+    .first()
   if (otherPendingAppeal) {
     return '该内容已有待处理的申诉'
   }
@@ -277,14 +281,12 @@ export const submitAppeal = async (input: SubmitAppealInput, uid: number) => {
                 ? input.content
                 : input.shortSummary
           }
-    await tx.moderation_appeal.create({
-      data: {
-        content_type: input.contentType,
-        content_id: contentId,
-        task_id: task.id,
-        user_id: uid,
-        payload: toWellFormedDeep(payload) as unknown as Prisma.InputJsonValue
-      }
+    await tx.orm.public.moderation_appeal.create({
+      content_type: input.contentType,
+      content_id: contentId,
+      task_id: task.id,
+      user_id: uid,
+      payload: toWellFormedDeep(payload) as unknown as KunJson
     })
   })
 

@@ -10,7 +10,14 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import { all } from '@prisma/orm-postgres/orm-client'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
+import { kunCount } from '~/server/db/rows'
+import { kunSql } from '~/prisma/builder'
 
 // 建档在真实 PostgreSQL 上的行为 (运行方式见 server/db/__tests__/dbContract.ts): 预取的 id 与
 // autoincrement 同一个序列、上传封面期间没有打开的事务、并发填同一个外部 ID 时输的一方回收自己的
@@ -79,32 +86,30 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
         deleted: new Set(keys),
         errorCodes: []
       }))
-    const user = await prisma.user.create({
-      data: {
-        name: randomUUID().slice(0, 17),
-        email: `${randomUUID()}@example.com`,
-        password: 'x'
-      }
+    const user = await prisma.orm.public.user.select('id').create({
+      name: randomUUID().slice(0, 17),
+      email: `${randomUUID()}@example.com`,
+      password: 'x'
     })
     userId = user.id
   })
 
   afterEach(async () => {
-    const games = await prisma.game.findMany({
-      where: { user_id: userId },
-      select: { id: true }
-    })
+    const games = await prisma.orm.public.game
+      .where({ user_id: userId })
+      .select('id')
+      .all()
     // game、别名、统计行与萌萌点流水随用户级联
-    await prisma.user.deleteMany({ where: { id: userId } })
-    await prisma.search_outbox.deleteMany({
-      where: { game_id: { in: games.map(({ id }) => id) } }
-    })
-    await prisma.s3_deletion_outbox.deleteMany()
+    await prisma.orm.public.user.where({ id: userId }).deleteAndCount()
+    await prisma.orm.public.search_outbox
+      .where((entry) => entry.game_id.in(games.map(({ id }) => id)))
+      .deleteAndCount()
+    await prisma.orm.public.s3_deletion_outbox.where(all()).deleteAndCount()
     redis.reset()
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const input = (steamId = '') => ({
@@ -140,23 +145,20 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
     const res = await createGalgame(input(), userId)
 
     expect(res).toEqual({ uniqueId: expect.any(String) })
-    const game = await prisma.game.findUniqueOrThrow({
-      where: { unique_id: (res as { uniqueId: string }).uniqueId },
-      select: { id: true, banner: true }
-    })
+    const game = await prisma.orm.public.game
+      .where({ unique_id: (res as { uniqueId: string }).uniqueId })
+      .select('id', 'banner')
+      .firstOrThrow()
     const [mainKey] = uploadedKeys()
     expect(gameIdOfKey(mainKey)).toBe(game.id)
     expect(game.banner).toBe(
       `${process.env.KUN_VISUAL_NOVEL_IMAGE_BED_URL}/${mainKey}`
     )
 
-    const next = await prisma.game.create({
-      data: {
-        unique_id: randomUUID().slice(0, 8),
-        name: '按默认值取号',
-        user_id: userId
-      },
-      select: { id: true }
+    const next = await prisma.orm.public.game.select('id').create({
+      unique_id: randomUUID().slice(0, 8),
+      name: '按默认值取号',
+      user_id: userId
     })
     expect(next.id).toBeGreaterThan(game.id)
   }, 30000)
@@ -164,10 +166,15 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
   it('上传封面期间没有打开的事务', async () => {
     const openTransactions: number[] = []
     s3.uploadImageToS3.mockImplementation(async () => {
-      const [row] = await prisma.$queryRaw<{ count: number }[]>`
-        SELECT count(*)::int AS count FROM pg_stat_activity
-        WHERE datname = current_database() AND pid <> pg_backend_pid()
-          AND state LIKE 'idle in transaction%'`
+      const [row] = await prisma.query(
+        kunSql`
+          SELECT count(*) AS count FROM pg_stat_activity
+          WHERE datname = current_database() AND pid <> pg_backend_pid()
+            AND state LIKE 'idle in transaction%'
+        `
+          .returnsRow({ count: 'pg/int8number@1' })
+          .build()
+      )
       openTransactions.push(row.count)
     })
 
@@ -193,10 +200,10 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
     ])
 
     expect(results.filter((res) => res === TAKEN)).toHaveLength(1)
-    const games = await prisma.game.findMany({
-      where: { user_id: userId },
-      select: { id: true }
-    })
+    const games = await prisma.orm.public.game
+      .where({ user_id: userId })
+      .select('id')
+      .all()
     expect(games).toHaveLength(1)
 
     const loserKeys = uploadedKeys().filter(
@@ -205,7 +212,7 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
     expect(loserKeys).toHaveLength(2)
     // 入队之后立即踢一次消费, 不等它
     await vi.waitFor(async () => {
-      expect(await prisma.s3_deletion_outbox.count()).toBe(0)
+      expect(await kunCount(prisma.orm.public.s3_deletion_outbox)).toBe(0)
     })
     const deleted: string[] = s3.deleteFilesFromS3.mock.calls.flatMap(
       ([keys]) => keys
@@ -217,10 +224,10 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
     )
 
     // 奖励与当日图片计数只记建成的那一次
-    const user = await prisma.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: { moemoepoint: true, daily_image_count: true }
-    })
+    const user = await prisma.orm.public.user
+      .where({ id: userId })
+      .select('moemoepoint', 'daily_image_count')
+      .firstOrThrow()
     expect(user).toEqual({ moemoepoint: 3, daily_image_count: 1 })
   }, 30000)
 })

@@ -14,14 +14,14 @@ const {
   findResourcesMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    moderation_appeal: { findMany: findAppealsMock, count: countAppealsMock },
-    game_comment: { findMany: findCommentsMock },
-    game_rating: { findMany: findRatingsMock },
-    game_resource: { findMany: findResourcesMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    moderation_appeal: { all: findAppealsMock, count: countAppealsMock },
+    game_comment: { all: findCommentsMock },
+    game_rating: { all: findRatingsMock },
+    game_resource: { all: findResourcesMock }
+  })
+)
 
 import { getAppeals } from '~/app/api/admin/appeal/get'
 
@@ -98,7 +98,7 @@ describe('getAppeals 资源链接', () => {
       model_name: true
     })
     expect(findResourcesMock.mock.calls[0][0].select.links).toEqual({
-      orderBy: { sort_order: 'asc' },
+      orderBy: [{ sort_order: 'asc' }],
       select: {
         id: true,
         storage: true,

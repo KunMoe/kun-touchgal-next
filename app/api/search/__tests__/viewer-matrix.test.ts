@@ -95,20 +95,19 @@ const INDEX_HITS = [3, 1]
 // 三个检索选项都关闭时 buildKeywordCondition('kun') 的输出
 const KEYWORD_KUN = {
   OR: [
-    { name: { contains: 'kun', mode: 'insensitive' } },
+    { name: { ilike: '%kun%' } },
     { vndb_id: 'kun' },
     { vndb_relation_id: 'kun' },
     { dlsite_code: 'kun' }
   ]
 }
 
-// Prisma 降级路径: 可见性 where 出现两次 —— 一次作为 AND 数组的一项,
-// 一次经 buildGalgameWhere 展开在顶层 (年月 all、minRatingCount 0 不加其他条件)
+// Prisma 降级路径: 关键词条件加这个视角的可见性 (年月 all、minRatingCount 0 不加其他条件)
 const prismaQueries = (game: object) => {
-  const where = { AND: [KEYWORD_KUN, game], ...game }
+  const where = { ...KEYWORD_KUN, ...game }
   return [
-    { call: 'game.findMany', where },
-    { call: 'game.count', where }
+    { call: 'game.count', where },
+    { call: 'game.all', where }
   ]
 }
 

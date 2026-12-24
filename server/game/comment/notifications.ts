@@ -1,3 +1,4 @@
+import { kunRequired } from '~/prisma/builder'
 import type { KunTx } from '~/prisma/index'
 import { buildCommentLink } from '~/utils/game/gameLink'
 
@@ -19,18 +20,13 @@ export const cleanupCommentNotifications = async (
   tx: KunTx,
   commentIds: number[]
 ) => {
-  const rows = await tx.game_comment.findMany({
-    where: { id: { in: commentIds } },
-    select: {
-      id: true,
-      user_id: true,
-      parent_id: true,
-      resource_id: true,
-      parent: { select: { user_id: true } },
-      resource: { select: { user_id: true } },
-      game: { select: { unique_id: true } }
-    }
-  })
+  const rows = await tx.orm.public.game_comment
+    .where((comment) => comment.id.in(commentIds))
+    .select('id', 'user_id', 'parent_id', 'resource_id')
+    .include('parent', (comment) => comment.select('user_id'))
+    .include('resource', (resource) => resource.select('user_id'))
+    .include('game', (game) => kunRequired(game.select('unique_id')))
+    .all()
   if (!rows.length) {
     return
   }
@@ -52,18 +48,14 @@ export const cleanupCommentNotifications = async (
     }
   }
 
-  await tx.user_message.deleteMany({
-    where: {
-      type: { in: ['comment', 'like'] },
-      recipient_id: { in: [...recipientIds] },
-      link: { in: links }
-    }
-  })
-  await tx.user_message.deleteMany({
-    where: {
-      type: 'mention',
-      sender_id: { in: [...authorIds] },
-      link: { in: links }
-    }
-  })
+  await tx.orm.public.user_message
+    .where((message) => message.type.in(['comment', 'like']))
+    .where((message) => message.recipient_id.in([...recipientIds]))
+    .where((message) => message.link.in(links))
+    .deleteAndCount()
+  await tx.orm.public.user_message
+    .where({ type: 'mention' })
+    .where((message) => message.sender_id.in([...authorIds]))
+    .where((message) => message.link.in(links))
+    .deleteAndCount()
 }

@@ -17,6 +17,7 @@ import { queryGalgameIds } from '~/server/search/query'
 import { MeiliBadRequestError, withMeiliEngine } from '~/server/search/failure'
 import { fetchGalgameCardsByIds } from '~/server/galgame/cards'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import type { GalgameListResponse } from '~/app/api/utils/galgameListCache'
 import {
   toGameWhere,
@@ -24,7 +25,7 @@ import {
   type GameVisibility,
   type PublicListView
 } from '~/server/viewer/gameVisibility'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunFilter } from '~/prisma/builder'
 
 const GALGAME_LIST_CACHE_KEY_PREFIX = 'galgame:list'
 
@@ -63,7 +64,7 @@ const getGalgameFromPrisma = async (
   input: z.infer<typeof galgameSchema>,
   years: string[],
   months: string[],
-  visibilityWhere: Prisma.gameWhereInput
+  visibilityWhere: KunFilter<'game'>
 ): Promise<GalgameListResponse> => {
   const {
     selectedType = 'all',
@@ -74,31 +75,24 @@ const getGalgameFromPrisma = async (
     minRatingCount
   } = input
 
-  const dateFilter = buildGalgameDateFilter(years, months)
-  const where = buildGalgameWhere({
-    selectedType,
-    selectedLanguage,
-    selectedPlatform,
-    minRatingCount,
-    visibilityWhere
-  })
-  const orderBy = buildGalgameOrderBy(sortField, sortOrder)
+  const matched = prisma.orm.public.game
+    .where(buildGalgameDateFilter(years, months))
+    .where(
+      buildGalgameWhere({
+        selectedType,
+        selectedLanguage,
+        selectedPlatform,
+        minRatingCount,
+        visibilityWhere
+      })
+    )
 
   const [data, total] = await Promise.all([
-    prisma.game.findMany({
-      ...kunPageSlice(input, orderBy),
-      where: {
-        ...dateFilter,
-        ...where
-      },
-      select: GalgameCardSelectField
-    }),
-    prisma.game.count({
-      where: {
-        ...dateFilter,
-        ...where
-      }
-    })
+    matched
+      .with(GalgameCardSelectField)
+      .with(kunPageSlice(input, buildGalgameOrderBy(sortField, sortOrder)))
+      .all(),
+    kunCount(matched)
   ])
 
   const galgames: GalgameCard[] = data.map(toGalgameCard)

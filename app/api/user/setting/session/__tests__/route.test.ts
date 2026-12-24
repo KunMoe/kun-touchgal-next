@@ -31,15 +31,15 @@ const { users, cookieDeletes, cookieSets, stampWrites, hooks } = vi.hoisted(
 )
 
 vi.mock('~/lib/redis', () => redis.module)
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     user: {
-      findUnique: async (args: { where: { id: number } }) => {
+      first: async (args: { where: { id: number } }) => {
         const row = users.get(args.where.id)
         return row ? { ...row, blocked_tag_ids: [] } : null
       },
       // 「退出其它设备」只写安全戳 (策略不刷新时 data 为空, Prisma 不发查询)
-      updateMany: async (args: {
+      updateAndCount: async (args: {
         where: { id: number } & Record<string, unknown>
         data: Record<string, unknown>
       }) => {
@@ -48,22 +48,22 @@ vi.mock('~/prisma/index', () => ({
         stampWrites.push({ uid: args.where.id, data: args.data })
         const row = users.get(args.where.id)
         if (!row || !Object.keys(args.data).length) {
-          return { count: 0 }
+          return 0
         }
         // 以当前令牌带的戳为条件 (null 或毫秒值相等)
         if ('security_stamp' in args.where) {
           const expected = args.where.security_stamp as Date | null
           const actual = row.security_stamp ?? null
           if ((expected?.getTime() ?? null) !== (actual?.getTime() ?? null)) {
-            return { count: 0 }
+            return 0
           }
         }
         users.set(row.id, { ...row, ...args.data })
-        return { count: 1 }
+        return 1
       }
     }
-  }
-}))
+  })
+)
 vi.mock('next/headers', () => ({
   cookies: async () => ({
     delete: (name: string) => {

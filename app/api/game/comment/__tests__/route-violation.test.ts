@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { foreignKeyViolation } from '~/prisma/__tests__/support/dbErrors'
 
 const { verifyHeaderCookieMock, parsePostMock, createGameCommentMock } =
   vi.hoisted(() => ({
@@ -37,7 +37,7 @@ vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 import { POST } from '~/app/api/game/comment/route'
 import { kunLog } from '~/lib/log.server'
 
-// P02-07 / X02-05: 游戏在预检之后被删, 顶层评论的 game_id 外键在 create 里撞 P2003。
+// P02-07 / X02-05: 游戏在预检之后被删, 顶层评论的 INSERT 违反 game_id 外键。
 // create.ts 没有翻译它, 兜底之前冒泡成空体 500 (发布按钮一直转圈), 兜底之后回 200 + 通用文案
 const request = new Request('http://localhost/api/game/comment', {
   method: 'POST'
@@ -50,13 +50,8 @@ beforeEach(() => {
 })
 
 describe('POST /api/game/comment 违例兜底', () => {
-  it('create 撞外键 P2003 时回 200 + 通用文案, 不再冒成 500', async () => {
-    createGameCommentMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('fk', {
-        code: 'P2003',
-        clientVersion: 'test'
-      })
-    )
+  it('create 撞外键时回 200 + 通用文案, 不再冒成 500', async () => {
+    createGameCommentMock.mockRejectedValue(foreignKeyViolation())
 
     const response = await POST(request)
 
@@ -66,7 +61,10 @@ describe('POST /api/game/comment 违例兜底', () => {
     )
     expect(kunLog).toHaveBeenCalledWith(
       'route.violation',
-      expect.objectContaining({ path: '/api/game/comment', code: 'P2003' })
+      expect.objectContaining({
+        path: '/api/game/comment',
+        violation: 'foreignKey'
+      })
     )
   })
 })

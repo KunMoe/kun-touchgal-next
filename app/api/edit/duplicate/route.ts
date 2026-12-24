@@ -1,12 +1,13 @@
 import * as z from 'zod'
+import { and, or } from '@prisma/orm-postgres/orm-client'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
-import { insensitiveEquals } from '~/server/db/insensitiveEquals'
+import { exactPattern } from '~/server/db/likePattern'
 import { duplicateSchema } from '~/validations/edit'
 import { INT4_MAX, INT4_MIN } from '~/constants/db-limits'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunFilter } from '~/prisma/builder'
 
-// 超出 int4 的值在 game 表里必然不存在, 原样传给 Prisma 会抛 P2020 冒泡成 500,
+// 超出 int4 的值在 game 表里必然不存在, 原样交给数据库会报 22003 冒泡成 500,
 // 跳过该条件既安全又不会漏判. 与 create / update 不同, 查重是用户输入即触发的只读
 // 探测, 静默跳过比报错合适 —— 真正的提示由提交时的 gameCreateSchema 范围校验给出.
 // NaN / 小数 / ±Infinity 一并落到 undefined, 与原先 `if (bangumiId)` 的 falsy 跳过
@@ -31,67 +32,53 @@ const duplicate = async (input: z.infer<typeof duplicateSchema>) => {
   const title = input.title
   const excludeId = toSearchableInt(input.excludeId)
 
-  const conditions: Prisma.gameWhereInput[] = []
+  const matchers: KunFilter<'game'>[] = []
 
   const hasCompositeVndbKey = Boolean(vndbId && vndbRelationId)
 
-  if (hasCompositeVndbKey) {
-    conditions.push({
-      AND: [{ vndb_id: vndbId }, { vndb_relation_id: vndbRelationId }]
-    })
+  if (vndbId && vndbRelationId) {
+    matchers.push((game) =>
+      and(game.vndb_id.eq(vndbId), game.vndb_relation_id.eq(vndbRelationId))
+    )
   }
 
   if (vndbId && !hasCompositeVndbKey) {
-    conditions.push({ vndb_id: vndbId })
+    matchers.push((game) => game.vndb_id.eq(vndbId))
   }
 
   if (vndbRelationId && !hasCompositeVndbKey) {
-    conditions.push({ vndb_relation_id: vndbRelationId })
+    matchers.push((game) => game.vndb_relation_id.eq(vndbRelationId))
   }
 
   if (bangumiId) {
-    conditions.push({ bangumi_id: bangumiId })
+    matchers.push((game) => game.bangumi_id.eq(bangumiId))
   }
 
   if (steamId) {
-    conditions.push({ steam_id: steamId })
+    matchers.push((game) => game.steam_id.eq(steamId))
   }
 
   if (dlsiteCode) {
-    conditions.push({ dlsite_code: dlsiteCode })
+    matchers.push((game) => game.dlsite_code.eq(dlsiteCode))
   }
 
   if (title) {
-    conditions.push({
-      name: insensitiveEquals(title)
-    })
-    conditions.push({
-      alias: {
-        some: {
-          name: insensitiveEquals(title)
-        }
-      }
-    })
+    const sameName = exactPattern(title)
+    matchers.push((game) => game.name.ilike(sameName))
+    matchers.push((game) =>
+      game.alias.some((alias) => alias.name.ilike(sameName))
+    )
   }
 
-  if (!conditions.length) {
+  if (!matchers.length) {
     return {}
   }
 
-  const where: Prisma.gameWhereInput = {
-    OR: conditions
-  }
-
-  if (excludeId) {
-    where.id = { not: excludeId }
-  }
-
-  const game = await prisma.game.findFirst({
-    where,
-    select: {
-      unique_id: true
-    }
-  })
+  const game = await prisma.orm.public.game
+    .where((game) => or(...matchers.map((matches) => matches(game))))
+    .where((game) => (excludeId ? game.id.neq(excludeId) : and()))
+    .select('unique_id')
+    .first()
 
   if (game?.unique_id) {
     return { uniqueId: game.unique_id }

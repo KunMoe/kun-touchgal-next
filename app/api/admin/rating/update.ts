@@ -12,9 +12,9 @@ export const updateRating = async (
   input: z.infer<typeof gameRatingUpdateSchema>,
   actor: KunActor
 ) => {
-  const rating = await prisma.game_rating.findUnique({
-    where: { id: input.ratingId }
-  })
+  const rating = await prisma.orm.public.game_rating
+    .where({ id: input.ratingId })
+    .first()
   if (!rating) {
     return '未找到对应的评价'
   }

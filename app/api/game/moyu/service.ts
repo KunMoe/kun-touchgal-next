@@ -116,10 +116,10 @@ export const getMoyuPatchResources = async (
   }
 
   // 匿名可调且整站共用一把限流密钥: 只放行本站已收录的 vndb_id, 防枚举耗尽配额
-  const game = await prisma.game.findFirst({
-    where: { vndb_id: vndbId },
-    select: { id: true }
-  })
+  const game = await prisma.orm.public.game
+    .where({ vndb_id: vndbId })
+    .select('id')
+    .first()
   if (!game) {
     return []
   }

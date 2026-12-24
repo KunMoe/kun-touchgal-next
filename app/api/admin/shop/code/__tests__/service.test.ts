@@ -26,12 +26,12 @@ const logged = () =>
 
 beforeEach(() => {
   rec.reset()
-  rec.on('shop_offer.findUnique', { id: 7, title: '月卡' })
+  rec.on('shop_offer.first', { id: 7, title: '月卡' })
 })
 
 describe('importShopCodes', () => {
-  it('按升序一次 createMany (skipDuplicates), 返回三个数, 审计与写入同一个事务', async () => {
-    rec.on('shop_code.createMany', { count: 2 })
+  it("按升序一条语句插入 (onConflict: 'skip'), 返回三个数, 审计与写入同一个事务", async () => {
+    rec.on('shop_code.createAndCount', 2)
 
     const result = await importShopCodes(
       {
@@ -46,23 +46,23 @@ describe('importShopCodes', () => {
     expect(rec.attempts).toHaveLength(1)
     expect(rec.attempts[0].committed).toBe(true)
     expect(rec.labels()).toEqual([
-      'shop_offer.findUnique',
-      'shop_code.createMany',
+      'shop_offer.first',
+      'shop_code.createAndCount',
       'admin_log.create'
     ])
-    expect(rec.argsOf('shop_offer.findUnique')).toEqual([
+    expect(rec.argsOf('shop_offer.first')).toEqual([
       { where: { id: 7 }, select: { id: true, title: true } }
     ])
     // 站点时间 12-31 全天有效: UTC 12-31 15:59:59.999
     const expiresAt = new Date('2026-12-31T15:59:59.999Z')
-    expect(rec.argsOf('shop_code.createMany')).toEqual([
+    expect(rec.argsOf('shop_code.createAndCount')).toEqual([
       {
         data: [
           { code: 'AA-1', offer_id: 7, expires_at: expiresAt },
           { code: SECRET, offer_id: 7, expires_at: expiresAt },
           { code: 'zz-9', offer_id: 7, expires_at: expiresAt }
         ],
-        skipDuplicates: true
+        onConflict: 'skip'
       }
     ])
     expect(logged()).toEqual([
@@ -80,16 +80,16 @@ describe('importShopCodes', () => {
   })
 
   it('长期有效: expires_at 为 null, 审计写明', async () => {
-    rec.on('shop_code.createMany', { count: 1 })
+    rec.on('shop_code.createAndCount', 1)
 
     await expect(
       importShopCodes({ offerId: 7, text: SECRET, expiresOn: null }, admin)
     ).resolves.toEqual({ submitted: 1, inserted: 1, skipped: 0 })
 
-    expect(rec.argsOf('shop_code.createMany')).toEqual([
+    expect(rec.argsOf('shop_code.createAndCount')).toEqual([
       {
         data: [{ code: SECRET, offer_id: 7, expires_at: null }],
-        skipDuplicates: true
+        onConflict: 'skip'
       }
     ])
     expect(logged()[0].data.content).toContain('有效期: 长期有效')
@@ -117,14 +117,14 @@ describe('importShopCodes', () => {
   })
 
   it('商品不存在: 业务错误, 不写码、不写审计, 事务回滚', async () => {
-    rec.on('shop_offer.findUnique', null)
+    rec.on('shop_offer.first', null)
 
     await expect(
       importShopCodes({ offerId: 7, text: SECRET, expiresOn: null }, admin)
     ).resolves.toBe('商品不存在, 请刷新后重试')
 
     expect(rec.attempts[0].rolledBack).toBe(true)
-    expect(rec.labels()).toEqual(['shop_offer.findUnique'])
+    expect(rec.labels()).toEqual(['shop_offer.first'])
   })
 
   it('审计写不进去: 导入一起回滚, 异常原样抛出', async () => {
@@ -141,7 +141,7 @@ describe('importShopCodes', () => {
 
 describe('clearShopCodes', () => {
   it('scope=expired: 删这个商品未卖出且有效期不晚于现在的码, 审计与删除同一个事务', async () => {
-    rec.on('shop_code.deleteMany', { count: 3 })
+    rec.on('shop_code.deleteAndCount', 3)
     const before = Date.now()
 
     await expect(
@@ -150,11 +150,11 @@ describe('clearShopCodes', () => {
 
     expect(rec.attempts[0].committed).toBe(true)
     expect(rec.labels()).toEqual([
-      'shop_offer.findUnique',
-      'shop_code.deleteMany',
+      'shop_offer.first',
+      'shop_code.deleteAndCount',
       'admin_log.create'
     ])
-    const [args] = rec.argsOf('shop_code.deleteMany') as Array<{
+    const [args] = rec.argsOf('shop_code.deleteAndCount') as Array<{
       where: { expires_at: { lte: Date } }
     }>
     expect(args).toEqual({
@@ -181,13 +181,13 @@ describe('clearShopCodes', () => {
   })
 
   it('scope=all: 删这个商品全部未卖出的码, 卖出的 (claimed_at 非空) 不碰', async () => {
-    rec.on('shop_code.deleteMany', { count: 10 })
+    rec.on('shop_code.deleteAndCount', 10)
 
     await expect(
       clearShopCodes({ offerId: 7, scope: 'all' }, admin)
     ).resolves.toEqual({ deleted: 10 })
 
-    expect(rec.argsOf('shop_code.deleteMany')).toEqual([
+    expect(rec.argsOf('shop_code.deleteAndCount')).toEqual([
       { where: { offer_id: 7, claimed_at: null } }
     ])
     expect(logged()[0].data.content).toBe(
@@ -196,12 +196,12 @@ describe('clearShopCodes', () => {
   })
 
   it('商品不存在: 业务错误, 不删、不写审计', async () => {
-    rec.on('shop_offer.findUnique', null)
+    rec.on('shop_offer.first', null)
 
     await expect(
       clearShopCodes({ offerId: 7, scope: 'all' }, admin)
     ).resolves.toBe('商品不存在, 请刷新后重试')
     expect(rec.attempts[0].rolledBack).toBe(true)
-    expect(rec.labels()).toEqual(['shop_offer.findUnique'])
+    expect(rec.labels()).toEqual(['shop_offer.first'])
   })
 })

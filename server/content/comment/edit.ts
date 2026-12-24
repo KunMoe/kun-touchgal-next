@@ -3,7 +3,7 @@ import { enqueueTextModeration } from '~/server/moderation/submit'
 import { recordContentChanges } from '~/server/content/changes'
 import { applyContentGuard } from '~/server/content/guard'
 import { pinGameRowsOfComments } from '~/server/db/locks'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunUpdate } from '~/prisma/builder'
 import type { CommentStatus } from '~/constants/contentStatus'
 import type { ContentGuard } from '~/server/content/guard'
 import type { ModerationPlan } from '~/server/moderation/submit'
@@ -20,7 +20,7 @@ export const editComment = async (
   options: {
     // 不传即不设条件 (后台编辑)
     guard?: ContentGuard<CommentStatus>
-    data: Omit<Prisma.game_commentUpdateManyMutationInput, 'status'>
+    data: Omit<KunUpdate<'game_comment'>, 'status'>
     // 入口在事务外算好的送审计划: 读审核配置可能因 Redis 故障抛错, 不放进事务。
     // 被拦截 (intercept) 的编辑把评论转为待审核, 等裁决落定
     moderation: ModerationPlan<'comment'>
@@ -28,19 +28,17 @@ export const editComment = async (
 ) => {
   const { tx } = ctx
   await pinGameRowsOfComments(tx, [commentId])
-  const locked = await tx.$queryRaw<
-    Array<{
-      id: number
-      user_id: number
-      game_id: number
-      resource_id: number | null
-      status: CommentStatus
-    }>
-  >`
-    SELECT id, user_id, game_id, resource_id, status
-    FROM game_comment
-    WHERE id = ${commentId}
-    FOR UPDATE`
+  const locked = (await tx.orm.public.game_comment
+    .where({ id: commentId })
+    .select('id', 'user_id', 'game_id', 'resource_id', 'status')
+    .forUpdate()
+    .all()) as Array<{
+    id: number
+    user_id: number
+    game_id: number
+    resource_id: number | null
+    status: CommentStatus
+  }>
   const {
     passed: [row],
     skipped: [skipped]
@@ -52,10 +50,9 @@ export const editComment = async (
   const after = options.moderation.intercept
     ? COMMENT_STATUS.pending
     : row.status
-  await tx.game_comment.updateMany({
-    where: { id: commentId },
-    data: { ...options.data, status: after }
-  })
+  await tx.orm.public.game_comment
+    .where({ id: commentId })
+    .updateAndCount({ ...options.data, status: after })
   if (options.moderation.queue) {
     await enqueueTextModeration(tx, options.moderation, {
       contentId: commentId,

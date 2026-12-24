@@ -1,3 +1,4 @@
+import { and } from '@prisma/orm-postgres/orm-client'
 import { kunTx } from '~/server/db/tx'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
 import { parseShopCodeLines } from '~/utils/shop/codeLines'
@@ -41,25 +42,25 @@ export const importShopCodes = async (
   }
 
   return kunTx('admin.shop.code.import', async (ctx) => {
-    const offer = await ctx.tx.shop_offer.findUnique({
-      where: { id: input.offerId },
-      select: { id: true, title: true }
-    })
+    const offer = await ctx.tx.orm.public.shop_offer
+      .where({ id: input.offerId })
+      .select('id', 'title')
+      .first()
     if (!offer) {
       return ctx.fail(OFFER_MISSING)
     }
 
     // 一条 INSERT … ON CONFLICT DO NOTHING, 按解析器排好的顺序: 两次有交集的导入以同样的顺序去碰
     // code 的唯一索引, 后到的只会等先到的提交, 不会互等 (LOCK_PROTOCOL 规则 G)。批内重复的已被
-    // 解析器去掉, 码池里已有的 (含别的商品的、已卖出的) 由 skipDuplicates 跳过
-    const { count } = await ctx.tx.shop_code.createMany({
-      data: lines.codes.map((code) => ({
+    // 解析器去掉, 码池里已有的 (含别的商品的、已卖出的) 由 onConflict: 'skip' 跳过
+    const count = await ctx.tx.orm.public.shop_code.createAndCount(
+      lines.codes.map((code) => ({
         code,
         offer_id: offer.id,
         expires_at: expiresAt
       })),
-      skipDuplicates: true
-    })
+      { onConflict: 'skip' }
+    )
     const result: AdminShopImportResult = {
       submitted: lines.submitted,
       inserted: count,
@@ -86,24 +87,21 @@ export const clearShopCodes = (
   actor: KunActor
 ): Promise<AdminShopClearResult | string> =>
   kunTx('admin.shop.code.clear', async (ctx) => {
-    const offer = await ctx.tx.shop_offer.findUnique({
-      where: { id: input.offerId },
-      select: { id: true, title: true }
-    })
+    const offer = await ctx.tx.orm.public.shop_offer
+      .where({ id: input.offerId })
+      .select('id', 'title')
+      .first()
     if (!offer) {
       return ctx.fail(OFFER_MISSING)
     }
 
-    const { count } = await ctx.tx.shop_code.deleteMany({
-      where:
-        input.scope === 'expired'
-          ? {
-              offer_id: offer.id,
-              claimed_at: null,
-              expires_at: { lte: new Date() }
-            }
-          : { offer_id: offer.id, claimed_at: null }
-    })
+    const now = new Date()
+    const count = await ctx.tx.orm.public.shop_code
+      .where({ offer_id: offer.id, claimed_at: null })
+      .where((code) =>
+        input.scope === 'expired' ? code.expires_at.lte(now) : and()
+      )
+      .deleteAndCount()
 
     await recordAdminAudit(ctx.tx, actor, {
       action: 'shop_code.clear',

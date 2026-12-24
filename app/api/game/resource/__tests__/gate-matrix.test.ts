@@ -34,12 +34,12 @@ const {
   txMode: { snapshot: true }
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_resource: { findUnique: findUniqueMock },
-    $transaction: (callback: (tx: object) => unknown) => callback({})
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_resource: { first: findUniqueMock },
+    transaction: (callback: (tx: object) => unknown) => callback({})
+  })
+)
 
 vi.mock('~/server/db/tx', async (importOriginal) => {
   const actual = await importOriginal<typeof import('~/server/db/tx')>()

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { uniqueViolation } from '~/prisma/__tests__/support/dbErrors'
 import { USER_FAVORITE_GAME_FOLDER_LIMIT } from '~/config/user'
 import { ADVISORY_DOMAIN } from '~/server/db/locks'
 
@@ -42,24 +42,20 @@ vi.mock('~/prisma/index', () => rec.module)
 
 import { POST, PUT } from '~/app/api/user/profile/favorite/folder/route'
 
-const LOCK_LABEL = '$executeRaw: SELECT pg_advisory_xact_lock(?::int, ?::int)'
+const LOCK_LABEL = 'execute: SELECT pg_advisory_xact_lock(?, ?)'
 
 const mockRequest = new Request('http://localhost') as unknown as Parameters<
   typeof POST
 >[0]
 
-const duplicateNameError = () =>
-  new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
-    code: 'P2002',
-    clientVersion: 'test'
-  })
+const duplicateNameError = () => uniqueViolation()
 
 const folderRow = {
   id: 3,
   name: '想玩',
   description: '',
   is_public: true,
-  _count: { game: 0 }
+  game: 0
 }
 
 beforeEach(() => {
@@ -79,8 +75,8 @@ beforeEach(() => {
   verifyHeaderCookieMock.mockResolvedValue({ uid: 42 })
   rec.on('user_game_favorite_folder.count', 0)
   rec.on('user_game_favorite_folder.create', folderRow)
-  rec.on('user_game_favorite_folder.updateMany', { count: 1 })
-  rec.on('user_game_favorite_folder.findUnique', folderRow)
+  rec.on('user_game_favorite_folder.updateAndCount', 1)
+  rec.on('user_game_favorite_folder.first', folderRow)
 })
 
 describe('POST /api/user/profile/favorite/folder', () => {
@@ -153,7 +149,7 @@ describe('POST /api/user/profile/favorite/folder', () => {
     ])
   })
 
-  it('turns a duplicate-name P2002 into a business error', async () => {
+  it('turns a duplicate-name violation into a business error', async () => {
     rec.on('user_game_favorite_folder.create', () => {
       throw duplicateNameError()
     })
@@ -174,20 +170,20 @@ describe('POST /api/user/profile/favorite/folder', () => {
 })
 
 describe('PUT /api/user/profile/favorite/folder', () => {
-  it('turns a duplicate-name P2002 on rename into a business error', async () => {
-    rec.on('user_game_favorite_folder.updateMany', () => {
+  it('turns a duplicate-name violation on rename into a business error', async () => {
+    rec.on('user_game_favorite_folder.updateAndCount', () => {
       throw duplicateNameError()
     })
 
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe('您已有同名的收藏夹, 请更换名称')
     expect(rec.outside.map((s) => s.label)).not.toContain(
-      'user_game_favorite_folder.findUnique'
+      'user_game_favorite_folder.first'
     )
   })
 
   it('does not swallow unrelated prisma errors', async () => {
-    rec.on('user_game_favorite_folder.updateMany', () => {
+    rec.on('user_game_favorite_folder.updateAndCount', () => {
       throw new Error('connection lost')
     })
 

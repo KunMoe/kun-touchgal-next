@@ -1,42 +1,38 @@
 import * as z from 'zod'
+import { kunModels } from '~/prisma/builder'
 import { prisma } from '~/prisma'
+import { kunList } from '~/server/db/lists'
+import { toTermItem } from '~/server/term/item'
 import { getCompanyByIdSchema } from '~/validations/company'
 import { toKunIsoDate } from '~/utils/isoDate'
-import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { CompanyDetail } from '~/types/api/company'
+import type { KunRowOf } from '~/prisma/builder'
 
-export const companyDetailSelect = {
-  id: true,
-  name: true,
-  count: true,
-  alias: true,
-  introduction: true,
-  primary_language: true,
-  official_website: true,
-  parent_brand: true,
-  created: true,
-  user: {
-    select: {
-      id: true,
-      name: true,
-      avatar: true
-    }
-  }
-} satisfies Prisma.game_companySelect
+export const companyDetailSelect = kunModels.game_company.fragment(
+  (companies) =>
+    companies
+      .select(
+        'id',
+        'name',
+        'count',
+        'alias',
+        'introduction',
+        'primary_language',
+        'official_website',
+        'parent_brand',
+        'created'
+      )
+      .include('user', (user) => user.select('id', 'name', 'avatar'))
+)
 
-type CompanyDetailRow = Prisma.game_companyGetPayload<{
-  select: typeof companyDetailSelect
-}>
+type CompanyDetailRow = KunRowOf<typeof companyDetailSelect>
 
 export const toCompanyDetail = (row: CompanyDetailRow): CompanyDetail => ({
-  id: row.id,
-  name: row.name,
-  count: row.count,
-  alias: row.alias,
+  ...toTermItem(row),
   introduction: row.introduction,
-  primary_language: row.primary_language,
-  official_website: row.official_website,
-  parent_brand: row.parent_brand,
+  primary_language: kunList(row.primary_language),
+  official_website: kunList(row.official_website),
+  parent_brand: kunList(row.parent_brand),
   created: toKunIsoDate(row.created),
   user: row.user
 })
@@ -47,10 +43,10 @@ export const getCompanyById = async (
 ): Promise<CompanyDetail | null> => {
   const { companyId } = input
 
-  const row = await prisma.game_company.findUnique({
-    where: { id: companyId },
-    select: companyDetailSelect
-  })
+  const row = await prisma.orm.public.game_company
+    .where({ id: companyId })
+    .with(companyDetailSelect)
+    .first()
 
   return row ? toCompanyDetail(row) : null
 }

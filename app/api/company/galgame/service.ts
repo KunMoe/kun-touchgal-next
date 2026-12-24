@@ -20,13 +20,14 @@ import { queryGalgameIds } from '~/server/search/query'
 import { MeiliBadRequestError, withMeiliEngine } from '~/server/search/failure'
 import { fetchGalgameCardsByIds } from '~/server/galgame/cards'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import {
   toGameWhere,
   toSearchVisibility,
   type GameVisibility,
   type PublicListView
 } from '~/server/viewer/gameVisibility'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunFilter } from '~/prisma/builder'
 
 // 索引只给这一页的 id 与总数, 卡片由 queryGameByCompany 回 PG 取
 const getGameIdsByCompanyFromSearch = async (
@@ -66,7 +67,7 @@ const legacyGetGameByCompany = async (
   input: z.infer<typeof getGameByCompanySchema>,
   years: string[],
   months: string[],
-  visibilityWhere: Prisma.gameWhereInput
+  visibilityWhere: KunFilter<'game'>
 ) => {
   const {
     companyId,
@@ -77,32 +78,25 @@ const legacyGetGameByCompany = async (
     selectedPlatform,
     minRatingCount
   } = input
-  const orderBy = buildGalgameOrderBy(sortField, sortOrder)
-  const where = {
-    company: {
-      some: {
-        company_id: companyId
-      }
-    },
-    ...buildGalgameDateFilter(years, months),
-    ...buildGalgameWhere({
-      selectedType,
-      selectedLanguage,
-      selectedPlatform,
-      minRatingCount: effectiveMinRatingCount(sortField, minRatingCount),
-      visibilityWhere
-    })
-  }
+  const matched = prisma.orm.public.game
+    .where((game) => game.company.some({ company_id: companyId }))
+    .where(buildGalgameDateFilter(years, months))
+    .where(
+      buildGalgameWhere({
+        selectedType,
+        selectedLanguage,
+        selectedPlatform,
+        minRatingCount: effectiveMinRatingCount(sortField, minRatingCount),
+        visibilityWhere
+      })
+    )
 
   const [data, total] = await Promise.all([
-    prisma.game.findMany({
-      where,
-      select: GalgameCardSelectField,
-      ...kunPageSlice(input, orderBy)
-    }),
-    prisma.game.count({
-      where
-    })
+    matched
+      .with(GalgameCardSelectField)
+      .with(kunPageSlice(input, buildGalgameOrderBy(sortField, sortOrder)))
+      .all(),
+    kunCount(matched)
   ])
 
   const galgames: GalgameCard[] = data.map(toGalgameCard)

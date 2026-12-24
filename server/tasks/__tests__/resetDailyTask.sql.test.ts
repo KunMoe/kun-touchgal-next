@@ -85,7 +85,9 @@ describe('runDailyResetIfDue 发出的 SQL', () => {
     expect(commitAt).toBeGreaterThan(resetAt)
     expect(statements[stampAt].inTransaction).toBe(true)
     expect(statements[resetAt].inTransaction).toBe(true)
-    expect(statements[resetAt].clientId).toBe(statements[stampAt].clientId)
+    expect(statements[resetAt].transactionId).toBe(
+      statements[stampAt].transactionId
+    )
     // 整次只有这两条写
     expect(
       dataStatements(statements).filter(({ sql }) => !/^SELECT\b/.test(sql))

@@ -1,11 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { enqueueS3DeletionMock, kickS3DeletionDrainMock, prismaMock } =
-  vi.hoisted(() => ({
-    enqueueS3DeletionMock: vi.fn(),
-    kickS3DeletionDrainMock: vi.fn(),
-    prismaMock: {}
-  }))
+const { enqueueS3DeletionMock, kickS3DeletionDrainMock } = vi.hoisted(() => ({
+  enqueueS3DeletionMock: vi.fn(),
+  kickS3DeletionDrainMock: vi.fn()
+}))
 
 vi.mock('~/lib/s3', () => ({
   copyObject: vi.fn(),
@@ -20,7 +18,9 @@ vi.mock('~/lib/redis', () => ({
   releaseKvLock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({ prisma: prismaMock }))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({})
+)
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
@@ -50,6 +50,7 @@ import {
   enqueueResourceLinkDeletions
 } from '~/server/game/resource/_helper'
 import { kunLog } from '~/lib/log.server'
+import { prisma } from '~/prisma/index'
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -68,10 +69,7 @@ describe('abandonBoundResourceObjects', () => {
 
     await abandonBoundResourceObjects([{ s3Key: 'k-a' }, { s3Key: 'k-b' }])
 
-    expect(enqueueS3DeletionMock).toHaveBeenCalledWith(prismaMock, [
-      'k-a',
-      'k-b'
-    ])
+    expect(enqueueS3DeletionMock).toHaveBeenCalledWith(prisma, ['k-a', 'k-b'])
     expect(kickS3DeletionDrainMock).toHaveBeenCalledTimes(1)
   })
 

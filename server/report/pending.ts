@@ -15,11 +15,10 @@ export const deleteOrphanReports = async (
   targetType: AdminReportTargetType,
   db: ReportClient = prisma
 ) => {
-  await db.game_report.deleteMany({
-    where: {
-      target_type: targetType,
-      status: 0,
-      ...(targetType === 'comment' ? { comment_id: null } : { rating_id: null })
-    }
-  })
+  await db.orm.public.game_report
+    .where({ target_type: targetType, status: 0 })
+    .where(
+      targetType === 'comment' ? { comment_id: null } : { rating_id: null }
+    )
+    .deleteAndCount()
 }

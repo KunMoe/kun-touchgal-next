@@ -47,7 +47,7 @@ import {
 } from '~/app/api/message/conversation/[id]/route'
 
 const UID = 7
-// 超出 int4 后 prisma 对 Int 主键抛 P2020, 必须在 handler 就截断
+// 超出 int4 的值进了查询, 库会以 22003 拒绝, 必须在 handler 就截断
 const OVERFLOW_ID = '99999999999'
 
 const reqUrl = (id: string, query = '') =>

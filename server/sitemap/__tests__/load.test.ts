@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SITEMAP_CACHE_DURATION } from '~/config/cache'
 import { kunMoyuMoe } from '~/config/moyu-moe'
+import { kunModels } from '~/prisma/builder'
+import { whereOf } from '~/prisma/__tests__/support/queryShape'
 import { PUBLIC_VISIBILITY, toGameWhere } from '~/server/viewer/gameVisibility'
 
 const { gameFindManyMock, companyFindManyMock, getAllPostsMock } = vi.hoisted(
@@ -11,12 +13,12 @@ const { gameFindManyMock, companyFindManyMock, getAllPostsMock } = vi.hoisted(
   })
 )
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findMany: gameFindManyMock },
-    game_company: { findMany: companyFindManyMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { all: gameFindManyMock },
+    game_company: { all: companyFindManyMock }
+  })
+)
 
 vi.mock('~/lib/mdx/getPosts', () => ({ getAllPosts: getAllPostsMock }))
 
@@ -55,7 +57,7 @@ describe('kunGetSitemap', () => {
 
     expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     expect(gameFindManyMock.mock.calls[0][0]).toStrictEqual({
-      where: toGameWhere(PUBLIC_VISIBILITY),
+      where: whereOf(kunModels.game, toGameWhere(PUBLIC_VISIBILITY)),
       select: { unique_id: true, resource_update_time: true }
     })
     expect(companyFindManyMock).toHaveBeenCalledTimes(1)

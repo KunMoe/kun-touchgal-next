@@ -43,7 +43,7 @@ const upgradePasswordHash = async (
     await applyKunCredentialChange(prisma, {
       uid: userId,
       event: 'password-rehashed',
-      where: { password: previousPasswordHash },
+      where: (user) => user.password.eq(previousPasswordHash),
       data: { password: await hashPassword(password) }
     })
     await finishKunSecurityEvent(userId, 'password-rehashed')

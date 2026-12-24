@@ -49,19 +49,19 @@ vi.mock('~/lib/redis', () => ({
   getKv: getKvMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    // $queryRaw 是 server/identity/lookup.ts 按 lower() 的查重
-    $queryRaw: queryRawMock,
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    // query 是 server/identity/lookup.ts 按 lower() 的查重
+    query: queryRawMock,
     user: { create: userCreateMock }
-  }
-}))
+  })
+)
 
 vi.mock('~/app/api/user/status/service', () => ({
   getUserStatus: vi.fn(async (uid: number) => ({ uid, name: 'tester' }))
 }))
 
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { uniqueViolation } from '~/prisma/__tests__/support/dbErrors'
 import { POST } from '~/app/api/auth/register/route'
 
 const createRequest = (
@@ -183,12 +183,7 @@ describe('POST /api/auth/register verification code consumption', () => {
 
 describe('POST /api/auth/register unique constraint fallback', () => {
   it('reports a taken name or email claimed between the lookup and the insert', async () => {
-    userCreateMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
-        code: 'P2002',
-        clientVersion: 'test'
-      })
-    )
+    userCreateMock.mockRejectedValue(uniqueViolation())
 
     const response = await POST(createRequest())
 

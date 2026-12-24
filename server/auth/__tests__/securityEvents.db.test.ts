@@ -1,6 +1,11 @@
 import { randomUUID } from 'crypto'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract,
+  statementOf
+} from '~/server/db/__tests__/dbContract'
 
 // 安全戳在真实 PostgreSQL 上的往返 (运行方式见 server/db/__tests__/dbContract.ts)。
 // 站点令牌按毫秒值与库里的戳比相等: 写进去再读出来哪怕差一个时区, 强制模式下就是全站登出
@@ -16,22 +21,24 @@ describe.skipIf(!dbContractUrl)('security stamp on real PostgreSQL', () => {
   })
 
   afterEach(async () => {
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
+    await prisma.orm.public.user
+      .where((user) => user.id.in(createdUserIds))
+      .deleteAndCount()
     createdUserIds = []
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const newUser = async (password = 'old-hash') => {
-    const user = await prisma.user.create({
-      data: {
+    const user = await prisma.orm.public.user
+      .select('id', 'security_stamp')
+      .create({
         name: randomUUID().slice(0, 17),
         email: `${randomUUID()}@example.com`,
         password
-      }
-    })
+      })
     createdUserIds.push(user.id)
     return user
   }
@@ -47,17 +54,21 @@ describe.skipIf(!dbContractUrl)('security stamp on real PostgreSQL', () => {
     async (timeZone) => {
       const user = await newUser()
 
-      const { written, read } = await prisma.$transaction(async (tx) => {
-        await tx.$executeRawUnsafe(`SET LOCAL TIME ZONE '${timeZone}'`)
+      const { written, read } = await prisma.transaction(async (tx) => {
+        await tx.execute(
+          statementOf(`SET LOCAL TIME ZONE '${timeZone}'`)
+            .affectedCount()
+            .build()
+        )
         const { stamp } = await events.applyKunCredentialChange(tx, {
           uid: user.id,
           event: 'password-changed',
           data: { password: 'new-hash' }
         })
-        const row = await tx.user.findUnique({
-          where: { id: user.id },
-          select: { security_stamp: true, password: true }
-        })
+        const row = await tx.orm.public.user
+          .where({ id: user.id })
+          .select('security_stamp', 'password')
+          .first()
         return { written: stamp, read: row }
       })
 
@@ -65,10 +76,10 @@ describe.skipIf(!dbContractUrl)('security stamp on real PostgreSQL', () => {
       expect(read?.password).toBe('new-hash')
       expect(read?.security_stamp?.getTime()).toBe(written?.getTime())
       // 换一个连接 (默认时区) 再读一次
-      const again = await prisma.user.findUnique({
-        where: { id: user.id },
-        select: { security_stamp: true }
-      })
+      const again = await prisma.orm.public.user
+        .where({ id: user.id })
+        .select('security_stamp')
+        .first()
       expect(again?.security_stamp?.getTime()).toBe(written?.getTime())
     }
   )
@@ -81,7 +92,7 @@ describe.skipIf(!dbContractUrl)('security stamp on real PostgreSQL', () => {
         events.applyKunCredentialChange(prisma, {
           uid: user.id,
           event: 'password-changed',
-          where: { password: 'old-hash' },
+          where: (row) => row.password.eq('old-hash'),
           data: { password }
         })
       )
@@ -90,7 +101,10 @@ describe.skipIf(!dbContractUrl)('security stamp on real PostgreSQL', () => {
     const winners = results.filter((result) => result.count === 1)
     expect(winners).toHaveLength(1)
     expect(results.filter((result) => result.stamp)).toHaveLength(1)
-    const row = await prisma.user.findUnique({ where: { id: user.id } })
+    const row = await prisma.orm.public.user
+      .where({ id: user.id })
+      .select('security_stamp')
+      .first()
     expect(row?.security_stamp?.getTime()).toBe(winners[0].stamp?.getTime())
   })
 
@@ -127,14 +141,14 @@ describe.skipIf(!dbContractUrl)('security stamp on real PostgreSQL', () => {
     await events.applyKunCredentialChange(prisma, {
       uid: user.id,
       event: 'password-rehashed',
-      where: { password: 'old-hash' },
+      where: (row) => row.password.eq('old-hash'),
       data: { password: 'rehashed' }
     })
 
-    const row = await prisma.user.findUnique({
-      where: { id: user.id },
-      select: { password: true, security_stamp: true }
-    })
+    const row = await prisma.orm.public.user
+      .where({ id: user.id })
+      .select('password', 'security_stamp')
+      .first()
     expect(row).toEqual({ password: 'rehashed', security_stamp: null })
   })
 })

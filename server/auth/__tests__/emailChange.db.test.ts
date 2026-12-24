@@ -8,7 +8,13 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import { kunSql } from '~/prisma/builder'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
+import { kunExisting } from '~/server/db/rows'
 import type { StepUpPassed } from '~/server/auth/stepUp'
 
 // 邮箱变更台账在真实 PostgreSQL 上的行为 (运行方式见 server/db/__tests__/dbContract.ts)。
@@ -36,22 +42,23 @@ describe.skipIf(!dbContractUrl)(
 
     afterEach(async () => {
       // 台账行随用户级联删除
-      await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
+      await prisma.orm.public.user
+        .where((user) => user.id.in(createdUserIds))
+        .deleteAndCount()
       createdUserIds = []
     })
 
     afterAll(async () => {
-      await prisma?.$disconnect()
+      await closeDbContract()
       vi.unstubAllEnvs()
     })
 
     const address = (label: string) => `${label}-${randomUUID()}@example.com`
 
     const newUser = async (email = address('a')) => {
-      const user = await prisma.user.create({
-        data: { name: randomUUID().slice(0, 17), email, password: 'x' },
-        omit: { email: false }
-      })
+      const user = await prisma.orm.public.user
+        .select('id', 'email')
+        .create({ name: randomUUID().slice(0, 17), email, password: 'x' })
       createdUserIds.push(user.id)
       return user
     }
@@ -63,10 +70,10 @@ describe.skipIf(!dbContractUrl)(
     // 发起变更的会话令牌带的是库里当前的戳 (上一次变更之后它已被重签)
     const currentStampOf = async (uid: number) =>
       (
-        await prisma.user.findUniqueOrThrow({
-          where: { id: uid },
-          select: { security_stamp: true }
-        })
+        await prisma.orm.public.user
+          .where({ id: uid })
+          .select('security_stamp')
+          .firstOrThrow()
       ).security_stamp?.getTime() ?? 0
 
     const change = async (uid: number, oldEmail: string, newEmail: string) => {
@@ -83,26 +90,30 @@ describe.skipIf(!dbContractUrl)(
 
     const emailOf = async (uid: number) =>
       (
-        await prisma.user.findUniqueOrThrow({
-          where: { id: uid },
-          select: { email: true }
-        })
+        await prisma.orm.public.user
+          .where({ id: uid })
+          .select('email')
+          .firstOrThrow()
       ).email
 
     const ledgerOf = (uid: number) =>
-      prisma.user_email_change.findMany({
-        where: { user_id: uid },
-        orderBy: { id: 'asc' }
-      })
+      prisma.orm.public.user_email_change
+        .where({ user_id: uid })
+        .orderBy((change) => change.id.asc())
+        .all()
 
     // 把已有的台账行整体往前挪, 等于让时间过去了这么久
     const age = (uid: number, hours: number) =>
-      prisma.$executeRaw`
-      UPDATE user_email_change
-      SET created = created - make_interval(hours => ${hours}),
-          expires = expires - make_interval(hours => ${hours})
-      WHERE user_id = ${uid}
-    `
+      prisma.execute(
+        kunSql`
+          UPDATE user_email_change
+          SET created = created - make_interval(hours => ${hours}),
+              expires = expires - make_interval(hours => ${hours})
+          WHERE user_id = ${uid}
+        `
+          .affectedCount()
+          .build()
+      )
 
     describe('changing', () => {
       it('switches the email and records the change with a 24-hour revert window', async () => {
@@ -233,7 +244,7 @@ describe.skipIf(!dbContractUrl)(
 
         await expect(
           change(user.id, user.email, other.email)
-        ).rejects.toMatchObject({ code: 'P2002' })
+        ).rejects.toMatchObject({ kind: 'sql_query', sqlState: '23505' })
 
         expect(await emailOf(user.id)).toBe(user.email)
         expect(await ledgerOf(user.id)).toEqual([])
@@ -245,13 +256,17 @@ describe.skipIf(!dbContractUrl)(
 
         const newUserWith2FA = async () => {
           const user = await newUser()
-          await prisma.user.update({
-            where: { id: user.id },
-            data: {
-              enable_2fa: true,
-              two_factor_backup: CODES.map(backupCodes.hashTwoFactorBackupCode)
-            }
-          })
+          kunExisting(
+            await prisma.orm.public.user
+              .where({ id: user.id })
+              .select('id')
+              .updateFirst({
+                enable_2fa: true,
+                two_factor_backup: CODES.map(
+                  backupCodes.hashTwoFactorBackupCode
+                )
+              })
+          )
           return user
         }
 
@@ -275,10 +290,10 @@ describe.skipIf(!dbContractUrl)(
 
         const storedCodes = async (uid: number) =>
           (
-            await prisma.user.findUniqueOrThrow({
-              where: { id: uid },
-              select: { two_factor_backup: true }
-            })
+            await prisma.orm.public.user
+              .where({ id: uid })
+              .select('two_factor_backup')
+              .firstOrThrow()
           ).two_factor_backup
 
         it('uses the code up together with the change', async () => {
@@ -336,7 +351,12 @@ describe.skipIf(!dbContractUrl)(
         const user = await newUser()
         await change(user.id, user.email, address('b'))
 
-        await prisma.user.delete({ where: { id: user.id } })
+        kunExisting(
+          await prisma.orm.public.user
+            .where({ id: user.id })
+            .select('id')
+            .deleteFirst()
+        )
 
         expect(await ledgerOf(user.id)).toEqual([])
       })
@@ -399,10 +419,12 @@ describe.skipIf(!dbContractUrl)(
         const next = address('b')
         const byAdmin = address('admin')
         const { token } = await change(user.id, user.email, next)
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { email: byAdmin }
-        })
+        kunExisting(
+          await prisma.orm.public.user
+            .where({ id: user.id })
+            .select('id')
+            .updateFirst({ email: byAdmin })
+        )
 
         await expect(emailChange.revertEmailChange(token)).resolves.toEqual({
           status: 'superseded'
@@ -411,10 +433,12 @@ describe.skipIf(!dbContractUrl)(
         expect((await ledgerOf(user.id))[0].reverted).toBeNull()
 
         // 管理员把邮箱改回这次变更后的值: 链接仍然有效
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { email: next }
-        })
+        kunExisting(
+          await prisma.orm.public.user
+            .where({ id: user.id })
+            .select('id')
+            .updateFirst({ email: next })
+        )
         await expect(
           emailChange.revertEmailChange(token)
         ).resolves.toMatchObject({ status: 'reverted' })
@@ -429,7 +453,7 @@ describe.skipIf(!dbContractUrl)(
 
         await expect(
           emailChange.revertEmailChange(token)
-        ).rejects.toMatchObject({ code: 'P2002' })
+        ).rejects.toMatchObject({ kind: 'sql_query', sqlState: '23505' })
 
         expect(await emailOf(user.id)).toBe(next)
         expect((await ledgerOf(user.id))[0].reverted).toBeNull()

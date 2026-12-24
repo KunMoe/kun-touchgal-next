@@ -5,7 +5,9 @@ const { getCompanyByIdMock } = vi.hoisted(() => ({
   getCompanyByIdMock: vi.fn()
 }))
 
-vi.mock('~/prisma', () => ({ prisma: {} }))
+vi.mock('~/prisma', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({})
+)
 
 vi.mock('~/server/search/sync', () => ({
   enqueueSearchOutboxBatch: vi.fn(),

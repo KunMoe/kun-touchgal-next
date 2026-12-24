@@ -31,17 +31,17 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     user_game_favorite_folder: {
-      findUnique: findUniqueMock
+      first: findUniqueMock
     },
     user_game_favorite_folder_relation: {
       count: countMock,
-      findMany: findManyMock
+      all: findManyMock
     }
-  }
-}))
+  })
+)
 
 import { GET } from '~/app/api/user/profile/favorite/folder/game/route'
 
@@ -86,9 +86,9 @@ beforeEach(() => {
 })
 
 describe('GET /api/user/profile/favorite/folder/game', () => {
-  it('dispatches count and findMany in parallel', async () => {
+  it('dispatches the list and the count in parallel', async () => {
     // 两条都挂起才能锁死并行: 只挂 count 的话, 把两条 await 顺序颠倒的串行
-    // 形态（先 findMany 后 count）同样能让 findMany 被调用, 测试会假绿
+    // 形态（先列表后总数）同样能让列表被调用, 测试会假绿
     countMock.mockReturnValue(new Promise(() => {}))
     findManyMock.mockReturnValue(new Promise(() => {}))
 
@@ -125,8 +125,8 @@ describe('GET /api/user/profile/favorite/folder/game', () => {
     expect(findManyMock).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { folder_id: 7 },
-        skip: 0,
-        take: 24
+        offset: 0,
+        limit: 24
       })
     )
   })

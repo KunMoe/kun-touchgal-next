@@ -8,13 +8,13 @@ const { findTasksMock, countMock, findGamesMock, findCommentsMock } =
     findCommentsMock: vi.fn()
   }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    moderation_task: { findMany: findTasksMock, count: countMock },
-    game: { findMany: findGamesMock },
-    game_comment: { findMany: findCommentsMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    moderation_task: { all: findTasksMock, count: countMock },
+    game: { all: findGamesMock },
+    game_comment: { all: findCommentsMock }
+  })
+)
 
 import { getModerationTasks } from '~/app/api/admin/moderation/get'
 

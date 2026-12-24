@@ -23,13 +23,13 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     user: {
-      updateMany: userUpdateManyMock
+      updateAndCount: userUpdateManyMock
     }
-  }
-}))
+  })
+)
 
 vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateUserSessionMock
@@ -50,7 +50,7 @@ beforeEach(() => {
   invalidateUserSessionMock.mockReset()
 
   verifyHeaderCookieMock.mockResolvedValue({ uid: 7 })
-  userUpdateManyMock.mockResolvedValue({ count: 1 })
+  userUpdateManyMock.mockResolvedValue(1)
   invalidateUserSessionMock.mockResolvedValue(undefined)
 })
 
@@ -86,7 +86,7 @@ describe('POST /api/user/setting/allow-private-message', () => {
   })
 
   it('用户不存在时返回未找到用户且不失效缓存', async () => {
-    userUpdateManyMock.mockResolvedValue({ count: 0 })
+    userUpdateManyMock.mockResolvedValue(0)
 
     const response = await POST(createRequest({ allowPrivateMessage: true }))
     const body = await response.json()

@@ -14,9 +14,11 @@ const { findUniqueMock, stampMode } = vi.hoisted(() => ({
   stampMode: { enforce: true }
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { user: { findUnique: findUniqueMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { first: findUniqueMock }
+  })
+)
 vi.mock('~/server/auth/securityStamp', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/server/auth/securityStamp')>()),
   rejectOnStampMismatch: vi.fn(() => stampMode.enforce)

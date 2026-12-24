@@ -1,4 +1,7 @@
+import { kunModels } from '~/prisma/builder'
+import { kunList } from '~/server/db/lists'
 import { toKunIsoDate } from '~/utils/isoDate'
+import type { KunRowOf } from '~/prisma/builder'
 
 // TODO: type
 // type SelectFieldKey = Exclude<keyof GalgameCard, '_count'> & {
@@ -9,31 +12,39 @@ import { toKunIsoDate } from '~/utils/isoDate'
 //   }
 // }
 
-export const GameRefSelectField = {
-  unique_id: true,
-  name: true
-}
+export const GameRefSelectField = kunModels.game.fragment((games) =>
+  games.select('unique_id', 'name')
+)
 
-export const GalgameCardSelectField = {
-  id: true,
-  unique_id: true,
-  name: true,
-  banner: true,
-  view: true,
-  download: true,
-  type: true,
-  language: true,
-  platform: true,
-  created: true,
-  favorite_count: true,
-  resource_count: true,
-  comment_count: true,
-  rating_stat: {
-    select: {
-      avg_overall: true
-    }
-  }
-}
+const CARD_COLUMNS = [
+  'id',
+  'unique_id',
+  'name',
+  'banner',
+  'view',
+  'download',
+  'type',
+  'language',
+  'platform',
+  'created',
+  'favorite_count',
+  'resource_count',
+  'comment_count'
+] as const
+
+export const GalgameCardSelectField = kunModels.game.fragment((games) =>
+  games
+    .select(...CARD_COLUMNS)
+    .include('rating_stat', (stats) => stats.select('avg_overall'))
+)
+
+// 卡片字段之外多带分级: 资源详情页据它决定要不要拦未登录的访客
+export const GalgameCardWithLimitSelectField = kunModels.game.fragment(
+  (games) =>
+    games
+      .select(...CARD_COLUMNS, 'content_limit')
+      .include('rating_stat', (stats) => stats.select('avg_overall'))
+)
 
 type GalgameCardCountShape = {
   favorite_folder: number
@@ -55,19 +66,7 @@ export const toGalgameCardCount = (
   comment: row.comment_count
 })
 
-interface GalgameCardRow extends GalgameCardCounters {
-  id: number
-  unique_id: string
-  name: string
-  banner: string
-  view: number
-  download: number
-  type: string[]
-  language: string[]
-  platform: string[]
-  created: Date
-  rating_stat: { avg_overall: number } | null
-}
+type GalgameCardRow = KunRowOf<typeof GalgameCardSelectField>
 
 // 逐字段映射, 勿改回展开行: 展开会把 unique_id / rating_stat 以及日后加进
 // select 的字段 (如 content_limit) 静默带进 HTML 与公开 API
@@ -78,9 +77,9 @@ export const toGalgameCard = (row: GalgameCardRow): GalgameCard => ({
   banner: row.banner,
   view: row.view,
   download: row.download,
-  type: row.type,
-  language: row.language,
-  platform: row.platform,
+  type: kunList(row.type),
+  language: kunList(row.language),
+  platform: kunList(row.platform),
   created: toKunIsoDate(row.created),
   _count: toGalgameCardCount(row),
   averageRating: row.rating_stat?.avg_overall

@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunModels } from '~/prisma/builder'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
+import { shapeOf } from '~/prisma/__tests__/support/queryShape'
 
 const {
   gameFindUniqueMock,
@@ -10,8 +13,10 @@ const {
   transactionUserUpdateMock,
   transactionLedgerCreateManyMock,
   transactionGameUpdateMock,
-  transactionQueryRawMock,
+  transactionResourceLockMock,
   transactionLinkFindManyMock,
+  transactionLinkDeleteManyMock,
+  transactionLinkCreateManyMock,
   bindUploadedResourceMock,
   enqueueResourceLinkDeletionsMock,
   recalcGameTypeMock,
@@ -37,8 +42,10 @@ const {
   transactionUserUpdateMock: vi.fn(),
   transactionLedgerCreateManyMock: vi.fn(),
   transactionGameUpdateMock: vi.fn(),
-  transactionQueryRawMock: vi.fn(),
+  transactionResourceLockMock: vi.fn(),
   transactionLinkFindManyMock: vi.fn(),
+  transactionLinkDeleteManyMock: vi.fn(),
+  transactionLinkCreateManyMock: vi.fn(),
   bindUploadedResourceMock: vi.fn(),
   enqueueResourceLinkDeletionsMock: vi.fn(),
   recalcGameTypeMock: vi.fn(),
@@ -59,25 +66,29 @@ const {
 const transactionClient = {
   game_resource: {
     create: transactionResourceCreateMock,
-    update: transactionResourceUpdateMock
+    forUpdate: transactionResourceLockMock,
+    updateFirst: transactionResourceUpdateMock
   },
-  game_resource_link: { findMany: transactionLinkFindManyMock },
-  user: { update: transactionUserUpdateMock },
-  point_ledger: { createMany: transactionLedgerCreateManyMock },
-  game: { update: transactionGameUpdateMock },
-  $queryRaw: transactionQueryRawMock
+  game_resource_link: {
+    all: transactionLinkFindManyMock,
+    deleteAndCount: transactionLinkDeleteManyMock,
+    createAndCount: transactionLinkCreateManyMock
+  },
+  user: { updateFirst: transactionUserUpdateMock },
+  point_ledger: { createAndCount: transactionLedgerCreateManyMock },
+  game: { updateFirst: transactionGameUpdateMock }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findUnique: gameFindUniqueMock },
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: gameFindUniqueMock },
     game_resource: {
-      findUnique: resourceFindUniqueMock,
+      first: resourceFindUniqueMock,
       count: resourceCountMock
     },
-    $transaction: transactionMock
-  }
-}))
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/game/resource/_helper', () => ({
   bindUploadedResource: bindUploadedResourceMock,
@@ -190,11 +201,10 @@ const storedResource = {
     name: 'User',
     avatar: '',
     role: 2,
-    _count: { game_resource: 1 }
+    game_resource: 1
   },
   game: { unique_id: 'game-10' },
-  _count: { like_by: 0 },
-  like_by: []
+  like_by: { total: 0, mine: [] }
 }
 
 beforeEach(() => {
@@ -210,10 +220,10 @@ beforeEach(() => {
   transactionResourceCreateMock.mockResolvedValue(storedResource)
   transactionResourceUpdateMock.mockResolvedValue(storedResource)
   transactionUserUpdateMock.mockResolvedValue({})
-  transactionLedgerCreateManyMock.mockResolvedValue({ count: 1 })
+  transactionLedgerCreateManyMock.mockResolvedValue(1)
   transactionGameUpdateMock.mockResolvedValue({})
   // 行锁读回与快照一致的行以通过 update.ts 的锁下守卫复检, 维持既有用例语义
-  transactionQueryRawMock.mockResolvedValue([{ status: 0, section: 'patch' }])
+  transactionResourceLockMock.mockResolvedValue({ status: 0, section: 'patch' })
 })
 
 describe('资源写入 game 绑定', () => {
@@ -278,8 +288,14 @@ describe('资源写入 game 绑定', () => {
       where: { id: 10 },
       data: { resource_update_time: expect.any(Date) }
     })
-    expect(recalcGameTypeMock).toHaveBeenCalledWith(10, transactionClient)
-    expect(enqueueSearchOutboxMock).toHaveBeenCalledWith(transactionClient, 10)
+    expect(recalcGameTypeMock).toHaveBeenCalledWith(
+      10,
+      kunTxDouble(transactionClient)
+    )
+    expect(enqueueSearchOutboxMock).toHaveBeenCalledWith(
+      kunTxDouble(transactionClient),
+      10
+    )
     expect(queueSearchSyncMock).toHaveBeenCalledWith(10)
   })
 
@@ -352,7 +368,10 @@ describe('资源写入 game 绑定', () => {
       where: { id: 10 },
       data: { resource_update_time: expect.any(Date) }
     })
-    expect(recalcGameTypeMock).toHaveBeenCalledWith(10, transactionClient)
+    expect(recalcGameTypeMock).toHaveBeenCalledWith(
+      10,
+      kunTxDouble(transactionClient)
+    )
     // 发布奖励与它的流水在同一个事务里, 流水排在余额语句之后
     expect(transactionUserUpdateMock.mock.calls).toEqual([
       [{ where: { id: 7 }, data: { moemoepoint: { increment: 3 } } }]
@@ -363,7 +382,10 @@ describe('资源写入 game 绑定', () => {
     expect(transactionUserUpdateMock.mock.invocationCallOrder[0]).toBeLessThan(
       transactionLedgerCreateManyMock.mock.invocationCallOrder[0]
     )
-    expect(enqueueSearchOutboxMock).toHaveBeenCalledWith(transactionClient, 10)
+    expect(enqueueSearchOutboxMock).toHaveBeenCalledWith(
+      kunTxDouble(transactionClient),
+      10
+    )
     expect(queueSearchSyncMock).toHaveBeenCalledWith(10)
   })
 })
@@ -371,13 +393,16 @@ describe('资源写入 game 绑定', () => {
 // 前端拿发布 / 编辑的响应整条换进资源列表 (Resource.tsx), 所以响应要与列表的 GET 同一份
 // 投影、同一个映射: 点赞数与访客的点赞状态取事务里这一行的真值, 不是占位值 (P04-01)
 describe('发布与编辑的响应与资源 tab 列表同一份投影', () => {
+  const viewerInclude = shapeOf(
+    kunModels.game_resource.with(resourceViewerInclude(7))
+  ).include
+
   it('编辑: 点赞数与操作者的点赞状态取事务里这一行的值', async () => {
     resourceFindUniqueMock.mockResolvedValue({ ...storedResource, links: [] })
     gameFindUniqueMock.mockResolvedValue({ id: 10 })
     transactionResourceUpdateMock.mockResolvedValue({
       ...storedResource,
-      _count: { like_by: 5 },
-      like_by: [{ user_id: 7 }]
+      like_by: { total: 5, mine: [{ user_id: 7 }] }
     })
 
     const result = await updateResource(
@@ -391,9 +416,9 @@ describe('发布与编辑的响应与资源 tab 列表同一份投影', () => {
       isLike: true,
       user: { id: 7, resourceCount: 1 }
     })
-    // 计数按资源自己的 game 过滤, 点赞关系取操作者的
+    // 点赞关系取操作者的
     expect(transactionResourceUpdateMock.mock.calls[0][0].include).toEqual(
-      resourceViewerInclude(10, 7)
+      viewerInclude
     )
   })
 
@@ -417,7 +442,7 @@ describe('发布与编辑的响应与资源 tab 列表同一份投影', () => {
       user: { id: 7, resourceCount: 1 }
     })
     expect(transactionResourceCreateMock.mock.calls[0][0].include).toEqual(
-      resourceViewerInclude(10, 7)
+      viewerInclude
     )
   })
 })

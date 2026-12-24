@@ -7,6 +7,7 @@ import {
   findRevertibleEmailChange,
   revertEmailChange
 } from '~/server/auth/emailChange'
+import { kunViolationOf } from '~/server/db/violations'
 import type { NextRequest } from 'next/server'
 import type { EmailChangeRevert } from '~/server/auth/emailChange'
 import {
@@ -43,12 +44,6 @@ const revertFailed = () =>
     '暂时无法恢复旧邮箱, 请稍后重新打开邮件里的撤销链接。',
     500
   )
-
-const isUniqueViolation = (error: unknown) =>
-  typeof error === 'object' &&
-  error !== null &&
-  'code' in error &&
-  error.code === 'P2002'
 
 // 请求体只有一个令牌; 超出预算与读不出来的同样当作没带令牌
 const getTokenFromBody = async (req: NextRequest) => {
@@ -91,7 +86,7 @@ const revert = async (req: NextRequest) => {
   try {
     result = await revertEmailChange(token)
   } catch (error) {
-    return isUniqueViolation(error) ? oldEmailTaken() : revertFailed()
+    return kunViolationOf(error) === 'unique' ? oldEmailTaken() : revertFailed()
   }
 
   if (result.status === 'not-found') {

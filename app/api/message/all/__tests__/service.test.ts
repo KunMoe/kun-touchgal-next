@@ -5,14 +5,14 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
   countMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     user_message: {
-      findMany: findManyMock,
+      all: findManyMock,
       count: countMock
     }
-  }
-}))
+  })
+)
 
 import { getMessage } from '~/app/api/message/all/service'
 
@@ -39,8 +39,8 @@ describe('getMessage', () => {
       where: { recipient_id: 1 },
       include: senderInclude,
       orderBy,
-      skip: 30,
-      take: 30
+      offset: 30,
+      limit: 30
     })
     expect(countMock).toHaveBeenCalledWith({ where: { recipient_id: 1 } })
     expect(result).toEqual({ messages: [], total: 0 })
@@ -53,8 +53,8 @@ describe('getMessage', () => {
       where: { recipient_id: 1, type: 'mention' },
       include: senderInclude,
       orderBy,
-      skip: 0,
-      take: 30
+      offset: 0,
+      limit: 30
     })
   })
 })

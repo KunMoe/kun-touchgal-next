@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { createMessage } from '~/server/message/message'
@@ -18,13 +19,11 @@ const approveGameResource = async (
 ) => {
   const { resourceId } = input
 
-  const resource = await prisma.game_resource.findUnique({
-    where: { id: resourceId },
-    include: {
-      user: true,
-      game: { select: { name: true, unique_id: true } }
-    }
-  })
+  const resource = await prisma.orm.public.game_resource
+    .where({ id: resourceId })
+    .include('user', (user) => kunRequired(user.select('name')))
+    .include('game', (game) => kunRequired(game.select('name', 'unique_id')))
+    .first()
   if (!resource) {
     return '该资源不存在'
   }

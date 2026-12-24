@@ -9,8 +9,13 @@ import {
   it,
   vi
 } from 'vitest'
+import { or } from '@prisma/orm-postgres/orm-client'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
 
 // 发起私聊的扣费在真实 PostgreSQL 上的落败分支 (运行方式见 server/db/__tests__/dbContract.ts)。
 // 扣费那条条件更新的形状由编译契约钉住 (service.sql.test.ts), 「平铺的 WHERE 会被库重新
@@ -40,12 +45,14 @@ describe.skipIf(!dbContractUrl)('conversation fee on real PostgreSQL', () => {
     // 先收连接: 失败的用例可能还握着行锁, 不收的话下面的删除会一直等
     await Promise.all(clients.splice(0).map((client) => client.end()))
     // 会话随 user 级联
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
+    await prisma.orm.public.user
+      .where((user) => user.id.in(createdUserIds))
+      .deleteAndCount()
     createdUserIds = []
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const connect = async () => {
@@ -56,13 +63,11 @@ describe.skipIf(!dbContractUrl)('conversation fee on real PostgreSQL', () => {
   }
 
   const newUser = async (moemoepoint = 0) => {
-    const user = await prisma.user.create({
-      data: {
-        name: randomUUID().slice(0, 17),
-        email: `${randomUUID()}@example.com`,
-        password: 'hash',
-        moemoepoint
-      }
+    const user = await prisma.orm.public.user.select('id').create({
+      name: randomUUID().slice(0, 17),
+      email: `${randomUUID()}@example.com`,
+      password: 'hash',
+      moemoepoint
     })
     createdUserIds.push(user.id)
     return user
@@ -70,24 +75,26 @@ describe.skipIf(!dbContractUrl)('conversation fee on real PostgreSQL', () => {
 
   const balanceOf = async (id: number) =>
     (
-      await prisma.user.findUniqueOrThrow({
-        where: { id },
-        select: { moemoepoint: true }
-      })
+      await prisma.orm.public.user
+        .where({ id })
+        .select('moemoepoint')
+        .firstOrThrow()
     ).moemoepoint
 
   // 扣费与它的流水同进同退: 落败者的事务回滚时, 已写进去的流水 (撞唯一索引那条分支) 一起回滚
   const ledgerOf = (id: number) =>
-    prisma.point_ledger.findMany({
-      where: { user_id: id },
-      select: { delta: true, reason: true }
-    })
+    prisma.orm.public.point_ledger
+      .where({ user_id: id })
+      .select('delta', 'reason')
+      .all()
 
   const conversationsOf = (id: number) =>
-    prisma.user_conversation.findMany({
-      where: { OR: [{ user_a_id: id }, { user_b_id: id }] },
-      select: { id: true, user_a_id: true, user_b_id: true }
-    })
+    prisma.orm.public.user_conversation
+      .where((conversation) =>
+        or(conversation.user_a_id.eq(id), conversation.user_b_id.eq(id))
+      )
+      .select('id', 'user_a_id', 'user_b_id')
+      .all()
 
   // 等到恰有 expected 个会话排在锁上。观察用的连接不开事务: pg_stat_activity 在同一个事务
   // 里读到的是第一次读取时的快照

@@ -1,9 +1,11 @@
+import { and, or } from '@prisma/orm-postgres/orm-client'
+import { kunList, listHasSome } from '~/server/db/lists'
 import {
   aliasLookupForms,
   aliasLookupFormsOf,
   normalizeAliasList
 } from '~/utils/term/normalize'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunCreate, KunFields, KunRow } from '~/prisma/builder'
 import type { KunTx } from '~/prisma/index'
 
 // 写入时「一个输入串指向哪个词条 (标签 / 会社)、没有时怎样新建」只在这里: 手动标签、外部来源
@@ -27,15 +29,20 @@ interface TermFilter {
 }
 
 // 两张表的这几列同名同型, 条件只写一份; 各表的适配器里是字面的 Prisma 调用
-const termWhere = ({ names, aliasForms, excludeId }: TermFilter) => {
-  const byName = { name: { in: [...names] } }
+const termMatches = (
+  term: Pick<KunFields<'game_tag'>, 'id' | 'name' | 'alias'>,
+  { names, aliasForms, excludeId }: TermFilter
+) => {
+  const byName = term.name.in([...names])
   const match = aliasForms.length
-    ? { OR: [byName, { alias: { hasSome: [...aliasForms] } }] }
+    ? or(byName, listHasSome(term.alias, aliasForms))
     : byName
-  return excludeId === undefined ? match : { id: { not: excludeId }, ...match }
+  return excludeId === undefined ? match : and(term.id.neq(excludeId), match)
 }
 
-const termSelect = { id: true, name: true, alias: true } as const
+const toTermRef = (
+  row: Pick<KunRow<'game_tag'>, 'id' | 'name' | 'alias'>
+): TermRef => ({ id: row.id, name: row.name, alias: kunList(row.alias) })
 
 export interface TermStore<Row extends { name: string }> {
   label: '标签' | '会社'
@@ -49,51 +56,60 @@ export interface TermStore<Row extends { name: string }> {
   ) => Promise<{ id: number; name: string }[]>
 }
 
-export const tagTerms: TermStore<Prisma.game_tagCreateManyInput> = {
+export const tagTerms: TermStore<KunCreate<'game_tag'>> = {
   label: '标签',
-  findMany: (db, filter) =>
-    db.game_tag.findMany({
-      where: termWhere(filter),
-      select: termSelect,
-      orderBy: { id: 'asc' }
-    }),
-  findFirst: (db, filter) =>
-    db.game_tag.findFirst({
-      where: termWhere(filter),
-      select: termSelect,
-      orderBy: { id: 'asc' }
-    }),
-  createMany: async (db, rows) =>
-    (await db.game_tag.createMany({ data: rows, skipDuplicates: true })).count,
-  findIdsByNames: (db, names) =>
-    db.game_tag.findMany({
-      where: { name: { in: [...names] } },
-      select: { id: true, name: true }
-    })
+  findMany: async (db, filter) => {
+    const rows = await db.orm.public.game_tag
+      .where((tag) => termMatches(tag, filter))
+      .select('id', 'name', 'alias')
+      .orderBy((tag) => tag.id.asc())
+      .all()
+    return rows.map(toTermRef)
+  },
+  findFirst: async (db, filter) => {
+    const row = await db.orm.public.game_tag
+      .where((tag) => termMatches(tag, filter))
+      .select('id', 'name', 'alias')
+      .orderBy((tag) => tag.id.asc())
+      .first()
+    return row && toTermRef(row)
+  },
+  createMany: (db, rows) =>
+    db.orm.public.game_tag.createAndCount(rows, { onConflict: 'skip' }),
+  findIdsByNames: async (db, names) =>
+    await db.orm.public.game_tag
+      .where((tag) => tag.name.in([...names]))
+      .select('id', 'name')
+      .all()
 }
 
-export const companyTerms: TermStore<Prisma.game_companyCreateManyInput> = {
+export const companyTerms: TermStore<KunCreate<'game_company'>> = {
   label: '会社',
-  findMany: (db, filter) =>
-    db.game_company.findMany({
-      where: termWhere(filter),
-      select: termSelect,
-      orderBy: { id: 'asc' }
+  findMany: async (db, filter) => {
+    const rows = await db.orm.public.game_company
+      .where((company) => termMatches(company, filter))
+      .select('id', 'name', 'alias')
+      .orderBy((company) => company.id.asc())
+      .all()
+    return rows.map(toTermRef)
+  },
+  findFirst: async (db, filter) => {
+    const row = await db.orm.public.game_company
+      .where((company) => termMatches(company, filter))
+      .select('id', 'name', 'alias')
+      .orderBy((company) => company.id.asc())
+      .first()
+    return row && toTermRef(row)
+  },
+  createMany: (db, rows) =>
+    db.orm.public.game_company.createAndCount(rows, {
+      onConflict: 'skip'
     }),
-  findFirst: (db, filter) =>
-    db.game_company.findFirst({
-      where: termWhere(filter),
-      select: termSelect,
-      orderBy: { id: 'asc' }
-    }),
-  createMany: async (db, rows) =>
-    (await db.game_company.createMany({ data: rows, skipDuplicates: true }))
-      .count,
-  findIdsByNames: (db, names) =>
-    db.game_company.findMany({
-      where: { name: { in: [...names] } },
-      select: { id: true, name: true }
-    })
+  findIdsByNames: async (db, names) =>
+    await db.orm.public.game_company
+      .where((company) => company.name.in([...names]))
+      .select('id', 'name')
+      .all()
 }
 
 // 一个输入串解析到哪个词条。名字精确匹配优先 (同一串可能既是 A 的别名又是 B 的名字);
@@ -149,7 +165,7 @@ export const resolveExistingTerms = async <Row extends { name: string }>(
 const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
 // 新建词条, 返回实际插入的行数。按名排序后一条语句插入: 两个并发事务引入同一批新名字时, 以
-// 相同的顺序去等对方在 name 唯一索引上的条目, 不会互等。skipDuplicates 让后到者跳过已被对方
+// 相同的顺序去等对方在 name 唯一索引上的条目, 不会互等。onConflict: 'skip' 让后到者跳过已被对方
 // 建好的名字 (否则撞唯一索引), 再用 readTermIds 按名回读拿到那一行。两步分开调用, 是为了让
 // 调用方在回读之前记下「已经新建过」(回读失败时列表缓存照样要失效)
 export const createTerms = async <Row extends { name: string }>(

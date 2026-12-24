@@ -38,23 +38,23 @@ export const seedResourceRemoval = (
   rows: ResourceRowFixture[],
   commentedIds: number[] = []
 ) => {
-  rec.onRaw(/^SELECT id FROM game_resource .* FOR UPDATE$/, () =>
+  rec.on('game_resource.all FOR UPDATE', () =>
     rows.map((item) => ({ id: item.id }))
   )
-  rec.on(
-    'game_resource.findMany',
-    (args: { where: Record<string, unknown> }) => {
-      // 带 status 条件的是 recalcGameType 读公开资源
-      if ('status' in args.where) {
-        return []
-      }
-      return rows
+  rec.on('game_resource.all', (args: { where: Record<string, unknown> }) => {
+    // 带 status 条件的是 recalcGameType 读公开资源
+    if ('status' in args.where) {
+      return []
     }
-  )
+    return rows
+  })
   // 按 resource_id 收集评论 id 的是 cleanupResourceCommentNotifications, 按 id 读行反推
   // 收件人的是它调用的 cleanupCommentNotifications
+  // 只为加锁的读, 不看结果
+  rec.on('game_comment.all FOR UPDATE', [])
+  rec.on('game.all FOR NO KEY UPDATE', [])
   rec.on(
-    'game_comment.findMany',
+    'game_comment.all',
     (args: {
       where: { resource_id?: { in: number[] }; id?: { in: number[] } }
     }) =>
@@ -76,35 +76,35 @@ export const seedResourceRemoval = (
           game: { unique_id: `game-${item.game_id}` }
         }))
   )
-  rec.on('game.update', (args: { where: { id: number } }) => ({
+  rec.on('game.updateFirst', (args: { where: { id: number } }) => ({
     unique_id: `game-${args.where.id}`
   }))
-  rec.on('game.findMany', (args: { where: { id: { in: number[] } } }) =>
+  rec.on('game.all', (args: { where: { id: { in: number[] } } }) =>
     args.where.id.in.map((id) => ({ id, name: `name-${id}` }))
   )
 }
 
-// 出箱的原生语句只看前缀, 取锁语句缩成一个词
+const LOCK_LABELS: Record<string, string> = {
+  'game_resource.all FOR UPDATE': 'lock resource',
+  'game_comment.all FOR UPDATE': 'lock resource comments',
+  'game.all FOR NO KEY UPDATE': 'lock game'
+}
+
+// 出箱的原生语句只看前缀, 取锁语句缩成一个词 (user 行不论取哪一档锁都算)
 export const shortResourceLabels = (rec: RecordingTransaction) =>
   rec
     .labels()
     .map((label) =>
-      label.includes('FROM "user"')
+      /^user\.\w+ FOR /.test(label)
         ? 'lock user'
-        : label.includes('FROM game_resource') && label.includes('FOR UPDATE')
-          ? 'lock resource'
-          : label.includes('FROM game_comment') && label.includes('FOR UPDATE')
-            ? 'lock resource comments'
-            : label.includes('FROM game WHERE')
-              ? 'lock game'
-              : label.includes('INSERT INTO search_outbox')
-                ? 'search_outbox.enqueue'
-                : label.includes('INSERT INTO s3_deletion_outbox')
-                  ? 's3_deletion_outbox.enqueue'
-                  : label
+        : label.includes('INSERT INTO search_outbox')
+          ? 'search_outbox.enqueue'
+          : label.includes('INSERT INTO s3_deletion_outbox')
+            ? 's3_deletion_outbox.enqueue'
+            : (LOCK_LABELS[label] ?? label)
     )
 
-// 最近一次尝试里每次 S3 删除出箱入队的 key 列表 (原生 upsert 的唯一参数)
+// 最近一次尝试里每次 S3 删除出箱入队的 key 列表 (原生 upsert 的第一个参数)
 export const s3EnqueuedKeys = (rec: RecordingTransaction) =>
   (rec.attempts.at(-1)?.statements ?? [])
     .filter((item) => item.label.includes('INSERT INTO s3_deletion_outbox'))

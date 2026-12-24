@@ -248,8 +248,8 @@ describe('POST /api/user/setting/2fa/disable', () => {
       expectDisabled()
       expect(db.transactions).toEqual([{ committed: true }])
       // 先消费, 后关闭
-      const writes = db.queries.filter((query) => !query.endsWith('findUnique'))
-      expect(writes).toEqual(['$executeRaw', 'user.updateMany'])
+      const writes = db.queries.filter((query) => !query.endsWith('.first'))
+      expect(writes).toEqual(['execute', 'user.updateAndCount'])
     })
 
     // 新发的备份码是 10 位, 存量的 6 位照常可用

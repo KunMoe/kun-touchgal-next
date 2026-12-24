@@ -9,20 +9,11 @@ const { executeRawMock, checkoutMock, ackMock, ackEntriesMock } = vi.hoisted(
   })
 )
 
-vi.mock('~/prisma', () => ({
-  prisma: { $executeRaw: executeRawMock }
-}))
-
-// 仅用于让 Prisma.sql / Prisma.join 构造模板片段，不依赖真实 client runtime
-vi.mock('~/prisma/generated/prisma/client', () => ({
-  Prisma: {
-    sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({
-      strings,
-      values
-    }),
-    join: (values: unknown[]) => values
-  }
-}))
+vi.mock('~/prisma', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    execute: executeRawMock
+  })
+)
 
 vi.mock('~/server/game/views/buffer', () => ({
   checkoutGameViewBuffer: checkoutMock,

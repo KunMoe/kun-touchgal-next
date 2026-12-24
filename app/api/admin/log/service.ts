@@ -2,25 +2,18 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { adminPaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import { toKunIsoDate } from '~/utils/isoDate'
 import type { AdminLog } from '~/types/api/admin'
 
 export const getLog = async (input: z.infer<typeof adminPaginationSchema>) => {
   const [data, total] = await Promise.all([
-    prisma.admin_log.findMany({
+    prisma.orm.public.admin_log
+      .include('user', (user) => user.select('id', 'name', 'avatar'))
       // 只按主键排 (#96): 日志只追加, 主键就是写入序; created 由应用侧按毫秒打点, 同毫秒的行会并列
-      ...kunPageSlice(input, [{ id: 'desc' }]),
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            avatar: true
-          }
-        }
-      }
-    }),
-    prisma.admin_log.count()
+      .with(kunPageSlice(input, [{ id: 'desc' }]))
+      .all(),
+    kunCount(prisma.orm.public.admin_log)
   ])
 
   const logs: AdminLog[] = data.map((log) => ({

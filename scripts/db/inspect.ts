@@ -2,6 +2,7 @@ import 'dotenv/config'
 import { createHash } from 'crypto'
 import { existsSync } from 'fs'
 import { parseArgs } from 'util'
+import { kunDescribePrismaIssue } from './lib/drift'
 import { kunPlanMigrations } from './lib/migrationFiles'
 import {
   KUN_SNAPSHOT_PATH,
@@ -126,7 +127,7 @@ kunRunCli(async () => {
         : `  ${plan.reason}: ${plan.detail}`
     )
 
-    section('库级对象 (Prisma schema 看不见的): 类型 | 名称 | 定义 md5')
+    section('库级对象 (Prisma schema 声明不了的): 类型 | 名称 | 定义 md5')
     const objects = await kunExportObjects(client)
     for (const object of objects) {
       console.log(
@@ -175,12 +176,14 @@ kunRunCli(async () => {
        FROM pg_class WHERE relnamespace = 'public'::regnamespace`
     )
 
-    section('prisma migrate diff (现网 → prisma/schema) 原始输出')
-    const drift = kunCheckPrismaDrift()
-    console.log(drift.raw.trim() || '(空)')
-    console.log(
-      `\n  扣除白名单后剩余 ${drift.unexpected.length} 条, 白名单未再出现 ${drift.stale.length} 条`
-    )
+    section('表、列与普通索引对照 prisma/schema (prisma db verify)')
+    const issues = kunCheckPrismaDrift(objects)
+    for (const issue of issues) {
+      console.log(`  ${kunDescribePrismaIssue(issue)}`)
+    }
+    if (issues.length === 0) {
+      console.log('  全部一致')
+    }
 
     if (values.counts) {
       section('派生列对账: 不一致行数, 期望全为 0')

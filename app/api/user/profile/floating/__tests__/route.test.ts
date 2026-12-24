@@ -29,16 +29,16 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     user: {
-      findUnique: userFindUniqueMock
+      first: userFindUniqueMock
     },
     user_follow_relation: {
-      findUnique: relationFindUniqueMock
+      first: relationFindUniqueMock
     }
-  }
-}))
+  })
+)
 
 import { GET } from '~/app/api/user/profile/floating/route'
 
@@ -57,7 +57,9 @@ const seedUser = () => {
     bio: 'alpha',
     moemoepoint: 100,
     role: 1,
-    _count: { followed_by: 5, game: 2, game_resource: 3 }
+    followed_by: 5,
+    game: 2,
+    game_resource: 3
   })
 }
 
@@ -88,13 +90,9 @@ describe('GET /api/user/profile/floating', () => {
         bio: true,
         moemoepoint: true,
         role: true,
-        _count: {
-          select: {
-            followed_by: true,
-            game: true,
-            game_resource: true
-          }
-        }
+        followed_by: { count: true },
+        game: { count: true },
+        game_resource: { count: true }
       }
     })
   })

@@ -18,11 +18,9 @@ const CLIENT = {
 }
 
 const main = async () => {
-  const client = await prisma.oidc_client.upsert({
-    where: { client_id: CLIENT.client_id },
-    create: CLIENT,
-    update: CLIENT
-  })
+  const client = await prisma.orm.public.oidc_client
+    .select('client_id', 'redirect_uris')
+    .upsert({ create: CLIENT, update: CLIENT, conflictOn: ['client_id'] })
   console.log('测试 client 就绪：', {
     client_id: client.client_id,
     client_secret: CLIENT.client_secret,

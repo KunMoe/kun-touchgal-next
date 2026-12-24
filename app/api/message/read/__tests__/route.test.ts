@@ -25,9 +25,11 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { $queryRaw: queryRawMock }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    query: queryRawMock
+  })
+)
 
 vi.mock('../../unread/service', () => ({
   getUnreadMessageStatus: getUnreadMessageStatusMock
@@ -37,6 +39,7 @@ vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: invalidateUnreadMock
 }))
 
+import { deadlockDetected } from '~/prisma/__tests__/support/dbErrors'
 import { PUT } from '~/app/api/message/read/route'
 
 const UID = 7
@@ -75,28 +78,18 @@ describe('message/read PUT', () => {
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
     expect(getUnreadMessageStatusMock).not.toHaveBeenCalled()
   })
+
   it('writes the read timestamp as a utc wall clock', async () => {
     await PUT({} as never)
 
-    const sql = (queryRawMock.mock.calls[0][0] as TemplateStringsArray)
-      .join('?')
-      .replace(/\s+/g, ' ')
+    const [{ sql }] = queryRawMock.mock.calls[0]
     expect(sql).toContain("updated = now() AT TIME ZONE 'UTC'")
     expect(sql).not.toMatch(/now\(\)(?!\s+AT TIME ZONE)/i)
   })
 
-  // 单条原生语句被死锁检测回滚时驱动抛出的形状 (server/db/__tests__/tx.db.test.ts 在真库上钉住)
   it('retries the batch when the statement is rolled back by a deadlock', async () => {
-    const deadlock = {
-      code: 'P2010',
-      meta: {
-        driverAdapterError: {
-          cause: { kind: 'postgres', originalCode: '40P01' }
-        }
-      }
-    }
     queryRawMock
-      .mockRejectedValueOnce(deadlock)
+      .mockRejectedValueOnce(deadlockDetected())
       .mockResolvedValueOnce([{ count: 3 }])
       .mockResolvedValueOnce([{ count: 0 }])
 

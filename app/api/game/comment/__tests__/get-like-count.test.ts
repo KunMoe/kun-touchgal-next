@@ -6,16 +6,16 @@ const { countMock, findManyMock, queryRawMock } = vi.hoisted(() => ({
   queryRawMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findUnique: async () => ({ id: 10 }) },
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: async () => ({ id: 10 }) },
     game_comment: {
       count: countMock,
-      findMany: findManyMock
+      all: findManyMock
     },
-    $queryRaw: queryRawMock
-  }
-}))
+    query: queryRawMock
+  })
+)
 
 vi.mock('~/server/render/profiles', () => ({
   KUN_MARKDOWN_PROFILES: { comment: { version: 1 } }
@@ -71,12 +71,8 @@ const commentRow = (id: number, parentId: number | null, likes: number) => ({
   updated: new Date('2026-01-01T00:00:00.000Z'),
   user: { id: 3, name: '用户3', avatar: '' },
   game: { unique_id: 'abcd1234' },
-  _count: { like_by: likes }
+  like_by: likes
 })
-
-const likeCountSelect = {
-  select: { like_by: { where: { comment: { game_id: 10 } } } }
-}
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -85,9 +81,8 @@ beforeEach(() => {
   queryRawMock.mockResolvedValue([])
 })
 
-// 关系 _count 会被 Prisma 编译成点赞表整表 GROUP BY (C15), 必须带 game_id 过滤才能走索引
-describe('评论点赞计数限定在本 game 内', () => {
-  it('根评论查询的 _count 带 comment.game_id 过滤, 计数映射到 likeCount', async () => {
+describe('评论点赞计数', () => {
+  it('根评论的点赞数映射到 likeCount', async () => {
     findManyMock.mockResolvedValueOnce([commentRow(1, null, 5)])
 
     const { comments } = await getPage(
@@ -95,11 +90,13 @@ describe('评论点赞计数限定在本 game 内', () => {
       guest
     )
 
-    expect(findManyMock.mock.calls[0][0].select._count).toEqual(likeCountSelect)
+    expect(findManyMock.mock.calls[0][0].select.like_by).toEqual({
+      count: true
+    })
     expect(comments[0].likeCount).toBe(5)
   })
 
-  it('后代评论查询的 _count 同样带 comment.game_id 过滤, 计数映射到回复 likeCount', async () => {
+  it('后代评论的点赞数映射到回复的 likeCount', async () => {
     findManyMock
       .mockResolvedValueOnce([commentRow(1, null, 5)])
       .mockResolvedValueOnce([commentRow(99, 1, 3)])
@@ -114,7 +111,9 @@ describe('评论点赞计数限定在本 game 内', () => {
     expect(findManyMock.mock.calls[1][0].where).toMatchObject({
       id: { in: [99] }
     })
-    expect(findManyMock.mock.calls[1][0].select._count).toEqual(likeCountSelect)
+    expect(findManyMock.mock.calls[1][0].select.like_by).toEqual({
+      count: true
+    })
     expect(comments[0].reply[0].likeCount).toBe(3)
   })
 })

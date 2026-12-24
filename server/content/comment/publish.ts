@@ -1,3 +1,4 @@
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
 import { buildCommentLink } from '~/utils/game/gameLink'
@@ -102,28 +103,28 @@ export const planCommentNotifications = (
 // 不向调用方抛错: 通知是可丢失的副作用, 评论已经落库, 不能因为它把请求变成 500
 export const onCommentPublished = async (commentId: number) => {
   try {
-    const comment = await prisma.game_comment.findUnique({
-      where: { id: commentId },
-      select: {
-        id: true,
-        content: true,
-        content_html: true,
-        content_html_version: true,
-        user_id: true,
-        resource_id: true,
-        game: { select: { name: true, unique_id: true } },
-        user: { select: { name: true, role: true } },
-        parent: {
-          select: {
-            user_id: true,
-            content: true,
-            content_html: true,
-            content_html_version: true
-          }
-        },
-        resource: { select: { user_id: true } }
-      }
-    })
+    const comment = await prisma.orm.public.game_comment
+      .where({ id: commentId })
+      .select(
+        'id',
+        'content',
+        'content_html',
+        'content_html_version',
+        'user_id',
+        'resource_id'
+      )
+      .include('game', (game) => kunRequired(game.select('name', 'unique_id')))
+      .include('user', (user) => kunRequired(user.select('name', 'role')))
+      .include('parent', (comment) =>
+        comment.select(
+          'user_id',
+          'content',
+          'content_html',
+          'content_html_version'
+        )
+      )
+      .include('resource', (resource) => resource.select('user_id'))
+      .first()
     if (!comment) {
       return
     }
@@ -149,29 +150,28 @@ export const onCommentPublished = async (commentId: number) => {
       return
     }
 
-    // 提及的 uid 来自正文, 可以是任意数字: 不存在的收件人会让 createMany 撞外键。
+    // 提及的 uid 来自正文, 可以是任意数字: 不存在的收件人会让整批插入撞外键。
     // 回复与资源通知的收件人来自外键关系, 必然存在
     const mentionedIds = planned
       .filter((item) => item.type === 'mention')
       .map((item) => item.recipient_id)
     const [existingUsers, sent] = await Promise.all([
       mentionedIds.length
-        ? prisma.user.findMany({
-            where: { id: { in: mentionedIds } },
-            select: { id: true }
-          })
+        ? prisma.orm.public.user
+            .where((user) => user.id.in(mentionedIds))
+            .select('id')
+            .all()
         : [],
-      prisma.user_message.findMany({
-        where: {
-          type: { in: ['comment', 'mention'] },
-          sender_id: comment.user_id,
-          recipient_id: {
-            in: [...new Set(planned.map((item) => item.recipient_id))]
-          },
-          link: planned[0].link
-        },
-        select: { type: true, recipient_id: true }
-      })
+      prisma.orm.public.user_message
+        .where({ sender_id: comment.user_id, link: planned[0].link })
+        .where((message) => message.type.in(['comment', 'mention']))
+        .where((message) =>
+          message.recipient_id.in([
+            ...new Set(planned.map((item) => item.recipient_id))
+          ])
+        )
+        .select('type', 'recipient_id')
+        .all()
     ])
     const existingUserIds = new Set(existingUsers.map((user) => user.id))
     const sentKeys = new Set(
@@ -204,8 +204,8 @@ export const onCommentPublished = async (commentId: number) => {
       return
     }
 
-    await prisma.user_message.createMany({ data: pending })
-    // createMany 自动提交, 紧随其后失效收件人未读缓存即为提交后失效 (L-01)
+    await prisma.orm.public.user_message.createAndCount(pending)
+    // 这一批插入自动提交, 紧随其后失效收件人未读缓存即为提交后失效 (L-01)
     await Promise.all(
       [...new Set(pending.map((item) => item.recipient_id))].map((uid) =>
         invalidateUnread(uid)

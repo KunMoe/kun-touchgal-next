@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 const {
   parseGetMock,
@@ -40,8 +41,8 @@ const {
     kickDrainMock: vi.fn(),
     gameContentMock: vi.fn(),
     tx: {
-      game_company: { update: updateMock, delete: deleteMock },
-      game_company_relation: { findMany: relationFindManyMock }
+      game_company: { updateFirst: updateMock, deleteFirst: deleteMock },
+      game_company_relation: { all: relationFindManyMock }
     }
   }
 })
@@ -66,16 +67,17 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma', () => ({
-  prisma: {
+vi.mock('~/prisma', async () => {
+  const { firstById, prismaModule } =
+    await import('~/prisma/__tests__/support/prismaDouble')
+  return prismaModule({
     game_company: {
-      findFirst: findFirstMock,
-      findUnique: findUniqueMock,
+      first: firstById(findUniqueMock, findFirstMock),
       create: createMock
     },
-    $transaction: transactionMock
-  }
-}))
+    transaction: transactionMock
+  })
+})
 
 vi.mock('~/server/search/sync', () => ({
   enqueueSearchOutboxBatch: enqueueBatchMock,
@@ -96,7 +98,7 @@ vi.mock('~/server/game/cache', () => ({
   invalidateGameContentCacheByGameId: gameContentMock
 }))
 
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { uniqueViolation } from '~/prisma/__tests__/support/dbErrors'
 import { DELETE, POST, PUT } from '~/app/api/company/route'
 
 const CREATE_INPUT = {
@@ -173,12 +175,7 @@ describe('company list cache invalidation', () => {
   })
 
   it('returns the duplicate message when a concurrent rename hits the unique index', async () => {
-    updateMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('unique', {
-        code: 'P2002',
-        clientVersion: 'test'
-      })
-    )
+    updateMock.mockRejectedValue(uniqueViolation())
 
     const response = await PUT(request)
 
@@ -241,7 +238,7 @@ describe('company search index sync', () => {
       select: { game_id: true }
     })
     // 入队作用在事务 tx 上，与会社变更原子提交
-    expect(enqueueBatchMock).toHaveBeenCalledWith(tx, [11, 12])
+    expect(enqueueBatchMock).toHaveBeenCalledWith(kunTxDouble(tx), [11, 12])
     expect(kickDrainMock).toHaveBeenCalledTimes(1)
     expect(gameContentMock.mock.calls).toEqual([[[11, 12]]])
   })
@@ -252,7 +249,7 @@ describe('company search index sync', () => {
     await PUT(request)
 
     expect(relationFindManyMock).not.toHaveBeenCalled()
-    expect(enqueueBatchMock).toHaveBeenCalledWith(tx, [])
+    expect(enqueueBatchMock).toHaveBeenCalledWith(kunTxDouble(tx), [])
     expect(kickDrainMock).not.toHaveBeenCalled()
     expect(gameContentMock).not.toHaveBeenCalled()
   })
@@ -272,7 +269,7 @@ describe('company search index sync', () => {
 
     // Cascade 会随删除清掉关系行，关联 game 必须在删除前读取
     expect(events).toEqual(['relation-read', 'company-delete'])
-    expect(enqueueBatchMock).toHaveBeenCalledWith(tx, [11, 12])
+    expect(enqueueBatchMock).toHaveBeenCalledWith(kunTxDouble(tx), [11, 12])
     expect(kickDrainMock).toHaveBeenCalledTimes(1)
     expect(gameContentMock.mock.calls).toEqual([[[11, 12]]])
   })

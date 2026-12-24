@@ -7,7 +7,11 @@ import {
   kunParseMigrationFile,
   kunSplitSqlStatements
 } from '~/scripts/db/lib/migrationFiles'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
 
 // 萌萌点流水的期初结转 (db/migrations/0032) 在真实 PostgreSQL 上的结果 (运行方式见
 // server/db/__tests__/dbContract.ts)。迁移文件原样执行: 在一条连接的事务里造好用户与既有流水,
@@ -67,7 +71,6 @@ describe('期初结转迁移的文件', () => {
 })
 
 describe.skipIf(!dbContractUrl)('期初结转迁移 (真库)', () => {
-  let prisma: Awaited<ReturnType<typeof openDbContract>>
   let client: pg.Client
   // 两个会话的用例里的另一方 (删号、改名), 与只读的旁观者 (看执行迁移的会话是不是在等锁;
   // 开着事务的会话读 pg_stat_activity 只能看到事务开始时的快照, 不能由另一方兼任)
@@ -76,7 +79,7 @@ describe.skipIf(!dbContractUrl)('期初结转迁移 (真库)', () => {
 
   beforeAll(async () => {
     // 只为入口的三道防线 (回环地址、库名、user 表为空); 下面的读写都走自己的连接
-    prisma = await openDbContract()
+    await openDbContract()
     client = new pg.Client({ connectionString: dbContractUrl })
     other = new pg.Client({ connectionString: dbContractUrl })
     watcher = new pg.Client({ connectionString: dbContractUrl })
@@ -85,7 +88,7 @@ describe.skipIf(!dbContractUrl)('期初结转迁移 (真库)', () => {
 
   afterAll(async () => {
     await Promise.all([client?.end(), other?.end(), watcher?.end()])
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const newUser = async (moemoepoint: number, db: pg.Client = client) => {

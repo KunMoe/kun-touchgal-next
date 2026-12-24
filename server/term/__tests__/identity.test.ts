@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 import {
   companyTerms,
   createTerms,
@@ -9,7 +10,6 @@ import {
   tagTerms,
   type TermRef
 } from '~/server/term/identity'
-import type { Prisma } from '~/prisma/generated/prisma/client'
 
 const term = (id: number, name: string, alias: string[] = []): TermRef => ({
   id,
@@ -58,28 +58,28 @@ describe('pickTermForName', () => {
   })
 })
 
-// 只有 game_tag / game_company 两个委托的假客户端, 记下每条调用的参数
+// 只有 game_tag / game_company 两张表的假客户端, 记下每条调用的参数
 const fakeDb = () => {
   const calls: { op: string; args: unknown }[] = []
   const delegate = (table: string) => ({
-    findMany: vi.fn(async (args: unknown) => {
-      calls.push({ op: `${table}.findMany`, args })
+    all: vi.fn(async (args: unknown) => {
+      calls.push({ op: `${table}.all`, args })
       return []
     }),
-    findFirst: vi.fn(async (args: unknown): Promise<TermRef | null> => {
-      calls.push({ op: `${table}.findFirst`, args })
+    first: vi.fn(async (args: unknown): Promise<TermRef | null> => {
+      calls.push({ op: `${table}.first`, args })
       return null
     }),
-    createMany: vi.fn(async (args: unknown) => {
-      calls.push({ op: `${table}.createMany`, args })
-      return { count: 0 }
+    createAndCount: vi.fn(async (args: unknown) => {
+      calls.push({ op: `${table}.createAndCount`, args })
+      return 0
     })
   })
   const db = {
     game_tag: delegate('game_tag'),
     game_company: delegate('game_company')
   }
-  return { db, calls, tx: db as unknown as Prisma.TransactionClient }
+  return { db, calls, tx: kunTxDouble(db) }
 }
 
 describe('resolveExistingTerms / createTerms / readTermIds', () => {
@@ -97,11 +97,11 @@ describe('resolveExistingTerms / createTerms / readTermIds', () => {
     expect(calls[0].args).toEqual({
       where: { name: { in: ['A'] } },
       select: { id: true, name: true, alias: true },
-      orderBy: { id: 'asc' }
+      orderBy: [{ id: 'asc' }]
     })
   })
 
-  it('新建按码元序一条语句插入, 带 skipDuplicates', async () => {
+  it('新建按码元序一条语句插入, 跳过已存在的同名行', async () => {
     const { tx, calls } = fakeDb()
     await createTerms(tx, companyTerms, ['b', 'あ', 'B'], (name) => ({
       name,
@@ -109,10 +109,10 @@ describe('resolveExistingTerms / createTerms / readTermIds', () => {
     }))
     expect(calls).toEqual([
       {
-        op: 'game_company.createMany',
+        op: 'game_company.createAndCount',
         args: {
           data: ['B', 'b', 'あ'].map((name) => ({ name, user_id: 1 })),
-          skipDuplicates: true
+          onConflict: 'skip'
         }
       }
     ])
@@ -122,7 +122,7 @@ describe('resolveExistingTerms / createTerms / readTermIds', () => {
 describe('findTermConflict', () => {
   it('新名字对他人的名字与别名查重, 编辑时排除自己', async () => {
     const { db, tx } = fakeDb()
-    db.game_tag.findFirst.mockResolvedValueOnce(term(2, 'ADV'))
+    db.game_tag.first.mockResolvedValueOnce(term(2, 'ADV'))
 
     await expect(
       findTermConflict(tx, tagTerms, {
@@ -131,7 +131,7 @@ describe('findTermConflict', () => {
         self: term(1, 'AVG')
       })
     ).resolves.toBe('这个标签已经存在了')
-    expect(db.game_tag.findFirst.mock.calls[0][0]).toMatchObject({
+    expect(db.game_tag.first.mock.calls[0][0]).toMatchObject({
       where: {
         id: { not: 1 },
         OR: [{ name: { in: ['ADV'] } }, { alias: { hasSome: ['adv'] } }]
@@ -141,7 +141,7 @@ describe('findTermConflict', () => {
 
   it('新加的别名撞上他人的名字或别名时指明是哪一个', async () => {
     const { db, tx } = fakeDb()
-    db.game_company.findFirst
+    db.game_company.first
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(term(5, 'Navel', ['ナベール']))
 
@@ -151,7 +151,7 @@ describe('findTermConflict', () => {
         alias: ['key', 'ナベール']
       })
     ).resolves.toBe('别名「ナベール」已是会社「Navel」的名字或别名')
-    expect(db.game_company.findFirst.mock.calls[1][0]).toMatchObject({
+    expect(db.game_company.first.mock.calls[1][0]).toMatchObject({
       where: {
         OR: [
           { name: { in: ['key', 'ナベール'] } },
@@ -166,13 +166,13 @@ describe('findTermConflict', () => {
     await expect(
       findTermConflict(tx, tagTerms, { name: 'ADV', alias: [] })
     ).resolves.toBeNull()
-    expect(db.game_tag.findFirst).toHaveBeenCalledTimes(1)
+    expect(db.game_tag.first).toHaveBeenCalledTimes(1)
   })
 
   // 存量里自己的名字就是别人的别名: 只改简介也要能存
   it('编辑时名字没变、没有新加的别名就不查重', async () => {
     const { db, tx } = fakeDb()
-    db.game_company.findFirst.mockResolvedValue(term(2, 'VisualArts', ['key']))
+    db.game_company.first.mockResolvedValue(term(2, 'VisualArts', ['key']))
 
     await expect(
       findTermConflict(tx, companyTerms, {
@@ -181,12 +181,12 @@ describe('findTermConflict', () => {
         self: term(1, 'Key', ['鍵'])
       })
     ).resolves.toBeNull()
-    expect(db.game_company.findFirst).not.toHaveBeenCalled()
+    expect(db.game_company.first).not.toHaveBeenCalled()
   })
 
   it('编辑时名字没变, 新加的别名照样查, 只查新加的那几个', async () => {
     const { db, tx } = fakeDb()
-    db.game_company.findFirst.mockResolvedValue(term(5, 'Navel', ['ナベール']))
+    db.game_company.first.mockResolvedValue(term(5, 'Navel', ['ナベール']))
 
     await expect(
       findTermConflict(tx, companyTerms, {
@@ -195,8 +195,8 @@ describe('findTermConflict', () => {
         self: term(1, 'Key', ['鍵'])
       })
     ).resolves.toBe('别名「ナベール」已是会社「Navel」的名字或别名')
-    expect(db.game_company.findFirst.mock.calls).toHaveLength(1)
-    expect(db.game_company.findFirst.mock.calls[0][0]).toMatchObject({
+    expect(db.game_company.first.mock.calls).toHaveLength(1)
+    expect(db.game_company.first.mock.calls[0][0]).toMatchObject({
       where: {
         id: { not: 1 },
         OR: [

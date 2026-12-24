@@ -1,5 +1,7 @@
+import { kunIntArray, kunSql, kunTables } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { invalidateUserSessions } from '~/server/auth/sessionCache'
+import { kunExisting } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
 import { recordKunChanges } from '~/server/cache/publish'
 import { invalidateTagListCache } from '~/server/tag/cache'
@@ -9,9 +11,10 @@ import {
 } from '~/server/search/sync'
 
 export const deleteTag = async (tagId: number) => {
-  const tag = await prisma.game_tag.findUnique({
-    where: { id: tagId }
-  })
+  const tag = await prisma.orm.public.game_tag
+    .where({ id: tagId })
+    .select('id')
+    .first()
   if (!tag) {
     return '未找到对应的标签'
   }
@@ -26,23 +29,34 @@ export const deleteTag = async (tagId: number) => {
     'tag.delete',
     async (ctx) => {
       const { tx } = ctx
-      const locked = await tx.$queryRaw<{ id: number }[]>`
-        SELECT id FROM "game_tag" WHERE id = ${tagId}::int FOR UPDATE`
-      if (!locked.length) {
+      const locked = await tx.orm.public.game_tag
+        .where({ id: tagId })
+        .select('id')
+        .forUpdate()
+        .first()
+      if (!locked) {
         ctx.fail('未找到对应的标签')
       }
-      const relations = await tx.game_tag_relation.findMany({
-        where: { tag_id: tagId },
-        select: { game_id: true }
-      })
-      const affectedUsers = await tx.$queryRaw<{ id: number }[]>`
-        SELECT id
-        FROM "user"
-        WHERE cardinality("blocked_tag_ids") > 0
-          AND "blocked_tag_ids" && ARRAY[${tagId}::int]`
-      await tx.game_tag.delete({
-        where: { id: tagId }
-      })
+      const relations = await tx.orm.public.game_tag_relation
+        .where({ tag_id: tagId })
+        .select('game_id')
+        .all()
+      // 条件照抄部分 GIN 索引 user_blocked_tag_ids_gin_idx 的谓词, 才用得上它
+      const affectedUsers = await tx.query(
+        kunSql`
+          SELECT id
+          FROM "user"
+          WHERE cardinality("blocked_tag_ids") > 0
+            AND "blocked_tag_ids" && ${kunIntArray([tagId])}`
+          .returnsRow({ id: kunTables.user.columns.id })
+          .build()
+      )
+      kunExisting(
+        await tx.orm.public.game_tag
+          .where({ id: tagId })
+          .select('id')
+          .deleteFirst()
+      )
       const gameIds = relations.map((relation) => relation.game_id)
       const affectedUserIds = affectedUsers.map((user) => user.id)
       await enqueueSearchOutboxBatch(tx, gameIds)

@@ -1,15 +1,20 @@
 import { randomUUID } from 'crypto'
+import pg from 'pg'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { Prisma } from '~/prisma/generated/prisma/client'
-import { kunViolationCodeOf } from '~/server/db/violations'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import { kunSql, kunTextArray } from '~/prisma/builder'
+import { kunViolationOf } from '~/server/db/violations'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
 
 // 用户名与邮箱「只差大小写」的唯一性在真实 PostgreSQL 上的行为 (运行方式见
 // server/db/__tests__/dbContract.ts)。注册与改名先经 server/identity/lookup.ts 预检
 // (lower(列) = lower(输入)), 预检与写入之间的并发窗口由迁移 0018 的 lower(name) /
 // lower(email) 表达式唯一索引兜住。两者必须判同一组「同名」: 预检比索引严 (预检命中、索引
 // 放行) 只是多拦一些, 是安全的; 索引比预检严 (预检放行、索引拒绝) 时请求在写入处拿到
-// P2002, 由写入方的 catch 或 kunRoute 翻成冲突文案, 也写不出重复, 但用户看到的不再是预检
+// 唯一约束违例, 由写入方的 catch 或 kunRoute 翻成冲突文案, 也写不出重复, 但用户看到的不再是预检
 // 那句可读的提示。两侧用的是同一个库内 lower(), 下面的探针逐个核对; 换排序规则 (ICU、C)
 // 之后哪些字符折叠会变, 但两侧仍一致。预检的语句还必须真的走这条索引 (见「走 lower()
 // 唯一索引」那一例): 不走就是每次登录、查重都顺扫全表
@@ -80,12 +85,14 @@ describe.skipIf(!dbContractUrl)(
     })
 
     afterEach(async () => {
-      await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
+      await prisma.orm.public.user
+        .where((user) => user.id.in(createdUserIds))
+        .deleteAndCount()
       createdUserIds = []
     })
 
     afterAll(async () => {
-      await prisma?.$disconnect()
+      await closeDbContract()
     })
 
     const createUser = async (
@@ -93,8 +100,11 @@ describe.skipIf(!dbContractUrl)(
       email = emailOf(randomUUID()),
       moemoepoint = 0
     ) => {
-      const user = await prisma.user.create({
-        data: { name, email, password: 'x', moemoepoint }
+      const user = await prisma.orm.public.user.select('id').create({
+        name,
+        email,
+        password: 'x',
+        moemoepoint
       })
       createdUserIds.push(user.id)
       return user
@@ -107,76 +117,84 @@ describe.skipIf(!dbContractUrl)(
       )
 
     const expectUniqueViolation = (error: unknown) => {
-      expect(error).toBeInstanceOf(Prisma.PrismaClientKnownRequestError)
-      expect((error as Prisma.PrismaClientKnownRequestError).code).toBe('P2002')
-      expect(kunViolationCodeOf(error)).toBe('P2002')
+      expect(error).toMatchObject({ kind: 'sql_query', sqlState: '23505' })
+      expect(kunViolationOf(error)).toBe('unique')
     }
 
     // app/api/user/setting/username/route.ts 里改名的那条条件更新, 原样照抄
     const renameWithCharge = (id: number, username: string) =>
-      prisma.user.updateMany({
-        where: { id, moemoepoint: { gte: 30 }, name: { not: username } },
-        data: { name: username, moemoepoint: { increment: -30 } }
-      })
+      prisma.orm.public.user
+        .where({ id })
+        .where((user) => user.moemoepoint.gte(30))
+        .where((user) => user.name.neq(username))
+        .updateAndCount((user, { fns }) => ({
+          name: username,
+          moemoepoint: fns.add(user.moemoepoint, -30)
+        }))
 
     it('两个表达式唯一索引都已建成且有效 (迁移回放过)', async () => {
-      const rows = await prisma.$queryRaw<
-        { name: string; indisunique: boolean; indisvalid: boolean }[]
-      >`
-        SELECT c.relname AS name, i.indisunique, i.indisvalid
-        FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
-        WHERE c.relname IN (${Prisma.join(INDEXES)})
-        ORDER BY c.relname
-      `
+      const rows = await prisma.query(
+        kunSql`
+          SELECT c.relname::text AS name, i.indisunique, i.indisvalid
+          FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+          WHERE c.relname = ANY(${kunTextArray(INDEXES)})
+          ORDER BY c.relname
+        `
+          .returnsRow({
+            name: 'pg/text@1',
+            indisunique: 'pg/bool@1',
+            indisvalid: 'pg/bool@1'
+          })
+          .build()
+      )
       expect(rows).toEqual(
         INDEXES.map((name) => ({ name, indisunique: true, indisvalid: true }))
       )
     })
 
     describe('只差大小写的写入被挡下', () => {
-      it('新建用户: 用户名只差大小写 → P2002', async () => {
+      it('新建用户: 用户名只差大小写 → 唯一约束违例', async () => {
         await createUser('Kun')
         expectUniqueViolation(await errorOf(createUser('kUN')))
       })
 
-      it('新建用户: 邮箱只差大小写 → P2002', async () => {
+      it('新建用户: 邮箱只差大小写 → 唯一约束违例', async () => {
         await createUser('first', 'Kun.Mail@Example.com')
         expectUniqueViolation(
           await errorOf(createUser('second', 'kun.mail@example.COM'))
         )
       })
 
-      it('把别人的名字改成大小写变体 → P2002, 改名的条件更新整条回滚、不扣分', async () => {
+      it('把别人的名字改成大小写变体 → 唯一约束违例, 改名的条件更新整条回滚、不扣分', async () => {
         await createUser('kun')
         const other = await createUser('other', undefined, 30)
 
         expectUniqueViolation(
           await errorOf(
-            prisma.user.update({
-              where: { id: other.id },
-              data: { name: 'Kun' }
-            })
+            prisma.orm.public.user
+              .where({ id: other.id })
+              .select('id')
+              .updateFirst({ name: 'Kun' })
           )
         )
         expectUniqueViolation(await errorOf(renameWithCharge(other.id, 'KUN')))
         expect(
-          await prisma.user.findUniqueOrThrow({
-            where: { id: other.id },
-            select: { name: true, moemoepoint: true }
-          })
+          await prisma.orm.public.user
+            .where({ id: other.id })
+            .select('name', 'moemoepoint')
+            .firstOrThrow()
         ).toEqual({ name: 'other', moemoepoint: 30 })
       })
 
-      it('把别人的邮箱改成大小写变体 → P2002', async () => {
+      it('把别人的邮箱改成大小写变体 → 唯一约束违例', async () => {
         await createUser('first', 'owner@example.com')
         const other = await createUser('second')
 
         expectUniqueViolation(
           await errorOf(
-            prisma.user.updateMany({
-              where: { id: other.id },
-              data: { email: 'Owner@Example.com' }
-            })
+            prisma.orm.public.user
+              .where({ id: other.id })
+              .updateAndCount({ email: 'Owner@Example.com' })
           )
         )
       })
@@ -185,14 +203,13 @@ describe.skipIf(!dbContractUrl)(
     it('改自己名字的大小写 (Kun → KUN) 不撞索引: 改名的条件更新命中 1 行并扣分', async () => {
       const user = await createUser('Kun', undefined, 30)
 
-      const { count } = await renameWithCharge(user.id, 'KUN')
+      await expect(renameWithCharge(user.id, 'KUN')).resolves.toBe(1)
 
-      expect(count).toBe(1)
       expect(
-        await prisma.user.findUniqueOrThrow({
-          where: { id: user.id },
-          select: { name: true, moemoepoint: true }
-        })
+        await prisma.orm.public.user
+          .where({ id: user.id })
+          .select('name', 'moemoepoint')
+          .firstOrThrow()
       ).toEqual({ name: 'KUN', moemoepoint: 0 })
     })
 
@@ -264,30 +281,37 @@ describe.skipIf(!dbContractUrl)(
         ).toBe(true)
       })
 
-      // 小表上顺扫更便宜, 所以关掉顺扫, 看的是「能不能」走索引: 写成 Prisma 的
-      // { equals, mode: 'insensitive' } (ILIKE) 或与索引表达式对不上的 lower() 时这一例变红
+      // 小表上顺扫更便宜, 所以关掉顺扫, 看的是「能不能」走索引: 写成 ORM 的 ilike 或与索引
+      // 表达式对不上的 lower() 时这一例变红。语句与参数取自 toSql, 在原生连接上加 EXPLAIN
       it('找人与查重的语句走 lower() 唯一索引', async () => {
-        const plans = await prisma.$transaction(async (tx) => {
-          await tx.$executeRaw`SET LOCAL enable_seqscan = off`
-          const explain = async (sql: Prisma.Sql) =>
-            (
-              await tx.$queryRaw<{ 'QUERY PLAN': string }[]>(
-                Prisma.sql`EXPLAIN ${sql}`
-              )
-            )
-              .map((row) => row['QUERY PLAN'])
-              .join('\n')
-          return {
-            name: await explain(lookup.userIdByLowerSql('name', 'Kun', null)),
-            email: await explain(
-              lookup.userIdByLowerSql('email', 'Kun@QQ.com', 7)
-            ),
-            // 负对照: ILIKE 用不上 btree 索引, 关了顺扫也只能顺扫
-            ilike: await explain(
-              Prisma.sql`SELECT id FROM "user" WHERE name ILIKE ${'Kun'} LIMIT 1`
-            )
-          }
-        })
+        const client = new pg.Client({ connectionString: dbContractUrl })
+        await client.connect()
+        const explain = async (plan: Parameters<typeof prisma.toSql>[0]) => {
+          const { sql, params } = prisma.toSql(plan)
+          const { rows } = await client.query<{ 'QUERY PLAN': string }>(
+            `EXPLAIN ${sql}`,
+            [...params]
+          )
+          return rows.map((row) => row['QUERY PLAN']).join('\n')
+        }
+        const plans = { name: '', email: '', ilike: '' }
+        try {
+          await client.query('SET enable_seqscan = off')
+          plans.name = await explain(
+            lookup.userIdByLowerSql('name', 'Kun', null)
+          )
+          plans.email = await explain(
+            lookup.userIdByLowerSql('email', 'Kun@QQ.com', 7)
+          )
+          // 负对照: ILIKE 用不上 btree 索引, 关了顺扫也只能顺扫
+          plans.ilike = await explain(
+            kunSql`SELECT id FROM "user" WHERE name ILIKE ${'Kun'} LIMIT 1`
+              .returnsRow({ id: 'pg/int4@1' })
+              .build()
+          )
+        } finally {
+          await client.end()
+        }
 
         const usesIndex = (index: string) =>
           new RegExp(
@@ -326,18 +350,16 @@ describe.skipIf(!dbContractUrl)(
           )
 
           // 意外写进去的行由 createUser 登记、afterEach 删掉; 这里先删, 免得影响后面的探针
-          await prisma.user.deleteMany({
-            where: {
-              id: { in: createdUserIds.slice(STORED.length) }
-            }
-          })
+          await prisma.orm.public.user
+            .where((user) => user.id.in(createdUserIds.slice(STORED.length)))
+            .deleteAndCount()
           createdUserIds = createdUserIds.slice(0, STORED.length)
 
           for (const [column, taken, error] of [
             ['name', nameTaken, nameError],
             ['email', emailTaken, emailError]
           ] as const) {
-            const rejected = kunViolationCodeOf(error) === 'P2002'
+            const rejected = kunViolationOf(error) === 'unique'
             if (taken !== rejected || (error !== undefined && !rejected)) {
               mismatches.push({ probe, column, taken, error: String(error) })
             }

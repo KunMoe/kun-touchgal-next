@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
 // 走真实的 kunRoute 与解析器: 小数 uid 必须在边界就被拒。放行的话, 守卫拿 5.5 与会话 uid 5
-// 比较不相等, Prisma 落库时又把 5.5 截成 5, 写出自关注行与发给自己的通知 (P08-01)
+// 比较不相等, 之后只剩库来拒绝它 (请求回 500); 改用 Prisma 8 之前 5.5 还会被截成 5, 写出自关注行
+// 与发给自己的通知 (P08-01)
 
 const { verifyHeaderCookieMock, prismaAccess } = vi.hoisted(() => ({
   verifyHeaderCookieMock: vi.fn(),
@@ -14,17 +15,19 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 }))
 
 // 校验没拦住的请求一定会碰库: 记下每一次访问
-vi.mock('~/prisma/index', () => ({
-  prisma: new Proxy(
-    {},
-    {
-      get: (_, key) => {
-        prismaAccess.push(String(key))
-        throw new Error(`不应访问 prisma.${String(key)}`)
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule(
+    new Proxy(
+      {},
+      {
+        get: (_, key) => {
+          prismaAccess.push(String(key))
+          throw new Error(`不应访问 prisma.${String(key)}`)
+        }
       }
-    }
+    )
   )
-}))
+)
 
 import { POST as followRoute } from '~/app/api/user/follow/follow/route'
 import { POST as unfollowRoute } from '~/app/api/user/follow/unfollow/route'

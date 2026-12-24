@@ -110,8 +110,8 @@ const INDEX_HITS = [3, 1]
 const prismaQueries = (game: object) => {
   const where = { company: { some: { company_id: 8 } }, ...game }
   return [
-    { call: 'game.findMany', where },
-    { call: 'game.count', where }
+    { call: 'game.count', where },
+    { call: 'game.all', where }
   ]
 }
 

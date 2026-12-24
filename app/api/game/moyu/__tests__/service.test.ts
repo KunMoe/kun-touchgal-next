@@ -16,11 +16,11 @@ vi.mock('~/lib/redis', () => ({
 
 vi.mock('~/server/abuse/budget', () => ({ kunAbuseGate: abuseGateMock }))
 
-vi.mock('~/prisma', () => ({
-  prisma: {
-    game: { findFirst: gameFindFirstMock }
-  }
-}))
+vi.mock('~/prisma', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: gameFindFirstMock }
+  })
+)
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 

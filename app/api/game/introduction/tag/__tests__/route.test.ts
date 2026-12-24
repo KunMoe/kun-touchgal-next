@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 import type { Mock } from 'vitest'
 
 const {
@@ -36,9 +37,9 @@ const {
     readItemsMock: vi.fn(),
     tx: {
       game_tag_relation: {
-        findMany: relationFindManyMock,
-        createMany: relationCreateManyMock,
-        deleteMany: relationDeleteManyMock
+        all: relationFindManyMock,
+        createAndCount: relationCreateManyMock,
+        deleteAndCount: relationDeleteManyMock
       }
     }
   }
@@ -62,12 +63,12 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma', () => ({
-  prisma: {
-    game: { findUnique: gameFindUniqueMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: gameFindUniqueMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/search/sync', () => ({
   enqueueSearchOutbox: enqueueOutboxMock,
@@ -110,8 +111,8 @@ beforeEach(() => {
     async (fn: (client: typeof tx) => unknown) => fn(tx)
   )
   relationFindManyMock.mockResolvedValue([])
-  relationCreateManyMock.mockResolvedValue({ count: 2 })
-  relationDeleteManyMock.mockResolvedValue({ count: 2 })
+  relationCreateManyMock.mockResolvedValue(2)
+  relationDeleteManyMock.mockResolvedValue(2)
   enqueueOutboxMock.mockResolvedValue(undefined)
   invalidateListCacheMock.mockResolvedValue(undefined)
   invalidateContentCacheMock.mockResolvedValue(undefined)
@@ -219,7 +220,7 @@ describe('标签关联事务体', () => {
       data: [{ game_id: 42, tag_id: 8 }]
     })
     expect(relationDeleteManyMock).not.toHaveBeenCalled()
-    expect(enqueueOutboxMock).toHaveBeenCalledWith(tx, 42)
+    expect(enqueueOutboxMock).toHaveBeenCalledWith(kunTxDouble(tx), 42)
   })
 
   it('PUT 只删除确实存在的关联并事务内入队', async () => {
@@ -229,6 +230,6 @@ describe('标签关联事务体', () => {
       where: { game_id: 42, tag_id: { in: [8] } }
     })
     expect(relationCreateManyMock).not.toHaveBeenCalled()
-    expect(enqueueOutboxMock).toHaveBeenCalledWith(tx, 42)
+    expect(enqueueOutboxMock).toHaveBeenCalledWith(kunTxDouble(tx), 42)
   })
 })

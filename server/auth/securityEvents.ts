@@ -1,3 +1,4 @@
+import { and } from '@prisma/orm-postgres/orm-client'
 import { cookies } from 'next/headers'
 import {
   deleteKunToken,
@@ -5,7 +6,7 @@ import {
   reissueKunSessionToken
 } from './session'
 import { invalidateUserSession } from './sessionCache'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunFilter, KunUpdate } from '~/prisma/builder'
 import type { KunTx } from '~/prisma/index'
 import type { KunGalgamePayload } from './session'
 
@@ -95,10 +96,10 @@ export const KUN_SECURITY_POLICY = {
   'ban-detected': { bumpStamp: false, current: 'none', redis: 'all' }
 } as const satisfies Record<KunSecurityEvent, KunSecurityPolicy>
 
-type KunUserWriter = Pick<KunTx, 'user'>
+type KunUserWriter = Pick<KunTx, 'orm'>
 
-// 写凭据或安全属性的唯一入口 (server/auth 之外对这几列的字面量写入由 lint 拦住)。
-// 平铺 WHERE 的 updateMany: 调用方的前置条件 (旧邮箱、旧哈希、2FA 状态) 放在 where 里,
+// 写凭据或安全属性的唯一入口 (server/auth 之外对这几列的写入由 lint 的 kun/inv-auth-04 拦住)。
+// 平铺 WHERE 的 updateAndCount: 调用方的前置条件 (旧邮箱、旧哈希、2FA 状态) 放在 where 里,
 // 并发下由数据库重新判定, 命中 0 行就是没写成。策略要求时安全戳写在同一个 data 里。
 // 保留并重签当前会话的事件 (current: keep 且刷新戳) 还要以当前令牌带的戳为条件 (currentStamp,
 // 即 tokenStampOf(payload)): 这个请求通过鉴权之后戳若已被别处刷新 (重置密码、另一台设备
@@ -109,14 +110,14 @@ export const applyKunCredentialChange = async (
     uid,
     event,
     data,
-    where = {},
+    where,
     currentStamp
   }: {
     uid: number
     event: KunSecurityEvent
     // 萌萌点只由 server/points 写 (kun/inv-points-01): 写入体里带着它 (含经展开带进来的) 编译不过
-    data: Prisma.userUpdateManyMutationInput & { moemoepoint?: never }
-    where?: Prisma.userWhereInput
+    data: KunUpdate<'user'> & { moemoepoint?: never }
+    where?: KunFilter<'user'>
     currentStamp?: number
   }
 ): Promise<{ count: number; stamp: Date | null }> => {
@@ -126,16 +127,15 @@ export const applyKunCredentialChange = async (
     throw new Error(`安全事件 ${event} 需要传入当前令牌的安全戳`)
   }
   const stamp = policy.bumpStamp ? new Date() : null
-  const { count } = await db.user.updateMany({
-    where: {
-      ...where,
-      ...(keepsCurrent
+  const count = await db.orm.public.user
+    .where({ id: uid })
+    .where((user) => (where ? where(user) : and()))
+    .where(
+      keepsCurrent
         ? { security_stamp: currentStamp ? new Date(currentStamp) : null }
-        : {}),
-      id: uid
-    },
-    data: stamp ? { ...data, security_stamp: stamp } : data
-  })
+        : {}
+    )
+    .updateAndCount(stamp ? { ...data, security_stamp: stamp } : data)
   return { count, stamp: count ? stamp : null }
 }
 

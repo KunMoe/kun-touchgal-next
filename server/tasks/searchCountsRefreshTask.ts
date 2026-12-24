@@ -38,20 +38,20 @@ export const refreshSearchCounts = async ({
   let lastId = 0
   for (; ; progress()) {
     signal.throwIfAborted()
-    const rows = await prisma.game.findMany({
-      where: { id: { gt: lastId } },
-      orderBy: { id: 'asc' },
-      take: COUNTS_REFRESH_BATCH_SIZE,
-      select: {
-        id: true,
-        view: true,
-        download: true,
-        favorite_count: true,
-        resource_count: true,
-        comment_count: true,
-        rating_stat: { select: { avg_overall: true, count: true } }
-      }
-    })
+    const rows = await prisma.orm.public.game
+      .where((game) => game.id.gt(lastId))
+      .select(
+        'id',
+        'view',
+        'download',
+        'favorite_count',
+        'resource_count',
+        'comment_count'
+      )
+      .include('rating_stat', (stat) => stat.select('avg_overall', 'count'))
+      .orderBy((game) => game.id.asc())
+      .limit(COUNTS_REFRESH_BATCH_SIZE)
+      .all()
     if (rows.length === 0) {
       break
     }

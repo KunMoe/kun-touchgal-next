@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import { toKunIsoDate } from '~/utils/isoDate'
 import { getPointLedgerSchema } from '~/validations/user'
 
@@ -14,12 +15,12 @@ export const getPointLedger = async (
 ) => {
   const where = { user_id: uid }
   const [rows, total] = await Promise.all([
-    prisma.point_ledger.findMany({
-      where,
-      select: { id: true, delta: true, reason: true, created: true },
-      ...kunPageSlice(input, [{ id: 'desc' }])
-    }),
-    prisma.point_ledger.count({ where })
+    prisma.orm.public.point_ledger
+      .where(where)
+      .select('id', 'delta', 'reason', 'created')
+      .with(kunPageSlice(input, [{ id: 'desc' }]))
+      .all(),
+    kunCount(prisma.orm.public.point_ledger.where(where))
   ])
 
   return {

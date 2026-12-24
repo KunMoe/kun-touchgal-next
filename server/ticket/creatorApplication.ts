@@ -1,7 +1,9 @@
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import type { KunTx } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import { toKunIsoDate } from '~/utils/isoDate'
 import { isCreatorRole } from '~/constants/permission'
 import { CREATOR_APPLY_MIN_RESOURCES } from '~/constants/ticket'
@@ -14,7 +16,7 @@ import type { AdminCreator } from '~/types/api/admin'
 // 经它, 提交时在申请人的 user 行锁下再判一次
 
 const countResources = (db: KunTx, uid: number) =>
-  db.game_resource.count({ where: { user_id: uid } })
+  kunCount(db.orm.public.game_resource.where({ user_id: uid }))
 
 // 角色读库里的 user.role, 不读会话里的 (刚被提拔的人会话里还是旧角色)。没有会话、账号已不在
 // 都按游客
@@ -25,10 +27,10 @@ export const getCreatorEligibility = async (
   if (!uid) {
     return { kind: 'guest' }
   }
-  const user = await db.user.findUnique({
-    where: { id: uid },
-    select: { role: true }
-  })
+  const user = await db.orm.public.user
+    .where({ id: uid })
+    .select('role')
+    .first()
   if (!user) {
     return { kind: 'guest' }
   }
@@ -37,10 +39,10 @@ export const getCreatorEligibility = async (
   }
   const [resourceCount, pending] = await Promise.all([
     countResources(db, uid),
-    db.creator_application.findFirst({
-      where: { user_id: uid, status: 'pending' },
-      select: { id: true }
-    })
+    db.orm.public.creator_application
+      .where({ user_id: uid, status: 'pending' })
+      .select('id')
+      .first()
   ])
   if (pending) {
     return { kind: 'pending', applicationId: pending.id, resourceCount }
@@ -66,17 +68,19 @@ const SUBMIT_REJECTIONS: Record<
 export const submitCreatorApplication = async (uid: number) => {
   const failure = await kunTx('creator.apply', async (ctx) => {
     const { tx } = ctx
-    const locked = await tx.$queryRaw<
-      { id: number }[]
-    >`SELECT id FROM "user" WHERE id = ${uid} FOR UPDATE`
-    if (!locked.length) {
+    const locked = await tx.orm.public.user
+      .where({ id: uid })
+      .select('id')
+      .forUpdate()
+      .first()
+    if (!locked) {
       ctx.fail('未找到该用户')
     }
     const eligibility = await getCreatorEligibility(uid, tx)
     if (eligibility.kind !== 'eligible') {
       ctx.fail(SUBMIT_REJECTIONS[eligibility.kind])
     }
-    await tx.creator_application.create({ data: { user_id: uid } })
+    await tx.orm.public.creator_application.create({ user_id: uid })
   })
   return typeof failure === 'string' ? failure : {}
 }
@@ -86,30 +90,25 @@ export const listCreatorApplications = async (input: {
   limit: number
 }) => {
   const [rows, total] = await Promise.all([
-    prisma.creator_application.findMany({
-      select: {
-        id: true,
-        status: true,
-        created: true,
-        user: {
-          select: {
-            id: true,
-            name: true,
-            avatar: true,
-            _count: { select: { game_resource: true } }
-          }
-        }
-      },
-      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
-    }),
-    prisma.creator_application.count()
+    prisma.orm.public.creator_application
+      .select('id', 'status', 'created')
+      .include('user', (user) =>
+        kunRequired(
+          user
+            .select('id', 'name', 'avatar')
+            .include('game_resource', (resource) => resource.count())
+        )
+      )
+      .with(kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]))
+      .all(),
+    kunCount(prisma.orm.public.creator_application)
   ])
 
   const creators: AdminCreator[] = rows.map((row) => ({
     id: row.id,
     status: row.status as CreatorApplicationStatus,
     user: { id: row.user.id, name: row.user.name, avatar: row.user.avatar },
-    resourceCount: row.user._count.game_resource,
+    resourceCount: row.user.game_resource,
     created: toKunIsoDate(row.created)
   }))
   return { creators, total }
@@ -121,10 +120,11 @@ export const listCreatorApplications = async (input: {
 // (app/api/__tests__/routeManifest.test.ts), 两个动作放进同一个被共用的模块, 两个入口就都
 // 「写得到」对方的动作
 export const readCreatorApplicant = async (id: number) => {
-  const row = await prisma.creator_application.findUnique({
-    where: { id },
-    select: { user_id: true, user: { select: { name: true } } }
-  })
+  const row = await prisma.orm.public.creator_application
+    .where({ id })
+    .select('user_id')
+    .include('user', (user) => kunRequired(user.select('name')))
+    .first()
   if (!row) {
     return null
   }

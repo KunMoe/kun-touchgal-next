@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 import { NextRequest } from 'next/server'
 
 const {
@@ -20,7 +21,7 @@ const {
 }))
 
 const transactionClient = {
-  user_feedback: { updateMany: gateMock },
+  user_feedback: { updateAndCount: gateMock },
   admin_log: { create: createLogMock }
 }
 
@@ -28,12 +29,12 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    user_feedback: { findUnique: findFeedbackMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user_feedback: { first: findFeedbackMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/message/message', () => ({
   createMessage: createMessageMock
@@ -81,7 +82,7 @@ beforeEach(() => {
     user_id: REPORTER,
     content: '下载链接失效'
   })
-  gateMock.mockImplementation(record('user_feedback.updateMany', { count: 1 }))
+  gateMock.mockImplementation(record('user_feedback.updateAndCount', 1))
   createMessageMock.mockImplementation(record('createMessage', {}))
   createLogMock.mockImplementation(record('admin_log.create', {}))
   invalidateUnreadMock.mockImplementation(record('invalidateUnread', undefined))
@@ -109,7 +110,7 @@ describe('POST /api/admin/feedback/handle', () => {
       select: { user_id: true, content: true }
     })
     // 幂等闸门: 事务的第一条语句, 只有还没处理的反馈命中; 回复、处理人与处理时刻一起写下
-    expect(txStatements()[0]).toBe('user_feedback.updateMany')
+    expect(txStatements()[0]).toBe('user_feedback.updateAndCount')
     expect(gateMock).toHaveBeenCalledWith({
       where: { id: 1, status: 'open' },
       data: {
@@ -126,7 +127,7 @@ describe('POST /api/admin/feedback/handle', () => {
         recipient_id: REPORTER,
         link: '/'
       },
-      transactionClient
+      kunTxDouble(transactionClient)
     )
     expect(afterCommit()).toEqual([`invalidateUnread:${REPORTER}`])
   })
@@ -188,7 +189,7 @@ describe('POST /api/admin/feedback/handle', () => {
     await expect(response.json()).resolves.toEqual({})
     expect(createMessageMock).toHaveBeenCalledWith(
       expect.objectContaining({ recipient_id: REPORTER }),
-      transactionClient
+      kunTxDouble(transactionClient)
     )
     expect(afterCommit()).toEqual([`invalidateUnread:${REPORTER}`])
   })
@@ -212,9 +213,7 @@ describe('POST /api/admin/feedback/handle', () => {
   })
 
   it('闸门命中 0 行: 视为已处理, 不重复通知、不审计、不失效', async () => {
-    gateMock.mockImplementation(
-      record('user_feedback.updateMany', { count: 0 })
-    )
+    gateMock.mockImplementation(record('user_feedback.updateAndCount', 0))
 
     const response = await POST(post({ feedbackId: 1, content: '已更换链接' }))
 

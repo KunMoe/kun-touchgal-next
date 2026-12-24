@@ -28,10 +28,10 @@ export const PUT = kunRoute.put({
 
     // 这两项决定全站购买菜单的去向与推广归属: 改动与审计同一个事务, 提交之后才刷缓存
     await kunTx('admin.setting.dlsite', async ({ tx }) => {
-      await tx.admin_setting.upsert({
-        where: { key: ADMIN_DLSITE_SETTING_KEY },
+      await tx.orm.public.admin_setting.upsert({
         create: { key: ADMIN_DLSITE_SETTING_KEY, value },
-        update: { value }
+        update: { value },
+        conflictOn: ['key']
       })
 
       await recordAdminAudit(tx, actor, {

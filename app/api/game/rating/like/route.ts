@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { kunRequired } from '~/prisma/builder'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
 import { defineLikeTarget, setLike } from '~/app/api/game/_like'
@@ -12,23 +13,23 @@ const ratingLikeTarget = defineLikeTarget({
   load: async (id, viewer) =>
     decideContentAction(
       'rating',
-      await prisma.game_rating.findUnique({
-        where: { id },
-        include: { game: { select: GameRefSelectField } }
-      }),
+      await prisma.orm.public.game_rating
+        .where({ id })
+        .include('game', (game) => kunRequired(game.with(GameRefSelectField)))
+        .first(),
       viewer,
       'like'
     ),
   notFound: '评价不存在',
   insertLike: (tx, uid, rating) =>
-    tx.game_rating_like.createMany({
-      data: { game_rating_id: rating.id, user_id: uid },
-      skipDuplicates: true
-    }),
+    tx.orm.public.game_rating_like.createAndCount(
+      [{ game_rating_id: rating.id, user_id: uid }],
+      { onConflict: 'skip' }
+    ),
   deleteLike: (tx, uid, rating) =>
-    tx.game_rating_like.deleteMany({
-      where: { game_rating_id: rating.id, user_id: uid }
-    }),
+    tx.orm.public.game_rating_like
+      .where({ game_rating_id: rating.id, user_id: uid })
+      .deleteAndCount(),
   notice: (rating) => ({
     content: `赞了您的评价：${rating.short_summary.slice(0, 107)}`,
     link: buildRatingLink(rating.game.unique_id, rating.id)

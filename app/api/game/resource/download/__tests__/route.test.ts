@@ -32,11 +32,11 @@ const {
 
 const transactionClient = {
   game_resource_link: {
-    findUnique: linkFindUniqueMock,
-    update: linkUpdateMock
+    first: linkFindUniqueMock,
+    updateFirst: linkUpdateMock
   },
-  game: { update: gameUpdateMock },
-  game_resource: { update: resourceUpdateMock }
+  game: { updateFirst: gameUpdateMock },
+  game_resource: { updateFirst: resourceUpdateMock }
 }
 
 vi.mock('next/server', () => ({
@@ -73,9 +73,11 @@ vi.mock('~/server/game/resource/cache', () => ({
   invalidateGameResourceDetailCache: invalidateDetailMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { $transaction: transactionMock }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/lib/log.server', () => ({ kunLog: kunLogMock }))
 

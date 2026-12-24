@@ -1,11 +1,8 @@
 import 'dotenv/config'
 import pg from 'pg'
-import {
-  createKunPrismaClient,
-  statementNameGenerator
-} from '~/prisma/createClient'
-import { Prisma } from '~/prisma/generated/prisma/client'
-import { isPrismaTransactionConflict } from '~/server/db/txErrors'
+import { SqlQueryError } from '@prisma/orm-family-sql/errors'
+import { createKunPrismaClient } from '~/prisma/createClient'
+import { KunPgClient } from '~/prisma/pgClient'
 import { kunServerEnv } from '~/config/env.server'
 import { kunLog } from '~/lib/log.server'
 import { kunProcessSingleton } from '~/lib/runtime/processSingleton'
@@ -38,18 +35,19 @@ const createKunPrismaRuntime = () => {
     keepAliveInitialDelayMillis: 10_000,
     // 空闲取用是 LIFO, 最热的连接在有流量期间永不空闲; 定期回收给每条连接上
     // 只增不减的 prepared statement (实测 24~63 KB/条) 一个时间上界。
-    maxLifetimeSeconds: 1800
+    maxLifetimeSeconds: 1800,
+    // 按 SQL 文本给语句命名的连接 (prisma/pgClient.ts)
+    Client: KunPgClient
   })
 
-  // 空闲连接上的错误 (库重启、连接被对端掐断): adapter 自己的监听只进 debug, 这里记一条节流后的
-  // error。adapter 在 dispose 时只摘掉它自己的那个监听
+  // 空闲连接上的错误 (库重启、连接被对端掐断) 没有人监听时会让进程退出: 这里记一条节流后的 error
   pool.on('error', (error) => kunLog('dep.pg_pool_error', {}, error))
 
   return {
     pool,
     prisma: createKunPrismaClient(pool),
     // 构造这份运行时的那一层看到的错误类, 给下面的核对用
-    knownRequestError: Prisma.PrismaClientKnownRequestError
+    sqlQueryError: SqlQueryError
   }
 }
 
@@ -57,19 +55,23 @@ export type KunPrismaRuntime = ReturnType<typeof createKunPrismaRuntime>
 
 const runtime = kunProcessSingleton('prisma', createKunPrismaRuntime)
 
-// client 是别的层构造的时候, 它抛出的错误要能被本层的 `instanceof Prisma.PrismaClientKnownRequestError`
-// 认出来 (唯一约束冲突、记录不存在的分支都靠它)。这成立是因为 Prisma 的 runtime 是不被打包的外部包,
-// 每个进程只加载一份。哪天升级之后它被打进了各层自己的包, 后求值的那一层在这里抛错, 它的入口
-// 全部回 500: 生产构建启动时就预加载两层的入口, 部署链的金丝雀 (两层的入口都请求) 会先撞上;
-// dev 里是第一个落到另一层的请求。不等到线上把这些分支悄悄变成「未知错误」
-if (runtime.knownRequestError !== Prisma.PrismaClientKnownRequestError) {
+// client 是别的层构造的时候, 本层拿自己加载的 Prisma 模块造出来的东西 (and / or / not 拼的条件、
+// param 绑定的参数) 要能交给它执行, 它抛出的错误要能被本层认出来。这成立是因为 Prisma 的几个运行时
+// 包列在 next.config.ts 的 serverExternalPackages 里, 不被打进各层自己的包, 每个进程只加载一份。
+// 哪天名单漏了一个、或升级之后换了包名, 后求值的那一层在这里抛错, 它的入口全部回 500: 生产构建
+// 启动时就预加载两层的入口, 部署链的金丝雀 (两层的入口都请求) 会先撞上; dev 里是第一个落到
+// 另一层的请求。不等到线上才以奇怪的查询错误露出来
+if (runtime.sqlQueryError !== SqlQueryError) {
   throw new Error(
-    'prisma 运行时被别的层构造, 但两层的 Prisma.PrismaClientKnownRequestError 不是同一个类: ' +
-      '@prisma/client 的 runtime 不再是每进程一份的外部包, 跨层共享 client 的前提不成立 (见 lib/runtime/processSingleton.ts)'
+    'prisma 运行时被别的层构造, 但两层的 SqlQueryError 不是同一个类: ' +
+      '@prisma/orm-* 不再是每进程一份的外部包, 跨层共享 client 的前提不成立 ' +
+      '(见 lib/runtime/processSingleton.ts 与 next.config.ts 的 serverExternalPackages)'
   )
 }
 
-const { prisma } = runtime
+export const { prisma } = runtime
 
-export type { KunDb, KunTx } from '~/prisma/createClient'
-export { isPrismaTransactionConflict, prisma, statementNameGenerator }
+// 一次性脚本收尾时调: 池里的空闲连接会让进程多等 idleTimeoutMillis 才退出。常驻进程不调它
+export const closePrisma = () => runtime.pool.end()
+
+export type { KunContract, KunDb, KunTx } from '~/prisma/createClient'

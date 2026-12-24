@@ -1,4 +1,5 @@
 import { prisma } from '~/prisma/index'
+import { kunList } from '~/server/db/lists'
 import { getModerationConfig } from '~/server/moderation/config'
 import { decodeModerationTask } from '~/server/moderation/taskCodec'
 import { toKunDailyUploadQuota } from '~/utils/dailyQuota'
@@ -12,17 +13,14 @@ const getPendingProfileValues = async (uid: number) => {
     return { pendingAvatar: undefined, pendingBio: undefined }
   }
 
-  const pendingTasks = await prisma.moderation_task.findMany({
-    where: {
-      user_id: uid,
-      // 与 hasPendingModeration 对齐: 转人工 (manual) 期间仍向作者展示送审新值,
-      // 避免锁定生效但预览回退旧值的错位
-      status: { in: ['pending', 'manual'] },
-      dry_run: false,
-      content_type: { in: ['avatar', 'bio'] }
-    },
-    orderBy: { created: 'desc' }
-  })
+  const pendingTasks = await prisma.orm.public.moderation_task
+    .where({ user_id: uid, dry_run: false })
+    // 与 hasPendingModeration 对齐: 转人工 (manual) 期间仍向作者展示送审新值,
+    // 避免锁定生效但预览回退旧值的错位
+    .where((task) => task.status.in(['pending', 'manual']))
+    .where((task) => task.content_type.in(['avatar', 'bio']))
+    .orderBy((task) => task.created.desc())
+    .all()
 
   const avatarTask = pendingTasks.find((t) => t.content_type === 'avatar')
   const bioTask = pendingTasks.find((t) => t.content_type === 'bio')
@@ -43,23 +41,23 @@ export const getUserStatus = async (uid: number) => {
   // null / status===2 的早退在结果就绪后判定, 代价是错误路径多跑 pending (罕见)。
   // 这里只放访客自己的数据: 站点配置 (外链跳转设置) 不经会话下发
   const [user, { pendingAvatar, pendingBio }] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: uid },
-      select: {
-        id: true,
-        name: true,
-        avatar: true,
-        bio: true,
-        moemoepoint: true,
-        role: true,
-        status: true,
-        daily_check_in: true,
-        daily_upload_size: true,
-        enable_email_notice: true,
-        allow_private_message: true,
-        blocked_tag_ids: true
-      }
-    }),
+    prisma.orm.public.user
+      .where({ id: uid })
+      .select(
+        'id',
+        'name',
+        'avatar',
+        'bio',
+        'moemoepoint',
+        'role',
+        'status',
+        'daily_check_in',
+        'daily_upload_size',
+        'enable_email_notice',
+        'allow_private_message',
+        'blocked_tag_ids'
+      )
+      .first(),
     getPendingProfileValues(uid)
   ])
   if (!user) {
@@ -79,7 +77,7 @@ export const getUserStatus = async (uid: number) => {
     dailyUploadMb: toKunDailyUploadQuota(user.daily_upload_size),
     enableEmailNotice: user.enable_email_notice,
     allowPrivateMessage: user.allow_private_message,
-    blockedTagIds: user.blocked_tag_ids
+    blockedTagIds: kunList(user.blocked_tag_ids)
   }
 
   return responseData

@@ -1,7 +1,11 @@
 import * as z from 'zod'
+import { and } from '@prisma/orm-postgres/orm-client'
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { adminGalgamePaginationSchema } from '~/validations/admin'
+import { containsPattern } from '~/server/db/likePattern'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import { toKunIsoDate } from '~/utils/isoDate'
 import type { AdminGalgame } from '~/types/api/admin'
 
@@ -10,35 +14,19 @@ export const getGalgame = async (
 ) => {
   const { search } = input
 
-  const where = search
-    ? {
-        name: {
-          contains: search,
-          mode: 'insensitive' as const
-        }
-      }
-    : {}
+  const matched = prisma.orm.public.game.where((game) =>
+    search ? game.name.ilike(containsPattern(search)) : and()
+  )
 
   const [data, total] = await Promise.all([
-    prisma.game.findMany({
-      where,
-      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
-      select: {
-        id: true,
-        unique_id: true,
-        name: true,
-        banner: true,
-        created: true,
-        user: {
-          select: {
-            id: true,
-            name: true,
-            avatar: true
-          }
-        }
-      }
-    }),
-    prisma.game.count({ where })
+    matched
+      .select('id', 'unique_id', 'name', 'banner', 'created')
+      .include('user', (user) =>
+        kunRequired(user.select('id', 'name', 'avatar'))
+      )
+      .with(kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]))
+      .all(),
+    kunCount(matched)
   ])
 
   const galgames: AdminGalgame[] = data.map((galgame) => ({

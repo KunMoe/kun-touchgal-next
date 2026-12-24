@@ -1,5 +1,5 @@
 import { expect } from 'vitest'
-import { statementNameGenerator } from '~/prisma/createClient'
+import { statementNameOf } from '~/prisma/pgClient'
 import type { RecordedStatement } from '~/prisma/__tests__/support/sqlRecorder'
 
 // 对录到的 SQL 断言「性质」, 不做逐字节快照: 上游换参数编号、调整括号或列顺序不该让它变红,
@@ -52,6 +52,10 @@ const matchingParen = (sql: string, open: number) => {
   return sql.length
 }
 
+// 从 from 起, 关掉当前这层子查询的那个右括号的位置
+const closingParen = (sql: string, from: number) =>
+  matchingParen(`(${sql.slice(from)}`, 0) - 1 + from
+
 // 剥掉把整个表达式包起来的那一层括号
 const unwrap = (expression: string) =>
   expression.startsWith('(') &&
@@ -73,11 +77,59 @@ const splitTopLevel = (expression: string, separator: string) => {
   return [...parts, expression.slice(from)]
 }
 
+// WHERE 的各个合取条件。链式的 .where() 编译成一层套一层的 ((a AND b) AND c), 逐层拆开;
+// OR 起来的一组是一个条件, 不拆。空的 and() 编译成 TRUE, 不算条件
+const conjunctsOf = (expression: string): string[] => {
+  const parts = splitTopLevel(unwrap(expression), ' AND ')
+  return parts.length === 1
+    ? parts.filter((part) => part !== 'TRUE')
+    : parts.flatMap(conjunctsOf)
+}
+
+// 一条 UPDATE / DELETE / SELECT 自己的 WHERE 的各个合取条件
+export const whereConjuncts = ({ sql }: RecordedStatement) => {
+  const text = collapse(sql)
+  const whereAt = findTopLevel(text, ' WHERE ')
+  expect(whereAt, `没有 WHERE: ${text}`).toBeGreaterThan(-1)
+  const from = whereAt + ' WHERE '.length
+  const ends = [
+    ' RETURNING ',
+    ' GROUP BY ',
+    ' ORDER BY ',
+    ' LIMIT ',
+    ' FOR '
+  ].flatMap((keyword) => {
+    const at = findTopLevel(text, keyword, from)
+    return at === -1 ? [] : [at]
+  })
+  return conjunctsOf(text.slice(from, Math.min(text.length, ...ends)))
+}
+
+// 带 offset 的读取发出去时是「按 id 取这一页」(prisma/offsetPageLookup.ts)。核对外层没有别的条件、
+// 次序与里层相同, 返回里层那条: 这一页是哪几行、怎么排全由它定, 对它断言条件与 LIMIT / OFFSET
+export const pageQuery = (statement: RecordedStatement): RecordedStatement => {
+  const [where, ...others] = whereConjuncts(statement)
+  const [, , page] =
+    /^"(\w+)"\."id" IN \((SELECT "\1"\."id" AS "id" FROM "public"\."\1" .+)\)$/.exec(
+      where
+    ) ?? []
+  expect(page, `不是按 id 取这一页: ${where}`).toBeDefined()
+  expect(others).toEqual([])
+
+  const text = collapse(statement.sql)
+  const order = text.slice(findTopLevel(text, ' ORDER BY '))
+  expect(page.replace(/ LIMIT \$\d+ OFFSET \$\d+$/, '')).toSatisfy(
+    (sql: string) => sql.endsWith(order),
+    `里外两层的次序不同: ${text}`
+  )
+  return { ...statement, sql: page }
+}
+
 const targets = (sql: string, verb: string, table: string) =>
   new RegExp(`^${verb} (?:"[^"]+"\\.)?"${table}"(?: |$)`).test(collapse(sql))
 
 // 事务控制语句之外的语句。「这次调用只发了一条语句」数的是它们: 上游把不把单条写包进
-// BEGIN / COMMIT (7.9 以前包, 7.10 起不包) 不影响下面任何一条前提
+// BEGIN / COMMIT 不影响下面任何一条前提
 export const dataStatements = (statements: RecordedStatement[]) =>
   statements.filter(
     ({ sql }) =>
@@ -91,8 +143,7 @@ export const dataStatements = (statements: RecordedStatement[]) =>
 // 守卫若被编译进子查询 (WHERE id IN (SELECT …) / EXISTS / JOIN), 那是另一个扫描节点,
 // 仍用语句起始时的快照, 并发者会一起通过。所以要求: 恰好一条对该表的 UPDATE, 它的 WHERE
 // 里没有任何子查询或连接, 每个守卫列都以「列 比较符 参数」的形式作为 WHERE 的一个合取条件
-// (与别的条件 OR 在一起的不算: 那样它拦不住任何一行)。列上带 ::jsonb 转换的也算 (Json 列的 equals
-// 编译成 "value"::jsonb = $n): 转换的是目标行自己的列, 仍在这一行上重新求值
+// (与别的条件 OR 在一起的不算: 那样它拦不住任何一行), 或是「列 IS NULL」
 export const expectFlatConditionalUpdate = (
   statements: RecordedStatement[],
   { table, guards }: { table: string; guards: string[] }
@@ -119,10 +170,10 @@ export const expectFlatConditionalUpdate = (
     withoutIdentifiers(where),
     `对 ${table} 的 UPDATE 把条件编译进了子查询或连接, 并发下库不会重新求值它`
   ).not.toMatch(/\b(SELECT|EXISTS|JOIN|WITH|FROM)\b/i)
-  const conjuncts = splitTopLevel(unwrap(where), ' AND ')
+  const conjuncts = conjunctsOf(where)
   for (const guard of guards) {
     const comparison = new RegExp(
-      `^(?:"[^"]+"\\.)?"${table}"\\."${guard}"(?:::jsonb)? (?:=|<>|<=|>=|<|>) \\$\\d+$`
+      `^"${table}"\\."${guard}" (?:(?:=|!=|<=|>=|<|>) \\$\\d+(?:::\\w+)?|IS NULL)$`
     )
     expect(
       conjuncts.some((conjunct) => comparison.test(conjunct)),
@@ -145,108 +196,31 @@ export const expectSingleDeleteReturning = (
   expect(collapse(sent[0].sql)).toMatch(/ RETURNING /)
 }
 
-interface AggregateSubquery {
-  table: string
-  // 子查询里连接进来的表: 别名 -> 表名
-  joined: Map<string, string>
-  // WHERE 的各个顶层合取条件
-  conjuncts: string[]
-}
-
-// 关系 _count 被编译成 LEFT JOIN (SELECT 外键, COUNT(*) FROM 子表 [LEFT JOIN 父表 AS 别名 …]
-// [WHERE …] GROUP BY 外键)。取出每个这样的聚合子查询聚合的是哪张表、连了谁、带着什么条件
-const aggregateSubqueries = (statements: RecordedStatement[]) => {
-  const found: AggregateSubquery[] = []
-  for (const statement of statements) {
-    const sql = collapse(statement.sql)
-    let open = sql.indexOf('(SELECT ')
-    for (; open !== -1; open = sql.indexOf('(SELECT ', open + 1)) {
-      const body = sql.slice(open + 1, matchingParen(sql, open))
-      const fromAt = findTopLevel(body, ' FROM ')
-      const groupAt = findTopLevel(body, ' GROUP BY ')
-      if (
-        fromAt === -1 ||
-        groupAt === -1 ||
-        !/\bCOUNT\(/.test(body.slice(0, fromAt))
-      ) {
-        continue
-      }
-      const whereAt = findTopLevel(body, ' WHERE ', fromAt)
-      const source = body.slice(
-        fromAt + ' FROM '.length,
-        whereAt === -1 ? groupAt : whereAt
+// 语句里的全部关系计数。include('like_by', (l) => l.count()) 编译成投影里的相关子查询, 只数这一行
+// 自己的子行:
+//   (SELECT … COUNT(*) … AS "like_by" FROM "public"."子表" WHERE "子表"."外键列" = "父表"."id" AND …)
+// 同一张表在语句里出现第二次时带别名 (子表_2), 这里还原成表名
+export const relationCounts = (statements: RecordedStatement[]) =>
+  statements.flatMap(({ sql }) => {
+    const text = collapse(sql)
+    return [
+      ...text.matchAll(
+        /COUNT\(\*\) AS text\)\) AS "(\w+)" FROM "public"\."(\w+)"(?: AS "\w+")? WHERE /g
       )
-      found.push({
-        table: /^(?:"[^"]+"\.)?"([^"]+)"/.exec(source)?.[1] ?? '',
-        joined: new Map(
-          [
-            ...source.matchAll(/JOIN (?:"[^"]+"\.)?"([^"]+)" AS "([^"]+)"/g)
-          ].map(([, table, alias]) => [alias, table])
-        ),
-        conjuncts:
-          whereAt === -1
-            ? []
-            : splitTopLevel(
-                unwrap(body.slice(whereAt + ' WHERE '.length, groupAt)),
-                ' AND '
-              )
-      })
-    }
-  }
-  return found
-}
-
-// 「对返回行恒真」的关系过滤的作用: 让聚合子查询带上「父表的某一列 = 参数」这个条件,
-// 库才能按索引只聚合相关的行。要求: 对 relationTable 的每个聚合子查询都连接了 parentTable,
-// 并以它的 predicateColumn = 参数 作为 WHERE 的一个合取条件 (落在子表自己的列上的不算:
-// 那是在改变数出来的结果, 不是恒真过滤)
-export const expectAggregatePushdown = (
-  statements: RecordedStatement[],
-  {
-    relationTable,
-    parentTable,
-    predicateColumn
-  }: { relationTable: string; parentTable: string; predicateColumn: string }
-) => {
-  const aggregates = aggregateSubqueries(statements).filter(
-    ({ table }) => table === relationTable
-  )
-  expect(
-    aggregates.length,
-    `没有找到对 ${relationTable} 的聚合子查询`
-  ).toBeGreaterThan(0)
-  for (const { joined, conjuncts } of aggregates) {
-    const pushed = conjuncts.some((conjunct) => {
-      const alias = new RegExp(
-        `^"([^"]+)"\\."${predicateColumn}" = \\$\\d+$`
-      ).exec(conjunct)?.[1]
-      return alias !== undefined && joined.get(alias) === parentTable
+    ].map(({ index, 0: matched, 1: field, 2: table }) => {
+      const from = index + matched.length
+      const [join, ...filters] = conjunctsOf(
+        text.slice(from, closingParen(text, from))
+      )
+      const [, foreignKey, parent] =
+        /^"\w+"\."(\w+)" = "(\w+?)(?:_\d+)?"\."id"$/.exec(join) ?? []
+      expect(foreignKey, `认不出的关系条件: ${join}`).toBeDefined()
+      return { field, table, foreignKey, parent, filters }
     })
-    expect(
-      pushed,
-      `对 ${relationTable} 的聚合没有带上 ${parentTable}.${predicateColumn} 条件, 会整表 GROUP BY`
-    ).toBe(true)
-  }
-}
+  })
 
-// 没有被「连接进来的某张父表的一列 = 参数」限定的聚合子查询所聚合的表 (不带过滤时 Prisma
-// 写成 WHERE 1=1)。对列表查询来说, 这就是每次查询都把这张表整个 GROUP BY 一遍。
-// 落在子表自己的列上的条件 (status = $1 这类) 不算限定: 它筛掉一些行, 但只看 SQL 文本分不清
-// 库是按索引取一小段还是扫完整张表再筛, 所以宁可多报, 报出来的由人看过再登记。
-// 按连接键取单行的查询里库能把外层的常量推进聚合, 这个判据同样看不出来, 所以只拿它看列表查询
-export const wholeTableAggregates = (statements: RecordedStatement[]) =>
-  aggregateSubqueries(statements)
-    .filter(
-      ({ joined, conjuncts }) =>
-        !conjuncts.some((conjunct) => {
-          const alias = /^"([^"]+)"\."[^"]+" = \$\d+$/.exec(conjunct)?.[1]
-          return alias !== undefined && joined.has(alias)
-        })
-    )
-    .map(({ table }) => table)
-
-// Prisma 把 { equals, mode: 'insensitive' } 编译成不带 ESCAPE 子句的 ILIKE, 参数里的 _ 和 %
-// 是活的通配符, 调用方要先转义。要求: 该列确实走 ILIKE, 绑定的参数恰是 bound
+// .ilike() 编译成不带 ESCAPE 子句的 ILIKE, 参数里的 _ 和 % 是活的通配符, 调用方要先转义
+// (server/db/likePattern.ts)。要求: 该列确实走 ILIKE, 绑定的参数恰是 bound
 // (调用方转义后的串, 不多转一层也不少转一层)
 export const expectEscapedIlike = (
   statements: RecordedStatement[],
@@ -295,24 +269,23 @@ export const expectLowerEquals = (
 }
 
 // 事务级通告锁、行锁与条件更新要互相看得见, 必须与 BEGIN / COMMIT 发在同一条连接上。
-// 要求: 这批语句里恰好一个事务, 它的连接不是自动提交通道, 以 BEGIN 开头、COMMIT 结尾,
-// inner 的每个 pattern 依次命中其间的一条语句。返回其间的全部语句
+// 要求: 这批语句里恰好一个事务, 以 BEGIN 开头、COMMIT 结尾, inner 的每个 pattern 依次命中其间的
+// 一条语句。返回其间的全部语句
 export const expectSameClientTransaction = (
   statements: RecordedStatement[],
   inner: RegExp[]
 ) => {
-  const begins = statements.filter(({ sql }) => sql === 'BEGIN')
+  const begins = statements.filter(({ sql }) => sql.startsWith('BEGIN'))
   expect(begins, '应当恰好开启一个事务').toHaveLength(1)
-  const { clientId } = begins[0]
-  expect(clientId, '事务不应发在自动提交通道上').not.toBe(0)
+  const { transactionId } = begins[0]
 
-  const onClient = statements.filter(
-    (statement) => statement.clientId === clientId
+  const inTransaction = statements.filter(
+    (statement) => statement.transactionId === transactionId
   )
-  expect(onClient[0].sql).toBe('BEGIN')
-  expect(onClient.at(-1)?.sql, '事务没有以 COMMIT 结束').toBe('COMMIT')
+  expect(inTransaction[0]).toBe(begins[0])
+  expect(inTransaction.at(-1)?.sql, '事务没有以 COMMIT 结束').toBe('COMMIT')
 
-  const body = onClient.slice(1, -1)
+  const body = inTransaction.slice(1, -1)
   expect(body.every((statement) => statement.inTransaction)).toBe(true)
   let cursor = 0
   for (const pattern of inner) {
@@ -326,14 +299,14 @@ export const expectSameClientTransaction = (
   return body
 }
 
-// pg 按语句名在每条连接上缓存已解析的语句, 名字必须由 SQL 文本确定性派生
-// (prisma/createClient.ts)。要求: 每条语句都带着由它自己的文本派生的名字 ——
-// 工厂漏传生成器时 name 是 undefined
+// pg 按语句名在每条连接上缓存已解析的语句, 名字必须由 SQL 文本确定性派生 (prisma/pgClient.ts)。
+// 要求: 事务控制语句之外的每条语句都带着由它自己的文本派生的名字
 export const expectStatementNames = (statements: RecordedStatement[]) => {
-  expect(statements.length).toBeGreaterThan(0)
-  for (const { sql, name } of statements) {
+  const sent = dataStatements(statements)
+  expect(sent.length).toBeGreaterThan(0)
+  for (const { sql, name } of sent) {
     expect(name, `语句没有带上派生的名字: ${collapse(sql)}`).toBe(
-      statementNameGenerator({ sql })
+      statementNameOf(sql)
     )
   }
 }

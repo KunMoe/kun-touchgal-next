@@ -25,10 +25,10 @@ export const deleteResource = async (
   // 会换 s3_key, 入队的事实源是命令在行锁下重读的集合
   const decision = decideContentAction(
     'resource',
-    await prisma.game_resource.findUnique({
-      where: { id: input.resourceId },
-      select: { id: true, user_id: true, status: true }
-    }),
+    await prisma.orm.public.game_resource
+      .where({ id: input.resourceId })
+      .select('id', 'user_id', 'status')
+      .first(),
     actor,
     'delete'
   )

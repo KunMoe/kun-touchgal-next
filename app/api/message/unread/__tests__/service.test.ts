@@ -19,12 +19,12 @@ vi.mock('~/lib/redis', () => ({
   evalKvScript: evalKvScriptMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    user_message: { findFirst: messageFindFirstMock },
-    user_conversation: { findFirst: conversationFindFirstMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user_message: { first: messageFindFirstMock },
+    user_conversation: { first: conversationFindFirstMock }
+  })
+)
 
 vi.mock('~/server/cache/stats', () => ({
   kunRecordCacheOutcome: recordOutcomeMock

@@ -48,29 +48,29 @@ vi.mock('~/server/search/sync', () => ({
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     game_tag: {
-      findMany: tagFindManyMock,
-      createMany: tagCreateManyMock
+      all: tagFindManyMock,
+      createAndCount: tagCreateManyMock
     },
     game_tag_relation: {
-      findMany: tagRelationFindManyMock,
-      createMany: tagRelationCreateManyMock
+      all: tagRelationFindManyMock,
+      createAndCount: tagRelationCreateManyMock
     },
     game_company: {
-      findMany: companyFindManyMock,
-      createMany: companyCreateManyMock
+      all: companyFindManyMock,
+      createAndCount: companyCreateManyMock
     },
     game_company_relation: {
-      createMany: companyRelationCreateManyMock
+      createAndCount: companyRelationCreateManyMock
     },
     game_alias: {
-      findMany: aliasFindManyMock,
-      createMany: aliasCreateManyMock
+      all: aliasFindManyMock,
+      createAndCount: aliasCreateManyMock
     }
-  }
-}))
+  })
+)
 
 import { prisma } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
@@ -94,14 +94,14 @@ beforeEach(() => {
   vi.clearAllMocks()
   saveManualTagChangeMock.mockResolvedValue({ changed: false })
   tagFindManyMock.mockResolvedValue([])
-  tagCreateManyMock.mockResolvedValue({ count: 1 })
+  tagCreateManyMock.mockResolvedValue(1)
   tagRelationFindManyMock.mockResolvedValue([])
-  tagRelationCreateManyMock.mockResolvedValue({ count: 1 })
+  tagRelationCreateManyMock.mockResolvedValue(1)
   companyFindManyMock.mockResolvedValue([])
-  companyCreateManyMock.mockResolvedValue({ count: 1 })
-  companyRelationCreateManyMock.mockResolvedValue({ count: 1 })
+  companyCreateManyMock.mockResolvedValue(1)
+  companyRelationCreateManyMock.mockResolvedValue(1)
   aliasFindManyMock.mockResolvedValue([])
-  aliasCreateManyMock.mockResolvedValue({ count: 1 })
+  aliasCreateManyMock.mockResolvedValue(1)
   invalidateTagCacheMock.mockResolvedValue(undefined)
   invalidateCompanyCacheMock.mockResolvedValue(undefined)
   enqueueSearchOutboxMock.mockResolvedValue(undefined)
@@ -265,7 +265,7 @@ describe('processSubmittedExternalData company dedup', () => {
     expect(createArgs.data[0].official_website).toEqual([
       'https://key.example.com'
     ])
-    expect(createArgs.skipDuplicates).toBe(true)
+    expect(createArgs.onConflict).toBe('skip')
   })
 
   it('drops names exceeding the 107-char column limit instead of failing the batch', async () => {
@@ -286,7 +286,7 @@ describe('processSubmittedExternalData company dedup', () => {
     companyFindManyMock.mockResolvedValueOnce([
       { id: 5, name: 'Key', alias: [] }
     ])
-    companyRelationCreateManyMock.mockResolvedValueOnce({ count: 1 })
+    companyRelationCreateManyMock.mockResolvedValueOnce(1)
 
     await processSubmittedExternalData(
       1,
@@ -303,7 +303,7 @@ describe('processSubmittedExternalData company dedup', () => {
     companyFindManyMock.mockResolvedValueOnce([
       { id: 5, name: 'Key', alias: [] }
     ])
-    companyRelationCreateManyMock.mockResolvedValueOnce({ count: 0 })
+    companyRelationCreateManyMock.mockResolvedValueOnce(0)
 
     await processSubmittedExternalData(
       1,
@@ -338,7 +338,7 @@ describe('processSubmittedExternalData term identity', () => {
     expect(companyFindManyMock).toHaveBeenCalledTimes(1)
     expect(companyRelationCreateManyMock).toHaveBeenCalledWith({
       data: [{ game_id: 1, company_id: 9 }],
-      skipDuplicates: true
+      onConflict: 'skip'
     })
   })
 
@@ -357,7 +357,7 @@ describe('processSubmittedExternalData term identity', () => {
 
     expect(companyRelationCreateManyMock).toHaveBeenCalledWith({
       data: [{ game_id: 1, company_id: 8 }],
-      skipDuplicates: true
+      onConflict: 'skip'
     })
   })
 
@@ -388,7 +388,7 @@ describe('processSubmittedExternalData term identity', () => {
         { game_id: 1, company_id: 9 },
         { game_id: 1, company_id: 21 }
       ],
-      skipDuplicates: true
+      onConflict: 'skip'
     })
   })
 
@@ -599,7 +599,7 @@ describe('processSubmittedExternalData search outbox', () => {
     )
   })
 
-  // 主事务已提交, 上抛只会让建档的重试撞 P2002; 与外部数据任务同理只留痕
+  // 主事务已提交, 上抛只会让建档的重试撞唯一约束; 与外部数据任务同理只留痕
   it('logs an enqueue failure instead of throwing', async () => {
     const error = new Error('outbox write failed')
     enqueueSearchOutboxMock.mockRejectedValue(error)

@@ -8,7 +8,11 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
 
 // 搜索写出箱在真实 PostgreSQL 上的行为 (运行方式见 server/db/__tests__/dbContract.ts)。
 // seq 是消费者按 (game_id, seq) 删行的认领令牌, 要求永不重复; 失败记录由入队复位与否、
@@ -76,14 +80,14 @@ describe.skipIf(!dbContractUrl)('search outbox on real PostgreSQL', () => {
     meili.enabled = false
     meili.deleteTask = { status: 'succeeded' }
     meili.duringBatchWrite = null
-    await prisma.search_outbox.deleteMany({
-      where: { game_id: { in: gameIds } }
-    })
+    await prisma.orm.public.search_outbox
+      .where((entry) => entry.game_id.in(gameIds))
+      .deleteAndCount()
     gameIds = []
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   // game_id 不设外键, 取 int4 上段的随机值, 不与别的用例相撞
@@ -94,7 +98,7 @@ describe.skipIf(!dbContractUrl)('search outbox on real PostgreSQL', () => {
   }
 
   const row = (gameId: number) =>
-    prisma.search_outbox.findUnique({ where: { game_id: gameId } })
+    prisma.orm.public.search_outbox.where({ game_id: gameId }).first()
 
   it('单条与批量的重复入队都换发 seq, 批内重复 id 合并为一行', async () => {
     const id = newGameId()
@@ -113,17 +117,17 @@ describe.skipIf(!dbContractUrl)('search outbox on real PostgreSQL', () => {
     const id = newGameId()
     await sync.enqueueSearchOutbox(prisma, id)
     const first = await row(id)
-    await prisma.search_outbox.deleteMany({
-      where: { game_id: id, seq: first!.seq }
-    })
+    await prisma.orm.public.search_outbox
+      .where({ game_id: id, seq: first!.seq })
+      .deleteAndCount()
 
     // 续锁失败时另一个 drain 还拿着 (game_id, 旧 seq) 的读数
     await sync.enqueueSearchOutbox(prisma, id)
-    const stale = await prisma.search_outbox.deleteMany({
-      where: { game_id: id, seq: first!.seq }
-    })
+    const stale = await prisma.orm.public.search_outbox
+      .where({ game_id: id, seq: first!.seq })
+      .deleteAndCount()
 
-    expect(stale.count).toBe(0)
+    expect(stale).toBe(0)
     expect(await row(id)).not.toBeNull()
   })
 
@@ -137,10 +141,9 @@ describe.skipIf(!dbContractUrl)('search outbox on real PostgreSQL', () => {
     const written = newGameId()
     const reconciled = newGameId()
     await sync.enqueueSearchOutboxBatch(prisma, [written, reconciled])
-    await prisma.search_outbox.updateMany({
-      where: { game_id: { in: [written, reconciled] } },
-      data: failed
-    })
+    await prisma.orm.public.search_outbox
+      .where((entry) => entry.game_id.in([written, reconciled]))
+      .updateAndCount(failed)
     const before = await row(reconciled)
 
     await sync.enqueueSearchOutbox(prisma, written)
@@ -170,18 +173,21 @@ describe.skipIf(!dbContractUrl)('search outbox on real PostgreSQL', () => {
       quarantined,
       rejected
     ])
-    await prisma.search_outbox.updateMany({
-      where: { game_id: due },
-      data: { attempts: 3, next_attempt_at: new Date(Date.now() - 1000) }
-    })
-    await prisma.search_outbox.updateMany({
-      where: { game_id: waiting },
-      data: { attempts: 3, next_attempt_at: new Date(Date.now() + 60_000) }
-    })
-    await prisma.search_outbox.updateMany({
-      where: { game_id: quarantined },
-      data: { attempts: sync.SEARCH_OUTBOX_MAX_ATTEMPTS }
-    })
+    await prisma.orm.public.search_outbox
+      .where({ game_id: due })
+      .updateAndCount({
+        attempts: 3,
+        next_attempt_at: new Date(Date.now() - 1000)
+      })
+    await prisma.orm.public.search_outbox
+      .where({ game_id: waiting })
+      .updateAndCount({
+        attempts: 3,
+        next_attempt_at: new Date(Date.now() + 60_000)
+      })
+    await prisma.orm.public.search_outbox
+      .where({ game_id: quarantined })
+      .updateAndCount({ attempts: sync.SEARCH_OUTBOX_MAX_ATTEMPTS })
 
     await sync.drainSearchOutbox()
 

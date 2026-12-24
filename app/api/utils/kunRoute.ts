@@ -10,13 +10,13 @@ import {
 } from '~/app/api/utils/parseQuery'
 import { can, KUN_CAPABILITY } from '~/constants/permission'
 import { KUN_ROLE_LABEL } from '~/constants/role'
-import { kunViolationCodeOf } from '~/server/db/violations'
+import { kunViolationOf } from '~/server/db/violations'
 import { kunAbuseGate } from '~/server/abuse/budget'
 import { kunLog } from '~/lib/log.server'
 import type * as z from 'zod'
 import type { NextRequest } from 'next/server'
 import type { KunCapability } from '~/constants/permission'
-import type { KunViolationCode } from '~/server/db/violations'
+import type { KunViolation } from '~/server/db/violations'
 import type { KunAbusePolicyName } from '~/server/abuse/policies'
 import type { AdminAuditAction } from '~/server/audit/adminAudit'
 
@@ -248,16 +248,16 @@ const authorize = async (
   return { ok: true, actor: payload }
 }
 
-// 违例兜底: handler 里漏翻的三类 Prisma 已知违例 (外键、唯一、目标行不存在) 多半是并发删改,
-// 原样冒出时 Next 回空体 500, kunFetch 抛错, 没写 finally 的提交按钮会一直转圈。这里只认这三个
-// code (不读 meta, #57), 回一句通用文案并记 warn (route.violation); 精确到操作的文案仍由 service
+// 违例兜底: handler 里漏翻的三类已知违例 (外键、唯一、目标行不存在) 多半是并发删改,
+// 原样冒出时 Next 回空体 500, kunFetch 抛错, 没写 finally 的提交按钮会一直转圈。这里只认这三类
+// (不读约束名), 回一句通用文案并记 warn (route.violation); 精确到操作的文案仍由 service
 // 负责 (事务里用 kunTx 的 violations 声明, 事务外自己 catch), 先于这里生效。其余异常
-// (含 P2034、P2020 这类编程或并发信号) 这里不记, 原样重抛: 由 instrumentation.ts 的
+// (含死锁、数值越界这类并发或编程信号) 这里不记, 原样重抛: 由 instrumentation.ts 的
 // onRequestError 记为 request.unhandled (带调用栈), 这里再记一条只会多出一份堆栈
-const KUN_VIOLATION_MESSAGE: Readonly<Record<KunViolationCode, string>> = {
-  P2002: '数据已存在或已被修改, 请刷新页面后重试',
-  P2003: '相关内容不存在或已被删除, 请刷新页面后重试',
-  P2025: '相关内容不存在或已被删除, 请刷新页面后重试'
+const KUN_VIOLATION_MESSAGE: Readonly<Record<KunViolation, string>> = {
+  unique: '数据已存在或已被修改, 请刷新页面后重试',
+  foreignKey: '相关内容不存在或已被删除, 请刷新页面后重试',
+  rowMissing: '相关内容不存在或已被删除, 请刷新页面后重试'
 }
 
 const pathOf = (req: NextRequest) => {
@@ -278,10 +278,10 @@ const runHandler = async (
     return await def.handler(ctx as never)
   } catch (error) {
     const context = { method, path: pathOf(req), uid: ctx.actor?.uid }
-    const code = kunViolationCodeOf(error)
-    if (code) {
-      kunLog('route.violation', { ...context, code })
-      return KUN_VIOLATION_MESSAGE[code]
+    const violation = kunViolationOf(error)
+    if (violation) {
+      kunLog('route.violation', { ...context, violation })
+      return KUN_VIOLATION_MESSAGE[violation]
     }
     throw error
   }

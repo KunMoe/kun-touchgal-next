@@ -1,5 +1,6 @@
+import { and, not, or } from '@prisma/orm-postgres/orm-client'
 import { prisma } from '~/prisma/index'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { containsPattern } from '~/server/db/likePattern'
 import { GalgameCardSelectField, toGalgameCard } from '~/constants/api/select'
 import { companyNameMatchWhere, tagNameMatchWhere } from '~/server/term/match'
 import {
@@ -13,6 +14,8 @@ import {
 } from '~/server/viewer/gameVisibility'
 import type { GalgameListResponse } from '~/app/api/utils/galgameListCache'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
+import type { KunFields } from '~/prisma/builder'
 import type {
   GalgameKeywordSearchSpec,
   GalgameSuggestionRef
@@ -26,125 +29,117 @@ import type {
 // - 外部 ID (vndb / dlsite) 是区分大小写的整串相等
 // - 简介匹配的是库里的 markdown 原文, 不是渲染后的文字
 
-const insensitive = Prisma.QueryMode.insensitive
+type GameFields = KunFields<'game'>
+type SearchIn = GalgameKeywordSearchSpec['searchIn']
 
 const keywordIncluded = (
+  game: GameFields,
   keyword: string,
-  searchIn: GalgameKeywordSearchSpec['searchIn']
-): Prisma.gameWhereInput => ({
-  OR: [
-    { name: { contains: keyword, mode: insensitive } },
-    { vndb_id: keyword },
-    { vndb_relation_id: keyword },
-    { dlsite_code: keyword },
-    ...(searchIn.introduction
-      ? [{ introduction: { contains: keyword, mode: insensitive } }]
-      : []),
+  searchIn: SearchIn
+) => {
+  const pattern = containsPattern(keyword)
+  return or(
+    game.name.ilike(pattern),
+    game.vndb_id.eq(keyword),
+    game.vndb_relation_id.eq(keyword),
+    game.dlsite_code.eq(keyword),
+    ...(searchIn.introduction ? [game.introduction.ilike(pattern)] : []),
     ...(searchIn.alias
-      ? [
-          {
-            alias: { some: { name: { contains: keyword, mode: insensitive } } }
-          }
-        ]
+      ? [game.alias.some((alias) => alias.name.ilike(pattern))]
       : []),
     ...(searchIn.tag
       ? [
-          {
-            tag: {
-              some: { tag: { name: { contains: keyword, mode: insensitive } } }
-            }
-          }
+          game.tag.some((link) =>
+            link.tag.some((tag) => tag.name.ilike(pattern))
+          )
         ]
       : [])
-  ]
-})
+  )
+}
 
 const keywordExcluded = (
+  game: GameFields,
   keyword: string,
-  searchIn: GalgameKeywordSearchSpec['searchIn']
-): Prisma.gameWhereInput => ({
-  AND: [
-    { NOT: { name: { contains: keyword, mode: insensitive } } },
-    { OR: [{ vndb_id: null }, { vndb_id: { not: keyword } }] },
-    {
-      OR: [{ vndb_relation_id: null }, { vndb_relation_id: { not: keyword } }]
-    },
-    { OR: [{ dlsite_code: null }, { dlsite_code: { not: keyword } }] },
-    ...(searchIn.introduction
-      ? [{ NOT: { introduction: { contains: keyword, mode: insensitive } } }]
-      : []),
+  searchIn: SearchIn
+) => {
+  const pattern = containsPattern(keyword)
+  return and(
+    not(game.name.ilike(pattern)),
+    // 外部 ID 可空: NULL <> 值 的结果是 NULL, 没有这个 ID 的作品要单独放行
+    or(game.vndb_id.isNull(), game.vndb_id.neq(keyword)),
+    or(game.vndb_relation_id.isNull(), game.vndb_relation_id.neq(keyword)),
+    or(game.dlsite_code.isNull(), game.dlsite_code.neq(keyword)),
+    ...(searchIn.introduction ? [not(game.introduction.ilike(pattern))] : []),
     ...(searchIn.alias
-      ? [
-          {
-            alias: { none: { name: { contains: keyword, mode: insensitive } } }
-          }
-        ]
+      ? [game.alias.none((alias) => alias.name.ilike(pattern))]
       : []),
     ...(searchIn.tag
       ? [
-          {
-            tag: {
-              none: { tag: { name: { contains: keyword, mode: insensitive } } }
-            }
-          }
+          game.tag.none((link) =>
+            link.tag.some((tag) => tag.name.ilike(pattern))
+          )
         ]
       : [])
-  ]
-})
+  )
+}
 
 // 带 id 的建议项按 id 匹配; 不带 id 的按名称, 名称也认别名 (会社另认母品牌)
-const hasTag = (tag: GalgameSuggestionRef): Prisma.gameWhereInput => ({
-  tag: {
-    some:
-      typeof tag.id === 'number'
-        ? { tag_id: tag.id }
-        : { tag: tagNameMatchWhere(tag.name) }
-  }
-})
+const hasTag = (game: GameFields, tag: GalgameSuggestionRef) => {
+  const { id, name } = tag
+  return game.tag.some((link) =>
+    typeof id === 'number'
+      ? link.tag_id.eq(id)
+      : link.tag.some(tagNameMatchWhere(name))
+  )
+}
 
-const hasCompany = (company: GalgameSuggestionRef): Prisma.gameWhereInput => ({
-  company: {
-    some:
-      typeof company.id === 'number'
-        ? { company_id: company.id }
-        : { company: companyNameMatchWhere(company.name) }
-  }
-})
+const hasCompany = (game: GameFields, company: GalgameSuggestionRef) => {
+  const { id, name } = company
+  return game.company.some((link) =>
+    typeof id === 'number'
+      ? link.company_id.eq(id)
+      : link.company.some(companyNameMatchWhere(name))
+  )
+}
 
 export const basicKeywordSearch = async (
   spec: GalgameKeywordSearchSpec,
   visibility: GameVisibility
 ): Promise<GalgameListResponse> => {
   const { include, exclude, searchIn, filter, sort } = spec
-  const visibilityWhere = toGameWhere(visibility)
 
-  const where: Prisma.gameWhereInput = {
-    AND: [
-      ...include.keywords.map((keyword) => keywordIncluded(keyword, searchIn)),
-      visibilityWhere,
-      ...include.tags.map(hasTag),
-      ...include.companies.map(hasCompany),
-      ...exclude.keywords.map((keyword) => keywordExcluded(keyword, searchIn)),
-      ...exclude.tags.map((tag) => ({ NOT: hasTag(tag) })),
-      ...exclude.companies.map((company) => ({ NOT: hasCompany(company) }))
-    ],
-    ...buildGalgameDateFilter(filter.years, filter.months),
-    ...buildGalgameWhere({
-      selectedType: filter.type,
-      selectedLanguage: filter.language,
-      selectedPlatform: filter.platform,
-      minRatingCount: filter.minRatingCount,
-      visibilityWhere
-    })
-  }
+  const matched = prisma.orm.public.game
+    .where((game) =>
+      and(
+        ...include.keywords.map((keyword) =>
+          keywordIncluded(game, keyword, searchIn)
+        ),
+        ...include.tags.map((tag) => hasTag(game, tag)),
+        ...include.companies.map((company) => hasCompany(game, company)),
+        ...exclude.keywords.map((keyword) =>
+          keywordExcluded(game, keyword, searchIn)
+        ),
+        ...exclude.tags.map((tag) => not(hasTag(game, tag))),
+        ...exclude.companies.map((company) => not(hasCompany(game, company)))
+      )
+    )
+    .where(buildGalgameDateFilter(filter.years, filter.months))
+    .where(
+      buildGalgameWhere({
+        selectedType: filter.type,
+        selectedLanguage: filter.language,
+        selectedPlatform: filter.platform,
+        minRatingCount: filter.minRatingCount,
+        visibilityWhere: toGameWhere(visibility)
+      })
+    )
 
   const [data, total] = await Promise.all([
-    prisma.game.findMany({
-      ...kunPageSlice(spec, buildGalgameOrderBy(sort.field, sort.order)),
-      where,
-      select: GalgameCardSelectField
-    }),
-    prisma.game.count({ where })
+    matched
+      .with(GalgameCardSelectField)
+      .with(kunPageSlice(spec, buildGalgameOrderBy(sort.field, sort.order)))
+      .all(),
+    kunCount(matched)
   ])
 
   return { galgames: data.map(toGalgameCard), total }

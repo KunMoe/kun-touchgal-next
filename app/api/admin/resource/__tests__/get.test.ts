@@ -5,14 +5,14 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
   countMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     game_resource: {
-      findMany: findManyMock,
+      all: findManyMock,
       count: countMock
     }
-  }
-}))
+  })
+)
 
 import { getGameResource } from '~/app/api/admin/resource/get'
 import { adminResourcePaginationSchema } from '~/validations/admin'
@@ -34,10 +34,7 @@ describe('getGameResource 搜索过滤', () => {
 
     const { where } = findManyMock.mock.calls[0][0]
     expect(where).toEqual({
-      OR: [
-        { name: { contains: 'kun', mode: 'insensitive' } },
-        { note: { contains: 'kun', mode: 'insensitive' } }
-      ]
+      OR: [{ name: { ilike: '%kun%' } }, { note: { ilike: '%kun%' } }]
     })
     expect(countMock.mock.calls[0][0].where).toEqual(where)
   })
@@ -56,8 +53,8 @@ describe('getGameResource 搜索过滤', () => {
       links: {
         some: {
           OR: [
-            { content: { contains: 'magnet:', mode: 'insensitive' } },
-            { hash: { contains: 'magnet:', mode: 'insensitive' } }
+            { content: { ilike: '%magnet:%' } },
+            { hash: { ilike: '%magnet:%' } }
           ]
         }
       }

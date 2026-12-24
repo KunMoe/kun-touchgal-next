@@ -34,9 +34,11 @@ vi.mock('~/lib/meilisearch', () => ({
   getMeiliClient: getMeiliClientMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { game: { count: gameCountMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { count: gameCountMock }
+  })
+)
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { kunLog } from '~/lib/log.server'

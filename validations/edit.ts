@@ -32,7 +32,7 @@ const optionalVndbRelationId = z
   .regex(/^(r\d+)?$/i, { message: 'VNDB Relation ID 格式不正确, 例如 r5879' })
 
 // game.bangumi_id / steam_id 是 Int 列 (int4). 仅靠 max(10) 会放行 2147483648 ~
-// 9999999999, 这些值一旦进入 Prisma 查询或写入就抛 P2020 而非返回业务错误消息,
+// 9999999999, 这些值一旦进入查询或写入就被数据库拒收 (22003) 而非返回业务错误消息,
 // 冒泡到路由即 500. 真实 Bangumi ID / Steam AppID 都远小于此, 在 schema 层挡掉
 const isWithinInt4 = (value: string) => !value || Number(value) <= INT4_MAX
 
@@ -167,7 +167,7 @@ export const gameUpdateSchema = z.object({
         .number({ message: '标签 ID 必须为数字' })
         .int({ message: '标签 ID 必须为整数' })
         .positive({ message: '标签 ID 必须为正数' })
-        // game_tag.id 是 int4, 越界的值进了查询会抛 P2020
+        // game_tag.id 是 int4, 越界的值进了查询会被数据库拒收 (22003)
         .max(INT4_MAX, { message: '标签 ID 超出可用范围' }),
       // 发布前打开的编辑页按旧协议提交时没有这两个字段
       { message: '标签改动的格式不正确, 请刷新页面后重试' }

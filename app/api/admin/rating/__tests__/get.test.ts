@@ -5,11 +5,11 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
   countMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_rating: { findMany: findManyMock, count: countMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_rating: { all: findManyMock, count: countMock }
+  })
+)
 
 import { getRating } from '~/app/api/admin/rating/get'
 
@@ -25,8 +25,8 @@ describe('后台评价列表的排序', () => {
 
     expect(findManyMock.mock.calls[0][0]).toMatchObject({
       orderBy: [{ id: 'desc' }],
-      skip: 30,
-      take: 30
+      offset: 30,
+      limit: 30
     })
   })
 })

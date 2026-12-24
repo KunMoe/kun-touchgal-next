@@ -1,5 +1,8 @@
 import type { GalgameSortField, GalgameSortOrder } from '~/utils/galgameFilter'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import { and, or } from '@prisma/orm-postgres/orm-client'
+import type { KunFields, KunFilter } from '~/prisma/builder'
+import { prefixPattern } from '~/server/db/likePattern'
+import { listHas } from '~/server/db/lists'
 import type { KunIdTail } from '~/server/db/offsetPage'
 
 interface BuildGalgameWhereOptions {
@@ -7,7 +10,7 @@ interface BuildGalgameWhereOptions {
   selectedLanguage?: string
   selectedPlatform?: string
   minRatingCount?: number
-  visibilityWhere: Prisma.gameWhereInput
+  visibilityWhere: KunFilter<'game'>
 }
 
 // 发售年月筛选的规范形: 语义相同的输入得到深相等的值。Prisma 与 Meilisearch
@@ -57,67 +60,72 @@ export const canonicalizeGalgameDateQuery = (
 export const buildGalgameDateFilter = (
   years: string[],
   months: string[]
-): Prisma.gameWhereInput => {
+): KunFilter<'game'> => {
   const query = canonicalizeGalgameDateQuery(years, months)
-  if (query.kind === 'any') {
-    return {}
-  }
 
-  const dateConditions: Prisma.gameWhereInput[] = query.special.map((year) => ({
-    released: year
-  }))
+  return (game) => {
+    if (query.kind === 'any') {
+      return and()
+    }
 
-  if (query.months === 'all') {
-    dateConditions.push(
-      ...query.exact.map((year) => ({
-        released: {
-          startsWith: year
-        }
-      }))
-    )
-  } else {
-    const exactMonths = query.months
-    dateConditions.push(
-      ...query.exact.flatMap((year) =>
-        exactMonths.map((month) => ({
-          released: {
-            startsWith: `${year}-${month}`
-          }
-        }))
-      )
-    )
-  }
+    // 具体年份 (与月份) 是 released 的前缀
+    const prefixes =
+      query.months === 'all'
+        ? query.exact
+        : query.exact.flatMap((year) =>
+            (query.months as readonly string[]).map(
+              (month) => `${year}-${month}`
+            )
+          )
+    const conditions = [
+      ...query.special.map((year) => game.released.eq(year)),
+      ...prefixes.map((prefix) => game.released.like(prefixPattern(prefix)))
+    ]
 
-  // 月份为空时具体年份拼不出条件, 只剩 future / unknown 或不筛
-  return dateConditions.length > 0 ? { OR: dateConditions } : {}
-}
-
-export const buildGalgameWhere = ({
-  selectedType = 'all',
-  selectedLanguage = 'all',
-  selectedPlatform = 'all',
-  minRatingCount = 0,
-  visibilityWhere
-}: BuildGalgameWhereOptions): Prisma.gameWhereInput => {
-  return {
-    ...(selectedType !== 'all' && { type: { has: selectedType } }),
-    ...(selectedLanguage !== 'all' && { language: { has: selectedLanguage } }),
-    ...(selectedPlatform !== 'all' && { platform: { has: selectedPlatform } }),
-    ...(minRatingCount > 0 && {
-      rating_stat: {
-        count: {
-          gte: minRatingCount
-        }
-      }
-    }),
-    ...visibilityWhere
+    // 月份为空时具体年份拼不出条件, 只剩 future / unknown 或不筛。空的 or() 恒假, 不能直接交出去
+    return conditions.length > 0 ? or(...conditions) : and()
   }
 }
+
+export const buildGalgameWhere =
+  ({
+    selectedType = 'all',
+    selectedLanguage = 'all',
+    selectedPlatform = 'all',
+    minRatingCount = 0,
+    visibilityWhere
+  }: BuildGalgameWhereOptions): KunFilter<'game'> =>
+  (game) =>
+    and(
+      ...(selectedType !== 'all' ? [listHas(game.type, selectedType)] : []),
+      ...(selectedLanguage !== 'all'
+        ? [listHas(game.language, selectedLanguage)]
+        : []),
+      ...(selectedPlatform !== 'all'
+        ? [listHas(game.platform, selectedPlatform)]
+        : []),
+      ...(minRatingCount > 0
+        ? [game.rating_stat.some((stat) => stat.count.gte(minRatingCount))]
+        : []),
+      visibilityWhere(game)
+    )
+
+// 其余排序字段与 game 的列同名; 写了 game 上没有的名字会被 Extract 剔掉, 下面的赋值就过不了类型
+type GalgameSortColumn = Extract<
+  keyof KunFields<'game'>,
+  'resource_update_time' | 'created' | 'view' | 'download'
+>
+
+type GalgameOrderKey =
+  | { favorite_count: GalgameSortOrder }
+  | { rating_stat: { avg_overall: GalgameSortOrder } }
+  | { released_sort: { sort: GalgameSortOrder; nulls: 'last' } }
+  | { [K in GalgameSortColumn]?: GalgameSortOrder }
 
 const buildGalgamePrimaryOrderBy = (
   sortField: GalgameSortField,
   sortOrder: GalgameSortOrder
-): Prisma.gameOrderByWithRelationInput => {
+): GalgameOrderKey => {
   if (sortField === 'favorite') {
     return { favorite_count: sortOrder }
   }
@@ -132,12 +140,9 @@ const buildGalgamePrimaryOrderBy = (
     return { released_sort: { sort: sortOrder, nulls: 'last' } }
   }
 
-  // 其余字段与列同名。新增排序字段要么在上面写分支, 要么 (与 game 的列同名时) 加进这张
-  // 列名表, 否则这里类型检查不过; 表里写了 game 上没有的名字会被 Extract 剔掉, 同样不过
-  const column: Extract<
-    keyof Prisma.gameOrderByWithRelationInput,
-    'resource_update_time' | 'created' | 'view' | 'download'
-  > = sortField
+  // 新增排序字段要么在上面写分支, 要么 (与 game 的列同名时) 加进 GalgameSortColumn, 否则这里
+  // 类型检查不过
+  const column: GalgameSortColumn = sortField
   return { [column]: sortOrder }
 }
 
@@ -146,7 +151,7 @@ const buildGalgamePrimaryOrderBy = (
 export const buildGalgameOrderBy = (
   sortField: GalgameSortField,
   sortOrder: GalgameSortOrder
-): [Prisma.gameOrderByWithRelationInput, KunIdTail] => [
+): [GalgameOrderKey, KunIdTail] => [
   buildGalgamePrimaryOrderBy(sortField, sortOrder),
   { id: 'desc' }
 ]

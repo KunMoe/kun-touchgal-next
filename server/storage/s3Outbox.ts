@@ -1,3 +1,5 @@
+import { or } from '@prisma/orm-postgres/orm-client'
+import { kunBigint, kunSql, kunTextArray } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import type { KunTx } from '~/prisma/index'
 import { deleteFileFromS3, deleteFilesFromS3 } from '~/lib/s3'
@@ -17,8 +19,7 @@ const OUTBOX_LOCK_KEY = 's3:deletion:outbox:lock'
 // 是 @updatedAt (应用层维护，原生 SQL 必须显式赋值)，时间写 UTC 墙钟与 Prisma 一致；
 // 形状照抄 enqueueSearchOutboxBatch。
 // delayMs: 这么久之后才可以删 (not_before), 不传即立即。同一 key 重复入队取更早的时刻、立即优先:
-// 合并只会让删除提前, 不会推迟一个已经要求立即删除的对象。时刻在库里按 UTC 墙钟算 (不传 JS Date,
-// 原生 SQL 的 Date 参数与无时区列的换算见 prisma-pg-timestamptz 的坑)
+// 合并只会让删除提前, 不会推迟一个已经要求立即删除的对象。时刻在库里按 UTC 墙钟算, 不传 JS Date
 export const enqueueS3Deletion = async (
   client: KunTx,
   keys: string[],
@@ -30,19 +31,24 @@ export const enqueueS3Deletion = async (
   // 去重防同语句二次命中同行（21000 直接炸事务）；排序统一锁序，与并发入队互不死锁
   const uniqueKeys = [...new Set(keys)].sort()
   const delayMs = options.delayMs ?? null
-  await client.$executeRaw`
-    INSERT INTO s3_deletion_outbox (s3_key, not_before, created, updated)
-    SELECT unnest(${uniqueKeys}::text[]),
-      (now() AT TIME ZONE 'UTC') + ${delayMs}::bigint * interval '1 millisecond',
-      now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
-    ON CONFLICT (s3_key) DO UPDATE
-      SET seq = nextval(pg_get_serial_sequence('s3_deletion_outbox', 'seq')),
-        not_before = CASE
-          WHEN s3_deletion_outbox.not_before IS NULL
-            OR EXCLUDED.not_before IS NULL THEN NULL
-          ELSE LEAST(s3_deletion_outbox.not_before, EXCLUDED.not_before)
-        END,
-        updated = now() AT TIME ZONE 'UTC'`
+  await client.execute(
+    kunSql`
+      INSERT INTO s3_deletion_outbox (s3_key, not_before, created, updated)
+      SELECT unnest(${kunTextArray(uniqueKeys)}),
+        (now() AT TIME ZONE 'UTC')
+          + ${kunBigint(delayMs)}::bigint * interval '1 millisecond',
+        now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+      ON CONFLICT (s3_key) DO UPDATE
+        SET seq = nextval(pg_get_serial_sequence('s3_deletion_outbox', 'seq')),
+          not_before = CASE
+            WHEN s3_deletion_outbox.not_before IS NULL
+              OR EXCLUDED.not_before IS NULL THEN NULL
+            ELSE LEAST(s3_deletion_outbox.not_before, EXCLUDED.not_before)
+          END,
+          updated = now() AT TIME ZONE 'UTC'`
+      .affectedCount()
+      .build()
+  )
 }
 
 interface OutboxRow {
@@ -53,9 +59,9 @@ interface OutboxRow {
 type RowOutcome = 'deleted' | 'referenced' | 'failed'
 
 const removeOutboxRow = (row: OutboxRow) =>
-  prisma.s3_deletion_outbox.deleteMany({
-    where: { s3_key: row.s3_key, seq: row.seq }
-  })
+  prisma.orm.public.s3_deletion_outbox
+    .where({ s3_key: row.s3_key, seq: row.seq })
+    .deleteAndCount()
 
 const applyOutboxRow = async (row: OutboxRow): Promise<RowOutcome> => {
   try {
@@ -70,15 +76,15 @@ const applyOutboxRow = async (row: OutboxRow): Promise<RowOutcome> => {
     await removeOutboxRow(row)
     return referenced ? 'referenced' : 'deleted'
   } catch (error) {
-    // 失败不删行、累加 attempts 待下一轮重试。updateMany 会隐式刷新 @updatedAt，
+    // 失败不删行、累加 attempts 待下一轮重试。更新会隐式刷新 @updatedAt，
     // 使失败行在 orderBy(updated asc) 中沉到队尾——反复失败的行不会卡队头阻塞新
     // 入队行 (search_outbox 被拒时同样记 attempts 并顺带沉底，另有退避与隔离；此处
     // 只累加次数，得到「最久未重试优先」的沉底调度，无饥饿)
-    await prisma.s3_deletion_outbox
-      .updateMany({
-        where: { s3_key: row.s3_key },
-        data: { attempts: { increment: 1 } }
-      })
+    await prisma.orm.public.s3_deletion_outbox
+      .where({ s3_key: row.s3_key })
+      .updateAndCount((entry, { fns }) => ({
+        attempts: fns.add(entry.attempts, 1)
+      }))
       .catch(() => undefined)
     kunLog('s3.outbox_row_failed', { key: row.s3_key }, error)
     return 'failed'
@@ -172,12 +178,14 @@ export const drainS3DeletionOutbox = async ({
       for (;;) {
         // 还没到时刻的行 (宽限期里的旧封面版本) 留在出箱里, 不占这一轮的名额
         const now = new Date()
-        const rows = await prisma.s3_deletion_outbox.findMany({
-          where: { OR: [{ not_before: null }, { not_before: { lte: now } }] },
-          orderBy: { updated: 'asc' },
-          take: OUTBOX_DRAIN_BATCH_SIZE,
-          select: { s3_key: true, seq: true }
-        })
+        const rows = await prisma.orm.public.s3_deletion_outbox
+          .where((entry) =>
+            or(entry.not_before.isNull(), entry.not_before.lte(now))
+          )
+          .select('s3_key', 'seq')
+          .orderBy((entry) => entry.updated.asc())
+          .limit(OUTBOX_DRAIN_BATCH_SIZE)
+          .all()
 
         const pending = rows.length > 1 ? await deleteBatch(rows, lease) : rows
         deleted += rows.length - pending.length

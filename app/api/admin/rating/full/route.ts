@@ -7,10 +7,10 @@ export const GET = kunRoute.get({
   capability: 'admin.access',
   input: adminGetFullRatingSchema,
   handler: async ({ input }) => {
-    const rating = await prisma.game_rating.findUnique({
-      where: { id: input.ratingId },
-      select: { short_summary: true }
-    })
+    const rating = await prisma.orm.public.game_rating
+      .where({ id: input.ratingId })
+      .select('short_summary')
+      .first()
     if (!rating) {
       return '未找到对应的评价'
     }

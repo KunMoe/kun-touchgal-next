@@ -56,9 +56,11 @@ vi.mock('~/server/auth/session', () => ({
   establishKunSession: establishSessionMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { user: { findUnique: findUniqueMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { first: findUniqueMock }
+  })
+)
 
 vi.mock('~/app/api/user/status/service', () => ({
   getUserStatus: getUserStatusMock
@@ -210,10 +212,18 @@ describe('POST /api/auth/verify-2fa', () => {
 
     await POST(createRequest())
 
-    // 种子被全局 omit 隐藏 (prisma/columnPolicy.ts), 要显式取回; 解密在 checkTotp 里
+    // 种子是隐藏列 (prisma/columnPolicy.ts), 由 select 点名取回; 解密在 checkTotp 里
     expect(findUniqueMock).toHaveBeenCalledWith({
       where: { id: 7 },
-      omit: { two_factor_secret: false }
+      select: {
+        id: true,
+        name: true,
+        role: true,
+        status: true,
+        security_stamp: true,
+        enable_2fa: true,
+        two_factor_secret: true
+      }
     })
     expect(checkTotpMock).toHaveBeenCalledWith(
       7,

@@ -7,7 +7,7 @@ import {
 import { settleOpenTasks } from '~/server/content/derivatives'
 import { recordContentChanges } from '~/server/content/changes'
 import { lockGameRows } from '~/server/db/locks'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunUpdate } from '~/prisma/builder'
 import type { ResourceStatus } from '~/constants/contentStatus'
 import type { OpenTasksPolicy } from '~/server/content/derivatives'
 import type { KunTxContext } from '~/server/db/tx'
@@ -21,25 +21,23 @@ export const transitionResources = async (
     from: readonly ResourceStatus[]
     to: ResourceStatus
     // 随状态一起写的字段 (申诉通过时写回申诉的名称与备注)
-    data?: Omit<Prisma.game_resourceUpdateManyMutationInput, 'status'>
+    data?: Omit<KunUpdate<'game_resource'>, 'status'>
     openTasks: OpenTasksPolicy
   }
 ) => {
   const { tx } = ctx
-  const locked = await tx.$queryRaw<
-    Array<{
-      id: number
-      user_id: number
-      game_id: number
-      status: ResourceStatus
-      section: string
-    }>
-  >`
-    SELECT id, user_id, game_id, status, section
-    FROM game_resource
-    WHERE id = ANY(${ids}::int[])
-    ORDER BY id
-    FOR UPDATE`
+  const locked = (await tx.orm.public.game_resource
+    .where((resource) => resource.id.in(ids))
+    .select('id', 'user_id', 'game_id', 'status', 'section')
+    .orderBy((resource) => resource.id.asc())
+    .forUpdate()
+    .all()) as Array<{
+    id: number
+    user_id: number
+    game_id: number
+    status: ResourceStatus
+    section: string
+  }>
   const moving = locked.filter((row) => options.from.includes(row.status))
   if (!moving.length) {
     return []
@@ -53,10 +51,10 @@ export const transitionResources = async (
   await lockGameRows(tx, gameIds)
 
   // 行已在锁下按 from 过滤过; where 里的 status 是双保险
-  await tx.game_resource.updateMany({
-    where: { id: { in: movingIds }, status: { in: [...options.from] } },
-    data: { ...options.data, status: options.to }
-  })
+  await tx.orm.public.game_resource
+    .where((resource) => resource.id.in(movingIds))
+    .where((resource) => resource.status.in([...options.from]))
+    .updateAndCount({ ...options.data, status: options.to })
   await settleOpenTasks(tx, 'resource', movingIds, options.openTasks)
 
   // 可见集变了, 游戏的 type / language / platform 聚合要重算

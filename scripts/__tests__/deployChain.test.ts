@@ -155,13 +155,13 @@ describe('kunRunDeployChain', () => {
     expect(steps).toEqual(PENDING_POST_CHAIN)
   })
 
-  it('部署链里不再出现 prisma db push', async () => {
+  it('部署链里没有绕过迁移直接改库的命令 (prisma:push / prisma db update)', async () => {
     const { steps, deps } = createChain({ pendingPost: 1 })
     await kunRunDeployChain(deps)
     const other = createChain()
     await kunRunDeployChain(other.deps)
 
-    expect([...steps, ...other.steps].join('\n')).not.toMatch(/push/)
+    expect([...steps, ...other.steps].join('\n')).not.toMatch(/push|db update/)
   })
 
   it('依赖按锁文件安装, 排在任何会用到依赖的步骤之前', async () => {

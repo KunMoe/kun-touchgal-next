@@ -33,19 +33,19 @@ export const updateUser = async (
     ...rest
   } = input
 
-  const user = await prisma.user.findUnique({
-    where: { id: uid },
-    select: {
-      id: true,
-      daily_image_count: true,
-      moemoepoint: true,
-      name: true,
-      email: true,
-      bio: true,
-      role: true,
-      status: true
-    }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: uid })
+    .select(
+      'id',
+      'daily_image_count',
+      'moemoepoint',
+      'name',
+      'email',
+      'bio',
+      'role',
+      'status'
+    )
+    .first()
   if (!user) {
     return '未找到该用户'
   }
@@ -107,7 +107,7 @@ export const updateUser = async (
   const result = await kunTx(
     'admin.user.update',
     async ({ tx: prisma }) => {
-      // 只调萌萌点时没有别的列要写: 用户若已被删, 由 adjustPoints 的 update 报 P2025
+      // 只调萌萌点时没有别的列要写: 用户若已被删, 由 adjustPoints 抛错
       if (Object.values(data).some((value) => value !== undefined)) {
         const { count } = await applyKunCredentialChange(prisma, {
           uid,
@@ -128,19 +128,19 @@ export const updateUser = async (
         summary: `管理员 ${actor.name} 更改了一个用户的信息\n\n更改内容:\n${JSON.stringify(logInput)}\n\n原用户信息:\n${JSON.stringify(user)}`
       })
 
-      const saved = await prisma.user.findUniqueOrThrow({
-        where: { id: uid },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          bio: true,
-          role: true,
-          status: true,
-          daily_image_count: true,
-          moemoepoint: true
-        }
-      })
+      const saved = await prisma.orm.public.user
+        .where({ id: uid })
+        .select(
+          'id',
+          'name',
+          'email',
+          'bio',
+          'role',
+          'status',
+          'daily_image_count',
+          'moemoepoint'
+        )
+        .firstOrThrow()
       return {
         id: saved.id,
         name: saved.name,
@@ -154,7 +154,7 @@ export const updateUser = async (
     },
     {
       // 上面的查重与这里的写入之间有窗口: 同时被别人取走的名字或邮箱 (含只差大小写) 撞唯一索引
-      violations: { P2002: '该用户名或邮箱已被其他用户使用' }
+      violations: { unique: '该用户名或邮箱已被其他用户使用' }
     }
   )
   if (typeof result === 'string') {

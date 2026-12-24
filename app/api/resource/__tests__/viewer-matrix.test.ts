@@ -85,8 +85,8 @@ const sharedTrace = (key: string): RedisCall[] => [
 const resourceQueries = (game: object, status: object) => {
   const where = { game, section: 'patch', ...status }
   return [
-    { call: 'game_resource.findMany', where },
-    { call: 'game_resource.count', where }
+    { call: 'game_resource.count', where },
+    { call: 'game_resource.all', where }
   ]
 }
 

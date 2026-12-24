@@ -18,9 +18,11 @@ const {
 
 vi.mock('next/navigation', () => ({ redirect: redirectMock }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { oidc_client: { findUnique: oidcClientFindUniqueMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    oidc_client: { first: oidcClientFindUniqueMock }
+  })
+)
 
 vi.mock('~/lib/oidc/provider', () => ({
   getOidcProvider: getOidcProviderMock

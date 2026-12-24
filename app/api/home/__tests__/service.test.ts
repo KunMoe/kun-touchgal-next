@@ -29,12 +29,12 @@ vi.mock('~/lib/redis', () => ({
   releaseKvLock: releaseKvLockMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findMany: gameFindManyMock },
-    game_resource: { findMany: resourceFindManyMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { all: gameFindManyMock },
+    game_resource: { all: resourceFindManyMock }
+  })
+)
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
@@ -91,9 +91,8 @@ describe('getHomeData', () => {
     expect(releaseKvLockMock).toHaveBeenCalledWith(LOCK_KEY, 'token-1')
   })
 
-  // C15: 资源级 _count (like_by/links) 从未被渲染, 且 Prisma 7 会把它编译成
-  // 点赞表/链接表整表 GROUP BY; 上传者的 _count.game_resource 仍被渲染须保留
-  it('does not select resource-level _count but keeps the uploader game count', async () => {
+  // C15: 资源级的点赞数 / 链接数从未被渲染, 不查; 上传者的资源数仍被渲染, 须保留
+  it('does not count resource-level relations but keeps the uploader resource count', async () => {
     getKvMock.mockResolvedValue(null)
     acquireKvLockMock.mockResolvedValue('token-1')
 
@@ -101,10 +100,9 @@ describe('getHomeData', () => {
 
     expect(resourceFindManyMock).toHaveBeenCalledTimes(1)
     const { select } = resourceFindManyMock.mock.calls[0][0]
-    expect(select).not.toHaveProperty('_count')
-    expect(select.user.select._count).toStrictEqual({
-      select: { game_resource: true }
-    })
+    expect(select).not.toHaveProperty('like_by')
+    expect(select.links).not.toHaveProperty('count')
+    expect(select.user.select.game_resource).toStrictEqual({ count: true })
   })
 
   it('releases the lock when the query fails', async () => {
@@ -170,7 +168,7 @@ describe('getHomeData', () => {
     expect(response).toEqual({ galgames: [], resources: [] })
     expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     // 屏蔽标签进查询条件, 资源仍按公开基线
-    const blockedWhere = { NOT: { tag: { some: { tag_id: { in: [1] } } } } }
+    const blockedWhere = { tag: { none: { tag_id: { in: [1] } } } }
     expect(gameFindManyMock.mock.calls[0][0].where).toEqual(blockedWhere)
     expect(resourceFindManyMock.mock.calls[0][0].where).toEqual({
       game: blockedWhere,

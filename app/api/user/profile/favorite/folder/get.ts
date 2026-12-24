@@ -1,7 +1,12 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { getFavoriteFolderVisibilityWhere } from '~/server/viewer/contentVisibility'
-import { kunPageSlice, type KunTotalOrderBy } from '~/server/db/offsetPage'
+import {
+  kunOrder,
+  kunPageSlice,
+  type KunTotalOrderBy
+} from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import type { UserFavoriteGameFolder } from '~/types/api/user'
 import type { getFavoriteFoldersSchema } from '~/validations/user'
 
@@ -10,7 +15,9 @@ export const getFolders = async (
   pageUid: number,
   currentUserUid: number
 ) => {
-  const where = getFavoriteFolderVisibilityWhere(pageUid, currentUserUid)
+  const matched = prisma.orm.public.user_game_favorite_folder.where(
+    getFavoriteFolderVisibilityWhere(pageUid, currentUserUid)
+  )
 
   const { page, limit } = input
   const paginated = page != null && limit != null
@@ -21,25 +28,19 @@ export const getFolders = async (
   ]
 
   const [folders, total] = await Promise.all([
-    prisma.user_game_favorite_folder.findMany({
-      where,
-      include: {
-        game: {
-          where: {
-            game_id: input.gameId ?? 0
-          }
-        },
-        // 关系 _count 会被 Prisma 编译成子表整表 GROUP BY, 外层 user_id 下推不进去
-        // (C16, 每次 ~95ms); 这个对返回行恒真的过滤会编进聚合子查询, 让它走索引
-        _count: {
-          select: { game: { where: { folder: { user_id: pageUid } } } }
-        }
-      },
-      ...(paginated ? kunPageSlice({ page, limit }, orderBy) : { orderBy })
-    }),
-    paginated
-      ? prisma.user_game_favorite_folder.count({ where })
-      : Promise.resolve(0)
+    matched
+      // 收藏夹里的作品数, 与「当前这部作品在不在里面」一次取齐
+      .include('game', (favorite) =>
+        favorite.combine({
+          total: favorite.count(),
+          current: favorite.where({ game_id: input.gameId ?? 0 }).select('id')
+        })
+      )
+      .with(
+        paginated ? kunPageSlice({ page, limit }, orderBy) : kunOrder(orderBy)
+      )
+      .all(),
+    paginated ? kunCount(matched) : Promise.resolve(0)
   ])
 
   const response: UserFavoriteGameFolder[] = folders.map((f) => ({
@@ -47,8 +48,8 @@ export const getFolders = async (
     id: f.id,
     description: f.description,
     is_public: f.is_public,
-    isAdd: f.game.length > 0,
-    _count: f._count
+    isAdd: f.game.current.length > 0,
+    _count: { game: f.game.total }
   }))
 
   return { folders: response, total }

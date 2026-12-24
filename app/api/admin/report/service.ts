@@ -1,7 +1,9 @@
 import * as z from 'zod'
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { adminReportPaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import { toKunIsoDate, toKunIsoDateOrNull } from '~/utils/isoDate'
 import { commentExcerpt } from '~/server/game/comment/html'
 import type { AdminReport, AdminReportTargetType } from '~/types/api/admin'
@@ -11,49 +13,45 @@ export const getReport = async (
 ) => {
   const { tab, targetType } = input
 
-  const where = {
-    target_type: targetType,
-    ...(tab === 'pending' ? { status: 0 } : { status: { in: [2, 3] } })
-  }
+  const matched = prisma.orm.public.game_report
+    .where({ target_type: targetType })
+    .where((report) =>
+      tab === 'pending' ? report.status.eq(0) : report.status.in([2, 3])
+    )
 
   const [data, total] = await Promise.all([
-    prisma.game_report.findMany({
-      where,
-      include: {
-        sender: {
-          select: { id: true, name: true, avatar: true }
-        },
-        reported_user: {
-          select: { id: true, name: true, avatar: true }
-        },
-        handler: {
-          select: { id: true, name: true, avatar: true }
-        },
-        game: {
-          select: { id: true, unique_id: true, name: true }
-        },
-        comment: {
-          select: {
-            id: true,
-            content: true,
-            content_html: true,
-            content_html_version: true,
-            resource_id: true
-          }
-        },
-        rating: {
-          select: {
-            id: true,
-            short_summary: true,
-            overall: true,
-            recommend: true,
-            play_status: true
-          }
-        }
-      },
-      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
-    }),
-    prisma.game_report.count({ where })
+    matched
+      .include('sender', (user) =>
+        kunRequired(user.select('id', 'name', 'avatar'))
+      )
+      .include('reported_user', (user) =>
+        kunRequired(user.select('id', 'name', 'avatar'))
+      )
+      .include('handler', (user) => user.select('id', 'name', 'avatar'))
+      .include('game', (game) =>
+        kunRequired(game.select('id', 'unique_id', 'name'))
+      )
+      .include('comment', (comment) =>
+        comment.select(
+          'id',
+          'content',
+          'content_html',
+          'content_html_version',
+          'resource_id'
+        )
+      )
+      .include('rating', (rating) =>
+        rating.select(
+          'id',
+          'short_summary',
+          'overall',
+          'recommend',
+          'play_status'
+        )
+      )
+      .with(kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]))
+      .all(),
+    kunCount(matched)
   ])
 
   const reports: AdminReport[] = data.map((report) => ({

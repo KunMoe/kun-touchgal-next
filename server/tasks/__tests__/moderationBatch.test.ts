@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { moderation_taskModel } from '~/prisma/generated/prisma/models'
+import type { KunRow } from '~/prisma/builder'
 import { KUN_MODERATION_HEALTH_KEY } from '~/config/redis'
 import {
   MODERATION_CONCURRENCY,
@@ -43,20 +43,23 @@ const {
   markTaskManualMock: vi.fn()
 }))
 
-vi.mock('~/prisma', () => ({
-  prisma: {
+vi.mock('~/prisma', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     moderation_task: {
-      findMany: findTasksMock,
-      updateMany: updateTaskMock,
-      deleteMany: deleteTaskMock
+      all: findTasksMock,
+      // 探测先问的那一条 (没失败过的里最新到的), 与取候选记在同一处
+      first: async (args: object) =>
+        (await findTasksMock({ ...args, limit: 1 }))[0],
+      updateAndCount: updateTaskMock,
+      deleteAndCount: deleteTaskMock
     },
-    moderation_blacklist: { findMany: findBlacklistMock },
+    moderation_blacklist: { all: findBlacklistMock },
     // 内容行的主键探测 (server/moderation/contentRef.ts)
-    game_comment: { findUnique: findCommentMock },
-    game_rating: { findUnique: findRatingMock },
-    game_resource: { findUnique: findResourceMock }
-  }
-}))
+    game_comment: { first: findCommentMock },
+    game_rating: { first: findRatingMock },
+    game_resource: { first: findResourceMock }
+  })
+)
 vi.mock('~/lib/redis', () => ({ getKv: getKvMock, setKv: setKvMock }))
 vi.mock('~/lib/s3', () => ({ getFileFromS3: getFileFromS3Mock }))
 vi.mock('~/server/image/transcode', () => ({
@@ -92,7 +95,7 @@ const leaseStaleBefore = (now: Date) =>
 // ---- 内存里的任务表: 两个 prisma 调用与两个落库函数都落在它上面, 用例可以连跑几批、
 // 推进时钟, 最后看每一行停在什么状态
 
-type Row = moderation_taskModel
+type Row = KunRow<'moderation_task'>
 // 取候选时排除在途任务的 id 与序列化键 (busyExclusions)
 type Exclusion = {
   id?: { in: number[] }
@@ -107,7 +110,7 @@ type Where = {
   OR?: [{ picked_at: null }, { picked_at: { lt: Date } }]
   content_type?: string | { not: string }
   failure_kind?: string
-  NOT?: Exclusion[]
+  NOT?: Exclusion | Exclusion[]
 }
 type UpdateArgs = { where: Where; data: Record<string, unknown> }
 
@@ -143,7 +146,9 @@ const matches = (row: Row, where: Where) => {
   if (where.id !== undefined && row.id !== where.id) {
     return false
   }
-  if (where.NOT?.some((exclusion) => excludedBy(row, exclusion))) {
+  if (
+    [where.NOT ?? []].flat().some((exclusion) => excludedBy(row, exclusion))
+  ) {
     return false
   }
   if (where.status !== undefined && row.status !== where.status) {
@@ -297,13 +302,13 @@ const accountingOf = (task: Row) =>
 
 const fetchCalls = () =>
   findTasksMock.mock.calls.map(
-    ([args]) => args as { where: Where; orderBy: unknown; take: number }
+    ([args]) => args as { where: Where; orderBy: unknown; limit: number }
   )
 
 const fetchedLanes = () =>
-  fetchCalls().map(({ where, take }) => ({
+  fetchCalls().map(({ where, limit }) => ({
     lane: where.content_type === 'avatar' ? 'avatar' : 'text',
-    take
+    limit
   }))
 
 const modelCalledFor = () =>
@@ -377,34 +382,34 @@ beforeEach(() => {
   deleteTaskMock.mockImplementation(async ({ where }: { where: Where }) => {
     const before = rows.length
     rows = rows.filter((row) => !matches(row, where))
-    return { count: before - rows.length }
+    return before - rows.length
   })
 
   findTasksMock.mockImplementation(
     async ({
       where,
-      orderBy,
-      take
+      orderBy: [{ next_attempt: direction }],
+      limit
     }: {
       where: Where
-      orderBy: { next_attempt: 'asc' | 'desc' }
-      take: number
+      orderBy: [{ next_attempt: 'asc' | 'desc' }]
+      limit: number
     }) =>
       rows
         .filter((row) => matches(row, where))
         .sort(
           (a, b) =>
             (a.next_attempt.getTime() - b.next_attempt.getTime()) *
-            (orderBy.next_attempt === 'asc' ? 1 : -1)
+            (direction === 'asc' ? 1 : -1)
         )
-        .slice(0, take)
+        .slice(0, limit)
         // worker 拿到的是取任务那一刻的快照
         .map((row) => ({ ...row }))
   )
   updateTaskMock.mockImplementation(async ({ where, data }: UpdateArgs) => {
     const row = rows.find((candidate) => matches(candidate, where))
     if (!row) {
-      return { count: 0 }
+      return 0
     }
     const target = row as unknown as Record<string, unknown>
     for (const [key, value] of Object.entries(data)) {
@@ -414,7 +419,7 @@ beforeEach(() => {
           : null
       target[key] = increment === null ? value : Number(target[key]) + increment
     }
-    return { count: 1 }
+    return 1
   })
   markTaskManualMock.mockImplementation(
     async (taskId: number, failure: { kind: string; reason: string }) => {
@@ -422,7 +427,7 @@ beforeEach(() => {
       row.status = 'manual'
       row.failure_kind = failure.kind
       row.reject_reason = failure.reason
-      return { count: 1 }
+      return 1
     }
   )
   applyModerationVerdictMock.mockImplementation(
@@ -479,13 +484,13 @@ describe('取任务', () => {
     expect(fetchCalls()).toEqual([
       {
         where: { ...claimable, content_type: { not: 'avatar' } },
-        orderBy: { next_attempt: 'asc' },
-        take: WINDOW
+        orderBy: [{ next_attempt: 'asc' }],
+        limit: WINDOW
       },
       {
         where: { ...claimable, content_type: 'avatar' },
-        orderBy: { next_attempt: 'asc' },
-        take: WINDOW
+        orderBy: [{ next_attempt: 'asc' }],
+        limit: WINDOW
       }
     ])
     expect(updateTaskMock).not.toHaveBeenCalled()
@@ -650,7 +655,7 @@ describe('认领', () => {
     const task = addTask()
     updateTaskMock.mockImplementationOnce(async () => {
       rowOf(task).picked_at = new Date()
-      return { count: 0 }
+      return 0
     })
 
     await runPool(newWorker())
@@ -1000,7 +1005,7 @@ describe('供应商整体不可用', () => {
     await runAt(worker, 15_000)
 
     // 每一轮都只取头像车道
-    expect(fetchedLanes()[0]).toEqual({ lane: 'avatar', take: WINDOW })
+    expect(fetchedLanes()[0]).toEqual({ lane: 'avatar', limit: WINDOW })
     expect(fetchedLanes().every(({ lane }) => lane === 'avatar')).toBe(true)
     expect(moderateTextMock).not.toHaveBeenCalled()
     expect(rowOf(avatar).status).toBe('approved')
@@ -1015,7 +1020,7 @@ describe('供应商整体不可用', () => {
 
     // 第一次探测: 供应商仍不可用
     await runAt(worker, 30_000)
-    expect(fetchedLanes()).toContainEqual({ lane: 'text', take: 1 })
+    expect(fetchedLanes()).toContainEqual({ lane: 'text', limit: 1 })
     expect(modelCalledFor()).toHaveLength(1)
     expect(worker.breakers.text.snapshot()).toMatchObject({
       state: 'open',
@@ -1033,8 +1038,8 @@ describe('供应商整体不可用', () => {
     // 第二次探测: 供应商恢复。探测成功后同一轮池接着取满槽位处理积压
     recover()
     await runAt(worker, 90_000)
-    expect(fetchedLanes()[0]).toEqual({ lane: 'text', take: 1 })
-    expect(fetchedLanes()).toContainEqual({ lane: 'text', take: WINDOW })
+    expect(fetchedLanes()[0]).toEqual({ lane: 'text', limit: 1 })
+    expect(fetchedLanes()).toContainEqual({ lane: 'text', limit: WINDOW })
     expect(modelCalledFor()).toHaveLength(4)
     expect(worker.breakers.text.snapshot().state).toBe('closed')
     expect(rows.every((row) => row.status === 'approved')).toBe(true)
@@ -1066,8 +1071,8 @@ describe('供应商整体不可用', () => {
 
     expect(fetchCalls()[0]).toMatchObject({
       where: { content_type: { not: 'avatar' }, failure_kind: '' },
-      orderBy: { next_attempt: 'desc' },
-      take: 1
+      orderBy: [{ next_attempt: 'desc' }],
+      limit: 1
     })
     // 探测落在后到的正常内容上, 车道闭合; 之后同一轮池接着去碰那一波 (它们再把车道打开)
     expect(modelCalledFor()[0]).toBe(healthy.id)
@@ -1090,9 +1095,9 @@ describe('供应商整体不可用', () => {
 
     // 先问有没有没失败过的, 没有再按就绪时刻取; 两次都只取一条
     expect(fetchedLanes().slice(0, 3)).toEqual([
-      { lane: 'text', take: 1 },
-      { lane: 'avatar', take: WINDOW },
-      { lane: 'text', take: 1 }
+      { lane: 'text', limit: 1 },
+      { lane: 'avatar', limit: WINDOW },
+      { lane: 'text', limit: 1 }
     ])
     // 探测成功后同一轮接着处理同样到点的另一条
     expect(modelCalledFor()).toEqual([tasks[3].id, tasks[4].id])
@@ -1189,7 +1194,7 @@ describe('探测名额', () => {
   const probeAgainAt = async (worker: ModerationWorker, offsetMs: number) => {
     const next = addTask({ next_attempt: at(offsetMs - 1) })
     await runAt(worker, offsetMs)
-    expect(fetchedLanes()).toContainEqual({ lane: 'text', take: 1 })
+    expect(fetchedLanes()).toContainEqual({ lane: 'text', limit: 1 })
     expect(rowOf(next).status).toBe('approved')
     expect(worker.breakers.text.snapshot().state).toBe('closed')
   }
@@ -1284,7 +1289,7 @@ describe('探测名额', () => {
 
     await runAt(worker, 30_000)
 
-    expect(fetchedLanes()[0]).toEqual({ lane: 'text', take: 1 })
+    expect(fetchedLanes()[0]).toEqual({ lane: 'text', limit: 1 })
     // 30 秒这一轮池里的认领顺序 (openThenWait 在 0 秒认领过 opener)
     const claimOrder = updateCalls()
       .filter(
@@ -1417,7 +1422,7 @@ describe('探测名额', () => {
     // 另一个 worker 抢先认领了它
     updateTaskMock.mockImplementationOnce(async () => {
       rowOf(taken).picked_at = new Date()
-      return { count: 0 }
+      return 0
     })
 
     await runAt(worker, 30_000)
@@ -2078,7 +2083,7 @@ describe('连续工作池: 复核补充', () => {
 
   it('认领一直抢不到、行又一直取得到: 池结束这一轮, 不在库上空转', async () => {
     addTask()
-    updateTaskMock.mockResolvedValue({ count: 0 })
+    updateTaskMock.mockResolvedValue(0)
 
     await runPool(newWorker())
 

@@ -4,8 +4,10 @@ const {
   resourceFindUniqueMock,
   gameFindUniqueMock,
   transactionMock,
-  transactionQueryRawMock,
+  transactionResourceLockMock,
   transactionLinkFindManyMock,
+  transactionLinkDeleteManyMock,
+  transactionLinkCreateManyMock,
   transactionResourceUpdateMock,
   transactionGameUpdateMock,
   bindUploadedResourceMock,
@@ -25,8 +27,10 @@ const {
   resourceFindUniqueMock: vi.fn(),
   gameFindUniqueMock: vi.fn(),
   transactionMock: vi.fn(),
-  transactionQueryRawMock: vi.fn(),
+  transactionResourceLockMock: vi.fn(),
   transactionLinkFindManyMock: vi.fn(),
+  transactionLinkDeleteManyMock: vi.fn(),
+  transactionLinkCreateManyMock: vi.fn(),
   transactionResourceUpdateMock: vi.fn(),
   transactionGameUpdateMock: vi.fn(),
   bindUploadedResourceMock: vi.fn(),
@@ -45,19 +49,25 @@ const {
 }))
 
 const transactionClient = {
-  game_resource: { update: transactionResourceUpdateMock },
-  game_resource_link: { findMany: transactionLinkFindManyMock },
-  game: { update: transactionGameUpdateMock },
-  $queryRaw: transactionQueryRawMock
+  game_resource: {
+    forUpdate: transactionResourceLockMock,
+    updateFirst: transactionResourceUpdateMock
+  },
+  game_resource_link: {
+    all: transactionLinkFindManyMock,
+    deleteAndCount: transactionLinkDeleteManyMock,
+    createAndCount: transactionLinkCreateManyMock
+  },
+  game: { updateFirst: transactionGameUpdateMock }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_resource: { findUnique: resourceFindUniqueMock },
-    game: { findUnique: gameFindUniqueMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_resource: { first: resourceFindUniqueMock },
+    game: { first: gameFindUniqueMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/game/resource/_helper', () => ({
   bindUploadedResource: bindUploadedResourceMock,
@@ -172,12 +182,11 @@ const buildUpdated = (overrides: Record<string, unknown> = {}) => ({
     name: 'User',
     avatar: '',
     role: 1,
-    _count: { game_resource: 1 }
+    game_resource: 1
   },
   game: { unique_id: 'kun-10' },
   // 发布 / 编辑的响应与资源列表同一份 include: 点赞数与访客自己的点赞关系
-  _count: { like_by: 0 },
-  like_by: [],
+  like_by: { total: 0, mine: [] },
   links: [],
   ...overrides
 })
@@ -192,7 +201,10 @@ beforeEach(() => {
   hasPendingModerationMock.mockResolvedValue(false)
   invalidateGameContentCacheMock.mockResolvedValue(undefined)
   recalcGameTypeMock.mockResolvedValue('game-10')
-  transactionQueryRawMock.mockResolvedValue([{ status: 0, section: 'galgame' }])
+  transactionResourceLockMock.mockResolvedValue({
+    status: 0,
+    section: 'galgame'
+  })
   transactionMock.mockImplementation(
     async (callback: (client: typeof transactionClient) => unknown) =>
       callback(transactionClient)
@@ -208,7 +220,10 @@ describe('更新资源按 update 前的行锁状态分派缓存失效', () => {
     resourceFindUniqueMock.mockResolvedValue(
       buildSnapshot({ status: 3, section: 'patch' })
     )
-    transactionQueryRawMock.mockResolvedValue([{ status: 0, section: 'patch' }])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 0,
+      section: 'patch'
+    })
     planTextModerationMock.mockResolvedValue(INTERCEPT)
     transactionResourceUpdateMock.mockResolvedValue(
       buildUpdated({ status: 3, section: 'patch' })
@@ -224,9 +239,10 @@ describe('更新资源按 update 前的行锁状态分派缓存失效', () => {
   // 反向: 快照 status=0, 并发隐藏后该行已是 1, 锁下复检拒绝写入
   it('快照为公开但 update 前已被隐藏, 拒绝写入且不失效', async () => {
     resourceFindUniqueMock.mockResolvedValue(buildSnapshot())
-    transactionQueryRawMock.mockResolvedValue([
-      { status: 1, section: 'galgame' }
-    ])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 1,
+      section: 'galgame'
+    })
 
     planTextModerationMock.mockResolvedValue(SKIP)
 
@@ -262,7 +278,10 @@ describe('更新资源按 update 前的行锁状态分派缓存失效', () => {
     resourceFindUniqueMock.mockResolvedValue(
       buildSnapshot({ section: 'patch' })
     )
-    transactionQueryRawMock.mockResolvedValue([{ status: 0, section: 'patch' }])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 0,
+      section: 'patch'
+    })
     planTextModerationMock.mockResolvedValue({
       queue: true,
       intercept: false,
@@ -281,9 +300,10 @@ describe('更新资源按 update 前的行锁状态分派缓存失效', () => {
 
   it('无并发时编辑待审资源被拦截, 不触发公开缓存与 pending 失效', async () => {
     resourceFindUniqueMock.mockResolvedValue(buildSnapshot({ status: 3 }))
-    transactionQueryRawMock.mockResolvedValue([
-      { status: 3, section: 'galgame' }
-    ])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 3,
+      section: 'galgame'
+    })
     planTextModerationMock.mockResolvedValue(INTERCEPT)
     transactionResourceUpdateMock.mockResolvedValue(buildUpdated({ status: 3 }))
 
@@ -355,7 +375,6 @@ describe('资源编辑写入的字段', () => {
     expect(Object.keys(data).sort()).toEqual([
       'emulator_type',
       'language',
-      'links',
       'model_name',
       'name',
       'note',
@@ -373,5 +392,29 @@ describe('资源编辑写入的字段', () => {
       emulator_type: [],
       model_name: ''
     })
+    // 链接整体换行: 删光这个资源的, 再按提交的顺序重建
+    expect(transactionLinkDeleteManyMock.mock.calls).toEqual([
+      [{ where: { resource_id: 1 } }]
+    ])
+    expect(transactionLinkCreateManyMock.mock.calls).toEqual([
+      [
+        {
+          data: [
+            {
+              resource_id: 1,
+              storage: 'user',
+              content: 'https://example.com',
+              size: '100MB',
+              code: '',
+              password: '',
+              hash: '',
+              s3_key: '',
+              sort_order: 0,
+              download: 0
+            }
+          ]
+        }
+      ]
+    ])
   })
 })

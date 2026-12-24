@@ -11,34 +11,18 @@ const getUserFloatingProfile = async (
 ) => {
   const currentUserUid = viewer?.uid ?? 0
   const [data, followRelation] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: input.uid },
-      select: {
-        id: true,
-        name: true,
-        avatar: true,
-        bio: true,
-        moemoepoint: true,
-        role: true,
-        _count: {
-          select: {
-            followed_by: true,
-            game: true,
-            game_resource: true
-          }
-        }
-      }
-    }),
+    prisma.orm.public.user
+      .where({ id: input.uid })
+      .select('id', 'name', 'avatar', 'bio', 'moemoepoint', 'role')
+      .include('followed_by', (follow) => follow.count())
+      .include('game', (game) => game.count())
+      .include('game_resource', (resource) => resource.count())
+      .first(),
     currentUserUid && currentUserUid !== input.uid
-      ? prisma.user_follow_relation.findUnique({
-          where: {
-            follower_id_following_id: {
-              follower_id: currentUserUid,
-              following_id: input.uid
-            }
-          },
-          select: { id: true }
-        })
+      ? prisma.orm.public.user_follow_relation
+          .where({ follower_id: currentUserUid, following_id: input.uid })
+          .select('id')
+          .first()
       : null
   ])
   if (!data) {
@@ -54,9 +38,9 @@ const getUserFloatingProfile = async (
     role: data.role,
     isFollow: Boolean(followRelation),
     _count: {
-      follower: data._count.followed_by,
-      game: data._count.game,
-      game_resource: data._count.game_resource
+      follower: data.followed_by,
+      game: data.game,
+      game_resource: data.game_resource
     }
   }
 

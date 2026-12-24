@@ -12,7 +12,7 @@ import {
 } from './lib/runtime'
 
 // 在回放库 (KUN_DB_SCRATCH_URL, 会被清空) 里从空库回放全部迁移, 导出 Prisma schema
-// 看不见的库级对象, 写入 db/objects.snapshot.sql。
+// 声明不了的库级对象, 写入 db/objects.snapshot.sql。
 //   pnpm db:snapshot           新增或修改迁移之后重新生成, 与迁移一起提交
 //   pnpm db:snapshot --check   只比对不写文件, 不一致时以非零码退出 (CI 使用)
 

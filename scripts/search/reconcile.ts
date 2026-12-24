@@ -30,10 +30,10 @@ const run = async () => {
   }
 
   if (values['retry-failed']) {
-    const failedRows = await prisma.search_outbox.findMany({
-      where: { attempts: { gt: 0 } },
-      select: { game_id: true }
-    })
+    const failedRows = await prisma.orm.public.search_outbox
+      .where((entry) => entry.attempts.gt(0))
+      .select('game_id')
+      .all()
     // 应用写入的入队模式复位失败记录
     await enqueueSearchOutboxBatch(
       prisma,

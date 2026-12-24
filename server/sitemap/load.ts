@@ -8,11 +8,11 @@ import type { MetadataRoute } from 'next'
 const loadKunSitemap = async () => {
   const [games, companies] = await Promise.all([
     // 站点地图只收游客能看到的作品, 与游客打开详情页时的视角是同一个
-    prisma.game.findMany({
-      where: toGameWhere(PUBLIC_VISIBILITY),
-      select: { unique_id: true, resource_update_time: true }
-    }),
-    prisma.game_company.findMany({ select: { id: true } })
+    prisma.orm.public.game
+      .where(toGameWhere(PUBLIC_VISIBILITY))
+      .select('unique_id', 'resource_update_time')
+      .all(),
+    prisma.orm.public.game_company.select('id').all()
   ])
 
   return buildKunSitemap({

@@ -37,7 +37,14 @@ const nextConfig: NextConfig = {
   outputFileTracingExcludes: {
     '*': ['docs/**', 'migration/backup/**', '.playwright-mcp/**']
   },
-  serverExternalPackages: ['oidc-provider', 'capjs-core'],
+  serverExternalPackages: [
+    'oidc-provider',
+    'capjs-core',
+    '@prisma/orm-postgres',
+    '@prisma/orm-family-sql',
+    '@prisma/orm-framework',
+    '@prisma/orm-target-postgres'
+  ],
   headers: async () => [...kunRscCacheHeaders, ...kunSecurityHeaders],
   poweredByHeader: false,
   experimental: {

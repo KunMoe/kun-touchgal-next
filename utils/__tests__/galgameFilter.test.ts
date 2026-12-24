@@ -11,6 +11,8 @@ import {
   parseGalgameFilterArray,
   toNumberParam
 } from '~/utils/galgameFilter'
+import { kunModels } from '~/prisma/builder'
+import { whereOf } from '~/prisma/__tests__/support/queryShape'
 import { buildGalgameDateFilter } from '~/server/galgame/galgameQuery'
 
 // CJK 单字保证每个元素在 JSON 里恰好 3 字符且不触发转义 (ASCII 段含 " 与 \),
@@ -36,8 +38,11 @@ describe('parseGalgameFilterArray', () => {
 describe('buildGalgameDateFilter', () => {
   const countConditions = (payload: string) => {
     const values = parseGalgameFilterArray(payload)
-    const where = buildGalgameDateFilter(values, values) as { OR?: unknown[] }
-    return where.OR?.length ?? 0
+    const { OR } = whereOf(
+      kunModels.game,
+      buildGalgameDateFilter(values, values)
+    ) as { OR?: unknown[] }
+    return OR?.length ?? 0
   }
 
   it('满额选项的年月笛卡尔积以上限的平方封顶', () => {

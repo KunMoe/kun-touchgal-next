@@ -216,7 +216,7 @@ const listExternalNames = (externalsDir: string) =>
 const escapeRegExp = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-// chunk 里引用外部包的字符串字面量: 以包名开头, 可带子路径 ("@prisma/client-<hash>/runtime/client")。
+// chunk 里引用外部包的字符串字面量: 以包名开头, 可带子路径 ("@prisma/orm-postgres-<hash>/runtime")。
 // 字面量必须从包名开始: chunk 里还有 "../../node_modules/<包名>" 这样的追踪路径, 它们不是加载点
 const collectSpecifiers = (serverDir: string, names: string[]) => {
   if (names.length === 0 || !fs.existsSync(serverDir)) {

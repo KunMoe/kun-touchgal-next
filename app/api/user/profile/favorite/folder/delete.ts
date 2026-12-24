@@ -1,6 +1,8 @@
 import * as z from 'zod'
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
+import { kunExisting } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
 import { recordKunChanges } from '~/server/cache/publish'
 import {
@@ -15,9 +17,9 @@ export const deleteFolder = async (
   input: z.infer<typeof favoriteFolderIdSchema>,
   uid: number
 ) => {
-  const folder = await prisma.user_game_favorite_folder.findUnique({
-    where: { id: input.folderId }
-  })
+  const folder = await prisma.orm.public.user_game_favorite_folder
+    .where({ id: input.folderId })
+    .first()
   if (!folder) {
     return '未找到该收藏夹'
   }
@@ -25,17 +27,13 @@ export const deleteFolder = async (
     return '您没有权限删除该收藏夹'
   }
 
-  const relations = await prisma.user_game_favorite_folder_relation.findMany({
-    where: { folder_id: input.folderId },
-    select: {
-      game: {
-        select: {
-          unique_id: true
-        }
-      }
-    },
-    take: GAME_FAVORITE_EXACT_INVALIDATE_LIMIT + 1
-  })
+  const relations = await prisma.orm.public.user_game_favorite_folder_relation
+    .where({ folder_id: input.folderId })
+    .select('id')
+    .include('game', (game) => kunRequired(game.select('unique_id')))
+    .orderBy((relation) => relation.id.asc())
+    .limit(GAME_FAVORITE_EXACT_INVALIDATE_LIMIT + 1)
+    .all()
   const truncated = relations.length > GAME_FAVORITE_EXACT_INVALIDATE_LIMIT
 
   // 收藏关系随级联消失, 所以游戏在删除之前读; 只取 id, 不受上面的精确失效上限限制。
@@ -44,13 +42,16 @@ export const deleteFolder = async (
   await kunTx(
     'favorite.folder.delete',
     async (ctx) => {
-      const removed = await ctx.tx.user_game_favorite_folder_relation.findMany({
-        where: { folder_id: input.folderId },
-        select: { game_id: true }
-      })
-      await ctx.tx.user_game_favorite_folder.delete({
-        where: { id: input.folderId }
-      })
+      const removed = await ctx.tx.orm.public.user_game_favorite_folder_relation
+        .where({ folder_id: input.folderId })
+        .select('game_id')
+        .all()
+      kunExisting(
+        await ctx.tx.orm.public.user_game_favorite_folder
+          .where({ id: input.folderId })
+          .select('id')
+          .deleteFirst()
+      )
       recordKunChanges(ctx, [
         {
           kind: 'favoritesRemoved',

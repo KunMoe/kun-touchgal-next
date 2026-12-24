@@ -1,5 +1,6 @@
 import crypto from 'crypto'
 import * as z from 'zod'
+import { kunSql } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
 import { kunTx } from '~/server/db/tx'
@@ -26,8 +27,11 @@ import {
 // 事务之外先取好 game 的 id: 封面的 S3 key 带着它, 上传就能排在事务之前。与 game.create 走同一个
 // 序列, 不会与别的建档撞号; 之后没建成的话这个号作废 (回滚本来也不退号)
 const reserveGameId = async () => {
-  const [{ id }] = await prisma.$queryRaw<{ id: number }[]>`
-    SELECT nextval(pg_get_serial_sequence('game', 'id'))::int AS id`
+  const [{ id }] = await prisma.query(
+    kunSql`SELECT nextval(pg_get_serial_sequence('game', 'id'))::int AS id`
+      .returnsRow({ id: 'pg/int4@1' })
+      .build()
+  )
   return id
 }
 
@@ -78,33 +82,33 @@ export const createGalgame = async (input: CreateGalgameInput, uid: number) => {
     // relation 的共存不受影响. 并发兜底除组合唯一索引外还有两个 schema 无法声明的
     // 部分唯一索引, 见 db/migrations/0007_patch_vndb_solo_unique.notx.sql
     normalizedVndbId || normalizedVndbRelationId
-      ? prisma.game.findFirst({
-          where: {
+      ? prisma.orm.public.game
+          .where({
             vndb_id: normalizedVndbId ? normalizedVndbId : null,
             vndb_relation_id: normalizedVndbRelationId
               ? normalizedVndbRelationId
               : null
-          },
-          select: { unique_id: true }
-        })
+          })
+          .select('unique_id')
+          .first()
       : null,
     normalizedDlsiteCode
-      ? prisma.game.findFirst({
-          where: { dlsite_code: normalizedDlsiteCode },
-          select: { unique_id: true }
-        })
+      ? prisma.orm.public.game
+          .where({ dlsite_code: normalizedDlsiteCode })
+          .select('unique_id')
+          .first()
       : null,
     normalizedBangumiId !== null
-      ? prisma.game.findFirst({
-          where: { bangumi_id: normalizedBangumiId },
-          select: { unique_id: true }
-        })
+      ? prisma.orm.public.game
+          .where({ bangumi_id: normalizedBangumiId })
+          .select('unique_id')
+          .first()
       : null,
     normalizedSteamId !== null
-      ? prisma.game.findFirst({
-          where: { steam_id: normalizedSteamId },
-          select: { unique_id: true }
-        })
+      ? prisma.orm.public.game
+          .where({ steam_id: normalizedSteamId })
+          .select('unique_id')
+          .first()
       : null
   ])
 
@@ -139,41 +143,34 @@ export const createGalgame = async (input: CreateGalgameInput, uid: number) => {
   const res = await kunTx(
     'edit.create',
     async ({ tx: prisma }) => {
-      await prisma.game.create({
-        data: {
-          id: newId,
-          name,
-          unique_id: galgameUniqueId,
-          vndb_id: normalizedVndbId ? normalizedVndbId : null,
-          vndb_relation_id: normalizedVndbRelationId
-            ? normalizedVndbRelationId
-            : null,
-          bangumi_id: normalizedBangumiId,
-          steam_id: normalizedSteamId,
-          dlsite_code: normalizedDlsiteCode ? normalizedDlsiteCode : null,
-          official_link: normalizeOfficialLink(officialLink),
-          introduction,
-          user_id: uid,
-          banner: bannerSet.pointer,
-          released,
-          content_limit: contentLimit
-        }
+      await prisma.orm.public.game.create({
+        id: newId,
+        name,
+        unique_id: galgameUniqueId,
+        vndb_id: normalizedVndbId ? normalizedVndbId : null,
+        vndb_relation_id: normalizedVndbRelationId
+          ? normalizedVndbRelationId
+          : null,
+        bangumi_id: normalizedBangumiId,
+        steam_id: normalizedSteamId,
+        dlsite_code: normalizedDlsiteCode ? normalizedDlsiteCode : null,
+        official_link: normalizeOfficialLink(officialLink),
+        introduction,
+        user_id: uid,
+        banner: bannerSet.pointer,
+        released,
+        content_limit: contentLimit
       })
 
       // Ensure rating_stat row exists for this game
-      await prisma.game_rating_stat.create({
-        data: { game_id: newId }
-      })
+      await prisma.orm.public.game_rating_stat.create({ game_id: newId })
 
       if (alias.length) {
         const aliasData = alias.map((name) => ({
           name,
           game_id: newId
         }))
-        await prisma.game_alias.createMany({
-          data: aliasData,
-          skipDuplicates: true
-        })
+        await prisma.orm.public.game_alias.createAndCount(aliasData)
       }
 
       // 发布奖励与封面占用的当日图片计数是同一条 UPDATE
@@ -191,7 +188,7 @@ export const createGalgame = async (input: CreateGalgameInput, uid: number) => {
       // 预检与 game.create 之间隔着编码 (实测可达十几秒) 与上传, 两个填同一外部 ID 的请求会
       // 双双通过预检. 撞上时封面已经传完, 由上面的 onRollback 回收
       violations: {
-        P2002: '您填写的外部 ID 已经被其它 Galgame 使用, 请检查后重试'
+        unique: '您填写的外部 ID 已经被其它 Galgame 使用, 请检查后重试'
       }
     }
   )

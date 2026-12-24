@@ -1,5 +1,6 @@
 import { errors } from 'oidc-provider'
 import { prisma } from '~/prisma/index'
+import { kunList } from '~/server/db/lists'
 import {
   delKv,
   delKvs,
@@ -53,21 +54,35 @@ const consumeRejection = (name: string) =>
 // upsert/destroy 空实现——client 生命周期由 admin API 管理。
 const createClientAdapter = (): Adapter => ({
   async find(id) {
-    const row = await prisma.oidc_client.findUnique({
-      where: { client_id: id },
-      omit: { client_secret: false }
-    })
+    const row = await prisma.orm.public.oidc_client
+      .where({ client_id: id })
+      .select(
+        'client_id',
+        'client_name',
+        'client_secret',
+        'redirect_uris',
+        'post_logout_redirect_uris',
+        'grant_types',
+        'response_types',
+        'scopes',
+        'token_endpoint_auth_method',
+        'is_first_party',
+        'disabled'
+      )
+      .first()
     if (!row || row.disabled) {
       return undefined
     }
     const metadata: AdapterPayload = {
       client_id: row.client_id,
       client_name: row.client_name,
-      redirect_uris: row.redirect_uris,
-      post_logout_redirect_uris: row.post_logout_redirect_uris,
-      grant_types: row.grant_types,
-      response_types: row.response_types as AdapterPayload['response_types'],
-      scope: row.scopes.join(' '),
+      redirect_uris: kunList(row.redirect_uris),
+      post_logout_redirect_uris: kunList(row.post_logout_redirect_uris),
+      grant_types: kunList(row.grant_types),
+      response_types: kunList(
+        row.response_types
+      ) as AdapterPayload['response_types'],
+      scope: kunList(row.scopes).join(' '),
       token_endpoint_auth_method:
         row.token_endpoint_auth_method as AdapterPayload['token_endpoint_auth_method'],
       // 自定义元数据：经 extraClientMetadata 透传，供 loadExistingGrant 判定可信一方。

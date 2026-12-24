@@ -3,6 +3,7 @@ import type { EnqueuedTaskPromise, Meilisearch, Settings } from 'meilisearch'
 import { kunLog } from '~/lib/log.server'
 import { getMeiliClient } from '~/lib/meilisearch'
 import { prisma } from '~/prisma/index'
+import { kunCount } from '~/server/db/rows'
 import {
   GALGAME_INDEX,
   GALGAME_INDEX_SETTINGS,
@@ -241,7 +242,7 @@ export const ensureSearchIndex = async (opts: {
   await assertSupportedEngine(client)
   const index = client.index(GALGAME_INDEX)
 
-  const gameCount = await prisma.game.count()
+  const gameCount = await kunCount(prisma.orm.public.game)
   warnTotalHitsHeadroom(gameCount)
   const counts = { gameCount, maxTotalHits: GALGAME_MAX_TOTAL_HITS }
 

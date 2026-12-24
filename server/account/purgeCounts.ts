@@ -1,4 +1,6 @@
+import { kunSql } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
+import { kunCount } from '~/server/db/rows'
 import type { KunTx } from '~/prisma/index'
 import type {
   AdminUserDeletionCollateral,
@@ -11,22 +13,20 @@ import type { PurgedUserReference } from './userReferences'
 // 计数, typecheck 报错。
 // 这个文件不导入任何删除服务 (它们在 purgers.ts): 管理审计的对账按路由文件的导入闭包算
 // (app/api/__tests__/routeManifest.test.ts), 只读的预览入口的闭包里不该有写入
-export type PurgeCountDb = Pick<
-  KunTx,
-  'game' | 'game_resource' | 'game_comment' | 'game_rating'
->
+export type PurgeCountDb = Pick<KunTx, 'orm'>
 
 const ACCOUNT_PURGE_COUNTS: Record<
   PurgedUserReference,
   (db: PurgeCountDb, uid: number) => Promise<number>
 > = {
-  'game.user_id': (db, uid) => db.game.count({ where: { user_id: uid } }),
+  'game.user_id': (db, uid) =>
+    kunCount(db.orm.public.game.where({ user_id: uid })),
   'game_resource.user_id': (db, uid) =>
-    db.game_resource.count({ where: { user_id: uid } }),
+    kunCount(db.orm.public.game_resource.where({ user_id: uid })),
   'game_comment.user_id': (db, uid) =>
-    db.game_comment.count({ where: { user_id: uid } }),
+    kunCount(db.orm.public.game_comment.where({ user_id: uid })),
   'game_rating.user_id': (db, uid) =>
-    db.game_rating.count({ where: { user_id: uid } })
+    kunCount(db.orm.public.game_rating.where({ user_id: uid }))
 }
 
 // 各类还剩的行数, 为 0 的类不出现。收尾时传事务客户端, 在 user 行锁下调用
@@ -48,7 +48,8 @@ export const countRemaining = async (db: PurgeCountDb, uid: number) => {
 // resource_id 与 parent_id 外键都是 ON DELETE CASCADE)。一条语句、一份快照; 评论的三个来源互有
 // 重叠, UNION 去重之后每一行只数一次
 const countCollateral = async (uid: number) => {
-  const [collateral] = await prisma.$queryRaw<AdminUserDeletionCollateral[]>`
+  const [collateral] = await prisma.query(
+    kunSql`
     WITH RECURSIVE owned_game AS (
       SELECT id FROM game WHERE user_id = ${uid}
     ),
@@ -91,16 +92,24 @@ const countCollateral = async (uid: number) => {
         WHERE fr.game_id IN (SELECT id FROM owned_game)
           AND f.user_id <> ${uid}
       )::int AS favorite`
+      .returnsRow({
+        resource: 'pg/int4@1',
+        comment: 'pg/int4@1',
+        rating: 'pg/int4@1',
+        favorite: 'pg/int4@1'
+      } satisfies Record<keyof AdminUserDeletionCollateral, 'pg/int4@1'>)
+      .build()
+  )
   return collateral
 }
 
 // 删除之前给管理员确认用 (P06-01)。remaining: 该用户名下每一类要先清除的内容现在各有多少行;
 // collateral: 会被连带删掉的别人的内容。只读: 不封禁、不留痕
 export const previewAccountDeletion = async (targetUid: number) => {
-  const user = await prisma.user.findUnique({
-    where: { id: targetUid },
-    select: { id: true }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: targetUid })
+    .select('id')
+    .first()
   if (!user) {
     return '未找到用户'
   }

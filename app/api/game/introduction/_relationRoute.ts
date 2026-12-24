@@ -34,10 +34,10 @@ export const gameRelationHandler = <
   return async ({ input }: { input: T }) => {
     const { gameId } = input
 
-    const game = await prisma.game.findUnique({
-      where: { id: gameId },
-      select: { unique_id: true }
-    })
+    const game = await prisma.orm.public.game
+      .where({ id: gameId })
+      .select('unique_id')
+      .first()
     if (!game) {
       return '未找到 Galgame'
     }

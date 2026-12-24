@@ -4,9 +4,10 @@ import path from 'path'
 import { parseArgs } from 'util'
 import {
   KUN_MIGRATIONS_DIR,
-  kunCheckPrismaDrift,
   kunConnectScratch,
+  kunExportObjects,
   kunLoadMigrationFiles,
+  kunPlanPrismaChanges,
   kunReplayIntoScratch,
   kunRunCli
 } from './lib/runtime'
@@ -44,24 +45,27 @@ kunRunCli(async () => {
   const fileName = `${version}_${slug}${values.notx ? '.notx' : ''}.sql`
 
   const client = await kunConnectScratch()
-  let drift: ReturnType<typeof kunCheckPrismaDrift>
+  let plan: ReturnType<typeof kunPlanPrismaChanges>
   try {
     await kunReplayIntoScratch(client, files)
-    drift = kunCheckPrismaDrift(process.env.KUN_DB_SCRATCH_URL)
+    plan = kunPlanPrismaChanges(
+      await kunExportObjects(client),
+      process.env.KUN_DB_SCRATCH_URL
+    )
   } finally {
     await client.end()
   }
-  // Prisma 把「数据将丢失」之类的警告写在脚本开头的块注释里, 原样带进草稿
-  const warnings = /^\s*\/\*[\s\S]*?\*\//.exec(drift.raw)?.[0].trim()
 
   const content = [
     `-- phase: ${values.phase}`,
     '-- (这里写清这个迁移做什么、为什么; post 迁移另写明回滚影响)',
     '',
-    ...(warnings ? [warnings, ''] : []),
-    ...(drift.unexpected.length > 0
-      ? drift.unexpected.map((statement) => `${statement};\n`)
-      : ['-- prisma/schema 与已有迁移没有结构差异, 在这里手写 SQL', ''])
+    ...(plan.notes.length > 0
+      ? [...plan.notes.map((note) => `-- ${note}`), '']
+      : []),
+    ...(plan.statements.length > 0
+      ? plan.statements.map((statement) => `${statement};\n`)
+      : ['-- 没有生成语句: 在这里手写 SQL', ''])
   ].join('\n')
 
   writeFileSync(path.join(KUN_MIGRATIONS_DIR, fileName), content)

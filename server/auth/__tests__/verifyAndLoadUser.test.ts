@@ -47,9 +47,11 @@ vi.mock('~/lib/redis', () => ({
   setKvsAndAddKvSetMembers: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { user: { findUnique: findUniqueMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { first: findUniqueMock }
+  })
+)
 
 vi.mock('~/server/auth/sessionCache', () => ({
   getUserSessionInvalidationKv: vi.fn(() => ({ key: 'k', value: 'v' })),
@@ -109,7 +111,7 @@ afterEach(() => {
 })
 
 describe('verifyAndLoadUser 用户缓存', () => {
-  it('缓存命中时跳过 findUnique, 用缓存值覆盖 payload', async () => {
+  it('缓存命中时不查库, 用缓存值覆盖 payload', async () => {
     getCachedAuthUserMock.mockResolvedValue({
       id: 7,
       name: 'kun-new',

@@ -8,9 +8,11 @@ const { findUniqueMock, verifyHeaderCookieMock, viewerSessionOfRequestMock } =
     viewerSessionOfRequestMock: vi.fn()
   }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { user: { findUnique: findUniqueMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { first: findUniqueMock }
+  })
+)
 vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))

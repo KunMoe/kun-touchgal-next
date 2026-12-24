@@ -40,11 +40,11 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 }))
 
 // 没有 user: 操作者取自会话 (kunRoute 的 actor), 路由不再为拼文案重查 user, 重查即抛错
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     admin_log: { create: createAdminLogMock }
-  }
-}))
+  })
+)
 
 vi.mock('~/lib/redis', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/lib/redis')>()),

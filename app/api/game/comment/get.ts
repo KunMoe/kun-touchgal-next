@@ -1,6 +1,7 @@
 import * as z from 'zod'
+import { and, or } from '@prisma/orm-postgres/orm-client'
+import { kunIntArray, kunSql, kunTables } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
-import { Prisma } from '~/prisma/generated/prisma/client'
 import { getGameCommentSchema } from '~/validations/game'
 import type { KunViewer } from '~/server/viewer/contentVisibility'
 import { withGameCommentPageCache } from '~/server/game/comment/cache'
@@ -17,6 +18,7 @@ import { isExistingGame } from '../_queries'
 import { commentDtoSelect, findCommentRoot, toGameComment } from './_dto'
 import { KUN_EMPTY_SAFE_HTML } from '~/server/render/renderKunMarkdown'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 
 // 共享缓存基线视角: status=0 公开可见, isLike 一律 false
 const PUBLIC_VIEWER: KunViewer = { uid: 0, role: 0 }
@@ -31,13 +33,13 @@ const shouldBypassCommentCache = async (gameId: number, viewer: KunViewer) => {
     return false
   }
 
-  const pendingCount = await prisma.game_comment.count({
-    where: {
+  const pendingCount = await kunCount(
+    prisma.orm.public.game_comment.where({
       game_id: gameId,
       user_id: viewer.uid,
       status: COMMENT_STATUS.pending
-    }
-  })
+    })
+  )
   return pendingCount > 0
 }
 
@@ -62,27 +64,20 @@ const resolveCurrentPage = async (
     return page
   }
 
-  const commentsBeforeTargetRoot = await prisma.game_comment.count({
-    where: {
-      game_id: gameId,
-      parent_id: null,
-      resource_id: resourceId,
-      AND: [
-        visibleWhere('comment', viewer),
-        {
-          OR: [
-            { created: { gt: rootComment.created } },
-            {
-              AND: [
-                { created: rootComment.created },
-                { id: { gt: rootComment.id } }
-              ]
-            }
-          ]
-        }
-      ]
-    }
-  })
+  const commentsBeforeTargetRoot = await kunCount(
+    prisma.orm.public.game_comment
+      .where({ game_id: gameId, parent_id: null, resource_id: resourceId })
+      .where(visibleWhere('comment', viewer))
+      .where((comment) =>
+        or(
+          comment.created.gt(rootComment.created),
+          and(
+            comment.created.eq(rootComment.created),
+            comment.id.gt(rootComment.id)
+          )
+        )
+      )
+  )
 
   return Math.floor(commentsBeforeTargetRoot / limit) + 1
 }
@@ -96,55 +91,54 @@ const buildCommentPage = async (
   viewer: KunViewer
 ): Promise<{ comments: GameComment[]; total: number }> => {
   const visibilityWhere = visibleWhere('comment', viewer)
-
-  const commentSelect = commentDtoSelect(gameId)
-
-  const rootWhere = {
-    game_id: gameId,
-    parent_id: null,
-    resource_id: resourceId,
-    ...visibilityWhere
-  }
+  const roots = prisma.orm.public.game_comment
+    .where({ game_id: gameId, parent_id: null, resource_id: resourceId })
+    .where(visibilityWhere)
 
   const [total, rootComments] = await Promise.all([
-    prisma.game_comment.count({ where: rootWhere }),
-    prisma.game_comment.findMany({
-      where: rootWhere,
-      ...kunPageSlice({ page: currentPage, limit }, [
-        { created: 'desc' },
-        { id: 'desc' }
-      ]),
-      select: commentSelect
-    })
+    kunCount(roots),
+    roots
+      .with(commentDtoSelect)
+      .with(
+        kunPageSlice({ page: currentPage, limit }, [
+          { created: 'desc' },
+          { id: 'desc' }
+        ])
+      )
+      .all()
   ])
 
   const rootIds = rootComments.map((c) => c.id)
 
   let descendantComments: typeof rootComments = []
   if (rootIds.length > 0) {
-    const descendantIdRows = await prisma.$queryRaw<{ id: number }[]>`
-      WITH RECURSIVE descendants AS (
-        SELECT id, parent_id
-        FROM game_comment
-        WHERE parent_id IN (${Prisma.join(rootIds)})
-          AND game_id = ${gameId}
-          AND ${visibleSql('comment', viewer, 'game_comment')}
-        UNION ALL
-        SELECT gc.id, gc.parent_id
-        FROM game_comment gc
-        INNER JOIN descendants d ON gc.parent_id = d.id
-        WHERE gc.game_id = ${gameId}
-          AND ${visibleSql('comment', viewer, 'gc')}
-      )
-      SELECT id FROM descendants
-    `
+    const descendantIdRows = await prisma.query(
+      kunSql`
+        WITH RECURSIVE descendants AS (
+          SELECT id, parent_id
+          FROM game_comment
+          WHERE parent_id = ANY(${kunIntArray(rootIds)})
+            AND game_id = ${gameId}
+            AND ${visibleSql('comment', viewer, 'game_comment')}
+          UNION ALL
+          SELECT gc.id, gc.parent_id
+          FROM game_comment gc
+          INNER JOIN descendants d ON gc.parent_id = d.id
+          WHERE gc.game_id = ${gameId}
+            AND ${visibleSql('comment', viewer, 'gc')}
+        )
+        SELECT id FROM descendants`
+        .returnsRow({ id: kunTables.game_comment.columns.id })
+        .build()
+    )
     const descendantIds = descendantIdRows.map((r) => r.id)
 
     if (descendantIds.length > 0) {
-      descendantComments = await prisma.game_comment.findMany({
-        where: { id: { in: descendantIds }, ...visibilityWhere },
-        select: commentSelect
-      })
+      descendantComments = await prisma.orm.public.game_comment
+        .where((comment) => comment.id.in(descendantIds))
+        .where(visibilityWhere)
+        .with(commentDtoSelect)
+        .all()
     }
   }
 
@@ -207,6 +201,7 @@ const buildCommentPage = async (
 
         return toGameComment(reply, {
           html: htmlMap.get(reply.id) ?? KUN_EMPTY_SAFE_HTML,
+          likeCount: reply.like_by,
           isLike: false,
           rootId: comment.id,
           replyToUser: !isReplyToRoot && directParent ? directParent.user : null
@@ -217,6 +212,7 @@ const buildCommentPage = async (
       comment,
       {
         html: htmlMap.get(comment.id) ?? KUN_EMPTY_SAFE_HTML,
+        likeCount: comment.like_by,
         isLike: false,
         rootId: null,
         replyToUser: null
@@ -246,10 +242,11 @@ const applyCommentLikes = async (comments: GameComment[], uid: number) => {
   }
 
   const ids = collectCommentIds(comments)
-  const likedRows = await prisma.user_game_comment_like_relation.findMany({
-    where: { user_id: uid, comment_id: { in: ids } },
-    select: { comment_id: true }
-  })
+  const likedRows = await prisma.orm.public.user_game_comment_like_relation
+    .where({ user_id: uid })
+    .where((like) => like.comment_id.in(ids))
+    .select('comment_id')
+    .all()
   const likedSet = new Set(likedRows.map((r) => r.comment_id))
 
   for (const comment of comments) {
@@ -271,14 +268,11 @@ export const getGameComment = async (
   // 不可见时整个评论区按不存在处理。同一评论区里的评论共用这一个资源, 所以只在入口判一次,
   // 下面的共享缓存与按页查询不用再带资源条件
   if (resourceId) {
-    const resource = await prisma.game_resource.findFirst({
-      where: {
-        id: resourceId,
-        game_id: gameId,
-        ...visibleWhere('resource', viewer)
-      },
-      select: { id: true }
-    })
+    const resource = await prisma.orm.public.game_resource
+      .where({ id: resourceId, game_id: gameId })
+      .where(visibleWhere('resource', viewer))
+      .select('id')
+      .first()
     if (!resource) {
       return '未找到该资源'
     }

@@ -10,8 +10,10 @@ const {
   transactionUserUpdateMock,
   transactionLedgerCreateManyMock,
   transactionGameUpdateMock,
-  transactionQueryRawMock,
+  transactionResourceLockMock,
   transactionLinkFindManyMock,
+  transactionLinkDeleteManyMock,
+  transactionLinkCreateManyMock,
   bindUploadedResourceMock,
   enqueueResourceLinkDeletionsMock,
   recalcGameTypeMock,
@@ -38,8 +40,10 @@ const {
   transactionUserUpdateMock: vi.fn(),
   transactionLedgerCreateManyMock: vi.fn(),
   transactionGameUpdateMock: vi.fn(),
-  transactionQueryRawMock: vi.fn(),
+  transactionResourceLockMock: vi.fn(),
   transactionLinkFindManyMock: vi.fn(),
+  transactionLinkDeleteManyMock: vi.fn(),
+  transactionLinkCreateManyMock: vi.fn(),
   bindUploadedResourceMock: vi.fn(),
   enqueueResourceLinkDeletionsMock: vi.fn(),
   recalcGameTypeMock: vi.fn(),
@@ -61,25 +65,29 @@ const {
 const transactionClient = {
   game_resource: {
     create: transactionResourceCreateMock,
-    update: transactionResourceUpdateMock
+    forUpdate: transactionResourceLockMock,
+    updateFirst: transactionResourceUpdateMock
   },
-  game_resource_link: { findMany: transactionLinkFindManyMock },
-  user: { update: transactionUserUpdateMock },
-  point_ledger: { createMany: transactionLedgerCreateManyMock },
-  game: { update: transactionGameUpdateMock },
-  $queryRaw: transactionQueryRawMock
+  game_resource_link: {
+    all: transactionLinkFindManyMock,
+    deleteAndCount: transactionLinkDeleteManyMock,
+    createAndCount: transactionLinkCreateManyMock
+  },
+  user: { updateFirst: transactionUserUpdateMock },
+  point_ledger: { createAndCount: transactionLedgerCreateManyMock },
+  game: { updateFirst: transactionGameUpdateMock }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findUnique: gameFindUniqueMock },
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: gameFindUniqueMock },
     game_resource: {
-      findUnique: resourceFindUniqueMock,
+      first: resourceFindUniqueMock,
       count: resourceCountMock
     },
-    $transaction: transactionMock
-  }
-}))
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/game/resource/_helper', () => ({
   bindUploadedResource: bindUploadedResourceMock,
@@ -196,12 +204,11 @@ const buildStoredResource = (overrides: Record<string, unknown> = {}) => ({
     name: 'User',
     avatar: '',
     role: 2,
-    _count: { game_resource: 1 }
+    game_resource: 1
   },
   game: { unique_id: 'game-10' },
   // 发布 / 编辑的响应与资源列表同一份 include: 点赞数与访客自己的点赞关系
-  _count: { like_by: 0 },
-  like_by: [],
+  like_by: { total: 0, mine: [] },
   ...overrides
 })
 
@@ -224,7 +231,10 @@ beforeEach(() => {
   transactionUserUpdateMock.mockResolvedValue({})
   transactionGameUpdateMock.mockResolvedValue({})
   // 行锁读回与快照一致的行以通过 update.ts 的锁下守卫复检, 维持既有用例语义
-  transactionQueryRawMock.mockResolvedValue([{ status: 0, section: 'galgame' }])
+  transactionResourceLockMock.mockResolvedValue({
+    status: 0,
+    section: 'galgame'
+  })
 })
 
 // 资源详情缓存装 status=0 的全部 section, 资源列表只列 section='patch':
@@ -283,7 +293,10 @@ describe('资源写入按 section 分派缓存失效', () => {
     resourceFindUniqueMock.mockResolvedValue(
       buildStoredResource({ section: 'patch' })
     )
-    transactionQueryRawMock.mockResolvedValue([{ status: 0, section: 'patch' }])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 0,
+      section: 'patch'
+    })
     transactionResourceUpdateMock.mockResolvedValue(buildStoredResource())
 
     await updateResource({ ...resourceInput, resourceId: 1 }, 7, 2)

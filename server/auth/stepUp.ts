@@ -111,10 +111,10 @@ export const requireStepUp = async <A extends SensitiveAction>(
     }
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: uid },
-    select: { password: true, enable_2fa: true }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: uid })
+    .select('password', 'enable_2fa')
+    .first()
   if (!user) {
     return fail('invalid', '用户不存在')
   }

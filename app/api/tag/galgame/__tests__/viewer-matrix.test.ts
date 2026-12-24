@@ -106,12 +106,12 @@ const LOADER_PARAMS: Parameters<typeof kunGetTagPageDataActions>[0] = {
 const EMPTY_LIST = { galgames: [], total: 0 }
 const INDEX_HITS = [3, 1]
 
-// Prisma 降级路径: 年月为 all、minRatingCount 0, game 条件只剩可见性
-const prismaQueries = (game: object) => {
-  const where = { tag_id: 13, game }
+// Prisma 降级路径: 年月为 all、minRatingCount 0, 除标签关联外只剩可见性
+const prismaQueries = (game: { tag?: object }) => {
+  const where = { ...game, tag: { ...game.tag, some: { tag_id: 13 } } }
   return [
-    { call: 'game_tag_relation.findMany', where },
-    { call: 'game_tag_relation.count', where }
+    { call: 'game.count', where },
+    { call: 'game.all', where }
   ]
 }
 

@@ -10,9 +10,11 @@ vi.mock('~/lib/s3', () => ({ s3: { send: sendMock } }))
 vi.mock('~/server/storage/references', () => ({
   isS3ObjectReferenced: isReferencedMock
 }))
-vi.mock('~/prisma/index', () => ({
-  prisma: { s3_deletion_outbox: { findUnique: outboxFindUniqueMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    s3_deletion_outbox: { first: outboxFindUniqueMock }
+  })
+)
 
 import { ListObjectsV2Command } from '@aws-sdk/client-s3'
 import { auditResourceS3Orphans } from '~/scripts/auditResourceS3Orphans'

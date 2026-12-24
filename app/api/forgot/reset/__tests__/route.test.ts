@@ -24,23 +24,25 @@ const db = vi.hoisted(() => {
     queries,
     prisma: {
       user: {
-        findUnique: async (args: { where: { id: number } }) => {
-          queries.push(`findUnique ${JSON.stringify(args)}`)
+        first: async (args: { where: { id: number } }) => {
+          queries.push(`first ${JSON.stringify(args)}`)
           const row = users.get(args.where.id)
           return row ? { ...row } : null
         },
         // 凭据经 applyKunCredentialChange 写: 只按 id 的平铺 WHERE
-        updateMany: async (args: {
+        updateAndCount: async (args: {
           where: { id: number }
           data: Partial<Row>
         }) => {
-          queries.push(`updateMany ${JSON.stringify(Object.keys(args.data))}`)
+          queries.push(
+            `updateAndCount ${JSON.stringify(Object.keys(args.data))}`
+          )
           const row = users.get(args.where.id)
           if (!row) {
-            return { count: 0 }
+            return 0
           }
           users.set(row.id, { ...row, ...args.data })
-          return { count: 1 }
+          return 1
         }
       }
     }
@@ -48,7 +50,11 @@ const db = vi.hoisted(() => {
 })
 
 vi.mock('~/lib/redis', () => redis.module)
-vi.mock('~/prisma/index', () => ({ prisma: db.prisma }))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule(
+    db.prisma
+  )
+)
 
 import {
   mintKunSessionToken,
@@ -180,11 +186,11 @@ describe('POST /api/forgot/reset', () => {
       await expect(verifyPassword(NEW_PASSWORD, stored)).resolves.toBe(true)
       // 新密码与安全戳在同一条语句里写入 (重置之后签发早于它的令牌一律作废)
       expect(db.queries).toEqual([
-        `findUnique ${JSON.stringify({
+        `first ${JSON.stringify({
           where: { id: UID },
           select: { id: true, email: true }
         })}`,
-        'updateMany ["password","security_stamp"]'
+        'updateAndCount ["password","security_stamp"]'
       ])
       expect(db.users.get(UID)!.security_stamp).toBeInstanceOf(Date)
       expect(redis.has(resetKey(token))).toBe(false)

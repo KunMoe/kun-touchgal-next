@@ -101,7 +101,7 @@ const userRows = (ids: number[]): UserRow[] =>
     enable_email_notice: true
   }))
 
-const selectRecipients = ({ where, take }: any) =>
+const selectRecipients = ({ where, limit }: any) =>
   users
     .filter(
       (user) =>
@@ -110,7 +110,7 @@ const selectRecipients = ({ where, take }: any) =>
         user.enable_email_notice === where.enable_email_notice
     )
     .sort((a, b) => a.id - b.id)
-    .slice(0, take)
+    .slice(0, limit)
     .map(({ id, email }) => ({ id, email }))
 
 const applyCampaignUpdate = ({ where, data }: any) => {
@@ -122,7 +122,7 @@ const applyCampaignUpdate = ({ where, data }: any) => {
         item.cursor_user_id === where.cursor_user_id)
   )
   if (!row) {
-    return { count: 0 }
+    return 0
   }
   const target = row as unknown as Record<string, unknown>
   for (const [key, value] of Object.entries<any>(data)) {
@@ -134,11 +134,11 @@ const applyCampaignUpdate = ({ where, data }: any) => {
         ? (target[key] as number) + value.increment
         : value
   }
-  return { count: 1 }
+  return 1
 }
 
 const installFakeDatabase = () => {
-  rec.on('mail_campaign.findFirst', ({ where, orderBy }: any) => {
+  rec.on('mail_campaign.first', ({ where, orderBy }: any) => {
     const matched = campaigns.filter(
       (item) =>
         statusMatches(item, where?.status) &&
@@ -146,18 +146,19 @@ const installFakeDatabase = () => {
           item.site_origin === where.site_origin)
     )
     // 没给 orderBy 就按表里的先后, 给了才排序: 「取最早的那个」靠的是调用方写的 orderBy
-    if (orderBy?.id) {
-      matched.sort((a, b) => (orderBy.id === 'asc' ? a.id - b.id : b.id - a.id))
+    const direction = orderBy?.[0].id
+    if (direction) {
+      matched.sort((a, b) => (direction === 'asc' ? a.id - b.id : b.id - a.id))
     }
     return matched[0] ? { ...matched[0] } : null
   })
-  rec.on('mail_campaign.findUniqueOrThrow', ({ where }: any) => ({
+  rec.on('mail_campaign.firstOrThrow', ({ where }: any) => ({
     ...campaigns.find((item) => item.id === where.id)
   }))
-  rec.on('mail_campaign.findMany', ({ take }: any) =>
+  rec.on('mail_campaign.all', ({ limit }: any) =>
     [...campaigns]
       .sort((a, b) => b.id - a.id)
-      .slice(0, take)
+      .slice(0, limit)
       .map((row) => ({
         ...row,
         creator: row.created_by
@@ -165,7 +166,7 @@ const installFakeDatabase = () => {
           : null
       }))
   )
-  rec.on('mail_campaign.updateMany', applyCampaignUpdate)
+  rec.on('mail_campaign.updateAndCount', applyCampaignUpdate)
   rec.on('mail_campaign.create', ({ data }: any) => {
     const row = campaignRow({
       id: Math.max(0, ...campaigns.map((item) => item.id)) + 1,
@@ -174,8 +175,8 @@ const installFakeDatabase = () => {
     campaigns.push(row)
     return { id: row.id }
   })
-  rec.on('user.findMany', selectRecipients)
-  rec.on('user.findFirst', () => {
+  rec.on('user.all', selectRecipients)
+  rec.on('user.first', () => {
     const [newest] = [...users].sort((a, b) => b.id - a.id)
     return newest ? { id: newest.id } : null
   })
@@ -241,7 +242,7 @@ describe('runCampaignStep 推进', () => {
       kind: 'idle'
     })
 
-    expect(statementsNamed('user.findMany')).toHaveLength(0)
+    expect(statementsNamed('user.all')).toHaveLength(0)
     expect(sendKunEmailMock).not.toHaveBeenCalled()
   })
 
@@ -283,14 +284,14 @@ describe('runCampaignStep 推进', () => {
 
     await runCampaignStep({ signal: neverAborted() })
 
-    expect(statementsNamed('user.findMany')).toEqual(
+    expect(statementsNamed('user.all')).toEqual(
       [0, 6, 10].map((cursor) => ({
         where: {
           id: { gt: cursor, lte: 50 },
           enable_email_notice: true
         },
-        orderBy: { id: 'asc' },
-        take: 3,
+        orderBy: [{ id: 'asc' }],
+        limit: 3,
         select: { id: true, email: true }
       }))
     )
@@ -559,7 +560,7 @@ describe('runCampaignStep 取消、重叠与中断', () => {
     campaigns = [campaignRow()]
     users = userRows([1, 2, 3, 4, 5, 6])
     let fetches = 0
-    rec.on('user.findMany', (args: any) => {
+    rec.on('user.all', (args: any) => {
       if (++fetches === 2) {
         campaigns[0].status = 'cancelled'
       }
@@ -599,7 +600,7 @@ describe('runCampaignStep 取消、重叠与中断', () => {
     })
 
     expect(mailedAddresses()).toHaveLength(3)
-    expect(statementsNamed('user.findMany')).toHaveLength(1)
+    expect(statementsNamed('user.all')).toHaveLength(1)
     expect(campaigns[0]).toMatchObject({
       status: 'cancelled',
       cursor_user_id: 3,
@@ -673,7 +674,7 @@ describe('runCampaignStep 取消、重叠与中断', () => {
   it('收件范围已经发完、收尾时任务却被取消了: 不标完成, 也不记日志', async () => {
     campaigns = [campaignRow({ cursor_user_id: 3, sent: 3 })]
     users = userRows([1, 2, 3])
-    rec.on('user.findMany', () => {
+    rec.on('user.all', () => {
       campaigns[0].status = 'cancelled'
       return []
     })
@@ -693,7 +694,7 @@ describe('runCampaignStep 取消、重叠与中断', () => {
   it('库此刻写不进去: 认领抛错, 这一批一封都不发', async () => {
     campaigns = [campaignRow()]
     users = userRows([1, 2, 3])
-    rec.on('mail_campaign.updateMany', () => {
+    rec.on('mail_campaign.updateAndCount', () => {
       throw new Error('cannot execute UPDATE in a read-only transaction')
     })
 
@@ -708,7 +709,7 @@ describe('runCampaignStep 取消、重叠与中断', () => {
     campaigns = [campaignRow()]
     users = userRows([1, 2, 3, 4, 5])
     let updates = 0
-    rec.on('mail_campaign.updateMany', (args: any) => {
+    rec.on('mail_campaign.updateAndCount', (args: any) => {
       // 第一条是认领, 第二条是推进
       if (++updates === 2) {
         throw new Error('connection terminated')
@@ -781,12 +782,10 @@ describe('createCampaign', () => {
     await createCampaign(input, ADMIN)
 
     const [lock, ...rest] = rec.labels()
-    expect(lock).toBe(
-      '$executeRaw: SELECT pg_advisory_xact_lock(?::int, ?::int)'
-    )
+    expect(lock).toBe('execute: SELECT pg_advisory_xact_lock(?, ?)')
     expect(rec.argsOf(lock)).toEqual([[481005, 0]])
-    expect(rest[0]).toBe('mail_campaign.findFirst')
-    expect(statementsNamed('mail_campaign.findFirst')[0].where).toEqual({
+    expect(rest[0]).toBe('mail_campaign.first')
+    expect(statementsNamed('mail_campaign.first')[0].where).toEqual({
       status: { in: ['sending', 'paused'] }
     })
   })
@@ -797,13 +796,13 @@ describe('createCampaign', () => {
     await createCampaign(input, ADMIN)
 
     expect(rec.labels()).toEqual([
-      '$executeRaw: SELECT pg_advisory_xact_lock(?::int, ?::int)',
-      'mail_campaign.findFirst',
+      'execute: SELECT pg_advisory_xact_lock(?, ?)',
+      'mail_campaign.first',
       'mail_campaign.create',
       'admin_log.create'
     ])
     expect(rec.outside.map((statement) => statement.label)).toEqual([
-      'user.findFirst',
+      'user.first',
       'user.count'
     ])
   })
@@ -833,7 +832,7 @@ describe('createCampaign', () => {
     expect(rec.attempts).toHaveLength(1)
     // 建任务这一步不发信, 也不去取收件人
     expect(sendKunEmailMock).not.toHaveBeenCalled()
-    expect(statementsNamed('user.findMany')).toHaveLength(0)
+    expect(statementsNamed('user.all')).toHaveLength(0)
     expect(committedLogs()).toEqual([
       {
         type: 'create',
@@ -1022,8 +1021,8 @@ describe('listCampaigns', () => {
         finished: null
       }
     ])
-    const [query] = statementsNamed('mail_campaign.findMany')
-    expect(query.orderBy).toEqual({ id: 'desc' })
+    const [query] = statementsNamed('mail_campaign.all')
+    expect(query.orderBy).toEqual([{ id: 'desc' }])
     expect(query.select).not.toHaveProperty('content_html')
   })
 })

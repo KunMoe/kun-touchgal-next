@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 import type * as z from 'zod'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { foreignKeyViolation } from '~/prisma/__tests__/support/dbErrors'
 
 const {
   parsePutBodyMock,
@@ -43,23 +44,23 @@ const {
 }))
 
 const transactionClient = {
-  $executeRaw: executeRawMock,
+  execute: executeRawMock,
   game_rating_like: {
-    deleteMany: likeDeleteManyMock,
-    createMany: likeCreateManyMock,
-    delete: likeDeleteMock,
+    deleteAndCount: likeDeleteManyMock,
+    createAndCount: likeCreateManyMock,
+    deleteFirst: likeDeleteMock,
     create: likeCreateMock
   },
   user_message: {
-    deleteMany: messageDeleteManyMock
+    deleteAndCount: messageDeleteManyMock
   },
   user: {
-    update: userUpdateMock
+    updateFirst: userUpdateMock
   },
   point_ledger: {
-    createMany: ledgerCreateManyMock,
-    findFirst: ledgerFindFirstMock,
-    delete: ledgerDeleteMock
+    createAndCount: ledgerCreateManyMock,
+    first: ledgerFindFirstMock,
+    deleteFirst: ledgerDeleteMock
   }
 }
 
@@ -92,13 +93,13 @@ vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: invalidateUnreadMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_rating: { findUnique: ratingFindUniqueMock },
-    game_rating_like: { findUnique: likeFindUniqueMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_rating: { first: ratingFindUniqueMock },
+    game_rating_like: { first: likeFindUniqueMock },
+    transaction: transactionMock
+  })
+)
 
 import { PUT } from '~/app/api/game/rating/like/route'
 
@@ -120,11 +121,11 @@ beforeEach(() => {
     game: { unique_id: 'kun123', name: 'Test Galgame' }
   })
   executeRawMock.mockResolvedValue(1)
-  likeDeleteManyMock.mockResolvedValue({ count: 0 })
-  likeCreateManyMock.mockResolvedValue({ count: 1 })
-  messageDeleteManyMock.mockResolvedValue({ count: 1 })
+  likeDeleteManyMock.mockResolvedValue(0)
+  likeCreateManyMock.mockResolvedValue(1)
+  messageDeleteManyMock.mockResolvedValue(1)
   userUpdateMock.mockResolvedValue({})
-  ledgerCreateManyMock.mockResolvedValue({ count: 1 })
+  ledgerCreateManyMock.mockResolvedValue(1)
   ledgerFindFirstMock.mockResolvedValue({ id: 31, created: new Date() })
   createDedupMessageMock.mockResolvedValue(undefined)
   invalidateUserSessionMock.mockResolvedValue(undefined)
@@ -145,7 +146,7 @@ describe('PUT /api/game/rating/like', () => {
     expect(likeCreateManyMock).toHaveBeenCalledTimes(1)
   })
 
-  it('isLike=true likes via createMany(skipDuplicates) inside the transaction, never deleting', async () => {
+  it('isLike=true inserts the like with onConflict: skip inside the transaction, never deleting', async () => {
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe(true)
 
@@ -157,8 +158,8 @@ describe('PUT /api/game/rating/like', () => {
     // 期望状态: 意图来自请求, 不先删一次看 count 再决定加还是减
     expect(likeDeleteManyMock).not.toHaveBeenCalled()
     expect(likeCreateManyMock).toHaveBeenCalledWith({
-      data: { game_rating_id: 5, user_id: 99 },
-      skipDuplicates: true
+      data: [{ game_rating_id: 5, user_id: 99 }],
+      onConflict: 'skip'
     })
     expect(userUpdateMock).toHaveBeenCalledWith({
       where: { id: 1 },
@@ -179,7 +180,7 @@ describe('PUT /api/game/rating/like', () => {
         recipient_id: 1,
         link: RATING_LINK
       },
-      transactionClient
+      kunTxDouble(transactionClient)
     )
     // 通知随事务落库后才失效作者未读缓存 (L-01): 事务内失效会被并发读回填旧值
     expect(invalidateUnreadMock).toHaveBeenCalledWith(1)
@@ -188,9 +189,9 @@ describe('PUT /api/game/rating/like', () => {
     )
   })
 
-  it('isLike=false unlikes via deleteMany without issuing a create', async () => {
+  it('isLike=false deletes the like without issuing a create', async () => {
     parsePutBodyMock.mockResolvedValue({ ratingId: 5, isLike: false })
-    likeDeleteManyMock.mockResolvedValue({ count: 1 })
+    likeDeleteManyMock.mockResolvedValue(1)
 
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe(false)
@@ -218,7 +219,7 @@ describe('PUT /api/game/rating/like', () => {
 
   // 重试、陈旧按钮、另一个标签页发来的同一意图: 已处于目标状态, count 为 0, 通知与萌萌点都不动
   it('isLike=true when already liked is a no-op: no notice, no point, still answers true', async () => {
-    likeCreateManyMock.mockResolvedValue({ count: 0 })
+    likeCreateManyMock.mockResolvedValue(0)
 
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe(true)
@@ -233,7 +234,7 @@ describe('PUT /api/game/rating/like', () => {
   // D09-01: 陈旧按钮把「已取消」再发一次, 不会扣作者第二次萌萌点
   it('isLike=false when not liked is a no-op: nothing created, no notice touched, no point', async () => {
     parsePutBodyMock.mockResolvedValue({ ratingId: 5, isLike: false })
-    likeDeleteManyMock.mockResolvedValue({ count: 0 })
+    likeDeleteManyMock.mockResolvedValue(0)
 
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe(false)
@@ -259,13 +260,8 @@ describe('PUT /api/game/rating/like', () => {
     expect(transactionMock).not.toHaveBeenCalled()
   })
 
-  it('returns a business message when the rating vanishes concurrently (P2003)', async () => {
-    transactionMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('FK violation', {
-        code: 'P2003',
-        clientVersion: 'test'
-      })
-    )
+  it('returns a business message when the rating vanishes concurrently (foreign key violation)', async () => {
+    transactionMock.mockRejectedValue(foreignKeyViolation())
 
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe('评价不存在')
@@ -273,7 +269,7 @@ describe('PUT /api/game/rating/like', () => {
     expect(invalidateUnreadMock).not.toHaveBeenCalled()
   })
 
-  it('rethrows non-P2003 transaction failures', async () => {
+  it('rethrows transaction failures other than a foreign key violation', async () => {
     transactionMock.mockRejectedValue(new Error('connection reset'))
 
     await expect(PUT(mockRequest)).rejects.toThrow('connection reset')

@@ -3,7 +3,8 @@ import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { prisma } from '~/prisma/index'
+import { or } from '@prisma/orm-postgres/orm-client'
+import { closePrisma, prisma } from '~/prisma/index'
 import { redis } from '~/lib/redis'
 import {
   PURCHASE_SECTION_MARKER,
@@ -11,6 +12,8 @@ import {
   planPurchaseSections
 } from '~/migration/purchaseSection/plan'
 import { recordKunChanges } from '~/server/cache/publish'
+import { containsPattern } from '~/server/db/likePattern'
+import { kunExisting } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
 import { enqueueSearchOutbox } from '~/server/search/sync'
 import type { PurchasePlan } from '~/migration/purchaseSection/plan'
@@ -167,16 +170,11 @@ const applyPlan = async (row: Candidate, plan: MigratePlan) => {
         const { tx } = ctx
         // FOR UPDATE: 要回填的 dlsite_code / steam_id 是唯一索引列 (LOCK_PROTOCOL 规则 M, 与
         // app/api/edit/update.ts 同一个理由)。之后只写这一行与它的出箱行, 不碰内容行与 user 行
-        await tx.$executeRaw`SELECT id FROM game WHERE id = ${row.id} FOR UPDATE`
-        const current = await tx.game.findUnique({
-          where: { id: row.id },
-          select: {
-            introduction: true,
-            dlsite_code: true,
-            steam_id: true,
-            official_link: true
-          }
-        })
+        const current = await tx.orm.public.game
+          .where({ id: row.id })
+          .select('introduction', 'dlsite_code', 'steam_id', 'official_link')
+          .forUpdate()
+          .first()
         // 规划是照锁外读到的那一份算的: 其间有人编辑过, 删段的偏移与对账的结论都不作数
         if (
           !current ||
@@ -188,18 +186,19 @@ const applyPlan = async (row: Candidate, plan: MigratePlan) => {
           ctx.fail('预读之后条目被改动或删除, 重跑即可')
         }
 
-        await tx.game.update({
-          where: { id: row.id },
-          // undefined 的列不动
-          data: {
-            introduction: plan.introduction,
-            dlsite_code: plan.update.dlsiteCode,
-            steam_id: plan.update.steamId,
-            official_link: plan.update.officialLink
-          },
-          // 不写的话 RETURNING 把整行 (连同简介) 再读回来一遍
-          select: { id: true }
-        })
+        kunExisting(
+          await tx.orm.public.game
+            .where({ id: row.id })
+            // 不写的话 RETURNING 把整行 (连同简介) 再读回来一遍
+            .select('id')
+            // undefined 的列不动
+            .updateFirst({
+              introduction: plan.introduction,
+              dlsite_code: plan.update.dlsiteCode,
+              steam_id: plan.update.steamId,
+              official_link: plan.update.officialLink
+            })
+        )
         await enqueueSearchOutbox(tx, row.id)
         recordKunChanges(ctx, [
           { kind: 'game', gameId: row.id, uniqueId: row.unique_id }
@@ -208,7 +207,7 @@ const applyPlan = async (row: Candidate, plan: MigratePlan) => {
       {
         // 占用表是开始时读的: 其间编号被别的条目拿走, 由唯一索引在这里拦下
         violations: {
-          P2002: '要回填的编号在预读之后被别的条目占用, 重跑即可'
+          unique: '要回填的编号在预读之后被别的条目占用, 重跑即可'
         }
       }
     )
@@ -247,12 +246,12 @@ const migratePurchaseSections = async () => {
 
   // 全部条目已有的编号: 候选要回填的编号挂在别的条目上时填不进来 (唯一索引)
   const table = createPurchaseClaimTable()
-  const holders = await prisma.game.findMany({
-    where: {
-      OR: [{ dlsite_code: { not: null } }, { steam_id: { not: null } }]
-    },
-    select: { id: true, dlsite_code: true, steam_id: true }
-  })
+  const holders = await prisma.orm.public.game
+    .where((game) =>
+      or(game.dlsite_code.isNotNull(), game.steam_id.isNotNull())
+    )
+    .select('id', 'dlsite_code', 'steam_id')
+    .all()
   for (const holder of holders) {
     table.hold(holder.id, {
       dlsiteCode: holder.dlsite_code,
@@ -262,11 +261,13 @@ const migratePurchaseSections = async () => {
 
   // 候选取宽: 提到这个词的都读出来, 认不出的进报告。先定下 id 的名单再分批读正文,
   // 处理过的条目不再命中这个条件, 名单不随处理进度变
-  const candidates = await prisma.game.findMany({
-    where: { introduction: { contains: PURCHASE_SECTION_MARKER } },
-    select: { id: true },
-    orderBy: { id: 'asc' }
-  })
+  const candidates = await prisma.orm.public.game
+    .where((game) =>
+      game.introduction.like(containsPattern(PURCHASE_SECTION_MARKER))
+    )
+    .select('id')
+    .orderBy((game) => game.id.asc())
+    .all()
   counts.candidates = candidates.length
   console.log(`[${mode}] 候选 ${candidates.length} 条`)
 
@@ -276,23 +277,23 @@ const migratePurchaseSections = async () => {
     offset < candidates.length && !stopped;
     offset += PAGE_SIZE
   ) {
-    const rows: Candidate[] = await prisma.game.findMany({
-      where: {
-        id: {
-          in: candidates.slice(offset, offset + PAGE_SIZE).map((row) => row.id)
-        }
-      },
-      select: {
-        id: true,
-        unique_id: true,
-        name: true,
-        introduction: true,
-        dlsite_code: true,
-        steam_id: true,
-        official_link: true
-      },
-      orderBy: { id: 'asc' }
-    })
+    const rows: Candidate[] = await prisma.orm.public.game
+      .where((game) =>
+        game.id.in(
+          candidates.slice(offset, offset + PAGE_SIZE).map((row) => row.id)
+        )
+      )
+      .select(
+        'id',
+        'unique_id',
+        'name',
+        'introduction',
+        'dlsite_code',
+        'steam_id',
+        'official_link'
+      )
+      .orderBy((game) => game.id.asc())
+      .all()
 
     for (const row of rows) {
       counts.scanned++
@@ -355,7 +356,7 @@ migratePurchaseSections()
   .finally(async () => {
     // 中途抛错也把已经攒下的记录写出来
     writeReport()
-    await prisma.$disconnect()
+    await closePrisma()
     // lazyConnect 的 redis 一旦被缓存失效触发建连, 不断开进程不退出
     redis.disconnect()
   })

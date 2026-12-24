@@ -16,7 +16,7 @@ import { recordContentChanges } from '~/server/content/changes'
 import { applyContentGuard } from '~/server/content/guard'
 import { lockGameRows } from '~/server/db/locks'
 import { revokeCredits } from '~/server/points/account'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunRow } from '~/prisma/builder'
 import type { ResourceStatus } from '~/constants/contentStatus'
 import type { ContentGuard, SkippedContent } from '~/server/content/guard'
 import type { KunTxContext } from '~/server/db/tx'
@@ -26,7 +26,9 @@ import type { KunTxContext } from '~/server/db/tx'
 
 export type ResourceRemovalGuard = ContentGuard<ResourceStatus>
 
-type ResourceRow = Prisma.game_resourceGetPayload<{ include: { links: true } }>
+type ResourceRow = KunRow<'game_resource'> & {
+  links: KunRow<'game_resource_link'>[]
+}
 
 export type SkippedResource = SkippedContent<ResourceStatus>
 
@@ -48,19 +50,19 @@ export const planResourceRemoval = async (
   }
 ): Promise<ResourceRemovalPlan> => {
   // 升序锁资源行: 与编辑、审核裁决的 FOR UPDATE 互斥, 批与批之间不会在资源行上反序
-  const locked = await tx.$queryRaw<Array<{ id: number }>>`
-    SELECT id
-    FROM game_resource
-    WHERE id = ANY(${ids}::int[])
-    ORDER BY id
-    FOR UPDATE`
+  const locked = await tx.orm.public.game_resource
+    .where((resource) => resource.id.in(ids))
+    .select('id')
+    .orderBy((resource) => resource.id.asc())
+    .forUpdate()
+    .all()
   // 锁下重读行与链接: 守卫、S3 入队与提交后的缓存失效都以删除瞬间的状态为准。事务外
   // 的快照与删除之间, 并发编辑会重绑 s3 对象, 并发的初审通过 / 隐藏会改 status
   const current = locked.length
-    ? await tx.game_resource.findMany({
-        where: { id: { in: locked.map((row) => row.id) } },
-        include: { links: true }
-      })
+    ? await tx.orm.public.game_resource
+        .where((resource) => resource.id.in(locked.map((row) => row.id)))
+        .include('links')
+        .all()
     : []
   const { passed: rows, skipped } = applyContentGuard(
     ids,
@@ -72,12 +74,12 @@ export const planResourceRemoval = async (
   // resource_id 取自父评论 (comment/create.ts), 所以按 resource_id 锁得到整棵子树; 库里没有
   // 这条约束, 生产库 2026-11-29 核对过没有不一致的行
   if (rows.length) {
-    await tx.$executeRaw`
-      SELECT id
-      FROM game_comment
-      WHERE resource_id = ANY(${rows.map((row) => row.id)}::int[])
-      ORDER BY id
-      FOR UPDATE`
+    await tx.orm.public.game_comment
+      .where((comment) => comment.resource_id.in(rows.map((row) => row.id)))
+      .select('id')
+      .orderBy((comment) => comment.id.asc())
+      .forUpdate()
+      .all()
   }
   // 删除公开资源会触发计数触发器去改 game 行, 之后还要逐个游戏重算聚合
   await lockGameRows(tx, [...new Set(rows.map((row) => row.game_id))])
@@ -99,7 +101,9 @@ export const executeResourceRemoval = async (
   // 资源评论随外键级联删除。它们的站内信须在删除前清 (之后无从收集); 审核任务与申诉用删除前
   // 收集的评论 id、在删除之后清 (LOCK_PROTOCOL 规则 S), 与资源自己的任务与申诉一起
   const commentIds = await cleanupResourceCommentNotifications(tx, deletedIds)
-  await tx.game_resource.deleteMany({ where: { id: { in: deletedIds } } })
+  await tx.orm.public.game_resource
+    .where((resource) => resource.id.in(deletedIds))
+    .deleteAndCount()
   await purgeContentDerivatives(tx, {
     resource: deletedIds,
     ...(commentIds.length ? { comment: commentIds } : {})

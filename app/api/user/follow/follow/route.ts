@@ -12,17 +12,17 @@ const followUser = async (uid: number, currentUserUid: number) => {
   const failure = await kunTx(
     'user.follow',
     async ({ tx: prisma }) => {
-      // skipDuplicates 幂等: 多标签页/并发重复关注返回成功而非 P2002 → 500,
+      // onConflict: 'skip' 幂等: 多标签页/并发重复关注返回成功而非撞唯一约束 → 500,
       // 客户端状态自然收敛为「已关注」; count 守卫使重复请求不发通知
-      const { count } = await prisma.user_follow_relation.createMany({
-        data: [
+      const count = await prisma.orm.public.user_follow_relation.createAndCount(
+        [
           {
             follower_id: currentUserUid,
             following_id: uid
           }
         ],
-        skipDuplicates: true
-      })
+        { onConflict: 'skip' }
+      )
 
       if (count) {
         await createDedupMessage(
@@ -38,9 +38,9 @@ const followUser = async (uid: number, currentUserUid: number) => {
       }
     },
     // 外键命中 = 用户不存在或被并发注销. 事务内 follower_id / following_id /
-    // user_message 两侧外键任一违规都归结为此, 不读 meta 区分 (adapter 下不可靠,
-    // 且两种都是「用户不存在」). 取舍同 game/comment/like/route.ts
-    { violations: { P2003: '未找到用户' } }
+    // user_message 两侧外键任一违规都归结为此, 不区分约束名 (两种都是「用户不存在」).
+    // 取舍同 game/comment/like/route.ts
+    { violations: { foreignKey: '未找到用户' } }
   )
 
   if (typeof failure === 'string') {

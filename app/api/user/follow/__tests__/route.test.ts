@@ -29,14 +29,14 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     user_follow_relation: {
-      findMany: relationFindManyMock,
+      all: relationFindManyMock,
       count: relationCountMock
     }
-  }
-}))
+  })
+)
 
 import { GET as getFollowerRoute } from '~/app/api/user/follow/follower/route'
 import { GET as getFollowingRoute } from '~/app/api/user/follow/following/route'
@@ -69,7 +69,8 @@ const seedFollowerQuery = () => {
             name: 'Alice',
             avatar: '/alice.webp',
             bio: 'alpha',
-            _count: { followed_by: 1, follows: 3 }
+            followed_by: 1,
+            follows: 3
           }
         },
         {
@@ -78,7 +79,8 @@ const seedFollowerQuery = () => {
             name: 'Bob',
             avatar: '/bob.webp',
             bio: 'beta',
-            _count: { followed_by: 0, follows: 4 }
+            followed_by: 0,
+            follows: 4
           }
         }
       ]
@@ -107,7 +109,8 @@ const seedFollowingQuery = () => {
             name: 'Carol',
             avatar: '/carol.webp',
             bio: 'gamma',
-            _count: { followed_by: 2, follows: 8 }
+            followed_by: 2,
+            follows: 8
           }
         },
         {
@@ -116,7 +119,8 @@ const seedFollowingQuery = () => {
             name: 'Dave',
             avatar: '/dave.webp',
             bio: 'delta',
-            _count: { followed_by: 0, follows: 5 }
+            followed_by: 0,
+            follows: 5
           }
         }
       ]
@@ -154,23 +158,20 @@ describe('GET /api/user/follow/follower', () => {
     await response.json()
 
     expect(relationFindManyMock).toHaveBeenNthCalledWith(1, {
-      take: 2,
-      skip: 0,
+      limit: 2,
+      offset: 0,
       orderBy: [{ id: 'asc' }],
       where: { following_id: 7 },
       select: {
+        id: true,
         follower: {
           select: {
             id: true,
             name: true,
             avatar: true,
             bio: true,
-            _count: {
-              select: {
-                followed_by: true,
-                follows: true
-              }
-            }
+            followed_by: { count: true },
+            follows: { count: true }
           }
         }
       }
@@ -238,23 +239,20 @@ describe('GET /api/user/follow/following', () => {
     await response.json()
 
     expect(relationFindManyMock).toHaveBeenNthCalledWith(1, {
-      take: 2,
-      skip: 0,
+      limit: 2,
+      offset: 0,
       orderBy: [{ id: 'asc' }],
       where: { follower_id: 7 },
       select: {
+        id: true,
         following: {
           select: {
             id: true,
             name: true,
             avatar: true,
             bio: true,
-            _count: {
-              select: {
-                followed_by: true,
-                follows: true
-              }
-            }
+            followed_by: { count: true },
+            follows: { count: true }
           }
         }
       }

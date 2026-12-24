@@ -15,9 +15,11 @@ const {
 
 vi.mock('~/lib/redis', () => ({ setKvIfAbsent: setKvIfAbsentMock }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { user: { findUnique: findUniqueMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { first: findUniqueMock }
+  })
+)
 
 vi.mock('~/server/auth/attemptBudget', () => ({
   reserveAttempt: reserveAttemptMock,

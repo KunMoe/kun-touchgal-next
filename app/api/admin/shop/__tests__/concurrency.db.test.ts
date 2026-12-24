@@ -8,13 +8,19 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
 import { createShopDbHarness } from '~/app/api/shop/__tests__/shopDbHarness'
+import { containsPattern } from '~/server/db/likePattern'
+import { kunCount } from '~/server/db/rows'
 import type { KunTx } from '~/prisma/index'
 
 // 后台的三条写路径 (导入码、改商品、清理码) 彼此之间与同在途购买在真实 PostgreSQL 上相撞 (运行方式见
 // server/db/__tests__/dbContract.ts), 核对 server/db/locks.ts 的 LOCK_PROTOCOL 规则 G 的前提:
-// - 导入: 解析器排好序之后一条 createMany({ skipDuplicates }), 两次有交集的导入不互等成环
+// - 导入: 解析器排好序之后一条 INSERT … ON CONFLICT DO NOTHING, 两次有交集的导入不互等成环
 // - 改商品: 非键 UPDATE, 与购买写订单时外键检查对商品行取的 KEY SHARE 相容, 不等购买提交
 // - 清理: 一条平铺 WHERE 的 DELETE, 等在途认领的那一行, 提交之后复检跳过, 其余照删
 // 购买一侧的并发结果在 app/api/shop/order/__tests__/service.db.test.ts
@@ -66,16 +72,16 @@ describe.skipIf(!dbContractUrl)(
     })
 
     afterAll(async () => {
-      await prisma?.$disconnect()
+      await closeDbContract()
     })
 
     const buy = (uid: number, offerId: number, price = 10) =>
       purchaseShopOffer({ offerId, price, requestKey: randomUUID() }, uid)
 
-    // 让下一次购买停在「订单已写入、事务未提交」: 包一层 prisma.$transaction, 把回调拿到的事务
-    // 客户端换成只拦 shop_order.create 的代理。真的 create (INSERT 与读回) 做完之后, 等 release
-    // 才把结果交回购买。停住的这一刻, 购买已经对商品行取了外键检查的 KEY SHARE, 对认领到的码行
-    // 持有 FOR UPDATE, 两把锁都要到提交才放。只拦第一次 create, 别的事务原样放过
+    // 让下一次购买停在「订单已写入、事务未提交」: 包一层 prisma.transaction, 把回调拿到的事务
+    // 客户端换成只拦 shop_order 上那次 create 的代理。真的 create (INSERT 与读回) 做完之后, 等
+    // release 才把结果交回购买。停住的这一刻, 购买已经对商品行取了外键检查的 KEY SHARE, 对认领到
+    // 的码行持有 FOR UPDATE, 两把锁都要到提交才放。只拦第一次 create, 别的事务原样放过
     const pauseAfterOrderInsert = () => {
       let markInserted = () => {}
       const inserted = new Promise<void>((resolve) => {
@@ -87,44 +93,65 @@ describe.skipIf(!dbContractUrl)(
       })
       let armed = true
 
-      const pausingCreate =
-        (create: (args: unknown) => Promise<unknown>) =>
-        async (args: unknown) => {
-          armed = false
-          const row = await create(args)
-          markInserted()
-          await released
-          return row
-        }
+      const pause = async (created: Promise<unknown>) => {
+        armed = false
+        const row = await created
+        markInserted()
+        await released
+        return row
+      }
 
-      const wrap = (tx: KunTx) =>
-        new Proxy(tx, {
-          get(target, key) {
+      // 换掉一个属性, 其余原样取自 target (方法绑回它自己)
+      const override = <T extends object>(
+        target: T,
+        name: string,
+        replacement: (value: object) => unknown
+      ): T =>
+        new Proxy({} as T, {
+          has: (_, key) => key in target,
+          get(_, key) {
             const value: unknown = Reflect.get(target, key)
-            if (key !== 'shop_order' || !armed) {
-              return typeof value === 'function' ? value.bind(target) : value
+            if (key === name) {
+              return replacement(value as object)
             }
-            const delegate = value as object
-            return new Proxy(delegate, {
-              get(model, method) {
-                const fn: unknown = Reflect.get(model, method)
-                if (typeof fn !== 'function') {
-                  return fn
-                }
-                const bound = fn.bind(model) as (
-                  args: unknown
-                ) => Promise<unknown>
-                return method === 'create' ? pausingCreate(bound) : bound
-              }
-            })
+            return typeof value === 'function' ? value.bind(target) : value
           }
         })
 
-      const original = prisma.$transaction.bind(prisma) as unknown as (
+      // shop_order 上的链式调用一步步包下去, 直到 create
+      const pausing = (orders: object): object =>
+        new Proxy(
+          {},
+          {
+            get(_, key) {
+              const value: unknown = Reflect.get(orders, key)
+              if (typeof value !== 'function') {
+                return value
+              }
+              return (...args: unknown[]) => {
+                const result: unknown = value.apply(orders, args)
+                return key === 'create'
+                  ? pause(result as Promise<unknown>)
+                  : pausing(result as object)
+              }
+            }
+          }
+        )
+
+      const wrap = (tx: KunTx): KunTx =>
+        override(tx, 'orm', (orm) =>
+          override(orm, 'public', (models) =>
+            override(models, 'shop_order', (orders) =>
+              armed ? pausing(orders) : orders
+            )
+          )
+        )
+
+      const original = prisma.transaction.bind(prisma) as unknown as (
         body: TxBody,
         options?: unknown
       ) => Promise<unknown>
-      vi.spyOn(prisma, '$transaction').mockImplementation(((
+      vi.spyOn(prisma, 'transaction').mockImplementation(((
         body: TxBody,
         options?: unknown
       ) => {
@@ -221,13 +248,13 @@ describe.skipIf(!dbContractUrl)(
         // 后提交的那一次只插进了自己独有的 6 个
         expect([...counts].sort((a, b) => a - b)).toEqual([6, 12])
 
-        const rows = await prisma.shop_code.findMany({
-          where: { code: { contains: tag } },
-          select: { code: true, offer_id: true }
-        })
+        const rows = await prisma.orm.public.shop_code
+          .where((code) => code.code.like(containsPattern(tag)))
+          .select('code', 'offer_id')
+          .all()
         expect(rows).toHaveLength(distinct)
         expect(new Set(rows.map(({ code }) => code)).size).toBe(distinct)
-        const offerOf = new Map(
+        const offerOf = new Map<string, number>(
           rows.map(({ code, offer_id }) => [code, offer_id])
         )
         for (const code of onlyA) {
@@ -313,13 +340,13 @@ describe.skipIf(!dbContractUrl)(
         expect(await balanceOf(buyer)).toBe(20)
         expect(await shopDebitsOf(buyer)).toBe(1)
         await expect(
-          prisma.shop_offer.findUniqueOrThrow({
-            where: { id: offerId },
-            select: { price: true, on_sale: true }
-          })
+          prisma.orm.public.shop_offer
+            .where({ id: offerId })
+            .select('price', 'on_sale')
+            .firstOrThrow()
         ).resolves.toEqual({ price: after.price, on_sale: after.onSale })
         await expect(
-          prisma.admin_log.count({ where: { user_id: admin.uid } })
+          kunCount(prisma.orm.public.admin_log.where({ user_id: admin.uid }))
         ).resolves.toBe(1)
       }
     )
@@ -359,10 +386,10 @@ describe.skipIf(!dbContractUrl)(
         expect.objectContaining({ user_id: buyer, code_id: claimed })
       ])
       await expect(
-        prisma.shop_code.findMany({
-          where: { offer_id: offerId },
-          select: { id: true, claimed_at: true }
-        })
+        prisma.orm.public.shop_code
+          .where({ offer_id: offerId })
+          .select('id', 'claimed_at')
+          .all()
       ).resolves.toEqual([{ id: claimed, claimed_at: expect.any(Date) }])
       expect(await balanceOf(buyer)).toBe(0)
     })

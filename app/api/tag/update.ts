@@ -1,5 +1,7 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
+import { kunList } from '~/server/db/lists'
+import { kunExisting } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
 import { recordKunChanges } from '~/server/cache/publish'
 import { findTermConflict, tagTerms } from '~/server/term/identity'
@@ -15,14 +17,17 @@ import type { TagDetail } from '~/types/api/tag'
 export const updateTag = async (input: z.infer<typeof updateTagSchema>) => {
   const { tagId, name, introduction = '', alias = [] } = input
 
-  const currentTag = await prisma.game_tag.findUnique({
-    where: { id: tagId },
-    select: { id: true, name: true, alias: true }
-  })
+  const currentTag = await prisma.orm.public.game_tag
+    .where({ id: tagId })
+    .select('id', 'name', 'alias')
+    .first()
   const conflict = await findTermConflict(prisma, tagTerms, {
     name,
     alias,
-    self: currentTag
+    self: currentTag && {
+      ...currentTag,
+      alias: kunList(currentTag.alias)
+    }
   })
   if (conflict) {
     return conflict
@@ -37,22 +42,19 @@ export const updateTag = async (input: z.infer<typeof updateTagSchema>) => {
     'tag.update',
     async (ctx) => {
       const { tx } = ctx
-      const updatedRow = await tx.game_tag.update({
-        where: { id: tagId },
-        data: {
-          name,
-          introduction,
-          alias
-        },
-        select: tagDetailSelect
-      })
+      const updatedRow = kunExisting(
+        await tx.orm.public.game_tag
+          .with(tagDetailSelect)
+          .where({ id: tagId })
+          .updateFirst({ name, introduction, alias })
+      )
       const newTag: TagDetail = toTagDetail(updatedRow)
       const gameIds = shouldSyncSearch
         ? (
-            await tx.game_tag_relation.findMany({
-              where: { tag_id: tagId },
-              select: { game_id: true }
-            })
+            await tx.orm.public.game_tag_relation
+              .where({ tag_id: tagId })
+              .select('game_id')
+              .all()
           ).map((relation) => relation.game_id)
         : []
       await enqueueSearchOutboxBatch(tx, gameIds)
@@ -64,7 +66,7 @@ export const updateTag = async (input: z.infer<typeof updateTagSchema>) => {
       return { newTag, gameIds }
     },
     // name 唯一索引兜底并发改名
-    { violations: { P2002: '这个标签已经存在了' } }
+    { violations: { unique: '这个标签已经存在了' } }
   )
   if (typeof result === 'string') {
     return result

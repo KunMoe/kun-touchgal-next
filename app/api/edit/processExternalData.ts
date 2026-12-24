@@ -39,7 +39,7 @@ const ensureTagsWithSources = async (
     tags.map(({ name, source }) => [name, source])
   )
 
-  // 超出 name VarChar(107) 的标签单独丢弃,避免一条坏名使整批 createMany
+  // 超出 name VarChar(107) 的标签单独丢弃,避免一条坏名使整批插入
   // 失败进而丢掉其余来源的全部关联
   const validTags = [...tagSourceByName.keys()].filter((n) => n.length <= 107)
   if (!validTags.length) return false
@@ -62,18 +62,19 @@ const ensureTagsWithSources = async (
 
   if (!tagIds.length) return tagsToCreate.length > 0
 
-  const existingRelations = await prisma.game_tag_relation.findMany({
-    where: { game_id: gameId, tag_id: { in: tagIds } },
-    select: { tag_id: true }
-  })
+  const existingRelations = await prisma.orm.public.game_tag_relation
+    .where({ game_id: gameId })
+    .where((link) => link.tag_id.in(tagIds))
+    .select('tag_id')
+    .all()
   const existingRelationIds = new Set(existingRelations.map((r) => r.tag_id))
   const newTagIds = tagIds.filter((id) => !existingRelationIds.has(id))
 
   if (newTagIds.length) {
-    await prisma.game_tag_relation.createMany({
-      data: newTagIds.map((tagId) => ({ game_id: gameId, tag_id: tagId })),
-      skipDuplicates: true
-    })
+    await prisma.orm.public.game_tag_relation.createAndCount(
+      newTagIds.map((tagId) => ({ game_id: gameId, tag_id: tagId })),
+      { onConflict: 'skip' }
+    )
     mutationState.tagChanged = true
   }
 
@@ -87,7 +88,7 @@ export const ensureCompanies = async (
   mutationState: ExternalDataMutationState,
   officialWebsiteByName: Map<string, string[]>
 ) => {
-  // 超出 name VarChar(107) 的名字单独丢弃,避免一条坏名使整批 createMany
+  // 超出 name VarChar(107) 的名字单独丢弃,避免一条坏名使整批插入
   // 失败进而丢掉其余来源的全部关联
   const validNames = [
     ...new Set(names.map((n) => n.trim()).filter(Boolean))
@@ -103,7 +104,7 @@ export const ensureCompanies = async (
     { matchAlias: true }
   )
   const toCreate = validNames.filter((n) => !existing.has(n))
-  // skipDuplicates 依赖 game_company_name_key 唯一索引兜底并发创建
+  // 同名行由 game_company_name_key 唯一索引兜底并发创建 (createTerms 跳过已存在的)
   const createdCount = await createTerms(
     prisma,
     companyTerms,
@@ -128,19 +129,20 @@ export const ensureCompanies = async (
 
   if (!companyIds.length) return createdCount > 0
 
-  const insertedRelations = await prisma.game_company_relation.createMany({
-    data: companyIds.map((companyId) => ({
-      game_id: gameId,
-      company_id: companyId
-    })),
-    skipDuplicates: true
-  })
+  const insertedRelations =
+    await prisma.orm.public.game_company_relation.createAndCount(
+      companyIds.map((companyId) => ({
+        game_id: gameId,
+        company_id: companyId
+      })),
+      { onConflict: 'skip' }
+    )
 
-  if (insertedRelations.count) {
+  if (insertedRelations > 0) {
     mutationState.companyChanged = true
   }
 
-  return createdCount > 0 || insertedRelations.count > 0
+  return createdCount > 0 || insertedRelations > 0
 }
 
 export const processSubmittedExternalData = async (
@@ -174,7 +176,7 @@ export const processSubmittedExternalData = async (
       )
     : null
 
-  // best-effort: game 主事务已提交, 上抛只会让用户重试撞 P2002; 但 rejected 必须留痕,
+  // best-effort: game 主事务已提交, 上抛只会让用户重试撞唯一约束; 但 rejected 必须留痕,
   // 否则外部标签/会社静默缺失、排障无迹 (82aab687 曾为消 lint 告警删掉此日志)
   const tasks = [
     ['tag', tagTask],

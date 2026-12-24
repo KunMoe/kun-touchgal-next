@@ -4,8 +4,8 @@ import { kunId, kunLimit, kunPage } from './primitives'
 const conversationIdSchema = kunId('会话 ID')
 
 // 会话 ID 从 URL 路径段 (string) 与页面 (number) 两个方向进来, 统一在此收口:
-// 越过 int4 会让 prisma 抛 P2020, 超过安全整数还会退化成浮点抛
-// PrismaClientValidationError, 都必须在触达 prisma 之前截住
+// 越过 int4 的数会被数据库拒收 (22003), 超过安全整数还会退化成浮点、写成科学计数法 (22P02),
+// 都必须在触达 prisma 之前截住
 export const parseConversationId = (id: string | number): number | string => {
   const result = conversationIdSchema.safeParse(id)
   return result.success ? result.data : '无效的会话 ID'

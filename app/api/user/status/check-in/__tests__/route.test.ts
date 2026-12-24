@@ -39,19 +39,21 @@ vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateUserSessionMock
 }))
 
-// 加分与它的流水在同一个事务里: 写者只拿到事务客户端 (没有 $connect), 顶层客户端上
-// 只有 $transaction
+// 加分与它的流水在同一个事务里: 写者只拿到事务客户端, 顶层客户端上
+// 只有 transaction
 const tx = {
   user: {
-    update: userUpdateMock,
-    updateMany: userUpdateManyMock
+    updateFirst: userUpdateMock,
+    updateAndCount: userUpdateManyMock
   },
-  point_ledger: { createMany: ledgerCreateManyMock }
+  point_ledger: { createAndCount: ledgerCreateManyMock }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { $transaction: transactionMock }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    transaction: transactionMock
+  })
+)
 
 import { POST } from '~/app/api/user/status/check-in/route'
 
@@ -62,8 +64,8 @@ const mockRequest = new Request('http://localhost') as unknown as Parameters<
 beforeEach(() => {
   vi.clearAllMocks()
   verifyHeaderCookieMock.mockResolvedValue({ uid: 42 })
-  userUpdateManyMock.mockResolvedValue({ count: 1 })
-  ledgerCreateManyMock.mockResolvedValue({ count: 1 })
+  userUpdateManyMock.mockResolvedValue(1)
+  ledgerCreateManyMock.mockResolvedValue(1)
   transactionMock.mockImplementation(
     async (callback: (client: typeof tx) => unknown) => callback(tx)
   )
@@ -72,7 +74,7 @@ beforeEach(() => {
 })
 
 describe('POST /api/user/status/check-in', () => {
-  it('claims the reward through a conditional updateMany guarded by daily_check_in', async () => {
+  it('claims the reward through a conditional update guarded by daily_check_in', async () => {
     const res = await POST(mockRequest)
     await expect(res.json()).resolves.toEqual({ randomMoemoepoints: 5 })
 
@@ -82,7 +84,7 @@ describe('POST /api/user/status/check-in', () => {
       where: { id: 42, daily_check_in: 0 },
       data: {
         moemoepoint: { increment: 5 },
-        daily_check_in: { set: 1 }
+        daily_check_in: 1
       }
     })
     // 领到的那一份在同一个事务里记一行流水
@@ -94,7 +96,7 @@ describe('POST /api/user/status/check-in', () => {
   })
 
   it('今天已签到 (count 0) 时不记流水, 也不失效会话', async () => {
-    userUpdateManyMock.mockResolvedValue({ count: 0 })
+    userUpdateManyMock.mockResolvedValue(0)
 
     const res = await POST(mockRequest)
     await expect(res.json()).resolves.toBe('您今天已经签到过了')
@@ -103,17 +105,17 @@ describe('POST /api/user/status/check-in', () => {
     expect(invalidateUserSessionMock).not.toHaveBeenCalled()
   })
 
-  // 真正的原子性由 Postgres 提供: updateMany 发出的是 flat WHERE 的单条 UPDATE,
+  // 真正的原子性由 Postgres 提供: updateAndCount 发出的是 flat WHERE 的单条 UPDATE,
   // READ COMMITTED 下并发者拿到行锁后重新求值 WHERE 而落空. 这里只能证明路由把
   // count 当作唯一裁决依据 —— 不会在 count=0 时仍然发奖
   it('credits only the caller whose conditional update matched a row', async () => {
     let claimed = false
     userUpdateManyMock.mockImplementation(async () => {
       if (claimed) {
-        return { count: 0 }
+        return 0
       }
       claimed = true
-      return { count: 1 }
+      return 1
     })
 
     const responses = await Promise.all(

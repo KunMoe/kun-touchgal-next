@@ -9,7 +9,13 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
+import { kunExisting } from '~/server/db/rows'
+import { kunRequired } from '~/prisma/builder'
 
 // 重新编辑在真实 PostgreSQL 上的行为 (运行方式见 server/db/__tests__/dbContract.ts)。
 // 并发令牌靠 game 行锁下的读成立, 字段与别名的原子性靠同一个事务的回滚: 两件事 mock 都
@@ -54,19 +60,23 @@ describe.skipIf(!dbContractUrl)('galgame rewrite on real PostgreSQL', () => {
     prisma = await openDbContract()
     ;({ updateGalgame } = await import('~/app/api/edit/update'))
     ;({ getGalgameForRewrite } = await import('~/app/api/edit/rewriteData'))
-    const newest = await prisma.game_tag.findFirst({
-      orderBy: { id: 'desc' },
-      select: { id: true }
-    })
+    const newest = await prisma.orm.public.game_tag
+      .select('id')
+      .orderBy((tag) => tag.id.desc())
+      .first()
     tagBaseline = newest?.id ?? 0
   })
 
   afterEach(async () => {
-    await prisma.user.deleteMany({ where: { id: { in: userIds } } })
-    await prisma.game_tag.deleteMany({ where: { id: { gt: tagBaseline } } })
-    await prisma.search_outbox.deleteMany({
-      where: { game_id: { in: gameIds } }
-    })
+    await prisma.orm.public.user
+      .where((user) => user.id.in(userIds))
+      .deleteAndCount()
+    await prisma.orm.public.game_tag
+      .where((tag) => tag.id.gt(tagBaseline))
+      .deleteAndCount()
+    await prisma.orm.public.search_outbox
+      .where((entry) => entry.game_id.in(gameIds))
+      .deleteAndCount()
     userIds = []
     gameIds = []
     tagStep.failNext = false
@@ -74,32 +84,28 @@ describe.skipIf(!dbContractUrl)('galgame rewrite on real PostgreSQL', () => {
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const newUser = async () => {
-    const user = await prisma.user.create({
-      data: {
-        name: randomUUID().slice(0, 17),
-        email: `${randomUUID()}@example.com`,
-        password: 'x'
-      }
+    const user = await prisma.orm.public.user.select('id').create({
+      name: randomUUID().slice(0, 17),
+      email: `${randomUUID()}@example.com`,
+      password: 'x'
     })
     userIds.push(user.id)
     return user
   }
 
   const newGame = async (userId: number, alias: string[] = ['原别名']) => {
-    const game = await prisma.game.create({
-      data: {
-        unique_id: randomUUID().slice(0, 8),
-        name: '改之前的名字',
-        introduction: '改之前的游戏介绍文本, 足够长',
-        content_limit: 'sfw',
-        released: '2025-12-31',
-        user_id: userId,
-        alias: { create: alias.map((name) => ({ name })) }
-      }
+    const game = await prisma.orm.public.game.create({
+      unique_id: randomUUID().slice(0, 8),
+      name: '改之前的名字',
+      introduction: '改之前的游戏介绍文本, 足够长',
+      content_limit: 'sfw',
+      released: '2025-12-31',
+      user_id: userId,
+      alias: (row) => row.create(alias.map((name) => ({ name })))
     })
     gameIds.push(game.id)
     return game
@@ -142,17 +148,19 @@ describe.skipIf(!dbContractUrl)('galgame rewrite on real PostgreSQL', () => {
   }
 
   const stored = async (id: number) => {
-    const game = await prisma.game.findUniqueOrThrow({
-      where: { id },
-      select: {
-        name: true,
-        alias: { select: { name: true }, orderBy: { id: 'asc' } },
-        tag: {
-          select: { tag: { select: { name: true } } },
-          orderBy: { id: 'asc' }
-        }
-      }
-    })
+    const game = await prisma.orm.public.game
+      .where({ id })
+      .select('name')
+      .include('alias', (alias) =>
+        alias.select('name').orderBy((alias) => alias.id.asc())
+      )
+      .include('tag', (link) =>
+        link
+          .select('id')
+          .include('tag', (tag) => kunRequired(tag.select('name')))
+          .orderBy((link) => link.id.asc())
+      )
+      .firstOrThrow()
     return {
       name: game.name,
       alias: game.alias.map((alias) => alias.name),
@@ -161,7 +169,7 @@ describe.skipIf(!dbContractUrl)('galgame rewrite on real PostgreSQL', () => {
   }
 
   const outboxRow = (gameId: number) =>
-    prisma.search_outbox.findUnique({ where: { game_id: gameId } })
+    prisma.orm.public.search_outbox.where({ game_id: gameId }).first()
 
   it('基线仍是库里的值: 字段、别名 (含顺序)、标签差量与搜索出箱都落库', async () => {
     const user = await newUser()
@@ -199,10 +207,12 @@ describe.skipIf(!dbContractUrl)('galgame rewrite on real PostgreSQL', () => {
       name: '我想改成的名字',
       alias: ['我想改成的别名']
     })
-    await prisma.game.update({
-      where: { id: game.id },
-      data: { name: '别人改过的名字' }
-    })
+    kunExisting(
+      await prisma.orm.public.game
+        .where({ id: game.id })
+        .select('id')
+        .updateFirst({ name: '别人改过的名字' })
+    )
 
     const result = await updateGalgame(stale, user.id)
 
@@ -240,10 +250,15 @@ describe.skipIf(!dbContractUrl)('galgame rewrite on real PostgreSQL', () => {
     const submission = await submissionFor(game.unique_id, {
       name: '改之后的名字'
     })
-    await prisma.game.update({
-      where: { id: game.id },
-      data: { download: { increment: 1 }, view: { increment: 7 } }
-    })
+    kunExisting(
+      await prisma.orm.public.game
+        .where({ id: game.id })
+        .select('id')
+        .updateFirst((game, { fns }) => ({
+          download: fns.add(game.download, 1),
+          view: fns.add(game.view, 7)
+        }))
+    )
 
     expect(await updateGalgame(submission, user.id)).toEqual({})
     expect((await stored(game.id)).name).toBe('改之后的名字')
@@ -253,10 +268,12 @@ describe.skipIf(!dbContractUrl)('galgame rewrite on real PostgreSQL', () => {
     const user = await newUser()
     const game = await newGame(user.id)
     const stale = await submissionFor(game.unique_id, { name: '我的名字' })
-    await prisma.game.update({
-      where: { id: game.id },
-      data: { name: '别人改过的名字' }
-    })
+    kunExisting(
+      await prisma.orm.public.game
+        .where({ id: game.id })
+        .select('id')
+        .updateFirst({ name: '别人改过的名字' })
+    )
     expect(await updateGalgame(stale, user.id)).toBe(CONFLICT)
 
     const refreshed = await submissionFor(game.unique_id, { name: '我的名字' })
@@ -397,10 +414,10 @@ describe.skipIf(!dbContractUrl)('galgame rewrite on real PostgreSQL', () => {
     }
 
     expect(
-      await prisma.game.findUniqueOrThrow({
-        where: { id: game.id },
-        select: { bangumi_id: true, download: true }
-      })
+      await prisma.orm.public.game
+        .where({ id: game.id })
+        .select('bangumi_id', 'download')
+        .firstOrThrow()
     ).toEqual({ bangumi_id: 424242, download: 1 })
   })
 })

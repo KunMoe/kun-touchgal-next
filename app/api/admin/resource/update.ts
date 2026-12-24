@@ -12,9 +12,9 @@ export const updateGameResource = async (
   actor: KunActor
 ) => {
   const { resourceId } = input
-  const resource = await prisma.game_resource.findUnique({
-    where: { id: resourceId }
-  })
+  const resource = await prisma.orm.public.game_resource
+    .where({ id: resourceId })
+    .first()
   if (!resource) {
     return '未找到该资源'
   }

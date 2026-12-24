@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 import type * as z from 'zod'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { foreignKeyViolation } from '~/prisma/__tests__/support/dbErrors'
 
 const {
   parsePutBodyMock,
@@ -47,23 +48,23 @@ const {
 }))
 
 const transactionClient = {
-  $executeRaw: executeRawMock,
+  execute: executeRawMock,
   user_game_resource_like_relation: {
-    deleteMany: likeDeleteManyMock,
-    createMany: likeCreateManyMock,
-    delete: likeDeleteMock,
+    deleteAndCount: likeDeleteManyMock,
+    createAndCount: likeCreateManyMock,
+    deleteFirst: likeDeleteMock,
     create: likeCreateMock
   },
   user_message: {
-    deleteMany: messageDeleteManyMock
+    deleteAndCount: messageDeleteManyMock
   },
   user: {
-    update: userUpdateMock
+    updateFirst: userUpdateMock
   },
   point_ledger: {
-    createMany: ledgerCreateManyMock,
-    findFirst: ledgerFindFirstMock,
-    delete: ledgerDeleteMock
+    createAndCount: ledgerCreateManyMock,
+    first: ledgerFindFirstMock,
+    deleteFirst: ledgerDeleteMock
   }
 }
 
@@ -104,13 +105,13 @@ vi.mock('~/server/game/resource/cache', () => ({
   invalidateGameResourceDetailCache: invalidateGameResourceDetailCacheMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_resource: { findUnique: resourceFindUniqueMock },
-    user_game_resource_like_relation: { findUnique: likeFindUniqueMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_resource: { first: resourceFindUniqueMock },
+    user_game_resource_like_relation: { first: likeFindUniqueMock },
+    transaction: transactionMock
+  })
+)
 
 import { PUT } from '~/app/api/game/resource/like/route'
 
@@ -125,7 +126,7 @@ const LEGACY_RESOURCE_LINKS = [
   '/kun123?tab=resources&resourceSection=patch&resourceId=6'
 ]
 
-// 按 deleteMany 的 where 能不能删到库里这一行: 只解释这条路由用到的等值与 { in }
+// 按 deleteAndCount 的 where 能不能删到库里这一行: 只解释这条路由用到的等值与 { in }
 const wouldDelete = (
   where: Record<string, unknown>,
   row: Record<string, unknown>
@@ -149,11 +150,11 @@ beforeEach(() => {
     game: { unique_id: 'kun123', name: 'Test Galgame' }
   })
   executeRawMock.mockResolvedValue(1)
-  likeDeleteManyMock.mockResolvedValue({ count: 0 })
-  likeCreateManyMock.mockResolvedValue({ count: 1 })
-  messageDeleteManyMock.mockResolvedValue({ count: 1 })
+  likeDeleteManyMock.mockResolvedValue(0)
+  likeCreateManyMock.mockResolvedValue(1)
+  messageDeleteManyMock.mockResolvedValue(1)
   userUpdateMock.mockResolvedValue({})
-  ledgerCreateManyMock.mockResolvedValue({ count: 1 })
+  ledgerCreateManyMock.mockResolvedValue(1)
   ledgerFindFirstMock.mockResolvedValue({ id: 31, created: new Date() })
   createDedupMessageMock.mockResolvedValue(undefined)
   invalidateUserSessionMock.mockResolvedValue(undefined)
@@ -176,7 +177,7 @@ describe('PUT /api/game/resource/like', () => {
     expect(likeCreateManyMock).toHaveBeenCalledTimes(1)
   })
 
-  it('isLike=true likes via createMany(skipDuplicates) inside the transaction, never deleting', async () => {
+  it('isLike=true inserts the like with onConflict: skip inside the transaction, never deleting', async () => {
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe(true)
 
@@ -188,8 +189,8 @@ describe('PUT /api/game/resource/like', () => {
     // 期望状态: 意图来自请求, 不先删一次看 count 再决定加还是减
     expect(likeDeleteManyMock).not.toHaveBeenCalled()
     expect(likeCreateManyMock).toHaveBeenCalledWith({
-      data: { user_id: 99, resource_id: 6 },
-      skipDuplicates: true
+      data: [{ user_id: 99, resource_id: 6 }],
+      onConflict: 'skip'
     })
     expect(userUpdateMock).toHaveBeenCalledWith({
       where: { id: 1 },
@@ -210,7 +211,7 @@ describe('PUT /api/game/resource/like', () => {
         recipient_id: 1,
         link: RESOURCE_LINK
       },
-      transactionClient
+      kunTxDouble(transactionClient)
     )
     // 详情缓存内嵌 likeCount 且按 game 分片失效, 不再靠全站 stats 版本覆盖
     expect(invalidateGameResourceDetailCacheMock).toHaveBeenCalledWith(10)
@@ -223,9 +224,9 @@ describe('PUT /api/game/resource/like', () => {
     )
   })
 
-  it('isLike=false unlikes via deleteMany without issuing a create', async () => {
+  it('isLike=false deletes the like without issuing a create', async () => {
     parsePutBodyMock.mockResolvedValue({ resourceId: 6, isLike: false })
-    likeDeleteManyMock.mockResolvedValue({ count: 1 })
+    likeDeleteManyMock.mockResolvedValue(1)
 
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe(false)
@@ -255,7 +256,7 @@ describe('PUT /api/game/resource/like', () => {
   // 认不出它, 赞取消了通知还在, 再点一次赞又多出一条
   it('isLike=false still deletes the notice of a like given before the resource changed section', async () => {
     parsePutBodyMock.mockResolvedValue({ resourceId: 6, isLike: false })
-    likeDeleteManyMock.mockResolvedValue({ count: 1 })
+    likeDeleteManyMock.mockResolvedValue(1)
     resourceFindUniqueMock.mockResolvedValue({
       id: 6,
       user_id: 1,
@@ -290,7 +291,7 @@ describe('PUT /api/game/resource/like', () => {
 
   // 重试、陈旧按钮、另一个标签页发来的同一意图: 已处于目标状态, count 为 0, 通知与萌萌点都不动
   it('isLike=true when already liked is a no-op: no notice, no point, still answers true', async () => {
-    likeCreateManyMock.mockResolvedValue({ count: 0 })
+    likeCreateManyMock.mockResolvedValue(0)
 
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe(true)
@@ -306,7 +307,7 @@ describe('PUT /api/game/resource/like', () => {
   // D09-01: 陈旧按钮把「已取消」再发一次, 不会扣作者第二次萌萌点
   it('isLike=false when not liked is a no-op: nothing created, no notice touched, no point', async () => {
     parsePutBodyMock.mockResolvedValue({ resourceId: 6, isLike: false })
-    likeDeleteManyMock.mockResolvedValue({ count: 0 })
+    likeDeleteManyMock.mockResolvedValue(0)
 
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe(false)
@@ -332,13 +333,8 @@ describe('PUT /api/game/resource/like', () => {
     expect(transactionMock).not.toHaveBeenCalled()
   })
 
-  it('returns a business message when the resource vanishes concurrently (P2003)', async () => {
-    transactionMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('FK violation', {
-        code: 'P2003',
-        clientVersion: 'test'
-      })
-    )
+  it('returns a business message when the resource vanishes concurrently (foreign key violation)', async () => {
+    transactionMock.mockRejectedValue(foreignKeyViolation())
 
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe('未找到资源')
@@ -348,7 +344,7 @@ describe('PUT /api/game/resource/like', () => {
     expect(invalidateGameResourceDetailCacheMock).not.toHaveBeenCalled()
   })
 
-  it('rethrows non-P2003 transaction failures', async () => {
+  it('rethrows transaction failures other than a foreign key violation', async () => {
     transactionMock.mockRejectedValue(new Error('connection reset'))
 
     await expect(PUT(mockRequest)).rejects.toThrow('connection reset')

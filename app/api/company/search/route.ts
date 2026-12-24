@@ -1,30 +1,32 @@
 import * as z from 'zod'
+import { and, or } from '@prisma/orm-postgres/orm-client'
 import { prisma } from '~/prisma'
 import { searchCompanySchema } from '~/validations/company'
 import { kunRoute } from '~/app/api/utils/kunRoute'
+import { containsPattern } from '~/server/db/likePattern'
+import { toTermItem } from '~/server/term/item'
 import { termAliasFilter } from '~/server/term/match'
 
 const searchCompany = async (input: z.infer<typeof searchCompanySchema>) => {
   const { query } = input
 
-  const companies = await prisma.game_company.findMany({
-    where: {
-      AND: query.map((q) => ({
-        OR: [
-          { name: { contains: q, mode: 'insensitive' } },
-          { alias: termAliasFilter(q) },
-          { parent_brand: termAliasFilter(q) }
-        ]
-      }))
-    },
-    select: {
-      id: true,
-      name: true,
-      count: true,
-      alias: true
-    },
-    take: 100
-  })
+  const matched = await prisma.orm.public.game_company
+    .where((company) =>
+      and(
+        ...query.map((q) =>
+          or(
+            company.name.ilike(containsPattern(q)),
+            termAliasFilter(company.alias, q),
+            termAliasFilter(company.parent_brand, q)
+          )
+        )
+      )
+    )
+    .select('id', 'name', 'count', 'alias')
+    .orderBy((company) => company.id.asc())
+    .limit(100)
+    .all()
+  const companies = matched.map(toTermItem)
 
   const fullQuery = query.join(' ').toLowerCase()
   return companies.sort((a, b) => {

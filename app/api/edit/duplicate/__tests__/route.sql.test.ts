@@ -5,8 +5,8 @@ import {
   expectEscapedIlike
 } from '~/prisma/__tests__/support/sqlShape'
 
-// 查重接口按标题同时匹配 game.name 与 game_alias.name: Prisma 把 equals + insensitive
-// 编译成不带 ESCAPE 子句的 ILIKE, 两个条件绑定的参数都必须是转义后的字面量
+// 查重接口按标题同时匹配 game.name 与 game_alias.name: .ilike() 编译成不带 ESCAPE 子句的
+// ILIKE, 两个条件绑定的参数都必须是转义后的字面量
 
 const recorder = await vi.hoisted(async () =>
   (await import('~/prisma/__tests__/support/sqlRecorder')).createSqlRecorder()

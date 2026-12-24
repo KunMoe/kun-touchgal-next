@@ -1,9 +1,10 @@
+import { kunModels } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { toShopLimitPeriod } from '~/constants/shop'
 import { toKunIsoDate } from '~/utils/isoDate'
 import type { KunTx } from '~/prisma/index'
-import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { AdminShopCodeCounts, AdminShopOffer } from '~/types/api/shop'
+import type { KunRowOf } from '~/prisma/builder'
 
 // 后台商店的只读查询: 商品列表与每个商品的码池计数, 路由的 GET、两个写接口的读回与 /admin/shop
 // 的页面读取器共用这一个映射。
@@ -12,21 +13,21 @@ import type { AdminShopCodeCounts, AdminShopOffer } from '~/types/api/shop'
 // 拖进另一个 route 文件的闭包
 
 // 逐列点名: 以后给 shop_offer 加列不会不经意进响应
-export const adminShopOfferSelect = {
-  id: true,
-  title: true,
-  description: true,
-  price: true,
-  limit_quantity: true,
-  limit_period: true,
-  on_sale: true,
-  created: true,
-  updated: true
-} satisfies Prisma.shop_offerSelect
+export const adminShopOfferSelect = kunModels.shop_offer.fragment((offers) =>
+  offers.select(
+    'id',
+    'title',
+    'description',
+    'price',
+    'limit_quantity',
+    'limit_period',
+    'on_sale',
+    'created',
+    'updated'
+  )
+)
 
-export type AdminShopOfferRow = Prisma.shop_offerGetPayload<{
-  select: typeof adminShopOfferSelect
-}>
+export type AdminShopOfferRow = KunRowOf<typeof adminShopOfferSelect>
 
 export const EMPTY_SHOP_CODE_COUNTS: AdminShopCodeCounts = {
   total: 0,
@@ -55,7 +56,7 @@ export const toAdminShopOffer = (
 // 导入、清理或购买会让各项对不上。按 (商品, 有效期) 分组, 每组数总行数与 claimed_at 非空的行数,
 // 过没过期在这里拿读回的有效期与 now 比: SQL 里不绑定时间参数, 也就碰不到无时区列与会话时区的
 // 换算。组数是「商品数 × 每个商品导入时选过的不同有效期」, 后台一次导入一个有效期, 不会多。
-// 只按 offer_id IN (列出的商品) 聚合, 不用关系 _count: Prisma 把它编译成码池整表的 GROUP BY。
+// 只按 offer_id IN (列出的商品) 聚合。
 // 「过期」与购买的认领同一个口径: expires_at <= now 的不再卖出
 const countShopCodes = async (
   db: KunTx,
@@ -66,16 +67,18 @@ const countShopCodes = async (
   if (!offerIds.length) {
     return counts
   }
-  const groups = await db.shop_code.groupBy({
-    by: ['offer_id', 'expires_at'],
-    where: { offer_id: { in: offerIds } },
-    _count: { _all: true, claimed_at: true }
-  })
+  const groups = await db.orm.public.shop_code
+    .where((code) => code.offer_id.in(offerIds))
+    .groupBy('offer_id', 'expires_at')
+    .aggregate((aggregate) => ({
+      total: aggregate.count(),
+      claimed: aggregate.count('claimed_at')
+    }))
   for (const group of groups) {
     const current = counts.get(group.offer_id) ?? { ...EMPTY_SHOP_CODE_COUNTS }
-    const unclaimed = group._count._all - group._count.claimed_at
-    current.total += group._count._all
-    current.claimed += group._count.claimed_at
+    const unclaimed = group.total - group.claimed
+    current.total += group.total
+    current.claimed += group.claimed
     if (group.expires_at && group.expires_at.getTime() <= now.getTime()) {
       current.expired += unclaimed
     } else {
@@ -92,10 +95,10 @@ export const listAdminShopOffers = async (
   db: KunTx = prisma,
   now = new Date()
 ): Promise<AdminShopOffer[]> => {
-  const rows = await db.shop_offer.findMany({
-    select: adminShopOfferSelect,
-    orderBy: { id: 'desc' }
-  })
+  const rows = await db.orm.public.shop_offer
+    .with(adminShopOfferSelect)
+    .orderBy((offer) => offer.id.desc())
+    .all()
   const counts = await countShopCodes(
     db,
     rows.map((row) => row.id),
@@ -112,10 +115,10 @@ export const getAdminShopOffer = async (
   db: KunTx = prisma,
   now = new Date()
 ): Promise<AdminShopOffer | null> => {
-  const row = await db.shop_offer.findUnique({
-    where: { id },
-    select: adminShopOfferSelect
-  })
+  const row = await db.orm.public.shop_offer
+    .where({ id })
+    .with(adminShopOfferSelect)
+    .first()
   if (!row) {
     return null
   }

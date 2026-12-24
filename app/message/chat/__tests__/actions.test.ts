@@ -22,7 +22,7 @@ vi.mock('~/app/api/message/conversation/[id]/service', () => ({
 import { kunGetConversationMessagesAction } from '~/app/message/chat/actions'
 
 const UID = 7
-// 页面只做 parseInt+isNaN, 越界值曾一路裸穿到 prisma 抛 P2020 打爆 error boundary
+// 页面只做 parseInt+isNaN, 越界值曾一路裸穿到数据库、被以 22003 拒绝, 打爆 error boundary
 const OVERFLOW_ID = 99999999999
 
 describe('kunGetConversationMessagesAction 会话 ID 范围校验', () => {

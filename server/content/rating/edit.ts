@@ -3,7 +3,7 @@ import { recomputeGameRatingStat } from '~/server/game/rating/stat'
 import { enqueueTextModeration } from '~/server/moderation/submit'
 import { recordContentChanges } from '~/server/content/changes'
 import { applyContentGuard } from '~/server/content/guard'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunUpdate } from '~/prisma/builder'
 import type { RatingStatus } from '~/constants/contentStatus'
 import type { ContentGuard } from '~/server/content/guard'
 import type { ModerationPlan } from '~/server/moderation/submit'
@@ -17,26 +17,24 @@ export const editRating = async (
   options: {
     // 不传即不设条件 (后台编辑)
     guard?: ContentGuard<RatingStatus>
-    data: Omit<Prisma.game_ratingUpdateManyMutationInput, 'status'>
+    data: Omit<KunUpdate<'game_rating'>, 'status'>
     // 入口在事务外算好的送审计划; 被拦截的编辑把评价转为待审核
     moderation: ModerationPlan<'rating'>
   }
 ) => {
   const { tx } = ctx
-  const locked = await tx.$queryRaw<
-    Array<{
-      id: number
-      user_id: number
-      game_id: number
-      status: RatingStatus
-      overall: number
-      recommend: string
-    }>
-  >`
-    SELECT id, user_id, game_id, status, overall, recommend
-    FROM game_rating
-    WHERE id = ${ratingId}
-    FOR UPDATE`
+  const locked = (await tx.orm.public.game_rating
+    .where({ id: ratingId })
+    .select('id', 'user_id', 'game_id', 'status', 'overall', 'recommend')
+    .forUpdate()
+    .all()) as Array<{
+    id: number
+    user_id: number
+    game_id: number
+    status: RatingStatus
+    overall: number
+    recommend: string
+  }>
   const {
     passed: [row],
     skipped: [skipped]
@@ -49,10 +47,9 @@ export const editRating = async (
   const after = options.moderation.intercept
     ? RATING_STATUS.pending
     : row.status
-  await tx.game_rating.updateMany({
-    where: { id: ratingId },
-    data: { ...data, status: after }
-  })
+  await tx.orm.public.game_rating
+    .where({ id: ratingId })
+    .updateAndCount({ ...data, status: after })
   if (options.moderation.queue) {
     await enqueueTextModeration(tx, options.moderation, {
       contentId: ratingId,

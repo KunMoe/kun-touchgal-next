@@ -17,9 +17,11 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { game: { findUnique: gameFindUniqueMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: gameFindUniqueMock }
+  })
+)
 
 // 横幅编码 (sharp) 与版本目录的写入、换指针各有自己的测试 (_upload.test.ts、gameBanner.test.ts),
 // 路由测试只覆盖闸门与编排

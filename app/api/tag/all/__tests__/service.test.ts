@@ -16,14 +16,14 @@ vi.mock('~/lib/redis', () => ({
   delKv: delKvMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     game_tag: {
-      findMany: findManyMock,
+      all: findManyMock,
       count: countMock
     }
-  }
-}))
+  })
+)
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
@@ -66,10 +66,10 @@ describe('getTag', () => {
 
     expect(response).toEqual(RESPONSE)
     expect(findManyMock).toHaveBeenCalledWith({
-      where: undefined,
-      take: 100,
-      skip: 100,
-      // 同计数的标签大量并列: 只按 count 排序时 skip/take 会跨页重复或漏掉, 须带 id 决胜
+      where: { id: { notIn: [] } },
+      limit: 100,
+      offset: 100,
+      // 同计数的标签大量并列: 只按 count 排序时 offset / limit 会跨页重复或漏掉, 须带 id 决胜
       orderBy: [{ count: 'desc' }, { id: 'desc' }],
       select: {
         id: true,

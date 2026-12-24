@@ -27,12 +27,12 @@ const { db, cookieSets, cookieDeletes, stampMode } = vi.hoisted(() => {
       rows,
       prisma: {
         user: {
-          findUnique: async ({ where }: { where: { id: number } }) => {
+          first: async ({ where }: { where: { id: number } }) => {
             const row = rows.get(where.id)
             return row ? { ...row } : null
           },
-          update: async () => ({}),
-          updateMany: async ({
+          updateFirst: async () => ({}),
+          updateAndCount: async ({
             where,
             data
           }: {
@@ -40,7 +40,7 @@ const { db, cookieSets, cookieDeletes, stampMode } = vi.hoisted(() => {
             data: Partial<Row>
           }) => {
             if (!Object.keys(data).length) {
-              return { count: 0 }
+              return 0
             }
             const row = rows.get(where.id as number)
             if (
@@ -49,10 +49,10 @@ const { db, cookieSets, cookieDeletes, stampMode } = vi.hoisted(() => {
                 same(row[key as keyof Row], value)
               )
             ) {
-              return { count: 0 }
+              return 0
             }
             rows.set(row.id, { ...row, ...data })
-            return { count: 1 }
+            return 1
           }
         }
       }
@@ -64,7 +64,11 @@ const { db, cookieSets, cookieDeletes, stampMode } = vi.hoisted(() => {
 })
 
 vi.mock('~/lib/redis', () => redis.module)
-vi.mock('~/prisma/index', () => ({ prisma: db.prisma }))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule(
+    db.prisma
+  )
+)
 vi.mock('next/headers', () => ({
   cookies: async () => ({
     set: (name: string, value: string) => {
@@ -80,6 +84,7 @@ vi.mock('~/server/auth/securityStamp', async (importOriginal) => ({
   rejectOnStampMismatch: vi.fn(() => stampMode.enforce)
 }))
 
+import { prisma } from '~/prisma/index'
 import {
   mintKunSessionToken,
   resolveKunSiteSession
@@ -93,11 +98,6 @@ import {
   tokenStampOf
 } from '~/server/auth/securityStamp'
 import type { KunGalgamePayload } from '~/server/auth/session'
-
-// applyKunCredentialChange 只用到 user.updateMany
-const writer = db.prisma as unknown as Parameters<
-  typeof applyKunCredentialChange
->[0]
 
 const UID = 7
 const T0 = new Date('2027-01-15T08:00:00.000Z').getTime()
@@ -118,7 +118,7 @@ const alive = async (token: string) =>
 
 // 受害者走邮件链接重置密码: 写新密码与新戳, 再删光会话
 const resetPassword = async () => {
-  await applyKunCredentialChange(writer, {
+  await applyKunCredentialChange(prisma, {
     uid: UID,
     event: 'password-reset',
     data: { password: 'new-hash' }
@@ -171,7 +171,7 @@ describe.each([
       vi.setSystemTime(T0 + 1000)
 
       await resetPassword()
-      const result = await applyKunCredentialChange(writer, {
+      const result = await applyKunCredentialChange(prisma, {
         uid: UID,
         event: 'other-sessions-revoked',
         data: {},
@@ -187,7 +187,7 @@ describe.each([
       const stolen = await signIn()
       vi.setSystemTime(T0 + 1000)
 
-      const applied = await applyKunCredentialChange(writer, {
+      const applied = await applyKunCredentialChange(prisma, {
         uid: UID,
         event: 'other-sessions-revoked',
         data: {},
@@ -219,7 +219,7 @@ describe('重签与同一会话的并发请求 (复核 M2)', () => {
 
     // 并发请求 R 读到 Redis 里的令牌之后, 当前会话完成一整次「退出其它设备」
     redis.afterNext('getKvs', async () => {
-      const applied = await applyKunCredentialChange(writer, {
+      const applied = await applyKunCredentialChange(prisma, {
         uid: UID,
         event: 'other-sessions-revoked',
         data: {},
@@ -258,7 +258,7 @@ describe('重签与同一会话的并发请求 (复核 M2)', () => {
     const current = await signIn()
     vi.setSystemTime(T0 + 1000)
 
-    const applied = await applyKunCredentialChange(writer, {
+    const applied = await applyKunCredentialChange(prisma, {
       uid: UID,
       event: 'other-sessions-revoked',
       data: {},

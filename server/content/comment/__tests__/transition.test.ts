@@ -38,13 +38,11 @@ vi.mock('~/server/content/comment/publish', () => ({
 import { kunTx } from '~/server/db/tx'
 import { transitionComments } from '~/server/content/comment/transition'
 
-const LOCK =
-  '$queryRaw: SELECT id, game_id, resource_id, status FROM game_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+const LOCK = 'game_comment.all FOR UPDATE'
 
 // 评论行之前先钉住 game 行 (server/db/locks.ts 的 pinGameRowsOfComments): 删游戏拿着 game 行
 // 去级联删评论, 评论一侧不能先锁评论行再去改 game 行
-const GAME_PIN =
-  '$executeRaw: SELECT id FROM game WHERE id IN ( SELECT game_id FROM game_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
+const GAME_PIN = 'game.all FOR KEY SHARE'
 
 const row = (id: number, status: number, resourceId: number | null = null) => ({
   id,
@@ -66,7 +64,7 @@ beforeEach(() => {
 describe('评论状态迁移', () => {
   // 先锁行、再对锁下实际迁移的行作废任务: 反过来的话, 作废的是事务外快照里的行
   it('钉住 game 行 → 锁行 → 写 status → 作废在途任务, 任务保留 dry_run', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(5, 0)])
+    rec.on(LOCK, [row(5, 0)])
 
     const moved = await transition([5], {
       from: [0, 1],
@@ -79,16 +77,16 @@ describe('评论状态迁移', () => {
     expect(rec.labels()).toEqual([
       GAME_PIN,
       LOCK,
-      'game_comment.updateMany',
-      'moderation_task.deleteMany'
+      'game_comment.updateAndCount',
+      'moderation_task.deleteAndCount'
     ])
-    expect(rec.argsOf('game_comment.updateMany')).toEqual([
+    expect(rec.argsOf('game_comment.updateAndCount')).toEqual([
       {
         where: { id: { in: [5] }, status: { in: [0, 1] } },
         data: { status: 2 }
       }
     ])
-    expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_task.deleteAndCount')).toEqual([
       {
         where: {
           content_type: 'comment',
@@ -101,15 +99,19 @@ describe('评论状态迁移', () => {
   })
 
   it("openTasks 为 'keep' 时不碰任务", async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(5, 1)])
+    rec.on(LOCK, [row(5, 1)])
 
     await transition([5], { from: [1], to: 0, openTasks: 'keep' })
 
-    expect(rec.labels()).toEqual([GAME_PIN, LOCK, 'game_comment.updateMany'])
+    expect(rec.labels()).toEqual([
+      GAME_PIN,
+      LOCK,
+      'game_comment.updateAndCount'
+    ])
   })
 
   it('只迁移锁下状态在 from 里的行, 返回它们迁移前的状态', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(1, 0), row(2, 2), row(3, 1)])
+    rec.on(LOCK, [row(1, 0), row(2, 2), row(3, 1)])
 
     const moved = await transition([3, 1, 2, 4], {
       from: [0, 1],
@@ -122,13 +124,13 @@ describe('评论状态迁移', () => {
       { id: 3, from: 1 }
     ])
     // 已是目标状态的 2 与不存在的 4 不动; 作废任务的集合就是迁移的集合
-    expect(rec.argsOf('game_comment.updateMany')).toEqual([
+    expect(rec.argsOf('game_comment.updateAndCount')).toEqual([
       {
         where: { id: { in: [1, 3] }, status: { in: [0, 1] } },
         data: { status: 2 }
       }
     ])
-    expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_task.deleteAndCount')).toEqual([
       expect.objectContaining({
         where: expect.objectContaining({ content_id: { in: [1, 3] } })
       })
@@ -136,7 +138,7 @@ describe('评论状态迁移', () => {
   })
 
   it('没有行可迁移时只有取锁语句, 不登记任何副作用', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(5, 2)])
+    rec.on(LOCK, [row(5, 2)])
 
     const moved = await transition([5], {
       from: [0, 1],
@@ -150,7 +152,7 @@ describe('评论状态迁移', () => {
   })
 
   it('data 里的字段随状态一起写', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(5, 2)])
+    rec.on(LOCK, [row(5, 2)])
 
     await transition([5], {
       from: [2],
@@ -159,7 +161,7 @@ describe('评论状态迁移', () => {
       openTasks: 'keep'
     })
 
-    expect(rec.argsOf('game_comment.updateMany')).toEqual([
+    expect(rec.argsOf('game_comment.updateAndCount')).toEqual([
       {
         where: { id: { in: [5] }, status: { in: [2] } },
         data: { content: '改过的评论', edit: '123', status: 0 }
@@ -177,7 +179,7 @@ describe('评论状态迁移的提交后副作用', () => {
     // 待审评论本就不在公开基线里
     ['待审被拒', 1, 2, false, false, false]
   ] as const)('%s', async (_name, from, to, page, detail, published) => {
-    rec.onRaw(/FOR UPDATE$/, [row(5, from)])
+    rec.on(LOCK, [row(5, from)])
 
     await transition([5], { from: [from], to, openTasks: 'keep' })
 
@@ -187,7 +189,7 @@ describe('评论状态迁移的提交后副作用', () => {
   })
 
   it('资源评论转公开: 不失效游戏详情缓存, 通知照发', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(5, 1, 42)])
+    rec.on(LOCK, [row(5, 1, 42)])
 
     await transition([5], { from: [1], to: 0, openTasks: 'keep' })
 
@@ -197,7 +199,7 @@ describe('评论状态迁移的提交后副作用', () => {
   })
 
   it('事务回滚时没有任何副作用', async () => {
-    rec.onRaw(/FOR UPDATE$/, [row(5, 1)])
+    rec.on(LOCK, [row(5, 1)])
 
     const result = await kunTx('probe', async (ctx) => {
       await transitionComments(ctx, [5], {

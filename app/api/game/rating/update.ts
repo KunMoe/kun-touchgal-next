@@ -7,9 +7,8 @@ import {
 } from '~/server/moderation/submit'
 import { ratingSubject } from '~/server/moderation/subject'
 import { kunTx } from '~/server/db/tx'
-import { toKunIsoDate } from '~/utils/isoDate'
 import { editRating } from '~/server/content/rating/edit'
-import type { KunGameRating } from '~/types/api/galgame'
+import { ratingViewerInclude, toGameRating } from './_dto'
 import type { KunActor } from '~/constants/role'
 import {
   contentGuard,
@@ -32,10 +31,10 @@ export const updateGameRating = async (
     spoilerLevel
   } = input
 
-  const found = await prisma.game_rating.findUnique({
-    where: { id: ratingId },
-    select: { id: true, user_id: true, status: true, short_summary: true }
-  })
+  const found = await prisma.orm.public.game_rating
+    .where({ id: ratingId })
+    .select('id', 'user_id', 'status', 'short_summary')
+    .first()
   const pendingTask =
     !!found &&
     pendingTaskBlocks(actor) &&
@@ -78,47 +77,14 @@ export const updateGameRating = async (
     }
 
     // 响应要带作者与点赞信息: 在同一事务里读回写入后的行
-    return ctx.tx.game_rating.findUniqueOrThrow({
-      where: { id: ratingId },
-      include: {
-        game: { select: { unique_id: true } },
-        user: {
-          select: {
-            id: true,
-            name: true,
-            avatar: true
-          }
-        },
-        _count: {
-          select: { like: true }
-        },
-        like: {
-          where: {
-            user_id: uid
-          }
-        }
-      }
-    })
+    return ctx.tx.orm.public.game_rating
+      .where({ id: ratingId })
+      .with(ratingViewerInclude(uid))
+      .firstOrThrow()
   })
   if (typeof data === 'string') {
     return data
   }
 
-  return {
-    id: data.id,
-    uniqueId: data.game.unique_id,
-    recommend: data.recommend,
-    overall: data.overall,
-    playStatus: data.play_status,
-    shortSummary: data.short_summary,
-    spoilerLevel: data.spoiler_level,
-    status: data.status,
-    isLike: data.like.length > 0,
-    likeCount: data._count.like,
-    userId: data.user_id,
-    gameId: data.game_id,
-    created: toKunIsoDate(data.created),
-    updated: toKunIsoDate(data.updated),
-    user: data.user
-  } satisfies KunGameRating
+  return toGameRating(data)
 }

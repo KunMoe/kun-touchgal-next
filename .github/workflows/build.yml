@@ -40,7 +40,7 @@ jobs:
           node-version-file: .node-version
           cache: 'pnpm'
 
-      # postinstall 钩子会执行 prisma generate, 它要读 .env
+      # postinstall 钩子 (prisma contract emit) 与后面的构建都会加载 .env
       - name: 复制 .env.example 为 .env
         run: cp .env.example .env
 

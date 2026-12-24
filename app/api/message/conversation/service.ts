@@ -1,6 +1,7 @@
 import * as z from 'zod'
+import { or } from '@prisma/orm-postgres/orm-client'
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
-import { Prisma } from '~/prisma/generated/prisma/client'
 import {
   getConversationsSchema,
   createConversationSchema
@@ -8,6 +9,8 @@ import {
 import { invalidateUserSession } from '~/server/auth/sessionCache'
 import { kunTx } from '~/server/db/tx'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
+import { kunViolationOf } from '~/server/db/violations'
 import { toKunIsoDate } from '~/utils/isoDate'
 import { spendOnConversation } from '~/server/points/account'
 import { can } from '~/constants/permission'
@@ -38,32 +41,33 @@ export const getConversations = async (
   input: z.infer<typeof getConversationsSchema>,
   uid: number
 ) => {
+  const joined = prisma.orm.public.user_conversation.where((conversation) =>
+    or(conversation.user_a_id.eq(uid), conversation.user_b_id.eq(uid))
+  )
+
   const [data, total] = await Promise.all([
-    prisma.user_conversation.findMany({
-      where: {
-        OR: [{ user_a_id: uid }, { user_b_id: uid }]
-      },
-      include: {
-        user_a: {
-          select: { id: true, name: true, avatar: true }
-        },
-        user_b: {
-          select: { id: true, name: true, avatar: true }
-        },
-        messages: {
-          where: { is_deleted: false },
-          orderBy: [{ created: 'desc' }, { id: 'desc' }],
-          take: 1,
-          select: { content: true }
-        }
-      },
-      ...kunPageSlice(input, [{ last_message_time: 'desc' }, { id: 'desc' }])
-    }),
-    prisma.user_conversation.count({
-      where: {
-        OR: [{ user_a_id: uid }, { user_b_id: uid }]
-      }
-    })
+    joined
+      .include('user_a', (user) =>
+        kunRequired(user.select('id', 'name', 'avatar'))
+      )
+      .include('user_b', (user) =>
+        kunRequired(user.select('id', 'name', 'avatar'))
+      )
+      .include('messages', (message) =>
+        message
+          .where({ is_deleted: false })
+          .select('content')
+          .orderBy([
+            (message) => message.created.desc(),
+            (message) => message.id.desc()
+          ])
+          .limit(1)
+      )
+      .with(
+        kunPageSlice(input, [{ last_message_time: 'desc' }, { id: 'desc' }])
+      )
+      .all(),
+    kunCount(joined)
   ])
 
   const conversations: Conversation[] = data.map((conv) => ({
@@ -93,14 +97,11 @@ export const checkConversation = async (
   }
 
   const [currentUser, targetUser] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: uid },
-      select: { moemoepoint: true }
-    }),
-    prisma.user.findUnique({
-      where: { id: targetUserId },
-      select: { id: true, name: true, allow_private_message: true }
-    })
+    prisma.orm.public.user.where({ id: uid }).select('moemoepoint').first(),
+    prisma.orm.public.user
+      .where({ id: targetUserId })
+      .select('id', 'name', 'allow_private_message')
+      .first()
   ])
 
   if (!currentUser) {
@@ -110,9 +111,10 @@ export const checkConversation = async (
     return { error: '目标用户不存在' }
   }
 
-  const conversation = await prisma.user_conversation.findUnique({
-    where: { user_a_id_user_b_id: ends }
-  })
+  const conversation = await prisma.orm.public.user_conversation
+    .where(ends)
+    .select('id')
+    .first()
 
   if (conversation) {
     return {
@@ -154,14 +156,11 @@ export const getOrCreateConversation = async (
   }
 
   const [currentUser, targetUser] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: uid },
-      select: { moemoepoint: true }
-    }),
-    prisma.user.findUnique({
-      where: { id: targetUserId },
-      select: { id: true, allow_private_message: true }
-    })
+    prisma.orm.public.user.where({ id: uid }).select('moemoepoint').first(),
+    prisma.orm.public.user
+      .where({ id: targetUserId })
+      .select('id', 'allow_private_message')
+      .first()
   ])
 
   if (!currentUser) {
@@ -172,19 +171,14 @@ export const getOrCreateConversation = async (
   }
 
   const findConversation = () =>
-    prisma.user_conversation.findUnique({
-      where: { user_a_id_user_b_id: ends }
-    })
+    prisma.orm.public.user_conversation.where(ends).select('id').first()
 
-  // 对同一目标的两个并发请求都会通过下面那次 findUnique, 落败者撞唯一索引.
+  // 对同一目标的两个并发请求都会通过下面那次查询, 落败者撞唯一索引.
   // 扣费与 create 在同一个事务里, 落败者整条回滚不会白扣分, 这里只是把未捕获的
   // 500 收敛成字符串/正常返回. isNew 必须为 false: 本次请求没有扣费, 客户端据此
   // 决定是否弹「已消耗 N 萌萌点」
   const recoverDuplicate = async (error: unknown) => {
-    if (
-      !(error instanceof Prisma.PrismaClientKnownRequestError) ||
-      error.code !== 'P2002'
-    ) {
+    if (kunViolationOf(error) !== 'unique') {
       throw error
     }
     const existing = await findConversation()
@@ -206,9 +200,7 @@ export const getOrCreateConversation = async (
   const isPrivileged = can(actor, 'message.skipPointsGate')
   if (isPrivileged) {
     try {
-      const created = await prisma.user_conversation.create({
-        data: ends
-      })
+      const created = await prisma.orm.public.user_conversation.create(ends)
       return { conversationId: created.id, isNew: true }
     } catch (error) {
       return recoverDuplicate(error)
@@ -230,9 +222,7 @@ export const getOrCreateConversation = async (
         fail(insufficient)
       }
 
-      return tx.user_conversation.create({
-        data: ends
-      })
+      return tx.orm.public.user_conversation.create(ends)
     })
   } catch (error) {
     return recoverDuplicate(error)
@@ -240,7 +230,7 @@ export const getOrCreateConversation = async (
 
   if (typeof created === 'string') {
     // CAS 落空不只有余额不足一种成因: 余额在 20~29 时与同目标并发, 赢家扣费后
-    // 落败者 EPQ 重求值落空, 走不到 create 撞 P2002, recoverDuplicate 不可达,
+    // 落败者 EPQ 重求值落空, 走不到 create 撞唯一索引, recoverDuplicate 不可达,
     // 而此刻会话已由赢家建好, 必须回读而不是报「萌萌点不足」. isNew 为 false
     // 的理由同 recoverDuplicate: 本次请求没有扣费
     const existing = await findConversation()

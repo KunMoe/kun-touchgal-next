@@ -20,13 +20,14 @@ import { queryGalgameIds } from '~/server/search/query'
 import { MeiliBadRequestError, withMeiliEngine } from '~/server/search/failure'
 import { fetchGalgameCardsByIds } from '~/server/galgame/cards'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import {
   toGameWhere,
   toSearchVisibility,
   type GameVisibility,
   type PublicListView
 } from '~/server/viewer/gameVisibility'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunFilter } from '~/prisma/builder'
 
 // 索引只给这一页的 id 与总数, 卡片由 queryGameByTag 回 PG 取
 const getGameIdsByTagFromSearch = async (
@@ -66,7 +67,7 @@ const legacyGetGameByTag = async (
   input: z.infer<typeof getGameByTagSchema>,
   years: string[],
   months: string[],
-  visibilityWhere: Prisma.gameWhereInput
+  visibilityWhere: KunFilter<'game'>
 ) => {
   const {
     tagId,
@@ -77,40 +78,28 @@ const legacyGetGameByTag = async (
     selectedPlatform,
     minRatingCount
   } = input
-  const gameWhere = {
-    ...buildGalgameDateFilter(years, months),
-    ...buildGalgameWhere({
-      selectedType,
-      selectedLanguage,
-      selectedPlatform,
-      minRatingCount: effectiveMinRatingCount(sortField, minRatingCount),
-      visibilityWhere
-    })
-  }
+  const matched = prisma.orm.public.game
+    .where((game) => game.tag.some({ tag_id: tagId }))
+    .where(buildGalgameDateFilter(years, months))
+    .where(
+      buildGalgameWhere({
+        selectedType,
+        selectedLanguage,
+        selectedPlatform,
+        minRatingCount: effectiveMinRatingCount(sortField, minRatingCount),
+        visibilityWhere
+      })
+    )
 
   const [data, total] = await Promise.all([
-    prisma.game_tag_relation.findMany({
-      where: { tag_id: tagId, game: gameWhere },
-      select: {
-        game: {
-          select: GalgameCardSelectField
-        }
-      },
-      // 同一标签下 game.id 已经唯一; 末位再跟关系行自己的主键, 行序不变, 只是让全序落在本模型上
-      ...kunPageSlice(input, [
-        ...buildGalgameOrderBy(sortField, sortOrder).map((game) => ({
-          game
-        })),
-        { id: 'desc' }
-      ])
-    }),
-    prisma.game_tag_relation.count({
-      where: { tag_id: tagId, game: gameWhere }
-    })
+    matched
+      .with(GalgameCardSelectField)
+      .with(kunPageSlice(input, buildGalgameOrderBy(sortField, sortOrder)))
+      .all(),
+    kunCount(matched)
   ])
 
-  const games = data.map((p) => p.game)
-  const galgames: GalgameCard[] = games.map(toGalgameCard)
+  const galgames: GalgameCard[] = data.map(toGalgameCard)
 
   return { galgames, total }
 }

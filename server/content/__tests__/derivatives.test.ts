@@ -28,15 +28,15 @@ describe('purgeContentDerivatives', () => {
     })
 
     expect(rec.labels()).toEqual([
-      'moderation_task.deleteMany',
-      'moderation_task.deleteMany',
-      'moderation_task.deleteMany',
-      'moderation_appeal.deleteMany',
-      'moderation_appeal.deleteMany',
-      'moderation_appeal.deleteMany'
+      'moderation_task.deleteAndCount',
+      'moderation_task.deleteAndCount',
+      'moderation_task.deleteAndCount',
+      'moderation_appeal.deleteAndCount',
+      'moderation_appeal.deleteAndCount',
+      'moderation_appeal.deleteAndCount'
     ])
     // 只清还没有结论的: 已通过 / 已拒绝的任务与申诉留作历史
-    expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_task.deleteAndCount')).toEqual([
       {
         where: {
           content_type: 'comment',
@@ -59,7 +59,7 @@ describe('purgeContentDerivatives', () => {
         }
       }
     ])
-    expect(rec.argsOf('moderation_appeal.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_appeal.deleteAndCount')).toEqual([
       {
         where: {
           content_type: 'comment',
@@ -90,8 +90,8 @@ describe('purgeContentDerivatives', () => {
     })
 
     expect(rec.labels()).toEqual([
-      'moderation_task.deleteMany',
-      'moderation_appeal.deleteMany'
+      'moderation_task.deleteAndCount',
+      'moderation_appeal.deleteAndCount'
     ])
   })
 })

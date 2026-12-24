@@ -28,10 +28,10 @@ export const PUT = kunRoute.put({
     // 事实源写穿 admin_setting 表, Redis 仅作缓存 (volatile-lfu 下带 TTL 的键会被驱逐)。
     // 审计与它同一个事务: 跳转设置决定全站外链去哪里, 改动必须留痕
     await kunTx('admin.setting.redirect', async ({ tx }) => {
-      await tx.admin_setting.upsert({
-        where: { key: ADMIN_REDIRECT_SETTING_KEY },
+      await tx.orm.public.admin_setting.upsert({
         create: { key: ADMIN_REDIRECT_SETTING_KEY, value },
-        update: { value }
+        update: { value },
+        conflictOn: ['key']
       })
       await recordAdminAudit(tx, actor, {
         action: 'setting.redirect',

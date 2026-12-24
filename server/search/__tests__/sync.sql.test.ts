@@ -15,7 +15,7 @@ const { recorder, meili } = await vi.hoisted(async () => ({
 
 vi.mock('~/prisma/index', () => recorder.module)
 
-// 夹具的 game 不存在 (findUnique / findMany 默认读回空), drain 走删除分支
+// 夹具的 game 不存在 (没有预置的读默认读回空), drain 走删除分支
 vi.mock('~/lib/meilisearch', () => ({
   getMeiliClient: () => ({
     index: () => ({
@@ -96,7 +96,7 @@ describe('drainSearchOutbox 发出的 SQL', () => {
     expect(where).not.toMatch(/\b(SELECT|EXISTS|JOIN|WITH|FROM|IN)\b/i)
     // 每一对是一个 AND, 对与对之间 OR: 不能拆成 game_id IN (...) AND seq IN (...)
     const pair =
-      /\((?:"public"\.)?"search_outbox"\."game_id" = \$\d+ AND (?:"public"\.)?"search_outbox"\."seq" = \$\d+\)/g
+      /\("search_outbox"\."game_id" = \$\d+ AND "search_outbox"\."seq" = \$\d+\)/g
     expect(where.match(pair)).toHaveLength(2)
     expect(where).toMatch(/\) OR \(/)
     expect(deletes[0].values).toEqual(expect.arrayContaining([5, 41, 6, 42]))

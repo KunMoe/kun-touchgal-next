@@ -1,3 +1,4 @@
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import {
   KUN_EMPTY_SAFE_HTML,
@@ -7,9 +8,9 @@ import {
   getResourceVisibilityWhere,
   type KunViewer
 } from '~/server/viewer/contentVisibility'
-import { GalgameCardSelectField, toGalgameCard } from '~/constants/api/select'
+import { toGalgameCard } from '~/constants/api/select'
 import { toKunIsoDate } from '~/utils/isoDate'
-import { resourceInclude, toViewerResource } from './_dto'
+import { resourceDetailInclude, toViewerResource } from './_dto'
 import type { GameResource } from '~/types/api/game'
 import type { KunSafeHtml } from '~/types/content'
 import type { KunIsoDate } from '~/types/date'
@@ -47,14 +48,11 @@ export const getGameResourceDetail = async (
 ): Promise<GameResourceDetail | null> => {
   const uid = viewer?.uid ?? 0
 
-  const data = await prisma.game_resource.findFirst({
-    where: { id: resourceId, ...getResourceVisibilityWhere(viewer) },
-    include: {
-      ...resourceInclude,
-      game: { select: { ...GalgameCardSelectField, content_limit: true } },
-      like_by: { where: { user_id: uid } }
-    }
-  })
+  const data = await prisma.orm.public.game_resource
+    .where({ id: resourceId })
+    .where(getResourceVisibilityWhere(viewer))
+    .with(resourceDetailInclude(uid))
+    .first()
   if (!data) {
     return null
   }
@@ -62,33 +60,20 @@ export const getGameResourceDetail = async (
   // 其他资源与本资源同 game 同 section, 可见性口径与本资源一致
   const [noteRender, others, followRelation] = await Promise.all([
     data.note ? renderKunMarkdown('note', data.note) : null,
-    prisma.game_resource.findMany({
-      where: {
-        game_id: data.game_id,
-        section: data.section,
-        id: { not: data.id },
-        ...getResourceVisibilityWhere(viewer)
-      },
-      orderBy: { created: 'desc' },
-      take: OTHER_RESOURCES_TAKE,
-      select: {
-        id: true,
-        name: true,
-        section: true,
-        created: true,
-        user: { select: { name: true, avatar: true } }
-      }
-    }),
+    prisma.orm.public.game_resource
+      .where({ game_id: data.game_id, section: data.section })
+      .where((resource) => resource.id.neq(data.id))
+      .where(getResourceVisibilityWhere(viewer))
+      .select('id', 'name', 'section', 'created')
+      .include('user', (user) => kunRequired(user.select('name', 'avatar')))
+      .orderBy((resource) => resource.created.desc())
+      .limit(OTHER_RESOURCES_TAKE)
+      .all(),
     uid && uid !== data.user_id
-      ? prisma.user_follow_relation.findUnique({
-          where: {
-            follower_id_following_id: {
-              follower_id: uid,
-              following_id: data.user_id
-            }
-          },
-          select: { id: true }
-        })
+      ? prisma.orm.public.user_follow_relation
+          .where({ follower_id: uid, following_id: data.user_id })
+          .select('id')
+          .first()
       : null
   ])
   const gal = data.game

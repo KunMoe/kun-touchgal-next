@@ -5,7 +5,7 @@ import { SUPPORTED_RESOURCE_SECTION } from '~/constants/resource'
 // (页签面板不订阅 URL, 深链目标由 components/game/header/Tabs.tsx 解析后经 props 传入)。
 //
 // 写进 user_message.link 的链接是被持久化的接口: 它同时是跳转地址、createDedupMessage 的去重键,
-// 也是取消点赞 / 删除内容时 deleteMany 的清理键, 落库之后不随代码升级。所以:
+// 也是取消点赞 / 删除内容时按它删通知的清理键, 落库之后不随代码升级。所以:
 // - 持久化链接只带不可变的标识 (uniqueId、commentId、ratingId、resourceId、folderId)。资源的分区
 //   可以编辑, 不进新链接 (构造器的形参里就没有它); 只有资源随后会被删掉的 buildResourceSectionLink
 //   带分区, 那时它是唯一的线索
@@ -23,7 +23,7 @@ export const buildResourceDetailPath = (
 ): `/${string}` => `/${uniqueId}/resource/${resourceId}`
 
 // 资源评论指向资源详情页, 游戏评论指向讨论版。输出同时是删除评论 / 取消点赞时
-// user_message.deleteMany 精确匹配的清理键
+// 按链接精确匹配着删 user_message 的清理键
 export const buildCommentLink = (
   uniqueId: string,
   commentId: number,

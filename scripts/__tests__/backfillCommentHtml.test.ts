@@ -1,20 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const { findManyMock, updateManyMock, disconnectMock, getKvMock } = vi.hoisted(
+const { findManyMock, updateManyMock, closeMock, getKvMock } = vi.hoisted(
   () => ({
     findManyMock: vi.fn(),
     updateManyMock: vi.fn(),
-    disconnectMock: vi.fn(),
+    closeMock: vi.fn(),
     getKvMock: vi.fn()
   })
 )
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_comment: { findMany: findManyMock, updateMany: updateManyMock },
-    $disconnect: disconnectMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_comment: { all: findManyMock, updateAndCount: updateManyMock },
+    close: closeMock
+  })
+)
 
 vi.mock('~/lib/redis', () => ({
   getKv: getKvMock,
@@ -63,11 +63,10 @@ describe('backfillCommentHtml', () => {
         { ...stale, id: 8, content: 'BROKEN' }
       ])
       .mockResolvedValueOnce([])
-    updateManyMock.mockResolvedValue({ count: 1 })
-    disconnectMock.mockResolvedValue(undefined)
+    updateManyMock.mockResolvedValue(1)
 
     await import('~/scripts/backfillCommentHtml')
-    await vi.waitFor(() => expect(disconnectMock).toHaveBeenCalled())
+    await vi.waitFor(() => expect(closeMock).toHaveBeenCalled())
 
     expect(findManyMock.mock.calls[0][0]).toMatchObject({
       where: { content_html_version: { not: COMMENT_HTML_VERSION } },

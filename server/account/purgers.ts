@@ -8,7 +8,7 @@ import {
   ADMIN_RATING_DELETE_LIMIT,
   ADMIN_RESOURCE_DELETE_LIMIT
 } from '~/constants/admin'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { kunViolationOf } from '~/server/db/violations'
 import type { KunActor } from '~/constants/role'
 import type { PurgedUserReference } from './userReferences'
 
@@ -34,16 +34,13 @@ export interface AccountPurger {
 const GAME_PURGE_BATCH = 10
 
 // 并发的另一个删号请求 (504 之后重点、两位管理员同时删) 已经删掉这个游戏: deleteGameById 事务外
-// 的预检还看得到它, 事务内等到 game 行锁之后行已不在, game.delete 命中 0 行抛 P2025。与其余
-// 服务返回字符串同义
+// 的预检还看得到它, 事务内等到 game 行锁之后行已不在, 删 game 行命中 0 行而抛错 (rowMissing)。
+// 与其余服务返回字符串同义
 const deleteGameIfPresent = async (gameId: number, actor: KunActor) => {
   try {
     await deleteGameById({ gameId }, actor)
   } catch (error) {
-    if (!(
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === 'P2025'
-    )) {
+    if (kunViolationOf(error) !== 'rowMissing') {
       throw error
     }
   }
@@ -55,12 +52,12 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
   'game.user_id': {
     step: async ({ targetUid, actor, deadline }) => {
       const ids = idsOf(
-        await prisma.game.findMany({
-          where: { user_id: targetUid },
-          orderBy: { id: 'asc' },
-          take: GAME_PURGE_BATCH,
-          select: { id: true }
-        })
+        await prisma.orm.public.game
+          .where({ user_id: targetUid })
+          .select('id')
+          .orderBy((game) => game.id.asc())
+          .limit(GAME_PURGE_BATCH)
+          .all()
       )
       const handled: number[] = []
       for (const gameId of ids) {
@@ -77,12 +74,12 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
   'game_resource.user_id': {
     step: async ({ targetUid, actor }) => {
       const ids = idsOf(
-        await prisma.game_resource.findMany({
-          where: { user_id: targetUid },
-          orderBy: { id: 'asc' },
-          take: ADMIN_RESOURCE_DELETE_LIMIT,
-          select: { id: true }
-        })
+        await prisma.orm.public.game_resource
+          .where({ user_id: targetUid })
+          .select('id')
+          .orderBy((resource) => resource.id.asc())
+          .limit(ADMIN_RESOURCE_DELETE_LIMIT)
+          .all()
       )
       if (ids.length) {
         // 不收回发布奖励: 被删用户的 user 行在收尾时整行删除
@@ -96,12 +93,12 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
   'game_comment.user_id': {
     step: async ({ targetUid, actor }) => {
       const ids = idsOf(
-        await prisma.game_comment.findMany({
-          where: { user_id: targetUid },
-          orderBy: { id: 'asc' },
-          take: ADMIN_COMMENT_DELETE_LIMIT,
-          select: { id: true }
-        })
+        await prisma.orm.public.game_comment
+          .where({ user_id: targetUid })
+          .select('id')
+          .orderBy((comment) => comment.id.asc())
+          .limit(ADMIN_COMMENT_DELETE_LIMIT)
+          .all()
       )
       if (ids.length) {
         await deleteComment({ commentIds: ids }, actor)
@@ -112,12 +109,12 @@ export const ACCOUNT_PURGERS: Record<PurgedUserReference, AccountPurger> = {
   'game_rating.user_id': {
     step: async ({ targetUid, actor }) => {
       const ids = idsOf(
-        await prisma.game_rating.findMany({
-          where: { user_id: targetUid },
-          orderBy: { id: 'asc' },
-          take: ADMIN_RATING_DELETE_LIMIT,
-          select: { id: true }
-        })
+        await prisma.orm.public.game_rating
+          .where({ user_id: targetUid })
+          .select('id')
+          .orderBy((rating) => rating.id.asc())
+          .limit(ADMIN_RATING_DELETE_LIMIT)
+          .all()
       )
       if (ids.length) {
         await deleteRating({ ratingIds: ids }, actor)

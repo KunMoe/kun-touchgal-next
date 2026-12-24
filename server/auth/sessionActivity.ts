@@ -1,5 +1,6 @@
 import { prisma } from '~/prisma/index'
 import { acquireKvLock, setKv } from '~/lib/redis'
+import { kunExisting } from '~/server/db/rows'
 
 // 登录时刻与最近活跃时刻 (user.last_login_time)。登录写一次并占住一小时的活跃标记,
 // 之后会话解析按标记节流, 一小时至多写一次库
@@ -16,10 +17,12 @@ const markUserLastActive = async (uid: number) => {
 }
 
 export const updateUserLastLoginTime = async (uid: number) => {
-  await prisma.user.update({
-    where: { id: uid },
-    data: { last_login_time: { set: Date.now().toString() } }
-  })
+  kunExisting(
+    await prisma.orm.public.user
+      .where({ id: uid })
+      .select('id')
+      .updateFirst({ last_login_time: Date.now().toString() })
+  )
   await markUserLastActive(uid)
 }
 
@@ -32,10 +35,8 @@ export const touchUserLastActiveTime = async (uid: number) => {
     return
   }
 
-  await prisma.user
-    .update({
-      where: { id: uid },
-      data: { last_login_time: { set: Date.now().toString() } }
-    })
+  await prisma.orm.public.user
+    .where({ id: uid })
+    .updateAndCount({ last_login_time: Date.now().toString() })
     .catch(() => undefined)
 }

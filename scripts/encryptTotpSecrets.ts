@@ -1,4 +1,4 @@
-import { prisma } from '~/prisma/index'
+import { closePrisma } from '~/prisma/index'
 import { sealLegacyTotpSecrets } from '~/server/auth/twoFactorState'
 
 // 一次性回填: 把存量的明文 TOTP 种子改存密文 (KEK 是 KUN_TWO_FACTOR_SECRET_ENC_KEY)。
@@ -28,4 +28,4 @@ main()
     console.error('[encrypt-totp] fatal:', error)
     process.exitCode = 1
   })
-  .finally(() => prisma.$disconnect())
+  .finally(() => closePrisma())

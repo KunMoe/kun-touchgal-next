@@ -9,8 +9,7 @@ import type { RecordedStatement } from '~/prisma/__tests__/support/sqlRecorder'
 // - 改商品只发一条非键 UPDATE (库取 FOR NO KEY UPDATE), 事务里没有任何显式取锁的语句: 下单写订单时
 //   外键检查对商品行取 KEY SHARE, 与它相容, 购买永远不必等后台 (LOCK_PROTOCOL 规则 G)。
 //   UPDATE 的 SET 只有请求带来的列 (加上 @updatedAt), 不碰主键。
-// - 列表的码数是一条聚合: WHERE offer_id IN (列出的 id) GROUP BY offer_id, expires_at, 没有连接;
-//   聚合别名经 Prisma 解回 _count._all / _count.claimed_at
+// - 列表的码数是一条聚合: WHERE offer_id IN (列出的 id) GROUP BY offer_id, expires_at, 没有连接
 
 const recorder = await vi.hoisted(async () =>
   (await import('~/prisma/__tests__/support/sqlRecorder')).createSqlRecorder()
@@ -87,26 +86,24 @@ describe('updateShopOffer 发出的 SQL', () => {
         .map((assignment) => /^"([^"]+)" = \$\d+$/.exec(assignment)?.[1])
         .sort()
     ).toEqual(['on_sale', 'price', 'updated'])
-    expect(sql).toMatch(
-      / WHERE \("public"\."shop_offer"\."id" = \$\d+ AND 1=1\)/
-    )
+    expect(sql).toMatch(/ WHERE "shop_offer"\."id" = \$\d+(?: RETURNING |$)/)
   })
 })
 
 describe('listAdminShopOffers 发出的 SQL', () => {
-  it('码数是一条限定在列出的 id 上的分组聚合, 没有连接; 别名解回各项计数', async () => {
+  it('码数是一条限定在列出的 id 上的分组聚合, 没有连接', async () => {
     recorder.reply(SELECT_OFFER, { rows: [offerRow(9), offerRow(4)] })
     recorder.reply(GROUP_CODES, {
       rows: [
         {
-          _count$claimed_at: 1,
-          _count$_all: 5,
+          claimed: 1,
+          total: 5,
           offer_id: 9,
           expires_at: null
         },
         {
-          _count$claimed_at: 0,
-          _count$_all: 2,
+          claimed: 0,
+          total: 2,
           offer_id: 9,
           expires_at: new Date(NOW.getTime() - 1)
         }
@@ -127,7 +124,7 @@ describe('listAdminShopOffers 发出的 SQL', () => {
     expect(sql).toMatch(GROUP_CODES)
     expect(sql).not.toMatch(/\bJOIN\b/)
     expect(sql).toMatch(
-      / WHERE "public"\."shop_code"\."offer_id" IN \(\$1,\$2\) GROUP BY "public"\."shop_code"\."offer_id", "public"\."shop_code"\."expires_at"/
+      / WHERE "shop_code"\."offer_id" IN \(\$1, \$2\) GROUP BY "shop_code"\."offer_id", "shop_code"\."expires_at"/
     )
     expect(aggregate.values.slice(0, 2)).toEqual([9, 4])
   })

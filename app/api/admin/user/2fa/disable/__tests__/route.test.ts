@@ -166,8 +166,8 @@ describe('POST /api/admin/user/2fa/disable', () => {
       }
     ])
     // 操作者取自会话, 只读了目标用户一次, 不再重查操作者的 user 行
-    expect(db.queries.filter((query) => query === 'user.findUnique')).toEqual([
-      'user.findUnique'
+    expect(db.queries.filter((query) => query === 'user.first')).toEqual([
+      'user.first'
     ])
     expect(db.transactions).toEqual([{ committed: true }])
     expect(session.revokedUids).toEqual([TARGET_UID])

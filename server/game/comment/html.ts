@@ -121,7 +121,7 @@ export const resolveCommentHtml = async (
 // 自愈与回填脚本共用这一份。CAS 条件的两道防线:
 //   1. 版本条件: 已被回填 / 其他请求更新到当前版本的行不会再次覆盖
 //   2. updated 条件: 正文在读出之后被改过则不覆盖 (否则旧正文的 HTML 会被写进新正文的行)
-// 逐条 autocommit 而非单个 $transaction: 各行相互独立、无原子性需求, 提交即释放行锁,
+// 逐条 autocommit 而非放进一个事务: 各行相互独立、无原子性需求, 提交即释放行锁,
 // 单条失败不牵连其他行, 下次读到时幂等重试
 export const persistCommentHtml = async (
   rows: StaleCommentHtml[]
@@ -129,17 +129,15 @@ export const persistCommentHtml = async (
   let written = 0
   for (const { id, html, updated } of rows) {
     try {
-      const { count } = await prisma.game_comment.updateMany({
-        where: {
-          id,
-          content_html_version: { not: COMMENT_HTML_VERSION },
-          updated
-        },
-        data: {
+      const count = await prisma.orm.public.game_comment
+        .where({ id, updated })
+        .where((comment) =>
+          comment.content_html_version.neq(COMMENT_HTML_VERSION)
+        )
+        .updateAndCount({
           content_html: html,
           content_html_version: COMMENT_HTML_VERSION
-        }
-      })
+        })
       written += count
     } catch (error) {
       kunLog('comment.html_persist_failed', {}, error)

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { uniqueViolation } from '~/prisma/__tests__/support/dbErrors'
 
 const {
   txState,
@@ -25,28 +25,31 @@ const {
   invalidateUserSessionMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     user: {
-      findUnique: userFindUniqueMock,
-      update: userUpdateMock,
-      updateMany: userUpdateManyMock
+      first: userFindUniqueMock,
+      updateFirst: userUpdateMock,
+      updateAndCount: userUpdateManyMock
     },
     user_conversation: {
-      findUnique: conversationFindUniqueMock,
-      findMany: conversationFindManyMock,
+      first: conversationFindUniqueMock,
+      all: conversationFindManyMock,
       count: conversationCountMock,
       create: conversationCreateMock
     },
     // 回调正常返回即提交, 只有抛出才回滚. committed 必须记录, 否则分不清
     // 守卫落空时是回滚了还是带着已做的写入提交了. ledger 只收提交了的事务里写的流水:
-    // 回滚的事务里发出过的 createMany 不算数
-    $transaction: async (callback: (tx: unknown) => unknown) => {
+    // 回滚的事务里发出过的插入不算数
+    transaction: async (callback: (tx: unknown) => unknown) => {
       const before = ledgerCreateManyMock.mock.calls.length
       const result = await callback({
-        user: { update: userUpdateMock, updateMany: userUpdateManyMock },
+        user: {
+          updateFirst: userUpdateMock,
+          updateAndCount: userUpdateManyMock
+        },
         user_conversation: { create: conversationCreateMock },
-        point_ledger: { createMany: ledgerCreateManyMock }
+        point_ledger: { createAndCount: ledgerCreateManyMock }
       })
       txState.committed = true
       txState.ledger.push(
@@ -56,8 +59,8 @@ vi.mock('~/prisma/index', () => ({
       )
       return result
     }
-  }
-}))
+  })
+)
 
 vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateUserSessionMock
@@ -76,11 +79,7 @@ const TARGET_UID = 2
 const NORMAL_ROLE = 1
 const PRIVILEGED_ROLE = 3
 
-const duplicateError = () =>
-  new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
-    code: 'P2002',
-    clientVersion: 'test'
-  })
+const duplicateError = () => uniqueViolation()
 
 // 与库里的 user_conversation_ends_ordered (CHECK (user_a_id < user_b_id)) 同义
 describe('toConversationEnds', () => {
@@ -107,13 +106,13 @@ describe('getOrCreateConversation', () => {
           : Promise.resolve({ id: TARGET_UID, allow_private_message: true })
     )
     conversationFindUniqueMock.mockResolvedValue(null)
-    userUpdateManyMock.mockResolvedValue({ count: 1 })
+    userUpdateManyMock.mockResolvedValue(1)
     conversationCreateMock.mockResolvedValue({ id: 7 })
-    ledgerCreateManyMock.mockResolvedValue({ count: 1 })
+    ledgerCreateManyMock.mockResolvedValue(1)
     invalidateUserSessionMock.mockResolvedValue(undefined)
   })
 
-  it('扣费走带余额守卫的 updateMany, 而不是无谓词的 update', async () => {
+  it('扣费走带余额守卫的条件更新, 而不是只按 id 的更新', async () => {
     const result = await getOrCreateConversation(
       { targetUserId: TARGET_UID },
       kunTestActor({ uid: UID, role: NORMAL_ROLE })
@@ -149,13 +148,14 @@ describe('getOrCreateConversation', () => {
 
     const ends = { user_a_id: UID, user_b_id: TARGET_UID }
     expect(conversationFindUniqueMock).toHaveBeenCalledWith({
-      where: { user_a_id_user_b_id: ends }
+      where: ends,
+      select: { id: true }
     })
     expect(conversationCreateMock).toHaveBeenCalledWith({ data: ends })
   })
 
   it('守卫落空时返回错误字符串, 事务回滚', async () => {
-    userUpdateManyMock.mockResolvedValue({ count: 0 })
+    userUpdateManyMock.mockResolvedValue(0)
 
     const result = await getOrCreateConversation(
       { targetUserId: TARGET_UID },
@@ -170,8 +170,8 @@ describe('getOrCreateConversation', () => {
   })
 
   it('守卫落空但会话已被并发请求建好时, 回读已有会话而非报余额不足', async () => {
-    // 余额 20~29 的并发落败者: EPQ 重求值使 CAS 落空, 走不到 create 撞 P2002
-    userUpdateManyMock.mockResolvedValue({ count: 0 })
+    // 余额 20~29 的并发落败者: EPQ 重求值使 CAS 落空, 走不到 create 去撞唯一约束
+    userUpdateManyMock.mockResolvedValue(0)
     conversationFindUniqueMock
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({ id: 9 })
@@ -229,7 +229,7 @@ describe('getOrCreateConversation', () => {
     expect(ledgerCreateManyMock).not.toHaveBeenCalled()
   })
 
-  it('非 P2002 的错误原样抛出', async () => {
+  it('唯一约束违例之外的错误原样抛出', async () => {
     conversationCreateMock.mockRejectedValue(new Error('boom'))
 
     await expect(

@@ -1,6 +1,6 @@
 import { prisma } from '~/prisma/index'
 import {
-  GALGAME_EDIT_SELECT,
+  GALGAME_REWRITE_SELECT,
   galgameEditFieldsFromRow,
   galgameEditFingerprint
 } from './_editFields'
@@ -12,18 +12,10 @@ import type { GalgameRewriteInitial } from '~/types/api/edit'
 export const getGalgameForRewrite = async (
   uniqueId: string
 ): Promise<GalgameRewriteInitial | null> => {
-  const game = await prisma.game.findUnique({
-    where: { unique_id: uniqueId },
-    select: {
-      id: true,
-      unique_id: true,
-      ...GALGAME_EDIT_SELECT,
-      tag: {
-        select: { tag: { select: { id: true, name: true } } },
-        orderBy: { id: 'asc' }
-      }
-    }
-  })
+  const game = await prisma.orm.public.game
+    .where({ unique_id: uniqueId })
+    .with(GALGAME_REWRITE_SELECT)
+    .first()
   if (!game) {
     return null
   }

@@ -63,14 +63,12 @@ vi.mock('~/server/storage/s3Outbox', async (importOriginal) => ({
   kickS3DeletionDrain: kickS3Mock
 }))
 
+import { lockingRead } from '~/server/db/__tests__/recordingTransaction'
 import { kunTx } from '~/server/db/tx'
 import { transitionResources } from '~/server/content/resource/transition'
 
-const LOCK =
-  '$queryRaw: SELECT id, user_id, game_id, status, section FROM game_resource WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
-
-const GAME_LOCK =
-  '$executeRaw: SELECT id FROM game WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
+const LOCK = 'game_resource.all FOR UPDATE'
+const GAME_LOCK = 'game.all FOR NO KEY UPDATE'
 
 const row = (
   id: number,
@@ -79,10 +77,10 @@ const row = (
 ) => ({ id, user_id: 7, game_id: 10, status, section: 'patch', ...overrides })
 
 const seed = (rows: ReturnType<typeof row>[]) => {
-  rec.onRaw(/FROM game_resource .* FOR UPDATE$/, rows)
+  rec.on(LOCK, rows)
   // recalcGameType 读公开资源、写游戏聚合
-  rec.on('game_resource.findMany', [])
-  rec.on('game.update', (args: { where: { id: number } }) => ({
+  rec.on('game_resource.all', [])
+  rec.on('game.updateFirst', (args: { where: { id: number } }) => ({
     unique_id: `game-${args.where.id}`
   }))
 }
@@ -126,18 +124,18 @@ describe('资源状态迁移', () => {
       LOCK,
       // 写 status 会让计数触发器去改 game 行: 先把它锁住
       'game.lock',
-      'game_resource.updateMany',
-      'moderation_task.deleteMany',
+      'game_resource.updateAndCount',
+      'moderation_task.deleteAndCount',
       // recalcGameType: game 行 → 读公开资源 → 写游戏聚合
       'game.lock',
-      'game_resource.findMany',
-      'game.update',
+      'game_resource.all',
+      'game.updateFirst',
       'search_outbox.enqueue'
     ])
-    expect(rec.argsOf('game_resource.updateMany')).toEqual([
+    expect(rec.argsOf('game_resource.updateAndCount')).toEqual([
       { where: { id: { in: [1] }, status: { in: [0] } }, data: { status: 1 } }
     ])
-    expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_task.deleteAndCount')).toEqual([
       {
         where: {
           content_type: 'resource',
@@ -163,14 +161,20 @@ describe('资源状态迁移', () => {
       { id: 1, from: 0 },
       { id: 3, from: 0 }
     ])
-    expect(rec.argsOf(LOCK)).toEqual([[[3, 2, 1]]])
-    expect(rec.argsOf('game_resource.updateMany')).toEqual([
+    expect(rec.argsOf(LOCK)).toEqual([
+      lockingRead(
+        LOCK,
+        { id: { in: [3, 2, 1] } },
+        { id: true, user_id: true, game_id: true, status: true, section: true }
+      )
+    ])
+    expect(rec.argsOf('game_resource.updateAndCount')).toEqual([
       {
         where: { id: { in: [1, 3] }, status: { in: [0] } },
         data: { status: 1 }
       }
     ])
-    expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_task.deleteAndCount')).toEqual([
       expect.objectContaining({
         where: expect.objectContaining({ content_id: { in: [1, 3] } })
       })
@@ -192,7 +196,7 @@ describe('资源状态迁移', () => {
 
     expect(
       rec
-        .argsOf('game.update')
+        .argsOf('game.updateFirst')
         .map((args) => (args as { where: { id: number } }).where.id)
     ).toEqual([10, 20])
     const enqueue = rec
@@ -216,10 +220,12 @@ describe('资源状态迁移', () => {
       openTasks: 'cancel-keep-dry-run'
     })
 
-    expect(rec.argsOf(GAME_LOCK)[0]).toEqual([[10, 20]])
+    expect(rec.argsOf(GAME_LOCK)[0]).toEqual(
+      lockingRead(GAME_LOCK, { id: { in: [10, 20] } })
+    )
     const labels = rec.labels()
     expect(labels.indexOf(GAME_LOCK)).toBeLessThan(
-      labels.indexOf('game_resource.updateMany')
+      labels.indexOf('game_resource.updateAndCount')
     )
   })
 
@@ -228,7 +234,7 @@ describe('资源状态迁移', () => {
 
     await transition([1], { from: [3], to: 0, openTasks: 'keep' })
 
-    expect(rec.labels()).not.toContain('moderation_task.deleteMany')
+    expect(rec.labels()).not.toContain('moderation_task.deleteAndCount')
   })
 
   it('没有行可迁移时只有取锁语句, 不重算、不入箱', async () => {
@@ -256,7 +262,7 @@ describe('资源状态迁移', () => {
       openTasks: 'keep'
     })
 
-    expect(rec.argsOf('game_resource.updateMany')).toEqual([
+    expect(rec.argsOf('game_resource.updateAndCount')).toEqual([
       {
         where: { id: { in: [1] }, status: { in: [1] } },
         data: { name: '新名字', note: '新备注', status: 0 }

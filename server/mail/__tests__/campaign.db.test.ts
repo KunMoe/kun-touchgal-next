@@ -10,9 +10,16 @@ import {
   it,
   vi
 } from 'vitest'
+import { all } from '@prisma/orm-postgres/orm-client'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 import { KUN_ROLE } from '~/constants/role'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
+import { kunCount, kunExisting } from '~/server/db/rows'
+import type { KunFilter } from '~/prisma/builder'
 
 // 群发任务在真实 PostgreSQL 上的行为 (运行方式见 server/db/__tests__/dbContract.ts)。
 // 单测里的内存替身与编译契约都证明不了这三件事:
@@ -41,7 +48,8 @@ vi.mock('~/constants/admin', async (importOriginal) => ({
 const CONCURRENCY = 5
 
 // 这个文件写的管理日志都带这几个字; 清理与计数只看它们
-const CAMPAIGN_LOGS = { content: { contains: '群发邮件任务' } }
+const CAMPAIGN_LOGS: KunFilter<'admin_log'> = (log) =>
+  log.content.like('%群发邮件任务%')
 
 const input = {
   templateId: 'touchgal' as const,
@@ -71,14 +79,16 @@ describe.skipIf(!dbContractUrl)('mail campaign on real PostgreSQL', () => {
     vi.unstubAllEnvs()
     // 先收连接: 失败的用例可能还握着锁, 不收的话下面的删除会一直等
     await Promise.all(clients.splice(0).map((client) => client.end()))
-    await prisma.mail_campaign.deleteMany({})
-    await prisma.admin_log.deleteMany({ where: CAMPAIGN_LOGS })
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
+    await prisma.orm.public.mail_campaign.where(all()).deleteAndCount()
+    await prisma.orm.public.admin_log.where(CAMPAIGN_LOGS).deleteAndCount()
+    await prisma.orm.public.user
+      .where((user) => user.id.in(createdUserIds))
+      .deleteAndCount()
     createdUserIds = []
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const connect = async () => {
@@ -91,14 +101,13 @@ describe.skipIf(!dbContractUrl)('mail campaign on real PostgreSQL', () => {
   const newUsers = async (count: number) => {
     const created = []
     for (let i = 0; i < count; i++) {
-      const user = await prisma.user.create({
-        data: {
+      const user = await prisma.orm.public.user
+        .select('id', 'name', 'email')
+        .create({
           name: randomUUID().slice(0, 17),
           email: `${randomUUID()}@example.com`,
           password: 'hash'
-        },
-        omit: { email: false }
-      })
+        })
       createdUserIds.push(user.id)
       created.push(user)
     }
@@ -113,12 +122,17 @@ describe.skipIf(!dbContractUrl)('mail campaign on real PostgreSQL', () => {
     })
 
   const theCampaign = () =>
-    prisma.mail_campaign.findFirstOrThrow({ orderBy: { id: 'desc' } })
+    prisma.orm.public.mail_campaign
+      .orderBy((campaign) => campaign.id.desc())
+      .firstOrThrow()
 
   const neverAborted = () => new AbortController().signal
 
   const campaignLogs = () =>
-    prisma.admin_log.findMany({ where: CAMPAIGN_LOGS, orderBy: { id: 'asc' } })
+    prisma.orm.public.admin_log
+      .where(CAMPAIGN_LOGS)
+      .orderBy((log) => log.id.asc())
+      .all()
 
   const mailedAddresses = () =>
     sendKunEmailMock.mock.calls.map(([payload]) => payload.to[0] as string)
@@ -175,7 +189,7 @@ describe.skipIf(!dbContractUrl)('mail campaign on real PostgreSQL', () => {
     )) {
       expect(rejected).toContain('还没有结束')
     }
-    await expect(prisma.mail_campaign.count()).resolves.toBe(1)
+    await expect(kunCount(prisma.orm.public.mail_campaign)).resolves.toBe(1)
     // 被拒绝的创建整个回滚了, 日志只有建成的那一条
     await expect(campaignLogs()).resolves.toHaveLength(1)
   })
@@ -183,10 +197,12 @@ describe.skipIf(!dbContractUrl)('mail campaign on real PostgreSQL', () => {
   it('从创建到发完: 只发给范围内开着通知的用户, 计数、游标、时间与日志落在任务行上', async () => {
     const users = await newUsers(7)
     const [admin] = users
-    await prisma.user.update({
-      where: { id: users[2].id },
-      data: { enable_email_notice: false }
-    })
+    kunExisting(
+      await prisma.orm.public.user
+        .where({ id: users[2].id })
+        .select('id')
+        .updateFirst({ enable_email_notice: false })
+    )
 
     const created = await campaign.createCampaign(input, actorOf(admin))
     expect(created).toEqual({ campaignId: expect.any(Number) })
@@ -203,10 +219,12 @@ describe.skipIf(!dbContractUrl)('mail campaign on real PostgreSQL', () => {
     // 创建之后才注册的用户不在这次群发里; 发送途中退订的人轮到时不再发
     const [late] = await newUsers(1)
     sendKunEmailMock.mockImplementationOnce(async () => {
-      await prisma.user.update({
-        where: { id: users[5].id },
-        data: { enable_email_notice: false }
-      })
+      kunExisting(
+        await prisma.orm.public.user
+          .where({ id: users[5].id })
+          .select('id')
+          .updateFirst({ enable_email_notice: false })
+      )
     })
     const before = Date.now()
 
@@ -258,7 +276,12 @@ describe.skipIf(!dbContractUrl)('mail campaign on real PostgreSQL', () => {
     const [admin] = await newUsers(1)
     await campaign.createCampaign(input, actorOf(admin))
 
-    await prisma.user.delete({ where: { id: admin.id } })
+    kunExisting(
+      await prisma.orm.public.user
+        .where({ id: admin.id })
+        .select('id')
+        .deleteFirst()
+    )
 
     await expect(theCampaign()).resolves.toMatchObject({
       status: 'sending',
@@ -338,10 +361,12 @@ describe.skipIf(!dbContractUrl)('mail campaign on real PostgreSQL', () => {
     const users = await newUsers(2)
     const created = await campaign.createCampaign(input, actorOf(users[0]))
     const { campaignId } = created as { campaignId: number }
-    await prisma.mail_campaign.update({
-      where: { id: campaignId },
-      data: { cursor_user_id: users[1].id, sent: 2 }
-    })
+    kunExisting(
+      await prisma.orm.public.mail_campaign
+        .where({ id: campaignId })
+        .select('id')
+        .updateFirst({ cursor_user_id: users[1].id, sent: 2 })
+    )
     const [holder, observer] = [await connect(), await connect()]
 
     await holder.query('BEGIN')

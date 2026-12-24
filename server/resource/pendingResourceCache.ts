@@ -1,3 +1,4 @@
+import { kunCount } from '~/server/db/rows'
 import { prisma } from '~/prisma/index'
 import { delKv, getKv, setKv } from '~/lib/redis'
 import { kunLog } from '~/lib/log.server'
@@ -30,14 +31,16 @@ export const hasPendingResource = async (uid: number) => {
     )
   }
 
-  const pendingResourceCount = await prisma.game_resource.count({
-    where: {
-      user_id: uid,
-      status: {
-        in: [RESOURCE_STATUS.awaitingApproval, RESOURCE_STATUS.pending]
-      }
-    }
-  })
+  const pendingResourceCount = await kunCount(
+    prisma.orm.public.game_resource
+      .where({ user_id: uid })
+      .where((resource) =>
+        resource.status.in([
+          RESOURCE_STATUS.awaitingApproval,
+          RESOURCE_STATUS.pending
+        ])
+      )
+  )
   const hasPending = pendingResourceCount > 0
 
   try {

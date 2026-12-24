@@ -381,7 +381,7 @@ export const run = (input: { ids: number[] }) =>
     const state = { count: 0 }
     let count = 0
     for (const id of input.ids) {
-      count += (await tx.user.deleteMany({ where: { id } })).count
+      count += await tx.orm.public.user.where({ id }).deleteAndCount()
       removed.push(id)
     }
     state.count = count

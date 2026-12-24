@@ -3,8 +3,12 @@ import { relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
 import { describe, expect, it } from 'vitest'
+import { KUN_HIDDEN_COLUMNS } from '~/prisma/columnPolicy'
 import eslintConfig from '../../eslint.config.mjs'
-import { KUN_TYPE_AWARE_RULE_NAMES } from '../kunTypeAware.mjs'
+import {
+  KUN_GUARDED_MODELS,
+  KUN_TYPE_AWARE_RULE_NAMES
+} from '../kunTypeAware.mjs'
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
 // 类型服务只认磁盘上、且在 tsconfig 里的文件: 拿本文件自己的路径当样例的落点, 它不会过期
@@ -14,7 +18,9 @@ const TIMEOUT = 120_000
 
 const FLOATING = '@typescript-eslint/no-floating-promises'
 const MISUSED = '@typescript-eslint/no-misused-promises'
-const VOID_PRISMA = 'kun-typed/no-void-prisma'
+const IDLE_QUERY = 'kun-typed/no-idle-query'
+const WHOLE_ROW = 'kun-typed/no-whole-row'
+const REQUIRED_RELATION = 'kun-typed/required-relation'
 
 const eslint = new ESLint({ cwd: repoRoot })
 
@@ -30,8 +36,14 @@ const rulesReported = async (code: string) => {
 }
 
 describe('类型感知 lint 子集', { timeout: TIMEOUT }, () => {
-  it('登记的就是这三条规则', () => {
-    expect(KUN_TYPE_AWARE_RULE_NAMES).toEqual([FLOATING, MISUSED, VOID_PRISMA])
+  it('登记的就是这五条规则', () => {
+    expect(KUN_TYPE_AWARE_RULE_NAMES).toEqual([
+      FLOATING,
+      MISUSED,
+      IDLE_QUERY,
+      WHOLE_ROW,
+      REQUIRED_RELATION
+    ])
   })
 
   // 连选项一起钉死: 放宽选项 (ignoreIIFE、checksVoidReturn 的其它开关、放行名单) 与关掉
@@ -41,21 +53,23 @@ describe('类型感知 lint 子集', { timeout: TIMEOUT }, () => {
     'components/kun/Rating.tsx',
     'server/db/__tests__/tx.test.ts',
     'scripts/postbuild.ts'
-  ])('%s 上三条规则都是 error、选项没被放宽, 且带类型信息', async (file) => {
+  ])('%s 上五条规则都是 error、选项没被放宽, 且带类型信息', async (file) => {
     const config = await eslint.calculateConfigForFile(file)
     expect(config?.rules?.[FLOATING]).toEqual([2, { ignoreVoid: true }])
     expect(config?.rules?.[MISUSED]).toEqual([
       2,
       { checksVoidReturn: { attributes: false } }
     ])
-    expect(config?.rules?.[VOID_PRISMA]).toEqual([2])
+    for (const rule of [IDLE_QUERY, WHOLE_ROW, REQUIRED_RELATION]) {
+      expect(config?.rules?.[rule], rule).toEqual([2])
+    }
     expect(config?.languageOptions.parserOptions).toMatchObject({
       projectService: true
     })
   })
 
   // 上面只查了几个路径; 这条查组合后的每一个配置对象, 对一部分文件关掉或降级也算
-  it('没有配置块把这三条规则设为 error 以外的级别', () => {
+  it('没有配置块把这五条规则设为 error 以外的级别', () => {
     const downgraded = (
       eslintConfig as Array<{
         files?: unknown
@@ -87,7 +101,7 @@ describe('类型感知 lint 子集', { timeout: TIMEOUT }, () => {
 
   // 行内指令是配置之外的另一个出口: 整段 / 整文件的 eslint-disable 一律不许,
   // 逐行的必须把原因写在同一行。无命中时 git grep 以 1 退出
-  it('针对这三条规则的行内 eslint 指令只许逐行、且带 -- 原因', () => {
+  it('针对这五条规则的行内 eslint 指令只许逐行、且带 -- 原因', () => {
     const lines = KUN_TYPE_AWARE_RULE_NAMES.flatMap((rule) => {
       try {
         return execFileSync(
@@ -128,16 +142,16 @@ describe('类型感知 lint 子集', { timeout: TIMEOUT }, () => {
     ).toEqual([])
   })
 
-  // 规则「开着」不等于「还报得出」: 它默认只认声明成内建 Promise 的值 (checkThenables 关着),
-  // PrismaPromise 现在是 extends Promise。升级 prisma / typescript-eslint / ioredis 之后声明
-  // 一变, 规则就一声不吭, tsc 照样通过。Prisma 的查询是惰性的, 漏写 await 的写入根本不执行,
-  // 而 mock 掉 prisma 的单测照样通过, 所以这里拿仓库里真实的类型把每种形状各报一次
+  // 规则「开着」不等于「还报得出」: no-floating-promises 默认只认声明成内建 Promise 的值
+  // (checkThenables 关着), no-idle-query 认惰性结果的类型名。升级 prisma / typescript-eslint /
+  // ioredis 之后声明一变, 规则就一声不吭, tsc 照样通过, mock 掉 prisma 的单测也照样通过, 所以这里拿
+  // 仓库里真实的类型把每种形状各报一次
   it.each([
     [
       '直接调用 prisma 漏写 await',
       `import { prisma } from '~/prisma'
 export const f = async (uid: number) => {
-  prisma.user.update({ where: { id: uid }, data: { bio: 'x' } })
+  prisma.orm.public.user.where({ id: uid }).updateAndCount({ bio: 'x' })
 }`
     ],
     [
@@ -145,7 +159,7 @@ export const f = async (uid: number) => {
       `import { kunTx } from '~/server/db/tx'
 export const f = (uid: number) =>
   kunTx('probe.case', async (ctx) => {
-    ctx.tx.user.update({ where: { id: uid }, data: { bio: 'x' } })
+    ctx.tx.orm.public.user.where({ id: uid }).updateAndCount({ bio: 'x' })
     return 1
   })`
     ],
@@ -153,7 +167,7 @@ export const f = (uid: number) =>
       '收 KunTx 的 helper 里漏写 await',
       `import type { KunTx } from '~/prisma'
 export const f = async (tx: KunTx, uid: number) => {
-  tx.user.update({ where: { id: uid }, data: { bio: 'x' } })
+  tx.orm.public.user.where({ id: uid }).select('id').first()
 }`
     ],
     [
@@ -190,25 +204,32 @@ export const f = async (key: string) => {
     expect(await rulesReported(code)).toEqual([MISUSED])
   })
 
-  // no-floating-promises 的报文与 IDE 的第一个快速修复都是「加 void」; 对惰性的 Prisma 查询,
-  // 那等于把「漏写 await」换成另一种永远不执行的写法
+  // 返回多行的读写与原生查询是惰性的: 不取用就不发出, void 也不取用
   it.each([
     [
-      'void 直接作用在 model 查询上',
+      'updateAll 当语句写',
       `import { prisma } from '~/prisma'
-export const f = (uid: number) => {
-  void prisma.user.update({ where: { id: uid }, data: { bio: 'x' } })
+export const f = async (uid: number) => {
+  prisma.orm.public.game.where({ user_id: uid }).select('id').updateAll({ view: 0 })
 }`
     ],
     [
-      'void 直接作用在事务里的原生 SQL 上',
-      `import type { KunTx } from '~/prisma'
+      '列表查询被 void 掉',
+      `import { prisma } from '~/prisma'
+export const f = (uid: number) => {
+  void prisma.orm.public.game.where({ user_id: uid }).all()
+}`
+    ],
+    [
+      '事务里的原生查询被 void 掉',
+      `import { kunSql } from '~/prisma/builder'
+import type { KunTx } from '~/prisma'
 export const f = (tx: KunTx) => {
-  void tx.$executeRaw\`SELECT 1\`
+  void tx.query(kunSql\`SELECT 1 AS one\`.returnsRow({ one: 'pg/int4@1' }).build())
 }`
     ]
-  ])('%s → no-void-prisma', async (_name, code) => {
-    expect(await rulesReported(code)).toEqual([VOID_PRISMA])
+  ])('%s → no-idle-query', async (_name, code) => {
+    expect(await rulesReported(code)).toEqual([IDLE_QUERY])
   })
 
   it('写了 await、接了 .catch 的 Prisma 调用, 与 void 掉的普通 Promise 都不报', async () => {
@@ -216,10 +237,92 @@ export const f = (tx: KunTx) => {
       await rulesReported(`import { prisma } from '~/prisma'
 import { redis } from '~/lib/redis'
 export const f = async (uid: number, key: string) => {
-  await prisma.user.update({ where: { id: uid }, data: { bio: 'x' } })
-  void prisma.user.count().catch(() => 0)
+  await prisma.orm.public.user.where({ id: uid }).updateAndCount({ bio: 'x' })
+  await prisma.orm.public.game.where({ user_id: uid }).select('id').updateAll({ view: 0 })
+  void prisma.orm.public.game.where({ user_id: uid }).all().toArray().catch(() => [])
+  void prisma.orm.public.user.where({ id: uid }).deleteAndCount().catch(() => 0)
   void redis.del(key)
 }`)
+    ).toEqual([])
+  })
+
+  it('整行读取的规则与 prisma/columnPolicy.ts 管同一批表', () => {
+    expect([...KUN_GUARDED_MODELS].sort()).toEqual(
+      Object.keys(KUN_HIDDEN_COLUMNS).sort()
+    )
+  })
+
+  it.each([
+    ['没写 select 的读', 'user.where({ id }).first()'],
+    ['没写 select 的列表', 'shop_code.where({ offer_id: id }).all()'],
+    ['没写 select 的写', "user.where({ id }).updateFirst({ bio: 'x' })"],
+    [
+      '返回整行的创建',
+      "oidc_client.create({ client_id: 'x', client_secret: 'x', client_name: 'x' })"
+    ],
+    [
+      'include 进来的整个关系',
+      "game.where({ id }).select('id').include('user').first()"
+    ],
+    [
+      '隔了一层的整个关系',
+      "game.where({ id }).include('comment', (comments) => comments.select('id').include('user')).all()"
+    ]
+  ])('%s → no-whole-row', async (_name, query) => {
+    expect(
+      await rulesReported(`import { prisma } from '~/prisma'
+const { user, game, shop_code, oidc_client } = prisma.orm.public
+export const f = async (id: number) => [await ${query}, user, game, shop_code, oidc_client]`)
+    ).toEqual([WHOLE_ROW])
+  })
+
+  it.each([
+    ['点名读隐藏列', "user.where({ id }).select('id', 'password').first()"],
+    [
+      '关系的回调里写了 select',
+      "game.where({ id }).include('user', (user) => user.select('id', 'name')).all()"
+    ],
+    ['只要行数的写', "user.where({ id }).updateAndCount({ bio: 'x' })"],
+    ['计数', 'user.aggregate((users) => ({ total: users.count() }))'],
+    ['没有隐藏列的表', 'game.where({ id }).first()']
+  ])('%s 不报 no-whole-row', async (_name, query) => {
+    expect(
+      await rulesReported(`import { prisma } from '~/prisma'
+const { user, game } = prisma.orm.public
+export const f = async (id: number) => [await ${query}, user, game]`)
+    ).toEqual([])
+  })
+
+  it.each([
+    [
+      '外键可空的关系',
+      "kunModels.game_tag.fragment((tags) => tags.select('id').include('user', (user) => kunRequired(user.select('id'))))"
+    ],
+    [
+      '反向的一对一',
+      "kunModels.game.fragment((games) => games.select('id').include('rating_stat', (stat) => kunRequired(stat.select('count'))))"
+    ],
+    [
+      '不写在 include 的回调里',
+      "kunModels.game.fragment((games) => kunRequired(games.select('id')))"
+    ],
+    [
+      '先存进变量再交给 include',
+      "((related: any) => kunModels.game.fragment((games) => games.select('id').include('user', () => related)))(kunRequired(kunModels.user.select('id')))"
+    ]
+  ])('kunRequired 套在%s上 → required-relation', async (_name, fragment) => {
+    expect(
+      await rulesReported(`import { kunModels, kunRequired } from '~/prisma/builder'
+export const probe = ${fragment}`)
+    ).toEqual([REQUIRED_RELATION])
+  })
+
+  it('kunRequired 套在外键非空的关系上不报', async () => {
+    expect(
+      await rulesReported(`import { kunModels, kunRequired } from '~/prisma/builder'
+export const probe = kunModels.game.fragment((games) =>
+  games.select('id').include('user', (user) => kunRequired(user.select('id', 'name')))
+)`)
     ).toEqual([])
   })
 })

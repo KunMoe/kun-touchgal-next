@@ -7,7 +7,7 @@ const {
   findResourceMock,
   findCommentMock,
   transactionMock,
-  txQueryRawMock,
+  lockContentMock,
   txFindResourceMock,
   txLinkFindManyMock,
   createAppealMock,
@@ -19,7 +19,7 @@ const {
   findResourceMock: vi.fn(),
   findCommentMock: vi.fn(),
   transactionMock: vi.fn(),
-  txQueryRawMock: vi.fn(),
+  lockContentMock: vi.fn(),
   txFindResourceMock: vi.fn(),
   txLinkFindManyMock: vi.fn(),
   createAppealMock: vi.fn(),
@@ -27,24 +27,30 @@ const {
 }))
 
 const transactionClient = {
-  $queryRaw: txQueryRawMock,
-  game_resource: { findUniqueOrThrow: txFindResourceMock },
-  game_resource_link: { findMany: txLinkFindManyMock },
+  game_comment: { forUpdate: lockContentMock },
+  game_resource: {
+    forUpdate: lockContentMock,
+    firstOrThrow: txFindResourceMock
+  },
+  game_resource_link: { all: txLinkFindManyMock },
   moderation_appeal: { create: createAppealMock }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     moderation_task: {
-      findUnique: findTaskMock,
-      findFirst: findNewerTaskMock
+      // 按 id 取被申诉的任务, 与查同一内容更新的拒绝是两条查询
+      first: (args: { where: { id: unknown } }) =>
+        typeof args.where.id === 'number'
+          ? findTaskMock(args)
+          : findNewerTaskMock(args)
     },
-    moderation_appeal: { findFirst: findOtherAppealMock },
-    game_resource: { findUnique: findResourceMock },
-    game_comment: { findUnique: findCommentMock },
-    $transaction: transactionMock
-  }
-}))
+    moderation_appeal: { first: findOtherAppealMock },
+    game_resource: { first: findResourceMock },
+    game_comment: { first: findCommentMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/render/renderKunMarkdown', () => ({
   renderKunMarkdownForWrite: renderForWriteMock
@@ -114,7 +120,7 @@ beforeEach(() => {
   findOtherAppealMock.mockResolvedValue(null)
   findResourceMock.mockResolvedValue({ user_id: UID, status: 1 })
   findCommentMock.mockResolvedValue({ user_id: UID, status: 2 })
-  txQueryRawMock.mockResolvedValue([{ id: RESOURCE_ID }])
+  lockContentMock.mockResolvedValue({ id: RESOURCE_ID })
   txFindResourceMock.mockResolvedValue({ type: ['manual'], model_name: '' })
   txLinkFindManyMock.mockResolvedValue(storedLinks)
   createAppealMock.mockResolvedValue({})
@@ -139,7 +145,7 @@ describe('submitAppeal 资源链接', () => {
     expect(result).toEqual({})
     expect(txLinkFindManyMock).toHaveBeenCalledWith({
       where: { resource_id: RESOURCE_ID },
-      orderBy: { sort_order: 'asc' },
+      orderBy: [{ sort_order: 'asc' }],
       select: {
         id: true,
         storage: true,
@@ -288,7 +294,17 @@ describe('submitAppeal 资源链接', () => {
       UID
     )
 
-    expect(txQueryRawMock.mock.invocationCallOrder[0]).toBeLessThan(
+    // 归属与隐藏态写在锁行的条件里: 锁到了就是仍可申诉
+    expect(lockContentMock.mock.calls).toEqual([
+      [
+        {
+          where: { id: RESOURCE_ID, user_id: UID, status: 1 },
+          select: { id: true },
+          lock: 'FOR UPDATE'
+        }
+      ]
+    ])
+    expect(lockContentMock.mock.invocationCallOrder[0]).toBeLessThan(
       txLinkFindManyMock.mock.invocationCallOrder[0]
     )
   })
@@ -373,7 +389,7 @@ describe('submitAppeal 资源链接', () => {
   })
 
   it('资源已不在可申诉的隐藏态时不读链接', async () => {
-    txQueryRawMock.mockResolvedValue([])
+    lockContentMock.mockResolvedValue(null)
 
     const result = await submitAppeal(
       resourceInput([submittedLink(21), submittedLink(22)]),
@@ -438,7 +454,7 @@ describe('submitAppeal 模型型号', () => {
       where: { id: RESOURCE_ID },
       select: { type: true, model_name: true }
     })
-    expect(txQueryRawMock.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(lockContentMock.mock.invocationCallOrder[0]).toBeLessThan(
       txFindResourceMock.mock.invocationCallOrder[0]
     )
   })

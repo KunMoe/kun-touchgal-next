@@ -12,15 +12,15 @@ const {
   taskCreateMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     moderation_task: {
       count: taskCountMock,
-      updateMany: taskUpdateManyMock,
+      updateAndCount: taskUpdateManyMock,
       create: taskCreateMock
     }
-  }
-}))
+  })
+)
 
 vi.mock('~/server/moderation/config', () => ({
   getModerationConfig: getModerationConfigMock
@@ -45,7 +45,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   getModerationConfigMock.mockResolvedValue({ enabled: true, dryRun: false })
   taskCountMock.mockResolvedValue(0)
-  taskUpdateManyMock.mockResolvedValue({ count: 0 })
+  taskUpdateManyMock.mockResolvedValue(0)
   taskCreateMock.mockResolvedValue({ id: 1 })
 })
 

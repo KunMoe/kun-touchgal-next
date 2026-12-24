@@ -32,10 +32,10 @@ const updateEmail = async (
     return '读取请求头失败'
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: payload.uid },
-    select: { email: true }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: payload.uid })
+    .select('email')
+    .first()
   if (!user) {
     return '用户不存在'
   }

@@ -2,14 +2,13 @@ import { prisma } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
 import { isPrismaTransactionConflict } from './txErrors'
 import { translateDbViolation } from './violations'
-import type { Prisma } from '~/prisma/generated/prisma/client'
-import type { KunTx } from '~/prisma/index'
+import type { KunDb, KunTx } from '~/prisma/index'
 import type { KunViolationMap } from './violations'
 
-// 事务执行器: app / server / lib 下只有这里调用 prisma.$transaction (kun/inv-tx-01)。
+// 事务执行器: app / server / lib 下只有这里调用 prisma.transaction (kun/inv-tx-01)。
 // 提交边界归它管: 回调怎样算失败、失败时提不提交、提交之后与没提交时各做什么
 
-// 回调返回值刻意排除 string: prisma.$transaction 的回调 return 字符串等于提交
+// 回调返回值刻意排除 string: prisma.transaction 的回调 return 字符串等于提交
 // (曾造成「已扣分却报错」), 业务失败只能经 ctx.fail 表达
 type TxValue = object | number | boolean | bigint | null | undefined | void
 
@@ -29,7 +28,8 @@ const isCommittedFailure = (value: unknown): value is KunCommittedFailure =>
   typeof value === 'object' && value !== null && committedFailure in value
 
 export interface KunTxContext {
-  // 带全局 omit 的类型 (prisma/columnPolicy.ts): 被隐藏的列在事务里同样要显式取回
+  // 有隐藏列的表 (prisma/columnPolicy.ts) 在事务里同样要写 select。同一个 tx 上的语句逐条 await:
+  // 它们走同一条连接, 而带嵌套写入的 create 在途时, tx 上别的语句会被 Prisma 直接拒绝
   readonly tx: KunTx
   // 回滚本次事务, kunTx 以 message 作为结果返回
   fail(message: string): never
@@ -48,12 +48,15 @@ export interface KunTxContext {
   onRollback(key: string, effect: () => unknown): void
 }
 
+type TransactionOptions = NonNullable<Parameters<KunDb['transaction']>[1]>
+
 export interface KunTxOptions {
-  // 只对事务冲突 (P2034 / 40001 / 40P01) 重放, 默认不重试
+  // 只对事务冲突 (40001 / 40P01) 重放, 默认不重试
   retry?: number
+  // 毫秒, 默认取 prisma/createClient.ts 的 KUN_TX_TIMEOUT_MS。从 BEGIN 之后算起; 等连接的上限是
+  // 连接池的 connectionTimeoutMillis
   timeout?: number
-  maxWait?: number
-  isolationLevel?: Prisma.TransactionIsolationLevel
+  isolationLevel?: TransactionOptions['isolationLevel']
   // 逐站点的违例文案: 回滚之后把表里列出的违例翻成 kunTx 的结果; 没列出的原样抛出,
   // 由 kunRoute 在路由边界做通用兜底
   violations?: KunViolationMap
@@ -93,7 +96,7 @@ export const kunTx = async <T extends TxValue>(
     const effects = new Map<string, () => unknown>()
     let abort: KunTxAbort | null = null
 
-    const run = async (tx: Prisma.TransactionClient) => {
+    const run = async (tx: KunTx) => {
       const result = await body({
         tx,
         fail(message) {
@@ -128,10 +131,10 @@ export const kunTx = async <T extends TxValue>(
 
     let value: T
     try {
-      // 没给事务选项时只传一个参数, 与直接调用 $transaction 的形状一致
+      // 没给事务选项时只传一个参数, 与直接调用 transaction 的形状一致
       value = hasTransactionOptions
-        ? await prisma.$transaction(run, transactionOptions)
-        : await prisma.$transaction(run)
+        ? await prisma.transaction(run, transactionOptions)
+        : await prisma.transaction(run)
     } catch (error) {
       if (attempt < retry && isPrismaTransactionConflict(error)) {
         await waitBeforeRetry()

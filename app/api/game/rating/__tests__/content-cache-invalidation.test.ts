@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 const {
   findUniqueMock,
@@ -20,12 +21,12 @@ const {
 
 const tx = { game_rating: { create: createMock } }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_rating: { findUnique: findUniqueMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_rating: { first: findUniqueMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/game/rating/stat', () => ({
   recomputeGameRatingStat: recomputeMock
@@ -73,7 +74,8 @@ describe('createGameRating 缓存失效 (M-05)', () => {
       created,
       updated: created,
       game: { unique_id: 'ratingpa' },
-      user: { id: 7, name: 'u', avatar: '' }
+      user: { id: 7, name: 'u', avatar: '' },
+      like: { total: 0, mine: [] }
     })
 
     const result = await createGameRating(
@@ -88,7 +90,7 @@ describe('createGameRating 缓存失效 (M-05)', () => {
       kunTestActor({ uid: 7, role: 2 })
     )
 
-    expect(recomputeMock).toHaveBeenCalledWith(10, tx)
+    expect(recomputeMock).toHaveBeenCalledWith(10, kunTxDouble(tx))
     expect(invalidateContentMock).toHaveBeenCalledWith('ratingpa')
     expect(result).toMatchObject({ id: 1, uniqueId: 'ratingpa' })
   })

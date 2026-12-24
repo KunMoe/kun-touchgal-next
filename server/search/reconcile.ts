@@ -68,12 +68,12 @@ export const detectSearchDrift = async ({
   let lastId = 0
   for (;;) {
     signal?.throwIfAborted()
-    const rows = await prisma.game.findMany({
-      where: { id: { gt: lastId } },
-      orderBy: { id: 'asc' },
-      take: RECONCILE_BATCH_SIZE,
-      select: GAME_SEARCH_SELECT
-    })
+    const rows = await prisma.orm.public.game
+      .where((game) => game.id.gt(lastId))
+      .with(GAME_SEARCH_SELECT)
+      .orderBy((game) => game.id.asc())
+      .limit(RECONCILE_BATCH_SIZE)
+      .all()
     if (rows.length === 0) {
       break
     }

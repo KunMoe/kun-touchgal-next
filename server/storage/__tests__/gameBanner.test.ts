@@ -47,6 +47,8 @@ vi.mock('~/server/cdn/purgeCloudflareCache', () => ({
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { kunLog } from '~/lib/log.server'
+import { kunSql } from '~/prisma/builder'
+import type { KunTx } from '~/prisma/index'
 import {
   putGameBannerSet,
   replaceGameBanner
@@ -74,8 +76,7 @@ const encoded = {
   miniBanner: Buffer.from('mini')
 }
 
-const LOCK =
-  /SELECT banner, unique_id FROM game WHERE id = \? FOR NO KEY UPDATE/
+const LOCK = 'game.first FOR NO KEY UPDATE'
 
 // 事务外写入的那组 key (从实际 PUT 的主图 key 推出)
 const newKeys = () => {
@@ -96,11 +97,13 @@ let events: string[]
 
 // 入队函数是 mock: 让它在收到的 client 上记一条语句, 用的是事务 tx 的话这条语句落在那次尝试里,
 // 用的是事务外的 prisma 就落在 rec.outside 里
-const markOn =
-  (name: string) =>
-  async (client: { $executeRaw: (strings: string[]) => unknown }) => {
-    await client.$executeRaw([`-- ${name}`])
+const markOn = (mark: Parameters<KunTx['execute']>[0]) => {
+  return async (client: KunTx) => {
+    await client.execute(mark)
   }
+}
+const searchMark = kunSql`-- enqueueSearchOutbox`.affectedCount().build()
+const s3Mark = kunSql`-- enqueueS3Deletion`.affectedCount().build()
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -110,13 +113,13 @@ beforeEach(() => {
   mocks.uploadImageToS3.mockImplementation(async (key: string) => {
     events.push(`put:${key.split('/').at(-1)}`)
   })
-  rec.onRaw(LOCK, () => {
+  rec.on(LOCK, () => {
     events.push('lock')
-    return [{ banner: OLD_POINTER, unique_id: 'u42' }]
+    return { banner: OLD_POINTER, unique_id: 'u42' }
   })
-  rec.on('game.findUnique', { banner: OLD_POINTER })
-  mocks.enqueueS3Deletion.mockImplementation(markOn('enqueueS3Deletion'))
-  mocks.enqueueSearchOutbox.mockImplementation(markOn('enqueueSearchOutbox'))
+  rec.on('game.first', { banner: OLD_POINTER })
+  mocks.enqueueS3Deletion.mockImplementation(markOn(s3Mark))
+  mocks.enqueueSearchOutbox.mockImplementation(markOn(searchMark))
   mocks.isS3ObjectReferenced.mockResolvedValue(false)
   mocks.deleteFileFromS3.mockImplementation(async (key: string) => {
     events.push(`delete:${key}`)
@@ -180,12 +183,12 @@ describe('replaceGameBanner', () => {
     expect(attempt.committed).toBe(true)
     // 两次入队都在事务里 (用的是 tx), 与换指针一起提交
     expect(attempt.statements.map((s) => s.label)).toEqual([
-      expect.stringMatching(LOCK),
-      'game.update',
-      '$executeRaw: -- enqueueSearchOutbox',
-      '$executeRaw: -- enqueueS3Deletion'
+      LOCK,
+      'game.updateFirst',
+      'execute: -- enqueueSearchOutbox',
+      'execute: -- enqueueS3Deletion'
     ])
-    expect(rec.argsOf('game.update')).toEqual([
+    expect(rec.argsOf('game.updateFirst')).toEqual([
       { where: { id: GAME_ID }, data: { banner: pointer } }
     ])
     expect(newKeys()[0]).toBe(pointer.slice(BED.length + 1))
@@ -211,12 +214,10 @@ describe('replaceGameBanner', () => {
   })
 
   it('存量的固定目录指针: 换下来的是固定目录的三件套', async () => {
-    rec.onRaw(LOCK, [
-      {
-        banner: `${BED}/patch/${GAME_ID}/banner/banner.avif`,
-        unique_id: 'u42'
-      }
-    ])
+    rec.on(LOCK, {
+      banner: `${BED}/patch/${GAME_ID}/banner/banner.avif`,
+      unique_id: 'u42'
+    })
 
     await replaceGameBanner(GAME_ID, encoded)
 
@@ -240,7 +241,7 @@ describe('replaceGameBanner', () => {
       OLD_KEYS
     )
     expect(rec.attempts[0].statements.map((s) => s.label)).toContain(
-      '$executeRaw: -- enqueueS3Deletion'
+      'execute: -- enqueueS3Deletion'
     )
     // 反过来的话, 清完到删掉之间回源的请求会把旧图重新缓存到边缘
     expect(events.slice(-4)).toEqual([
@@ -254,12 +255,10 @@ describe('replaceGameBanner', () => {
 
   // 改成版本目录之前, 换封面每次都覆盖本游戏的固定目录, 撤图对换过域名的存量照旧生效
   it('discardOld 而旧指针不在配置的图床下: 退回本游戏固定目录的三件套', async () => {
-    rec.onRaw(LOCK, [
-      {
-        banner: `https://old-domain.example.test/patch/${GAME_ID}/banner/banner.avif`,
-        unique_id: 'u42'
-      }
-    ])
+    rec.on(LOCK, {
+      banner: `https://old-domain.example.test/patch/${GAME_ID}/banner/banner.avif`,
+      unique_id: 'u42'
+    })
     const legacyKeys = [
       `patch/${GAME_ID}/banner/banner.avif`,
       `patch/${GAME_ID}/banner/banner-mini.avif`,
@@ -305,8 +304,8 @@ describe('replaceGameBanner', () => {
   })
 
   it('行锁下读不到行 (被并发删掉): 回不存在, 不提交, 回收新版本', async () => {
-    rec.onRaw(LOCK, [])
-    rec.on('game.findUnique', null)
+    rec.on(LOCK, null)
+    rec.on('game.first', null)
 
     expect(await replaceGameBanner(GAME_ID, encoded)).toBe(
       '这个 Galgame 不存在'
@@ -314,9 +313,7 @@ describe('replaceGameBanner', () => {
 
     const [attempt] = rec.attempts
     expect(attempt.rolledBack).toBe(true)
-    expect(attempt.statements.map((s) => s.label)).toEqual([
-      expect.stringMatching(LOCK)
-    ])
+    expect(attempt.statements.map((s) => s.label)).toEqual([LOCK])
     expect(mocks.enqueueS3Deletion).toHaveBeenCalledTimes(1)
     expect(mocks.enqueueS3Deletion).toHaveBeenCalledWith(
       rec.module.prisma,
@@ -324,7 +321,7 @@ describe('replaceGameBanner', () => {
     )
     // 事务已回滚, 回收用事务外的 client
     expect(rec.outside.map((s) => s.label)).toContain(
-      '$executeRaw: -- enqueueS3Deletion'
+      'execute: -- enqueueS3Deletion'
     )
     expect(mocks.kickS3DeletionDrain).toHaveBeenCalledTimes(1)
     expect(mocks.kickSearchOutboxDrain).not.toHaveBeenCalled()
@@ -359,9 +356,10 @@ describe('replaceGameBanner', () => {
 
   it('commit 抛错而指针已经是新版本 (其实提交了): 不回收新版本', async () => {
     rec.failNextCommit(new Error('connection reset'))
-    rec.on('game.findUnique', () => ({
-      banner: (rec.argsOf('game.update')[0] as { data: { banner: string } })
-        .data.banner
+    rec.on('game.first', () => ({
+      banner: (
+        rec.argsOf('game.updateFirst')[0] as { data: { banner: string } }
+      ).data.banner
     }))
 
     await expect(replaceGameBanner(GAME_ID, encoded)).rejects.toThrow(

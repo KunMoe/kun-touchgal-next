@@ -5,9 +5,11 @@ import { RESOURCE_DAILY_UPLOAD_LIMIT_MB } from '~/constants/resource'
 
 const { findUniqueMock } = vi.hoisted(() => ({ findUniqueMock: vi.fn() }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { user: { findUnique: findUniqueMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { first: findUniqueMock }
+  })
+)
 
 // 审核关闭: 不查暂存的头像与签名
 vi.mock('~/server/moderation/config', () => ({

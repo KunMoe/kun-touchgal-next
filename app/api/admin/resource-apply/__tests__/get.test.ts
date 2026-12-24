@@ -5,14 +5,14 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
   countMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     game_resource: {
-      findMany: findManyMock,
+      all: findManyMock,
       count: countMock
     }
-  }
-}))
+  })
+)
 
 import { getGameResourceApply } from '~/app/api/admin/resource-apply/get'
 import { adminResourceApplyPaginationSchema } from '~/validations/admin'
@@ -33,12 +33,12 @@ describe('getGameResourceApply 查询过滤', () => {
 
     const args = findManyMock.mock.calls[0][0]
     expect(args.where).toEqual({ status: RESOURCE_STATUS.awaitingApproval })
-    expect(args.skip).toBe(30)
-    expect(args.take).toBe(30)
+    expect(args.offset).toBe(30)
+    expect(args.limit).toBe(30)
     expect(countMock.mock.calls[0][0].where).toEqual(args.where)
   })
 
-  it('有 search 时按链接与 hash 过滤并保持全量口径, count 与 findMany 同 where', async () => {
+  it('有 search 时按链接与 hash 过滤并保持全量口径, 列表与总数同一个 where', async () => {
     const input = adminResourceApplyPaginationSchema.parse({
       page: 1,
       limit: 50,
@@ -52,8 +52,8 @@ describe('getGameResourceApply 查询过滤', () => {
       links: {
         some: {
           OR: [
-            { content: { contains: 'pan.example.com', mode: 'insensitive' } },
-            { hash: { contains: 'pan.example.com', mode: 'insensitive' } }
+            { content: { ilike: '%pan.example.com%' } },
+            { hash: { ilike: '%pan.example.com%' } }
           ]
         }
       }

@@ -30,7 +30,7 @@ const repoDir = process.cwd()
 const layout = kunRepoReleaseLayout(repoDir)
 const stagedDistDir = '.next-deploy'
 // 构建不连库: 预渲染或构建期的探测渲染一旦查库, 构建就在这里失败, 而不是连上生产库与 17 个在线
-// 进程抢连接槽 (07-31 的 P2037)。运行期的地址不受影响: standalone 里的 .env 是从文件复制的
+// 进程抢连接槽 (07-31 就这样把连接占满过)。运行期的地址不受影响: standalone 里的 .env 是从文件复制的
 const unreachableDatabaseUrl =
   'postgresql://kun-build:unreachable@127.0.0.1:1/kun-build'
 

@@ -1,3 +1,4 @@
+import { kunExisting } from '~/server/db/rows'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
@@ -28,10 +29,12 @@ export const POST = kunRoute.post({
     if (moderation.intercept) {
       // 新签名暂存于任务 payload, 通过审核后由 apply.ts 写入 user 表
       const failure = await kunTx('bio.submit', async ({ tx }) => {
-        await tx.user.update({
-          where: { id: payload.uid },
-          data: { bio_status: 1 }
-        })
+        kunExisting(
+          await tx.orm.public.user
+            .where({ id: payload.uid })
+            .select('id')
+            .updateFirst({ bio_status: 1 })
+        )
         await enqueueTextModeration(tx, moderation, {
           userId: payload.uid,
           bio: input.bio
@@ -46,10 +49,12 @@ export const POST = kunRoute.post({
       return { pending: true }
     }
 
-    await prisma.user.update({
-      where: { id: payload.uid },
-      data: { bio: input.bio, bio_status: 0 }
-    })
+    kunExisting(
+      await prisma.orm.public.user
+        .where({ id: payload.uid })
+        .select('id')
+        .updateFirst({ bio: input.bio, bio_status: 0 })
+    )
 
     // 走到这里的排队任务只可能是灰度 (dryRun): 拦截分支已在上面返回
     if (moderation.queue) {

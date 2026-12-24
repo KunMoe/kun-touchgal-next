@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
+import { kunCount } from '~/server/db/rows'
 import { getUserProfileSchema } from '~/validations/user'
 import { getFavoriteFolderVisibilityWhere } from '~/server/viewer/contentVisibility'
 import { toKunIsoDate } from '~/utils/isoDate'
@@ -13,47 +14,46 @@ export const getUserProfile = async (
   const currentUserUid = viewer?.uid ?? 0
   const isSelf = currentUserUid === input.id
   const [data, userFavoriteGameCount, followRelation] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: input.id },
-      // 邮箱只回给本人: 他人视角不读这一列 (prisma/columnPolicy.ts 的全局 omit)。omit 的值不是
-      // 字面量, 结果类型里 email 恒在, 他人视角运行时却是 undefined, 由下面的 isSelf 三元式兜住
-      omit: { email: !isSelf },
-      include: {
-        _count: {
-          select: {
-            game_resource: true,
-            game: true,
-            game_comment: true,
-            game_rating: true,
-            followed_by: true,
-            follows: true
-          }
-        }
-      }
-    }),
+    prisma.orm.public.user
+      .where({ id: input.id })
+      .select(
+        'id',
+        'name',
+        'avatar',
+        'bio',
+        'role',
+        'status',
+        'register_time',
+        'moemoepoint',
+        // 邮箱只回给本人: 他人视角不读这一列 (隐藏列, prisma/columnPolicy.ts)。结果类型里 email
+        // 恒在, 他人视角运行时却是 undefined, 由下面的 isSelf 三元式兜住
+        ...(isSelf ? (['email'] as const) : [])
+      )
+      .include('game_resource', (resource) => resource.count())
+      .include('game', (game) => game.count())
+      .include('game_comment', (comment) => comment.count())
+      .include('game_rating', (rating) => rating.count())
+      .include('followed_by', (follow) => follow.count())
+      .include('follows', (follow) => follow.count())
+      .first(),
     // 他人只数公开收藏夹里的收藏 (X15-01)
-    prisma.user_game_favorite_folder_relation.count({
-      where: {
-        folder: getFavoriteFolderVisibilityWhere(input.id, currentUserUid)
-      }
-    }),
+    kunCount(
+      prisma.orm.public.user_game_favorite_folder_relation.where((favorite) =>
+        favorite.folder.some(
+          getFavoriteFolderVisibilityWhere(input.id, currentUserUid)
+        )
+      )
+    ),
     currentUserUid && !isSelf
-      ? prisma.user_follow_relation.findUnique({
-          where: {
-            follower_id_following_id: {
-              follower_id: currentUserUid,
-              following_id: input.id
-            }
-          },
-          select: { id: true }
-        })
+      ? prisma.orm.public.user_follow_relation
+          .where({ follower_id: currentUserUid, following_id: input.id })
+          .select('id')
+          .first()
       : null
   ])
   if (!data) {
     return '未找到用户'
   }
-
-  const { followed_by, follows, ...count } = data._count
 
   const user: UserInfo = {
     id: data.id,
@@ -66,11 +66,14 @@ export const getUserProfile = async (
     status: data.status,
     registerTime: toKunIsoDate(data.register_time),
     moemoepoint: data.moemoepoint,
-    follower: followed_by,
-    following: follows,
+    follower: data.followed_by,
+    following: data.follows,
     isFollow: Boolean(followRelation),
     _count: {
-      ...count,
+      game_resource: data.game_resource,
+      game: data.game,
+      game_comment: data.game_comment,
+      game_rating: data.game_rating,
       game_favorite: userFavoriteGameCount
     }
   }

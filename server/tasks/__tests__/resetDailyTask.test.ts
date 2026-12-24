@@ -18,12 +18,12 @@ const {
   kunLogMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    admin_setting: { findUnique: findStampMock, upsert: upsertStampMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    admin_setting: { first: findStampMock, upsert: upsertStampMock },
+    transaction: transactionMock
+  })
+)
 
 // resetDailyTask 经作业层 (server/jobs/lease.ts) 间接 import ~/lib/redis，mock 掉避免真实连接
 vi.mock('~/lib/redis', () => ({
@@ -50,8 +50,8 @@ const TODAY = 20261114
 const YESTERDAY = 20261113
 
 const tx = {
-  admin_setting: { updateMany: advanceStampMock },
-  user: { updateMany: resetUsersMock }
+  admin_setting: { updateAndCount: advanceStampMock },
+  user: { updateAndCount: resetUsersMock }
 }
 
 // 回调 resolve 才算提交: 写成 (cb) => cb(tx) 的话, 「回调抛错」与「回调正常返回」在断言上
@@ -73,8 +73,8 @@ beforeEach(() => {
       return value
     }
   )
-  advanceStampMock.mockResolvedValue({ count: 1 })
-  resetUsersMock.mockResolvedValue({ count: 3 })
+  advanceStampMock.mockResolvedValue(1)
+  resetUsersMock.mockResolvedValue(3)
   invalidateAllUserSessionsMock.mockResolvedValue(undefined)
 })
 
@@ -83,7 +83,7 @@ afterEach(() => {
 })
 
 describe('清零只重写三列任一非 0 的行', () => {
-  it('updateMany 带 where.OR 三条 not:0，不全表重写、不污染 @updatedAt', async () => {
+  it('条件里带三列任一非 0，不全表重写、不污染 @updatedAt', async () => {
     storedStamp(YESTERDAY)
 
     await runDailyResetIfDue(NOW)
@@ -127,9 +127,9 @@ describe('runDailyResetIfDue', () => {
 
     expect(upsertStampMock).toHaveBeenCalledTimes(1)
     expect(upsertStampMock).toHaveBeenCalledWith({
-      where: { key: DAILY_RESET_DAY_KEY },
       create: { key: DAILY_RESET_DAY_KEY, value: TODAY },
-      update: { value: TODAY }
+      update: { value: TODAY },
+      conflictOn: ['key']
     })
     expect(transactionMock).not.toHaveBeenCalled()
     expect(resetUsersMock).not.toHaveBeenCalled()
@@ -183,9 +183,9 @@ describe('runDailyResetIfDue', () => {
       await expect(runDailyResetIfDue(NOW)).resolves.toBe('seeded')
 
       expect(upsertStampMock).toHaveBeenCalledWith({
-        where: { key: DAILY_RESET_DAY_KEY },
         create: { key: DAILY_RESET_DAY_KEY, value: TODAY },
-        update: { value: TODAY }
+        update: { value: TODAY },
+        conflictOn: ['key']
       })
       expect(transactionMock).not.toHaveBeenCalled()
       expect(invalidateAllUserSessionsMock).not.toHaveBeenCalled()
@@ -253,7 +253,7 @@ describe('runDailyResetIfDue', () => {
     ])
     expect(advanceStampMock).toHaveBeenCalledTimes(1)
     expect(advanceStampMock).toHaveBeenCalledWith({
-      where: { key: DAILY_RESET_DAY_KEY, value: { equals: YESTERDAY } },
+      where: { key: DAILY_RESET_DAY_KEY, value: YESTERDAY },
       data: { value: TODAY }
     })
     expect(resetUsersMock).toHaveBeenCalledTimes(1)
@@ -289,7 +289,7 @@ describe('runDailyResetIfDue', () => {
     await expect(runDailyResetIfDue(NOW)).resolves.toBe('reset')
 
     expect(advanceStampMock).toHaveBeenCalledWith({
-      where: { key: DAILY_RESET_DAY_KEY, value: { equals: 20261109 } },
+      where: { key: DAILY_RESET_DAY_KEY, value: 20261109 },
       data: { value: TODAY }
     })
     expect(resetUsersMock).toHaveBeenCalledTimes(1)
@@ -297,7 +297,7 @@ describe('runDailyResetIfDue', () => {
 
   it('推进日戳命中 0 行 (别的执行者先推进了): 不清零、不失效会话', async () => {
     storedStamp(YESTERDAY)
-    advanceStampMock.mockResolvedValue({ count: 0 })
+    advanceStampMock.mockResolvedValue(0)
 
     await expect(runDailyResetIfDue(NOW)).resolves.toBe('lost-race')
 
@@ -356,7 +356,7 @@ describe('runDailyResetIfDue', () => {
         ).resolves.toBe('reset')
 
         expect(advanceStampMock).toHaveBeenCalledWith({
-          where: { key: DAILY_RESET_DAY_KEY, value: { equals: YESTERDAY } },
+          where: { key: DAILY_RESET_DAY_KEY, value: YESTERDAY },
           data: { value: TODAY }
         })
       }

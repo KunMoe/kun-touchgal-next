@@ -5,14 +5,14 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
   countMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     game_comment: {
-      findMany: findManyMock,
+      all: findManyMock,
       count: countMock
     }
-  }
-}))
+  })
+)
 
 import { getUserComment } from '~/app/api/user/profile/comment/service'
 import { KUN_MARKDOWN_PROFILES } from '~/server/render/profiles'
@@ -29,7 +29,7 @@ const commentRow = (likes: number) => ({
   created: new Date('2026-01-01T00:00:00.000Z'),
   game: { unique_id: 'abcd1234', name: '游戏' },
   parent: null,
-  _count: { like_by: likes }
+  like_by: likes
 })
 
 beforeEach(() => {
@@ -38,21 +38,13 @@ beforeEach(() => {
   countMock.mockResolvedValue(0)
 })
 
-// 关系 _count 会被 Prisma 编译成点赞表整表 GROUP BY (C15), 必须带 user_id 过滤才能走索引
-describe('用户评论点赞计数限定在页面用户的评论内', () => {
-  it('_count 带 comment.user_id 过滤', async () => {
-    await getUserComment(input, { uid: 42, role: 1 })
-
-    expect(findManyMock.mock.calls[0][0].select._count).toEqual({
-      select: { like_by: { where: { comment: { user_id: 42 } } } }
-    })
-  })
-
-  it('他人视角同样按页面用户过滤', async () => {
+describe('用户评论的点赞数', () => {
+  // 只取数、不取点赞的行: 计数是逐行的相关子查询, 走点赞表 (user_id, comment_id) 之外的外键索引
+  it('只取计数', async () => {
     await getUserComment(input, { uid: 9, role: 1 })
 
-    expect(findManyMock.mock.calls[0][0].select._count).toEqual({
-      select: { like_by: { where: { comment: { user_id: 42 } } } }
+    expect(findManyMock.mock.calls[0][0].select.like_by).toEqual({
+      count: true
     })
   })
 

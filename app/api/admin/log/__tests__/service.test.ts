@@ -5,9 +5,11 @@ const { findLogsMock, countLogsMock } = vi.hoisted(() => ({
   countLogsMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { admin_log: { findMany: findLogsMock, count: countLogsMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    admin_log: { all: findLogsMock, count: countLogsMock }
+  })
+)
 
 import { getLog } from '~/app/api/admin/log/service'
 
@@ -52,8 +54,8 @@ describe('getLog', () => {
     const result = await getLog({ page: 2, limit: 30 })
 
     expect(findLogsMock).toHaveBeenCalledWith({
-      take: 30,
-      skip: 30,
+      limit: 30,
+      offset: 30,
       // 同毫秒写入的日志只按 created 排序时 skip/take 会跨页重复或漏掉; 追加日志的主键就是写入序
       orderBy: [{ id: 'desc' }],
       include: { user: { select: { id: true, name: true, avatar: true } } }

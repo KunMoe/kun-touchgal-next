@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 import { ADMIN_LOG_CONTENT_LIMIT } from '~/constants/admin'
 
 const {
@@ -23,13 +24,13 @@ const transactionClient = {
   admin_log: { create: createLogMock }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_comment: { findUnique: findCommentMock },
-    user: { findUnique: findAdminMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_comment: { first: findCommentMock },
+    user: { first: findAdminMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/render/renderKunMarkdown', () => ({
   renderKunMarkdownForWrite: renderMock
@@ -93,7 +94,7 @@ describe('updateComment', () => {
 
     // 后台编辑不设守卫: 隐藏、待审的评论都能改
     expect(editCommentMock).toHaveBeenCalledWith(
-      expect.objectContaining({ tx: transactionClient }),
+      expect.objectContaining({ tx: kunTxDouble(transactionClient) }),
       1,
       {
         data: {

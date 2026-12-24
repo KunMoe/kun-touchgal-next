@@ -1,18 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const {
-  countMock,
-  findManyMock,
-  findUniqueMock,
-  findFirstMock,
-  visibilityMock
-} = vi.hoisted(() => ({
-  countMock: vi.fn(),
-  findManyMock: vi.fn(),
-  findUniqueMock: vi.fn(),
-  findFirstMock: vi.fn(),
-  visibilityMock: vi.fn()
-}))
+const { countMock, sampleMock, byIdMock, fallbackMock, visibilityMock } =
+  vi.hoisted(() => ({
+    countMock: vi.fn(),
+    sampleMock: vi.fn(),
+    byIdMock: vi.fn(),
+    fallbackMock: vi.fn(),
+    visibilityMock: vi.fn()
+  }))
 
 vi.mock('next/server', () => ({
   NextResponse: {
@@ -23,16 +18,17 @@ vi.mock('next/server', () => ({
   }
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     game: {
       count: countMock,
-      findMany: findManyMock,
-      findUnique: findUniqueMock,
-      findFirst: findFirstMock
+      all: sampleMock,
+      // 按抽到的 id 取 unique_id, 与取第一条可见作品的回退是两条查询
+      first: (args: { where: { id?: number } }) =>
+        args.where.id === undefined ? fallbackMock(args) : byIdMock(args)
     }
-  }
-}))
+  })
+)
 
 // kunRoute 的 optional 经 verifyHeaderCookie 读同一个上下文的 viewer
 vi.mock('~/server/viewer/fromRequest', () => ({
@@ -53,9 +49,9 @@ describe('/api/home/random', () => {
     vi.resetAllMocks()
     visibilityMock.mockResolvedValue({ contentLimit: 'sfw', blockedTagIds: [] })
     countMock.mockResolvedValue(10)
-    findManyMock.mockResolvedValue([{ id: 42 }])
-    findUniqueMock.mockResolvedValue({ unique_id: 'kun00042' })
-    findFirstMock.mockResolvedValue({ unique_id: 'kun00001' })
+    sampleMock.mockResolvedValue([{ id: 42 }])
+    byIdMock.mockResolvedValue({ unique_id: 'kun00042' })
+    fallbackMock.mockResolvedValue({ unique_id: 'kun00001' })
   })
 
   afterEach(() => {
@@ -68,8 +64,8 @@ describe('/api/home/random', () => {
     const response = await GET(request)
 
     expect(await response.json()).toBe('未查询到文章')
-    expect(findManyMock).not.toHaveBeenCalled()
-    expect(findFirstMock).not.toHaveBeenCalled()
+    expect(sampleMock).not.toHaveBeenCalled()
+    expect(fallbackMock).not.toHaveBeenCalled()
   })
 
   it('samples by offset over id only, then resolves unique_id by id', async () => {
@@ -79,46 +75,46 @@ describe('/api/home/random', () => {
 
     expect(await response.json()).toEqual({ uniqueId: 'kun00042' })
     // select 只取 id 是 Index Only Scan 的前提, 防止退回 select unique_id
-    expect(findManyMock).toHaveBeenCalledWith({
+    expect(sampleMock).toHaveBeenCalledWith({
       where: { content_limit: 'sfw' },
       orderBy: [{ id: 'asc' }],
-      skip: 5,
-      take: 1,
+      offset: 5,
+      limit: 1,
       select: { id: true }
     })
-    expect(findUniqueMock).toHaveBeenCalledWith({
+    expect(byIdMock).toHaveBeenCalledWith({
       where: { id: 42 },
       select: { unique_id: true }
     })
-    expect(findFirstMock).not.toHaveBeenCalled()
+    expect(fallbackMock).not.toHaveBeenCalled()
   })
 
-  it('falls back to findFirst when the offset row was deleted concurrently', async () => {
-    findManyMock.mockResolvedValue([])
+  it('falls back to the first visible game when the offset row was deleted concurrently', async () => {
+    sampleMock.mockResolvedValue([])
 
     const response = await GET(request)
 
     expect(await response.json()).toEqual({ uniqueId: 'kun00001' })
-    expect(findUniqueMock).not.toHaveBeenCalled()
-    expect(findFirstMock).toHaveBeenCalledWith({
+    expect(byIdMock).not.toHaveBeenCalled()
+    expect(fallbackMock).toHaveBeenCalledWith({
       where: { content_limit: 'sfw' },
-      orderBy: { id: 'asc' },
+      orderBy: [{ id: 'asc' }],
       select: { unique_id: true }
     })
   })
 
-  it('falls back to findFirst when the sampled id vanishes between the two queries', async () => {
-    findUniqueMock.mockResolvedValue(null)
+  it('falls back to the first visible game when the sampled id vanishes between the two queries', async () => {
+    byIdMock.mockResolvedValue(null)
 
     const response = await GET(request)
 
     expect(await response.json()).toEqual({ uniqueId: 'kun00001' })
-    expect(findFirstMock).toHaveBeenCalledTimes(1)
+    expect(fallbackMock).toHaveBeenCalledTimes(1)
   })
 
   it('returns an error message when even the fallback finds nothing', async () => {
-    findManyMock.mockResolvedValue([])
-    findFirstMock.mockResolvedValue(null)
+    sampleMock.mockResolvedValue([])
+    fallbackMock.mockResolvedValue(null)
 
     const response = await GET(request)
 

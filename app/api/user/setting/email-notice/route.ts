@@ -4,10 +4,9 @@ import { enableEmailNoticeSchema } from '~/validations/user'
 import { invalidateUserSession } from '~/server/auth/sessionCache'
 
 const updateEmailNotice = async (uid: number, enableEmailNotice: boolean) => {
-  const { count } = await prisma.user.updateMany({
-    where: { id: uid },
-    data: { enable_email_notice: enableEmailNotice }
-  })
+  const count = await prisma.orm.public.user
+    .where({ id: uid })
+    .updateAndCount({ enable_email_notice: enableEmailNotice })
   if (count === 0) {
     return '未找到用户'
   }

@@ -15,13 +15,13 @@ vi.mock('next/server', () => ({
   }
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     user: {
-      updateMany: userUpdateManyMock
+      updateAndCount: userUpdateManyMock
     }
-  }
-}))
+  })
+)
 
 vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateUserSessionMock
@@ -46,7 +46,7 @@ const LEGACY_CODE = '0b5d7b0c-3a51-4d4a-9a3a-0f6f2c5f7f10'
 beforeEach(() => {
   vi.resetAllMocks()
   vi.stubEnv('KUN_EMAIL_UNSUBSCRIBE_SECRET', 'k'.repeat(32))
-  userUpdateManyMock.mockResolvedValue({ count: 1 })
+  userUpdateManyMock.mockResolvedValue(1)
 })
 
 afterEach(() => {
@@ -86,7 +86,7 @@ describe('POST /api/auth/email-notice/disable 凭签名令牌', () => {
   })
 
   it('账号已经不存在时仍按成功处理, 不为它写会话缓存', async () => {
-    userUpdateManyMock.mockResolvedValue({ count: 0 })
+    userUpdateManyMock.mockResolvedValue(0)
 
     await expect(
       post({ uid: 42, token: signUnsubscribeToken(42) })

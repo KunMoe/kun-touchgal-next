@@ -4,8 +4,9 @@ import {
   buildGalgameDateFilter,
   canonicalizeGalgameDateQuery
 } from '~/server/galgame/galgameQuery'
+import { kunModels } from '~/prisma/builder'
+import { whereOf } from '~/prisma/__tests__/support/queryShape'
 import { buildReleasedFilter } from '~/server/search/filter-builder'
-import type { Prisma } from '~/prisma/generated/prisma/client'
 
 // 发售年月筛选的规范形 (T57) 的性质测试。仓库里没有性质测试库, 用带固定种子的
 // PRNG 生成输入, 两个查询构造器的输出各用一个语义求值器在有限全集上展开成命中向量,
@@ -217,6 +218,10 @@ const sameCanonical = ({ x, y }: DatePair) =>
 
 // ---- Prisma: 在 released 字符串的全集上求值 ----
 
+// 现行构造器给的是条件函数, 还原成普通对象再求值
+const dateWhere = (years: string[], months: string[]) =>
+  whereOf(kunModels.game, buildGalgameDateFilter(years, months))
+
 const RELEASED_UNIVERSE = [
   ...new Set([
     'future',
@@ -242,6 +247,22 @@ const RELEASED_UNIVERSE = [
   ])
 ]
 
+// LIKE 模式只有「转义过的前缀 + 结尾的 %」一种, 去掉转义还原成前缀。模式总共只有几百种, 每种只解一次
+const prefixes = new Map<string, string>()
+const likePrefix = (pattern: string) => {
+  const known = prefixes.get(pattern)
+  if (known !== undefined) {
+    return known
+  }
+  const match = /^((?:[^%_\\]|\\[%_\\])*)%$/.exec(pattern)
+  if (!match) {
+    throw new Error(`不是前缀匹配: ${pattern}`)
+  }
+  const prefix = match[1].replace(/\\([%_\\])/g, '$1')
+  prefixes.set(pattern, prefix)
+  return prefix
+}
+
 // 只认构造器会产出的形状, 认不出的直接抛错, 不静默当成命中或不命中
 const matchesPrismaWhere = (where: unknown, released: string): boolean => {
   const node = where as Record<string, unknown>
@@ -260,15 +281,15 @@ const matchesPrismaWhere = (where: unknown, released: string): boolean => {
     const operator = condition as Record<string, unknown>
     if (
       Object.keys(operator).length === 1 &&
-      typeof operator.startsWith === 'string'
+      typeof operator.like === 'string'
     ) {
-      return released.startsWith(operator.startsWith)
+      return released.startsWith(likePrefix(operator.like))
     }
   }
   throw new Error(`认不出的 Prisma 条件: ${JSON.stringify(where)}`)
 }
 
-const prismaSemantics = (where: Prisma.gameWhereInput) =>
+const prismaSemantics = (where: Record<string, unknown>) =>
   RELEASED_UNIVERSE.map((released) =>
     matchesPrismaWhere(where, released) ? '1' : '0'
   ).join('')
@@ -419,13 +440,20 @@ const meiliSemantics = (filter: string) => {
 describe('语义求值器', () => {
   it('Prisma 条件按相等 / 前缀 / OR 求值', () => {
     const where = {
-      OR: [{ released: 'future' }, { released: { startsWith: '2020-01' } }]
+      OR: [{ released: 'future' }, { released: { like: '2020-01%' } }]
     }
     expect(matchesPrismaWhere(where, 'future')).toBe(true)
     expect(matchesPrismaWhere(where, '2020-01-15')).toBe(true)
     expect(matchesPrismaWhere(where, '2020-02')).toBe(false)
     expect(matchesPrismaWhere({}, 'x')).toBe(true)
-    expect(() => matchesPrismaWhere({ AND: [] }, 'x')).toThrow()
+    // 前缀里的通配符与反斜杠按字面匹配
+    expect(
+      matchesPrismaWhere({ released: { like: 'a\\\\b\\_%' } }, 'a\\b_c')
+    ).toBe(true)
+    expect(() => matchesPrismaWhere({ id: 1 }, 'x')).toThrow()
+    expect(() =>
+      matchesPrismaWhere({ released: { like: '%2020%' } }, 'x')
+    ).toThrow()
   })
 
   it('Meilisearch 表达式按 IN / AND / OR 求值, 转义还原成原值', () => {
@@ -448,17 +476,20 @@ describe('语义求值器', () => {
   })
 })
 
-// ---- T57 之前的两个构造器: 冻结的参照实现, 逐字照抄, 不随源码改动 ----
+// ---- T57 之前的两个构造器: 冻结的参照实现, 不随源码改动。前缀写成 LIKE 模式 (Prisma 8 没有
+// startsWith), 转义自己写一份, 不用被测代码的 ----
+
+const escapeLike = (value: string) => value.replace(/[%_\\]/g, '\\$&')
 
 const legacyBuildGalgameDateFilter = (
   years: string[],
   months: string[]
-): Prisma.gameWhereInput => {
+): Record<string, unknown> => {
   if (years.includes('all')) {
     return {}
   }
 
-  const dateConditions: Prisma.gameWhereInput[] = []
+  const dateConditions: Record<string, unknown>[] = []
 
   if (years.includes('future')) {
     dateConditions.push({ released: 'future' })
@@ -478,7 +509,7 @@ const legacyBuildGalgameDateFilter = (
         ...exactYears.flatMap((year) =>
           months.map((month) => ({
             released: {
-              startsWith: `${year}-${month}`
+              like: `${escapeLike(`${year}-${month}`)}%`
             }
           }))
         )
@@ -487,7 +518,7 @@ const legacyBuildGalgameDateFilter = (
       dateConditions.push(
         ...exactYears.map((year) => ({
           released: {
-            startsWith: year
+            like: `${escapeLike(year)}%`
           }
         }))
       )
@@ -544,7 +575,7 @@ const legacyBuildReleasedFilter = (
 const IMPLEMENTATIONS = [
   {
     name: '现行构造器',
-    prisma: buildGalgameDateFilter,
+    prisma: dateWhere,
     meili: buildReleasedFilter
   },
   {
@@ -604,7 +635,7 @@ describe('canonicalizeGalgameDateQuery', () => {
   it('P3: 现行构造器与 T57 之前的语义逐个输入相同', () => {
     const counterexample = INPUTS.find(
       ({ years, months }) =>
-        prismaSemantics(buildGalgameDateFilter(years, months)) !==
+        prismaSemantics(dateWhere(years, months)) !==
           prismaSemantics(legacyBuildGalgameDateFilter(years, months)) ||
         meiliSemantics(buildReleasedFilter(years, months)) !==
           meiliSemantics(legacyBuildReleasedFilter(years, months))
@@ -617,8 +648,8 @@ describe('canonicalizeGalgameDateQuery', () => {
       (pair) =>
         sameCanonical(pair) &&
         (!isDeepStrictEqual(
-          buildGalgameDateFilter(pair.x.years, pair.x.months),
-          buildGalgameDateFilter(pair.y.years, pair.y.months)
+          dateWhere(pair.x.years, pair.x.months),
+          dateWhere(pair.y.years, pair.y.months)
         ) ||
           buildReleasedFilter(pair.x.years, pair.x.months) !==
             buildReleasedFilter(pair.y.years, pair.y.months))

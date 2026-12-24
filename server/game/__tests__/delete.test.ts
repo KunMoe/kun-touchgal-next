@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 const {
   findGameMock,
   findResourcesMock,
   transactionMock,
-  txQueryRawMock,
-  txExecuteRawMock,
+  lockResourcesMock,
+  lockGameMock,
   findCommentsMock,
   findRatingsMock,
   resourceDeleteMock,
@@ -24,8 +25,8 @@ const {
   findGameMock: vi.fn(),
   findResourcesMock: vi.fn(),
   transactionMock: vi.fn(),
-  txQueryRawMock: vi.fn(),
-  txExecuteRawMock: vi.fn(),
+  lockResourcesMock: vi.fn(),
+  lockGameMock: vi.fn(),
   findCommentsMock: vi.fn(),
   findRatingsMock: vi.fn(),
   resourceDeleteMock: vi.fn(),
@@ -43,22 +44,24 @@ const {
 }))
 
 const transactionClient = {
-  game_comment: { findMany: findCommentsMock },
-  game_rating: { findMany: findRatingsMock },
-  // findMany 挂在事务客户端上: links 与清理 id 集在行锁下重读, 不再用事务外快照
-  game_resource: { delete: resourceDeleteMock, findMany: findResourcesMock },
-  game: { delete: gameDeleteMock },
-  admin_log: { create: createLogMock },
-  $queryRaw: txQueryRawMock,
-  $executeRaw: txExecuteRawMock
+  game_comment: { all: findCommentsMock },
+  game_rating: { all: findRatingsMock },
+  game_resource: {
+    forUpdate: lockResourcesMock,
+    // 读资源挂在事务客户端上: links 与清理 id 集在行锁下重读, 不用事务外快照
+    all: findResourcesMock,
+    deleteFirst: resourceDeleteMock
+  },
+  game: { forUpdate: lockGameMock, deleteFirst: gameDeleteMock },
+  admin_log: { create: createLogMock }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findUnique: findGameMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: findGameMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/game/resource/_helper', () => ({
   enqueueResourceLinkDeletions: enqueueDeletionsMock
@@ -96,6 +99,7 @@ vi.mock('~/server/search/sync', () => ({
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
+import { deadlockDetected } from '~/prisma/__tests__/support/dbErrors'
 import { kunLog } from '~/lib/log.server'
 import { deleteGameById } from '~/server/game/delete'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
@@ -129,8 +133,8 @@ const resource = (id: number, status: number, section: string) => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  txQueryRawMock.mockResolvedValue([])
-  txExecuteRawMock.mockResolvedValue(1)
+  lockResourcesMock.mockResolvedValue([{ id: 1 }, { id: 2 }])
+  lockGameMock.mockResolvedValue([{ id: 7 }])
   findGameMock.mockResolvedValue({ id: 7, unique_id: 'abcd1234' })
   findResourcesMock.mockResolvedValue([
     resource(1, 0, 'patch'),
@@ -174,20 +178,20 @@ describe('deleteGameById', () => {
     expect(deleteTasksMock).toHaveBeenCalledWith(
       'resource',
       [1, 2],
-      transactionClient
+      kunTxDouble(transactionClient)
     )
     expect(deleteAppealsMock).toHaveBeenCalledWith(
       'resource',
       [1, 2],
-      transactionClient
+      kunTxDouble(transactionClient)
     )
 
     // S3 删除意图在事务内入队 (与行删除原子提交)，而非提交后 Promise.all 直删
     expect(enqueueDeletionsMock).toHaveBeenCalledTimes(1)
-    expect(enqueueDeletionsMock).toHaveBeenCalledWith(transactionClient, [
-      { s3Key: 'key-1' },
-      { s3Key: 'key-2' }
-    ])
+    expect(enqueueDeletionsMock).toHaveBeenCalledWith(
+      kunTxDouble(transactionClient),
+      [{ s3Key: 'key-1' }, { s3Key: 'key-2' }]
+    )
     // 提交后即时消费出箱
     expect(kickDrainMock).toHaveBeenCalledTimes(1)
 
@@ -240,21 +244,24 @@ describe('deleteGameById', () => {
   it('locks the resource rows, then the game row, and only then collects what the cascade takes', async () => {
     await expect(deleteGameById({ gameId: 7 }, admin)).resolves.toEqual({})
 
-    const sqlOf = (mock: typeof txQueryRawMock) =>
-      (mock.mock.calls[0][0] as string[]).join('?').replace(/\s+/g, ' ').trim()
-    const orderOf = (mock: typeof txQueryRawMock) =>
+    const orderOf = (mock: typeof lockGameMock) =>
       mock.mock.invocationCallOrder[0]
-    expect(txQueryRawMock).toHaveBeenCalledTimes(1)
-    expect(sqlOf(txQueryRawMock)).toBe(
-      'SELECT id FROM game_resource WHERE game_id = ? ORDER BY id FOR UPDATE'
-    )
-    expect(txExecuteRawMock).toHaveBeenCalledTimes(1)
-    expect(sqlOf(txExecuteRawMock)).toBe(
-      'SELECT id FROM game WHERE id = ? FOR UPDATE'
-    )
-    expect(orderOf(txQueryRawMock)).toBeLessThan(orderOf(txExecuteRawMock))
+    expect(lockResourcesMock.mock.calls).toEqual([
+      [
+        {
+          where: { game_id: 7 },
+          select: { id: true },
+          orderBy: [{ id: 'asc' }],
+          lock: 'FOR UPDATE'
+        }
+      ]
+    ])
+    expect(lockGameMock.mock.calls).toEqual([
+      [{ where: { id: 7 }, select: { id: true }, lock: 'FOR UPDATE' }]
+    ])
+    expect(orderOf(lockResourcesMock)).toBeLessThan(orderOf(lockGameMock))
     for (const read of [findResourcesMock, findCommentsMock, findRatingsMock]) {
-      expect(orderOf(txExecuteRawMock)).toBeLessThan(orderOf(read))
+      expect(orderOf(lockGameMock)).toBeLessThan(orderOf(read))
       expect(orderOf(read)).toBeLessThan(orderOf(gameDeleteMock))
     }
   })
@@ -265,7 +272,7 @@ describe('deleteGameById', () => {
 
     expect(enqueueS3DeletionMock).toHaveBeenCalledTimes(1)
     expect(enqueueS3DeletionMock).toHaveBeenCalledWith(
-      transactionClient,
+      kunTxDouble(transactionClient),
       [
         `patch/7/banner/${UUID}/banner.avif`,
         `patch/7/banner/${UUID}/banner-mini.avif`,
@@ -337,7 +344,7 @@ describe('deleteGameById', () => {
     transactionMock.mockImplementationOnce(
       async (callback: (tx: typeof transactionClient) => Promise<unknown>) => {
         await callback(transactionClient)
-        throw Object.assign(new Error('deadlock detected'), { code: 'P2034' })
+        throw deadlockDetected()
       }
     )
 
@@ -354,9 +361,7 @@ describe('deleteGameById', () => {
   })
 
   it('gives up after two replays and lets the conflict surface', async () => {
-    const conflict = Object.assign(new Error('deadlock detected'), {
-      code: 'P2034'
-    })
+    const conflict = deadlockDetected()
     transactionMock.mockRejectedValue(conflict)
 
     await expect(deleteGameById({ gameId: 7 }, admin)).rejects.toBe(conflict)

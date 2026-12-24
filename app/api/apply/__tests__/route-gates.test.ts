@@ -5,10 +5,9 @@ const { verifyHeaderCookieMock, transactionMock, tx } = vi.hoisted(() => ({
   verifyHeaderCookieMock: vi.fn(),
   transactionMock: vi.fn(),
   tx: {
-    $queryRaw: vi.fn(),
-    user: { findUnique: vi.fn() },
+    user: { first: vi.fn(), forUpdate: vi.fn() },
     game_resource: { count: vi.fn() },
-    creator_application: { findFirst: vi.fn(), create: vi.fn() }
+    creator_application: { first: vi.fn(), create: vi.fn() }
   }
 }))
 
@@ -17,9 +16,11 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 }))
 
 // 提交只在事务里读写 (申请人的 user 行锁之下), 顶层客户端只用来开事务
-vi.mock('~/prisma/index', () => ({
-  prisma: { $transaction: transactionMock }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    transaction: transactionMock
+  })
+)
 
 import { POST } from '~/app/api/apply/route'
 
@@ -32,9 +33,9 @@ const asPayload = (role: number) => ({ uid: UID, name: 'kun', role })
 
 // 库里的状态: user.role、名下资源数、待处理的申请
 const seed = (role: number, resources: number, pending = false) => {
-  tx.user.findUnique.mockResolvedValue({ role })
+  tx.user.first.mockResolvedValue({ role })
   tx.game_resource.count.mockResolvedValue(resources)
-  tx.creator_application.findFirst.mockResolvedValue(pending ? { id: 9 } : null)
+  tx.creator_application.first.mockResolvedValue(pending ? { id: 9 } : null)
 }
 
 const postRequest = () =>
@@ -43,7 +44,7 @@ const postRequest = () =>
 beforeEach(() => {
   vi.resetAllMocks()
   verifyHeaderCookieMock.mockResolvedValue(asPayload(1))
-  tx.$queryRaw.mockResolvedValue([{ id: UID }])
+  tx.user.forUpdate.mockResolvedValue({ id: UID })
   seed(1, 3)
   tx.creator_application.create.mockResolvedValue({ id: 1 })
   transactionMock.mockImplementation(
@@ -61,11 +62,11 @@ describe('POST /api/apply 申请创作者的闸门', () => {
   })
 
   it('用户行不存在返回 未找到该用户', async () => {
-    tx.$queryRaw.mockResolvedValue([])
+    tx.user.forUpdate.mockResolvedValue(null)
     const res = await POST(postRequest())
 
     expect(await res.json()).toBe('未找到该用户')
-    expect(tx.$queryRaw.mock.calls[0][1]).toBe(UID)
+    expect(tx.user.forUpdate.mock.calls[0][0].where).toEqual({ id: UID })
     expect(tx.creator_application.create).not.toHaveBeenCalled()
   })
 
@@ -86,7 +87,7 @@ describe('POST /api/apply 申请创作者的闸门', () => {
       const res = await POST(postRequest())
 
       expect(await res.json()).toBe(ALREADY_CREATOR)
-      expect(tx.creator_application.findFirst).not.toHaveBeenCalled()
+      expect(tx.creator_application.first).not.toHaveBeenCalled()
       expect(tx.creator_application.create).not.toHaveBeenCalled()
     }
   )
@@ -140,7 +141,7 @@ describe('POST /api/apply 申请创作者的闸门', () => {
       const res = await POST(postRequest())
 
       expect(await res.json()).toBe(PENDING)
-      expect(tx.creator_application.findFirst).toHaveBeenCalledWith({
+      expect(tx.creator_application.first).toHaveBeenCalledWith({
         where: { user_id: UID, status: 'pending' },
         select: { id: true }
       })

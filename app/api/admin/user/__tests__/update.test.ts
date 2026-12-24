@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reservedUsernameMessage } from '~/constants/reserved-usernames.server'
 import { emailShapedUsernameMessage } from '~/server/identity/username'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { uniqueViolation } from '~/prisma/__tests__/support/dbErrors'
+import { KunRowMissingError } from '~/server/db/rows'
 import { parseLowerLookup } from '~/server/identity/__tests__/support/lowerLookup'
 import { kunZodErrorMap } from '~/validations/errorMap'
 
@@ -29,27 +30,27 @@ const {
   hashPasswordMock: vi.fn()
 }))
 
-// 凭据与权限列经 applyKunCredentialChange 写入 (平铺 WHERE 的 updateMany); 萌萌点经
+// 凭据与权限列经 applyKunCredentialChange 写入 (平铺 WHERE 的 updateAndCount); 萌萌点经
 // server/points 的 adjustPoints 按差值写 (update), 并在同一事务里记一行 admin_adjust 流水;
 // 写完在同一事务里读回写后的行
 const transactionClient = {
   user: {
-    updateMany: updateUserMock,
-    update: adjustUserMock,
-    findUniqueOrThrow: readSavedMock
+    updateAndCount: updateUserMock,
+    updateFirst: adjustUserMock,
+    firstOrThrow: readSavedMock
   },
-  point_ledger: { createMany: ledgerCreateManyMock },
+  point_ledger: { createAndCount: ledgerCreateManyMock },
   admin_log: { create: createLogMock }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    // $queryRaw 是 server/identity/lookup.ts 按 lower() 的查重 (排除目标用户自己)
-    $queryRaw: queryRawMock,
-    user: { findUnique: findUserMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    // query 是 server/identity/lookup.ts 按 lower() 的查重 (排除目标用户自己)
+    query: queryRawMock,
+    user: { first: findUserMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/auth/securityEvents', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/server/auth/securityEvents')>()),
@@ -125,9 +126,9 @@ beforeEach(() => {
   vi.resetAllMocks()
   setupTarget()
   queryRawMock.mockResolvedValue([])
-  updateUserMock.mockResolvedValue({ count: 1 })
+  updateUserMock.mockResolvedValue(1)
   adjustUserMock.mockResolvedValue({ moemoepoint: 0 })
-  ledgerCreateManyMock.mockResolvedValue({ count: 1 })
+  ledgerCreateManyMock.mockResolvedValue(1)
   readSavedMock.mockResolvedValue(savedRow)
   createLogMock.mockResolvedValue({})
   finishMock.mockResolvedValue({ revokedOthers: 0 })
@@ -255,7 +256,7 @@ describe('updateUser 只写请求里带的列', () => {
   })
 
   it('用户在查询之后被删了: 整笔回滚, 不吊销会话', async () => {
-    updateUserMock.mockResolvedValue({ count: 0 })
+    updateUserMock.mockResolvedValue(0)
 
     await expect(updateUser({ uid: 7, bio: 'hi' }, admin)).rejects.toThrow(
       '用户 7 已不存在'
@@ -346,12 +347,7 @@ describe('updateUser 新名字的规则与查重 (T18)', () => {
   // 查重与写入之间被别人取走 (含只差大小写, 撞 lower() 唯一索引)
   it('写入撞唯一约束时回业务错误, 不写审计日志', async () => {
     setupTarget({ name: 'kun' })
-    transactionMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
-        code: 'P2002',
-        clientVersion: 'test'
-      })
-    )
+    transactionMock.mockRejectedValue(uniqueViolation())
 
     await expect(updateUser({ uid: 7, name: 'Fresh' }, admin)).resolves.toBe(
       '该用户名或邮箱已被其他用户使用'
@@ -563,18 +559,13 @@ describe('updateUser 萌萌点按差值调整', () => {
     expect(ledgerCreateManyMock).not.toHaveBeenCalled()
   })
 
-  // 只调萌萌点时没有别的写入替它确认用户还在: adjustPoints 的 update 报 P2025, 不记流水
+  // 只调萌萌点时没有别的写入替它确认用户还在: adjustPoints 命中 0 行时抛错, 不记流水
   it('只调萌萌点而用户在查询之后被删了: 不记流水, 不写审计, 不吊销会话', async () => {
-    adjustUserMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('Record not found', {
-        code: 'P2025',
-        clientVersion: 'test'
-      })
-    )
+    adjustUserMock.mockResolvedValue(null)
 
     await expect(
       updateUser({ uid: 7, moemoepointDelta: 5 }, admin)
-    ).rejects.toMatchObject({ code: 'P2025' })
+    ).rejects.toBeInstanceOf(KunRowMissingError)
 
     expect(ledgerCreateManyMock).not.toHaveBeenCalled()
     expect(createLogMock).not.toHaveBeenCalled()

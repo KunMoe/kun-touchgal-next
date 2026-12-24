@@ -8,16 +8,16 @@ const { findGameMock, createFeedbackMock, findManyMock, countMock } =
     countMock: vi.fn()
   }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findUnique: findGameMock },
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: findGameMock },
     user_feedback: {
       create: createFeedbackMock,
-      findMany: findManyMock,
+      all: findManyMock,
       count: countMock
     }
-  }
-}))
+  })
+)
 
 import { listFeedback, submitFeedback } from '~/server/ticket/feedback'
 
@@ -69,7 +69,7 @@ describe('listFeedback', () => {
       total: 31
     })
 
-    // 同毫秒并列行只按 created 排序时 skip/take 会跨页重复或丢失, 须带 id 决胜
+    // 同毫秒并列行只按 created 排序时 offset / limit 会跨页重复或丢失, 须带 id 决胜
     expect(findManyMock).toHaveBeenCalledWith({
       select: {
         id: true,
@@ -81,10 +81,10 @@ describe('listFeedback', () => {
         game: { select: { unique_id: true, name: true } }
       },
       orderBy: [{ created: 'desc' }, { id: 'desc' }],
-      skip: 30,
-      take: 30
+      offset: 30,
+      limit: 30
     })
-    expect(countMock).toHaveBeenCalledWith()
+    expect(countMock).toHaveBeenCalledExactlyOnceWith({})
   })
 
   // 游戏删除后外键置空: 反馈保留, 管理端显示「游戏已删除」

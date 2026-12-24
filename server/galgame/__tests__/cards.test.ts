@@ -4,14 +4,18 @@ const { gameFindManyMock } = vi.hoisted(() => ({
   gameFindManyMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { game: { findMany: gameFindManyMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { all: gameFindManyMock }
+  })
+)
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { kunLog } from '~/lib/log.server'
 import { fetchGalgameCardsByIds } from '~/server/galgame/cards'
 import { GalgameCardSelectField } from '~/constants/api/select'
+import { kunModels } from '~/prisma/builder'
+import { shapeOf } from '~/prisma/__tests__/support/queryShape'
 import { PUBLIC_VISIBILITY } from '~/server/viewer/gameVisibility'
 import { cardRow } from './cardRow'
 
@@ -41,8 +45,8 @@ describe('fetchGalgameCardsByIds', () => {
 
     const [card] = await fetchGalgameCardsByIds([7], ALL)
 
-    expect(gameFindManyMock.mock.calls[0][0].select).toBe(
-      GalgameCardSelectField
+    expect(gameFindManyMock.mock.calls[0][0].select).toEqual(
+      shapeOf(kunModels.game.with(GalgameCardSelectField)).select
     )
     expect(card).toEqual({
       id: 7,
@@ -70,13 +74,9 @@ describe('fetchGalgameCardsByIds', () => {
 
     expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     expect(gameFindManyMock.mock.calls[0][0].where).toEqual({
-      AND: [
-        { id: { in: [1, 2] } },
-        {
-          content_limit: 'sfw',
-          NOT: { tag: { some: { tag_id: { in: [7, 8] } } } }
-        }
-      ]
+      id: { in: [1, 2] },
+      content_limit: 'sfw',
+      tag: { none: { tag_id: { in: [7, 8] } } }
     })
   })
 
@@ -85,9 +85,7 @@ describe('fetchGalgameCardsByIds', () => {
 
     await fetchGalgameCardsByIds([1], ALL)
 
-    expect(gameFindManyMock.mock.calls[0][0].where).toEqual({
-      AND: [{ id: { in: [1] } }, {}]
-    })
+    expect(gameFindManyMock.mock.calls[0][0].where).toEqual({ id: { in: [1] } })
   })
 
   it('库里查不到的 id (已删除或对此视角不可见) 被丢弃, 并记一条带 id 的告警', async () => {

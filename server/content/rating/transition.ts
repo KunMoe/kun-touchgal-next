@@ -2,7 +2,7 @@ import { RATING_STATUS } from '~/constants/contentStatus'
 import { recomputeGameRatingStats } from '~/server/game/rating/stat'
 import { settleOpenTasks } from '~/server/content/derivatives'
 import { recordContentChanges } from '~/server/content/changes'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunUpdate } from '~/prisma/builder'
 import type { RatingStatus } from '~/constants/contentStatus'
 import type { OpenTasksPolicy } from '~/server/content/derivatives'
 import type { KunTxContext } from '~/server/db/tx'
@@ -16,19 +16,17 @@ export const transitionRatings = async (
     from: readonly RatingStatus[]
     to: RatingStatus
     // 随状态一起写的字段 (申诉通过时写回申诉的短评)
-    data?: Omit<Prisma.game_ratingUpdateManyMutationInput, 'status'>
+    data?: Omit<KunUpdate<'game_rating'>, 'status'>
     openTasks: OpenTasksPolicy
   }
 ) => {
   const { tx } = ctx
-  const locked = await tx.$queryRaw<
-    Array<{ id: number; game_id: number; status: RatingStatus }>
-  >`
-    SELECT id, game_id, status
-    FROM game_rating
-    WHERE id = ANY(${ids}::int[])
-    ORDER BY id
-    FOR UPDATE`
+  const locked = (await tx.orm.public.game_rating
+    .where((rating) => rating.id.in(ids))
+    .select('id', 'game_id', 'status')
+    .orderBy((rating) => rating.id.asc())
+    .forUpdate()
+    .all()) as Array<{ id: number; game_id: number; status: RatingStatus }>
   const moving = locked.filter((row) => options.from.includes(row.status))
   if (!moving.length) {
     return []
@@ -36,10 +34,10 @@ export const transitionRatings = async (
   const movingIds = moving.map((row) => row.id)
 
   // 行已在锁下按 from 过滤过; where 里的 status 是双保险
-  await tx.game_rating.updateMany({
-    where: { id: { in: movingIds }, status: { in: [...options.from] } },
-    data: { ...options.data, status: options.to }
-  })
+  await tx.orm.public.game_rating
+    .where((rating) => rating.id.in(movingIds))
+    .where((rating) => rating.status.in([...options.from]))
+    .updateAndCount({ ...options.data, status: options.to })
   await settleOpenTasks(tx, 'rating', movingIds, options.openTasks)
 
   // 统计只算公开评价: 进出公开集的迁移才需要重算

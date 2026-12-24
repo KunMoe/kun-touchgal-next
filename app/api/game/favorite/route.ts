@@ -18,14 +18,14 @@ const setGameFavorite = async (
   uid: number
 ) => {
   const [game, folder] = await Promise.all([
-    prisma.game.findUnique({
-      where: { id: input.gameId },
-      select: { user_id: true, name: true, unique_id: true }
-    }),
-    prisma.user_game_favorite_folder.findUnique({
-      where: { id: input.folderId },
-      select: { user_id: true, is_public: true }
-    })
+    prisma.orm.public.game
+      .where({ id: input.gameId })
+      .select('user_id', 'name', 'unique_id')
+      .first(),
+    prisma.orm.public.user_game_favorite_folder
+      .where({ id: input.folderId })
+      .select('user_id', 'is_public')
+      .first()
   ])
   if (!game) {
     return '未找到 Galgame'
@@ -45,9 +45,9 @@ const setGameFavorite = async (
     link: buildFavoriteNotificationLink(game.unique_id, input.folderId)
   }
 
-  // 按请求里的 isAdd 执行: 已在 / 已不在收藏夹里时 count 为 0, 是空操作, 通知不增不删。
-  // createMany(skipDuplicates) / deleteMany 使并发的同一意图不会触发 P2002/P2025。并发的请求
-  // 不另加锁: 同一 (收藏夹, Galgame) 上 count 为 1 的事务由关系表的复合唯一约束排成先后, 前一个
+  // 按请求里的 isAdd 执行: 已在 / 已不在收藏夹里时命中 0 行, 是空操作, 通知不增不删。
+  // 插入跳过已存在的 (onConflict: 'skip'), 删除按条件: 并发的同一意图不会撞唯一约束。并发的请求
+  // 不另加锁: 同一 (收藏夹, Galgame) 上写到 1 行的事务由关系表的复合唯一约束排成先后, 前一个
   // 提交之后后一个才动通知 (真库契约在 __tests__/route.db.test.ts)。原来按收藏夹串行的 481003
   // 通告锁是为 toggle 留的, 已退役, 不要加回来
   const response = await kunTx(
@@ -57,50 +57,47 @@ const setGameFavorite = async (
       // 取消收藏删掉关系行之后, 计数触发器在同一条语句里去改 game 行: 先对 game 行取
       // KEY SHARE (LOCK_PROTOCOL 规则 P 的例外), 不拿着关系行去等它。游戏已被删掉的话在这里
       // 就知道, 不再往下走
-      const pinned = await tx.$queryRaw<Array<{ id: number }>>`
-        SELECT id FROM game WHERE id = ${input.gameId} FOR KEY SHARE`
-      if (!pinned.length) {
+      const pinned = await tx.orm.public.game
+        .where({ id: input.gameId })
+        .select('id')
+        .forKeyShare()
+        .first()
+      if (!pinned) {
         ctx.fail('未找到 Galgame')
       }
 
       if (!input.isAdd) {
-        const removed = await tx.user_game_favorite_folder_relation.deleteMany({
-          where: {
-            folder_id: input.folderId,
-            game_id: input.gameId
-          }
-        })
-        if (removed.count > 0 && game.user_id !== uid) {
-          await tx.user_message.deleteMany({
-            where: {
+        const removed = await tx.orm.public.user_game_favorite_folder_relation
+          .where({ folder_id: input.folderId, game_id: input.gameId })
+          .deleteAndCount()
+        if (removed > 0 && game.user_id !== uid) {
+          await tx.orm.public.user_message
+            .where({
               type: 'favorite',
               sender_id: uid,
               recipient_id: game.user_id,
               link: messageData.link
-            }
-          })
+            })
+            .deleteAndCount()
         }
         // 按钮态是「在用户任一收藏夹内」的跨夹聚合, 单夹的结果推不出, 事务内回查
-        const remaining = await tx.user_game_favorite_folder_relation.findFirst(
-          {
-            where: { game_id: input.gameId, folder: { user_id: uid } },
-            select: { id: true }
-          }
-        )
+        const remaining = await tx.orm.public.user_game_favorite_folder_relation
+          .where({ game_id: input.gameId })
+          .where((favorite) => favorite.folder.some({ user_id: uid }))
+          .select('id')
+          .first()
         return { added: false, isFavorite: Boolean(remaining) }
       }
 
-      const created = await tx.user_game_favorite_folder_relation.createMany({
-        data: {
-          folder_id: input.folderId,
-          game_id: input.gameId
-        },
-        skipDuplicates: true
-      })
+      const created =
+        await tx.orm.public.user_game_favorite_folder_relation.createAndCount(
+          [{ folder_id: input.folderId, game_id: input.gameId }],
+          { onConflict: 'skip' }
+        )
       // 通知带着收藏者的身份: 作者看不到这个收藏夹 (私密) 就不发。取消收藏时上面按链接
       // 删通知不看这一条, 收藏之后才改成私密的那条通知也照样清掉
       if (
-        created.count > 0 &&
+        created > 0 &&
         game.user_id !== uid &&
         isFavoriteFolderVisibleTo(folder, game.user_id)
       ) {
@@ -109,7 +106,7 @@ const setGameFavorite = async (
       return { added: true, isFavorite: true }
     },
     // 事务内任一外键的引用行被并发删除都会命中约束, 无法区分是哪一条, 返回通用文案
-    { violations: { P2003: '收藏失败, 请重试' } }
+    { violations: { foreignKey: '收藏失败, 请重试' } }
   )
   if (typeof response === 'string') {
     return response

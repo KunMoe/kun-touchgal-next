@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma/index'
+import { kunExisting } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
 import { gameUpdateSchema } from '~/validations/edit'
 import { invalidateGameContentCache } from '~/server/game/cache'
@@ -29,45 +30,45 @@ export const updateGalgame = async (
   } = normalizeGalgameExternalIds(input)
 
   // 存在性检查与四条外部 ID 预检互不依赖, 并行发出 (与 create.ts 同形态); 并发
-  // 兜底靠唯一索引 + 下方事务的 P2002 回退, 预检只负责给出可读的业务错误
+  // 兜底靠唯一索引 + 下方事务的唯一约束文案, 预检只负责给出可读的业务错误
   const [game, vndbGame, dlsiteGame, bangumiGame, steamGame] =
     await Promise.all([
-      prisma.game.findUnique({
-        where: { id: input.id },
-        select: { unique_id: true }
-      }),
+      prisma.orm.public.game
+        .where({ id: input.id })
+        .select('unique_id')
+        .first(),
       // 查询与即将写入的 (vndb_id, vndb_relation_id) 形态完全一致的行(空值按 null
       // 匹配): 单独 vndb_id / 单独 relation_id 也不允许重复, 但同 vndb_id 不同
       // relation 的共存不受影响. 并发兜底除组合唯一索引外还有两个 schema 无法声明的
       // 部分唯一索引, 见 db/migrations/0007_patch_vndb_solo_unique.notx.sql
       normalizedVndbId || normalizedVndbRelationId
-        ? prisma.game.findFirst({
-            where: {
+        ? prisma.orm.public.game
+            .where({
               vndb_id: normalizedVndbId ? normalizedVndbId : null,
               vndb_relation_id: normalizedVndbRelationId
                 ? normalizedVndbRelationId
                 : null
-            },
-            select: { id: true, unique_id: true }
-          })
+            })
+            .select('id', 'unique_id')
+            .first()
         : null,
       normalizedDlsiteCode
-        ? prisma.game.findFirst({
-            where: { dlsite_code: normalizedDlsiteCode },
-            select: { id: true, unique_id: true }
-          })
+        ? prisma.orm.public.game
+            .where({ dlsite_code: normalizedDlsiteCode })
+            .select('id', 'unique_id')
+            .first()
         : null,
       normalizedBangumiId !== null
-        ? prisma.game.findFirst({
-            where: { bangumi_id: normalizedBangumiId },
-            select: { id: true, unique_id: true }
-          })
+        ? prisma.orm.public.game
+            .where({ bangumi_id: normalizedBangumiId })
+            .select('id', 'unique_id')
+            .first()
         : null,
       normalizedSteamId !== null
-        ? prisma.game.findFirst({
-            where: { steam_id: normalizedSteamId },
-            select: { id: true, unique_id: true }
-          })
+        ? prisma.orm.public.game
+            .where({ steam_id: normalizedSteamId })
+            .select('id', 'unique_id')
+            .first()
         : null
     ])
   if (!game) {
@@ -119,11 +120,11 @@ export const updateGalgame = async (
       // 改到它们的 UPDATE 本来就要取 FOR UPDATE 级的行锁。先拿较弱的锁、读完再升级的话,
       // 夹在中间经外键取到 FOR KEY SHARE 的子表插入 (回复评论、发资源、收藏) 接着要等我们
       // 才能更新计数, 我们升级锁又要等它, 互等。一步到位则只是让对方等到本事务结束
-      await tx.$executeRaw`SELECT id FROM game WHERE id = ${id} FOR UPDATE`
-      const stored = await tx.game.findUnique({
-        where: { id },
-        select: GALGAME_EDIT_SELECT
-      })
+      await tx.orm.public.game.where({ id }).select('id').forUpdate().first()
+      const stored = await tx.orm.public.game
+        .where({ id })
+        .with(GALGAME_EDIT_SELECT)
+        .first()
       if (!stored) {
         return fail('该 ID 下未找到对应 Galgame')
       }
@@ -148,9 +149,8 @@ export const updateGalgame = async (
         return fail('该游戏在您打开编辑页之后已被修改, 请刷新后重试')
       }
 
-      await tx.game.update({
-        where: { id },
-        data: {
+      kunExisting(
+        await tx.orm.public.game.where({ id }).select('id').updateFirst({
           name: next.name,
           vndb_id: next.vndbId,
           vndb_relation_id: next.vndbRelationId,
@@ -161,18 +161,14 @@ export const updateGalgame = async (
           introduction: next.introduction,
           content_limit: next.contentLimit,
           released: next.released
-        }
-      })
+        })
+      )
 
-      await tx.game_alias.deleteMany({
-        where: { game_id: id }
-      })
-      // 批内去重已由 normalizeGalgameEditInput 做掉; game_alias 无 (game_id, name) 唯一
-      // 约束, skipDuplicates 在这里是空操作, 照旧留着
-      await tx.game_alias.createMany({
-        data: next.alias.map((name) => ({ name, game_id: id })),
-        skipDuplicates: true
-      })
+      await tx.orm.public.game_alias.where({ game_id: id }).deleteAndCount()
+      // 批内去重已由 normalizeGalgameEditInput 做掉; game_alias 无 (game_id, name) 唯一约束
+      await tx.orm.public.game_alias.createAndCount(
+        next.alias.map((name) => ({ name, game_id: id }))
+      )
 
       // 事务性入队：game 字段更新与写出箱入队原子提交，关闭崩溃丢失窗口
       await enqueueSearchOutbox(tx, id)
@@ -183,7 +179,7 @@ export const updateGalgame = async (
       // 预检与 game.update 之间两个填同一外部 ID 的请求会双双通过预检.
       // 撞索引时事务回滚, 以这句文案作为结果
       violations: {
-        P2002: '您填写的外部 ID 已经被其它 Galgame 使用, 请检查后重试'
+        unique: '您填写的外部 ID 已经被其它 Galgame 使用, 请检查后重试'
       }
     }
   )

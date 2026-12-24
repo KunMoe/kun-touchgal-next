@@ -29,14 +29,18 @@ vi.mock('~/server/search/resolve', () => ({
   resolveTagIdsByNames: resolveTagIdsMock,
   resolveCompanyIdsByNames: resolveCompanyIdsMock
 }))
-vi.mock('~/prisma/index', () => ({
-  prisma: { game: { findMany: gameFindManyMock, count: gameCountMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { all: gameFindManyMock, count: gameCountMock }
+  })
+)
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { searchGalgames, toKeywordSearchSpec } from '~/server/galgame/search'
 import { MeiliBadRequestError } from '~/server/search/failure'
 import { GalgameCardSelectField } from '~/constants/api/select'
+import { kunModels } from '~/prisma/builder'
+import { shapeOf } from '~/prisma/__tests__/support/queryShape'
 import { meiliApiError, meiliDown } from '~/server/search/__tests__/meiliErrors'
 import { cardRow } from './cardRow'
 
@@ -68,7 +72,7 @@ const SFW = { contentLimit: 'sfw', blockedTagIds: [] } as const
 const SFW_BLOCK = { contentLimit: 'sfw', blockedTagIds: [7, 8] } as const
 const SFW_BLOCK_WHERE = {
   content_limit: 'sfw',
-  NOT: { tag: { some: { tag_id: { in: [7, 8] } } } }
+  tag: { none: { tag_id: { in: [7, 8] } } }
 }
 
 describe('toKeywordSearchSpec', () => {
@@ -194,8 +198,8 @@ describe('searchGalgames', () => {
     })
     expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     expect(gameFindManyMock).toHaveBeenCalledWith({
-      where: { AND: [{ id: { in: [5, 2] } }, SFW_BLOCK_WHERE] },
-      select: GalgameCardSelectField
+      where: { id: { in: [5, 2] }, ...SFW_BLOCK_WHERE },
+      ...shapeOf(kunModels.game.with(GalgameCardSelectField))
     })
     expect(gameCountMock).not.toHaveBeenCalled()
     expect(response.galgames.map((card) => card.id)).toEqual([5, 2])
@@ -403,8 +407,8 @@ describe('searchGalgames', () => {
     expect(resolveCompanyIdsMock).not.toHaveBeenCalled()
     expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     expect(gameFindManyMock.mock.calls[0][0]).toMatchObject({
-      take: 12,
-      skip: 0
+      limit: 12,
+      offset: 0
     })
     expect(response.galgames.map((card) => card.id)).toEqual([8])
     expect(response.total).toBe(1)

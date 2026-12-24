@@ -1,3 +1,4 @@
+import { SqlQueryError } from '@prisma/orm-family-sql/errors'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KUN_LOG_EVENTS, kunLog } from '~/lib/log.server'
 
@@ -37,7 +38,7 @@ describe('kunLog', () => {
       method: 'POST',
       path: '/api/x',
       uid: 7,
-      code: 'P2002'
+      violation: 'unique'
     })
     expect(written).toHaveLength(1)
     const [{ stream, record }] = written
@@ -50,7 +51,7 @@ describe('kunLog', () => {
       pid: process.pid,
       instance: '3',
       release: 'abc123',
-      fields: { method: 'POST', path: '/api/x', uid: 7, code: 'P2002' }
+      fields: { method: 'POST', path: '/api/x', uid: 7, violation: 'unique' }
     })
   })
 
@@ -101,15 +102,15 @@ describe('kunLog', () => {
     expect(written[0].record.fields).toEqual({ path: '[object Object]' })
   })
 
-  it('err 只留 name / message / code / digest / 前 15 帧调用栈与一层 cause, 丢弃 meta', () => {
+  it('err 只留 name / message / code / digest / 前 15 帧调用栈与一层 cause', () => {
     const cause = Object.assign(new Error('pool exhausted'), {
       code: 'ECONNREFUSED',
       cause: new Error('deeper')
     })
     const error = Object.assign(new Error('boom'), {
-      code: 'P2002',
+      code: 'E_BOOM',
       digest: '12345',
-      meta: { target: ['email'], modelName: 'user' },
+      extra: { modelName: 'user' },
       cause
     })
     error.stack = [
@@ -122,7 +123,7 @@ describe('kunLog', () => {
     expect(err).toEqual({
       name: 'Error',
       message: 'boom',
-      code: 'P2002',
+      code: 'E_BOOM',
       digest: '12345',
       stack: Array.from(
         { length: 15 },
@@ -131,6 +132,28 @@ describe('kunLog', () => {
       cause: { name: 'Error', message: 'pool exhausted', code: 'ECONNREFUSED' }
     })
     expect(JSON.stringify(written[0].record)).not.toContain('modelName')
+  })
+
+  it('数据库错误留下 SQLSTATE, 不留 detail 里撞上的值', () => {
+    const message =
+      'duplicate key value violates unique constraint "user_email_key"'
+    const detail = 'Key (email)=(kun@example.com) already exists.'
+    kunLog(
+      'search.drain_failed',
+      {},
+      new SqlQueryError(message, {
+        sqlState: '23505',
+        constraint: 'user_email_key',
+        detail,
+        cause: Object.assign(new Error(message), { code: '23505', detail })
+      })
+    )
+    expect(written[0].record.err).toMatchObject({
+      name: 'SqlQueryError',
+      message,
+      cause: { message, code: '23505' }
+    })
+    expect(JSON.stringify(written[0].record)).not.toContain('kun@example.com')
   })
 
   it('message 截到 2000; 调用栈不带首行, 截断不会被栈绕过', () => {

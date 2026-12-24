@@ -18,6 +18,7 @@ import {
 import { kunLog } from '~/lib/log.server'
 import { kunServerEnv } from '~/config/env.server'
 import { prisma } from '~/prisma/index'
+import { kunList } from '~/server/db/lists'
 import { toKunRole } from '~/constants/role'
 import { kunCookieOptions } from './cookieOptions'
 import { updateUserLastLoginTime } from './sessionActivity'
@@ -411,16 +412,10 @@ export const mintKunSessionToken = async (
   uid: number,
   context?: LoginSessionContext
 ) => {
-  const user = await prisma.user.findUnique({
-    where: { id: uid },
-    select: {
-      id: true,
-      name: true,
-      role: true,
-      status: true,
-      security_stamp: true
-    }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: uid })
+    .select('id', 'name', 'role', 'status', 'security_stamp')
+    .first()
   if (!user || user.status === 2) {
     throw new Error(`用户 ${uid} 不存在或已被封禁`)
   }
@@ -478,23 +473,17 @@ const loadAuthUser = async (uid: number) => {
     return cached
   }
 
-  const row = await prisma.user.findUnique({
-    where: { id: uid },
-    select: {
-      id: true,
-      name: true,
-      role: true,
-      status: true,
-      blocked_tag_ids: true,
-      security_stamp: true
-    }
-  })
+  const row = await prisma.orm.public.user
+    .where({ id: uid })
+    .select('id', 'name', 'role', 'status', 'blocked_tag_ids', 'security_stamp')
+    .first()
   if (!row) {
     return null
   }
-  const { security_stamp, ...rest } = row
+  const { security_stamp, blocked_tag_ids, ...rest } = row
   const user: AuthUserCache = {
     ...rest,
+    blocked_tag_ids: kunList(blocked_tag_ids),
     securityStamp: stampValueOf(security_stamp)
   }
   if (user.status !== 2 && scope) {
@@ -503,7 +492,7 @@ const loadAuthUser = async (uid: number) => {
   return user
 }
 
-// 站点会话的唯一解析器。三态按位置判定, 不按错误类型 (ioredis 与 Prisma adapter 的错误类
+// 站点会话的唯一解析器。三态按位置判定, 不按错误类型 (ioredis 与 Prisma 驱动的错误类
 // 没有稳定的公共基类): 令牌本身不成立、Redis 已答复但对不上、库里查无此人或已封禁 → 匿名;
 // 验签之后任何没被降级吸收的异常 (Redis / 库不可用) → 不可用。不可用永远不会被当成已认证
 export const resolveKunSiteSession = async (

@@ -9,7 +9,13 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import { kunSql } from '~/prisma/builder'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
+import { kunCount, kunExisting } from '~/server/db/rows'
 
 // S3 删除写出箱在真实 PostgreSQL 上的行为 (运行方式见 server/db/__tests__/dbContract.ts)。
 // 引用谓词的整段相等、upsert 换发 seq、判定之后的 (s3_key, seq) 删行撞上未提交的重新入队:
@@ -57,20 +63,16 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
     prisma = await openDbContract()
     outbox = await import('~/server/storage/s3Outbox')
     references = await import('~/server/storage/references')
-    const user = await prisma.user.create({
-      data: {
-        name: randomUUID().slice(0, 17),
-        email: `${randomUUID()}@example.com`,
-        password: 'x'
-      }
+    const user = await prisma.orm.public.user.select('id').create({
+      name: randomUUID().slice(0, 17),
+      email: `${randomUUID()}@example.com`,
+      password: 'x'
     })
     userId = user.id
-    const game = await prisma.game.create({
-      data: {
-        unique_id: randomUUID().slice(0, 8),
-        name: 's3 outbox contract',
-        user_id: userId
-      }
+    const game = await prisma.orm.public.game.create({
+      unique_id: randomUUID().slice(0, 8),
+      name: 's3 outbox contract',
+      user_id: userId
     })
     gameId = game.id
   })
@@ -87,17 +89,19 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks()
-    await prisma.game_resource.deleteMany({ where: { game_id: gameId } })
-    await prisma.s3_deletion_outbox.deleteMany({
-      where: { s3_key: { in: createdKeys } }
-    })
+    await prisma.orm.public.game_resource
+      .where({ game_id: gameId })
+      .deleteAndCount()
+    await prisma.orm.public.s3_deletion_outbox
+      .where((entry) => entry.s3_key.in(createdKeys))
+      .deleteAndCount()
     createdKeys = []
   })
 
   afterAll(async () => {
     // 资源、链接随 game 与用户级联删除
-    await prisma?.user.deleteMany({ where: { id: userId } })
-    await prisma?.$disconnect()
+    await prisma.orm.public.user.where({ id: userId }).deleteAndCount()
+    await closeDbContract()
   })
 
   const newKey = (forGame = gameId) => {
@@ -112,26 +116,26 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
     status = 0
   ) => {
     const storage = link.storage ?? 's3'
-    const resource = await prisma.game_resource.create({
-      data: {
+    const resource = await prisma.orm.public.game_resource
+      .include('links')
+      .create({
         section: 'galgame',
         user_id: userId,
         game_id: gameId,
         status,
-        links: {
-          create: {
-            storage,
-            s3_key:
-              link.s3_key ??
-              (storage === 's3'
-                ? link.content.slice(STORAGE_URL.length + 1)
-                : ''),
-            content: link.content
-          }
-        }
-      },
-      include: { links: true }
-    })
+        links: (row) =>
+          row.create([
+            {
+              storage,
+              s3_key:
+                link.s3_key ??
+                (storage === 's3'
+                  ? link.content.slice(STORAGE_URL.length + 1)
+                  : ''),
+              content: link.content
+            }
+          ])
+      })
     return resource.links[0]
   }
 
@@ -146,18 +150,23 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
   const waitForBlockedRemoval = () =>
     vi.waitFor(
       async () => {
-        const [{ waiting }] = await prisma.$queryRaw<{ waiting: bigint }[]>`
-          SELECT count(*) AS waiting FROM pg_stat_activity
-          WHERE pid <> pg_backend_pid()
-            AND wait_event_type = 'Lock'
-            AND query ILIKE 'DELETE%s3_deletion_outbox%'`
-        expect(waiting).toBe(1n)
+        const [{ waiting }] = await prisma.query(
+          kunSql`
+            SELECT count(*) AS waiting FROM pg_stat_activity
+            WHERE pid <> pg_backend_pid()
+              AND wait_event_type = 'Lock'
+              AND query ILIKE 'DELETE%s3_deletion_outbox%'
+          `
+            .returnsRow({ waiting: 'pg/int8number@1' })
+            .build()
+        )
+        expect(waiting).toBe(1)
       },
       { timeout: 10_000, interval: 50 }
     )
 
   const outboxRow = (key: string) =>
-    prisma.s3_deletion_outbox.findUnique({ where: { s3_key: key } })
+    prisma.orm.public.s3_deletion_outbox.where({ s3_key: key }).first()
 
   describe('isS3ObjectReferenced', () => {
     it('s3_key 精确相等算引用', async () => {
@@ -206,9 +215,19 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       const first = await newLink({ content: `${STORAGE_URL}/${key}` })
       const second = await newLink({ content: `${STORAGE_URL}/${key}` })
 
-      await prisma.game_resource_link.delete({ where: { id: first.id } })
+      kunExisting(
+        await prisma.orm.public.game_resource_link
+          .where({ id: first.id })
+          .select('id')
+          .deleteFirst()
+      )
       expect(await isReferenced(key)).toBe(true)
-      await prisma.game_resource_link.delete({ where: { id: second.id } })
+      kunExisting(
+        await prisma.orm.public.game_resource_link
+          .where({ id: second.id })
+          .select('id')
+          .deleteFirst()
+      )
       expect(await isReferenced(key)).toBe(false)
     })
   })
@@ -226,7 +245,7 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       return keys
     }
     const pointTo = (banner: string) =>
-      prisma.game.update({ where: { id: gameId }, data: { banner } })
+      prisma.orm.public.game.where({ id: gameId }).updateFirst({ banner })
 
     afterEach(() => pointTo(''))
 
@@ -286,7 +305,9 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       await outbox.enqueueS3Deletion(prisma, [key, key])
 
       expect(
-        await prisma.s3_deletion_outbox.count({ where: { s3_key: key } })
+        await kunCount(
+          prisma.orm.public.s3_deletion_outbox.where({ s3_key: key })
+        )
       ).toBe(1)
       expect(await outboxRow(key)).toMatchObject({ attempts: 0 })
     })
@@ -295,10 +316,11 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       const key = newKey()
       await outbox.enqueueS3Deletion(prisma, [key])
       const old = new Date('2026-01-01T00:00:00Z')
-      await prisma.s3_deletion_outbox.update({
-        where: { s3_key: key },
-        data: { attempts: 2, updated: old }
-      })
+      kunExisting(
+        await prisma.orm.public.s3_deletion_outbox
+          .where({ s3_key: key })
+          .updateFirst({ attempts: 2, updated: old })
+      )
       const before = await outboxRow(key)
 
       await outbox.enqueueS3Deletion(prisma, [key])
@@ -314,17 +336,17 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       const key = newKey()
       await outbox.enqueueS3Deletion(prisma, [key])
       const first = await outboxRow(key)
-      await prisma.s3_deletion_outbox.deleteMany({
-        where: { s3_key: key, seq: first!.seq }
-      })
+      await prisma.orm.public.s3_deletion_outbox
+        .where({ s3_key: key, seq: first!.seq })
+        .deleteAndCount()
 
       // 续锁失败时另一个 drain 还拿着 (key, 旧 seq) 的读数
       await outbox.enqueueS3Deletion(prisma, [key])
-      const stale = await prisma.s3_deletion_outbox.deleteMany({
-        where: { s3_key: key, seq: first!.seq }
-      })
+      const stale = await prisma.orm.public.s3_deletion_outbox
+        .where({ s3_key: key, seq: first!.seq })
+        .deleteAndCount()
 
-      expect(stale.count).toBe(0)
+      expect(stale).toBe(0)
       expect(await outboxRow(key)).not.toBeNull()
     })
   })
@@ -343,8 +365,10 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
 
       // 会话时区不是 UTC 时 (本机的开发库是 Asia/Hong_Kong) 裸 now() 写进无时区列会差出 8 小时;
       // 回放库默认 UTC, 测不出来, 所以在事务里把会话时区改掉
-      await prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SET LOCAL TIME ZONE 'Asia/Hong_Kong'`
+      await prisma.transaction(async (tx) => {
+        await tx.execute(
+          kunSql`SET LOCAL TIME ZONE 'Asia/Hong_Kong'`.affectedCount().build()
+        )
         await outbox.enqueueS3Deletion(tx, [delayed], { delayMs: HOUR })
       })
       await outbox.enqueueS3Deletion(prisma, [immediate])
@@ -364,10 +388,11 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
         delayMs: 24 * HOUR
       })
       await outbox.enqueueS3Deletion(prisma, [immediate])
-      await prisma.s3_deletion_outbox.update({
-        where: { s3_key: due },
-        data: { not_before: new Date(Date.now() - 1000) }
-      })
+      kunExisting(
+        await prisma.orm.public.s3_deletion_outbox
+          .where({ s3_key: due })
+          .updateFirst({ not_before: new Date(Date.now() - 1000) })
+      )
 
       expect(await outbox.drainS3DeletionOutbox()).toEqual({
         deleted: 2,
@@ -416,8 +441,13 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       const first = await newLink({ content: `${STORAGE_URL}/${key}` })
       const second = await newLink({ content: `${STORAGE_URL}/${key}` })
 
-      await prisma.$transaction(async (tx) => {
-        await tx.game_resource_link.delete({ where: { id: first.id } })
+      await prisma.transaction(async (tx) => {
+        kunExisting(
+          await tx.orm.public.game_resource_link
+            .where({ id: first.id })
+            .select('id')
+            .deleteFirst()
+        )
         await outbox.enqueueS3Deletion(tx, [key])
       })
       expect(await outbox.drainS3DeletionOutbox()).toEqual({
@@ -427,8 +457,13 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       expect(deleteFileFromS3Mock).not.toHaveBeenCalled()
       expect(await outboxRow(key)).toBeNull()
 
-      await prisma.$transaction(async (tx) => {
-        await tx.game_resource_link.delete({ where: { id: second.id } })
+      await prisma.transaction(async (tx) => {
+        kunExisting(
+          await tx.orm.public.game_resource_link
+            .where({ id: second.id })
+            .select('id')
+            .deleteFirst()
+        )
         await outbox.enqueueS3Deletion(tx, [key])
       })
       expect(await outbox.drainS3DeletionOutbox()).toEqual({
@@ -450,9 +485,14 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       const txStarted = new Promise<void>((resolve) => (txReady = resolve))
       let commit!: () => void
       const committed = new Promise<void>((resolve) => (commit = resolve))
-      const removal = prisma.$transaction(
+      const removal = prisma.transaction(
         async (tx) => {
-          await tx.game_resource_link.delete({ where: { id: lastHolder.id } })
+          kunExisting(
+            await tx.orm.public.game_resource_link
+              .where({ id: lastHolder.id })
+              .select('id')
+              .deleteFirst()
+          )
           await outbox.enqueueS3Deletion(tx, [key])
           txReady()
           await committed
@@ -490,7 +530,7 @@ describe.skipIf(!dbContractUrl)('S3 deletion outbox on real PostgreSQL', () => {
       const queued = await outboxRow(first)
 
       let drain!: ReturnType<typeof outbox.drainS3DeletionOutbox>
-      await prisma.$transaction(
+      await prisma.transaction(
         async (tx) => {
           await outbox.enqueueS3Deletion(tx, [first])
           drain = outbox.drainS3DeletionOutbox()

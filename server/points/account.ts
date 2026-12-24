@@ -1,8 +1,9 @@
 import { LIKE_OFFSET_WINDOW_MS, POINT_RULES } from '~/constants/points'
 import { assertInteractiveTx } from '~/server/db/locks'
+import { kunExisting } from '~/server/db/rows'
 import { randomNormalInt } from '~/utils/random'
 import type { PointLedgerReason } from '~/constants/points'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunCreate } from '~/prisma/builder'
 import type { KunTx } from '~/prisma/index'
 
 // user.moemoepoint 与流水 point_ledger 的唯一写者 (lint kun/inv-points-01、kun/inv-points-02
@@ -11,17 +12,17 @@ import type { KunTx } from '~/prisma/index'
 // 例外是取消点赞: 能抵消近期那行「被点赞」时改为删掉它, 见 reverseCredit):
 // - 改余额与记流水是两条语句, 必须发在事务客户端上 (assertInteractiveTx): 顶层 prisma 是
 //   自动提交, 余额改了而流水没写上时 moemoepoint = SUM(delta) 就对不上了
-// - 有守卫的扣费与领取是条件 updateMany, 守卫与写入在同一条 UPDATE 的平铺 WHERE 里 (CAS):
+// - 有守卫的扣费与领取是条件 updateAndCount, 守卫与写入在同一条 UPDATE 的平铺 WHERE 里 (CAS):
 //   READ COMMITTED 下后到者在行锁上等待, 拿锁后重新求值 WHERE。这靠编译出来的 SQL 形状,
 //   若改发 WHERE id IN (SELECT ...) 子查询, 重新求值不覆盖子查询 (另一个 RTE, 仍用语句起始
 //   快照), 守卫会静默失效。所以守卫只放标量列 (关系过滤同样编译成子查询)。形状由
 //   __tests__/account.sql.test.ts 与各调用点的 __tests__/*.sql.test.ts 守护, 重新求值由签到的
-//   route.db.test.ts 在真库上守护。count 为 0 时余额没动, 不写流水
+//   route.db.test.ts 在真库上守护。返回 0 时余额没动, 不写流水
 // - 与扣费、领取绑在一起的列 (改名的 name、签到的 daily_check_in、发布 Galgame 的
 //   daily_image_count) 写在同一条语句里: 拆开后改名撞唯一索引会白扣, 签到会重复领
 // - 余额不设下限, 库里也不加 CHECK: 取消点赞、收回奖励与后台调分都是无守卫的负向写入
 // - 流水只记原因类别 (constants/points.ts 的 POINT_LEDGER_REASON_LABEL), 不记来源对象, 也不存
-//   写后余额 (要它就得把 CAS 换成 updateManyAndReturn, 动到上面受守护的形状)
+//   写后余额 (要它就得把 CAS 换成带 RETURNING 的 updateAll, 动到上面受守护的形状)
 // 提交之后的会话失效留在调用点
 type PointDb = KunTx
 
@@ -34,18 +35,17 @@ interface LedgerEntry {
   reason: WritableLedgerReason
 }
 
-// 差值为 0 的不记: 余额没变。标注成 createMany 的入参类型, 写错列名才编译不过
-// (与有效键并列的未知键过得了 Prisma 的类型检查)
+// 差值为 0 的不记: 余额没变
 const journal = async (db: PointDb, entries: readonly LedgerEntry[]) => {
   const data = entries
     .filter((entry) => entry.delta !== 0)
-    .map((entry): Prisma.point_ledgerCreateManyInput => ({
+    .map((entry): KunCreate<'point_ledger'> => ({
       user_id: entry.uid,
       delta: entry.delta,
       reason: entry.reason
     }))
   if (data.length > 0) {
-    await db.point_ledger.createMany({ data })
+    await db.orm.public.point_ledger.createAndCount(data)
   }
 }
 
@@ -69,10 +69,14 @@ export const creditPoints = async (
   reason: PointCreditReason
 ) => {
   assertInteractiveTx(db)
-  await db.user.update({
-    where: { id: uid },
-    data: { moemoepoint: { increment: CREDIT[reason] } }
-  })
+  kunExisting(
+    await db.orm.public.user
+      .where({ id: uid })
+      .select('id')
+      .updateFirst((user, { fns }) => ({
+        moemoepoint: fns.add(user.moemoepoint, CREDIT[reason])
+      }))
+  )
   await journal(db, [{ uid, delta: CREDIT[reason], reason }])
 }
 
@@ -88,22 +92,24 @@ const offsetRecentCredit = async (
   uid: number,
   reason: 'like_received'
 ): Promise<boolean> => {
-  const latest = await db.point_ledger.findFirst({
-    where: { user_id: uid, reason, delta: CREDIT[reason] },
-    orderBy: { id: 'desc' },
-    select: { id: true, created: true }
-  })
+  const latest = await db.orm.public.point_ledger
+    .where({ user_id: uid, reason, delta: CREDIT[reason] })
+    .select('id', 'created')
+    .orderBy((entry) => entry.id.desc())
+    .first()
   if (
     !latest ||
     latest.created.getTime() <= Date.now() - LIKE_OFFSET_WINDOW_MS
   ) {
     return false
   }
-  // 行不在了就抛 P2025、整个事务回滚: 不能当成抵消过
-  await db.point_ledger.delete({
-    where: { id: latest.id },
-    select: { id: true }
-  })
+  // 行不在了就抛错、整个事务回滚: 不能当成抵消过
+  kunExisting(
+    await db.orm.public.point_ledger
+      .where({ id: latest.id })
+      .select('id')
+      .deleteFirst()
+  )
   return true
 }
 
@@ -115,10 +121,14 @@ export const reverseCredit = async (
   reason: 'like_received'
 ) => {
   assertInteractiveTx(db)
-  await db.user.update({
-    where: { id: uid },
-    data: { moemoepoint: { increment: -CREDIT[reason] } }
-  })
+  kunExisting(
+    await db.orm.public.user
+      .where({ id: uid })
+      .select('id')
+      .updateFirst((user, { fns }) => ({
+        moemoepoint: fns.add(user.moemoepoint, -CREDIT[reason])
+      }))
+  )
   if (await offsetRecentCredit(db, uid, reason)) {
     return
   }
@@ -128,13 +138,18 @@ export const reverseCredit = async (
 // 发布 Galgame: 奖励与封面占用的当日图片计数在同一条 UPDATE 里
 export const creditGalgamePublish = async (db: PointDb, uid: number) => {
   assertInteractiveTx(db)
-  await db.user.update({
-    where: { id: uid },
-    data: {
-      daily_image_count: { increment: 1 },
-      moemoepoint: { increment: POINT_RULES.galgamePublish.credit }
-    }
-  })
+  kunExisting(
+    await db.orm.public.user
+      .where({ id: uid })
+      .select('id')
+      .updateFirst((user, { fns }) => ({
+        daily_image_count: fns.add(user.daily_image_count, 1),
+        moemoepoint: fns.add(
+          user.moemoepoint,
+          POINT_RULES.galgamePublish.credit
+        )
+      }))
+  )
   await journal(db, [
     {
       uid,
@@ -145,20 +160,19 @@ export const creditGalgamePublish = async (db: PointDb, uid: number) => {
 }
 
 // 每日签到: 签到标记只收敛在 daily_check_in 一列, 条件更新即 CAS, 无需通告锁或重试。
-// 用户不存在时 count 为 0, 与今天已签到同样不加分
+// 用户不存在时命中 0 行, 与今天已签到同样不加分
 export const claimCheckIn = async (db: PointDb, uid: number) => {
   assertInteractiveTx(db)
   const amount = randomNormalInt(
     POINT_RULES.checkIn.min,
     POINT_RULES.checkIn.max
   )
-  const { count } = await db.user.updateMany({
-    where: { id: uid, daily_check_in: 0 },
-    data: {
-      moemoepoint: { increment: amount },
-      daily_check_in: { set: 1 }
-    }
-  })
+  const count = await db.orm.public.user
+    .where({ id: uid, daily_check_in: 0 })
+    .updateAndCount((user, { fns }) => ({
+      moemoepoint: fns.add(user.moemoepoint, amount),
+      daily_check_in: 1
+    }))
   const claimed = count > 0
   if (claimed) {
     await journal(db, [{ uid, delta: amount, reason: 'check_in' }])
@@ -167,22 +181,22 @@ export const claimCheckIn = async (db: PointDb, uid: number) => {
 }
 
 // 改名扣费: 余额守卫与 name 守卫都在 WHERE 里, 改名与扣费是同一条语句。name 守卫是资金侧
-// 兜底: 鉴权缓存陈旧时同一个新名字的重试 (或并发双提交) 不会被扣第二次, 代价是此时 count
-// 为 0、被当成余额不足, 而用户确实已被扣过一次。返回 false 即没有扣费也没有改名
+// 兜底: 鉴权缓存陈旧时同一个新名字的重试 (或并发双提交) 不会被扣第二次, 代价是此时命中
+// 0 行、被当成余额不足, 而用户确实已被扣过一次。返回 false 即没有扣费也没有改名
 export const spendOnRename = async (
   db: PointDb,
   uid: number,
   name: string
 ): Promise<boolean> => {
   assertInteractiveTx(db)
-  const { count } = await db.user.updateMany({
-    where: {
-      id: uid,
-      moemoepoint: { gte: POINT_RULES.rename.minBalance },
-      name: { not: name }
-    },
-    data: { name, moemoepoint: { increment: -POINT_RULES.rename.cost } }
-  })
+  const count = await db.orm.public.user
+    .where({ id: uid })
+    .where((user) => user.moemoepoint.gte(POINT_RULES.rename.minBalance))
+    .where((user) => user.name.neq(name))
+    .updateAndCount((user, { fns }) => ({
+      name,
+      moemoepoint: fns.add(user.moemoepoint, -POINT_RULES.rename.cost)
+    }))
   if (count > 0) {
     await journal(db, [
       { uid, delta: -POINT_RULES.rename.cost, reason: 'rename' }
@@ -197,13 +211,12 @@ export const spendOnConversation = async (
   uid: number
 ): Promise<boolean> => {
   assertInteractiveTx(db)
-  const { count } = await db.user.updateMany({
-    where: {
-      id: uid,
-      moemoepoint: { gte: POINT_RULES.conversation.minBalance }
-    },
-    data: { moemoepoint: { decrement: POINT_RULES.conversation.cost } }
-  })
+  const count = await db.orm.public.user
+    .where({ id: uid })
+    .where((user) => user.moemoepoint.gte(POINT_RULES.conversation.minBalance))
+    .updateAndCount((user, { fns }) => ({
+      moemoepoint: fns.subtract(user.moemoepoint, POINT_RULES.conversation.cost)
+    }))
   if (count > 0) {
     await journal(db, [
       { uid, delta: -POINT_RULES.conversation.cost, reason: 'conversation' }
@@ -226,10 +239,12 @@ export const spendOnShopOrder = async (
   if (!Number.isSafeInteger(price) || price <= 0) {
     throw new Error(`[points] 商店扣费的价格必须是正整数, 收到 ${price}`)
   }
-  const { count } = await db.user.updateMany({
-    where: { id: uid, moemoepoint: { gte: price } },
-    data: { moemoepoint: { decrement: price } }
-  })
+  const count = await db.orm.public.user
+    .where({ id: uid })
+    .where((user) => user.moemoepoint.gte(price))
+    .updateAndCount((user, { fns }) => ({
+      moemoepoint: fns.subtract(user.moemoepoint, price)
+    }))
   if (count > 0) {
     await journal(db, [{ uid, delta: -price, reason: 'shop_purchase' }])
   }
@@ -237,18 +252,21 @@ export const spendOnShopOrder = async (
 }
 
 // 后台调分按差值写入: 打开表单之后发生的签到、被赞、消费都保留。不设下限 (所有者
-// 2026-11-25 裁定)。返回写后的余额; 用户不存在时 update 抛 P2025
+// 2026-11-25 裁定)。返回写后的余额; 用户不存在时抛错
 export const adjustPoints = async (
   db: PointDb,
   uid: number,
   delta: number
 ): Promise<number> => {
   assertInteractiveTx(db)
-  const { moemoepoint } = await db.user.update({
-    where: { id: uid },
-    data: { moemoepoint: { increment: delta } },
-    select: { moemoepoint: true }
-  })
+  const { moemoepoint } = kunExisting(
+    await db.orm.public.user
+      .where({ id: uid })
+      .select('moemoepoint')
+      .updateFirst((user, { fns }) => ({
+        moemoepoint: fns.add(user.moemoepoint, delta)
+      }))
+  )
   await journal(db, [{ uid, delta, reason: 'admin_adjust' }])
   return moemoepoint
 }
@@ -274,12 +292,17 @@ export const revokeCredits = async (
   }
   const uids = [...units.keys()].sort((a, b) => a - b)
   for (const uid of uids) {
-    await tx.user.update({
-      where: { id: uid },
-      data: {
-        moemoepoint: { increment: -CREDIT[reason] * (units.get(uid) ?? 0) }
-      }
-    })
+    kunExisting(
+      await tx.orm.public.user
+        .where({ id: uid })
+        .select('id')
+        .updateFirst((user, { fns }) => ({
+          moemoepoint: fns.add(
+            user.moemoepoint,
+            -CREDIT[reason] * (units.get(uid) ?? 0)
+          )
+        }))
+    )
   }
   await journal(
     tx,

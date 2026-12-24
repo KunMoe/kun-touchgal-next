@@ -8,6 +8,8 @@ const rec = await vi.hoisted(async () =>
 
 vi.mock('~/prisma/index', () => rec.module)
 
+import { deadlockDetected } from '~/prisma/__tests__/support/dbErrors'
+import { lockingRead } from '~/server/db/__tests__/recordingTransaction'
 import { kunTx } from '~/server/db/tx'
 import {
   applyManualTagChange,
@@ -16,8 +18,7 @@ import {
 
 const GAME_ID = 1
 const UID = 7
-const LOCK_SQL =
-  '$queryRaw: SELECT id FROM game_tag WHERE id = ANY(?::int4[]) ORDER BY id FOR NO KEY UPDATE'
+const TAG_LOCK = 'game_tag.all FOR NO KEY UPDATE'
 
 interface FakeTag {
   id: number
@@ -46,7 +47,7 @@ const seed = (tags: FakeTag[], relatedIds: number[]) => {
     nextId: 100
   }
 
-  rec.on('game_tag.findMany', (args: FindTagsArgs) => {
+  rec.on('game_tag.all', (args: FindTagsArgs) => {
     if (args.where.OR) {
       const names = args.where.OR[0].name.in
       const aliasForms = args.where.OR[1].alias.hasSome
@@ -63,13 +64,13 @@ const seed = (tags: FakeTag[], relatedIds: number[]) => {
       .filter((tag) => names.includes(tag.name))
       .map((tag) => ({ id: tag.id, name: tag.name }))
   })
-  rec.on('game_tag_relation.findMany', (args: RelationFilterArgs) =>
+  rec.on('game_tag_relation.all', (args: RelationFilterArgs) =>
     args.where.tag_id.in
       .filter((id) => state.related.has(id))
       .map((id) => ({ tag_id: id }))
   )
-  rec.onRaw(/FOR NO KEY UPDATE/, [])
-  rec.on('game_tag.createMany', (args: { data: { name: string }[] }) => {
+  rec.on(TAG_LOCK, [])
+  rec.on('game_tag.createAndCount', (args: { data: { name: string }[] }) => {
     let count = 0
     for (const row of args.data) {
       if (!state.tags.some((tag) => tag.name === row.name)) {
@@ -77,10 +78,10 @@ const seed = (tags: FakeTag[], relatedIds: number[]) => {
         count++
       }
     }
-    return { count }
+    return count
   })
   rec.on(
-    'game_tag_relation.createMany',
+    'game_tag_relation.createAndCount',
     (args: { data: { tag_id: number }[] }) => {
       let count = 0
       for (const row of args.data) {
@@ -89,17 +90,17 @@ const seed = (tags: FakeTag[], relatedIds: number[]) => {
           count++
         }
       }
-      return { count }
+      return count
     }
   )
-  rec.on('game_tag_relation.deleteMany', (args: RelationFilterArgs) => {
+  rec.on('game_tag_relation.deleteAndCount', (args: RelationFilterArgs) => {
     let count = 0
     for (const id of args.where.tag_id.in) {
       if (state.related.delete(id)) {
         count++
       }
     }
-    return { count }
+    return count
   })
 
   return {
@@ -172,7 +173,7 @@ describe('saveManualTagChange', () => {
 
   it('事务里的语句抛错时回滚并原样抛出', async () => {
     seed([], [])
-    rec.on('game_tag.createMany', () => {
+    rec.on('game_tag.createAndCount', () => {
       throw new Error('connection lost')
     })
 
@@ -191,24 +192,15 @@ describe('saveManualTagChange', () => {
 // 这一步排在 game 主事务提交之后: 与别的保存在标签行上互等时, 数据库判死锁回滚其中一方,
 // 不重放的话用户看到的是「字段已保存、随后 500」
 describe('saveManualTagChange 事务冲突', () => {
-  const deadlock = () =>
-    Object.assign(new Error('deadlock detected'), {
-      code: 'P2010',
-      meta: {
-        driverAdapterError: {
-          cause: { kind: 'postgres', originalCode: '40P01' }
-        }
-      }
-    })
   const change = { removeTagIds: [10], addTagNames: ['brand-new'] }
 
   it('40P01 冲突重放整个事务, 结果以提交的那一次为准', async () => {
     const db = seed([{ id: 10, name: 'tag-old', alias: [] }], [10])
     let lockCalls = 0
-    rec.onRaw(/FOR NO KEY UPDATE/, () => {
+    rec.on(TAG_LOCK, () => {
       lockCalls++
       if (lockCalls === 1) {
-        throw deadlock()
+        throw deadlockDetected()
       }
       return []
     })
@@ -222,14 +214,14 @@ describe('saveManualTagChange 事务冲突', () => {
       true
     ])
     // 重放的那一次从读开始重做, 不是接着上一次往下写
-    expect(rec.labels()[0]).toBe('game_tag.findMany')
+    expect(rec.labels()[0]).toBe('game_tag.all')
     expect(db.relatedNames()).toEqual(['brand-new'])
   })
 
   it('连续 3 次冲突后放弃, 原样抛出', async () => {
     const db = seed([{ id: 10, name: 'tag-old', alias: [] }], [10])
-    rec.onRaw(/FOR NO KEY UPDATE/, () => {
-      throw deadlock()
+    rec.on(TAG_LOCK, () => {
+      throw deadlockDetected()
     })
 
     await expect(saveManualTagChange(GAME_ID, change, UID)).rejects.toThrow(
@@ -258,7 +250,7 @@ describe('applyManualTagChange 的新增名解析', () => {
       UID
     )
 
-    expect(rec.argsOf('game_tag.createMany')).toEqual([])
+    expect(rec.argsOf('game_tag.createAndCount')).toEqual([])
     expect(db.relatedNames()).toEqual(['X'])
   })
 
@@ -271,9 +263,9 @@ describe('applyManualTagChange 的新增名解析', () => {
       UID
     )
 
-    expect(rec.argsOf('game_tag.createMany')).toEqual([])
-    expect(rec.argsOf('game_tag_relation.createMany')).toEqual([
-      { data: [{ game_id: GAME_ID, tag_id: 20 }], skipDuplicates: true }
+    expect(rec.argsOf('game_tag.createAndCount')).toEqual([])
+    expect(rec.argsOf('game_tag_relation.createAndCount')).toEqual([
+      { data: [{ game_id: GAME_ID, tag_id: 20 }], onConflict: 'skip' }
     ])
     expect(db.state.tags).toHaveLength(1)
     expect(db.relatedNames()).toEqual(['寝取られ'])
@@ -288,8 +280,8 @@ describe('applyManualTagChange 的新增名解析', () => {
       UID
     )
 
-    expect(rec.argsOf('game_tag_relation.createMany')).toEqual([
-      { data: [{ game_id: GAME_ID, tag_id: 20 }], skipDuplicates: true }
+    expect(rec.argsOf('game_tag_relation.createAndCount')).toEqual([
+      { data: [{ game_id: GAME_ID, tag_id: 20 }], onConflict: 'skip' }
     ])
     expect(db.relatedNames()).toEqual(['寝取られ'])
   })
@@ -304,13 +296,15 @@ describe('applyManualTagChange 的新增名解析', () => {
       UID
     )
 
-    expect(rec.argsOf('game_tag.findMany')[0]).toMatchObject({
+    expect(rec.argsOf('game_tag.all')[0]).toMatchObject({
       where: {
         OR: [{ name: { in: ['NTR'] } }, { alias: { hasSome: ['ntr'] } }]
       }
     })
-    expect(rec.argsOf('game_tag.createMany')).toEqual([])
-    expect(rec.argsOf(LOCK_SQL)).toEqual([[[20]]])
+    expect(rec.argsOf('game_tag.createAndCount')).toEqual([])
+    expect(rec.argsOf(TAG_LOCK)).toEqual([
+      lockingRead(TAG_LOCK, { id: { in: [20] } })
+    ])
     expect(db.relatedNames()).toEqual(['寝取られ'])
   })
 
@@ -334,7 +328,7 @@ describe('applyManualTagChange 的新增名解析', () => {
 })
 
 describe('applyManualTagChange 的删除集', () => {
-  // 事务内先 INSERT 后 DELETE: 规范标签若留在删除集里, skipDuplicates 跳过插入之后
+  // 事务内先 INSERT 后 DELETE: 规范标签若留在删除集里, 插入因冲突跳过之后
   // DELETE 会把它删掉
   it('用别名把正要移除的标签加回来时, 规范标签不进删除集', async () => {
     const db = seed([{ id: 10, name: '寝取られ', alias: ['ntr'] }], [10])
@@ -345,7 +339,7 @@ describe('applyManualTagChange 的删除集', () => {
       UID
     )
 
-    expect(rec.argsOf('game_tag_relation.deleteMany')).toEqual([])
+    expect(rec.argsOf('game_tag_relation.deleteAndCount')).toEqual([])
     expect(db.relatedNames()).toEqual(['寝取られ'])
   })
 
@@ -365,8 +359,8 @@ describe('applyManualTagChange 的删除集', () => {
     )
 
     expect(result).toEqual({ changed: false })
-    expect(rec.labels()).toEqual(['game_tag_relation.findMany'])
-    expect(rec.argsOf('game_tag_relation.findMany')).toEqual([
+    expect(rec.labels()).toEqual(['game_tag_relation.all'])
+    expect(rec.argsOf('game_tag_relation.all')).toEqual([
       {
         where: { game_id: GAME_ID, tag_id: { in: [11, 404] } },
         select: { tag_id: true }
@@ -414,15 +408,17 @@ describe('applyManualTagChange 的加锁与写入顺序', () => {
     )
 
     expect(rec.labels()).toEqual([
-      'game_tag.findMany',
-      'game_tag_relation.findMany',
-      LOCK_SQL,
-      'game_tag_relation.createMany',
-      'game_tag_relation.deleteMany'
+      'game_tag.all',
+      'game_tag_relation.all',
+      TAG_LOCK,
+      'game_tag_relation.createAndCount',
+      'game_tag_relation.deleteAndCount'
     ])
     // 拼接顺序为 [50, 30, 10], 断言升序排序生效
-    expect(rec.argsOf(LOCK_SQL)).toEqual([[[10, 30, 50]]])
-    expect(rec.argsOf('game_tag_relation.deleteMany')).toEqual([
+    expect(rec.argsOf(TAG_LOCK)).toEqual([
+      lockingRead(TAG_LOCK, { id: { in: [10, 30, 50] } })
+    ])
+    expect(rec.argsOf('game_tag_relation.deleteAndCount')).toEqual([
       { where: { game_id: GAME_ID, tag_id: { in: [30, 10] } } }
     ])
   })
@@ -442,10 +438,12 @@ describe('applyManualTagChange 的加锁与写入顺序', () => {
       UID
     )
 
-    expect(rec.argsOf(LOCK_SQL)).toEqual([[[31]]])
+    expect(rec.argsOf(TAG_LOCK)).toEqual([
+      lockingRead(TAG_LOCK, { id: { in: [31] } })
+    ])
   })
 
-  it('纯新建不预加锁; 新标签按名排序后一条语句插入, 带 skipDuplicates', async () => {
+  it('纯新建不预加锁; 新标签按名排序后一条语句插入, 冲突的跳过', async () => {
     const db = seed([], [])
 
     await saveManualTagChange(
@@ -455,32 +453,32 @@ describe('applyManualTagChange 的加锁与写入顺序', () => {
     )
 
     expect(rec.labels()).toEqual([
-      'game_tag.findMany',
-      'game_tag.createMany',
-      'game_tag.findMany',
-      'game_tag_relation.createMany'
+      'game_tag.all',
+      'game_tag.createAndCount',
+      'game_tag.all',
+      'game_tag_relation.createAndCount'
     ])
     // 码元序: 大写在小写之前, 假名在拉丁字母之后
-    expect(rec.argsOf('game_tag.createMany')).toEqual([
+    expect(rec.argsOf('game_tag.createAndCount')).toEqual([
       {
         data: ['B', 'a', 'b', 'あ'].map((name) => ({
           user_id: UID,
           name,
           source: 'self'
         })),
-        skipDuplicates: true
+        onConflict: 'skip'
       }
     ])
     expect(db.relatedNames()).toEqual(['B', 'a', 'b', 'あ'])
   })
 
-  // 并发的另一次保存先一步建好了同名标签: 解析时还看不到, 插入被 skipDuplicates 跳过,
+  // 并发的另一次保存先一步建好了同名标签: 解析时还看不到, 插入因冲突跳过,
   // 回读拿到对方建的那一行
   it('新标签被并发建好时不报错, 关联到已存在的那一行', async () => {
     const db = seed([], [])
-    rec.on('game_tag.createMany', () => {
+    rec.on('game_tag.createAndCount', () => {
       db.state.tags.push({ id: 77, name: 'brand-new', alias: [] })
-      return { count: 0 }
+      return 0
     })
 
     const result = await saveManualTagChange(
@@ -490,8 +488,8 @@ describe('applyManualTagChange 的加锁与写入顺序', () => {
     )
 
     expect(result).toEqual({ changed: true })
-    expect(rec.argsOf('game_tag_relation.createMany')).toEqual([
-      { data: [{ game_id: GAME_ID, tag_id: 77 }], skipDuplicates: true }
+    expect(rec.argsOf('game_tag_relation.createAndCount')).toEqual([
+      { data: [{ game_id: GAME_ID, tag_id: 77 }], onConflict: 'skip' }
     ])
   })
 
@@ -572,13 +570,13 @@ describe('差量协议在陈旧基线下的行为', () => {
       UID
     )
 
-    expect(rec.argsOf('game_tag.createMany')).toEqual([
+    expect(rec.argsOf('game_tag.createAndCount')).toEqual([
       {
         data: [{ user_id: UID, name: '新标签', source: 'self' }],
-        skipDuplicates: true
+        onConflict: 'skip'
       }
     ])
-    expect(rec.argsOf('game_tag_relation.deleteMany')).toEqual([])
+    expect(rec.argsOf('game_tag_relation.deleteAndCount')).toEqual([])
     expect(db.relatedNames()).toEqual(['A', 'X', '治愈，催泪', '新标签'])
   })
 

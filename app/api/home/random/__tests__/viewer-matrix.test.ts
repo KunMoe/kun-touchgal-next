@@ -54,8 +54,8 @@ import { GET } from '~/app/api/home/random/route'
 // count 10 × Math.random 0.5 → skip 5; 抽到 id 42 再按 id 取 unique_id
 const randomQueries = (visibility: object) => [
   { call: 'game.count', where: visibility },
-  { call: 'game.findMany', where: visibility },
-  { call: 'game.findUnique', where: { id: 42 } }
+  { call: 'game.all', where: visibility },
+  { call: 'game.first', where: { id: 42 } }
 ]
 
 // 随机作品只按可见性 where 抽样, 没有页面侧读取器, 也不碰 Redis;
@@ -81,8 +81,8 @@ beforeEach(() => {
   resetMatrix()
   matrixState.prismaResults = {
     'game.count': 10,
-    'game.findMany': [{ id: 42 }],
-    'game.findUnique': { unique_id: 'kun00042' }
+    'game.all': [{ id: 42 }],
+    'game.first': { unique_id: 'kun00042' }
   }
   vi.spyOn(Math, 'random').mockReturnValue(0.5)
 })

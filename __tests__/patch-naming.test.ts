@@ -165,7 +165,7 @@ describe('patch 只指补丁与部分更新, 游戏条目叫 game', () => {
     ["kunFetchGet('/api/patch/comment')", ['patch']],
     ['const key = `patch:favorite:${uid}`', ['patch']],
     ["import { x } from '~/server/patch/cache'", ['patch']],
-    ['return tx.patch.findMany()', ['patch']],
+    ['return tx.orm.public.patch.all()', ['patch']],
     ["{ section: 'patch' }", []],
     ['`server/patch/`', ['patch']],
     ['SELECT id FROM patch WHERE id = 1', ['patch']],

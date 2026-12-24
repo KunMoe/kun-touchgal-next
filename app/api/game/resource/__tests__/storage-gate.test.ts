@@ -18,16 +18,16 @@ const {
   planTextModerationMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     game_resource: {
-      findUnique: resourceFindUniqueMock,
+      first: resourceFindUniqueMock,
       count: resourceCountMock
     },
-    game: { findUnique: gameFindUniqueMock },
-    $transaction: transactionMock
-  }
-}))
+    game: { first: gameFindUniqueMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/game/resource/_helper', () => ({
   abandonBoundResourceObjects: vi.fn(),

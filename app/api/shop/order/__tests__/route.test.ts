@@ -18,16 +18,18 @@ vi.mock('~/app/api/shop/order/service', () => ({
   purchaseShopOffer: purchaseMock,
   listShopOrders: listMock
 }))
-vi.mock('~/prisma/index', () => ({
-  prisma: new Proxy(
-    {},
-    {
-      get: (_, key) => {
-        throw new Error(`不应访问 prisma.${String(key)}`)
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule(
+    new Proxy(
+      {},
+      {
+        get: (_, key) => {
+          throw new Error(`不应访问 prisma.${String(key)}`)
+        }
       }
-    }
+    )
   )
-}))
+)
 
 import { GET, POST } from '~/app/api/shop/order/route'
 

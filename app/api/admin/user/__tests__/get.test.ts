@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// 按 id 搜索时, 超出 int4 的数字原样发给库会被以 22003 拒绝 (P2020), 冒泡成 500;
+// 按 id 搜索时, 超出 int4 的数字原样发给库会被以 22003 拒绝, 冒泡成 500;
 // 这样的 id 不可能对应任何用户, 与非数字的输入一样查不到人
 
 const { findManyMock, countMock } = vi.hoisted(() => ({
@@ -8,11 +8,11 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
   countMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    user: { findMany: findManyMock, count: countMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { all: findManyMock, count: countMock }
+  })
+)
 
 import { getUserInfo } from '~/app/api/admin/user/get'
 
@@ -58,8 +58,8 @@ describe('getUserInfo 的排序', () => {
 
       expect(orderByOf()).toEqual([{ id: 'desc' }])
       expect(findManyMock.mock.calls[0][0]).toMatchObject({
-        skip: 30,
-        take: 30
+        offset: 30,
+        limit: 30
       })
     }
   )

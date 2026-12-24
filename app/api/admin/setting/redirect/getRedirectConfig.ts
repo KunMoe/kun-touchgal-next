@@ -15,9 +15,9 @@ export const getRedirectConfig = async () => {
   }
 
   // 事实源在 admin_setting 表; Redis 仅作缓存, 从未保存过时用出厂默认 (config/redirect.ts)
-  const setting = await prisma.admin_setting.findUnique({
-    where: { key: ADMIN_REDIRECT_SETTING_KEY }
-  })
+  const setting = await prisma.orm.public.admin_setting
+    .where({ key: ADMIN_REDIRECT_SETTING_KEY })
+    .first()
   if (setting) {
     const config = setting.value as unknown as AdminRedirectConfig
     await setKv(

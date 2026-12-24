@@ -1,7 +1,10 @@
 import * as z from 'zod'
+import { GameRefSelectField } from '~/constants/api/select'
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { adminAppealPaginationSchema } from '~/validations/admin'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import { toKunIsoDate } from '~/utils/isoDate'
 import {
   COMMENT_STATUS,
@@ -18,24 +21,19 @@ export const getAppeals = async (
   input: z.infer<typeof adminAppealPaginationSchema>
 ) => {
   const { status } = input
-  const where = status === 'all' ? {} : { status }
+  const matched = prisma.orm.public.moderation_appeal.where(
+    status === 'all' ? {} : { status }
+  )
 
   const [data, total] = await Promise.all([
-    prisma.moderation_appeal.findMany({
-      where,
-      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            avatar: true
-          }
-        },
-        task: { select: { reject_reason: true } }
-      }
-    }),
-    prisma.moderation_appeal.count({ where })
+    matched
+      .include('user', (user) =>
+        kunRequired(user.select('id', 'name', 'avatar'))
+      )
+      .include('task', (task) => kunRequired(task.select('reject_reason')))
+      .with(kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]))
+      .all(),
+    kunCount(matched)
   ])
 
   const idsOf = (type: string) =>
@@ -43,34 +41,23 @@ export const getAppeals = async (
       .filter((appeal) => appeal.content_type === type)
       .map((appeal) => appeal.content_id)
 
-  const gameSelect = { select: { name: true, unique_id: true } }
   const [comments, ratings, resources] = await Promise.all([
-    prisma.game_comment.findMany({
-      where: { id: { in: idsOf('comment') } },
-      select: { id: true, content: true, status: true, game: gameSelect }
-    }),
-    prisma.game_rating.findMany({
-      where: { id: { in: idsOf('rating') } },
-      select: {
-        id: true,
-        short_summary: true,
-        status: true,
-        game: gameSelect
-      }
-    }),
-    prisma.game_resource.findMany({
-      where: { id: { in: idsOf('resource') } },
-      select: {
-        id: true,
-        name: true,
-        note: true,
-        type: true,
-        model_name: true,
-        status: true,
-        links: { orderBy: { sort_order: 'asc' }, select: APPEAL_LINK_SELECT },
-        game: gameSelect
-      }
-    })
+    prisma.orm.public.game_comment
+      .where((comment) => comment.id.in(idsOf('comment')))
+      .select('id', 'content', 'status')
+      .include('game', (game) => kunRequired(game.with(GameRefSelectField)))
+      .all(),
+    prisma.orm.public.game_rating
+      .where((rating) => rating.id.in(idsOf('rating')))
+      .select('id', 'short_summary', 'status')
+      .include('game', (game) => kunRequired(game.with(GameRefSelectField)))
+      .all(),
+    prisma.orm.public.game_resource
+      .where((resource) => resource.id.in(idsOf('resource')))
+      .select('id', 'name', 'note', 'type', 'model_name', 'status')
+      .include('links', APPEAL_LINK_SELECT)
+      .include('game', (game) => kunRequired(game.with(GameRefSelectField)))
+      .all()
   ])
 
   const hiddenKeys = new Set<string>()

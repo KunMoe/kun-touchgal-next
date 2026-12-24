@@ -65,6 +65,7 @@ vi.mock('~/server/storage/s3Outbox', async (importOriginal) => ({
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
+import { lockingRead } from '~/server/db/__tests__/recordingTransaction'
 import { kunTx } from '~/server/db/tx'
 import { kunLog } from '~/lib/log.server'
 import {
@@ -83,12 +84,9 @@ import {
 } from './removalFixture'
 import type { ResourceRowFixture } from './removalFixture'
 
-const RESOURCE_LOCK =
-  '$queryRaw: SELECT id FROM game_resource WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
-const COMMENT_LOCK =
-  '$executeRaw: SELECT id FROM game_comment WHERE resource_id = ANY(?::int[]) ORDER BY id FOR UPDATE'
-const GAME_LOCK =
-  '$executeRaw: SELECT id FROM game WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
+const RESOURCE_LOCK = 'game_resource.all FOR UPDATE'
+const COMMENT_LOCK = 'game_comment.all FOR UPDATE'
+const GAME_LOCK = 'game.all FOR NO KEY UPDATE'
 
 const row = resourceRow
 const seed = (rows: ResourceRowFixture[], commentedIds: number[] = []) =>
@@ -135,37 +133,39 @@ describe('资源删除的语句顺序', () => {
     expect(rec.attempts[0].committed).toBe(true)
     expect(shortLabels()).toEqual([
       RESOURCE_LOCK,
-      'game_resource.findMany',
+      'game_resource.all',
       // 资源下的评论随级联删除: 排在 game 行之前锁住 (LOCK_PROTOCOL 规则 C; 真库复现在
       // server/db/__tests__/lockOrder.db.test.ts 的 R9)
       COMMENT_LOCK,
       // 删除公开资源会让计数触发器去改 game 行: 先把它锁住
       'game.lock',
       // cleanupResourceCommentNotifications: 收集评论 id (留给删除之后), 按它们清评论区的站内信
-      'game_comment.findMany',
-      'game_comment.findMany',
-      'user_message.deleteMany',
-      'user_message.deleteMany',
-      'game_resource.deleteMany',
+      'game_comment.all',
+      'game_comment.all',
+      'user_message.deleteAndCount',
+      'user_message.deleteAndCount',
+      'game_resource.deleteAndCount',
       // 评论行随级联删掉之后, 才清评论的与资源自己的审核任务、申诉 (LOCK_PROTOCOL 规则 S;
       // 真库复现在 server/db/__tests__/lockOrder.db.test.ts 的 R3)
-      'moderation_task.deleteMany',
-      'moderation_task.deleteMany',
-      'moderation_appeal.deleteMany',
-      'moderation_appeal.deleteMany',
+      'moderation_task.deleteAndCount',
+      'moderation_task.deleteAndCount',
+      'moderation_appeal.deleteAndCount',
+      'moderation_appeal.deleteAndCount',
       // 级联删掉的评论上的孤儿举报
-      'game_report.deleteMany',
+      'game_report.deleteAndCount',
       // recalcGameType: game 行 → 读公开资源 → 写游戏聚合
       'game.lock',
-      'game_resource.findMany',
-      'game.update',
+      'game_resource.all',
+      'game.updateFirst',
       'search_outbox.enqueue',
       's3_deletion_outbox.enqueue'
     ])
-    expect(rec.argsOf(COMMENT_LOCK)).toEqual([[[1]]])
+    expect(rec.argsOf(COMMENT_LOCK)).toEqual([
+      lockingRead(COMMENT_LOCK, { resource_id: { in: [1] } })
+    ])
     // 收件人 / 发件人锚点让两条语句走索引: link 无索引, 不能单独当条件
     const link = { in: ['/game-10/resource/1?commentId=100'] }
-    expect(rec.argsOf('user_message.deleteMany')).toEqual([
+    expect(rec.argsOf('user_message.deleteAndCount')).toEqual([
       {
         where: {
           type: { in: ['comment', 'like'] },
@@ -181,7 +181,7 @@ describe('资源删除的语句顺序', () => {
         }
       }
     ])
-    expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_task.deleteAndCount')).toEqual([
       expect.objectContaining({
         where: expect.objectContaining({
           content_type: 'comment',
@@ -195,7 +195,7 @@ describe('资源删除的语句顺序', () => {
         })
       })
     ])
-    expect(rec.argsOf('game_report.deleteMany')).toEqual([
+    expect(rec.argsOf('game_report.deleteAndCount')).toEqual([
       { where: { target_type: 'comment', status: 0, comment_id: null } }
     ])
   })
@@ -223,13 +223,15 @@ describe('资源删除的语句顺序', () => {
 
     await remove([3, 1, 2])
 
-    expect(rec.argsOf(RESOURCE_LOCK)).toEqual([[[3, 1, 2]]])
-    expect(rec.argsOf('game_resource.deleteMany')).toEqual([
+    expect(rec.argsOf(RESOURCE_LOCK)).toEqual([
+      lockingRead(RESOURCE_LOCK, { id: { in: [3, 1, 2] } })
+    ])
+    expect(rec.argsOf('game_resource.deleteAndCount')).toEqual([
       { where: { id: { in: [1, 2, 3] } } }
     ])
     expect(
       rec
-        .argsOf('game.update')
+        .argsOf('game.updateFirst')
         .map((args) => (args as { where: { id: number } }).where.id)
     ).toEqual([10, 30])
   })
@@ -245,13 +247,14 @@ describe('资源删除的语句顺序', () => {
 
     await remove([1, 2, 3])
 
-    const [[gameIds]] = rec.argsOf(GAME_LOCK) as number[][][]
-    expect([...gameIds].sort((a, b) => a - b)).toEqual([10, 30])
+    expect(rec.argsOf(GAME_LOCK)[0]).toEqual(
+      lockingRead(GAME_LOCK, { id: { in: [30, 10] } })
+    )
     const labels = rec.labels()
     // 排在资源行、资源下的评论行之后
     expect(labels.indexOf(GAME_LOCK)).toBe(3)
     expect(labels.indexOf(GAME_LOCK)).toBeLessThan(
-      labels.indexOf('game_resource.deleteMany')
+      labels.indexOf('game_resource.deleteAndCount')
     )
   })
 })
@@ -267,22 +270,22 @@ describe('收回发布奖励', () => {
     const labels = shortLabels()
     expect(labels.slice(0, 4)).toEqual([
       RESOURCE_LOCK,
-      'game_resource.findMany',
+      'game_resource.all',
       COMMENT_LOCK,
       'game.lock'
     ])
-    expect(labels.some((label) => label.includes('FROM "user"'))).toBe(false)
-    expect(labels.indexOf('game_resource.deleteMany')).toBeLessThan(
-      labels.indexOf('user.update')
+    expect(labels.some((label) => /^user\.\w+ FOR /.test(label))).toBe(false)
+    expect(labels.indexOf('game_resource.deleteAndCount')).toBeLessThan(
+      labels.indexOf('user.updateFirst')
     )
-    expect(rec.argsOf('user.update')).toEqual([
+    expect(rec.argsOf('user.updateFirst')).toEqual([
       { where: { id: 7 }, data: { moemoepoint: { increment: -3 } } }
     ])
     // 流水与扣分在同一个事务里, 排在余额语句之后
-    expect(labels.indexOf('user.update')).toBeLessThan(
-      labels.indexOf('point_ledger.createMany')
+    expect(labels.indexOf('user.updateFirst')).toBeLessThan(
+      labels.indexOf('point_ledger.createAndCount')
     )
-    expect(rec.argsOf('point_ledger.createMany')).toEqual([
+    expect(rec.argsOf('point_ledger.createAndCount')).toEqual([
       { data: [{ user_id: 7, delta: -3, reason: 'resource_publish_revoked' }] }
     ])
     expect(userSessionMock.mock.calls).toEqual([[7]])
@@ -293,12 +296,12 @@ describe('收回发布奖励', () => {
 
     await remove([1, 2, 3], { refundPublishReward: true })
 
-    expect(rec.argsOf('user.update')).toEqual([
+    expect(rec.argsOf('user.updateFirst')).toEqual([
       { where: { id: 7 }, data: { moemoepoint: { increment: -6 } } },
       { where: { id: 9 }, data: { moemoepoint: { increment: -3 } } }
     ])
     // 全部余额语句之后一次写入, 一个作者一行 (收回几份就是几份的合计), 按 id 升序
-    expect(rec.argsOf('point_ledger.createMany')).toEqual([
+    expect(rec.argsOf('point_ledger.createAndCount')).toEqual([
       {
         data: [
           { user_id: 7, delta: -6, reason: 'resource_publish_revoked' },
@@ -313,8 +316,8 @@ describe('收回发布奖励', () => {
 
     await remove([1], { refundPublishReward: false })
 
-    expect(rec.labels()).not.toContain('user.update')
-    expect(rec.labels()).not.toContain('point_ledger.createMany')
+    expect(rec.labels()).not.toContain('user.updateFirst')
+    expect(rec.labels()).not.toContain('point_ledger.createAndCount')
     expect(userSessionMock).not.toHaveBeenCalled()
   })
 
@@ -328,7 +331,7 @@ describe('收回发布奖励', () => {
     })
 
     expect(plan.skipped).toEqual([{ id: 1, reason: 'status', status: 1 }])
-    expect(rec.labels()).toEqual([RESOURCE_LOCK, 'game_resource.findMany'])
+    expect(rec.labels()).toEqual([RESOURCE_LOCK, 'game_resource.all'])
     expect(userSessionMock).not.toHaveBeenCalled()
   })
 })
@@ -352,7 +355,7 @@ describe('守卫在行锁下判定', () => {
       expect(plan.skipped).toEqual([{ id: 1, reason: 'status', status }])
       expect(deletedIds).toEqual([])
       // 资源保留时, 它评论区的通知、任务、申诉、举报都要留着
-      expect(rec.labels()).toEqual([RESOURCE_LOCK, 'game_resource.findMany'])
+      expect(rec.labels()).toEqual([RESOURCE_LOCK, 'game_resource.all'])
       expect(kickS3Mock).not.toHaveBeenCalled()
       expect(kickSearchMock).not.toHaveBeenCalled()
       expect(gameContentMock).not.toHaveBeenCalled()
@@ -392,7 +395,9 @@ describe('守卫在行锁下判定', () => {
     })
 
     expect(plan.skipped).toEqual([{ id: 2, reason: 'status', status: 1 }])
-    expect(rec.argsOf(COMMENT_LOCK)).toEqual([[[1]]])
+    expect(rec.argsOf(COMMENT_LOCK)).toEqual([
+      lockingRead(COMMENT_LOCK, { resource_id: { in: [1] } })
+    ])
   })
 
   // 后台删除不设守卫: 隐藏、待审的资源都能删

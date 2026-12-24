@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { kunId } from '~/validations/primitives'
 import { prisma } from '~/prisma/index'
+import { kunExisting } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
 import { enqueueResourceLinkDeletions } from './resource/_helper'
 import { recordKunChanges } from '~/server/cache/publish'
@@ -23,9 +24,7 @@ export const deleteGameById = async (
 ) => {
   const { gameId } = input
 
-  const game = await prisma.game.findUnique({
-    where: { id: gameId }
-  })
+  const game = await prisma.orm.public.game.where({ id: gameId }).first()
   if (!game) {
     return '未找到该游戏'
   }
@@ -40,8 +39,12 @@ export const deleteGameById = async (
       // 升序锁全部资源行, 再锁 game 行 (LOCK_PROTOCOL 规则 C、P: 资源行在前, 不可先锁 game 行)。
       // links 必须锁下重读: 事务外快照与级联删除之间的并发重绑会换 s3 对象, 快照入队漏删新对象
       // (级联删除绕过应用层, 永无二次机会)
-      await prisma.$queryRaw`
-      SELECT id FROM game_resource WHERE game_id = ${gameId} ORDER BY id FOR UPDATE`
+      await prisma.orm.public.game_resource
+        .where({ game_id: gameId })
+        .select('id')
+        .orderBy((resource) => resource.id.asc())
+        .forUpdate()
+        .all()
       // game 行取 FOR UPDATE (规则 M): 往这个游戏下面插资源 / 评论 / 评价都要它的 KS, 拿到之后
       // 新内容进不来, 排在前面的已经提交、下面的读是新语句看得见。级联会带走的内容因此要在这把
       // 锁之后才收集: 之前收集的话, 其间提交的内容随级联删掉, 它的待审任务与 s3 对象却不在
@@ -50,13 +53,15 @@ export const deleteGameById = async (
       // 先锁住它、再去碰 game 行的事务 (编辑、删除、下载计数、审核裁决、申诉处理、在它下面
       // 发评论) 会与随后的级联互等, 由数据库判死锁回滚其一 (须删游戏、新建资源与这样一个事务
       // 三者同刻, 发生率极低)
-      await prisma.$executeRaw`SELECT id FROM game WHERE id = ${gameId} FOR UPDATE`
-      const gameResources = await prisma.game_resource.findMany({
-        where: { game_id: gameId },
-        include: {
-          links: true
-        }
-      })
+      await prisma.orm.public.game
+        .where({ id: gameId })
+        .select('id')
+        .forUpdate()
+        .all()
+      const gameResources = await prisma.orm.public.game_resource
+        .where({ game_id: gameId })
+        .include('links')
+        .all()
 
       const s3Links = gameResources.flatMap((resource) =>
         resource.links
@@ -67,21 +72,21 @@ export const deleteGameById = async (
       // 级联删除会带走该游戏的全部资源/评论/评价, 先收集 id 供删除后清理未决审核任务与申诉
       // (game 行已锁, 这个集合不会再多出行)
       const [comments, ratings] = await Promise.all([
-        prisma.game_comment.findMany({
-          where: { game_id: gameId },
-          select: { id: true }
-        }),
-        prisma.game_rating.findMany({
-          where: { game_id: gameId },
-          select: { id: true }
-        })
+        prisma.orm.public.game_comment
+          .where({ game_id: gameId })
+          .select('id')
+          .all(),
+        prisma.orm.public.game_rating
+          .where({ game_id: gameId })
+          .select('id')
+          .all()
       ])
 
       // delete 是单条 DELETE … RETURNING: 返回的 banner 就是删除那一刻的指针 (换封面在同一行锁下
       // 改它, 不会漏掉并发换上的新版本)
-      const deleted = await prisma.game.delete({
-        where: { id: gameId }
-      })
+      const deleted = kunExisting(
+        await prisma.orm.public.game.where({ id: gameId }).deleteFirst()
+      )
       // 事务性入队：与游戏变更原子提交，关闭崩溃丢失窗口
       await enqueueSearchOutbox(prisma, gameId)
       // 事务性入队 S3 删除：与行删除原子提交，取代提交后 Promise.all 的不可恢复删除

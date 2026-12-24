@@ -15,11 +15,11 @@ vi.mock('~/lib/redis', () => ({
   delKv: delKvMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     game_resource: { count: resourceCountMock }
-  }
-}))
+  })
+)
 
 import {
   hasPendingResource,

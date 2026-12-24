@@ -14,21 +14,21 @@ const {
   resourceFindFirstMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findUnique: async () => ({ id: 10 }) },
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: async () => ({ id: 10 }) },
     game_comment: {
       count: countMock,
-      findMany: rootFindManyMock,
-      updateMany: vi.fn(async () => ({ count: 1 }))
+      all: rootFindManyMock,
+      updateAndCount: vi.fn(async () => 1)
     },
     user_game_comment_like_relation: {
-      findMany: likeFindManyMock
+      all: likeFindManyMock
     },
-    game_resource: { findFirst: resourceFindFirstMock },
-    $queryRaw: queryRawMock
-  }
-}))
+    game_resource: { first: resourceFindFirstMock },
+    query: queryRawMock
+  })
+)
 
 vi.mock('~/server/render/profiles', () => ({
   KUN_MARKDOWN_PROFILES: { comment: { version: 1 } }

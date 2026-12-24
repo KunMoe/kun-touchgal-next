@@ -1,4 +1,5 @@
 import { kunRoute } from '~/app/api/utils/kunRoute'
+import { kunSql } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { clearReadMessageSchema } from '~/validations/message'
 import { getUnreadMessageStatus } from '../unread/service'
@@ -44,78 +45,69 @@ const processMessageInBatches = async (handler: () => Promise<number>) => {
 
 const readMessage = async (uid: number) => {
   await processMessageInBatches(async () => {
-    const result = await prisma.$queryRaw<{ count: number }[]>`
-      WITH target AS (
-        SELECT id
-        FROM user_message
-        WHERE recipient_id = ${uid}
-          AND status = 0
-        ORDER BY id
-        LIMIT ${MESSAGE_BATCH_SIZE}
-        FOR UPDATE SKIP LOCKED
-      ),
-      updated AS (
-        UPDATE user_message AS um
-        SET status = 1,
-            updated = now() AT TIME ZONE 'UTC'
-        FROM target
-        WHERE um.id = target.id
-        RETURNING 1
-      )
-      SELECT COUNT(*)::int AS count
-      FROM updated
-    `
+    const [batch] = await prisma.query(
+      kunSql`
+        WITH target AS (
+          SELECT id
+          FROM user_message
+          WHERE recipient_id = ${uid}
+            AND status = 0
+          ORDER BY id
+          LIMIT ${MESSAGE_BATCH_SIZE}
+          FOR UPDATE SKIP LOCKED
+        ),
+        updated AS (
+          UPDATE user_message AS um
+          SET status = 1,
+              updated = now() AT TIME ZONE 'UTC'
+          FROM target
+          WHERE um.id = target.id
+          RETURNING 1
+        )
+        SELECT COUNT(*)::int AS count
+        FROM updated`
+        .returnsRow({ count: 'pg/int4@1' })
+        .build()
+    )
 
-    return result[0]?.count ?? 0
+    return batch?.count ?? 0
   })
 
   return {}
 }
 
 const clearReadMessage = async (uid: number, type: string) => {
-  await processMessageInBatches(async () => {
-    const result = type
-      ? await prisma.$queryRaw<{ count: number }[]>`
-          WITH target AS (
-            SELECT id
-            FROM user_message
-            WHERE recipient_id = ${uid}
-              AND status = 1
-              AND type = ${type}
-            ORDER BY id
-            LIMIT ${MESSAGE_BATCH_SIZE}
-            FOR UPDATE SKIP LOCKED
-          ),
-          deleted AS (
-            DELETE FROM user_message AS um
-            USING target
-            WHERE um.id = target.id
-            RETURNING 1
-          )
-          SELECT COUNT(*)::int AS count
-          FROM deleted
-        `
-      : await prisma.$queryRaw<{ count: number }[]>`
-          WITH target AS (
-            SELECT id
-            FROM user_message
-            WHERE recipient_id = ${uid}
-              AND status = 1
-            ORDER BY id
-            LIMIT ${MESSAGE_BATCH_SIZE}
-            FOR UPDATE SKIP LOCKED
-          ),
-          deleted AS (
-            DELETE FROM user_message AS um
-            USING target
-            WHERE um.id = target.id
-            RETURNING 1
-          )
-          SELECT COUNT(*)::int AS count
-          FROM deleted
-        `
+  // 不给类型就清空全部已读
+  const ofType = type
+    ? kunSql`type = ${type}`.returns('pg/bool@1')
+    : kunSql`TRUE`.returns('pg/bool@1')
 
-    return result[0]?.count ?? 0
+  await processMessageInBatches(async () => {
+    const [batch] = await prisma.query(
+      kunSql`
+        WITH target AS (
+          SELECT id
+          FROM user_message
+          WHERE recipient_id = ${uid}
+            AND status = 1
+            AND ${ofType}
+          ORDER BY id
+          LIMIT ${MESSAGE_BATCH_SIZE}
+          FOR UPDATE SKIP LOCKED
+        ),
+        deleted AS (
+          DELETE FROM user_message AS um
+          USING target
+          WHERE um.id = target.id
+          RETURNING 1
+        )
+        SELECT COUNT(*)::int AS count
+        FROM deleted`
+        .returnsRow({ count: 'pg/int4@1' })
+        .build()
+    )
+
+    return batch?.count ?? 0
   })
 
   return {}

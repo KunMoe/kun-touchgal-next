@@ -77,7 +77,7 @@ const seed = (
   snapshot: { id: number; user_id: number; status: number } | null,
   lockedRows: ResourceRowFixture[]
 ) => {
-  rec.on('game_resource.findUnique', snapshot)
+  rec.on('game_resource.first', snapshot)
   seedResourceRemoval(rec, lockedRows)
 }
 const snapshot = (status = 0) => ({ id: 1, user_id: 7, status })
@@ -86,7 +86,7 @@ const expectNoWrites = () => {
   // 守卫没过时一条写入都没有: 没有扣分, 也就不需要靠回滚把它撤回来
   expect(shortResourceLabels(rec)).toEqual([
     'lock resource',
-    'game_resource.findMany'
+    'game_resource.all'
   ])
   expect(gameContentMock).not.toHaveBeenCalled()
   expect(resourceDetailMock).not.toHaveBeenCalled()
@@ -197,7 +197,7 @@ describe('删除资源在行锁下复检守卫', () => {
 
     expect(result).toEqual({})
     expect(rec.attempts[0].committed).toBe(true)
-    expect(rec.argsOf('game_resource.deleteMany')).toEqual([
+    expect(rec.argsOf('game_resource.deleteAndCount')).toEqual([
       { where: { id: { in: [1] } } }
     ])
   })
@@ -216,21 +216,18 @@ describe('删除资源收回发布奖励', () => {
 
     expect(result).toEqual({})
     const labels = shortResourceLabels(rec)
-    expect(labels.slice(0, 2)).toEqual([
-      'lock resource',
-      'game_resource.findMany'
-    ])
+    expect(labels.slice(0, 2)).toEqual(['lock resource', 'game_resource.all'])
     expect(labels).not.toContain('lock user')
-    expect(labels.indexOf('game_resource.deleteMany')).toBeLessThan(
-      labels.indexOf('user.update')
+    expect(labels.indexOf('game_resource.deleteAndCount')).toBeLessThan(
+      labels.indexOf('user.updateFirst')
     )
-    expect(rec.argsOf('user.update')).toEqual([
+    expect(rec.argsOf('user.updateFirst')).toEqual([
       { where: { id: 7 }, data: { moemoepoint: { increment: -3 } } }
     ])
-    expect(labels.indexOf('user.update')).toBeLessThan(
-      labels.indexOf('point_ledger.createMany')
+    expect(labels.indexOf('user.updateFirst')).toBeLessThan(
+      labels.indexOf('point_ledger.createAndCount')
     )
-    expect(rec.argsOf('point_ledger.createMany')).toEqual([
+    expect(rec.argsOf('point_ledger.createAndCount')).toEqual([
       { data: [{ user_id: 7, delta: -3, reason: 'resource_publish_revoked' }] }
     ])
     expect(userSessionMock.mock.calls).toEqual([[7]])
@@ -242,11 +239,11 @@ describe('删除资源收回发布奖励', () => {
 
     await deleteResource({ resourceId: 1 }, kunTestActor({ uid: 9, role: 3 }))
 
-    expect(rec.argsOf('user.update')).toEqual([
+    expect(rec.argsOf('user.updateFirst')).toEqual([
       { where: { id: 7 }, data: { moemoepoint: { increment: -3 } } }
     ])
     // 流水同样记在作者名下, 不记在操作的管理员名下
-    expect(rec.argsOf('point_ledger.createMany')).toEqual([
+    expect(rec.argsOf('point_ledger.createAndCount')).toEqual([
       { data: [{ user_id: 7, delta: -3, reason: 'resource_publish_revoked' }] }
     ])
   })

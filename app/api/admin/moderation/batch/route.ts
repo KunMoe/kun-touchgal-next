@@ -21,9 +21,9 @@ export const PUT = kunRoute.put({
   input: adminModerationBatchSchema,
   handler: async ({ input, actor }) => {
     const taskIds = [...new Set(input.taskIds)]
-    const tasks = await prisma.moderation_task.findMany({
-      where: { id: { in: taskIds } }
-    })
+    const tasks = await prisma.orm.public.moderation_task
+      .where((task) => task.id.in(taskIds))
+      .all()
     const taskMap = new Map(tasks.map((task) => [task.id, task]))
 
     const succeededIds: number[] = []
@@ -45,8 +45,8 @@ export const PUT = kunRoute.put({
             failedIds.push(taskId)
             continue
           }
-          const res = await requeueModerationTask(task.id)
-          if (res.count === 0) {
+          const requeued = await requeueModerationTask(task.id)
+          if (requeued === 0) {
             failedIds.push(taskId)
           } else {
             succeededIds.push(taskId)

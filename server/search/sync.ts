@@ -1,9 +1,12 @@
-import type { EnqueuedTaskPromise, Index } from 'meilisearch'
+import { and, or } from '@prisma/orm-postgres/orm-client'
+import { kunIntArray, kunSql } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
+import type { EnqueuedTaskPromise, Index } from 'meilisearch'
 import type { KunTx } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
 import { getMeiliClient } from '~/lib/meilisearch'
 import { classifyHttpStatus } from '~/lib/resilience/failure'
+import { kunCount } from '~/server/db/rows'
 import { withJobLease } from '~/server/jobs/lease'
 import { sliceCodePoints } from '~/utils/text/unicode'
 import { MeiliProtocolError } from './failure'
@@ -90,10 +93,10 @@ export const syncGameToSearch = async (gameId: number) => {
   }
   const index = client.index(GALGAME_INDEX)
 
-  const game = await prisma.game.findUnique({
-    where: { id: gameId },
-    select: GAME_SEARCH_SELECT
-  })
+  const game = await prisma.orm.public.game
+    .where({ id: gameId })
+    .with(GAME_SEARCH_SELECT)
+    .first()
 
   if (!game) {
     const task = await callMeili(() =>
@@ -201,10 +204,10 @@ const applyCounts = async (docs: GalgameSearchCountsDoc[]) => {
   }
   // 持锁期间 drain 不会运行：被删的 game 要么删除已经应用 (调用方从 PG 读不到它)，要么
   // 还挂着出箱行 (在这里被剔除)；新建的 game 在出箱排空之前同样被剔除
-  const pending = await prisma.search_outbox.findMany({
-    where: { game_id: { in: docs.map((doc) => doc.id) } },
-    select: { game_id: true }
-  })
+  const pending = await prisma.orm.public.search_outbox
+    .where((entry) => entry.game_id.in(docs.map((doc) => doc.id)))
+    .select('game_id')
+    .all()
   const pendingIds = new Set(pending.map((row) => row.game_id))
   const applicable = docs.filter((doc) => !pendingIds.has(doc.id))
   if (applicable.length === 0) {
@@ -271,25 +274,33 @@ export const enqueueSearchOutboxBatch = async (
   // 批量/循环入队互不死锁（项目惯例：批内加锁一律升序）
   const ids = [...new Set(gameIds)].sort((a, b) => a - b)
   if (mode === 'reconcile') {
-    await client.$executeRaw`
+    await client.execute(
+      kunSql`
+        INSERT INTO search_outbox (game_id, created, updated)
+        SELECT unnest(${kunIntArray(ids)}),
+          now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+        ON CONFLICT (game_id) DO UPDATE
+          SET seq = nextval(pg_get_serial_sequence('search_outbox', 'seq')),
+            updated = now() AT TIME ZONE 'UTC'`
+        .affectedCount()
+        .build()
+    )
+    return
+  }
+  await client.execute(
+    kunSql`
       INSERT INTO search_outbox (game_id, created, updated)
-      SELECT unnest(${ids}::int[]),
+      SELECT unnest(${kunIntArray(ids)}),
         now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
       ON CONFLICT (game_id) DO UPDATE
         SET seq = nextval(pg_get_serial_sequence('search_outbox', 'seq')),
-          updated = now() AT TIME ZONE 'UTC'`
-    return
-  }
-  await client.$executeRaw`
-    INSERT INTO search_outbox (game_id, created, updated)
-    SELECT unnest(${ids}::int[]),
-      now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
-    ON CONFLICT (game_id) DO UPDATE
-      SET seq = nextval(pg_get_serial_sequence('search_outbox', 'seq')),
-        updated = now() AT TIME ZONE 'UTC',
-        attempts = 0,
-        next_attempt_at = NULL,
-        last_error = NULL`
+          updated = now() AT TIME ZONE 'UTC',
+          attempts = 0,
+          next_attempt_at = NULL,
+          last_error = NULL`
+      .affectedCount()
+      .build()
+  )
 }
 
 interface OutboxRow {
@@ -306,30 +317,26 @@ const recordOutboxFailure = async (
   error: unknown
 ): Promise<Exclude<RowOutcome, 'synced'>> => {
   // 两种记账都按 (game_id, seq) 条件更新：处理期间有新的入队时 seq 已变，这次失败不算在
-  // 新内容头上。updateMany 会顺带刷新 @updatedAt，这一行于是排到队尾
+  // 新内容头上。更新会顺带刷新 @updatedAt，这一行于是排到队尾
   const cas = { game_id: row.game_id, seq: row.seq }
   if (isEngineWideWriteFailure(error)) {
     // 不计次数，但把这一行往后挪：引擎真的不可用时每轮只碰一行；若失败其实只属于这份文档
     // (引擎处理它时崩溃、处理它超过 30 秒)，它也不会一直顶在队头挡住后面的行
-    await prisma.search_outbox.updateMany({
-      where: cas,
-      data: {
-        next_attempt_at: new Date(Date.now() + OUTBOX_ENGINE_RETRY_DELAY_MS)
-      }
+    await prisma.orm.public.search_outbox.where(cas).updateAndCount({
+      next_attempt_at: new Date(Date.now() + OUTBOX_ENGINE_RETRY_DELAY_MS)
     })
     // 本轮出箱消费在这一行处提前结束。总是同一个 game 时多半是这份文档自己的问题
     kunLog('search.outbox_deferred', { gameId: row.game_id }, error)
     return 'engine-unavailable'
   }
   const attempts = row.attempts + 1
-  const { count } = await prisma.search_outbox.updateMany({
-    where: cas,
-    data: {
+  const count = await prisma.orm.public.search_outbox
+    .where(cas)
+    .updateAndCount({
       attempts,
       next_attempt_at: new Date(Date.now() + backoffMs(attempts)),
       last_error: describeError(error)
-    }
-  })
+    })
   const accounting =
     count === 0
       ? '处理期间又有新的入队, 这次不计'
@@ -352,9 +359,9 @@ const applyOutboxRow = async (row: OutboxRow): Promise<RowOutcome> => {
   }
   // 成功才按 (game_id, seq) 条件删除：处理期间有并发入队使 seq 变化，则条件不命中、该行
   // 滞留等待下一轮，不丢失新变更
-  await prisma.search_outbox.deleteMany({
-    where: { game_id: row.game_id, seq: row.seq }
-  })
+  await prisma.orm.public.search_outbox
+    .where({ game_id: row.game_id, seq: row.seq })
+    .deleteAndCount()
   return 'synced'
 }
 
@@ -389,7 +396,7 @@ interface BatchOutcome {
   retry: OutboxRow[]
 }
 
-// 把一批出箱行合成两个写入任务: 一条 findMany 读这些 game 的最新状态, 存在的构建成文档、
+// 把一批出箱行合成两个写入任务: 一条查询读这些 game 的最新状态, 存在的构建成文档、
 // 一个 addDocuments, 读不到的 (已删除) 一个 deleteDocuments, 都等到终态, 写成的按 (game_id, seq)
 // 条件删行 (与逐行时同一个 CAS: 处理期间有新的入队, 这一行留到下一轮)。构建文档抛错的那一行
 // 当场按它自己的失败记账。合并任务失败时, 它的行退回逐行处理: 一份文档被拒, 逐行才分得清是谁,
@@ -401,10 +408,10 @@ const applyOutboxBatch = async (
 ): Promise<BatchOutcome> => {
   let games
   try {
-    games = await prisma.game.findMany({
-      where: { id: { in: rows.map((row) => row.game_id) } },
-      select: GAME_SEARCH_SELECT
-    })
+    games = await prisma.orm.public.game
+      .where((game) => game.id.in(rows.map((row) => row.game_id)))
+      .with(GAME_SEARCH_SELECT)
+      .all()
   } catch (error) {
     kunLog('search.outbox_batch_fallback', { rows: rows.length }, error)
     return { synced: 0, failed: 0, retry: rows }
@@ -460,11 +467,15 @@ const applyOutboxBatch = async (
     index.deleteDocuments(removals.map((row) => row.game_id))
   )
   if (written.length > 0) {
-    await prisma.search_outbox.deleteMany({
-      where: {
-        OR: written.map((row) => ({ game_id: row.game_id, seq: row.seq }))
-      }
-    })
+    await prisma.orm.public.search_outbox
+      .where((entry) =>
+        or(
+          ...written.map((row) =>
+            and(entry.game_id.eq(row.game_id), entry.seq.eq(row.seq))
+          )
+        )
+      )
+      .deleteAndCount()
   }
   return { synced: written.length, failed, retry }
 }
@@ -505,18 +516,18 @@ export const drainSearchOutbox = async ({
       let synced = 0
       let failed = 0
       for (;;) {
-        const rows = await prisma.search_outbox.findMany({
-          where: {
-            attempts: { lt: SEARCH_OUTBOX_MAX_ATTEMPTS },
-            OR: [
-              { next_attempt_at: null },
-              { next_attempt_at: { lte: new Date() } }
-            ]
-          },
-          orderBy: { updated: 'asc' },
-          take: batchSize,
-          select: { game_id: true, seq: true, attempts: true }
-        })
+        const rows = await prisma.orm.public.search_outbox
+          .where((entry) => entry.attempts.lt(SEARCH_OUTBOX_MAX_ATTEMPTS))
+          .where((entry) =>
+            or(
+              entry.next_attempt_at.isNull(),
+              entry.next_attempt_at.lte(new Date())
+            )
+          )
+          .select('game_id', 'seq', 'attempts')
+          .orderBy((entry) => entry.updated.asc())
+          .limit(batchSize)
+          .all()
 
         let pending = rows
         if (rows.length > 1) {
@@ -566,23 +577,23 @@ export const drainSearchOutbox = async ({
 export const getSearchOutboxBacklog = async () => {
   const now = new Date()
   const [ready, backoff, quarantined] = await Promise.all([
-    prisma.search_outbox.count({
-      where: {
-        attempts: { lt: SEARCH_OUTBOX_MAX_ATTEMPTS },
-        OR: [{ next_attempt_at: null }, { next_attempt_at: { lte: now } }]
-      }
-    }),
-    prisma.search_outbox.count({
-      where: {
-        attempts: { lt: SEARCH_OUTBOX_MAX_ATTEMPTS },
-        next_attempt_at: { gt: now }
-      }
-    }),
-    prisma.search_outbox.findMany({
-      where: { attempts: { gte: SEARCH_OUTBOX_MAX_ATTEMPTS } },
-      orderBy: { game_id: 'asc' },
-      select: { game_id: true, last_error: true }
-    })
+    kunCount(
+      prisma.orm.public.search_outbox
+        .where((entry) => entry.attempts.lt(SEARCH_OUTBOX_MAX_ATTEMPTS))
+        .where((entry) =>
+          or(entry.next_attempt_at.isNull(), entry.next_attempt_at.lte(now))
+        )
+    ),
+    kunCount(
+      prisma.orm.public.search_outbox
+        .where((entry) => entry.attempts.lt(SEARCH_OUTBOX_MAX_ATTEMPTS))
+        .where((entry) => entry.next_attempt_at.gt(now))
+    ),
+    prisma.orm.public.search_outbox
+      .where((entry) => entry.attempts.gte(SEARCH_OUTBOX_MAX_ATTEMPTS))
+      .select('game_id', 'last_error')
+      .orderBy((entry) => entry.game_id.asc())
+      .all()
   ])
   return { ready, backoff, quarantined }
 }

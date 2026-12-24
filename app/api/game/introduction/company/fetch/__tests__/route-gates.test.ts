@@ -24,12 +24,12 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findUnique: gameFindUniqueMock },
-    game_company: { findMany: companyFindManyMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: gameFindUniqueMock },
+    game_company: { all: companyFindManyMock }
+  })
+)
 
 // 外部抓取与会社落库由 gatherCompanies.test.ts 覆盖, 这里只钉路由闸门
 vi.mock('~/app/api/game/introduction/company/_gatherCompanies', () => ({
@@ -51,7 +51,7 @@ vi.mock('~/server/search/sync', () => ({
 import { POST } from '~/app/api/game/introduction/company/fetch/route'
 
 const GAME_ID = 42
-const COMPANIES = [{ id: 8, name: 'Key', count: 3 }]
+const COMPANIES = [{ id: 8, name: 'Key', count: 3, alias: ['键社'] }]
 
 const asPayload = (role: number) => ({ uid: 7, name: 'kun', role })
 

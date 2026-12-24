@@ -15,10 +15,11 @@ const handleGameCompanyAction = (type: 'add' | 'delete') => {
     const { gameId, companyId } = input
 
     return await kunTx(`game.company.${type}`, async ({ tx: prisma }) => {
-      const existing = await prisma.game_company_relation.findMany({
-        where: { game_id: gameId, company_id: { in: companyId } },
-        select: { company_id: true }
-      })
+      const existing = await prisma.orm.public.game_company_relation
+        .where({ game_id: gameId })
+        .where((link) => link.company_id.in(companyId))
+        .select('company_id')
+        .all()
       const existingIds = new Set(existing.map((r) => r.company_id))
 
       const affected = isAdd
@@ -30,16 +31,17 @@ const handleGameCompanyAction = (type: 'add' | 'delete') => {
       }
 
       if (isAdd) {
-        await prisma.game_company_relation.createMany({
-          data: affected.map((id) => ({
+        await prisma.orm.public.game_company_relation.createAndCount(
+          affected.map((id) => ({
             game_id: gameId,
             company_id: id
           }))
-        })
+        )
       } else {
-        await prisma.game_company_relation.deleteMany({
-          where: { game_id: gameId, company_id: { in: affected } }
-        })
+        await prisma.orm.public.game_company_relation
+          .where({ game_id: gameId })
+          .where((link) => link.company_id.in(affected))
+          .deleteAndCount()
       }
 
       // 事务性入队：与标签/会社变更原子提交，关闭崩溃丢失窗口

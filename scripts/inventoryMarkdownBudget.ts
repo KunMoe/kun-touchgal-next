@@ -1,4 +1,4 @@
-import { prisma } from '~/prisma/index'
+import { closePrisma, prisma } from '~/prisma/index'
 import {
   MARKDOWN_MAX_LINE_CONTAINER_MARKERS,
   MARKDOWN_MAX_PARAGRAPH_BRACKETS,
@@ -144,17 +144,12 @@ const inventoryComments = async () => {
   const regressedIds: number[] = []
 
   for (let cursorId = 0; ;) {
-    const batch = await prisma.game_comment.findMany({
-      where: { id: { gt: cursorId } },
-      select: {
-        id: true,
-        content: true,
-        content_html: true,
-        content_html_version: true
-      },
-      take: BATCH_SIZE,
-      orderBy: { id: 'asc' }
-    })
+    const batch = await prisma.orm.public.game_comment
+      .where((comment) => comment.id.gt(cursorId))
+      .select('id', 'content', 'content_html', 'content_html_version')
+      .orderBy((comment) => comment.id.asc())
+      .limit(BATCH_SIZE)
+      .all()
     if (batch.length === 0) {
       break
     }
@@ -198,12 +193,12 @@ const inventoryComments = async () => {
 const inventoryNotes = async () => {
   const stats = createStats()
   for (let cursorId = 0; ;) {
-    const batch = await prisma.game_resource.findMany({
-      where: { id: { gt: cursorId } },
-      select: { id: true, note: true },
-      take: BATCH_SIZE,
-      orderBy: { id: 'asc' }
-    })
+    const batch = await prisma.orm.public.game_resource
+      .where((resource) => resource.id.gt(cursorId))
+      .select('id', 'note')
+      .orderBy((resource) => resource.id.asc())
+      .limit(BATCH_SIZE)
+      .all()
     if (batch.length === 0) {
       break
     }
@@ -220,12 +215,12 @@ const inventoryNotes = async () => {
 const inventoryIntroductions = async () => {
   const stats = createStats()
   for (let cursorId = 0; ;) {
-    const batch = await prisma.game.findMany({
-      where: { id: { gt: cursorId } },
-      select: { id: true, introduction: true },
-      take: BATCH_SIZE,
-      orderBy: { id: 'asc' }
-    })
+    const batch = await prisma.orm.public.game
+      .where((game) => game.id.gt(cursorId))
+      .select('id', 'introduction')
+      .orderBy((game) => game.id.asc())
+      .limit(BATCH_SIZE)
+      .all()
     if (batch.length === 0) {
       break
     }
@@ -240,10 +235,11 @@ const inventoryIntroductions = async () => {
 // 待处理申诉里用户提交的正文: 通过申诉时会写回评论 / 资源备注
 const inventoryPendingAppeals = async () => {
   const stats = createStats()
-  const appeals = await prisma.moderation_appeal.findMany({
-    where: { status: 'pending', content_type: { in: ['comment', 'resource'] } },
-    select: { id: true, content_type: true, payload: true }
-  })
+  const appeals = await prisma.orm.public.moderation_appeal
+    .where({ status: 'pending' })
+    .where((appeal) => appeal.content_type.in(['comment', 'resource']))
+    .select('id', 'content_type', 'payload')
+    .all()
   for (const appeal of appeals) {
     const payload = (appeal.payload ?? {}) as { text?: unknown; note?: unknown }
     const [profile, markdown] =
@@ -275,5 +271,5 @@ inventoryMarkdownBudget()
     process.exit(1)
   })
   .finally(async () => {
-    await prisma.$disconnect()
+    await closePrisma()
   })

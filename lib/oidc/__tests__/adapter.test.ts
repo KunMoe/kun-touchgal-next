@@ -5,7 +5,9 @@ import { errors } from 'oidc-provider'
 // 错误 (输掉并发的请求拿到协议里的 400)、Redis 出错原样抛出。原子性只在真 Redis 上测得出来,
 // 见同目录的 adapter.redis.test.ts
 
-vi.mock('~/prisma/index', () => ({ prisma: {} }))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({})
+)
 vi.mock('~/lib/redis', () => ({
   delKv: vi.fn(),
   delKvs: vi.fn(),

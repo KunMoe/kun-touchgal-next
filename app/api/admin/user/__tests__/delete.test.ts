@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
 // 走真实的 kunRoute 与解析器。小数 uid 放行的话, 删号服务里「请勿删除自己」的守卫拿 5.5 与
-// 5 比较不相等, Prisma 又把 5.5 截成 5: 管理员按自身 uid + 0.5 删掉的是自己
+// 5 比较不相等, 之后只剩库来拒绝它 (请求回 500); 改用 Prisma 8 之前 5.5 还会被截成 5: 管理员按
+// 自身 uid + 0.5 删掉的是自己
 
 const { verifyHeaderCookieMock, deleteAccountMock } = vi.hoisted(() => ({
   verifyHeaderCookieMock: vi.fn(),

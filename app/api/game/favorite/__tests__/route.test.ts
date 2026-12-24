@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 import type * as z from 'zod'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { foreignKeyViolation } from '~/prisma/__tests__/support/dbErrors'
 
 const {
   parsePutBodyMock,
@@ -15,7 +16,7 @@ const {
   relationCreateManyMock,
   messageDeleteManyMock,
   executeRawMock,
-  queryRawMock,
+  gameLockMock,
   transactionMock,
   createDedupMessageMock,
   invalidateFavoriteCacheMock,
@@ -34,7 +35,7 @@ const {
   relationCreateManyMock: vi.fn(),
   messageDeleteManyMock: vi.fn(),
   executeRawMock: vi.fn(),
-  queryRawMock: vi.fn(),
+  gameLockMock: vi.fn(),
   transactionMock: vi.fn(),
   createDedupMessageMock: vi.fn(),
   invalidateFavoriteCacheMock: vi.fn(),
@@ -45,17 +46,17 @@ const {
 const events: string[] = []
 
 const transactionClient = {
-  $executeRaw: executeRawMock,
-  $queryRaw: queryRawMock,
+  execute: executeRawMock,
+  game: { forKeyShare: gameLockMock },
   user_game_favorite_folder_relation: {
-    deleteMany: relationDeleteManyMock,
-    createMany: relationCreateManyMock,
-    findFirst: relationFindFirstMock,
-    delete: relationDeleteMock,
+    deleteAndCount: relationDeleteManyMock,
+    createAndCount: relationCreateManyMock,
+    first: relationFindFirstMock,
+    deleteFirst: relationDeleteMock,
     create: relationCreateMock
   },
   user_message: {
-    deleteMany: messageDeleteManyMock
+    deleteAndCount: messageDeleteManyMock
   }
 }
 
@@ -89,16 +90,16 @@ vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: invalidateUnreadMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findUnique: gameFindUniqueMock },
-    user_game_favorite_folder: { findUnique: folderFindUniqueMock },
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: gameFindUniqueMock },
+    user_game_favorite_folder: { first: folderFindUniqueMock },
     user_game_favorite_folder_relation: {
-      findUnique: relationFindUniqueMock
+      first: relationFindUniqueMock
     },
-    $transaction: transactionMock
-  }
-}))
+    transaction: transactionMock
+  })
+)
 
 import { PUT } from '~/app/api/game/favorite/route'
 
@@ -120,9 +121,9 @@ beforeEach(() => {
   relationFindUniqueMock.mockResolvedValue(null)
   relationFindFirstMock.mockResolvedValue(null)
   executeRawMock.mockResolvedValue(1)
-  queryRawMock.mockResolvedValue([{ id: 7 }])
-  relationDeleteManyMock.mockResolvedValue({ count: 0 })
-  relationCreateManyMock.mockResolvedValue({ count: 1 })
+  gameLockMock.mockResolvedValue({ id: 7 })
+  relationDeleteManyMock.mockResolvedValue(0)
+  relationCreateManyMock.mockResolvedValue(1)
   createDedupMessageMock.mockResolvedValue(undefined)
   invalidateFavoriteCacheMock.mockResolvedValue(undefined)
   invalidateContentCacheMock.mockResolvedValue(undefined)
@@ -140,7 +141,7 @@ beforeEach(() => {
 })
 
 describe('PUT /api/game/favorite', () => {
-  it('isAdd=true adds via createMany(skipDuplicates) inside the transaction, never deleting', async () => {
+  it('isAdd=true adds via createAndCount(onConflict: skip) inside the transaction, never deleting', async () => {
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toEqual({ added: true, isFavorite: true })
 
@@ -152,8 +153,8 @@ describe('PUT /api/game/favorite', () => {
     // 期望状态: 意图来自请求, 不先删一次看 count 再决定加还是减
     expect(relationDeleteManyMock).not.toHaveBeenCalled()
     expect(relationCreateManyMock).toHaveBeenCalledWith({
-      data: { folder_id: 3, game_id: 7 },
-      skipDuplicates: true
+      data: [{ folder_id: 3, game_id: 7 }],
+      onConflict: 'skip'
     })
     // 游戏作者未读缓存须在提交后失效 (L-01): 事务内失效会被并发读回填旧值
     expect(events).toEqual([
@@ -183,20 +184,17 @@ describe('PUT /api/game/favorite', () => {
         : relationDeleteManyMock
       await PUT(mockRequest)
 
-      expect(queryRawMock).toHaveBeenCalledTimes(1)
-      const [strings, ...values] = queryRawMock.mock.calls[0]
-      expect((strings as string[]).join('?').replace(/\s+/g, ' ').trim()).toBe(
-        'SELECT id FROM game WHERE id = ? FOR KEY SHARE'
-      )
-      expect(values).toEqual([7])
-      expect(queryRawMock.mock.invocationCallOrder[0]).toBeLessThan(
+      expect(gameLockMock.mock.calls).toEqual([
+        [{ where: { id: 7 }, select: { id: true }, lock: 'FOR KEY SHARE' }]
+      ])
+      expect(gameLockMock.mock.invocationCallOrder[0]).toBeLessThan(
         relationWrite.mock.invocationCallOrder[0]
       )
     }
   )
 
   it('stops with the not-found message when the game is gone under the pin', async () => {
-    queryRawMock.mockResolvedValue([])
+    gameLockMock.mockResolvedValue(null)
 
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe('未找到 Galgame')
@@ -207,13 +205,13 @@ describe('PUT /api/game/favorite', () => {
     expect(invalidateFavoriteCacheMock).not.toHaveBeenCalled()
   })
 
-  it('isAdd=false removes via deleteMany without issuing a create', async () => {
+  it('isAdd=false removes via deleteAndCount without issuing a create', async () => {
     parsePutBodyMock.mockResolvedValue({
       gameId: 7,
       folderId: 3,
       isAdd: false
     })
-    relationDeleteManyMock.mockResolvedValue({ count: 1 })
+    relationDeleteManyMock.mockResolvedValue(1)
 
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toEqual({
@@ -234,7 +232,7 @@ describe('PUT /api/game/favorite', () => {
       folderId: 3,
       isAdd: false
     })
-    relationDeleteManyMock.mockResolvedValue({ count: 1 })
+    relationDeleteManyMock.mockResolvedValue(1)
     relationFindFirstMock.mockResolvedValue({ id: 42 })
 
     const res = await PUT(mockRequest)
@@ -250,7 +248,7 @@ describe('PUT /api/game/favorite', () => {
       folderId: 3,
       isAdd: false
     })
-    relationDeleteManyMock.mockResolvedValue({ count: 1 })
+    relationDeleteManyMock.mockResolvedValue(1)
 
     await PUT(mockRequest)
 
@@ -301,7 +299,7 @@ describe('PUT /api/game/favorite', () => {
       folderId: 3,
       isAdd: false
     })
-    relationDeleteManyMock.mockResolvedValue({ count: 1 })
+    relationDeleteManyMock.mockResolvedValue(1)
 
     await PUT(mockRequest)
 
@@ -327,13 +325,13 @@ describe('PUT /api/game/favorite', () => {
         recipient_id: 1,
         link: '/kun123?folderId=3'
       },
-      transactionClient
+      kunTxDouble(transactionClient)
     )
   })
 
   // 重试、另一个标签页、陈旧列表发来的同一意图: 关系已在 / 已不在, count 为 0, 不碰通知
   it('isAdd=true on a game already in the folder is a no-op: no notification, same answer', async () => {
-    relationCreateManyMock.mockResolvedValue({ count: 0 })
+    relationCreateManyMock.mockResolvedValue(0)
 
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toEqual({ added: true, isFavorite: true })
@@ -382,13 +380,8 @@ describe('PUT /api/game/favorite', () => {
     expect(transactionMock).not.toHaveBeenCalled()
   })
 
-  it('returns a friendly message when the folder vanishes concurrently (P2003)', async () => {
-    transactionMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('FK violation', {
-        code: 'P2003',
-        clientVersion: 'test'
-      })
-    )
+  it('returns a friendly message when the folder vanishes concurrently (foreign key)', async () => {
+    transactionMock.mockRejectedValue(foreignKeyViolation())
 
     const res = await PUT(mockRequest)
     await expect(res.json()).resolves.toBe('收藏失败, 请重试')

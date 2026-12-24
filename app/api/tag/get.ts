@@ -1,35 +1,22 @@
 import * as z from 'zod'
+import { kunModels } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
+import { toTermItem } from '~/server/term/item'
 import { getTagByIdSchema } from '~/validations/tag'
 import { toKunIsoDate } from '~/utils/isoDate'
-import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { TagDetail } from '~/types/api/tag'
+import type { KunRowOf } from '~/prisma/builder'
 
-export const tagDetailSelect = {
-  id: true,
-  name: true,
-  count: true,
-  alias: true,
-  introduction: true,
-  created: true,
-  user: {
-    select: {
-      id: true,
-      name: true,
-      avatar: true
-    }
-  }
-} satisfies Prisma.game_tagSelect
+export const tagDetailSelect = kunModels.game_tag.fragment((tags) =>
+  tags
+    .select('id', 'name', 'count', 'alias', 'introduction', 'created')
+    .include('user', (user) => user.select('id', 'name', 'avatar'))
+)
 
-type TagDetailRow = Prisma.game_tagGetPayload<{
-  select: typeof tagDetailSelect
-}>
+type TagDetailRow = KunRowOf<typeof tagDetailSelect>
 
 export const toTagDetail = (row: TagDetailRow): TagDetail => ({
-  id: row.id,
-  name: row.name,
-  count: row.count,
-  alias: row.alias,
+  ...toTermItem(row),
   introduction: row.introduction,
   created: toKunIsoDate(row.created),
   user: row.user
@@ -40,10 +27,10 @@ export const getTagById = async (
 ): Promise<TagDetail | string> => {
   const { tagId } = input
 
-  const row = await prisma.game_tag.findUnique({
-    where: { id: tagId },
-    select: tagDetailSelect
-  })
+  const row = await prisma.orm.public.game_tag
+    .where({ id: tagId })
+    .with(tagDetailSelect)
+    .first()
   if (!row) {
     return '未找到标签'
   }

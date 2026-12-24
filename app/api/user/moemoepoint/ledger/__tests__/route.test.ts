@@ -19,11 +19,11 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    point_ledger: { findMany: findManyMock, count: countMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    point_ledger: { all: findManyMock, count: countMock }
+  })
+)
 
 import { GET } from '~/app/api/user/moemoepoint/ledger/route'
 

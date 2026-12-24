@@ -6,6 +6,7 @@ import { toGalgameCardCount } from '~/constants/api/select'
 import { getKv, setKv, setKvIfAbsent } from '~/lib/redis'
 import { kunLog } from '~/lib/log.server'
 import { prisma } from '~/prisma/index'
+import { kunList } from '~/server/db/lists'
 import { roundOneDecimal } from '~/utils/rating/average'
 import { toKunIsoDate } from '~/utils/isoDate'
 import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
@@ -21,10 +22,11 @@ import type {
   GameIntroduction,
   GameRatingSummary
 } from '~/types/api/game'
-import type {
-  getGamePageContentByUniqueId,
-  getGameSummaryByUniqueId
+import {
+  type getGamePageContentByUniqueId,
+  type getGameSummaryByUniqueId
 } from './_queries'
+import { toTermItem } from '~/server/term/item'
 
 export type CachedGame = Omit<Game, 'isFavorite'>
 
@@ -102,9 +104,9 @@ export const buildCachedGame = (game: CachedGameSource): CachedGame => ({
   status: game.status,
   view: game.view,
   download: game.download,
-  type: game.type,
-  language: game.language,
-  platform: game.platform,
+  type: kunList(game.type),
+  language: kunList(game.language),
+  platform: kunList(game.platform),
   tags: game.tag.map((t) => t.tag.name),
   alias: game.alias.map((a) => a.name),
   contentLimit: game.content_limit,
@@ -117,8 +119,7 @@ export const buildCachedGame = (game: CachedGameSource): CachedGame => ({
   // ISO 8601: 作品页 og 的 article 时间原样取它们, 公开的 GET /api/game 也回它们
   created: toKunIsoDate(game.created),
   updated: toKunIsoDate(game.updated),
-  // 读触发器维护的计数列 (db/migrations/0002_patch_counters.sql); 关系 _count 会被
-  // Prisma 编译成子表整表 GROUP BY, 每次未命中多耗 ~75ms
+  // 读触发器维护的计数列 (db/migrations/0002_patch_counters.sql), 不逐关系去数子表
   _count: toGalgameCardCount(game)
 })
 
@@ -134,8 +135,8 @@ export const buildGameIntroduction = async (
     .html,
   released: game.released,
   alias: game.alias.map((a) => a.name),
-  tag: game.tag.map((tag) => tag.tag),
-  company: game.company.map((company) => company.company),
+  tag: game.tag.map((link) => toTermItem(link.tag)),
+  company: game.company.map((link) => toTermItem(link.company)),
   created: toKunIsoDate(game.created),
   updated: toKunIsoDate(game.updated),
   resourceUpdateTime: toKunIsoDate(game.resource_update_time)
@@ -258,17 +259,11 @@ export const getGameFavoriteStatus = async (
   }
 
   const queryStartedAt = performance.now()
-  const relation = await prisma.user_game_favorite_folder_relation.findFirst({
-    where: {
-      game_id: gameId,
-      folder: {
-        user_id: uid
-      }
-    },
-    select: {
-      id: true
-    }
-  })
+  const relation = await prisma.orm.public.user_game_favorite_folder_relation
+    .where({ game_id: gameId })
+    .where((favorite) => favorite.folder.some({ user_id: uid }))
+    .select('id')
+    .first()
   const sourceMs = performance.now() - queryStartedAt
 
   const isFavorite = Boolean(relation)

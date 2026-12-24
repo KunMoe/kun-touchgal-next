@@ -13,13 +13,13 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    user: { findUnique: findUserMock },
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { first: findUserMock },
     game_resource: { count: countMock },
-    creator_application: { findFirst: findPendingMock }
-  }
-}))
+    creator_application: { first: findPendingMock }
+  })
+)
 
 import { GET } from '~/app/api/apply/status/route'
 

@@ -25,18 +25,18 @@ export const handleReport = async (
   input: z.infer<typeof adminHandleReportSchema>,
   actor: KunActor
 ) => {
-  const report = await prisma.game_report.findUnique({
-    where: { id: input.reportId },
-    select: {
-      id: true,
-      status: true,
-      target_type: true,
-      reason: true,
-      sender_id: true,
-      comment_id: true,
-      rating_id: true
-    }
-  })
+  const report = await prisma.orm.public.game_report
+    .where({ id: input.reportId })
+    .select(
+      'id',
+      'status',
+      'target_type',
+      'reason',
+      'sender_id',
+      'comment_id',
+      'rating_id'
+    )
+    .first()
   if (!report) {
     return '该举报不存在'
   }
@@ -82,11 +82,10 @@ export const handleReport = async (
 
       // 认领: 本条举报仍未处理才继续。并发处理同一条举报的另一方匹配 0 行, 整个
       // 事务回滚, 不会覆盖已写下的结案记录、重复通知或重复删除
-      const claim = await tx.game_report.updateMany({
-        where: { id: report.id, status: 0 },
-        data: handled
-      })
-      if (claim.count === 0) {
+      const claim = await tx.orm.public.game_report
+        .where({ id: report.id, status: 0 })
+        .updateAndCount(handled)
+      if (claim === 0) {
         ctx.fail('该举报已被处理')
       }
 
@@ -94,22 +93,19 @@ export const handleReport = async (
       // comment_id / rating_id 级联置空, 之后按目标查不到任何东西。删除评论还会
       // 带走整棵回复子树, 子树上的举报同样要收
       const relatedReports = targetId
-        ? await tx.game_report.findMany({
-            where: {
-              status: 0,
-              target_type: targetType,
-              ...(targetType === 'rating'
-                ? { rating_id: targetId }
-                : commentPlan
-                  ? {
-                      comment_id: {
-                        in: commentPlan.subtree.map((row) => row.id)
-                      }
-                    }
-                  : { comment_id: targetId })
-            },
-            select: { id: true, sender_id: true, reason: true }
-          })
+        ? await tx.orm.public.game_report
+            .where({ status: 0, target_type: targetType })
+            .where((row) =>
+              targetType === 'rating'
+                ? row.rating_id.eq(targetId)
+                : row.comment_id.in(
+                    commentPlan
+                      ? commentPlan.subtree.map((comment) => comment.id)
+                      : [targetId]
+                  )
+            )
+            .select('id', 'sender_id', 'reason')
+            .all()
         : []
 
       // 删掉之后内容就没了, 举报行上的目标 id 也被级联置空 (删的是哪一条从举报行查不到):
@@ -119,17 +115,17 @@ export const handleReport = async (
       const removed = removedComment ?? removedRating
       const removedText = removedComment
         ? (
-            await tx.game_comment.findUnique({
-              where: { id: removedComment.id },
-              select: { content: true }
-            })
+            await tx.orm.public.game_comment
+              .where({ id: removedComment.id })
+              .select('content')
+              .first()
           )?.content
         : removedRating
           ? (
-              await tx.game_rating.findUnique({
-                where: { id: removedRating.id },
-                select: { short_summary: true }
-              })
+              await tx.orm.public.game_rating
+                .where({ id: removedRating.id })
+                .select('short_summary')
+                .first()
             )?.short_summary
           : undefined
 
@@ -148,11 +144,11 @@ export const handleReport = async (
       // 其余举报带着 status 条件结案, 并取回真正被结案的行: 收集之后已被别的管理员
       // 处理的举报既不覆盖, 也不再给它的举报人发一条与那次处理相矛盾的通知
       const closedReports = relatedReports.length
-        ? await tx.game_report.updateManyAndReturn({
-            where: { id: { in: relatedReports.map((r) => r.id) }, status: 0 },
-            data: handled,
-            select: { sender_id: true, reason: true }
-          })
+        ? await tx.orm.public.game_report
+            .where({ status: 0 })
+            .where((report) => report.id.in(relatedReports.map((r) => r.id)))
+            .select('sender_id', 'reason')
+            .updateAll(handled)
         : []
 
       // 收集与删除之间新提交的举报不在 relatedReports 里, 级联置空后滞留
@@ -163,8 +159,8 @@ export const handleReport = async (
 
       const handledReports = [report, ...closedReports]
       const recipientIds = [...new Set(handledReports.map((r) => r.sender_id))]
-      await tx.user_message.createMany({
-        data: recipientIds.map((recipientId) => {
+      await tx.orm.public.user_message.createAndCount(
+        recipientIds.map((recipientId) => {
           const senderReport = handledReports.find(
             (r) => r.sender_id === recipientId
           )
@@ -177,7 +173,7 @@ export const handleReport = async (
             link: '/'
           }
         })
-      })
+      )
 
       // 举报行上只有处理人、时间与回复; 一并结案了几条、删掉的是哪条内容记在这里
       await recordAdminAudit(tx, actor, {

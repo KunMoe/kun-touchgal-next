@@ -1,7 +1,6 @@
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { kunIntArray, kunSql } from '~/prisma/builder'
 import type { KunTx } from '~/prisma/index'
 import { RATING_STATUS } from '~/constants/contentStatus'
-import { statusSql } from '~/server/content/visibility'
 import { lockAdvisory } from '~/server/db/locks'
 
 const recomputeGameRatingStatsLocked = async (gameIds: number[], tx: KunTx) => {
@@ -10,7 +9,8 @@ const recomputeGameRatingStatsLocked = async (gameIds: number[], tx: KunTx) => {
   await lockAdvisory(tx, 'ratingStat', gameIds)
 
   // 从仍存在的 game 出发: 已被级联删除的 game 自动跳过, 无评价的 game 写入零统计
-  await tx.$executeRaw`
+  await tx.execute(
+    kunSql`
     INSERT INTO game_rating_stat (
       game_id,
       avg_overall,
@@ -56,8 +56,8 @@ const recomputeGameRatingStatsLocked = async (gameIds: number[], tx: KunTx) => {
       statement_timestamp() AT TIME ZONE 'UTC'
     FROM game AS g
     LEFT JOIN game_rating AS r
-      ON r.game_id = g.id AND r.status = ${statusSql(RATING_STATUS.public)}
-    WHERE g.id IN (${Prisma.join(gameIds)})
+      ON r.game_id = g.id AND r.status = ${RATING_STATUS.public}
+    WHERE g.id = ANY(${kunIntArray(gameIds)})
     GROUP BY g.id
     ON CONFLICT (game_id) DO UPDATE SET
       avg_overall = EXCLUDED.avg_overall,
@@ -77,8 +77,10 @@ const recomputeGameRatingStatsLocked = async (gameIds: number[], tx: KunTx) => {
       o8 = EXCLUDED.o8,
       o9 = EXCLUDED.o9,
       o10 = EXCLUDED.o10,
-      updated = EXCLUDED.updated
-  `
+      updated = EXCLUDED.updated`
+      .affectedCount()
+      .build()
+  )
 }
 
 export const recomputeGameRatingStats = async (

@@ -6,9 +6,10 @@
 //   变量), 字符串截到 256 字符: 请求头、cookie、整行 user、中继的原始响应体进不了 fields;
 //   以字符串形式写进字段的邮箱、令牌只能靠评审字段表把关
 // - err 只留 name、message (截到 2000)、code、digest、前 15 帧调用栈与一层 cause (name、
-//   message、code), 不留 Prisma 的 meta。调用栈只取 `at` 帧: 栈的首行就是 message 本身, 整段
-//   留下等于绕过截断。message 本身不过滤: Prisma 的参数校验错误会把调用参数 (含 where 里的邮箱)
-//   写进 message, 截断只降低、不消除这类泄漏
+//   message、code)。数据库错误 (SqlQueryError) 的 SQLSTATE 在 cause 的 code 里; 它的 detail 带着撞上
+//   的值 (Key (email)=(…) already exists), 不留。调用栈只取 `at` 帧: 栈的首行就是 message 本身,
+//   整段留下等于绕过截断。message 本身不过滤: 库的报错会把出错的值写进去 (invalid input syntax for
+//   type integer: "…"), 截断只降低、不消除这类泄漏
 // - 节流在进程内: 键为「事件 × throttleBy 字段的值」, 一个窗口只放行第一条, 下一条放行时带上
 //   这期间压下的条数 (suppressed)。throttleBy 只能指向低基数字段 (命名空间、状态), 不能是 id
 // - kunLog 永不抛出: 写不出去、序列化失败都只影响这一行, 不影响调用方
@@ -52,10 +53,10 @@ export const KUN_LOG_EVENTS = {
   'config.invalid': { level: 'error', fields: [] },
 
   // —— 请求入口 ——
-  // kunRoute 兜底翻译的三类 Prisma 违例 (外键、唯一、目标行不存在)
+  // kunRoute 兜底翻译的三类违例 (unique / foreignKey / rowMissing)
   'route.violation': {
     level: 'warn',
-    fields: ['method', 'path', 'uid', 'code']
+    fields: ['method', 'path', 'uid', 'violation']
   },
   // kunReadBody 的拒绝: 据此发现误拒的入口、调大它的预算
   'body.rejected': {

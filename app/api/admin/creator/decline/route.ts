@@ -22,16 +22,15 @@ const declineCreator = async (
   const failure = await kunTx('admin.creator.decline', async (ctx) => {
     const { tx: prisma } = ctx
     // 幂等闸门: 只有待处理的申请可以拒绝, 同时挡掉「通过后再拒绝」
-    const handled = await prisma.creator_application.updateMany({
-      where: { id: applicationId, status: 'pending' },
-      data: {
+    const handled = await prisma.orm.public.creator_application
+      .where({ id: applicationId, status: 'pending' })
+      .updateAndCount({
         status: 'declined',
         reason,
         handler_id: actor.uid,
         handled_at: new Date()
-      }
-    })
-    if (!handled.count) {
+      })
+    if (handled === 0) {
       ctx.fail('该申请已被处理, 请刷新后重试')
     }
 

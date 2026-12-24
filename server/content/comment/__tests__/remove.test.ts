@@ -32,6 +32,7 @@ vi.mock('~/server/content/comment/publish', () => ({
   onCommentPublished: vi.fn()
 }))
 
+import { lockingRead } from '~/server/db/__tests__/recordingTransaction'
 import { kunTx } from '~/server/db/tx'
 import {
   executeCommentRemoval,
@@ -42,16 +43,13 @@ import type {
   CommentRemovalPlan
 } from '~/server/content/comment/remove'
 
-const LOCK =
-  '$queryRaw: SELECT id, user_id, game_id, resource_id, status FROM game_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+const LOCK = 'game_comment.all FOR UPDATE'
 const SUBTREE =
-  '$queryRaw: WITH RECURSIVE subtree AS ( SELECT id FROM game_comment WHERE id = ANY(?::int[]) UNION SELECT gc.id FROM game_comment gc INNER JOIN subtree s ON gc.parent_id = s.id ) SELECT gc.id, gc.game_id, gc.resource_id, gc.status FROM game_comment gc WHERE gc.id IN (SELECT id FROM subtree) ORDER BY gc.id FOR UPDATE OF gc'
-const GAME_LOCK =
-  '$executeRaw: SELECT id FROM game WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
+  'query: WITH RECURSIVE subtree AS ( SELECT id FROM game_comment WHERE id = ANY(?) UNION SELECT gc.id FROM game_comment gc INNER JOIN subtree s ON gc.parent_id = s.id ) SELECT gc.id, gc.game_id, gc.resource_id, gc.status FROM game_comment gc WHERE gc.id IN (SELECT id FROM subtree) ORDER BY gc.id FOR UPDATE OF gc'
+const GAME_LOCK = 'game.all FOR NO KEY UPDATE'
 // 评论行之前先钉住 game 行 (server/db/locks.ts 的 pinGameRowsOfComments): 删游戏拿着 game 行
 // 去级联删评论, 评论一侧不能先锁评论行再去改 game 行
-const GAME_PIN =
-  '$executeRaw: SELECT id FROM game WHERE id IN ( SELECT game_id FROM game_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
+const GAME_PIN = 'game.all FOR KEY SHARE'
 
 const row = (
   id: number,
@@ -64,10 +62,10 @@ const seed = (
   locked: ReturnType<typeof row>[],
   subtree: ReturnType<typeof row>[] = locked
 ) => {
-  rec.onRaw(/FOR UPDATE$/, locked)
+  rec.on(LOCK, locked)
   rec.onRaw(/^WITH RECURSIVE subtree/, subtree)
   // cleanupCommentNotifications 按行反推收件人
-  rec.on('game_comment.findMany', () =>
+  rec.on('game_comment.all', () =>
     subtree.map((item) => ({
       id: item.id,
       user_id: item.user_id,
@@ -110,13 +108,13 @@ describe('评论删除的语句顺序', () => {
       SUBTREE,
       SUBTREE,
       GAME_LOCK,
-      'game_comment.findMany',
-      'user_message.deleteMany',
-      'user_message.deleteMany',
-      'game_comment.deleteMany',
-      'moderation_task.deleteMany',
-      'moderation_appeal.deleteMany',
-      'game_report.deleteMany'
+      'game_comment.all',
+      'user_message.deleteAndCount',
+      'user_message.deleteAndCount',
+      'game_comment.deleteAndCount',
+      'moderation_task.deleteAndCount',
+      'moderation_appeal.deleteAndCount',
+      'game_report.deleteAndCount'
     ])
   })
 
@@ -125,13 +123,13 @@ describe('评论删除的语句顺序', () => {
 
     await remove([11])
 
-    expect(rec.argsOf('game_comment.deleteMany')).toEqual([
+    expect(rec.argsOf('game_comment.deleteAndCount')).toEqual([
       { where: { id: { in: [11] } } }
     ])
-    expect(rec.argsOf('game_comment.findMany')).toEqual([
+    expect(rec.argsOf('game_comment.all')).toEqual([
       expect.objectContaining({ where: { id: { in: [11, 12, 13] } } })
     ])
-    expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_task.deleteAndCount')).toEqual([
       {
         where: {
           content_type: 'comment',
@@ -140,7 +138,7 @@ describe('评论删除的语句顺序', () => {
         }
       }
     ])
-    expect(rec.argsOf('moderation_appeal.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_appeal.deleteAndCount')).toEqual([
       {
         where: {
           content_type: 'comment',
@@ -150,7 +148,7 @@ describe('评论删除的语句顺序', () => {
       }
     ])
     // 孤儿举报: 目标已被级联置空且仍未处理
-    expect(rec.argsOf('game_report.deleteMany')).toEqual([
+    expect(rec.argsOf('game_report.deleteAndCount')).toEqual([
       { where: { target_type: 'comment', status: 0, comment_id: null } }
     ])
   })
@@ -160,10 +158,22 @@ describe('评论删除的语句顺序', () => {
 
     const { deletedIds } = await remove([21, 11])
 
-    expect(rec.argsOf(LOCK)).toEqual([[[21, 11]]])
+    expect(rec.argsOf(LOCK)).toEqual([
+      lockingRead(
+        LOCK,
+        { id: { in: [21, 11] } },
+        {
+          id: true,
+          user_id: true,
+          game_id: true,
+          resource_id: true,
+          status: true
+        }
+      )
+    ])
     expect(rec.argsOf(SUBTREE)).toEqual([[[11, 21]]])
     expect(deletedIds).toEqual([11, 21])
-    expect(rec.argsOf('game_comment.deleteMany')).toEqual([
+    expect(rec.argsOf('game_comment.deleteAndCount')).toEqual([
       { where: { id: { in: [11, 21] } } }
     ])
   })
@@ -182,7 +192,7 @@ describe('评论删除的语句顺序', () => {
 
     expect(rec.argsOf(SUBTREE)).toEqual([[[11]], [[11]], [[11]]])
     expect(deletedIds).toEqual([11, 12, 13])
-    expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_task.deleteAndCount')).toEqual([
       {
         where: {
           content_type: 'comment',
@@ -215,13 +225,15 @@ describe('评论删除的语句顺序', () => {
 
     await remove([11])
 
-    expect(rec.argsOf(GAME_LOCK)).toEqual([[[30]]])
+    expect(rec.argsOf(GAME_LOCK)).toEqual([
+      lockingRead(GAME_LOCK, { id: { in: [30] } })
+    ])
     const labels = rec.labels()
     expect(labels.indexOf(GAME_LOCK)).toBeGreaterThan(
       labels.lastIndexOf(SUBTREE)
     )
     expect(labels.indexOf(GAME_LOCK)).toBeLessThan(
-      labels.indexOf('game_comment.findMany')
+      labels.indexOf('game_comment.all')
     )
   })
 
@@ -231,7 +243,9 @@ describe('评论删除的语句顺序', () => {
 
     await remove([11], { statusIn: [2] })
 
-    expect(rec.argsOf(GAME_LOCK)).toEqual([[[10]]])
+    expect(rec.argsOf(GAME_LOCK)).toEqual([
+      lockingRead(GAME_LOCK, { id: { in: [10] } })
+    ])
   })
 
   it('被删的行里没有公开的游戏级评论时不锁 game 行', async () => {
@@ -248,8 +262,8 @@ describe('评论删除的语句顺序', () => {
 
     await remove([11], undefined, 'caller')
 
-    expect(rec.labels()).not.toContain('game_report.deleteMany')
-    expect(rec.labels().at(-1)).toBe('moderation_appeal.deleteMany')
+    expect(rec.labels()).not.toContain('game_report.deleteAndCount')
+    expect(rec.labels().at(-1)).toBe('moderation_appeal.deleteAndCount')
   })
 })
 

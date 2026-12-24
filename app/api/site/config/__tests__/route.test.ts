@@ -18,9 +18,11 @@ const {
 
 vi.mock('~/lib/redis', () => ({ getKv: getKvMock, setKv: setKvMock }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { admin_setting: { findUnique: findSettingMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    admin_setting: { first: findSettingMock }
+  })
+)
 
 vi.mock('~/lib/log.server', () => ({ kunLog: kunLogMock }))
 

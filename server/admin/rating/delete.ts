@@ -56,13 +56,9 @@ export const deleteRating = async (
   input: z.infer<typeof adminDeleteRatingSchema>,
   actor: KunActor
 ) => {
-  const ratings = await prisma.game_rating.findMany({
-    where: {
-      id: {
-        in: input.ratingIds
-      }
-    }
-  })
+  const ratings = await prisma.orm.public.game_rating
+    .where((rating) => rating.id.in(input.ratingIds))
+    .all()
   if (!ratings.length) {
     return '未找到对应的评价'
   }

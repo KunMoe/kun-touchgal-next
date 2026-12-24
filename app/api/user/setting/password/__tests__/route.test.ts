@@ -144,9 +144,7 @@ describe('POST /api/user/setting/password', () => {
 
     expect(await read(response)).toBe('用户不存在')
     // 没有任何写尝试
-    expect(
-      db.queries.filter((query) => !query.endsWith('.findUnique'))
-    ).toEqual([])
+    expect(db.queries.filter((query) => !query.endsWith('.first'))).toEqual([])
     expect(session.revokedUids).toEqual([])
     expect(session.deletedCookies).toEqual([])
   })

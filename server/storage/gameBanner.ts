@@ -1,3 +1,4 @@
+import { kunExisting } from '~/server/db/rows'
 import { prisma } from '~/prisma/index'
 import type { KunTx } from '~/prisma/index'
 import { deleteFileFromS3, uploadImageToS3 } from '~/lib/s3'
@@ -104,10 +105,10 @@ export const recycleUncommittedGameBanner = async (
   gameId: number,
   set: GameBannerSet
 ) => {
-  const current = await prisma.game.findUnique({
-    where: { id: gameId },
-    select: { banner: true }
-  })
+  const current = await prisma.orm.public.game
+    .where({ id: gameId })
+    .select('banner')
+    .first()
   if (current?.banner !== set.pointer) {
     await recycleSet(set)
   }
@@ -154,17 +155,21 @@ export const replaceGameBanner = async (
       // banner 不是键列: FOR NO KEY UPDATE 与并发换封面、删游戏、编辑互斥, 不挡只经外键对 game 行取
       // KEY SHARE 的插入 (server/db/locks.ts 的 lockGameRows 同一约定); 会让计数触发器去 UPDATE game
       // 的插入 (收藏、公开的游戏级评论、公开资源) 仍要等到本事务结束
-      const [game] = await tx.$queryRaw<
-        Array<{ banner: string; unique_id: string }>
-      >`SELECT banner, unique_id FROM game WHERE id = ${gameId} FOR NO KEY UPDATE`
+      const game = await tx.orm.public.game
+        .where({ id: gameId })
+        .select('banner', 'unique_id')
+        .forNoKeyUpdate()
+        .first()
       if (!game) {
-        ctx.fail('这个 Galgame 不存在')
+        return ctx.fail('这个 Galgame 不存在')
       }
 
-      await tx.game.update({
-        where: { id: gameId },
-        data: { banner: set.pointer }
-      })
+      kunExisting(
+        await tx.orm.public.game
+          .where({ id: gameId })
+          .select('id')
+          .updateFirst({ banner: set.pointer })
+      )
       await enqueueSearchOutbox(tx, gameId)
       if (options.discardOld) {
         const oldKeys = discardedKeys(gameId, game.banner)

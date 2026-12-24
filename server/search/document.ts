@@ -1,43 +1,56 @@
 import { createHash } from 'crypto'
+import { kunModels, kunRequired } from '~/prisma/builder'
+import { kunList } from '~/server/db/lists'
 import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
 import { kunExcerpt, kunHtmlToText, kunRawText } from '~/server/content/text'
 import { toSearchText } from './text'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunRowOf } from '~/prisma/builder'
 
 export const SEARCH_INTRODUCTION_MAX_LENGTH = 2000
 
 // 全量导入与增量同步共用的唯一取数投影，防止两处逻辑漂移
-export const GAME_SEARCH_SELECT = {
-  id: true,
-  unique_id: true,
-  name: true,
-  banner: true,
-  vndb_id: true,
-  vndb_relation_id: true,
-  dlsite_code: true,
-  introduction: true,
-  released: true,
-  released_sort: true,
-  content_limit: true,
-  type: true,
-  language: true,
-  platform: true,
-  view: true,
-  download: true,
-  favorite_count: true,
-  resource_count: true,
-  comment_count: true,
-  created: true,
-  resource_update_time: true,
-  alias: { select: { name: true } },
-  tag: { select: { tag: { select: { id: true, name: true } } } },
-  company: { select: { company: { select: { id: true, name: true } } } },
-  rating_stat: { select: { avg_overall: true, count: true } }
-} satisfies Prisma.gameSelect
+export const GAME_SEARCH_SELECT = kunModels.game.fragment((games) =>
+  games
+    .select(
+      'id',
+      'unique_id',
+      'name',
+      'banner',
+      'vndb_id',
+      'vndb_relation_id',
+      'dlsite_code',
+      'introduction',
+      'released',
+      'released_sort',
+      'content_limit',
+      'type',
+      'language',
+      'platform',
+      'view',
+      'download',
+      'favorite_count',
+      'resource_count',
+      'comment_count',
+      'created',
+      'resource_update_time'
+    )
+    .include('alias', (alias) => alias.select('name'))
+    .include('tag', (link) =>
+      link
+        .select('id')
+        .include('tag', (tag) => kunRequired(tag.select('id', 'name')))
+    )
+    .include('company', (link) =>
+      link
+        .select('id')
+        .include('company', (company) =>
+          kunRequired(company.select('id', 'name'))
+        )
+    )
+    .include('rating_stat', (stat) => stat.select('avg_overall', 'count'))
+)
 
-export type GameSearchPayload = Prisma.gameGetPayload<{
-  select: typeof GAME_SEARCH_SELECT
-}>
+export type GameSearchPayload = KunRowOf<typeof GAME_SEARCH_SELECT>
 
 export interface GalgameSearchDoc {
   id: number
@@ -166,9 +179,9 @@ export const gameToSearchDoc = async (
     dlsiteCode: game.dlsite_code,
     tagIds: game.tag.map((t) => t.tag.id),
     companyIds: game.company.map((c) => c.company.id),
-    type: game.type,
-    language: game.language,
-    platform: game.platform,
+    type: kunList(game.type),
+    language: kunList(game.language),
+    platform: kunList(game.platform),
     contentLimit: game.content_limit,
     releasedYear,
     releasedMonth,

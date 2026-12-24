@@ -1,8 +1,10 @@
 import { createHash } from 'crypto'
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { HOME_CACHE_DURATION } from '~/config/cache'
 import { GalgameCardSelectField, toGalgameCard } from '~/constants/api/select'
 import { toKunIsoDate } from '~/utils/isoDate'
+import { kunList } from '~/server/db/lists'
 import { createKunJsonCache } from '~/server/cache/jsonCache'
 import { getListResourceStatusWhere } from '~/server/viewer/contentVisibility'
 import {
@@ -10,7 +12,7 @@ import {
   toGameWhere,
   type ListView
 } from '~/server/viewer/gameVisibility'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunFilter } from '~/prisma/builder'
 import type { HomeResource } from '~/types/api/home'
 
 const HOME_CACHE_KEY_PREFIX = 'home:v3'
@@ -36,58 +38,50 @@ const homeCache = createKunJsonCache<HomeResponse>({
 })
 
 const queryHomeData = async (
-  visibilityWhere: Prisma.gameWhereInput,
-  statusWhere: Prisma.game_resourceWhereInput
+  visibilityWhere: KunFilter<'game'>,
+  statusWhere: KunFilter<'game_resource'>
 ): Promise<HomeResponse> => {
   const [data, resourcesData] = await Promise.all([
-    prisma.game.findMany({
-      orderBy: { created: 'desc' },
-      where: visibilityWhere,
-      select: GalgameCardSelectField,
-      take: 24
-    }),
-    prisma.game_resource.findMany({
-      orderBy: { created: 'desc' },
-      where: { game: visibilityWhere, section: 'patch', ...statusWhere },
-      select: {
-        id: true,
-        name: true,
-        section: true,
-        type: true,
-        language: true,
-        platform: true,
-        emulator_type: true,
-        model_name: true,
-        download: true,
-        game_id: true,
-        created: true,
-        game: {
-          select: {
-            name: true,
-            unique_id: true
-          }
-        },
-        user: {
-          select: {
-            id: true,
-            name: true,
-            avatar: true,
-            role: true,
-            _count: {
-              select: { game_resource: true }
-            }
-          }
-        },
-        links: {
-          orderBy: { sort_order: 'asc' },
-          take: 1,
-          select: {
-            size: true
-          }
-        }
-      },
-      take: 6
-    })
+    prisma.orm.public.game
+      .where(visibilityWhere)
+      .with(GalgameCardSelectField)
+      .orderBy((game) => game.created.desc())
+      .limit(24)
+      .all(),
+    prisma.orm.public.game_resource
+      .where({ section: 'patch' })
+      .where((resource) => resource.game.some(visibilityWhere))
+      .where(statusWhere)
+      .select(
+        'id',
+        'name',
+        'section',
+        'type',
+        'language',
+        'platform',
+        'emulator_type',
+        'model_name',
+        'download',
+        'game_id',
+        'created'
+      )
+      .include('game', (game) => kunRequired(game.select('name', 'unique_id')))
+      .include('user', (user) =>
+        kunRequired(
+          user
+            .select('id', 'name', 'avatar', 'role')
+            .include('game_resource', (resource) => resource.count())
+        )
+      )
+      .include('links', (link) =>
+        link
+          .select('size')
+          .orderBy((link) => link.sort_order.asc())
+          .limit(1)
+      )
+      .orderBy((resource) => resource.created.desc())
+      .limit(6)
+      .all()
   ])
 
   const galgames: GalgameCard[] = data.map(toGalgameCard)
@@ -97,10 +91,10 @@ const queryHomeData = async (
     name: resource.name,
     section: resource.section,
     uniqueId: resource.game.unique_id,
-    type: resource.type,
-    language: resource.language,
-    platform: resource.platform,
-    emulatorType: resource.emulator_type,
+    type: kunList(resource.type),
+    language: kunList(resource.language),
+    platform: kunList(resource.platform),
+    emulatorType: kunList(resource.emulator_type),
     modelName: resource.model_name,
     primaryLink: resource.links[0] ? { size: resource.links[0].size } : null,
     download: resource.download,
@@ -111,7 +105,7 @@ const queryHomeData = async (
       id: resource.user.id,
       name: resource.user.name,
       avatar: resource.user.avatar,
-      resourceCount: resource.user._count.game_resource,
+      resourceCount: resource.user.game_resource,
       role: resource.user.role
     }
   }))

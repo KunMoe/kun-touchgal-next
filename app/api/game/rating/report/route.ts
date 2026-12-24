@@ -10,15 +10,10 @@ const createReport = async (
   viewer: ContentViewer
 ) => {
   const { uid } = viewer
-  const found = await prisma.game_rating.findUnique({
-    where: { id: input.ratingId },
-    select: {
-      id: true,
-      user_id: true,
-      game_id: true,
-      status: true
-    }
-  })
+  const found = await prisma.orm.public.game_rating
+    .where({ id: input.ratingId })
+    .select('id', 'user_id', 'game_id', 'status')
+    .first()
   if (found && found.game_id !== input.gameId) {
     return '评价不属于当前游戏'
   }
@@ -28,28 +23,26 @@ const createReport = async (
   }
   const rating = decision.row
 
-  const existingReport = await prisma.game_report.findFirst({
-    where: {
+  const existingReport = await prisma.orm.public.game_report
+    .where({
       target_type: 'rating',
       rating_id: rating.id,
       sender_id: uid,
       status: 0
-    },
-    select: { id: true }
-  })
+    })
+    .select('id')
+    .first()
   if (existingReport) {
     return '您已经举报过该评价，请等待管理员处理'
   }
 
-  await prisma.game_report.create({
-    data: {
-      target_type: 'rating',
-      reason: input.content,
-      sender_id: uid,
-      reported_user_id: rating.user_id,
-      game_id: rating.game_id,
-      rating_id: rating.id
-    }
+  await prisma.orm.public.game_report.create({
+    target_type: 'rating',
+    reason: input.content,
+    sender_id: uid,
+    reported_user_id: rating.user_id,
+    game_id: rating.game_id,
+    rating_id: rating.id
   })
 
   return {}

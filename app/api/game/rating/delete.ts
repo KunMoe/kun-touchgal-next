@@ -23,10 +23,10 @@ export const deleteGameRating = async (
 ) => {
   const decision = decideContentAction(
     'rating',
-    await prisma.game_rating.findUnique({
-      where: { id: input.ratingId },
-      select: { id: true, user_id: true, status: true }
-    }),
+    await prisma.orm.public.game_rating
+      .where({ id: input.ratingId })
+      .select('id', 'user_id', 'status')
+      .first(),
     actor,
     'delete'
   )

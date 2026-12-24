@@ -4,6 +4,7 @@ import { kunId } from '~/validations/primitives'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { integrationFailureMessage } from '~/server/integrations/core'
 import { prisma } from '~/prisma/index'
+import { toTermItem } from '~/server/term/item'
 import { gatherAndEnsureGameCompanies } from '../_gatherCompanies'
 import { invalidateCompanyListCache } from '~/server/company/cache'
 import { invalidateGameRelationCaches } from '~/app/api/game/introduction/_relationRoute'
@@ -19,16 +20,10 @@ export const POST = kunRoute.post({
   legacyDeny: { forbidden: '您没有权限执行此操作' },
   input: fetchCompanySchema,
   handler: async ({ input, actor }) => {
-    const game = await prisma.game.findUnique({
-      where: { id: input.gameId },
-      select: {
-        unique_id: true,
-        vndb_id: true,
-        bangumi_id: true,
-        steam_id: true,
-        dlsite_code: true
-      }
-    })
+    const game = await prisma.orm.public.game
+      .where({ id: input.gameId })
+      .select('unique_id', 'vndb_id', 'bangumi_id', 'steam_id', 'dlsite_code')
+      .first()
 
     if (!game) {
       return NextResponse.json('未找到对应的游戏')
@@ -77,19 +72,13 @@ export const POST = kunRoute.post({
       queueSearchSync(input.gameId)
     }
 
-    const companies = await prisma.game_company.findMany({
-      where: {
-        game_relations: {
-          some: { game_id: input.gameId }
-        }
-      },
-      select: {
-        id: true,
-        name: true,
-        count: true,
-        alias: true
-      }
-    })
+    const linked = await prisma.orm.public.game_company
+      .where((company) =>
+        company.game_relations.some({ game_id: input.gameId })
+      )
+      .select('id', 'name', 'count', 'alias')
+      .all()
+    const companies = linked.map(toTermItem)
 
     return NextResponse.json({
       message: failureText

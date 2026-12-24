@@ -1,5 +1,7 @@
 import { randomUUID } from 'crypto'
 import pg from 'pg'
+import { kunIntArray, kunSql, kunTables } from '~/prisma/builder'
+import { kunCount } from '~/server/db/rows'
 import { dbContractUrl } from '~/server/db/__tests__/dbContract'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 import type { openDbContract } from '~/server/db/__tests__/dbContract'
@@ -31,18 +33,20 @@ export const createShopDbHarness = (db: () => ContractDb) => {
 
   // 期初余额以一行流水记下 (同迁移 0032 的期初结转), 之后 moemoepoint = SUM(delta) 可以核对
   const newUser = async (moemoepoint: number, role = 1) => {
-    const user = await db().user.create({
-      data: {
+    const user = await db()
+      .orm.public.user.select('id')
+      .create({
         name: randomUUID().slice(0, 17),
         email: `${randomUUID()}@example.com`,
         password: 'hash',
         moemoepoint,
         role
-      }
-    })
+      })
     userIds.push(user.id)
-    await db().point_ledger.create({
-      data: { user_id: user.id, delta: moemoepoint, reason: 'carry_over' }
+    await db().orm.public.point_ledger.create({
+      user_id: user.id,
+      delta: moemoepoint,
+      reason: 'carry_over'
     })
     return user.id
   }
@@ -50,10 +54,10 @@ export const createShopDbHarness = (db: () => ContractDb) => {
   // 超级管理员: 管理审计的插入对操作者的 user 行有外键, 所以要一个真的 user 行
   const newAdmin = async () => {
     const uid = await newUser(0, 4)
-    const { name } = await db().user.findUniqueOrThrow({
-      where: { id: uid },
-      select: { name: true }
-    })
+    const { name } = await db()
+      .orm.public.user.where({ id: uid })
+      .select('name')
+      .firstOrThrow()
     return kunTestActor({ uid, role: 4, name })
   }
 
@@ -65,8 +69,11 @@ export const createShopDbHarness = (db: () => ContractDb) => {
       on_sale?: boolean
     } = {}
   ) => {
-    const offer = await db().shop_offer.create({
-      data: { title: '兑换码', price: 10, on_sale: true, ...data }
+    const offer = await db().orm.public.shop_offer.create({
+      title: '兑换码',
+      price: 10,
+      on_sale: true,
+      ...data
     })
     offerIds.push(offer.id)
     return offer.id
@@ -79,10 +86,9 @@ export const createShopDbHarness = (db: () => ContractDb) => {
   ) => {
     const ids: number[] = []
     for (const code of codes) {
-      const row = await db().shop_code.create({
-        data: { offer_id: offerId, code: randomUUID(), ...code },
-        select: { id: true }
-      })
+      const row = await db()
+        .orm.public.shop_code.select('id')
+        .create({ offer_id: offerId, code: randomUUID(), ...code })
       ids.push(row.id)
     }
     return ids
@@ -90,30 +96,34 @@ export const createShopDbHarness = (db: () => ContractDb) => {
 
   const balanceOf = async (id: number) =>
     (
-      await db().user.findUniqueOrThrow({
-        where: { id },
-        select: { moemoepoint: true }
-      })
+      await db()
+        .orm.public.user.where({ id })
+        .select('moemoepoint')
+        .firstOrThrow()
     ).moemoepoint
 
   const shopDebitsOf = (id: number) =>
-    db().point_ledger.count({
-      where: { user_id: id, reason: 'shop_purchase' }
-    })
+    kunCount(
+      db().orm.public.point_ledger.where({
+        user_id: id,
+        reason: 'shop_purchase'
+      })
+    )
 
   const ordersOf = (offerId: number) =>
-    db().shop_order.findMany({
-      where: { offer_id: offerId },
-      select: { id: true, user_id: true, code_id: true, price: true },
-      orderBy: { id: 'asc' }
-    })
+    db()
+      .orm.public.shop_order.where({ offer_id: offerId })
+      .select('id', 'user_id', 'code_id', 'price')
+      .orderBy((order) => order.id.asc())
+      .all()
 
   const claimedCodes = (offerId: number) =>
-    db().shop_code.findMany({
-      where: { offer_id: offerId, claimed_at: { not: null } },
-      select: { id: true },
-      orderBy: { id: 'asc' }
-    })
+    db()
+      .orm.public.shop_code.where({ offer_id: offerId })
+      .where((code) => code.claimed_at.isNotNull())
+      .select('id')
+      .orderBy((code) => code.id.asc())
+      .all()
 
   // 等到恰有 expected 个会话排在锁上。观察用的连接不开事务: pg_stat_activity 在同一个事务
   // 里读到的是第一次读取时的快照
@@ -172,22 +182,37 @@ export const createShopDbHarness = (db: () => ContractDb) => {
 
   // 每个还在的用户: 余额 = 流水之和 (建号时写了期初那一行)。返回对不上的
   const ledgerMismatches = () =>
-    db().$queryRaw<Array<{ id: number; moemoepoint: number; total: number }>>`
-      SELECT u.id, u.moemoepoint, COALESCE(SUM(l.delta), 0)::int AS total
-      FROM "user" u
-      LEFT JOIN point_ledger l ON l.user_id = u.id
-      WHERE u.id = ANY(${userIds}::int[])
-      GROUP BY u.id
-      HAVING u.moemoepoint <> COALESCE(SUM(l.delta), 0)`
+    db().query(
+      kunSql`
+        SELECT u.id, u.moemoepoint, COALESCE(SUM(l.delta), 0)::int AS total
+        FROM "user" u
+        LEFT JOIN point_ledger l ON l.user_id = u.id
+        WHERE u.id = ANY(${kunIntArray(userIds)})
+        GROUP BY u.id
+        HAVING u.moemoepoint <> COALESCE(SUM(l.delta), 0)
+      `
+        .returnsRow({
+          id: kunTables.user.columns.id,
+          moemoepoint: kunTables.user.columns.moemoepoint,
+          total: 'pg/int4@1'
+        })
+        .build()
+    )
 
   const cleanup = async () => {
     // 先收连接: 失败的用例可能还握着行锁, 不收的话下面的删除会一直等
     await Promise.all(clients.splice(0).map((client) => client.end()))
     // 审计对 user 是 SET NULL, 不随之删掉, 先按操作者删; 订单与流水随 user 级联;
     // 之后商品连同码池一起删 (码对商品是 CASCADE)
-    await db().admin_log.deleteMany({ where: { user_id: { in: userIds } } })
-    await db().user.deleteMany({ where: { id: { in: userIds } } })
-    await db().shop_offer.deleteMany({ where: { id: { in: offerIds } } })
+    await db()
+      .orm.public.admin_log.where((log) => log.user_id.in(userIds))
+      .deleteAndCount()
+    await db()
+      .orm.public.user.where((user) => user.id.in(userIds))
+      .deleteAndCount()
+    await db()
+      .orm.public.shop_offer.where((offer) => offer.id.in(offerIds))
+      .deleteAndCount()
     userIds = []
     offerIds = []
   }

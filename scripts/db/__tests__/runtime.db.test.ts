@@ -15,8 +15,10 @@ import { kunCountPlannedMigrations } from '../../deployChain'
 import { kunParseMigrationFile } from '../lib/migrationFiles'
 import {
   KUN_MIGRATIONS_DIR,
+  kunCheckPrismaDrift,
   kunConnect,
   kunConnectScratch,
+  kunExportObjects,
   kunFindInvalidIndexes,
   kunFindPendingIndexLeftovers,
   kunLoadMigrationFiles,
@@ -427,24 +429,26 @@ describe.skipIf(!scratchUrl)('迁移执行器 (实库)', () => {
     })
   })
 
-  describe('db:verify 命令', () => {
-    const verifyCli = (args: string[]) => {
-      try {
-        const stdout = execFileSync(
-          'node_modules/.bin/esno',
-          [fileURLToPath(new URL('../verify.ts', import.meta.url)), ...args],
-          {
-            stdio: 'pipe',
-            encoding: 'utf8',
-            env: { ...process.env, KUN_DATABASE_URL: scratchUrl }
-          }
-        )
-        return { stdout, stderr: '', failed: false }
-      } catch (error) {
-        const failure = error as { stdout: string; stderr: string }
-        return { stdout: failure.stdout, stderr: failure.stderr, failed: true }
-      }
+  const runScript = (file: string, args: string[]) => {
+    try {
+      const stdout = execFileSync(
+        'node_modules/.bin/esno',
+        [fileURLToPath(new URL(file, import.meta.url)), ...args],
+        {
+          stdio: 'pipe',
+          encoding: 'utf8',
+          env: { ...process.env, KUN_DATABASE_URL: scratchUrl }
+        }
+      )
+      return { stdout, stderr: '', failed: false }
+    } catch (error) {
+      const failure = error as { stdout: string; stderr: string }
+      return { stdout: failure.stdout, stderr: failure.stderr, failed: true }
     }
+  }
+
+  describe('db:verify 命令', () => {
+    const verifyCli = (args: string[]) => runScript('../verify.ts', args)
 
     // 有 post 迁移待执行时的构建前校验: 删列、加约束这类收缩此刻对不上是正常的,
     // 但 schema 里的表与列必须已经在库里, 否则新代码一上线就读不到
@@ -460,10 +464,7 @@ describe.skipIf(!scratchUrl)('迁移执行器 (实库)', () => {
       await client.query('ALTER TABLE admin_setting DROP COLUMN updated')
       const missing = verifyCli(['--phase', 'pre', '--expand'])
       expect(missing.failed).toBe(true)
-      expect(missing.stdout).toContain(
-        '库里还没有: ALTER TABLE "admin_setting"'
-      )
-      expect(missing.stdout).toContain('"updated"')
+      expect(missing.stdout).toContain('缺失 admin_setting/column:updated')
       expect(missing.stdout).not.toContain('legacy')
     }, 30_000)
 
@@ -512,6 +513,34 @@ describe.skipIf(!scratchUrl)('迁移执行器 (实库)', () => {
         verifyCli(['--phase', 'pre', '--expand', '--prisma']).stderr
       ).toContain(message)
     })
+  })
+
+  // prisma db update 会把 schema 里声明不了的索引与 CHECK 约束当成多余的删掉, 而且不询问
+  describe('prisma:push 命令', () => {
+    it('把库改成 schema 的样子, 归快照管的对象不碰; 会丢数据的改动要明说才执行', async () => {
+      await kunRunMigrations(client, kunLoadMigrationFiles(), 'all')
+      const objects = await kunExportObjects(client)
+      expect(objects.map(({ name }) => name)).toEqual(
+        expect.arrayContaining([
+          'user_name_lower_key',
+          'user_conversation.user_conversation_ends_ordered'
+        ])
+      )
+      await client.query(`
+        ALTER TABLE admin_setting DROP COLUMN updated;
+        ALTER TABLE search_outbox ADD COLUMN legacy text;
+      `)
+      expect(kunCheckPrismaDrift(objects, scratchUrl)).toHaveLength(2)
+
+      const refused = runScript('../push.ts', [])
+      expect(refused.failed).toBe(true)
+      expect(refused.stderr).toContain('--accept-data-loss')
+      expect(kunCheckPrismaDrift(objects, scratchUrl)).toHaveLength(2)
+
+      expect(runScript('../push.ts', ['--accept-data-loss']).failed).toBe(false)
+      expect(kunCheckPrismaDrift(objects, scratchUrl)).toEqual([])
+      expect(await kunExportObjects(client)).toEqual(objects)
+    }, 60_000)
   })
 
   describe('回放库保护', () => {

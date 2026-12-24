@@ -16,7 +16,7 @@ const PASSED = '__passed_snapshot_gate__'
 
 const {
   findUniqueMock,
-  findUniqueOrThrowMock,
+  firstOrThrowMock,
   reportFindFirstMock,
   hasPendingModerationMock,
   planTextModerationMock,
@@ -28,7 +28,7 @@ const {
   txMode
 } = vi.hoisted(() => ({
   findUniqueMock: vi.fn(),
-  findUniqueOrThrowMock: vi.fn(),
+  firstOrThrowMock: vi.fn(),
   reportFindFirstMock: vi.fn(),
   hasPendingModerationMock: vi.fn(),
   planTextModerationMock: vi.fn(),
@@ -40,14 +40,14 @@ const {
   txMode: { snapshot: true }
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_rating: { findUnique: findUniqueMock },
-    game_report: { findFirst: reportFindFirstMock },
-    $transaction: (callback: (tx: object) => unknown) =>
-      callback({ game_rating: { findUniqueOrThrow: findUniqueOrThrowMock } })
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_rating: { first: findUniqueMock },
+    game_report: { first: reportFindFirstMock },
+    transaction: (callback: (tx: object) => unknown) =>
+      callback({ game_rating: { firstOrThrow: firstOrThrowMock } })
+  })
+)
 
 vi.mock('~/server/db/tx', async (importOriginal) => {
   const actual = await importOriginal<typeof import('~/server/db/tx')>()
@@ -200,11 +200,10 @@ describe('评价编辑 / 删除的锁下复检逐格对照期望表', () => {
         intercept: false,
         dryRun: false
       })
-      findUniqueOrThrowMock.mockResolvedValue({
+      firstOrThrowMock.mockResolvedValue({
         id: RATING_ID,
         game: { unique_id: 'kun123' },
-        like: [],
-        _count: { like: 0 },
+        like: { total: 0, mine: [] },
         created: new Date('2026-01-01T00:00:00.000Z'),
         updated: new Date('2026-01-01T00:00:00.000Z'),
         user: { id: GATE_OWNER_UID, name: 'owner', avatar: '' }

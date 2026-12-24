@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 import { cleanupCommentNotifications } from '~/server/game/comment/notifications'
 
 type CommentRow = {
@@ -24,8 +25,8 @@ const makeRow = (overrides: Partial<CommentRow> = {}): CommentRow => ({
 })
 
 const makeTx = (rows: CommentRow[]) => ({
-  game_comment: { findMany: vi.fn().mockResolvedValue(rows) },
-  user_message: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) }
+  game_comment: { all: vi.fn().mockResolvedValue(rows) },
+  user_message: { deleteAndCount: vi.fn().mockResolvedValue(0) }
 })
 
 beforeEach(() => {
@@ -36,17 +37,17 @@ describe('cleanupCommentNotifications', () => {
   it('顶层普通评论也清理点赞与提及: like 锚 recipient=作者, mention 锚 sender=作者', async () => {
     const tx = makeTx([makeRow()])
 
-    await cleanupCommentNotifications(tx as never, [11])
+    await cleanupCommentNotifications(kunTxDouble(tx), [11])
 
-    expect(tx.user_message.deleteMany).toHaveBeenCalledTimes(2)
-    expect(tx.user_message.deleteMany).toHaveBeenNthCalledWith(1, {
+    expect(tx.user_message.deleteAndCount).toHaveBeenCalledTimes(2)
+    expect(tx.user_message.deleteAndCount).toHaveBeenNthCalledWith(1, {
       where: {
         type: { in: ['comment', 'like'] },
         recipient_id: { in: [7] },
         link: { in: ['/game-10?tab=comments&commentId=11'] }
       }
     })
-    expect(tx.user_message.deleteMany).toHaveBeenNthCalledWith(2, {
+    expect(tx.user_message.deleteAndCount).toHaveBeenNthCalledWith(2, {
       where: {
         type: 'mention',
         sender_id: { in: [7] },
@@ -68,14 +69,14 @@ describe('cleanupCommentNotifications', () => {
       })
     ])
 
-    await cleanupCommentNotifications(tx as never, [11, 12])
+    await cleanupCommentNotifications(kunTxDouble(tx), [11, 12])
 
     const links = [
       '/game-10/resource/5?commentId=11',
       '/game-10/resource/5?commentId=12'
     ]
-    expect(tx.game_comment.findMany).toHaveBeenCalledTimes(1)
-    expect(tx.game_comment.findMany).toHaveBeenCalledWith({
+    expect(tx.game_comment.all).toHaveBeenCalledTimes(1)
+    expect(tx.game_comment.all).toHaveBeenCalledWith({
       where: { id: { in: [11, 12] } },
       select: {
         id: true,
@@ -87,14 +88,14 @@ describe('cleanupCommentNotifications', () => {
         game: { select: { unique_id: true } }
       }
     })
-    expect(tx.user_message.deleteMany).toHaveBeenNthCalledWith(1, {
+    expect(tx.user_message.deleteAndCount).toHaveBeenNthCalledWith(1, {
       where: {
         type: { in: ['comment', 'like'] },
         recipient_id: { in: [7, 3, 9] },
         link: { in: links }
       }
     })
-    expect(tx.user_message.deleteMany).toHaveBeenNthCalledWith(2, {
+    expect(tx.user_message.deleteAndCount).toHaveBeenNthCalledWith(2, {
       where: {
         type: 'mention',
         sender_id: { in: [7, 9] },
@@ -115,20 +116,20 @@ describe('cleanupCommentNotifications', () => {
       })
     ])
 
-    await cleanupCommentNotifications(tx as never, [11, 21])
+    await cleanupCommentNotifications(kunTxDouble(tx), [11, 21])
 
     const links = [
       '/game-10?tab=comments&commentId=11',
       '/game-20/resource/42?commentId=21'
     ]
-    expect(tx.user_message.deleteMany).toHaveBeenNthCalledWith(1, {
+    expect(tx.user_message.deleteAndCount).toHaveBeenNthCalledWith(1, {
       where: {
         type: { in: ['comment', 'like'] },
         recipient_id: { in: [7, 9, 3] },
         link: { in: links }
       }
     })
-    expect(tx.user_message.deleteMany).toHaveBeenNthCalledWith(2, {
+    expect(tx.user_message.deleteAndCount).toHaveBeenNthCalledWith(2, {
       where: {
         type: 'mention',
         sender_id: { in: [7, 9] },
@@ -140,9 +141,9 @@ describe('cleanupCommentNotifications', () => {
   it('查不到评论行 (id 集合为空 / 行已被并发删除) 时不发删除语句', async () => {
     const tx = makeTx([])
 
-    await cleanupCommentNotifications(tx as never, [11])
+    await cleanupCommentNotifications(kunTxDouble(tx), [11])
 
-    expect(tx.game_comment.findMany).toHaveBeenCalledTimes(1)
-    expect(tx.user_message.deleteMany).not.toHaveBeenCalled()
+    expect(tx.game_comment.all).toHaveBeenCalledTimes(1)
+    expect(tx.user_message.deleteAndCount).not.toHaveBeenCalled()
   })
 })

@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
 
 // 走真实的 kunRoute 与解析器。小数 targetUserId 放行的话, 「不能和自己创建会话」的守卫拿
-// 5.5 与 5 比较不相等, Prisma 又把 5.5 截成 5, 建出 user_a_id = user_b_id 的会话 (P08-02)
+// 5.5 与 5 比较不相等, 之后只剩库来拒绝它 (请求回 500); 改用 Prisma 8 之前 5.5 还会被截成 5,
+// 建出 user_a_id = user_b_id 的会话 (P08-02)
 
 const { verifyHeaderCookieMock, kunAbuseGateMock, prismaAccess } = vi.hoisted(
   () => ({
@@ -16,17 +17,19 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 vi.mock('~/server/abuse/budget', () => ({ kunAbuseGate: kunAbuseGateMock }))
-vi.mock('~/prisma/index', () => ({
-  prisma: new Proxy(
-    {},
-    {
-      get: (_, key) => {
-        prismaAccess.push(String(key))
-        throw new Error(`不应访问 prisma.${String(key)}`)
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule(
+    new Proxy(
+      {},
+      {
+        get: (_, key) => {
+          prismaAccess.push(String(key))
+          throw new Error(`不应访问 prisma.${String(key)}`)
+        }
       }
-    }
+    )
   )
-}))
+)
 
 import { POST } from '~/app/api/message/conversation/route'
 

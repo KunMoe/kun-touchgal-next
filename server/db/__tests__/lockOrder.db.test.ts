@@ -9,7 +9,12 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
+import { kunCount } from '~/server/db/rows'
 
 // 取锁顺序在真实 PostgreSQL 上的两事务复现 (运行方式见 dbContract.ts)。每个用例对应
 // server/db/locks.ts 的 LOCK_PROTOCOL 里一条已关闭的逆序。两组例外: 「删收藏夹与删游戏」守的是
@@ -85,7 +90,9 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
     // 先收连接: 失败的用例可能还握着锁, 不收的话下面的删除会一直等
     await Promise.all(clients.splice(0).map((client) => client.end()))
     // Galgame、资源、评论、萌萌点流水都随 user 级联
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
+    await prisma.orm.public.user
+      .where((user) => user.id.in(createdUserIds))
+      .deleteAndCount()
     createdUserIds = []
     redis.reset()
     verifyHeaderCookieMock.mockReset()
@@ -93,7 +100,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const connect = async () => {
@@ -168,13 +175,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
   }
 
   const newUser = async (role = 1) => {
-    const user = await prisma.user.create({
-      data: {
-        name: randomUUID().slice(0, 17),
-        email: `${randomUUID()}@example.com`,
-        password: 'hash',
-        role
-      }
+    const user = await prisma.orm.public.user.select('id', 'name').create({
+      name: randomUUID().slice(0, 17),
+      email: `${randomUUID()}@example.com`,
+      password: 'hash',
+      role
     })
     createdUserIds.push(user.id)
     return user
@@ -189,36 +194,30 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
   }
 
   const newGame = (userId: number) =>
-    prisma.game.create({
-      data: {
-        unique_id: randomUUID().slice(0, 8),
-        name: 'lock order',
-        user_id: userId
-      }
+    prisma.orm.public.game.create({
+      unique_id: randomUUID().slice(0, 8),
+      name: 'lock order',
+      user_id: userId
     })
 
   const newResource = (userId: number, gameId: number) =>
-    prisma.game_resource.create({
-      data: {
-        section: 'galgame',
-        type: ['pc'],
-        language: ['zh-Hans'],
-        platform: ['windows'],
-        emulator_type: [],
-        user_id: userId,
-        game_id: gameId,
-        links: {
-          create: [
-            {
-              storage: 'user',
-              size: '1 GB',
-              content: 'https://example.com/file',
-              sort_order: 0
-            }
-          ]
-        }
-      },
-      include: { links: true }
+    prisma.orm.public.game_resource.include('links').create({
+      section: 'galgame',
+      type: ['pc'],
+      language: ['zh-Hans'],
+      platform: ['windows'],
+      emulator_type: [],
+      user_id: userId,
+      game_id: gameId,
+      links: (link) =>
+        link.create([
+          {
+            storage: 'user',
+            size: '1 GB',
+            content: 'https://example.com/file',
+            sort_order: 0
+          }
+        ])
     })
 
   describe('R1 下载计数', () => {
@@ -257,14 +256,12 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       expect(await response.json()).toEqual({})
       expect(
-        await prisma.game_resource.findUnique({
-          where: { id: resource.id },
-          select: {
-            download: true,
-            game: { select: { download: true } },
-            links: { select: { download: true } }
-          }
-        })
+        await prisma.orm.public.game_resource
+          .where({ id: resource.id })
+          .select('download')
+          .include('game', (game) => game.select('download'))
+          .include('links', (link) => link.select('download'))
+          .first()
       ).toEqual({
         download: 1,
         game: { download: 1 },
@@ -286,10 +283,10 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       // 已有一条资源: 新发布的不走首个资源的人工初审, 而是送审并被拦截
       await newResource(author.id, game.id)
       moderation.enabled = true
-      const before = await prisma.user.findUniqueOrThrow({
-        where: { id: author.id },
-        select: { moemoepoint: true }
-      })
+      const before = await prisma.orm.public.user
+        .where({ id: author.id })
+        .select('moemoepoint')
+        .firstOrThrow()
 
       const created = await raceAgainst(
         {
@@ -331,17 +328,17 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       expect(created).toMatchObject({ status: 3 })
       // 对手扣了 3 点, 发布奖励又加回来
       expect(
-        await prisma.user.findUniqueOrThrow({
-          where: { id: author.id },
-          select: { moemoepoint: true }
-        })
+        await prisma.orm.public.user
+          .where({ id: author.id })
+          .select('moemoepoint')
+          .firstOrThrow()
       ).toEqual(before)
       // 发布奖励的流水与它在同一个事务里提交 (对手是手写的 UPDATE, 不经写者、不记流水)
       expect(
-        await prisma.point_ledger.findMany({
-          where: { user_id: author.id },
-          select: { reason: true, delta: true }
-        })
+        await prisma.orm.public.point_ledger
+          .where({ user_id: author.id })
+          .select('reason', 'delta')
+          .all()
       ).toEqual([{ reason: 'resource_publish', delta: 3 }])
     })
   })
@@ -358,22 +355,18 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const author = await newUser()
       const game = await newGame(author.id)
       const resource = await newResource(author.id, game.id)
-      const comment = await prisma.game_comment.create({
-        data: {
-          content: '资源评论',
-          status: 1,
-          user_id: author.id,
-          game_id: game.id,
-          resource_id: resource.id
-        }
+      const comment = await prisma.orm.public.game_comment.create({
+        content: '资源评论',
+        status: 1,
+        user_id: author.id,
+        game_id: game.id,
+        resource_id: resource.id
       })
-      const task = await prisma.moderation_task.create({
-        data: {
-          content_type: 'comment',
-          content_id: comment.id,
-          payload: {},
-          user_id: author.id
-        }
+      const task = await prisma.orm.public.moderation_task.create({
+        content_type: 'comment',
+        content_id: comment.id,
+        payload: {},
+        user_id: author.id
       })
 
       const result = await raceAgainst(
@@ -396,14 +389,14 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       expect(result).toEqual({})
       expect(
-        await prisma.game_comment.count({ where: { id: comment.id } })
+        await kunCount(prisma.orm.public.game_comment.where({ id: comment.id }))
       ).toBe(0)
       // 对手先认领了任务: 它已有结论, 留作历史
       expect(
-        await prisma.moderation_task.findUnique({
-          where: { id: task.id },
-          select: { status: true }
-        })
+        await prisma.orm.public.moderation_task
+          .where({ id: task.id })
+          .select('status')
+          .first()
       ).toEqual({ status: 'approved' })
     })
 
@@ -415,32 +408,26 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const author = await newUser()
       const game = await newGame(author.id)
       const resource = await newResource(author.id, game.id)
-      const comment = await prisma.game_comment.create({
-        data: {
-          content: '资源评论',
-          status: 2,
-          user_id: author.id,
-          game_id: game.id,
-          resource_id: resource.id
-        }
+      const comment = await prisma.orm.public.game_comment.create({
+        content: '资源评论',
+        status: 2,
+        user_id: author.id,
+        game_id: game.id,
+        resource_id: resource.id
       })
-      const rejected = await prisma.moderation_task.create({
-        data: {
-          content_type: 'comment',
-          content_id: comment.id,
-          payload: {},
-          status: 'rejected',
-          user_id: author.id
-        }
+      const rejected = await prisma.orm.public.moderation_task.create({
+        content_type: 'comment',
+        content_id: comment.id,
+        payload: {},
+        status: 'rejected',
+        user_id: author.id
       })
-      const appeal = await prisma.moderation_appeal.create({
-        data: {
-          content_type: 'comment',
-          content_id: comment.id,
-          payload: { text: '改过的评论' },
-          task_id: rejected.id,
-          user_id: author.id
-        }
+      const appeal = await prisma.orm.public.moderation_appeal.create({
+        content_type: 'comment',
+        content_id: comment.id,
+        payload: { text: '改过的评论' },
+        task_id: rejected.id,
+        user_id: author.id
       })
 
       const result = await raceAgainst(
@@ -464,10 +451,10 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       expect(result).toEqual({})
       // 对手先认领了申诉: 它已有结论, 留作历史
       expect(
-        await prisma.moderation_appeal.findUnique({
-          where: { id: appeal.id },
-          select: { status: true }
-        })
+        await prisma.orm.public.moderation_appeal
+          .where({ id: appeal.id })
+          .select('status')
+          .first()
       ).toEqual({ status: 'rejected' })
     })
 
@@ -479,41 +466,33 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const author = await newUser()
       const game = await newGame(author.id)
       const resource = await newResource(author.id, game.id)
-      const comment = await prisma.game_comment.create({
-        data: {
-          content: '资源评论',
-          status: 2,
-          user_id: author.id,
-          game_id: game.id,
-          resource_id: resource.id
-        }
+      const comment = await prisma.orm.public.game_comment.create({
+        content: '资源评论',
+        status: 2,
+        user_id: author.id,
+        game_id: game.id,
+        resource_id: resource.id
       })
-      const task = await prisma.moderation_task.create({
-        data: {
-          content_type: 'comment',
-          content_id: comment.id,
-          payload: {},
-          user_id: author.id
-        }
+      const task = await prisma.orm.public.moderation_task.create({
+        content_type: 'comment',
+        content_id: comment.id,
+        payload: {},
+        user_id: author.id
       })
       // 申诉挂在一条已被拒绝的任务上
-      const rejected = await prisma.moderation_task.create({
-        data: {
-          content_type: 'comment',
-          content_id: comment.id,
-          payload: {},
-          status: 'rejected',
-          user_id: author.id
-        }
+      const rejected = await prisma.orm.public.moderation_task.create({
+        content_type: 'comment',
+        content_id: comment.id,
+        payload: {},
+        status: 'rejected',
+        user_id: author.id
       })
-      const appeal = await prisma.moderation_appeal.create({
-        data: {
-          content_type: 'comment',
-          content_id: comment.id,
-          payload: { text: '改过的评论' },
-          task_id: rejected.id,
-          user_id: author.id
-        }
+      const appeal = await prisma.orm.public.moderation_appeal.create({
+        content_type: 'comment',
+        content_id: comment.id,
+        payload: { text: '改过的评论' },
+        task_id: rejected.id,
+        user_id: author.id
       })
 
       await expect(
@@ -524,10 +503,12 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       ).resolves.toEqual({})
 
       expect(
-        await prisma.moderation_task.count({ where: { id: task.id } })
+        await kunCount(prisma.orm.public.moderation_task.where({ id: task.id }))
       ).toBe(0)
       expect(
-        await prisma.moderation_appeal.count({ where: { id: appeal.id } })
+        await kunCount(
+          prisma.orm.public.moderation_appeal.where({ id: appeal.id })
+        )
       ).toBe(0)
     })
   })
@@ -541,12 +522,10 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const admin = await newAdmin()
       const author = await newUser()
       const game = await newGame(author.id)
-      const comment = await prisma.game_comment.create({
-        data: {
-          content: '公开的游戏级评论',
-          user_id: author.id,
-          game_id: game.id
-        }
+      const comment = await prisma.orm.public.game_comment.create({
+        content: '公开的游戏级评论',
+        user_id: author.id,
+        game_id: game.id
       })
 
       const result = await raceAgainst(
@@ -566,7 +545,9 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       // 游戏先删完, 屏蔽在锁下发现评论已经不在
       expect(result).toBe('未找到该评论')
-      expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
+      expect(
+        await kunCount(prisma.orm.public.game.where({ id: game.id }))
+      ).toBe(0)
     })
 
     it('作者删除自己的公开评论先钉住 game 行', async () => {
@@ -575,12 +556,10 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         await import('~/app/api/utils/__tests__/kunTestActor')
       const author = await newUser()
       const game = await newGame(author.id)
-      const comment = await prisma.game_comment.create({
-        data: {
-          content: '公开的游戏级评论',
-          user_id: author.id,
-          game_id: game.id
-        }
+      const comment = await prisma.orm.public.game_comment.create({
+        content: '公开的游戏级评论',
+        user_id: author.id,
+        game_id: game.id
       })
 
       const result = await raceAgainst(
@@ -602,7 +581,9 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       )
 
       expect(typeof result).toBe('string')
-      expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
+      expect(
+        await kunCount(prisma.orm.public.game.where({ id: game.id }))
+      ).toBe(0)
     })
 
     // 审核裁决与申诉处理自己先锁评论行、再调命令: 命令里的钉锁排在评论行之后就晚了,
@@ -612,24 +593,20 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         await import('~/server/moderation/apply')
       const author = await newUser()
       const game = await newGame(author.id)
-      const comment = await prisma.game_comment.create({
-        data: {
-          content: '待审的游戏级评论',
-          status: 1,
-          user_id: author.id,
-          game_id: game.id
-        }
+      const comment = await prisma.orm.public.game_comment.create({
+        content: '待审的游戏级评论',
+        status: 1,
+        user_id: author.id,
+        game_id: game.id
       })
-      const task = await prisma.moderation_task.create({
-        data: {
-          content_type: 'comment',
-          content_id: comment.id,
-          payload: {
-            v: 2,
-            segments: [{ label: '评论', kind: 'markdown', value: '待审' }]
-          },
-          user_id: author.id
-        }
+      const task = await prisma.orm.public.moderation_task.create({
+        content_type: 'comment',
+        content_id: comment.id,
+        payload: {
+          v: 2,
+          segments: [{ label: '评论', kind: 'markdown', value: '待审' }]
+        },
+        user_id: author.id
       })
 
       // 不抛死锁即可: 游戏先删完, 裁决在锁下发现评论已经不在
@@ -647,7 +624,9 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         () => applyModerationVerdict({ task, approved: true })
       )
 
-      expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
+      expect(
+        await kunCount(prisma.orm.public.game.where({ id: game.id }))
+      ).toBe(0)
     })
 
     it('通过隐藏评论的申诉先钉住 game 行', async () => {
@@ -655,31 +634,25 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const admin = await newAdmin()
       const author = await newUser()
       const game = await newGame(author.id)
-      const comment = await prisma.game_comment.create({
-        data: {
-          content: '被隐藏的游戏级评论',
-          status: 2,
-          user_id: author.id,
-          game_id: game.id
-        }
+      const comment = await prisma.orm.public.game_comment.create({
+        content: '被隐藏的游戏级评论',
+        status: 2,
+        user_id: author.id,
+        game_id: game.id
       })
-      const rejected = await prisma.moderation_task.create({
-        data: {
-          content_type: 'comment',
-          content_id: comment.id,
-          payload: {},
-          status: 'rejected',
-          user_id: author.id
-        }
+      const rejected = await prisma.orm.public.moderation_task.create({
+        content_type: 'comment',
+        content_id: comment.id,
+        payload: {},
+        status: 'rejected',
+        user_id: author.id
       })
-      const appeal = await prisma.moderation_appeal.create({
-        data: {
-          content_type: 'comment',
-          content_id: comment.id,
-          payload: { text: '改过的评论' },
-          task_id: rejected.id,
-          user_id: author.id
-        }
+      const appeal = await prisma.orm.public.moderation_appeal.create({
+        content_type: 'comment',
+        content_id: comment.id,
+        payload: { text: '改过的评论' },
+        task_id: rejected.id,
+        user_id: author.id
       })
 
       const result = await raceAgainst(
@@ -698,7 +671,9 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       // 游戏先删完, 申诉处理在锁下发现评论已经不在
       expect(typeof result).toBe('string')
-      expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
+      expect(
+        await kunCount(prisma.orm.public.game.where({ id: game.id }))
+      ).toBe(0)
     })
 
     // 钉锁靠的是 PostgreSQL 的两条行为: KEY SHARE 与 FOR NO KEY UPDATE 相容; 已经拿着 KEY
@@ -713,8 +688,10 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const game = await newGame(author.id)
       const [first, second] = await Promise.all(
         ['一', '二'].map((content) =>
-          prisma.game_comment.create({
-            data: { content, user_id: author.id, game_id: game.id }
+          prisma.orm.public.game_comment.create({
+            content,
+            user_id: author.id,
+            game_id: game.id
           })
         )
       )
@@ -785,7 +762,9 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         await gameDelete?.catch(() => undefined)
       }
 
-      expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
+      expect(
+        await kunCount(prisma.orm.public.game.where({ id: game.id }))
+      ).toBe(0)
     })
   })
 
@@ -799,13 +778,11 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const author = await newUser()
       const game = await newGame(author.id)
       const resource = await newResource(author.id, game.id)
-      const comment = await prisma.game_comment.create({
-        data: {
-          content: '资源评论',
-          user_id: author.id,
-          game_id: game.id,
-          resource_id: resource.id
-        }
+      const comment = await prisma.orm.public.game_comment.create({
+        content: '资源评论',
+        user_id: author.id,
+        game_id: game.id,
+        resource_id: resource.id
       })
 
       const result = await raceAgainst(
@@ -833,10 +810,12 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       expect(result).toEqual({})
       expect(
-        await prisma.game_resource.count({ where: { id: resource.id } })
+        await kunCount(
+          prisma.orm.public.game_resource.where({ id: resource.id })
+        )
       ).toBe(0)
       expect(
-        await prisma.game_comment.count({ where: { id: comment.id } })
+        await kunCount(prisma.orm.public.game_comment.where({ id: comment.id }))
       ).toBe(0)
     })
   })
@@ -849,11 +828,13 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const owner = await newUser()
       const fan = await newUser()
       const game = await newGame(owner.id)
-      const folder = await prisma.user_game_favorite_folder.create({
-        data: { name: 'lock order', user_id: fan.id }
+      const folder = await prisma.orm.public.user_game_favorite_folder.create({
+        name: 'lock order',
+        user_id: fan.id
       })
-      await prisma.user_game_favorite_folder_relation.create({
-        data: { folder_id: folder.id, game_id: game.id }
+      await prisma.orm.public.user_game_favorite_folder_relation.create({
+        folder_id: folder.id,
+        game_id: game.id
       })
       verifyHeaderCookieMock.mockResolvedValue({ uid: fan.id })
 
@@ -883,7 +864,9 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       // 游戏先删完, 取消收藏在锁下发现它已经不在
       expect(await response.json()).toBe('未找到 Galgame')
-      expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
+      expect(
+        await kunCount(prisma.orm.public.game.where({ id: game.id }))
+      ).toBe(0)
     })
 
     // 钉住之后同一条语句里触发器再把锁升到写锁: 游戏还在时照常取消
@@ -892,11 +875,13 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const owner = await newUser()
       const fan = await newUser()
       const game = await newGame(owner.id)
-      const folder = await prisma.user_game_favorite_folder.create({
-        data: { name: 'lock order', user_id: fan.id }
+      const folder = await prisma.orm.public.user_game_favorite_folder.create({
+        name: 'lock order',
+        user_id: fan.id
       })
-      await prisma.user_game_favorite_folder_relation.create({
-        data: { folder_id: folder.id, game_id: game.id }
+      await prisma.orm.public.user_game_favorite_folder_relation.create({
+        folder_id: folder.id,
+        game_id: game.id
       })
       verifyHeaderCookieMock.mockResolvedValue({ uid: fan.id })
 
@@ -913,10 +898,10 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       expect(await response.json()).toEqual({ added: false, isFavorite: false })
       expect(
-        await prisma.game.findUniqueOrThrow({
-          where: { id: game.id },
-          select: { favorite_count: true }
-        })
+        await prisma.orm.public.game
+          .where({ id: game.id })
+          .select('favorite_count')
+          .firstOrThrow()
       ).toEqual({ favorite_count: 0 })
     })
   })
@@ -931,11 +916,13 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const owner = await newUser()
       const fan = await newUser()
       const game = await newGame(owner.id)
-      const folder = await prisma.user_game_favorite_folder.create({
-        data: { name: 'lock order', user_id: fan.id }
+      const folder = await prisma.orm.public.user_game_favorite_folder.create({
+        name: 'lock order',
+        user_id: fan.id
       })
-      await prisma.user_game_favorite_folder_relation.create({
-        data: { folder_id: folder.id, game_id: game.id }
+      await prisma.orm.public.user_game_favorite_folder_relation.create({
+        folder_id: folder.id,
+        game_id: game.id
       })
 
       const result = await raceAgainst(
@@ -955,11 +942,13 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
 
       expect(result).toEqual({})
       expect(
-        await prisma.user_game_favorite_folder.count({
-          where: { id: folder.id }
-        })
+        await kunCount(
+          prisma.orm.public.user_game_favorite_folder.where({ id: folder.id })
+        )
       ).toBe(0)
-      expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
+      expect(
+        await kunCount(prisma.orm.public.game.where({ id: game.id }))
+      ).toBe(0)
     })
   })
 
@@ -972,24 +961,21 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       const author = await newUser()
       const fan = await newUser()
       const game = await newGame(author.id)
-      const comment = await prisma.game_comment.create({
-        data: {
-          content: '被点赞的评论',
-          user_id: author.id,
-          game_id: game.id
-        }
+      const comment = await prisma.orm.public.game_comment.create({
+        content: '被点赞的评论',
+        user_id: author.id,
+        game_id: game.id
       })
-      await prisma.user_game_comment_like_relation.create({
-        data: { user_id: fan.id, comment_id: comment.id }
+      await prisma.orm.public.user_game_comment_like_relation.create({
+        user_id: fan.id,
+        comment_id: comment.id
       })
-      const notice = await prisma.user_message.create({
-        data: {
-          type: 'like',
-          content: '赞了您的评论：被点赞的评论',
-          sender_id: fan.id,
-          recipient_id: author.id,
-          link: `/${game.unique_id}?tab=comments&commentId=${comment.id}`
-        }
+      const notice = await prisma.orm.public.user_message.create({
+        type: 'like',
+        content: '赞了您的评论：被点赞的评论',
+        sender_id: fan.id,
+        recipient_id: author.id,
+        link: `/${game.unique_id}?tab=comments&commentId=${comment.id}`
       })
       verifyHeaderCookieMock.mockResolvedValue({ uid: fan.id })
 
@@ -1027,7 +1013,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       // 评论先删完, 取消点赞在锁下发现它已经不在
       expect(await response.json()).toBe('未找到评论')
       expect(
-        await prisma.game_comment.count({ where: { id: comment.id } })
+        await kunCount(prisma.orm.public.game_comment.where({ id: comment.id }))
       ).toBe(0)
     })
   })
@@ -1082,9 +1068,13 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         )
 
         expect(result).toEqual({})
-        expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
         expect(
-          await prisma.moderation_task.count({ where: { user_id: author.id } })
+          await kunCount(prisma.orm.public.game.where({ id: game.id }))
+        ).toBe(0)
+        expect(
+          await kunCount(
+            prisma.orm.public.moderation_task.where({ user_id: author.id })
+          )
         ).toBe(0)
       }
     )
@@ -1116,13 +1106,19 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
         )
 
         expect(result).toEqual({})
-        expect(await prisma.game.count({ where: { id: game.id } })).toBe(0)
         expect(
-          await prisma.s3_deletion_outbox.count({ where: { s3_key: s3Key } })
+          await kunCount(prisma.orm.public.game.where({ id: game.id }))
+        ).toBe(0)
+        expect(
+          await kunCount(
+            prisma.orm.public.s3_deletion_outbox.where({ s3_key: s3Key })
+          )
         ).toBe(1)
       } finally {
         // 出箱行不随 user 级联
-        await prisma.s3_deletion_outbox.deleteMany({ where: { s3_key: s3Key } })
+        await prisma.orm.public.s3_deletion_outbox
+          .where({ s3_key: s3Key })
+          .deleteAndCount()
       }
     })
   })

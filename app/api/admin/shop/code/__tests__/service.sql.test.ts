@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { insertedRows } from '~/prisma/__tests__/support/sqlInsert'
 import {
   dataStatements,
-  expectSameClientTransaction
+  expectSameClientTransaction,
+  whereConjuncts
 } from '~/prisma/__tests__/support/sqlShape'
 import type { RecordedStatement } from '~/prisma/__tests__/support/sqlRecorder'
 
@@ -49,11 +50,7 @@ const onlyDelete = (statements: RecordedStatement[]) => {
   )
   // 不用库的时钟
   expect(sql).not.toMatch(/now\(\)|CURRENT_TIMESTAMP|LOCALTIMESTAMP/i)
-  const conjuncts = where
-    .replace(/^\((.*)\)$/, '$1')
-    .split(' AND ')
-    .map((conjunct) => conjunct.trim())
-  return { statement: deletes[0], conjuncts }
+  return { statement: deletes[0], conjuncts: whereConjuncts(deletes[0]) }
 }
 
 const valueOf = (statement: RecordedStatement, placeholder: string) =>
@@ -89,18 +86,18 @@ describe('clearShopCodes 发出的 SQL', () => {
     const { statement, conjuncts } = onlyDelete(statements)
     expect(conjuncts).toHaveLength(3)
     const offer = conjuncts.find((c) =>
-      /^"public"\."shop_code"\."offer_id" = \$\d+$/.test(c)
+      /^"shop_code"\."offer_id" = \$\d+$/.test(c)
     )
     const expiry = conjuncts.find((c) =>
-      /^"public"\."shop_code"\."expires_at" <= \$\d+$/.test(c)
+      /^"shop_code"\."expires_at" <= \$\d+$/.test(c)
     )
-    expect(conjuncts).toContain('"public"."shop_code"."claimed_at" IS NULL')
+    expect(conjuncts).toContain('"shop_code"."claimed_at" IS NULL')
     expect(offer).toBeDefined()
     expect(expiry).toBeDefined()
     expect(valueOf(statement, offer!.split(' = ')[1])).toBe(7)
-    // 无时区列上的 UTC 墙钟, 由 adapter 从 JS 的 Date 编码
+    // 无时区列上的 UTC 墙钟, 由 Prisma 从 JS 的 Date 编码
     expect(valueOf(statement, expiry!.split(' <= ')[1])).toBe(
-      '2026-12-12 03:04:05.678'
+      '2026-12-12T03:04:05.678'
     )
   })
 
@@ -113,9 +110,9 @@ describe('clearShopCodes 发出的 SQL', () => {
 
     const { statement, conjuncts } = onlyDelete(recorder.take())
     expect(conjuncts).toHaveLength(2)
-    expect(conjuncts).toContain('"public"."shop_code"."claimed_at" IS NULL')
+    expect(conjuncts).toContain('"shop_code"."claimed_at" IS NULL')
     const offer = conjuncts.find((c) =>
-      /^"public"\."shop_code"\."offer_id" = \$\d+$/.test(c)
+      /^"shop_code"\."offer_id" = \$\d+$/.test(c)
     )
     expect(valueOf(statement, offer!.split(' = ')[1])).toBe(7)
   })
@@ -170,7 +167,7 @@ describe('importShopCodes 发出的 SQL', () => {
       ['AAA-1', 'MMM-2', 'ZZZ-3'].map((code) => ({
         code,
         offer_id: 7,
-        expires_at: '2026-12-31 15:59:59.999'
+        expires_at: '2026-12-31T15:59:59.999'
       }))
     )
 

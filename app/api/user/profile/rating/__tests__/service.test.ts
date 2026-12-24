@@ -5,16 +5,19 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
   countMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     game_rating: {
-      findMany: findManyMock,
+      all: findManyMock,
       count: countMock
     }
-  }
-}))
+  })
+)
 
 import { getUserGameRating } from '~/app/api/user/profile/rating/service'
+import { kunModels } from '~/prisma/builder'
+import { whereOf } from '~/prisma/__tests__/support/queryShape'
+import { visibleWhere } from '~/server/content/visibility'
 
 const input = { uid: 42, page: 1, limit: 10 }
 
@@ -27,7 +30,7 @@ const ratingRow = (likes: number) => ({
   short_summary: '',
   spoiler_level: 'none',
   created: new Date('2026-01-01T00:00:00.000Z'),
-  _count: { like: likes }
+  like: likes
 })
 
 beforeEach(() => {
@@ -36,30 +39,30 @@ beforeEach(() => {
   countMock.mockResolvedValue(0)
 })
 
-// 关系 _count 会被 Prisma 编译成点赞表整表 GROUP BY (C15), 必须带 user_id 过滤才能走索引
-describe('用户评价点赞计数限定在页面用户的评价内', () => {
-  it('_count 带 game_rating.user_id 过滤', async () => {
-    await getUserGameRating(input, { uid: 42, role: 1 })
+describe('用户评价列表', () => {
+  it.each([42, 9])(
+    '只查页面用户的评价, 可见性按访问者 (%i) 判',
+    async (uid) => {
+      const viewer = { uid, role: 1 }
+      await getUserGameRating(input, viewer)
 
-    expect(findManyMock.mock.calls[0][0].include._count).toEqual({
-      select: { like: { where: { game_rating: { user_id: 42 } } } }
-    })
-  })
+      expect(findManyMock.mock.calls[0][0].where).toEqual({
+        user_id: 42,
+        ...whereOf(kunModels.game_rating, visibleWhere('rating', viewer))
+      })
+      expect(countMock.mock.calls[0][0]).toEqual({
+        where: findManyMock.mock.calls[0][0].where
+      })
+    }
+  )
 
-  it('他人视角同样按页面用户过滤', async () => {
-    await getUserGameRating(input, { uid: 9, role: 1 })
-
-    expect(findManyMock.mock.calls[0][0].include._count).toEqual({
-      select: { like: { where: { game_rating: { user_id: 42 } } } }
-    })
-  })
-
-  it('计数映射到 like', async () => {
+  it('点赞数映射到 like', async () => {
     findManyMock.mockResolvedValue([ratingRow(5)])
     countMock.mockResolvedValue(1)
 
     const { ratings } = await getUserGameRating(input, { uid: 9, role: 1 })
 
+    expect(findManyMock.mock.calls[0][0].include.like).toEqual({ count: true })
     expect(ratings[0].like).toBe(5)
   })
 })

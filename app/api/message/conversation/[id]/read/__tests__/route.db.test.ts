@@ -9,7 +9,11 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
 
 // 标已读与发送、删除会话交错时在真实 PostgreSQL 上的结果 (运行方式见
 // server/db/__tests__/dbContract.ts)。已读是一条不开事务的条件更新 (形状见同目录的
@@ -59,13 +63,15 @@ describe.skipIf(!dbContractUrl)('mark-read races on real PostgreSQL', () => {
     // 先收连接: 失败的用例可能还握着行锁, 不收的话下面的删除会一直等
     await Promise.all(clients.splice(0).map((client) => client.end()))
     // 会话与消息随 user 级联
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
+    await prisma.orm.public.user
+      .where((user) => user.id.in(createdUserIds))
+      .deleteAndCount()
     createdUserIds = []
     invalidateUnreadMock.mockReset()
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const connect = async () => {
@@ -76,12 +82,10 @@ describe.skipIf(!dbContractUrl)('mark-read races on real PostgreSQL', () => {
   }
 
   const newUser = async () => {
-    const user = await prisma.user.create({
-      data: {
-        name: randomUUID().slice(0, 17),
-        email: `${randomUUID()}@example.com`,
-        password: 'hash'
-      }
+    const user = await prisma.orm.public.user.select('id').create({
+      name: randomUUID().slice(0, 17),
+      email: `${randomUUID()}@example.com`,
+      password: 'hash'
     })
     createdUserIds.push(user.id)
     return user
@@ -119,17 +123,19 @@ describe.skipIf(!dbContractUrl)('mark-read races on real PostgreSQL', () => {
   // a 发给 b 的会话, b 已有 2 条未读
   const setup = async () => {
     const [a, b] = [await newUser(), await newUser()]
-    const conversation = await prisma.user_conversation.create({
-      data: { user_a_id: a.id, user_b_id: b.id, user_b_unread_count: 2 }
+    const conversation = await prisma.orm.public.user_conversation.create({
+      user_a_id: a.id,
+      user_b_id: b.id,
+      user_b_unread_count: 2
     })
     return { a, b, conversationId: conversation.id }
   }
 
   const unreadCounts = (id: number) =>
-    prisma.user_conversation.findUnique({
-      where: { id },
-      select: { user_a_unread_count: true, user_b_unread_count: true }
-    })
+    prisma.orm.public.user_conversation
+      .where({ id })
+      .select('user_a_unread_count', 'user_b_unread_count')
+      .first()
 
   const markRead = (uid: number, conversationId: number) => {
     verifyHeaderCookieMock.mockResolvedValue({ uid })

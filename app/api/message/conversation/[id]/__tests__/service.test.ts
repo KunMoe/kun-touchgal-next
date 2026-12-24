@@ -24,27 +24,27 @@ const {
 
 // 写入 mock 只挂在 tx 客户端上: create 或递增退回顶层 prisma 直调 (非事务) 时
 // 用例会因 undefined 直接崩. 回调正常返回即提交, 只有抛出才回滚
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     user_conversation: {
-      findUnique: conversationFindUniqueMock
+      first: conversationFindUniqueMock
     },
     user_private_message: {
-      findMany: privateMessageFindManyMock,
+      all: privateMessageFindManyMock,
       count: privateMessageCountMock,
-      findUnique: privateMessageFindUniqueMock,
-      update: privateMessageUpdateMock
+      first: privateMessageFindUniqueMock,
+      updateFirst: privateMessageUpdateMock
     },
-    $transaction: async (callback: (tx: unknown) => unknown) => {
+    transaction: async (callback: (tx: unknown) => unknown) => {
       const result = await callback({
-        user_conversation: { update: conversationUpdateMock },
+        user_conversation: { updateFirst: conversationUpdateMock },
         user_private_message: { create: privateMessageCreateMock }
       })
       txState.committed = true
       return result
     }
-  }
-}))
+  })
+)
 
 vi.mock('~/server/message/unread/cache', () => ({
   invalidateUnread: invalidateUnreadMock

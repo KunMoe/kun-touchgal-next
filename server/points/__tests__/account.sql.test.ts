@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Prisma } from '~/prisma/generated/prisma/client'
 import { insertedRows } from '~/prisma/__tests__/support/sqlInsert'
 import {
   dataStatements,
   expectFlatConditionalUpdate,
-  expectSameClientTransaction
+  expectSameClientTransaction,
+  whereConjuncts
 } from '~/prisma/__tests__/support/sqlShape'
 import type { KunTx } from '~/prisma/index'
 
@@ -45,15 +45,8 @@ const LEDGER_DELETE = /^DELETE FROM "public"\."point_ledger"/
 
 const collapse = (sql: string) => sql.replace(/\s+/g, ' ').trim()
 
-// 不带 select 的 update 会 RETURNING user 的全部列, 映射要求每一列都在。这里不看返回值,
-// 列名取自生成的 client (user 加列之后不用跟着改), 值一律给 null
-const anyUserRow = () =>
-  Object.fromEntries(
-    Object.values(Prisma.UserScalarFieldEnum).map((column) => [column, null])
-  )
-
 const inTransaction = (run: (tx: KunTx) => Promise<unknown>) =>
-  recorder.prisma.$transaction((tx) => run(tx))
+  recorder.prisma.transaction((tx) => run(tx))
 
 interface LedgerRow {
   user_id: number
@@ -148,7 +141,7 @@ describe('有守卫的写者: 平铺 WHERE 的条件 UPDATE, 命中才记流水'
     }
     expect(bound(/"user"\."moemoepoint" >= \$(\d+)/)).toBe(37)
     expect(
-      bound(/SET "moemoepoint" = \("public"\."user"\."moemoepoint" - \$(\d+)\)/)
+      bound(/SET "moemoepoint" = \("user"\."moemoepoint" - \$(\d+)::int4\)/)
     ).toBe(37)
   })
 })
@@ -180,7 +173,11 @@ describe('无守卫的写者: 余额 UPDATE 之后同一个事务里一条流水
       ]
     }
   ])('$name', async ({ run, rows }) => {
-    recorder.reply(USER_UPDATE, ...rows.map(() => ({ rows: [anyUserRow()] })))
+    // 只取回 id: 余额 UPDATE 命中 0 行 (用户不存在) 时整个事务回滚
+    recorder.reply(
+      USER_UPDATE,
+      ...rows.map(({ user_id }) => ({ rows: [{ id: user_id }] }))
+    )
 
     await inTransaction(run)
 
@@ -217,7 +214,7 @@ describe('取消点赞: 先扣余额, 再在同一个事务里抵消或记流水
     inTransaction((tx) => reverseCredit(tx, UID, 'like_received'))
 
   beforeEach(() => {
-    recorder.reply(USER_UPDATE, { rows: [anyUserRow()] })
+    recorder.reply(USER_UPDATE, { rows: [{ id: UID }] })
   })
 
   it('有近期的「被点赞」: 按 id 倒序取一行, 按主键删掉, 没有 INSERT', async () => {
@@ -234,13 +231,11 @@ describe('取消点赞: 先扣余额, 再在同一个事务里抵消或记流水
       LEDGER_DELETE
     ])
     const sql = collapse(select.sql)
-    expect(sql).toMatch(/ ORDER BY "public"\."point_ledger"\."id" DESC LIMIT /)
+    expect(sql).toMatch(/ ORDER BY "point_ledger"\."id" DESC LIMIT 1$/)
     expect(sql).not.toMatch(/"created" [<>]/)
-    expect(select.values.slice(0, 3)).toEqual([UID, 'like_received', 1])
-    expect(collapse(removal.sql)).toMatch(
-      /WHERE \("public"\."point_ledger"\."id" = \$1/
-    )
-    expect(removal.values[0]).toBe(31)
+    expect(select.values).toEqual([UID, 'like_received', 1])
+    expect(whereConjuncts(removal)).toEqual(['"point_ledger"."id" = $1'])
+    expect(removal.values).toEqual([31])
   })
 
   it('没有可抵消的: 记一行「被取消点赞」', async () => {

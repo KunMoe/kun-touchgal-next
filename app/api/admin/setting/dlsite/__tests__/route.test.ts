@@ -52,10 +52,10 @@ const transactionClient = {
   admin_log: { create: createLogMock }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    admin_setting: { findUnique: findSettingMock },
-    $transaction: async (
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    admin_setting: { first: findSettingMock },
+    transaction: async (
       run: (tx: typeof transactionClient) => Promise<unknown>
     ) => {
       events.push('transaction-start')
@@ -63,8 +63,8 @@ vi.mock('~/prisma/index', () => ({
       events.push('transaction-commit')
       return result
     }
-  }
-}))
+  })
+)
 
 import { GET, PUT } from '~/app/api/admin/setting/dlsite/route'
 import {
@@ -161,9 +161,9 @@ describe('PUT /api/admin/setting/dlsite', () => {
 
     await expect(response.json()).resolves.toEqual({})
     expect(upsertSettingMock).toHaveBeenCalledWith({
-      where: { key: 'dlsite' },
       create: { key: 'dlsite', value: savedConfig },
-      update: { value: savedConfig }
+      update: { value: savedConfig },
+      conflictOn: ['key']
     })
     expect(setKvMock).toHaveBeenCalledWith(
       REDIS_KEY,
@@ -228,9 +228,9 @@ describe('PUT /api/admin/setting/dlsite', () => {
       couponLink: 'https://example.com/coupon/\ufffd'
     }
     expect(upsertSettingMock).toHaveBeenCalledWith({
-      where: { key: 'dlsite' },
       create: { key: 'dlsite', value: written },
-      update: { value: written }
+      update: { value: written },
+      conflictOn: ['key']
     })
     expect(setKvMock).toHaveBeenCalledWith(
       REDIS_KEY,

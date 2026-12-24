@@ -20,10 +20,11 @@ export const fetchGalgameCardsByIds = async (
     return []
   }
 
-  const rows = await prisma.game.findMany({
-    where: { AND: [{ id: { in: ids } }, toGameWhere(visibility)] },
-    select: GalgameCardSelectField
-  })
+  const rows = await prisma.orm.public.game
+    .where((game) => game.id.in(ids))
+    .where(toGameWhere(visibility))
+    .with(GalgameCardSelectField)
+    .all()
   const rowById = new Map(rows.map((row) => [row.id, row]))
 
   const dropped = ids.filter((id) => !rowById.has(id))

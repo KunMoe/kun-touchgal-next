@@ -1,3 +1,11 @@
+import {
+  isPatternMissing,
+  isPrismaLookup,
+  isPrismaWrite,
+  isUnorderedLimit,
+  kunTypeServices
+} from './prismaTypes.mjs'
+
 // 跨文件承重不变量的注册表 (T40): 一条不变量一个规则 id。
 //
 // 为什么不写成 eslint.config.mjs 里的核心 no-restricted-imports / no-restricted-syntax:
@@ -19,15 +27,39 @@
  *   ignores?: string[],
  *   enforce:
  *     | { kind: 'import', sources: (string | RegExp)[], importNames?: string[], allowTypeImports?: boolean }
- *     | { kind: 'syntax', selectors: string[], strings?: RegExp[] },
+ *     | {
+ *         kind: 'syntax',
+ *         selectors?: string[],
+ *         strings?: RegExp[],
+ *         prisma?: {
+ *           writes?: import('./prismaTypes.mjs').KunWriteMatcher,
+ *           lookups?: { model: string, columns: string[] },
+ *           patterns?: { methods: string[], brand: string },
+ *           orderedLimit?: true
+ *         }
+ *       },
  *   examples: { file: string, bad: string[], good: string[] }
  * }} KunInvariant
  */
 // syntax 类的 strings: 字符串字面量与模板字符串命中任一正则即报。模板字符串按「各段文本用占位符
-// $1 接起来」的整串匹配, 一句 SQL 被插值切成几段时关键字与列名仍在同一串里; 选择器只能逐段匹配
+// $1 接起来」的整串匹配, 一句 SQL 被插值切成几段时关键字与列名仍在同一串里; 选择器只能逐段匹配。
+// prisma: 按类型认 Prisma 的调用 (lint/prismaTypes.mjs), 链怎么拆、集合取了什么别名都一样。这几项要
+// 类型信息, 类型服务由 lint/kunTypeAware.mjs 的配置块打开; 只在 .ts / .tsx 上看
 
-// inv-search-03 / 04 的成员名。Index 自己的 update / delete (改主键、删索引) 与 Prisma delegate
-// 的方法同名, 按名字认不出来, 不在表里
+// 按类型执法的样例要有真的类型: 带着真实的导入, 落在磁盘上有的文件里 (类型服务只认 tsconfig 收进来的
+// 文件)。这是个没有人导入的叶子, 内容换成样例不牵动别的文件
+export const TYPED_EXAMPLE_FILE = 'app/api/health/route.ts'
+/** @type {(...expressions: string[]) => string[]} */
+const typedExamples = (...expressions) =>
+  expressions.map(
+    (expression) => `import { kunSql, kunTables } from '~/prisma/builder'
+import type { KunUpdate } from '~/prisma/builder'
+import type { KunTx } from '~/prisma'
+export const run = async (tx: KunTx, id: number) => ${expression}`
+  )
+
+// inv-search-03 / 04 的成员名。Index 自己的 update / delete (改主键、删索引) 与 Map、Set 等的
+// 方法同名, 按名字认不出来, 不在表里
 const MEILI_DOCUMENT_WRITE =
   '/^(addDocuments|addDocumentsFromString|addDocumentsInBatches|updateDocuments|updateDocumentsByFunction|updateDocumentsFromString|updateDocumentsInBatches|deleteDocument|deleteDocuments|deleteAllDocuments)$/'
 const MEILI_INDEX_ADMIN =
@@ -37,9 +69,8 @@ const MEILI_INDEX_ADMIN =
 // 不能出现斜杠, 写成 \x2F
 const APP_SOURCE = '/^(~\\x2F|\\.\\x2F|(\\.\\.\\x2F)+)app\\x2F/'
 
-// inv-content-05/06 共用。三张内容表的 Prisma delegate 名, user 上的同名关系字段与 _count 计数也叫这个名字
-const CONTENT_DELEGATE = '/^game_(comment|rating|resource)$/'
-const CONTENT_UPDATE_METHODS = 'update|updateMany|updateManyAndReturn|upsert'
+// inv-content-05/06 共用
+const CONTENT_MODELS = ['game_comment', 'game_rating', 'game_resource']
 
 // inv-richtext-02: 能拿到 createRoot / hydrateRoot 的入口。react-dom/profiling 导出同样两个函数,
 // next/dist/compiled 是 Next 给 react-dom 起的别名目标。分隔符写成 . 是为了不在选择器里转义斜杠
@@ -56,66 +87,12 @@ const keyIs = (re) => `:matches([key.name=${re}], [key.value=${re}])`
 const keyOrTemplateIs = (re) =>
   `:matches([key.name=${re}], [key.value=${re}], [key.quasis.0.value.cooked=${re}])`
 
-// delegate 一旦离开 `<obj>.<delegate>.<method>(...)` 的形状 (解构、别名、计算属性访问、当参数传走、
-// 把方法取下来另调), 调用点上就没有方法名, 按方法名写的选择器看不到。所以直接报引用本身, 读也算。
-// 只放行几种父节点: 被调用的非计算成员; methods 以外的非计算成员 (findMany、count …, 取值不调用也行);
-// for…of 的右侧 (delegate 不可迭代, 只可能是 user.game_resource 这类已加载的关系数组)。
-// _count.game_resource 与从 _count 里解构出来的都是关系计数, 不是 delegate
-const detachedContentDelegate = (methods) => [
-  `MemberExpression[computed=true]:matches([property.value=${CONTENT_DELEGATE}], [property.quasis.0.value.cooked=${CONTENT_DELEGATE}])`,
-  `ObjectPattern > Property${keyOrTemplateIs(CONTENT_DELEGATE)}:not(VariableDeclarator:matches([init.property.name='_count'], [init.name='_count']) > ObjectPattern > Property, Property[key.name='_count'] > ObjectPattern > Property)`,
-  `MemberExpression[computed=false][property.name=${CONTENT_DELEGATE}]:not([object.property.name='_count'], [object.name='_count'], ForOfStatement > MemberExpression.right, CallExpression > MemberExpression.callee[computed=false] > MemberExpression.object, MemberExpression[computed=false][property.name!=/^(${methods})$/] > MemberExpression.object)`
-]
-
 // raw SQL 里的三张内容表: 可带 schema 前缀与双引号; 表名后不得紧挨标识符字符, 不误伤
 // game_rating_stat、game_resource_link 这类同前缀的表
 const CONTENT_TABLE = String.raw`(?:"?\w+"?\.)?"?game_(?:comment|rating|resource)\b"?`
 // SET 列表到 WHERE / RETURNING 为止: 只在条件或返回列里出现的 status 不算写。单引号字符串整段跳过, 且引号
 // 只能这样成对消耗: SET note = 'where' 不会提前截断, 也拼不出跨过 WHERE 的假配对 ('a' WHERE b = 'c')
 const SET_STATUS = String.raw`SET\b(?:'[^']*'|(?!\b(?:WHERE|RETURNING)\b)[^'])*?\bstatus\b`
-
-// 行内对象字面量; 外面包一层 TS 的 as / satisfies 也算 (只有类型, 运行时就是这个字面量), 包着别的表达式不算
-const NOT_INLINE_VALUE =
-  ":not([value.type='ObjectExpression'], [value.type=/^TS(As|Satisfies)Expression$/][value.expression.type='ObjectExpression'])"
-const inlineObjectOf = (slot) =>
-  `:matches(${slot} > ObjectExpression, ${slot} > :matches(TSAsExpression, TSSatisfiesExpression) > ObjectExpression)`
-
-// update* 的写入体在 data, upsert 的在 update。upsert 的 create 与 create() 一样是插入时的初始状态
-// (评论、评价、资源的创建入口都在 server/content 之外写初始 status), 不归本条管
-const CONTENT_UPDATE = `CallExpression[callee.property.name=/^(${CONTENT_UPDATE_METHODS})$/][callee.object.property.name=${CONTENT_DELEGATE}]`
-const PAYLOAD_KEY = keyIs('/^(data|update)$/')
-const STATUS_KEY = keyIs('/^status$/')
-const PAYLOAD_SLOT = `${CONTENT_UPDATE} > ObjectExpression > Property${PAYLOAD_KEY}`
-const PAYLOAD = inlineObjectOf(PAYLOAD_SLOT)
-// 写入体里这些键下面是过滤条件 (where、deleteMany 的参数) 或只能插入的写入体 (create、createMany),
-// 其中的 status 与关系字段都不是对已有行的修改。只认 scope 以内的这些键
-const outsideFilterOrInsert = (scope) =>
-  `:not(${scope} Property${keyIs('/^(where|deleteMany|create|createMany)$/')} *)`
-
-// 嵌套写: 任意 delegate 的 update / upsert 写入体里, 指向三张内容表的关系字段 (由 prisma/schema 推出,
-// 这些字段名在 schema 里没有指向别的表的同名字段)。下挂 delete / deleteMany 是物理删除 (05),
-// 下挂 update / updateMany / upsert 能改 status (06)。create 不收: 插入的写入体只接受 create / connect 类操作。
-// 关系字段出现在非内容表的写入体里时没有别的检查拦计算键, 所以连模板字符串键也认
-// lint/__tests__ 按 prisma/schema 核对这份清单: 新增或改名的关系字段会让测试变红
-export const CONTENT_RELATION_FIELDS = [
-  'comment',
-  'parent',
-  'game_comment',
-  'game_rating',
-  'game_resource',
-  'rating',
-  'reply',
-  'resource'
-]
-const CONTENT_RELATION = `/^(${CONTENT_RELATION_FIELDS.join('|')})$/`
-const WRITE_ROOT = `CallExpression[callee.property.name=/^(update|upsert)$/] > ObjectExpression > Property${PAYLOAD_KEY}`
-const RELATION_WRITE = `${WRITE_ROOT} Property${keyOrTemplateIs(CONTENT_RELATION)}${outsideFilterOrInsert(WRITE_ROOT)}`
-// 关系字段的值必须是行内对象字面量且操作名字面可见, 否则藏得住 deleteMany / updateMany
-const hiddenRelationWrite = [
-  `${RELATION_WRITE}:not([value.type='ObjectExpression'])`,
-  `${RELATION_WRITE} > ObjectExpression > :matches(SpreadElement, Property[computed=true])`
-]
-const NESTED_UPDATE = `${RELATION_WRITE} > ObjectExpression > Property${keyIs('/^(update|updateMany|upsert)$/')}`
 
 // inv-authz-01/03 共用。角色值: 名为 role / userRole / currentUserRole 的裸标识符, 或属性名是这三个之一的成员访问
 // (含可选链 r.user?.role、a?.b.role 与字符串键 x['role'])
@@ -144,12 +121,16 @@ const ROLE_KEY =
   ":matches([computed=false][key.name='role'], [key.value='role'])"
 
 // inv-auth-04。user 表上的凭据与权限列: 写它们要与安全戳在同一条语句里 (securityEvents.ts)
-const CREDENTIAL_COLUMNS =
-  'password|email|enable_2fa|two_factor_secret|two_factor_backup|role|status|security_stamp'
-const USER_UPDATE = `CallExpression[callee.property.name=/^(update|updateMany|updateManyAndReturn|upsert)$/][callee.object.property.name='user']`
-const USER_PAYLOAD = inlineObjectOf(
-  `${USER_UPDATE} > ObjectExpression > Property${keyIs('/^(data|update)$/')}`
-)
+const CREDENTIAL_COLUMNS = [
+  'password',
+  'email',
+  'enable_2fa',
+  'two_factor_secret',
+  'two_factor_backup',
+  'role',
+  'status',
+  'security_stamp'
+]
 
 // inv-route-01。Route Handler 的导出名 (Next 认的 HTTP 方法) 与入口构造器
 const HTTP_METHOD = '/^(GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)$/'
@@ -178,18 +159,6 @@ const HTTP_METHODS = [
 const RESOURCE_CACHE_HELPER =
   '/^(invalidateGameResourceDetailCache|invalidateResourceListCache|invalidateUserPendingResourceCache)$/'
 
-// inv-identity-02。user 表按 where 定位行的调用: 读查询, 以及按唯一键定位一行的 update / upsert /
-// delete (where: { email } 就是一次大小写敏感的 findUnique)。updateMany / deleteMany 不收: 它们的
-// where 是写入的前置条件 (改邮箱以旧邮箱为条件的 CAS), 不是找人
-const USER_LOCATE = `CallExpression[callee.property.name=/^(findFirst|findFirstOrThrow|findUnique|findUniqueOrThrow|findMany|count|aggregate|groupBy|update|upsert|delete)$/][callee.object.property.name='user']`
-const USER_WHERE = `${USER_LOCATE} > ObjectExpression > Property${keyIs('/^where$/')} > ObjectExpression`
-// where 顶层的 name / email, 以及 AND / OR / NOT 里任意深度的; 关系过滤 (game: { some: { name } })
-// 里的 name 是别的表的列, 不算
-const USER_WHERE_IDENTIFIERS = [
-  `${USER_WHERE} > Property${keyIs('/^(name|email)$/')}`,
-  `${USER_WHERE} > Property${keyIs('/^(AND|OR|NOT)$/')} Property${keyIs('/^(name|email)$/')}`
-]
-
 // inv-list-01。服务端实体上会被复制进叶子组件 useState 的点赞字段
 const USE_STATE_CALL =
   "CallExpression:matches([callee.name='useState'], [callee.property.name='useState'])"
@@ -201,33 +170,16 @@ const COERCE_OBJECT =
 const COERCE_INIT =
   "[init.type='MemberExpression'][init.computed=false][init.property.name='coerce'], [init.type='MemberExpression'][init.property.value='coerce']"
 
-// inv-points-01。任意 delegate 的写入调用, 写入体在 data (update* / create*) 或 upsert 的 update / create;
-// 写入体里任意深度 (嵌套写) 的 moemoepoint 键都算, 嵌套写自己的 where 里的不算
-const POINT_WRITE_CALL =
-  'CallExpression[callee.property.name=/^(update|updateMany|updateManyAndReturn|upsert|create|createMany|createManyAndReturn)$/]'
-const POINT_PAYLOAD = `${POINT_WRITE_CALL} > ObjectExpression > Property${keyIs('/^(data|update|create)$/')}`
-const POINT_KEY = `Property${keyOrTemplateIs("'moemoepoint'")}`
-// raw SQL: SET 列表到 WHERE / RETURNING 为止 (写法同 SET_STATUS), 以及 INSERT 的列清单
+// inv-status-01。Prisma 的条件: <x>.status.eq(…)、.in([…]) 一类
+const STATUS_CONDITION =
+  "CallExpression[callee.object.property.name='status'][callee.property.name=/^(eq|neq|in|notIn|gt|gte|lt|lte)$/]"
+
+// inv-points-01。raw SQL: SET 列表到 WHERE / RETURNING 为止 (写法同 SET_STATUS), 以及 INSERT 的列清单
 const SET_POINTS = String.raw`SET\b(?:'[^']*'|(?!\b(?:WHERE|RETURNING)\b)[^'])*?\bmoemoepoint\b`
 const INSERT_POINTS = String.raw`\bINSERT\s+INTO\s+[\w".]+\s*\([^)]*\bmoemoepoint\b`
 
-// 按表归属的写者 (inv-audit-01 的 admin_log、inv-points-02 的 point_ledger)。表的 delegate 一旦
-// 不是「后面跟着读方法的非计算成员」就报: 写方法的调用 (含换行写的 prisma.admin_log⏎.create)、
-// 取引用、解构、计算属性访问都在内。_count.<表> 与 for…of 的右侧是关系计数 / 已加载的关系数组,
-// 不是 delegate (同 detachedContentDelegate)。嵌套写: user 上的反向关系与表同名, 经
-// user.update({ data: { <表>: { create … } } }) 同样写得进这张表 (关系字段与表同名由
-// lint/__tests__ 按 prisma/schema 核对)。raw SQL 只认写语句; 表名后不得紧挨标识符字符,
-// point_ledger_user_id_id_idx 这类同前缀的名字不算
-const OWNED_TABLE_READ_METHODS =
-  'findMany|findFirst|findFirstOrThrow|findUnique|findUniqueOrThrow|count|aggregate|groupBy'
-const OWNED_TABLE_NESTED_WRITES =
-  'create|createMany|connectOrCreate|connect|set|disconnect|delete|deleteMany|update|updateMany|upsert'
-const ownedTableDelegateUse = (table) => [
-  `MemberExpression[computed=false][property.name='${table}']:not([object.property.name='_count'], [object.name='_count'], ForOfStatement > MemberExpression.right, MemberExpression[computed=false][property.name=/^(${OWNED_TABLE_READ_METHODS})$/] > MemberExpression.object)`,
-  `MemberExpression[computed=true]:matches([property.value='${table}'], [property.quasis.0.value.cooked='${table}'])`,
-  `ObjectPattern > Property${keyOrTemplateIs(`'${table}'`)}:not(VariableDeclarator:matches([init.property.name='_count'], [init.name='_count']) > ObjectPattern > Property, Property[key.name='_count'] > ObjectPattern > Property)`,
-  `Property${keyOrTemplateIs(`'${table}'`)} > ObjectExpression > Property${keyIs(`/^(${OWNED_TABLE_NESTED_WRITES})$/`)}`
-]
+// 按表归属的写者 (inv-audit-01 的 admin_log、inv-points-02 的 point_ledger): raw SQL 只认写语句,
+// 表名后不得紧挨标识符字符, point_ledger_user_id_id_idx 这类同前缀的名字不算
 const ownedTableRawWrite = (table) =>
   new RegExp(
     String.raw`\b(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE(?:\s+TABLE)?|MERGE\s+INTO)\s+(?:ONLY\s+)?(?:"?\w+"?\.)?"?${table}\b`,
@@ -239,10 +191,6 @@ const AUDIT_ENTRY_NAME = '/^record(Admin|System)Audit$/'
 const AUDIT_ENTRY_CALL = `CallExpression:matches([callee.name=${AUDIT_ENTRY_NAME}], [callee.property.name=${AUDIT_ENTRY_NAME}])`
 // 失败只被记一行日志的位置: kunTx 的提交后 / 回滚后回调 (server/db/tx.ts 的 settle)、next 的 after()
 const AUDIT_DEFERRED = `CallExpression:matches([callee.property.name=/^(afterCommit|onRollback)$/], [callee.name='after'])`
-
-// inv-page-01。分页原语的调用: 直接按名字调, 或经命名空间 (page.kunPageSlice)
-const PAGE_SLICE_NAME = '/^kun(Page|Offset)Slice$/'
-const PAGE_SLICE_CALL = `CallExpression:matches([callee.name=${PAGE_SLICE_NAME}], [callee.property.name=${PAGE_SLICE_NAME}])`
 
 // inv-body-01。Request 上会把整段请求体收进内存的成员; 按变量名认 req / request (仓库里
 // Request 参数只有这两种写法), 外面包一层 as / 非空断言也算, 以及 kunRoute 上下文里的 ctx.req
@@ -257,12 +205,6 @@ const ENTER_LITERAL =
 // inv-motion-01。滚动方式字面量: 字符串或不带插值的模板字符串
 const SMOOTH_LITERAL =
   ":matches(Literal[value='smooth'], TemplateLiteral[quasis.length=1][quasis.0.value.cooked='smooth'])"
-
-// inv-db-01。Prisma 的大小写不敏感匹配选项: 字符串、无插值模板串、Prisma.QueryMode.insensitive,
-// 以及外层包了一层 as / satisfies / 类型断言的写法
-const insensitiveModeAt = (slot) =>
-  `:matches([${slot}.type='Literal'][${slot}.value='insensitive'], [${slot}.type='TemplateLiteral'][${slot}.quasis.length=1][${slot}.quasis.0.value.cooked='insensitive'], [${slot}.type='MemberExpression'][${slot}.computed=false][${slot}.property.name='insensitive'], [${slot}.type='MemberExpression'][${slot}.computed=true][${slot}.property.value='insensitive'])`
-const INSENSITIVE_MODE_PROP = `Property${keyOrTemplateIs("'mode'")}:matches(${insensitiveModeAt('value')}, [value.type=/^(TSAsExpression|TSSatisfiesExpression|TSTypeAssertion)$/]${insensitiveModeAt('value.expression')})`
 
 /** @type {KunInvariant[]} */
 export const KUN_INVARIANTS = [
@@ -428,16 +370,10 @@ export const KUN_INVARIANTS = [
       '删除要在行锁下复检状态, 并按固定顺序清理通知、审核任务、申诉、孤儿举报与出箱; 入口各写一份时曾反复漏步 (举报与申诉删评论不清通知, 申诉驳回删资源不清评论派生物)',
     removeWhen: '三张内容表的删除改由数据库外键与触发器完整承载',
     files: ['app/**/*.ts', 'server/**/*.ts', 'migration/**/*.ts'],
-    // 测试做不了生产写入, 却常要 mock / 断言这些方法 (vi.spyOn(prisma.game_comment, …))
+    // 测试做不了生产写入, 却常要摆数据、清数据
     ignores: ['server/content/**', '**/__tests__/**'],
     enforce: {
       kind: 'syntax',
-      selectors: [
-        `CallExpression[callee.property.name=/^(delete|deleteMany)$/][callee.object.property.name=${CONTENT_DELEGATE}]`,
-        ...detachedContentDelegate('delete|deleteMany'),
-        `${RELATION_WRITE} > ObjectExpression > Property${keyIs('/^(delete|deleteMany)$/')}`,
-        ...hiddenRelationWrite
-      ],
       strings: [
         new RegExp(
           String.raw`\bDELETE\s+FROM\s+(?:ONLY\s+)?${CONTENT_TABLE}`,
@@ -445,92 +381,53 @@ export const KUN_INVARIANTS = [
         ),
         // 表清单只由标识符、引号、点、逗号与空白组成
         new RegExp(String.raw`\bTRUNCATE\s[\w\s".,]*?${CONTENT_TABLE}`, 'i')
-      ]
+      ],
+      prisma: { writes: { models: CONTENT_MODELS, kinds: ['delete'] } }
     },
     examples: {
-      file: 'app/api/kunInvariantExample.ts',
-      bad: [
-        'export const run = (tx: any) => tx.game_comment.deleteMany({ where: { id: 1 } })',
-        'export const run = (prisma: any) => prisma.game_resource.delete({ where: { id: 1 } })',
-        'export const run = (tx: any) => { const { game_comment } = tx; return game_comment.deleteMany({ where: { id: 1 } }) }',
-        "export const run = (tx: any) => { const { ['game_resource']: resources } = tx; return resources.deleteMany({ where: { id: 1 } }) }",
-        'export const run = (tx: any) => { const { [`game_comment`]: comments } = tx; return comments.deleteMany({ where: { id: 1 } }) }',
-        'export const run = (tx: any) => { const comments = tx.game_comment; return comments.delete({ where: { id: 1 } }) }',
-        "export const run = (tx: any) => tx['game_comment'].delete({ where: { id: 1 } })",
-        'export const run = (tx: any) => tx[`game_rating`].deleteMany({ where: { id: 1 } })',
-        'export const run = (tx: any) => purgeAll(tx.game_resource)',
-        "export const run = (tx: any) => tx.game_comment['delete']({ where: { id: 1 } })",
-        'export const run = (tx: any) => { const remove = tx.game_comment.delete; return remove({ where: { id: 1 } }) }',
-        'export const run = (tx: any, id: number) => tx.$executeRaw`DELETE FROM game_comment WHERE id = ${id}`',
-        'export const run = (tx: any, id: number) => tx.$executeRawUnsafe(\'delete from only "public"."game_resource" where id = $1\', id)',
-        'export const run = (tx: any) => tx.$executeRaw`TRUNCATE game_report, game_rating`',
-        'export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { comment: { deleteMany: {} } } })',
-        'export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { reply: { deleteMany: {} } } })',
-        'export const run = (tx: any) => tx.game_report.update({ where: { id: 1 }, data: { comment: { delete: true } } })',
-        'export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { parent: { delete: true } } })',
-        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { game_comment: { deleteMany: {} } } })',
-        'export const steps = (tx: any) => ({ create: () => tx.game.update({ where: { id: 1 }, data: { comment: { deleteMany: {} } } }) })',
-        "export const run = (tx: any) => tx.user.upsert({ where: { id: 1 }, create: { name: 'x' }, update: { game_rating: { deleteMany: { game_id: 1 } } } })",
-        'export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { resource: { update: { where: { id: 2 }, data: { comment: { deleteMany: {} } } } } } })',
-        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { ['resource']: { deleteMany: {} } } })",
-        'export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { [`rating`]: { deleteMany: {} } } })',
-        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { comment: { 'deleteMany': {} } } })",
-        'export const run = (tx: any, ops: any) => tx.game.update({ where: { id: 1 }, data: { comment: ops } })',
-        'export const run = (tx: any, ops: any) => tx.game.update({ where: { id: 1 }, data: { rating: { ...ops } } })',
-        'export const run = (tx: any, op: string) => tx.game.update({ where: { id: 1 }, data: { rating: { [op]: {} } } })'
-      ],
-      good: [
-        'export const run = (tx: any) => tx.game_report.deleteMany({ where: { id: 1 } })',
-        'export const run = (tx: any) => tx.game_rating.findMany({ where: { id: 1 } })',
-        'export const pick = (tx: any) => [tx.game_comment.findMany, tx.game_resource.count]',
-        'export const count = (user: any, { _count }: any) => user._count.game_resource + user.sender?._count.game_comment + _count.game_rating',
-        'export const run = (tx: any) => { const { game_report } = tx; return game_report.deleteMany({ where: { id: 1 } }) }',
-        'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT id FROM game_comment WHERE id = ${id} FOR UPDATE`',
-        'export const run = (tx: any, id: number) => tx.$executeRaw`DELETE FROM game_resource_link WHERE resource_id = ${id}`',
-        "export const run = (tx: any, id: number) => tx.$executeRawUnsafe('DELETE FROM game_rating_like WHERE game_rating_id = $1', id)",
-        "export const message = '正文过长, truncate 后再写回 game_comment'",
-        'export const run = (user: any, p: any) => { for (const r of user.game_resource) r.id; const { game_comment } = p._count; const { game_rating } = _count; const { _count: { game_resource } } = user; return game_comment + game_rating + game_resource }',
-        'export const run = (tx: any, links: any[]) => tx.game_resource.update({ where: { id: 1 }, data: { links: { deleteMany: {}, create: links } } })',
-        'export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { tag: { deleteMany: {} }, alias: { deleteMany: {} }, company: { deleteMany: {} } } })',
-        'export const run = (tx: any) => tx.game_report.update({ where: { id: 1 }, data: { comment: { disconnect: true }, rating: { connect: { id: 2 } } } })',
-        'export const run = (tx: any, f: any) => tx.user.update({ where: { id: 1 }, data: { game_resource_like: { deleteMany: { resource: f } } } })',
-        'export const run = (tx: any, f: any, now: Date) => tx.user.update({ where: { id: 1 }, data: { game_resource_like: { updateMany: { where: { resource: f }, data: { created: now } } } } })',
-        "export const run = (tx: any, target: any) => tx.game.update({ where: { id: 1 }, data: { report: { create: { content: 'x', comment: target } } } })",
-        "export const run = (tx: any, ops: any) => tx.game.create({ data: { name: 'x', comment: ops } })"
-      ]
+      file: TYPED_EXAMPLE_FILE,
+      bad: typedExamples(
+        'tx.orm.public.game_comment.where({ id }).deleteAndCount()',
+        "tx.orm.public.game_resource.where({ id }).select('id').deleteFirst()",
+        "tx.orm.public['game_rating'].where({ id }).deleteAll()",
+        "tx.orm.public.game_comment.where({ id })['deleteAll']()",
+        '(({ game_comment }) => game_comment.where({ id }).deleteAll())(tx.orm.public)',
+        '[tx.orm.public.game_rating.where({ id })].map((ratings) => ratings.deleteAndCount())',
+        'tx.orm.public.game.where({ id }).updateFirst({ comment: (comments) => comments.deleteAll() })',
+        'tx.orm.public.game_comment.where({ id }).updateFirst({ reply: (replies) => replies.where({ user_id: 1 }).deleteAll() })',
+        'tx.orm.public.game_report.where({ id }).updateFirst({ comment: (comment) => comment.deleteFirst() })',
+        "tx.orm.public.user.where({ id }).select('id').updateFirst({ game_resource: (resources) => resources.deleteAll() })",
+        'tx.execute(tx.sql.public.game_comment.delete().where((row, fns) => fns.eq(row.id, id)).build())',
+        'tx.execute(kunTables.game_rating.delete().build())',
+        'tx.execute(kunSql`DELETE FROM game_comment WHERE id = ${id}`.affectedCount().build())',
+        'tx.execute(kunSql`delete from only "public"."game_resource" where id = ${id}`.affectedCount().build())',
+        'tx.execute(kunSql`TRUNCATE game_report, game_rating`.affectedCount().build())'
+      ),
+      good: typedExamples(
+        'tx.orm.public.game_report.where({ id }).deleteAndCount()',
+        'tx.orm.public.game_rating.where({ id }).all()',
+        "tx.orm.public.user.where((user) => user.game_comment.some({ id })).select('id').deleteFirst()",
+        'tx.query(kunSql`SELECT id FROM game_comment WHERE id = ${id} FOR UPDATE`.returnsRow({ id: kunTables.game_comment.columns.id }).build())',
+        'tx.execute(kunSql`DELETE FROM game_resource_link WHERE resource_id = ${id}`.affectedCount().build())',
+        "'正文过长, truncate 后再写回 game_comment'",
+        'tx.orm.public.game_resource.where({ id }).updateFirst({ links: (links) => links.deleteAll() })',
+        'tx.orm.public.game_report.where({ id }).updateFirst({ comment: (comment) => comment.disconnect() })',
+        'new Set([id]).delete(id)'
+      )
     }
   },
   {
     id: 'inv-content-06',
     statement:
-      '评论、评价、资源三张内容表的 status 写入只许出现在 server/content/** 的命令里',
+      '评论、评价、资源三张内容表的 status 写入只许出现在 server/content/** 的命令里; 别处的更新写入体, 类型上不得带 status',
     reason:
-      '状态迁移要先锁行、只对锁下实际迁移的行作废审核任务并重算聚合; 入口直接写 status 时出现过守卫读事务外快照、作废集合与迁移集合不一致',
+      '状态迁移要先锁行、只对锁下实际迁移的行作废审核任务并重算聚合; 入口直接写 status 时出现过守卫读事务外快照、作废集合与迁移集合不一致。创建时的初始 status 不归本条管 (三类内容的创建入口都在 server/content 之外)',
     removeWhen: '内容状态不再由应用层写入',
     files: ['app/**/*.ts', 'server/**/*.ts', 'migration/**/*.ts'],
-    // 测试做不了生产写入, 却常要 mock / 断言这些方法 (vi.spyOn(prisma.game_comment, …))
+    // 测试做不了生产写入, 却常要摆数据
     ignores: ['server/content/**', '**/__tests__/**'],
-    // 写入体必须让 status 键字面可见: 实参与写入体都是行内对象字面量 (写入体可包一层 as / satisfies),
-    // 不许计算键; 展开只许展开两支都是对象字面量的三元, 被展开的字面量里不再嵌套展开或计算键。
-    // 嵌套的 update / updateMany / upsert 更严: 写入体里不许任何展开与计算键, 数组形式的每一项都得是字面量
     enforce: {
       kind: 'syntax',
-      selectors: [
-        `${PAYLOAD} Property${STATUS_KEY}${outsideFilterOrInsert(PAYLOAD)}`,
-        `${CONTENT_UPDATE}:not([arguments.0.type='ObjectExpression'])`,
-        `${CONTENT_UPDATE} > ObjectExpression > :matches(SpreadElement, Property[computed=true])`,
-        `${PAYLOAD_SLOT}${NOT_INLINE_VALUE}`,
-        `${PAYLOAD} > Property[computed=true]`,
-        `${PAYLOAD} > SpreadElement:not([argument.type='ConditionalExpression'][argument.consequent.type='ObjectExpression'][argument.alternate.type='ObjectExpression'])`,
-        `${PAYLOAD} > SpreadElement ObjectExpression > :matches(SpreadElement, Property[computed=true])`,
-        ...detachedContentDelegate(CONTENT_UPDATE_METHODS),
-        ...hiddenRelationWrite,
-        `${NESTED_UPDATE}:not([value.type='ObjectExpression'], [value.type='ArrayExpression'])`,
-        `${NESTED_UPDATE} > ArrayExpression > :not(ObjectExpression)`,
-        `:matches(${NESTED_UPDATE} > ObjectExpression, ${NESTED_UPDATE} > ArrayExpression > ObjectExpression) > Property${PAYLOAD_KEY}${NOT_INLINE_VALUE}`,
-        `${NESTED_UPDATE} Property${STATUS_KEY}${outsideFilterOrInsert(NESTED_UPDATE)}`,
-        `${NESTED_UPDATE} ObjectExpression > :matches(SpreadElement, Property[computed=true])${outsideFilterOrInsert(NESTED_UPDATE)}`
-      ],
       strings: [
         new RegExp(
           String.raw`\bUPDATE\s+(?:ONLY\s+)?${CONTENT_TABLE}(?:\s+(?:AS\s+)?\w+)?\s+${SET_STATUS}`,
@@ -540,85 +437,52 @@ export const KUN_INVARIANTS = [
           String.raw`\bINSERT\s+INTO\s+${CONTENT_TABLE}[\s\S]*?\bDO\s+UPDATE\s+${SET_STATUS}`,
           'i'
         )
-      ]
+      ],
+      prisma: {
+        writes: {
+          models: CONTENT_MODELS,
+          kinds: ['update'],
+          columns: ['status']
+        }
+      }
     },
     examples: {
-      file: 'app/api/kunInvariantExample.ts',
-      bad: [
-        'export const run = (tx: any) => tx.game_rating.update({ where: { id: 1 }, data: { status: 2 } })',
-        'export const run = (tx: any, intercept: boolean) => tx.game_comment.updateMany({ where: { id: 1 }, data: { ...(intercept ? { status: 1 } : {}) } })',
-        'export const run = (tx: any) => { const { game_rating } = tx; return game_rating.update({ where: { id: 1 }, data: { status: 2 } }) }',
-        'export const run = (tx: any) => { const ratings = tx.game_rating; return ratings.updateMany({ where: { id: 1 }, data: { status: 2 } }) }',
-        "export const run = (tx: any) => tx['game_comment'].update({ where: { id: 1 }, data: { status: 2 } })",
-        'export const run = (tx: any) => { const write = tx.game_comment.update; return write({ where: { id: 1 }, data: { status: 2 } }) }',
-        'export const run = (tx: any) => transitionAll(tx.game_resource, 1)',
-        'export const run = (tx: any) => { const data = { status: 2 }; return tx.game_comment.update({ where: { id: 1 }, data }) }',
-        'export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: buildData() })',
-        'export const run = (tx: any, args: any) => tx.game_rating.updateMany(args)',
-        'export const run = (tx: any, rest: any) => tx.game_resource.update({ where: { id: 1 }, ...rest })',
-        'export const run = (tx: any, key: string) => tx.game_resource.update({ where: { id: 1 }, [key]: { status: 1 } })',
-        'export const run = (tx: any, fields: any) => tx.game_comment.update({ where: { id: 1 }, data: { ...fields } })',
-        'export const run = (tx: any, fields: any, flag: boolean) => tx.game_comment.update({ where: { id: 1 }, data: { ...(flag ? fields : {}) } })',
-        "export const run = (tx: any, fields: any, flag: boolean) => tx.game_comment.update({ where: { id: 1 }, data: { ...(flag ? { content: 'x' } : fields) } })",
-        'export const run = (tx: any, fields: any, flag: boolean) => tx.game_comment.update({ where: { id: 1 }, data: { ...(flag ? { ...fields } : {}) } })',
-        'export const run = (tx: any, key: string, flag: boolean) => tx.game_comment.update({ where: { id: 1 }, data: { ...(flag ? { [key]: 2 } : {}) } })',
-        'export const run = (tx: any, key: string) => tx.game_comment.update({ where: { id: 1 }, data: { [key]: 2 } })',
-        "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { 'status': 2 } })",
-        "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, 'data': { status: 2 } })",
-        "export const run = (tx: any) => tx.game_resource.upsert({ where: { id: 1 }, create: { name: 'x' }, update: { status: 1 } })",
-        "export const run = (tx: any, patch: any) => tx.game_resource.upsert({ where: { id: 1 }, create: { name: 'x' }, update: patch })",
-        'export const run = (tx: any, s: number, id: number) => tx.$executeRaw`UPDATE game_comment SET status = ${s} WHERE id = ${id}`',
-        'export const run = (tx: any, n: string, s: number, id: number) => tx.$executeRaw`UPDATE game_resource SET name = ${n}, status = ${s} WHERE id = ${id}`',
-        'export const run = (tx: any, s: number, id: number) => tx.$executeRawUnsafe(\'update only "game_rating" as r set "status" = $1 where r.id = $2\', s, id)',
-        'export const run = (id: number) => Prisma.sql`INSERT INTO game_comment (id, status) VALUES (${id}, 1) ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status`',
-        "export const run = (tx: any, s: number, id: number) => tx.$executeRaw`UPDATE game_comment SET content = 'where', status = ${s} WHERE id = ${id}`",
-        'export const run = (tx: any, fields: any) => tx.game_comment.update({ where: { id: 1 }, data: fields satisfies object })',
-        'export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { status: 2 } satisfies object })',
-        'export const steps = (tx: any) => ({ where: () => tx.game_comment.update({ where: { id: 1 }, data: { status: 2 } }) })',
-        'export const run = (tx: any, fields: any) => tx.game_comment.update({ where: { id: 1 }, data: { ...fields } as object })',
-        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { game_resource: { updateMany: { where: {}, data: { status: 1 } } } } })',
-        'export const run = (tx: any) => tx.game_report.update({ where: { id: 1 }, data: { comment: { update: { status: 2 } } } })',
-        'export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { rating: { updateMany: [{ where: { id: 2 }, data: { status: 2 } }] } } })',
-        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { resource: { upsert: { where: { id: 2 }, create: { name: 'x' }, update: { status: 1 } } } } })",
-        'export const run = (tx: any, ops: any) => tx.game.update({ where: { id: 1 }, data: { resource: ops } })',
-        'export const run = (tx: any, args: any) => tx.game.update({ where: { id: 1 }, data: { comment: { updateMany: args } } })',
-        'export const run = (tx: any, args: any) => tx.game.update({ where: { id: 1 }, data: { comment: { updateMany: [args] } } })',
-        'export const run = (tx: any, fields: any) => tx.game.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: fields } } } })',
-        'export const run = (tx: any, fields: any) => tx.game.update({ where: { id: 1 }, data: { rating: { updateMany: [{ where: { id: 2 }, data: fields }] } } })',
-        'export const run = (tx: any, fields: any) => tx.game.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: { ...fields } } } } })',
-        'export const run = (tx: any, key: string) => tx.game.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: { [key]: 2 } } } } })'
-      ],
-      good: [
-        "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1, status: 0 }, data: { content: 'x' } })",
-        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { status: 2 } })',
-        'export const run = (tx: any) => tx.game_resource.update({ where: { id: 1 }, data: { download: { increment: 1 } } })',
-        'export const run = (tx: any, content: string) => tx.game_comment.update({ where: { id: 1 }, data: { content, edited: true } })',
-        'export const run = (tx: any, t: string[], p?: string[]) => tx.game_resource.updateMany({ where: { id: 1 }, data: { type: { set: t }, ...(p ? { platform: { set: p } } : {}) } })',
-        "export const run = (tx: any) => tx.game_resource.upsert({ where: { id: 1 }, create: { name: 'x', status: 0 }, update: { name: 'x' } })",
-        'export const run = (tx: any, prepared: any) => tx.game_comment.create({ data: { ...prepared, status: 1 } })',
-        'export const pick = (tx: any) => [tx.game_comment.findMany, tx.game_resource.count]',
-        'export const count = (user: any, { _count }: any) => user._count.game_resource + user.sender?._count.game_comment + _count.game_rating',
-        'export const run = (tx: any, c: string, id: number) => tx.$executeRaw`UPDATE game_comment SET content = ${c} WHERE id = ${id} AND status = 0`',
-        'export const run = (tx: any, id: number) => tx.$executeRaw`UPDATE game_resource SET download = download + 1 WHERE id = ${id}`',
-        'export const run = (tx: any, p: string, id: number) => tx.$executeRaw`UPDATE game_rating SET play_status = ${p} WHERE id = ${id}`',
-        'export const run = (tx: any, c: string, id: number) => tx.$executeRaw`INSERT INTO game_comment (id, content) VALUES (${id}, ${c}) ON CONFLICT (id) DO UPDATE SET content = EXCLUDED.content RETURNING id, status`',
-        'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT status FROM game_resource WHERE id = ${id} FOR UPDATE`',
-        'export const run = (tx: any, id: number) => tx.$executeRaw`INSERT INTO game_rating_stat (game_id, count) VALUES (${id}, 1) ON CONFLICT (game_id) DO UPDATE SET count = EXCLUDED.count`',
-        'export const run = (tx: any, s: number, id: number) => tx.$executeRaw`UPDATE game_rating_like SET status = ${s} WHERE id = ${id}`',
-        "export const run = (tx: any, id: number) => tx.$executeRaw`UPDATE game_comment SET content = 'a' WHERE note = 'b' AND status = 0 AND id = ${id}`",
-        "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { content: 'x' } satisfies object })",
-        "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { content: 'x' } as object })",
-        "export const run = (tx: any) => tx.game_comment.update({ where: { id: 1 }, data: { reply: { create: { content: 'x', status: 1 } } } })",
-        'export const run = (user: any, p: any) => { for (const r of user.game_resource) r.id; const { game_comment } = p._count; const { game_rating } = _count; const { _count: { game_resource } } = user; return game_comment + game_rating + game_resource }',
-        'export const run = (tx: any, links: any[]) => tx.game_resource.update({ where: { id: 1 }, data: { links: { deleteMany: {}, create: links } } })',
-        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { comment: { updateMany: { where: { status: 0 }, data: { content: 'x' } } } } })",
-        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { rating: { updateMany: [{ where: { id: 2 }, data: { short_summary: 'x' } }] } } })",
-        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { resource: { upsert: { where: { id: 2 }, create: { name: 'x', status: 0 }, update: { name: 'x' } } } } })",
-        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: { reply: { createMany: { data: [{ content: 'x', status: 1 }] } } } } } } })",
-        'export const run = (tx: any, reply: any) => tx.game.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: { reply: { create: { ...reply } } } } } } })',
-        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { comment: { update: { where: { id: 2 }, data: { content: 'x' } satisfies object } } } })",
-        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { game_comment_like: { updateMany: { where: { id: 2 }, data: { status: 1 } } } } })'
-      ]
+      file: TYPED_EXAMPLE_FILE,
+      bad: typedExamples(
+        'tx.orm.public.game_rating.where({ id }).updateFirst({ status: 2 })',
+        "tx.orm.public.game_comment.where({ id }).updateAndCount({ content: 'x', ...(id > 1 ? { status: 1 } : {}) })",
+        'tx.orm.public.game_comment.where({ id }).updateAll(() => ({ status: 2 }))',
+        '(({ game_rating }) => game_rating.where({ id }).updateFirst({ status: 2 }))(tx.orm.public)',
+        '((data: { status: number }) => tx.orm.public.game_comment.where({ id }).updateAndCount(data))({ status: 2 })',
+        "((data: KunUpdate<'game_resource'>) => tx.orm.public.game_resource.where({ id }).updateAndCount({ ...data }))({})",
+        '((data: any) => tx.orm.public.game_comment.where({ id }).updateAndCount(data))({})',
+        '((data: Record<string, number>) => tx.orm.public.game_comment.where({ id }).updateAndCount(data as object as Record<string, never>))({})',
+        "tx.orm.public.game_comment.upsert({ create: { game_id: 1, user_id: 1, content: 'x' }, update: { status: 1 }, conflictOn: ['id'] })",
+        "tx.orm.public.user.where({ id }).select('id').updateFirst({ game_resource: (resources) => resources.updateAll({ status: 1 }) })",
+        'tx.orm.public.game_report.where({ id }).updateFirst({ comment: (comment) => comment.updateFirst({ status: 2 }) })',
+        'tx.execute(tx.sql.public.game_comment.update({ status: 1 }).build())',
+        'tx.execute(kunSql`UPDATE game_comment SET status = ${1} WHERE id = ${id}`.affectedCount().build())',
+        "tx.execute(kunSql`UPDATE game_resource SET name = ${'x'}, status = ${1} WHERE id = ${id}`.affectedCount().build())",
+        'tx.execute(kunSql`update only "game_rating" as r set "status" = 1 where r.id = ${id}`.affectedCount().build())',
+        'tx.execute(kunSql`INSERT INTO game_comment (id, status) VALUES (${id}, 1) ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status`.affectedCount().build())',
+        "tx.execute(kunSql`UPDATE game_comment SET content = 'where', status = ${1} WHERE id = ${id}`.affectedCount().build())"
+      ),
+      good: typedExamples(
+        "tx.orm.public.game_comment.where({ id, status: 0 }).updateAndCount({ content: 'x' })",
+        "tx.orm.public.user.where({ id }).select('id').updateFirst({ status: 2 })",
+        'tx.orm.public.game_resource.where({ id }).updateAndCount((resource, { fns }) => ({ download: fns.add(resource.download, 1) }))',
+        "((platform?: string[]) => tx.orm.public.game_resource.where({ id }).updateAndCount({ type: ['pc'], ...(platform ? { platform } : {}) }))()",
+        "tx.orm.public.game_comment.create({ content: 'x', game_id: 1, user_id: 1, status: 1 })",
+        "tx.orm.public.game_comment.upsert({ create: { game_id: 1, user_id: 1, content: 'x', status: 0 }, update: { content: 'x' }, conflictOn: ['id'] })",
+        "tx.orm.public.game_comment.where({ id }).updateFirst({ reply: (replies) => replies.create([{ content: 'x', status: 1, game_id: 1, user_id: 1 }]) })",
+        "tx.execute(kunSql`UPDATE game_comment SET content = ${'x'} WHERE id = ${id} AND status = 0`.affectedCount().build())",
+        "tx.execute(kunSql`UPDATE game_rating SET play_status = ${'x'} WHERE id = ${id}`.affectedCount().build())",
+        "tx.query(kunSql`INSERT INTO game_comment (id, content) VALUES (${id}, ${'x'}) ON CONFLICT (id) DO UPDATE SET content = EXCLUDED.content RETURNING id, status`.returnsRow({ id: kunTables.game_comment.columns.id }).build())",
+        'tx.query(kunSql`SELECT status FROM game_resource WHERE id = ${id} FOR UPDATE`.returnsRow({ status: kunTables.game_resource.columns.status }).build())',
+        'tx.execute(kunSql`INSERT INTO game_rating_stat (game_id, count) VALUES (${id}, 1) ON CONFLICT (game_id) DO UPDATE SET count = EXCLUDED.count`.affectedCount().build())',
+        'tx.execute(kunSql`UPDATE game_rating_like SET status = ${1} WHERE id = ${id}`.affectedCount().build())',
+        "tx.execute(kunSql`UPDATE game_comment SET content = 'a' WHERE note = 'b' AND status = 0 AND id = ${id}`.affectedCount().build())"
+      )
     }
   },
   {
@@ -1014,9 +878,9 @@ export const KUN_INVARIANTS = [
     id: 'inv-auth-04',
     aliases: ['T09'],
     statement:
-      'server/auth/** 之外, user 表的 update / updateMany / upsert 写入体必须是行内对象字面量, 里面不得出现凭据与权限列 (password、email、enable_2fa、two_factor_secret、two_factor_backup、role、status、security_stamp), 也不得展开或用计算键; 这些列经 server/auth/securityEvents.ts 的 applyKunCredentialChange 写, 提交之后调 finishKunSecurityEvent',
+      'server/auth/** 之外, 对 user 表的更新不得写凭据与权限列 (password、email、enable_2fa、two_factor_secret、two_factor_backup、role、status、security_stamp), 写入体的类型上也不得带着它们; 这些列经 server/auth/securityEvents.ts 的 applyKunCredentialChange 写, 提交之后调 finishKunSecurityEvent',
     reason:
-      '「哪个账号事件吊销什么」只写在 KUN_SECURITY_POLICY 一张表里, 安全戳与凭据写在同一条语句里。绕过它直接写凭据, 新的写路径就不刷新戳、不吊销会话 (曾有 4 条安全写路径一个会话都不吊销, 要逐个路由去审); 写入体里的展开 (...rest)、先放进变量的写入体、条件表达式的写入体都能带着 role / status / email 写进去而语法上看不见 (后台编辑用户的 ...rest 曾是唯一的逃逸点), 所以写入体必须是字面量。本条只认 <x>.user.<method>(...) 的形状: 把 delegate 解构出来、raw SQL 看不到',
+      '「哪个账号事件吊销什么」只写在 KUN_SECURITY_POLICY 一张表里, 安全戳与凭据写在同一条语句里。绕过它直接写凭据, 新的写路径就不刷新戳、不吊销会话 (曾有 4 条安全写路径一个会话都不吊销, 要逐个路由去审)。写入体里的展开 (...rest)、先放进变量的写入体、条件表达式的写入体都能带着 role / status / email 写进去 (后台编辑用户的 ...rest 曾是唯一的逃逸点), 所以按写入体的类型认。看不到的: 声明的类型比实际的值窄的写入体、raw SQL',
     removeWhen: '凭据列不再由应用层写入',
     files: [
       'app/**/*.ts',
@@ -1029,33 +893,35 @@ export const KUN_INVARIANTS = [
     ignores: ['server/auth/**', '**/__tests__/**'],
     enforce: {
       kind: 'syntax',
-      selectors: [
-        `${USER_PAYLOAD} > Property${keyIs(`/^(${CREDENTIAL_COLUMNS})$/`)}`,
-        `${USER_PAYLOAD} > :matches(SpreadElement, Property[computed=true])`,
-        `${USER_UPDATE} > ObjectExpression > Property${keyIs('/^(data|update)$/')}${NOT_INLINE_VALUE}`
-      ]
+      prisma: {
+        writes: {
+          models: ['user'],
+          kinds: ['update'],
+          columns: CREDENTIAL_COLUMNS
+        }
+      }
     },
     examples: {
-      file: 'app/api/kunInvariantExample.ts',
-      bad: [
-        "export const run = (prisma: any) => prisma.user.update({ where: { id: 1 }, data: { password: 'h' } })",
-        "export const run = (tx: any) => tx.user.updateMany({ where: { id: 1, email: 'a' }, data: { email: 'b' } })",
-        'export const run = (ctx: any) => ctx.tx.user.updateMany({ where: { id: 1 }, data: { role: { set: 2 } } })',
-        'export const run = (prisma: any) => prisma.user.update({ where: { id: 1 }, data: { status: 2 } as any })',
-        "export const run = (prisma: any) => prisma.user.upsert({ where: { id: 1 }, create: { name: 'x' }, update: { enable_2fa: false } })",
-        'export const run = (prisma: any, rest: any) => prisma.user.update({ where: { id: 1 }, data: { name: rest.name, ...rest } })',
-        "export const run = (prisma: any, key: string) => prisma.user.update({ where: { id: 1 }, data: { [key]: 'x' } })",
-        "export const run = (prisma: any) => prisma.user.update({ where: { id: 1 }, data: { 'two_factor_secret': '' } })",
-        'export const run = (prisma: any, h: string) => { const data = { password: h }; return prisma.user.update({ where: { id: 1 }, data }) }',
-        "export const run = (prisma: any, flag: boolean) => prisma.user.update({ where: { id: 1 }, data: flag ? { email: 'a' } : { name: 'b' } })"
-      ],
-      good: [
-        "export const run = (prisma: any) => prisma.user.update({ where: { id: 1, status: 0 }, data: { name: 'x' } })",
-        'export const run = (prisma: any) => prisma.user.updateMany({ where: { id: 1, role: { lt: 2 } }, data: { moemoepoint: { increment: 1 } } })',
-        "export const run = (prisma: any) => prisma.user.create({ data: { name: 'x', email: 'a', password: 'h' } })",
-        'export const run = (prisma: any) => prisma.game.update({ where: { id: 1 }, data: { status: 1 } })',
-        "export const run = (prisma: any) => applyKunCredentialChange(prisma, { uid: 1, event: 'password-reset', data: { password: 'h' } })"
-      ]
+      file: TYPED_EXAMPLE_FILE,
+      bad: typedExamples(
+        "tx.orm.public.user.where({ id }).updateAndCount({ password: 'h' })",
+        "tx.orm.public.user.where({ id, email: 'a' }).updateAndCount({ email: 'b' })",
+        "tx.orm.public.user.where({ id }).select('id').updateFirst(() => ({ role: 2 }))",
+        'tx.orm.public.user.where({ id }).updateAndCount({ status: 2 } as any)',
+        "tx.orm.public.user.select('id').upsert({ create: { name: 'x', email: 'a', password: 'h' }, update: { enable_2fa: false }, conflictOn: ['id'] })",
+        "((rest: { name: string; role: number }) => tx.orm.public.user.where({ id }).updateAndCount({ ...rest }))({ name: 'x', role: 1 })",
+        "((column: 'name' | 'two_factor_secret') => tx.orm.public.user.where({ id }).updateAndCount({ [column]: '' }))('name')",
+        "((data: { password: string }) => tx.orm.public.user.where({ id }).updateAndCount(data))({ password: 'h' })",
+        "tx.orm.public.user.where({ id }).updateAndCount(id > 1 ? { email: 'a' } : { name: 'b' })",
+        'tx.orm.public.game.where({ id }).updateFirst({ user: (user) => user.updateFirst({ role: 4 }) })'
+      ),
+      good: typedExamples(
+        "tx.orm.public.user.where({ id, status: 0 }).updateAndCount({ name: 'x' })",
+        'tx.orm.public.user.where((user) => user.role.lt(2)).updateAndCount((user, { fns }) => ({ moemoepoint: fns.add(user.moemoepoint, 1) }))',
+        "tx.orm.public.user.select('id').create({ name: 'x', email: 'a', password: 'h' })",
+        'tx.orm.public.game.where({ id }).updateAndCount({ status: 1 })',
+        "applyKunCredentialChange(tx, { uid: 1, event: 'password-reset', data: { password: 'h' } })"
+      )
     }
   },
   {
@@ -1146,9 +1012,9 @@ export const KUN_INVARIANTS = [
     id: 'inv-tx-01',
     aliases: ['T13'],
     statement:
-      '事务一律经 server/db/tx.ts 的 kunTx 开启, 不直接碰 $transaction (调用、取引用、解构都不行)',
+      '事务一律经 server/db/tx.ts 的 kunTx 开启, 不直接碰 prisma.transaction / tx.transaction (调用、取引用、解构都不行)',
     reason:
-      'prisma.$transaction 的回调 return 即提交, 而本仓的业务失败是 return 字符串: 回调里顺手 return 一句错误就带着已做的写入提交了 (8289bef4 提交出公开可见的孤儿 game 行, 63fbe3f2 泄漏永久公开的 S3 对象); 挂在 .catch 上的清理在回调 resolve 时又被整个绕过。kunTx 的回调类型不收字符串, 回滚、有意提交与两种结果之后的动作都由执行器负责',
+      'prisma.transaction 的回调 return 即提交, 而本仓的业务失败是 return 字符串: 回调里顺手 return 一句错误就带着已做的写入提交了 (8289bef4 提交出公开可见的孤儿 game 行, 63fbe3f2 泄漏永久公开的 S3 对象); 挂在 .catch 上的清理在回调 resolve 时又被整个绕过。kunTx 的回调类型不收字符串, 回滚、有意提交与两种结果之后的动作都由执行器负责',
     removeWhen: '事务不再由 Prisma 的交互式事务承载',
     // 迁移脚本与 scripts/ 是一次性的离线程序, 各自管理事务; 测试要 mock / 直接驱动它
     ignores: [
@@ -1160,29 +1026,28 @@ export const KUN_INVARIANTS = [
     enforce: {
       kind: 'syntax',
       selectors: [
-        "MemberExpression[property.name='$transaction']",
-        "MemberExpression[property.value='$transaction']",
-        "MemberExpression > TemplateLiteral.property:has(TemplateElement[value.raw='$transaction'])",
-        "ObjectPattern > Property[key.name='$transaction']",
-        "ObjectPattern > Property[key.value='$transaction']"
+        "MemberExpression[property.name='transaction']",
+        "MemberExpression[property.value='transaction']",
+        "MemberExpression > TemplateLiteral.property:has(TemplateElement[value.raw='transaction'])",
+        "ObjectPattern > Property[key.name='transaction']",
+        "ObjectPattern > Property[key.value='transaction']"
       ]
     },
     examples: {
       file: 'app/api/kunInvariantExample.ts',
       bad: [
-        'export const run = (prisma: any) => prisma.$transaction(async (tx: any) => tx.user.count())',
-        'export const run = (prisma: any) => prisma.$transaction([prisma.user.count()])',
-        'export const run = (tx: any) => tx.$transaction(async (inner: any) => inner.user.count())',
-        "export const run = (prisma: any) => prisma['$transaction'](async (tx: any) => tx.user.count())",
-        'export const run = (prisma: any) => prisma[`$transaction`](async (tx: any) => tx.user.count())',
-        'export const run = (prisma: any) => { const begin = prisma.$transaction; return begin.call(prisma, async (tx: any) => tx.user.count()) }',
-        'export const run = (prisma: any) => { const { $transaction } = prisma; return $transaction(async (tx: any) => tx.user.count()) }',
-        "export const run = (prisma: any) => { const { ['$transaction']: begin } = prisma; return begin(async (tx: any) => tx.user.count()) }"
+        'export const run = (prisma: any) => prisma.transaction(async (tx: any) => tx.orm.public.user.where({ id: 1 }).deleteAndCount())',
+        'export const run = (tx: any) => tx.transaction(async (inner: any) => inner.execute(plan))',
+        "export const run = (prisma: any) => prisma['transaction'](async (tx: any) => tx.execute(plan))",
+        'export const run = (prisma: any) => prisma[`transaction`](async (tx: any) => tx.execute(plan))',
+        'export const run = (prisma: any) => { const begin = prisma.transaction; return begin.call(prisma, async (tx: any) => tx.execute(plan)) }',
+        'export const run = (prisma: any) => { const { transaction } = prisma; return transaction(async (tx: any) => tx.execute(plan)) }',
+        "export const run = (prisma: any) => { const { ['transaction']: begin } = prisma; return begin(async (tx: any) => tx.execute(plan)) }"
       ],
       good: [
-        "export const run = () => kunTx('user.count', async ({ tx }) => ({ count: await tx.user.count() }))",
-        "export type Itx = Omit<Prisma.TransactionClient, '$transaction'>",
-        'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT id FROM "user" WHERE id = ${id} FOR UPDATE`'
+        "export const run = () => kunTx('user.touch', async ({ tx }) => ({ count: await tx.orm.public.user.where({ id: 1 }).deleteAndCount() }))",
+        "export type Options = Parameters<KunDb['transaction']>[1]",
+        'export const run = (tx: any, id: number) => tx.query(kunSql`SELECT id FROM "user" WHERE id = ${id} FOR UPDATE`.returnsRow({}).build())'
       ]
     }
   },
@@ -1192,7 +1057,7 @@ export const KUN_INVARIANTS = [
     statement:
       '通告锁只经 server/db/locks.ts 的 lockAdvisory 取, 域号只在它的 ADVISORY_DOMAIN 登记; 别处的字符串与模板里不写 pg_advisory* (按函数名的后半段 advisory_lock / advisory_xact_lock / advisory_unlock 认, 前缀被插值切开也认)',
     reason:
-      '域号曾是散在 7 个文件里的魔数 (481004 抄了三份), 新域取哪个号只能靠各文件的注释互相转述; 取锁的 helper 在类型上又接受顶层 prisma, 锁落到自动提交的连接上语句一结束就放了, 串行化静默失效而测试全绿。收进一处之后域用键名、撞不了号, 取锁前断言拿到的是事务客户端。看不到的: 函数名的后半段也是拼出来的 (字符串拼接、join、Prisma.raw)、从 .sql 文件读进来的语句、db/migrations 里包一层的库函数',
+      '域号曾是散在 7 个文件里的魔数 (481004 抄了三份), 新域取哪个号只能靠各文件的注释互相转述; 取锁的 helper 在类型上又接受顶层 prisma, 锁落到自动提交的连接上语句一结束就放了, 串行化静默失效而测试全绿。收进一处之后域用键名、撞不了号, 取锁前断言拿到的是事务客户端。看不到的: 函数名的后半段也是拼出来的 (字符串拼接、join)、从 .sql 文件读进来的语句、db/migrations 里包一层的库函数',
     removeWhen: '应用不再使用 PostgreSQL 的通告锁',
     // 迁移执行器在自己的 pg 连接上取会话级的锁 (域号同样登记在 locks.ts), 别的脚本不豁免;
     // lint/ 自己的样例串会被 strings 命中
@@ -1210,17 +1075,17 @@ export const KUN_INVARIANTS = [
     examples: {
       file: 'app/api/kunInvariantExample.ts',
       bad: [
-        'export const run = (tx: any, id: number) => tx.$executeRaw`SELECT pg_advisory_xact_lock(${481003}::int, ${id}::int)`',
-        'export const run = (tx: any, ids: number[]) => tx.$executeRaw`SELECT pg_advisory_xact_lock(${481002}::int, k) FROM unnest(${ids}::int[]) AS t(k) ORDER BY k`',
-        "export const run = (tx: any) => tx.$queryRawUnsafe('select PG_ADVISORY_XACT_LOCK(481004, 1)')",
+        'export const run = (id: number) => kunSql`SELECT pg_advisory_xact_lock(${481003}::int, ${id}::int)`',
+        'export const run = (ids: number[]) => kunSql`SELECT pg_advisory_xact_lock(${481002}::int, k) FROM unnest(${kunIntArray(ids)}) AS t(k) ORDER BY k`',
+        "export const run = (client: any) => client.query('select PG_ADVISORY_XACT_LOCK(481004, 1)')",
         "export const run = (client: any) => client.query('SELECT pg_try_advisory_lock($1::int, 0) AS locked', [481010])",
-        'export const run = (tx: any, id: number) => tx.$executeRaw`SELECT pg_advisory_lock(${id})`',
-        "export const run = (tx: any, wait: boolean, id: number) => tx.$queryRaw`SELECT pg_${wait ? '' : 'try_'}advisory_xact_lock(${481002}::int, ${id}::int)`",
+        'export const run = (id: number) => kunSql`SELECT pg_advisory_lock(${id})`',
+        "export const run = (wait: boolean, id: number) => kunSql`SELECT pg_${wait ? '' : 'try_'}advisory_xact_lock(${481002}::int, ${id}::int)`",
         "export const run = (client: any) => client.query('SELECT pg_advisory_unlock_all()')"
       ],
       good: [
         "import { lockAdvisory } from '~/server/db/locks'\nexport const run = (tx: any, gameId: number) => lockAdvisory(tx, 'ratingStat', gameId)",
-        'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT id FROM game WHERE id = ${id} FOR NO KEY UPDATE`',
+        'export const run = (id: number) => kunSql`SELECT id FROM game WHERE id = ${id} FOR NO KEY UPDATE`',
         '// pg_advisory_xact_lock 的域号登记在 server/db/locks.ts\nexport const a = 1',
         "export const q = `SELECT pid FROM pg_locks WHERE locktype = 'advisory'`"
       ]
@@ -1232,14 +1097,14 @@ export const KUN_INVARIANTS = [
     statement:
       'server/db/locks.ts 只许类型导入 (import type), 不带任何运行时依赖',
     reason:
-      '迁移执行器 scripts/db/lib/runtime.ts 从它取通告锁的域号, 而执行器不能加载 ~/prisma: 那会读 .env、建连接池, 命令跑完还要等 30 秒空闲超时才退出。这个文件里多一条运行时导入 (Prisma.join、prisma 单例) 没有任何测试会红',
+      '迁移执行器 scripts/db/lib/runtime.ts 从它取通告锁的域号, 而执行器不能加载 ~/prisma: 那会读 .env、建连接池, 命令跑完还要等 30 秒空闲超时才退出。这个文件里多一条运行时导入 (kunSql、prisma 单例) 没有任何测试会红',
     removeWhen: '迁移执行器不再从 server/db/locks.ts 导入',
     files: ['server/db/locks.ts'],
     enforce: { kind: 'import', sources: [/./], allowTypeImports: true },
     examples: {
       file: 'server/db/locks.ts',
       bad: [
-        "import { Prisma } from '~/prisma/generated/prisma/client'",
+        "import { kunSql } from '~/prisma/builder'",
         "import { prisma } from '~/prisma/index'",
         "import { prisma, type KunTx } from '~/prisma/index'",
         "export { prisma } from '~/prisma/index'"
@@ -1460,7 +1325,7 @@ export const KUN_INVARIANTS = [
         'export const run = (index: any) => index.getDocuments({ fields: ["id"] })',
         'export const run = (index: any) => index.search("kun")',
         'export const run = () => drainSearchOutbox({ budgetMs: 50000 })',
-        'export const run = (tx: any) => tx.game.deleteMany({ where: { id: 1 } })'
+        'export const run = (games: any) => games.where({ id: 1 }).deleteAndCount()'
       ]
     }
   },
@@ -1649,12 +1514,13 @@ export const KUN_INVARIANTS = [
     id: 'inv-identity-02',
     aliases: ['T18'],
     statement:
-      'server/identity/** 之外, user 表的读查询 (findFirst / findUnique / findMany / count 等) 与按唯一键定位一行的 update / upsert / delete 不得按 name 或 email 精确匹配 (值不是 contains / startsWith / endsWith 的模糊搜索); 改调 server/identity/lookup.ts',
+      'server/identity/** 之外, 不按 name 或 email 精确匹配去找 user 的行 (where 里是相等, 又没有用 id 定位; 模糊搜索不算); 改调 server/identity/lookup.ts',
     reason:
-      '同一批 9 个路由 4 个月里被点修 5 次, 每次只修一份副本。精确匹配找人或查重的口径 (lower(列) = lower(输入)、走 lower() 唯一索引、排除自身、按种类只查一列) 只写在 lookup 一处, 与库里的 lower() 唯一索引 (迁移 0018) 是同一个判定。路由里再写一条 findUnique({ where: { email } }) 就是第三种口径: 改邮箱与管理端改号曾用大小写敏感的精确匹配, 放行别人邮箱的大小写变体。模糊搜索 (@ 提及、后台按名搜索) 不在此列。只认 <x>.user.<method>(...) 的行内 where 顶层与 AND / OR / NOT 里的条件; 把 where 先放进变量、展开或解构 delegate 看不到; 原生 SQL 也看不到',
+      '同一批 9 个路由 4 个月里被点修 5 次, 每次只修一份副本。精确匹配找人或查重的口径 (lower(列) = lower(输入)、走 lower() 唯一索引、排除自身、按种类只查一列) 只写在 lookup 一处, 与库里的 lower() 唯一索引 (迁移 0018) 是同一个判定。路由里再写一条 where({ email }) 就是第三种口径: 改邮箱与管理端改号曾用大小写敏感的精确匹配, 放行别人邮箱的大小写变体。模糊搜索 (@ 提及、后台按名搜索) 与带着 id 的写入前置条件 (改邮箱以旧邮箱为条件的 CAS) 不在此列。认 where 实参里的行内写法; 先存进变量的条件、别的模型经关系过滤找人、原生 SQL 看不到',
     removeWhen: 'user 表不再以 name / email 作登录标识符',
     // email-notice/disable 按退订令牌里存的原值回查, 不是用户输入; migrateReservedUsernames
     // 是人工执行的一次性改名脚本, 按存量原值精确定位
+    files: ['**/*.ts', '**/*.tsx'],
     ignores: [
       'server/identity/**',
       '**/__tests__/**',
@@ -1663,32 +1529,29 @@ export const KUN_INVARIANTS = [
     ],
     enforce: {
       kind: 'syntax',
-      // 值不是对象 (字面量、变量、简写、函数调用) 即精确匹配; 是对象时看操作名
-      selectors: USER_WHERE_IDENTIFIERS.flatMap((identifier) => [
-        `${identifier}:not([value.type='ObjectExpression'])`,
-        `${identifier} > ObjectExpression > Property${keyIs('/^(equals|in)$/')}`
-      ])
+      prisma: { lookups: { model: 'user', columns: ['name', 'email'] } }
     },
     examples: {
-      file: 'app/api/kunInvariantExample.ts',
-      bad: [
-        'export const run = (prisma: any, email: string) => prisma.user.findUnique({ where: { email }, select: { id: true } })',
-        "export const run = (prisma: any, name: string) => prisma.user.findFirst({ where: { name: { equals: name, mode: 'insensitive' }, id: { not: 1 } } })",
-        'export const run = (tx: any, v: string) => tx.user.findFirst({ where: { OR: [{ email: v }, { name: v }] } })',
-        "export const run = (ctx: any) => ctx.tx.user.count({ where: { 'email': 'a@b.c' } })",
-        'export const run = (prisma: any, names: string[]) => prisma.user.findMany({ where: { name: { in: names } } })',
-        "export const run = (prisma: any, e: string) => prisma.user.update({ where: { email: e }, data: { name: 'x' } })",
-        'export const run = (prisma: any, v: string) => prisma.user.delete({ where: { name: v } })',
-        'export const run = (prisma: any, v: string) => prisma.user.findFirst({ where: { NOT: { id: 1 }, AND: [{ OR: [{ email: v }] }] } })'
-      ],
-      good: [
-        "export const run = (prisma: any, q: string) => prisma.user.findMany({ where: { name: { contains: q, mode: 'insensitive' } } })",
-        'export const run = (prisma: any) => prisma.user.findUnique({ where: { id: 1 }, select: { name: true, email: true } })',
-        "export const run = (prisma: any) => prisma.game_tag.findFirst({ where: { name: 'x' } })",
-        "export const run = (tx: any) => tx.user.updateMany({ where: { id: 1, email: 'a' }, data: { name: 'b' } })",
-        "export const run = (prisma: any) => prisma.user.findMany({ where: { game: { some: { name: 'x' } } } })",
-        "export const run = () => isEmailTaken('a@b.c', { exceptUid: null })"
-      ]
+      file: TYPED_EXAMPLE_FILE,
+      bad: typedExamples(
+        "tx.orm.public.user.where({ email: 'a' }).select('id').first()",
+        "tx.orm.public.user.where((user) => user.id.neq(id)).where((user) => user.name.ilike(exactPattern('x'))).select('id').first()",
+        "tx.orm.public.user.where((user) => or(user.email.eq('a'), user.name.eq('a'))).select('id').first()",
+        "tx.orm.public.user.where({ 'email': 'a@b.c' }).aggregate((users) => ({ total: users.count() }))",
+        "tx.orm.public.user.where((user) => user.name.in(['a', 'b'])).select('id').all()",
+        "tx.orm.public.user.where({ email: 'a' }).updateAndCount({ name: 'x' })",
+        "tx.orm.public.user.where({ name: 'a' }).select('id').deleteFirst()",
+        "(({ user }) => user.where({ name: 'a' }).select('id').first())(tx.orm.public)"
+      ),
+      good: typedExamples(
+        "tx.orm.public.user.where((user) => user.name.ilike(containsPattern('q'))).select('id').all()",
+        "tx.orm.public.user.where({ id }).select('name', 'email').first()",
+        "tx.orm.public.game_tag.where({ name: 'x' }).first()",
+        "tx.orm.public.user.where({ id, email: 'a' }).updateAndCount({ name: 'b' })",
+        "tx.orm.public.user.where({ id }).where((user) => user.email.eq('a')).updateAndCount({ name: 'b' })",
+        "tx.orm.public.user.where((user) => user.game.some((game) => game.name.eq('x'))).select('id').all()",
+        "isEmailTaken('a@b.c', { exceptUid: null })"
+      )
     }
   },
   {
@@ -1697,7 +1560,7 @@ export const KUN_INVARIANTS = [
     statement:
       '数值入参不直接写 z.coerce.number, 改用 validations/primitives.ts 的 kunId / kunPage / kunLimit / kunInt, 确实要小数的用 kunNumber',
     reason:
-      'z.coerce.number 默认放行小数, 而 Prisma 把 Int 字段上的 5.5 静默截成 5: 守卫、Redis 键与 raw SQL 的 ::int 拿的是原值, 落库的是截断值 (小数 uid 绕过「不能关注自己」「请勿删除自己」)。158 条手写链里只有 9 条带 .int(), 每次点修都没有传播到同文件的下一行。原语把整数性、int4 上界与中文文案放在一处。认 <任意命名空间>.coerce.number 与 coerce.number (调用或取出来都算, 计算键也算) 以及从 coerce 里解构出 number; 先把 z.coerce 存进别名变量再取 .number 看不到',
+      'z.coerce.number 默认放行小数, 而小数交给 Int 列, PostgreSQL 拒绝整条语句 (22P02), 请求回 500; 语句发出之前的守卫与 Redis 键已经拿着原值跑过一遍。Prisma 7 时它被静默截成整数再落库, 小数 uid 就绕过了「不能关注自己」「请勿删除自己」。158 条手写链里只有 9 条带 .int(), 每次点修都没有传播到同文件的下一行。原语把整数性、int4 上界与中文文案放在一处。认 <任意命名空间>.coerce.number 与 coerce.number (调用或取出来都算, 计算键也算) 以及从 coerce 里解构出 number; 先把 z.coerce 存进别名变量再取 .number 看不到',
     removeWhen: 'zod 的 coerce.number 默认拒绝小数, 或入参不再经 zod 校验',
     ignores: ['validations/primitives.ts', '**/__tests__/**'],
     enforce: {
@@ -1732,7 +1595,7 @@ export const KUN_INVARIANTS = [
     id: 'inv-status-01',
     aliases: ['T29'],
     statement:
-      'status 不写一位数的数字字面量 (对象键 status 的值、status 过滤条件里的值、与 .status 的相等比较、SQL 文本里的 status 比较): 评论、评价、资源用 constants/contentStatus.ts 的常量与 contentPhase, 判能否看、能否操作用 utils/content/policy.ts 与 server/content/visibility.ts; 别的表 (举报、用户、站内信) 的 status 还没有常量 (创作者申请与反馈 T43 起是文本列), 存量记在 eslint-suppressions.json 基线里, 只减不增',
+      'status 不写一位数的数字字面量 (对象键 status 的值、.status.eq(…) / .in([…]) 一类条件的实参、与 .status 的相等比较、SQL 文本里的 status 比较): 评论、评价、资源用 constants/contentStatus.ts 的常量与 contentPhase, 判能否看、能否操作用 utils/content/policy.ts 与 server/content/visibility.ts; 别的表 (举报、用户、站内信) 的 status 还没有常量 (创作者申请与反馈 T43 起是文本列), 存量记在 eslint-suppressions.json 基线里, 只减不增',
     reason:
       '三张内容表的 status 是无约束 Int, 编码按表错位 (评论 / 评价 1 待审 2 隐藏, 资源 1 隐藏 2 待初审 3 待审)。裸数字之上的规则曾在 12 个闸门、3 个可见性构造器和 13 个组件里各抄一份: 810ff0a8 新增资源 3 时靠对抗审查才找出 4 处旧判断, 还漏了发布弹窗一处 (P26-04); 兄弟路径各少一道判断的点修出过 5 次。认不出值从变量传进来的写法 (那几处已改用迁移表)',
     removeWhen:
@@ -1745,8 +1608,9 @@ export const KUN_INVARIANTS = [
         `Property${keyIs("'status'")} > Literal.value[raw=/^[0-9]$/]`,
         // 三元的分支值, 嵌套的三元也算 (status: a ? 2 : b ? 3 : 0)
         `Property${keyIs("'status'")} > ConditionalExpression :matches(Literal.consequent, Literal.alternate)[raw=/^[0-9]$/]`,
-        `Property${keyIs("'status'")} > ObjectExpression > Property > Literal.value[raw=/^[0-9]$/]`,
-        `Property${keyIs("'status'")} > ObjectExpression > Property > ArrayExpression > Literal[raw=/^[0-9]$/]`,
+        // Prisma 的条件: comment.status.eq(0)、.neq(2)、.in([0, 1])
+        `${STATUS_CONDITION} > Literal.arguments[raw=/^[0-9]$/]`,
+        `${STATUS_CONDITION} > ArrayExpression.arguments > Literal[raw=/^[0-9]$/]`,
         "BinaryExpression[operator=/^[!=]==?$/]:matches([left.property.name='status'], [left.expression.property.name='status']) > Literal.right[raw=/^[0-9]$/]",
         "BinaryExpression[operator=/^[!=]==?$/]:matches([right.property.name='status'], [right.expression.property.name='status']) > Literal.left[raw=/^[0-9]$/]"
       ],
@@ -1756,8 +1620,8 @@ export const KUN_INVARIANTS = [
       file: 'app/api/kunInvariantExample.ts',
       bad: [
         'export const w = { status: 0 }',
-        'export const w = { game_id: 1, status: { in: [0, 1] } }',
-        'export const w = { status: { not: 2 } }',
+        'export const w = (comment: any) => comment.status.in([0, 1])',
+        'export const w = (comment: any) => and(comment.game_id.eq(id), comment.status.neq(2))',
         'export const d = (intercept: boolean) => ({ status: intercept ? 1 : 0 })',
         'export const d = (a: boolean, b: boolean) => ({ status: a ? RESOURCE_STATUS.awaitingApproval : b ? 3 : RESOURCE_STATUS.public })',
         'export const f = (r: { status: number }) => r.status === 1',
@@ -1770,6 +1634,8 @@ export const KUN_INVARIANTS = [
         "import { COMMENT_STATUS } from '~/constants/contentStatus'\nexport const w = { status: COMMENT_STATUS.public }",
         "import { contentPhase, isPendingPhase } from '~/constants/contentStatus'\nexport const f = (r: { status: number }) => isPendingPhase(contentPhase('resource', r.status))",
         "export const s = { status: 'pending' }",
+        "export const w = (ticket: any) => ticket.status.eq('pending')",
+        'export const w = (comment: any) => comment.status.eq(COMMENT_STATUS.public)',
         'export const f = (r: Response) => r.status === 401',
         'export const init = { status: 502 }',
         'export const w = { avatar_status: 0 }'
@@ -1780,9 +1646,9 @@ export const KUN_INVARIANTS = [
     id: 'inv-points-01',
     aliases: ['T30'],
     statement:
-      'user.moemoepoint 只由 server/points/account.ts 写: 模块外写入调用 (update / updateMany / upsert / create 及嵌套写) 的写入体里不得出现 moemoepoint 键, applyKunCredentialChange 的写入体也不得带它, 原生 SQL 不得在 SET 或 INSERT 列清单里写它; 发放、扣费、收回与后台调分都调 server/points 的函数, 数值取自 constants/points.ts',
+      'user.moemoepoint 只由 server/points/account.ts 写: 模块外对 user 的创建与更新 (含嵌套写), 写入体的类型上不得带 moemoepoint, applyKunCredentialChange 的写入体也不得带它, 原生 SQL 不得在 SET 或 INSERT 列清单里写它; 发放、扣费、收回与后台调分都调 server/points 的函数, 数值取自 constants/points.ts',
     reason:
-      '扣费必须把余额守卫写进条件更新的 WHERE (CAS), 只做增量不写绝对值, 与改名 / 签到标记写在同一条语句里。这套纪律原先只在注释与记忆文件里, 新写者生来就违反它: 私聊扣费 9a266466 上线时是事务外读加裸 decrement, 后台调分 0b7afaac 是按列表快照整值覆盖。user 表写入体是变量或带展开的写法由 inv-auth-04 拦, 经展开带进 applyKunCredentialChange 的由它写入体的类型 (moemoepoint?: never) 拦; 看不到的: 解构出 delegate 或用计算属性取方法再调、拼接出来的 SQL 字符串、.tsx 文件',
+      '扣费必须把余额守卫写进条件更新的 WHERE (CAS), 只做增量不写绝对值, 与改名 / 签到标记写在同一条语句里。这套纪律原先只在注释与记忆文件里, 新写者生来就违反它: 私聊扣费 9a266466 上线时是事务外读加裸 decrement, 后台调分 0b7afaac 是按列表快照整值覆盖。经展开带进 applyKunCredentialChange 的由它写入体的类型 (moemoepoint?: never) 拦; 看不到的: 声明的类型比实际的值窄的写入体、拼接出来的 SQL 字符串、.tsx 文件',
     removeWhen: '余额改由流水派生 (触发器或视图), 应用层不再写余额列',
     files: [
       'app/**/*.ts',
@@ -1795,104 +1661,100 @@ export const KUN_INVARIANTS = [
     enforce: {
       kind: 'syntax',
       selectors: [
-        `${POINT_PAYLOAD} ${POINT_KEY}:not(${POINT_PAYLOAD} Property${keyIs("'where'")} *)`,
-        `CallExpression[callee.name='applyKunCredentialChange'] ${POINT_KEY}`
+        `CallExpression[callee.name='applyKunCredentialChange'] Property${keyOrTemplateIs("'moemoepoint'")}`
       ],
-      strings: [new RegExp(SET_POINTS, 'i'), new RegExp(INSERT_POINTS, 'i')]
+      strings: [new RegExp(SET_POINTS, 'i'), new RegExp(INSERT_POINTS, 'i')],
+      prisma: {
+        writes: {
+          models: ['user'],
+          kinds: ['insert', 'update'],
+          columns: ['moemoepoint']
+        }
+      }
     },
     examples: {
-      file: 'app/api/kunInvariantExample.ts',
-      bad: [
-        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { moemoepoint: { increment: 3 } } })',
-        'export const run = (tx: any) => tx.user.updateMany({ where: { id: 1, moemoepoint: { gte: 20 } }, data: { moemoepoint: { decrement: 10 } } })',
-        "export const run = (prisma: any) => prisma.user.create({ data: { name: 'x', moemoepoint: 100 } })",
-        "export const run = (prisma: any) => prisma.user.upsert({ where: { id: 1 }, create: { name: 'x' }, update: { moemoepoint: 0 } })",
-        'export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { user: { update: { moemoepoint: { increment: 1 } } } } })',
-        "export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { ['moemoepoint']: 5 } })",
-        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { [`moemoepoint`]: 5 } })',
-        "export const run = (tx: any) => applyKunCredentialChange(tx, { uid: 1, event: 'admin-edited', data: { status: 2, moemoepoint: 5 } })",
-        'export const run = (tx: any, n: number, id: number) => tx.$executeRaw`UPDATE "user" SET moemoepoint = moemoepoint + ${n} WHERE id = ${id}`',
-        'export const run = (tx: any, n: string, id: number) => tx.$executeRawUnsafe(\'update "user" set name = $1, moemoepoint = 0 where id = $2\', n, id)',
-        'export const run = (tx: any, n: string) => tx.$executeRaw`INSERT INTO "user" (name, moemoepoint) VALUES (${n}, 100)`'
-      ],
-      good: [
-        'export const run = (prisma: any) => prisma.user.findUnique({ where: { id: 1 }, select: { moemoepoint: true } })',
-        'export const run = (prisma: any) => prisma.user.findMany({ where: { moemoepoint: { gte: 20 } } })',
-        "export const run = (tx: any) => tx.user.updateMany({ where: { id: 1, moemoepoint: { gte: 20 } }, data: { name: 'x' } })",
-        "export const run = (tx: any) => tx.game.update({ where: { id: 1 }, data: { user: { update: { where: { moemoepoint: { gte: 1 } }, data: { name: 'x' } } } } })",
-        "export const run = (tx: any) => creditPoints(tx, 1, 'like_received')",
-        'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT moemoepoint FROM "user" WHERE id = ${id}`',
-        'export const run = (tx: any, n: string) => tx.$executeRaw`UPDATE "user" SET name = ${n} WHERE moemoepoint >= 20`',
-        "export const message = '萌萌点不足, 请先签到再重设 moemoepoint'"
-      ]
+      file: TYPED_EXAMPLE_FILE,
+      bad: typedExamples(
+        'tx.orm.public.user.where({ id }).updateAndCount((user, { fns }) => ({ moemoepoint: fns.add(user.moemoepoint, 3) }))',
+        'tx.orm.public.user.where((user) => user.moemoepoint.gte(20)).updateAndCount({ moemoepoint: 10 })',
+        "tx.orm.public.user.select('id').create({ name: 'x', email: 'a', password: 'h', moemoepoint: 100 })",
+        "tx.orm.public.user.createAndCount([{ name: 'x', email: 'a', password: 'h', moemoepoint: 100 }])",
+        "tx.orm.public.user.select('id').upsert({ create: { name: 'x', email: 'a', password: 'h' }, update: { moemoepoint: 0 }, conflictOn: ['id'] })",
+        'tx.orm.public.game.where({ id }).updateFirst({ user: (user) => user.updateFirst({ moemoepoint: 1 }) })',
+        "((data: KunUpdate<'user'>) => tx.orm.public.user.where({ id }).updateAndCount(data))({})",
+        "applyKunCredentialChange(tx, { uid: 1, event: 'admin-edited', data: { status: 2, moemoepoint: 5 } })",
+        'tx.execute(kunSql`UPDATE "user" SET moemoepoint = moemoepoint + ${1} WHERE id = ${id}`.affectedCount().build())',
+        'tx.execute(kunSql`update "user" set name = ${\'x\'}, moemoepoint = 0 where id = ${id}`.affectedCount().build())',
+        'tx.execute(kunSql`INSERT INTO "user" (name, moemoepoint) VALUES (${\'x\'}, 100)`.affectedCount().build())'
+      ),
+      good: typedExamples(
+        "tx.orm.public.user.where({ id }).select('moemoepoint').first()",
+        "tx.orm.public.user.where((user) => user.moemoepoint.gte(20)).select('id').all()",
+        "tx.orm.public.user.where((user) => user.moemoepoint.gte(20)).updateAndCount({ name: 'x' })",
+        "tx.orm.public.game.where({ id }).updateFirst({ user: (user) => user.updateFirst({ name: 'x' }) })",
+        "creditPoints(tx, 1, 'like_received')",
+        'tx.query(kunSql`SELECT moemoepoint FROM "user" WHERE id = ${id}`.returnsRow({ moemoepoint: kunTables.user.columns.moemoepoint }).build())',
+        'tx.execute(kunSql`UPDATE "user" SET name = ${\'x\'} WHERE moemoepoint >= 20`.affectedCount().build())',
+        "'萌萌点不足, 请先签到再重设 moemoepoint'"
+      )
     }
   },
   {
     id: 'inv-points-02',
     statement:
-      '萌萌点流水 (point_ledger 表) 只由 server/points/account.ts 写: 别处不调它的写方法、不把 delegate 取出来另用、不经 user 的关系嵌套写它、不在原生 SQL 里写它; 改余额连同记流水一律调 server/points 的函数, 期初结转只出自迁移 0032',
+      '萌萌点流水 (point_ledger 表) 只由 server/points/account.ts 写: 别处不调它的写方法、不经 user 的关系嵌套写它、不在原生 SQL 里写它; 改余额连同记流水一律调 server/points 的函数, 期初结转只出自迁移 0032',
     reason:
-      '流水靠「每次改 user.moemoepoint 都在同一个事务里记一行 (取消点赞可以改为删掉近期那行等值的加分)」才对得上余额 (moemoepoint = SUM(delta), 由 0032 的期初结转建立): 别处补记、改 delta 或删行, 核对就永久失配, 而且没有任何报错。inv-points-01 按写入体里的 moemoepoint 键认, 流水的写入里没有这个键, 拦不住, 所以照 inv-audit-01 按表归属。全仓执法 (components 下也有服务端组件, scripts 与 migration 下的一次性脚本同样连着库); db/migrations 下的 .sql 不经 ESLint。看不到的: 经函数参数传走之后再调的 delegate、写入体是变量或带展开的嵌套写、拼接出来的 SQL 字符串',
+      '流水靠「每次改 user.moemoepoint 都在同一个事务里记一行 (取消点赞可以改为删掉近期那行等值的加分)」才对得上余额 (moemoepoint = SUM(delta), 由 0032 的期初结转建立): 别处补记、改 delta 或删行, 核对就永久失配, 而且没有任何报错。inv-points-01 按写入体里的 moemoepoint 认, 流水的写入里没有这一列, 拦不住, 所以照 inv-audit-01 按表归属。全仓执法 (components 下也有服务端组件, scripts 与 migration 下的一次性脚本同样连着库); db/migrations 下的 .sql 不经 ESLint。看不到的: 拼接出来的 SQL 字符串',
     removeWhen:
       '余额与流水的一致改由数据库保证 (例如触发器随余额写流水), 应用层写不写流水不再影响核对',
-    // 测试要直接往表里摆数据、清数据, 也常断言 point_ledger.createMany 的入参; 本文件要在说明与样例里写出表名
+    // 测试要直接往表里摆数据、清数据; 本文件要在说明与样例里写出表名
     ignores: ['server/points/**', '**/__tests__/**', 'lint/**'],
     enforce: {
       kind: 'syntax',
-      selectors: ownedTableDelegateUse('point_ledger'),
-      strings: [ownedTableRawWrite('point_ledger')]
+      strings: [ownedTableRawWrite('point_ledger')],
+      prisma: { writes: { models: ['point_ledger'] } }
     },
     examples: {
-      file: 'app/api/kunInvariantExample.ts',
-      bad: [
-        "export const run = (tx: any) => tx.point_ledger.create({ data: { user_id: 1, delta: 3, reason: 'check_in' } })",
-        'export const run = (prisma: any) =>\n  prisma.point_ledger\n    .createMany({ data: [] })',
-        'export const run = (tx: any) => tx.point_ledger.createManyAndReturn({ data: [] })',
-        'export const run = (tx: any) => tx.point_ledger.update({ where: { id: 1 }, data: { delta: 5 } })',
-        'export const run = (tx: any) => tx.point_ledger.updateMany({ where: { user_id: 1 }, data: { delta: 0 } })',
-        "export const run = (tx: any) => tx.point_ledger.upsert({ where: { id: 1 }, create: { user_id: 1, delta: 1, reason: 'check_in' }, update: {} })",
-        'export const run = (tx: any) => tx.point_ledger.delete({ where: { id: 1 } })',
-        'export const run = (tx: any) => tx.point_ledger.deleteMany({ where: { user_id: 1 } })',
-        'export const run = (tx: any) => tx?.point_ledger.createMany({ data: [] })',
-        'export const run = (tx: any) => { const ledger = tx.point_ledger; return ledger.createMany({ data: [] }) }',
-        "export const run = (tx: any) => tx['point_ledger'].createMany({ data: [] })",
-        'export const run = (tx: any) => tx[`point_ledger`].createMany({ data: [] })',
-        'export const run = (tx: any) => { const { point_ledger } = tx; return point_ledger.createMany({ data: [] }) }',
-        "export const run = (tx: any) => tx.point_ledger['createMany']({ data: [] })",
-        'export const run = (tx: any) => record(tx.point_ledger)',
-        "export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { point_ledger: { create: { delta: 3, reason: 'check_in' } } } })",
-        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { point_ledger: { deleteMany: {} } } })',
-        'export const run = (tx: any) => tx.user.update({ where: { id: 2 }, data: { point_ledger: { connect: { id: 1 } } } })',
-        "export const run = (tx: any) => tx.user.create({ data: { name: 'a', point_ledger: { createMany: { data: [] } } } })",
-        'export const run = (tx: any, uid: number) => tx.$executeRaw`INSERT INTO "point_ledger" ("user_id", "delta", "reason") VALUES (${uid}, 3, \'check_in\')`',
-        "export const run = (tx: any) => tx.$executeRawUnsafe('update point_ledger set delta = 0 where user_id = $1', 1)",
-        'export const run = (tx: any, uid: number) => tx.$executeRaw`DELETE FROM public.point_ledger WHERE user_id = ${uid}`',
-        'export const run = (tx: any) => tx.$executeRaw`TRUNCATE TABLE point_ledger`'
-      ],
-      good: [
-        "export const run = (tx: any) => creditPoints(tx, 1, 'like_received')",
-        "export const run = (prisma: any, uid: number) => prisma.point_ledger.findMany({ where: { user_id: uid }, orderBy: { id: 'desc' }, take: 20 })",
-        'export const run = (prisma: any, uid: number) => prisma.point_ledger.count({ where: { user_id: uid } })',
-        "export const run = (prisma: any) => prisma.point_ledger.groupBy({ by: ['reason'], _sum: { delta: true } })",
-        'export const run = (tx: any, uid: number) => tx.$queryRaw`SELECT SUM(delta) FROM point_ledger WHERE user_id = ${uid}`',
-        'export const run = (tx: any) => tx.$executeRaw`INSERT INTO point_ledger_snapshot SELECT * FROM point_ledger`',
-        "export type LedgerDb = Pick<KunTx, 'point_ledger'>",
-        "export const run = (prisma: any) => prisma.user.findMany({ include: { point_ledger: { orderBy: { id: 'desc' }, take: 5 } } })",
-        "export const run = (prisma: any) => prisma.user.findMany({ where: { point_ledger: { some: { reason: 'carry_over' } } }, select: { _count: { select: { point_ledger: true } } } })",
-        'export const count = (user: any) => user._count.point_ledger',
-        'export const sum = (user: any) => { let total = 0; for (const entry of user.point_ledger) total += entry.delta; return total }',
-        "export const references = { 'point_ledger.user_id': 'cascade' }",
-        "export const message = '流水写入失败, 请稍后重试 (point_ledger)'"
-      ]
+      file: TYPED_EXAMPLE_FILE,
+      bad: typedExamples(
+        "tx.orm.public.point_ledger.create({ user_id: 1, delta: 3, reason: 'check_in' })",
+        'tx.orm.public.point_ledger\n    .createAndCount([])',
+        'tx.orm.public.point_ledger.createAll([])',
+        'tx.orm.public.point_ledger.where({ id }).updateFirst({ delta: 5 })',
+        'tx.orm.public.point_ledger.where({ user_id: 1 }).updateAndCount({ delta: 0 })',
+        "tx.orm.public.point_ledger.upsert({ create: { user_id: 1, delta: 1, reason: 'check_in' }, update: {}, conflictOn: ['id'] })",
+        'tx.orm.public.point_ledger.where({ user_id: 1 }).deleteAndCount()',
+        "tx.orm.public['point_ledger'].createAndCount([])",
+        '(({ point_ledger }) => point_ledger.createAndCount([]))(tx.orm.public)',
+        "tx.orm.public.user.where({ id }).select('id').updateFirst({ point_ledger: (ledger) => ledger.create({ delta: 3, reason: 'check_in' }) })",
+        "tx.orm.public.user.where({ id }).select('id').updateFirst({ point_ledger: (ledger) => ledger.deleteAll() })",
+        "tx.orm.public.user.where({ id }).select('id').updateFirst({ point_ledger: (ledger) => ledger.connect({ id: 1 }) })",
+        'tx.execute(tx.sql.public.point_ledger.delete().build())',
+        'tx.execute(kunSql`INSERT INTO "point_ledger" ("user_id", "delta", "reason") VALUES (${id}, 3, \'check_in\')`.affectedCount().build())',
+        'tx.execute(kunSql`update point_ledger set delta = 0 where user_id = ${id}`.affectedCount().build())',
+        'tx.execute(kunSql`DELETE FROM public.point_ledger WHERE user_id = ${id}`.affectedCount().build())',
+        'tx.execute(kunSql`TRUNCATE TABLE point_ledger`.affectedCount().build())'
+      ),
+      good: typedExamples(
+        "creditPoints(tx, 1, 'like_received')",
+        'tx.orm.public.point_ledger.where({ user_id: id }).orderBy((entry) => entry.id.desc()).limit(20).all()',
+        "tx.orm.public.point_ledger.groupBy('reason').aggregate((entries) => ({ total: entries.sum('delta') }))",
+        "tx.query(kunSql`SELECT SUM(delta) AS total FROM point_ledger WHERE user_id = ${id}`.returnsRow({ total: 'pg/int8number@1' }).build())",
+        'tx.execute(kunSql`INSERT INTO point_ledger_snapshot SELECT * FROM point_ledger`.affectedCount().build())',
+        "tx.orm.public.user.select('id').include('point_ledger', (ledger) => ledger.orderBy((entry) => entry.id.desc()).limit(5)).all()",
+        "tx.orm.public.user.where((user) => user.point_ledger.some({ reason: 'carry_over' })).select('id').all()",
+        "({ 'point_ledger.user_id': 'cascade' })",
+        "'流水写入失败, 请稍后重试 (point_ledger)'"
+      )
     }
   },
   {
     id: 'inv-audit-01',
     aliases: ['T58'],
     statement:
-      '管理审计 (admin_log 表) 只由 server/audit/adminAudit.ts 写: 别处不调它的写方法、不把 delegate 取出来另用、不经 user 的关系嵌套写它、不在原生 SQL 里写它, 留痕一律调 recordAdminAudit (没有会话的写者调 recordSystemAudit); 调用处直接 await, 不挂 .catch、不写 void、不放进 ctx.afterCommit / onRollback / after(), 导入时不改名',
+      '管理审计 (admin_log 表) 只由 server/audit/adminAudit.ts 写: 别处不调它的写方法、不经 user 的关系嵌套写它、不在原生 SQL 里写它, 留痕一律调 recordAdminAudit (没有会话的写者调 recordSystemAudit); 调用处直接 await, 不挂 .catch、不写 void、不放进 ctx.afterCommit / onRollback / after(), 导入时不改名',
     reason:
-      '要不要截断、记在谁名下、类型标签写什么原先由每个写入点各定一次: #5 一次修了 4 处超长把业务事务回滚的溢出, 整行 user (含密码散列、TOTP 种子、备份码) 被序列化进过日志 (ef7c9f41 之前), 操作者的名字只在正文的自由文本里, 账号一删就认不出是谁。文本约定执行不了: 批量审核那处写成 prisma.admin_log 换行再 .create, 按 admin_log.create 检索的评审两次数漏。吞掉写入失败等于这次特权操作不留痕, 所以调用处必须直接 await, 也不能放进失败只记一行日志的提交后回调; 唯一的例外是「重试会把不可逆的外部效果再做一遍」的入口, 用带原因的行内 disable 登记。看不到的: 经函数参数传走之后再调的 delegate、写入体是变量或带展开的嵌套写、拼接出来的 SQL 字符串、包在 try / catch 或自己的 async 函数里再吞掉的失败',
+      '要不要截断、记在谁名下、类型标签写什么原先由每个写入点各定一次: #5 一次修了 4 处超长把业务事务回滚的溢出, 整行 user (含密码散列、TOTP 种子、备份码) 被序列化进过日志 (ef7c9f41 之前), 操作者的名字只在正文的自由文本里, 账号一删就认不出是谁。文本约定执行不了: 批量审核那处曾把表名与写方法拆在两行, 按写法检索的评审两次数漏。吞掉写入失败等于这次特权操作不留痕, 所以调用处必须直接 await, 也不能放进失败只记一行日志的提交后回调; 唯一的例外是「重试会把不可逆的外部效果再做一遍」的入口, 用带原因的行内 disable 登记。看不到的: 拼接出来的 SQL 字符串、包在 try / catch 或自己的 async 函数里再吞掉的失败',
     removeWhen:
       '管理审计不再由应用层写入 (例如改由数据库触发器或独立的审计服务记录)',
     files: [
@@ -1903,39 +1765,37 @@ export const KUN_INVARIANTS = [
       'utils/**/*.ts',
       'scripts/**/*.ts'
     ],
-    // 测试要直接往表里摆数据、清数据, 也常断言 admin_log.create 的入参
+    // 测试要直接往表里摆数据、清数据
     ignores: ['server/audit/adminAudit.ts', '**/__tests__/**'],
     enforce: {
       kind: 'syntax',
       selectors: [
-        ...ownedTableDelegateUse('admin_log'),
         `${AUDIT_ENTRY_CALL}:not(AwaitExpression > CallExpression)`,
         `${AUDIT_DEFERRED} ${AUDIT_ENTRY_CALL}`,
         `ImportSpecifier[imported.name=${AUDIT_ENTRY_NAME}][local.name!=${AUDIT_ENTRY_NAME}]`
       ],
-      strings: [ownedTableRawWrite('admin_log')]
+      strings: [ownedTableRawWrite('admin_log')],
+      prisma: { writes: { models: ['admin_log'] } }
     },
     examples: {
-      file: 'app/api/kunInvariantExample.ts',
+      file: TYPED_EXAMPLE_FILE,
       bad: [
-        "export const run = (tx: any) => tx.admin_log.create({ data: { type: 'update', content: 'x' } })",
-        "export const run = (prisma: any) =>\n  prisma.admin_log\n    .create({ data: { type: 'update', content: 'x' } })",
-        'export const run = (tx: any) => tx.admin_log.createMany({ data: [] })',
-        "export const run = (tx: any) => tx.admin_log.updateMany({ where: { id: 1 }, data: { content: 'x' } })",
-        'export const run = (tx: any) => tx.admin_log.deleteMany({ where: { user_id: 1 } })',
-        "export const run = (tx: any) => tx?.admin_log.create({ data: { type: 'update', content: 'x' } })",
-        "export const run = (tx: any) => { const log = tx.admin_log; return log.create({ data: { type: 'update', content: 'x' } }) }",
-        "export const run = (tx: any) => tx['admin_log'].create({ data: { type: 'update', content: 'x' } })",
-        "export const run = (tx: any) => tx[`admin_log`].create({ data: { type: 'update', content: 'x' } })",
-        "export const run = (tx: any) => { const { admin_log } = tx; return admin_log.create({ data: { type: 'update', content: 'x' } }) }",
-        "export const run = (tx: any) => tx.admin_log['create']({ data: { type: 'update', content: 'x' } })",
-        "export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { admin_log: { create: { type: 'update', content: 'x' } } } })",
-        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { admin_log: { deleteMany: {} } } })',
-        'export const run = (tx: any) => tx.user.update({ where: { id: 1 }, data: { admin_log: { set: [] } } })',
-        "export const run = (tx: any) => tx.user.create({ data: { name: 'a', admin_log: { createMany: { data: [] } } } })",
-        'export const run = (tx: any, c: string) => tx.$executeRaw`INSERT INTO "admin_log" (type, content) VALUES (\'update\', ${c})`',
-        "export const run = (tx: any) => tx.$executeRawUnsafe('delete from admin_log where user_id = $1', 1)",
-        'export const run = (tx: any) => tx.$executeRaw`TRUNCATE TABLE admin_log RESTART IDENTITY`',
+        ...typedExamples(
+          "tx.orm.public.admin_log.create({ type: 'update', content: 'x' })",
+          "tx.orm.public.admin_log\n    .create({ type: 'update', content: 'x' })",
+          'tx.orm.public.admin_log.createAndCount([])',
+          "tx.orm.public.admin_log.where({ id }).updateAndCount({ content: 'x' })",
+          'tx.orm.public.admin_log.where({ user_id: 1 }).deleteAndCount()',
+          "tx.orm.public['admin_log'].create({ type: 'update', content: 'x' })",
+          "(({ admin_log }) => admin_log.create({ type: 'update', content: 'x' }))(tx.orm.public)",
+          "tx.orm.public.user.where({ id }).select('id').updateFirst({ admin_log: (logs) => logs.create({ type: 'update', content: 'x' }) })",
+          "tx.orm.public.user.where({ id }).select('id').updateFirst({ admin_log: (logs) => logs.deleteAll() })",
+          "tx.orm.public.user.where({ id }).select('id').updateFirst({ admin_log: (logs) => logs.connect({ id: 1 }) })",
+          'tx.execute(kunTables.admin_log.delete().build())',
+          "tx.execute(kunSql`INSERT INTO \"admin_log\" (type, content) VALUES ('update', ${'x'})`.affectedCount().build())",
+          'tx.execute(kunSql`delete from admin_log where user_id = ${id}`.affectedCount().build())',
+          'tx.execute(kunSql`TRUNCATE TABLE admin_log RESTART IDENTITY`.affectedCount().build())'
+        ),
         "export const run = async (prisma: any, actor: any) => { await recordAdminAudit(prisma, actor, { action: 'user.update', summary: 'x' }).catch(() => undefined) }",
         "export const run = (prisma: any, actor: any) => { void recordAdminAudit(prisma, actor, { action: 'user.update', summary: 'x' }) }",
         "export const run = (tx: any, actor: any) => recordAdminAudit(tx, actor, { action: 'user.update', summary: 'x' })",
@@ -1951,15 +1811,14 @@ export const KUN_INVARIANTS = [
         "export const run = async (tx: any) => { await recordSystemAudit(tx, null, { action: 'mail_campaign.finish', summary: 'x' }) }",
         "export const run = async (audit: any, tx: any, actor: any) => { await audit.recordAdminAudit(tx, actor, { action: 'user.update', summary: 'x' }) }",
         "export const run = (ctx: any, actor: any) => kunTx('x', async ({ tx }: any) => { await recordAdminAudit(tx, actor, { action: 'user.update', summary: 'x' }); ctx.afterCommit('cache', () => invalidate()) })",
-        "export const run = (prisma: any) => prisma.admin_log.findMany({ take: 10, orderBy: { created: 'desc' } })",
-        'export const run = (prisma: any) => prisma.admin_log.count()',
-        'export const run = (tx: any, id: number) => tx.$queryRaw`SELECT id FROM admin_log WHERE user_id = ${id}`',
-        "export type AuditDb = Pick<KunTx, 'admin_log'>",
-        'export const run = (prisma: any) => prisma.user.findMany({ include: { admin_log: true } })',
-        "export const run = (prisma: any) => prisma.user.findMany({ where: { admin_log: { some: { type: 'delete' } } }, select: { admin_log: { select: { id: true }, take: 3 }, _count: { select: { admin_log: true } } } })",
-        'export const count = (user: any) => user._count.admin_log',
-        'export const ids = (user: any) => { const out = []; for (const log of user.admin_log) { out.push(log.id) } return out }',
-        "export const message = '管理日志写入失败, 请稍后重试 (admin_log)'"
+        ...typedExamples(
+          'tx.orm.public.admin_log.orderBy((log) => log.id.desc()).limit(10).all()',
+          'tx.orm.public.admin_log.aggregate((logs) => ({ total: logs.count() }))',
+          'tx.query(kunSql`SELECT id FROM admin_log WHERE user_id = ${id}`.returnsRow({ id: kunTables.admin_log.columns.id }).build())',
+          "tx.orm.public.user.select('id').include('admin_log', (logs) => logs.limit(3)).all()",
+          "tx.orm.public.user.where((user) => user.admin_log.some({ type: 'delete' })).select('id').all()",
+          "'管理日志写入失败, 请稍后重试 (admin_log)'"
+        )
       ]
     }
   },
@@ -2761,9 +2620,9 @@ export const KUN_INVARIANTS = [
     id: 'inv-page-01',
     aliases: ['T71'],
     statement:
-      'offset 分页不直接写 skip: 用 server/db/offsetPage.ts 的 kunPageSlice(input, orderBy) (手里是偏移量时用 kunOffsetSlice), 在 findMany 的参数里展开, 展开之后不再另写 orderBy; 它的 orderBy 是末位为本模型 { id } 的元组, 方向跟着支撑索引或既有裁定走',
+      'offset 分页不直接调 .offset(): 用 server/db/offsetPage.ts 的 kunPageSlice(input, orderBy) (手里是偏移量时用 kunOffsetSlice), 经 .with(…) 接在查询上; 它的 orderBy 是末位为本模型 { id } 的元组, 方向跟着支撑索引或既有裁定走',
     reason:
-      'Prisma 只在没写 orderBy 而带了 take / skip 时才补 ORDER BY id ASC, 写了非唯一的排序键就原样发出 ORDER BY <键> LIMIT OFFSET。PostgreSQL 对并列行在不同的 LIMIT / OFFSET 下不保证先后一致: 并列组跨页边界时, 有的行在两页各出现一次, 有的行哪一页都不出现 (会社列表 4791 行里有 886 行翻遍所有页也看不到)。「orderBy 以唯一键收尾」原来由 33 个调用点各自持有: 7 个月里 6 次点修只补了 12 处, 同一个提交里就漏掉 3 个兄弟列表, 两处测试把缺陷形状写成了期望值, 到收口时仍有 18 处只按 created 或 count 排。只检查 orderBy 的字面形状看不见变量形式的 orderBy (用户可排序的列表正是这种写法), 所以反过来禁 skip: 不经原语写不出分页, 原语的参数类型又只收主键收尾的 orderBy。展开之后再写的 orderBy 会盖掉原语给的那一个 (写在展开之前的 tsc 自己会报), 一并报。skip 按键名认 (标识符、简写、字符串键、模板字符串计算键), include / select 里嵌套的也报。看不到的: 写成赋值 (args.skip = n)、raw SQL 的 OFFSET、把原语的返回值先存进变量再展开之后改写 orderBy。管的是能放查询与查询片段的目录, 客户端目录与 scripts/ 的批处理不管; 键名撞上的非查询对象 (zod 字段、日志字段) 在该行写 eslint-disable 并带原因',
+      'Prisma 把 ORDER BY 原样发出去, 不替非唯一的排序键补主键。PostgreSQL 对并列行在不同的 LIMIT / OFFSET 下不保证先后一致: 并列组跨页边界时, 有的行在两页各出现一次, 有的行哪一页都不出现 (会社列表 4791 行里有 886 行翻遍所有页也看不到)。「orderBy 以唯一键收尾」原来由 33 个调用点各自持有: 7 个月里 6 次点修只补了 12 处, 同一个提交里就漏掉 3 个兄弟列表, 两处测试把缺陷形状写成了期望值, 到收口时仍有 18 处只按 created 或 count 排。只检查 orderBy 的字面形状看不见变量形式的 orderBy (用户可排序的列表正是这种写法), 所以反过来禁 offset: 不经原语写不出分页, 原语的参数类型又只收主键收尾的 orderBy。原语之外另写的 orderBy 只会加在它的前面或后面, 盖不掉收尾的主键。按方法名认, 关系里的 (include 的回调) 也报; 看不到的: raw SQL 的 OFFSET。管的是能放查询与查询片段的目录, 客户端目录与 scripts/ 的批处理不管',
     removeWhen:
       'Prisma 在 orderBy 不唯一时自己补主键决胜, 或列表分页全部换成 keyset / 游标',
     files: [
@@ -2779,39 +2638,51 @@ export const KUN_INVARIANTS = [
     enforce: {
       kind: 'syntax',
       selectors: [
-        `ObjectExpression > Property${keyOrTemplateIs("'skip'")}`,
-        `ObjectExpression > SpreadElement:has(${PAGE_SLICE_CALL}) ~ Property${keyOrTemplateIs("'orderBy'")}`
+        "CallExpression:matches([callee.property.name='offset'], [callee.property.value='offset'])"
       ]
     },
     examples: {
       file: 'app/api/kunInvariantExample.ts',
       bad: [
-        "export const q = (db: any, offset: number) => db.game_rating.findMany({ orderBy: { created: 'desc' }, skip: offset, take: 10 })",
-        "export const q = (db: any, page: number, limit: number) => db.game.findMany({ orderBy: [{ created: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit })",
-        'export const q = (db: any, skip: number, take: number) => db.user.findMany({ skip, take })',
-        "export const q = (db: any) => db.game_tag.findMany({ 'skip': 100, take: 100 })",
-        "export const q = (db: any) => db.game_tag.findMany({ ['skip']: 100, take: 100 })",
-        'export const q = (db: any) => db.game_tag.findMany({ [`skip`]: 100, take: 100 })',
-        'export const paging = (page: number, limit: number) => ({ skip: (page - 1) * limit, take: limit })',
-        'export const q = (db: any) => db.game.findMany({ include: { comment: { skip: 10, take: 10 } } })',
-        'export const q = (db: any, paginated: boolean) => db.user_game_favorite_folder.findMany({ skip: paginated ? 10 : undefined })',
-        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.game.findMany({ ...kunPageSlice(input, [{ id: 'desc' }]), orderBy: { created: 'desc' } })",
-        "import { kunOffsetSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, orderBy: object) => db.game.findMany({ ...kunOffsetSlice(0, 10, [{ id: 'asc' }]), select: { id: true }, orderBy })",
-        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }, paged: boolean) => db.game.findMany({ ...(paged ? kunPageSlice(input, [{ id: 'desc' }]) : {}), orderBy: { created: 'desc' } })",
-        "import * as page from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.game.findMany({ ...page.kunPageSlice(input, [{ id: 'desc' }]), 'orderBy': { created: 'desc' } })"
+        'export const q = (db: any, offset: number) => db.orm.public.game_rating.orderBy((rating: any) => rating.created.desc()).offset(offset).limit(10).all()',
+        "export const q = (db: any) => db.orm.public.game_tag['offset'](100).limit(100).all()",
+        'export const page = kunModels.game.fragment((games) => games.limit(10).offset(10))',
+        "export const q = (db: any) => db.orm.public.game.include('comment', (comments: any) => comments.offset(10).limit(10)).all()"
       ],
       good: [
-        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.game_rating.findMany({ where: { game_id: 1 }, ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]) })",
-        "import { kunOffsetSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, offset: number) => db.game.findMany({ ...kunOffsetSlice(offset, 1, [{ id: 'asc' }]), select: { id: true } })",
-        "export const q = (db: any) => db.game.findMany({ orderBy: { created: 'desc' }, take: 10 })",
-        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const n = (input: { page: number; limit: number }) => { const { skip } = kunPageSlice(input, [{ id: 'desc' }]); return skip }",
-        'export const w = (db: any) => db.game_alias.createMany({ data: [], skipDuplicates: true })',
-        'export interface Paging { skip: number; take: number }',
-        'export const f = (args: { skip: number }) => args.skip + 1',
-        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.game_resource.findMany({ ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]), select: { id: true, links: { orderBy: { sort_order: 'asc' }, take: 1 } } })",
-        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.game.findMany({ ...kunPageSlice(input, [{ id: 'desc' }]), take: input.limit + 1 })",
-        "export const q = (db: any, rest: object) => db.game.findMany({ ...rest, orderBy: { created: 'desc' }, take: 10 })"
+        "import { kunPageSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, input: { page: number; limit: number }) => db.orm.public.game_rating.where({ game_id: 1 }).with(kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])).all()",
+        "import { kunOffsetSlice } from '~/server/db/offsetPage'\nexport const q = (db: any, offset: number) => db.orm.public.game.select('id').with(kunOffsetSlice(offset, 1, [{ id: 'asc' }])).all()",
+        'export const q = (db: any) => db.orm.public.game.orderBy((game: any) => game.created.desc()).limit(10).all()',
+        'export interface Paging { offset: number; limit: number }',
+        'export const f = (args: { offset: number }) => args.offset + 1'
       ]
+    }
+  },
+  {
+    id: 'inv-page-02',
+    statement:
+      '.limit(n) 与决定取哪几行的 .orderBy(…) 写在同一条链上 (末位为主键); offset 分页仍经 kunPageSlice / kunOffsetSlice',
+    reason:
+      'Prisma 8 对没写排序的 .limit() 不补 ORDER BY, 取到哪 n 行、按什么先后由执行计划决定, 行被更新过、统计信息变了就换一批。Prisma 7 会替带 take 而没写 orderBy 的 findMany 补上按主键升序, 提及搜索与会社搜索一直靠着这一条, 升级到 8 时同一次搜索返回的人与先后都变了, 而类型检查与单测照样通过。看不到的: 经 .with(片段) 带进来的排序 (照报, 排序写在调用处), 原生 SQL 的 LIMIT, 与类型被抹成 any 的集合。取一行用 .first(), 不受这条管: 它与 7 的 findFirst 一样都不补排序',
+    removeWhen: 'Prisma 对没写排序的 .limit() 自己按主键排',
+    files: ['**/*.ts', '**/*.tsx'],
+    ignores: ['server/db/offsetPage.ts', '**/__tests__/**'],
+    enforce: { kind: 'syntax', prisma: { orderedLimit: true } },
+    examples: {
+      file: TYPED_EXAMPLE_FILE,
+      bad: typedExamples(
+        "tx.orm.public.user.select('id').limit(10).all()",
+        "tx.orm.public.user['limit'](10).select('id').all()",
+        '((rows = tx.orm.public.game.orderBy((game) => game.id.asc())) => rows.limit(10).all())()',
+        "tx.orm.public.game.select('id').orderBy((game) => game.id.asc()).include('tag', (tags) => tags.select('tag_id').limit(3)).all()"
+      ),
+      good: typedExamples(
+        "tx.orm.public.user.select('id').orderBy((user) => user.id.asc()).limit(10).all()",
+        "tx.orm.public.user.limit(10).select('id').orderBy((user) => user.id.asc()).all()",
+        "tx.orm.public.game.select('id').include('tag', (tags) => tags.select('tag_id').orderBy((tag) => tag.id.asc()).limit(3)).all()",
+        "tx.orm.public.user.where({ id: 1 }).select('id').first()",
+        '((rate: { limit: (n: number) => number }) => rate.limit(3))({ limit: (n) => n })'
+      )
     }
   },
   {
@@ -2820,7 +2691,7 @@ export const KUN_INVARIANTS = [
     statement:
       'Galgame 深链 (/[id] 的 ?tab= 与 commentId / ratingId / resourceId / resourceSection / folderId 参数) 只由 utils/game/gameLink.ts 的构造器拼出, 别处的字符串与模板里不写这些参数',
     reason:
-      '写进 user_message.link 的链接落库之后不随代码升级, 又同时是 createDedupMessage 的去重键和取消点赞 / 删除内容时 deleteMany 的清理键: 构造与清理不同源、参数名或顺序差一个字节, 存量站内信就静默落空、清理键静默失配。手拼曾散在 10 个文件里, 举报后台的手拼漏掉了资源维度 (资源评论落到游戏的讨论版), 资源链接把可以编辑的分区抄进了落库的链接 (改分区之后取消点赞删不掉旧通知)。构造器的形参只收不可变的标识, 金样表断言每种形态的完整字符串。看不到的: 用 URLSearchParams / 对象字面量拼出来的参数、插值出来的页签名 (?tab=${t})、把参数名拆开拼接。它也不看路径: 别的地址带同名参数一样报, 那时改用查询对象。资源详情页的路径 (/{u}/resource/{r}) 与对象存储 key 的模板片段相同, 不拦, 靠 buildResourceDetailPath 收口',
+      '写进 user_message.link 的链接落库之后不随代码升级, 又同时是 createDedupMessage 的去重键和取消点赞 / 删除内容时按链接删通知的清理键: 构造与清理不同源、参数名或顺序差一个字节, 存量站内信就静默落空、清理键静默失配。手拼曾散在 10 个文件里, 举报后台的手拼漏掉了资源维度 (资源评论落到游戏的讨论版), 资源链接把可以编辑的分区抄进了落库的链接 (改分区之后取消点赞删不掉旧通知)。构造器的形参只收不可变的标识, 金样表断言每种形态的完整字符串。看不到的: 用 URLSearchParams / 对象字面量拼出来的参数、插值出来的页签名 (?tab=${t})、把参数名拆开拼接。它也不看路径: 别的地址带同名参数一样报, 那时改用查询对象。资源详情页的路径 (/{u}/resource/{r}) 与对象存储 key 的模板片段相同, 不拦, 靠 buildResourceDetailPath 收口',
     removeWhen: '游戏页不再用查询参数表达深链目标',
     ignores: ['utils/game/gameLink.ts', '**/__tests__/**', 'lint/**'],
     enforce: {
@@ -2948,41 +2819,32 @@ export const KUN_INVARIANTS = [
   {
     id: 'inv-db-01',
     statement:
-      "不得在 server/db/insensitiveEquals.ts 之外裸写同时含 equals 与 mode: 'insensitive' 的过滤对象; 改用 server/db/insensitiveEquals.ts 的 insensitiveEquals(value) (有 lower() 索引的 user.name / email 走 server/identity/lookup.ts)",
+      '.like() / .ilike() 只收 server/db/likePattern.ts 造出来的模式 (exactPattern / prefixPattern / containsPattern, 类型 KunLikePattern), 不收普通字符串; 有 lower() 索引的 user.name / email 走 server/identity/lookup.ts',
     reason:
-      "Prisma 把 { equals, mode: 'insensitive' } 编译成不带 ESCAPE 子句的 ILIKE, 参数里的 _ 与 % 是活通配符, 结尾反斜杠在部分数据下会让 PostgreSQL 抛 22025 变 500 (app/api/edit/duplicate 曾因此误报重复与 500)。统一走 insensitiveEquals 才能保证 \\、% 与 _ 被转义成字面量; 看不到的: 把 equals 与 mode 拆成两个对象再展开、或先存进变量再赋值",
+      'Prisma 把 .ilike(值) 编译成不带 ESCAPE 子句的 ILIKE, 参数里的 _ 与 % 是活通配符, 结尾反斜杠在部分数据下会让 PostgreSQL 抛 22025 变 500 (app/api/edit/duplicate 曾因此误报重复与 500)。模式统一在一处造, 才能保证 \\、% 与 _ 被转义成字面量, 类型上的标记就是转义过的凭据: 先存进变量、经参数传进来的都看得见。看不到的: 原生 SQL 里的 LIKE',
     removeWhen:
-      'Prisma 自己转义 equals + insensitive 的 LIKE 通配符 (prisma/__tests__/compile-contract.test.ts 会先红), insensitiveEquals 随之删除',
-    ignores: ['server/db/insensitiveEquals.ts', '**/__tests__/**'],
+      'Prisma 自己转义 .like / .ilike 的通配符 (prisma/__tests__/compile-contract.test.ts 会先红), likePattern.ts 随之删除',
+    files: ['**/*.ts', '**/*.tsx'],
+    ignores: ['**/__tests__/**'],
     enforce: {
       kind: 'syntax',
-      selectors: [
-        `ObjectExpression:has(> Property${keyOrTemplateIs("'equals'")}):has(> ${INSENSITIVE_MODE_PROP})`
-      ]
+      prisma: {
+        patterns: { methods: ['like', 'ilike'], brand: '__kunLikePattern' }
+      }
     },
     examples: {
-      file: 'app/api/kunInvariantExample.ts',
-      bad: [
-        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: 'insensitive' } } })",
-        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { mode: 'insensitive', equals: title } } })",
-        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: 'insensitive' as const } } })",
-        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: 'insensitive' satisfies string } } })",
-        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: <const>'insensitive' } } })",
-        'export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: `insensitive` } } })',
-        'export const q = (db: any, Prisma: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: Prisma.QueryMode.insensitive } } })',
-        "export const q = (db: any, Prisma: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: Prisma.QueryMode['insensitive'] } } })",
-        "export const q = (db: any, equals: string) => db.game.findFirst({ where: { name: { equals, mode: 'insensitive' } } })",
-        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { 'equals': title, 'mode': 'insensitive' } } })",
-        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { [`equals`]: title, [`mode`]: 'insensitive' } } })"
-      ],
+      file: TYPED_EXAMPLE_FILE,
+      bad: typedExamples(
+        "((title: string) => tx.orm.public.game.where((game) => game.name.ilike(title)).first())('x')",
+        "((title: string) => tx.orm.public.game.where((game) => game.name.ilike(`%${title}%`)).first())('x')",
+        "((title: string) => tx.orm.public.game.where((game) => game.alias.some((alias) => alias.name.like(title + '%'))).first())('x')",
+        "tx.orm.public.game.where((game) => game.name['ilike']('x')).first()",
+        "((pattern: any) => tx.orm.public.game.where((game) => game.name.ilike(pattern)).first())('x')"
+      ),
       good: [
-        "import { insensitiveEquals } from '~/server/db/insensitiveEquals'\nexport const q = (db: any, title: string) => db.game.findFirst({ where: { name: insensitiveEquals(title) } })",
-        "export const q = (db: any, q: string) => db.game.findMany({ where: { name: { contains: q, mode: 'insensitive' } } })",
-        "export const q = (db: any, q: string) => db.game.findMany({ where: { name: { startsWith: q, mode: 'insensitive' } } })",
-        "export const q = (db: any, q: string) => db.game.findMany({ where: { name: { endsWith: q, mode: 'insensitive' } } })",
-        'export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title } } })',
-        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title, mode: 'default' } } })",
-        "export const q = (db: any, title: string) => db.game.findFirst({ where: { name: { equals: title }, alias: { some: { name: { contains: title, mode: 'insensitive' } } } } })"
+        "import { containsPattern, exactPattern, prefixPattern } from '~/server/db/likePattern'\nimport type { KunTx } from '~/prisma'\nexport const run = (tx: KunTx, title: string) => { const pattern = containsPattern(title); return tx.orm.public.game.where((game) => or(game.name.ilike(pattern), game.name.ilike(exactPattern(title)), game.released.like(prefixPattern(title)))).first() }",
+        "import type { KunTx } from '~/prisma'\nimport type { KunLikePattern } from '~/server/db/likePattern'\nexport const run = (tx: KunTx, pattern: KunLikePattern) => tx.orm.public.game.where((game) => game.name.ilike(pattern)).first()",
+        ...typedExamples("tx.orm.public.game.where({ name: 'x' }).first()")
       ]
     }
   },
@@ -3045,8 +2907,28 @@ export const createKunInvariantRule = (inv) => ({
     const { enforce } = inv
     if (enforce.kind === 'syntax') {
       const handlers = Object.fromEntries(
-        enforce.selectors.map((selector) => [selector, report])
+        (enforce.selectors ?? []).map((selector) => [selector, report])
       )
+      // lint/__tests__ 拿虚构路径试别的规则时没有类型信息, 由 kunWithoutTypeInfo 的 settings 明说
+      if (
+        enforce.prisma &&
+        /\.tsx?$/.test(context.filename) &&
+        !context.settings.kunWithoutTypeInfo
+      ) {
+        const services = kunTypeServices(context)
+        const { writes, lookups, patterns, orderedLimit } = enforce.prisma
+        // 键带着 :exit, 不会与 selectors 里的 CallExpression 互相覆盖
+        handlers['CallExpression:exit'] = (node) => {
+          if (
+            (writes && isPrismaWrite(services, node, writes)) ||
+            (lookups && isPrismaLookup(services, node, lookups)) ||
+            (patterns && isPatternMissing(services, node, patterns)) ||
+            (orderedLimit && isUnorderedLimit(services, node))
+          ) {
+            report(node)
+          }
+        }
+      }
       if (enforce.strings) {
         // 键写成 :matches(...), 不会与 selectors 里同名的 'Literal' 之类互相覆盖
         handlers[':matches(Literal, TemplateLiteral)'] = (node) => {

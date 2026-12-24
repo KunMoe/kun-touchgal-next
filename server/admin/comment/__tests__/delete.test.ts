@@ -32,6 +32,7 @@ vi.mock('~/server/content/comment/publish', () => ({
   onCommentPublished: vi.fn()
 }))
 
+import { deadlockDetected } from '~/prisma/__tests__/support/dbErrors'
 import { deleteComment } from '~/server/admin/comment/delete'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 
@@ -54,23 +55,23 @@ const seed = (
   lockedRows: ReturnType<typeof row>[] = snapshot,
   subtree: ReturnType<typeof row>[] = lockedRows
 ) => {
-  rec.on(
-    'game_comment.findMany',
-    (args: { where: { id: { in: number[] } }; select?: unknown }) =>
-      // 带 select 的是 cleanupCommentNotifications 在事务里按行反推收件人
-      args.select
-        ? subtree.map((item) => ({
-            id: item.id,
-            user_id: item.user_id,
-            parent_id: null,
-            resource_id: null,
-            parent: null,
-            resource: null,
-            game: { unique_id: `game-${item.game_id}` }
-          }))
-        : snapshot
+  rec.on('game_comment.all', (args: { select?: { parent?: unknown } }) =>
+    // 带上 parent 的是 cleanupCommentNotifications 在事务里按行反推收件人
+    args.select?.parent
+      ? subtree.map((item) => ({
+          id: item.id,
+          user_id: item.user_id,
+          parent_id: null,
+          resource_id: null,
+          parent: null,
+          resource: null,
+          game: { unique_id: `game-${item.game_id}` }
+        }))
+      : snapshot
   )
-  rec.onRaw(/FOR UPDATE$/, lockedRows)
+  rec.on('game.all FOR KEY SHARE', [])
+  rec.on('game_comment.all FOR UPDATE', lockedRows)
+  rec.on('game.all FOR NO KEY UPDATE', [])
   rec.onRaw(/^WITH RECURSIVE subtree/, subtree)
 }
 
@@ -96,21 +97,21 @@ describe('adminDeleteComment', () => {
     expect(
       rec
         .labels()
-        .map((label) => label.replace(/^(\$queryRaw|\$executeRaw): .*$/, '$1'))
+        .map((label) => label.replace(/^query: (WITH RECURSIVE \w+) .*$/, '$1'))
     ).toEqual([
-      // 评论行之前先钉住 game 行 (FOR KEY SHARE)
-      '$executeRaw',
-      '$queryRaw',
-      '$queryRaw',
-      '$queryRaw',
-      '$executeRaw',
-      'game_comment.findMany',
-      'user_message.deleteMany',
-      'user_message.deleteMany',
-      'game_comment.deleteMany',
-      'moderation_task.deleteMany',
-      'moderation_appeal.deleteMany',
-      'game_report.deleteMany',
+      // 评论行之前先钉住 game 行
+      'game.all FOR KEY SHARE',
+      'game_comment.all FOR UPDATE',
+      'WITH RECURSIVE subtree',
+      'WITH RECURSIVE subtree',
+      'game.all FOR NO KEY UPDATE',
+      'game_comment.all',
+      'user_message.deleteAndCount',
+      'user_message.deleteAndCount',
+      'game_comment.deleteAndCount',
+      'moderation_task.deleteAndCount',
+      'moderation_appeal.deleteAndCount',
+      'game_report.deleteAndCount',
       'admin_log.create'
     ])
     expect(logContent()).toContain('管理员 admin 删除了一条评论')
@@ -137,11 +138,11 @@ describe('adminDeleteComment', () => {
     const result = await deleteComment({ commentIds: [11, 21] }, admin)
 
     expect(result).toEqual({ deletedIds: [11, 12, 21] })
-    expect(rec.argsOf('game_comment.deleteMany')).toEqual([
+    expect(rec.argsOf('game_comment.deleteAndCount')).toEqual([
       { where: { id: { in: [11, 21] } } }
     ])
-    expect(rec.labels().filter((l) => l === 'game_comment.findMany')).toEqual([
-      'game_comment.findMany'
+    expect(rec.labels().filter((l) => l === 'game_comment.all')).toEqual([
+      'game_comment.all'
     ])
     expect(commentPageMock.mock.calls).toEqual([[10], [20]])
     expect(gameContentMock.mock.calls).toEqual([[[10, 20]]])
@@ -167,7 +168,7 @@ describe('adminDeleteComment', () => {
 
     expect(result).toEqual({ deletedIds: [11, 12] })
     // 两条都作为根被删: 入口若传了状态守卫, 隐藏的 11 会被跳过
-    expect(rec.argsOf('game_comment.deleteMany')).toEqual([
+    expect(rec.argsOf('game_comment.deleteAndCount')).toEqual([
       { where: { id: { in: [11, 12] } } }
     ])
     expect(commentPageMock).not.toHaveBeenCalled()
@@ -199,14 +200,7 @@ describe('adminDeleteComment', () => {
   // 两批评论的根互相落在对方的回复子树里时, 互等发生在给子树加锁的那条语句上
   it('原生语句报出的 PostgreSQL 死锁会重放整个事务', async () => {
     seed([row(11, 10)], [row(11, 10)], [row(11, 10), row(12, 10)])
-    const conflictError = Object.assign(new Error('raw query failed'), {
-      code: 'P2010',
-      meta: {
-        driverAdapterError: {
-          cause: { kind: 'postgres', originalCode: '40P01' }
-        }
-      }
-    })
+    const conflictError = deadlockDetected()
     let subtreeLockCalls = 0
     rec.onRaw(/^WITH RECURSIVE subtree/, () => {
       subtreeLockCalls++
@@ -222,7 +216,7 @@ describe('adminDeleteComment', () => {
 
     // 快照只读一次, 事务重放一次; 被回滚的那次不留下审计, 也不触发缓存失效
     expect(
-      rec.outside.filter((item) => item.label === 'game_comment.findMany')
+      rec.outside.filter((item) => item.label === 'game_comment.all')
     ).toHaveLength(1)
     expect(rec.attempts.map((attempt) => attempt.committed)).toEqual([
       false,

@@ -1,25 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { KunTx } from '~/prisma/index'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 import { moderationContentExists } from '~/server/moderation/contentRef'
 
 const tables = {
-  game_comment: { findUnique: vi.fn() },
-  game_rating: { findUnique: vi.fn() },
-  game_resource: { findUnique: vi.fn() }
+  game_comment: { first: vi.fn() },
+  game_rating: { first: vi.fn() },
+  game_resource: { first: vi.fn() }
 }
-const db = tables as unknown as KunTx
+const db = kunTxDouble(tables)
 
 const lookups = () =>
-  Object.entries(tables).flatMap(([table, { findUnique }]) =>
-    findUnique.mock.calls.map(([args]) => ({ table, args }))
+  Object.entries(tables).flatMap(([table, { first }]) =>
+    first.mock.calls.map(([args]) => ({ table, args }))
   )
 
 beforeEach(() => {
   vi.resetAllMocks()
-  for (const { findUnique } of Object.values(tables)) {
-    findUnique.mockImplementation(
-      async ({ where }: { where: { id: number } }) => ({ id: where.id })
-    )
+  for (const { first } of Object.values(tables)) {
+    first.mockImplementation(async ({ where }: { where: { id: number } }) => ({
+      id: where.id
+    }))
   }
 })
 
@@ -37,7 +37,7 @@ describe('moderationContentExists', () => {
       { table, args: { where: { id: 42 }, select: { id: true } } }
     ])
 
-    tables[table].findUnique.mockResolvedValueOnce(null)
+    tables[table].first.mockResolvedValueOnce(null)
     await expect(
       moderationContentExists(db, { content_type: contentType, content_id: 42 })
     ).resolves.toBe(false)

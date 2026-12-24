@@ -86,7 +86,7 @@ import type { KunTx } from '~/prisma/index'
 //        - 清理码是一条平铺 WHERE 的 DELETE … WHERE claimed_at IS NULL: 碰上在途认领锁着的那一行
 //          就等它提交, 拿到之后按这一行复检 WHERE, 已认领的跳过; 购买一侧 SKIP LOCKED, 不等它
 //          正删着的行。清理与导入的审计插入在码的写之后对操作者自己的 user 行取 KS (同规则 U)
-//        - 导入的码先去重、按码元升序排好, 再一条 createMany({ skipDuplicates: true }): 两次有交集
+//        - 导入的码先去重、按码元升序排好, 再一条 createAndCount(…, { onConflict: 'skip' }): 两次有交集
 //          的导入以同样的顺序碰 code 的唯一索引, 后到的只等先到的提交。购买不插入码
 //      删号的收尾先对被删用户的 user 行取 FU, 与他在途的购买在这一行上排队, 之后经级联删掉他的
 //      订单与流水 (删子行不锁父行: 码行不动, claimed_at 留着, 卖出的码不回码池)
@@ -163,11 +163,10 @@ import type { KunTx } from '~/prisma/index'
 // 锁只在事务里才持有到提交。KunTx 在类型上也接受顶层 prisma (它是结构超集), 而顶层客户端
 // 每条语句各用一条自动提交的连接: 锁在语句结束时就放了, 串行化静默失效、测试照样全绿。
 // 「几条语句必须同进同退」的写者也用它 (server/points/account.ts 的改余额与记流水)。
-// 判据: Prisma 把 $connect 列在事务客户端的禁用键里, 事务客户端的代理对它答「没有」,
-// 顶层客户端有 ($transaction 两边都有, 不能拿来区分)。这是 Prisma 的内部行为, 由
-// __tests__/locks.sql.test.ts 对着真实的 PrismaClient 钉住, 升级后变红就先看这里
+// 判据: 顶层客户端有管连接的 connect / close, 事务客户端没有 (transaction 两边都有, 在事务上是
+// 保存点, 不能拿来区分)。由 __tests__/locks.sql.test.ts 对着真实的客户端钉住, 升级后变红就先看这里
 export const assertInteractiveTx = (client: KunTx): void => {
-  if ('$connect' in client) {
+  if ('connect' in client) {
     throw new Error(
       '[tx] 这里的语句必须发在事务客户端上: 顶层 prisma 是自动提交, 语句一结束锁就放了, 前后几条语句也不在同一个事务里'
     )
@@ -193,12 +192,12 @@ export const lockGameRows = async (tx: KunTx, gameIds: number[]) => {
   if (!gameIds.length) {
     return
   }
-  await tx.$executeRaw`
-    SELECT id
-    FROM game
-    WHERE id = ANY(${gameIds}::int[])
-    ORDER BY id
-    FOR NO KEY UPDATE`
+  await tx.orm.public.game
+    .where((game) => game.id.in(gameIds))
+    .select('id')
+    .orderBy((game) => game.id.asc())
+    .forNoKeyUpdate()
+    .all()
 }
 
 // 评论的变更 (迁移、编辑、删除, 以及先锁评论行再调它们的入口) 在锁评论行之前, 先对所属的
@@ -216,14 +215,12 @@ export const pinGameRowsOfComments = async (
   if (!commentIds.length) {
     return
   }
-  await tx.$executeRaw`
-    SELECT id
-    FROM game
-    WHERE id IN (
-      SELECT game_id FROM game_comment WHERE id = ANY(${commentIds}::int[])
-    )
-    ORDER BY id
-    FOR KEY SHARE`
+  await tx.orm.public.game
+    .where((game) => game.comment.some((comment) => comment.id.in(commentIds)))
+    .select('id')
+    .orderBy((game) => game.id.asc())
+    .forKeyShare()
+    .all()
 }
 
 // 通告锁域 (pg_advisory_xact_lock 的首参)。全仓的域号只在这里分配: 新域取没用过的下一个号。
@@ -264,10 +261,10 @@ export const RETIRED_ADVISORY_DOMAIN = {
   likeToggle: 481004
 } as const
 
-// 事务级通告锁: 提交 / 回滚时自动释放。用 $executeRaw 而不是 $queryRaw: pg adapter 无法
-// 反序列化 void 返回列。::int 显式定型以匹配 (int, int) 重载: adapter 的原生参数默认是 text,
-// 缺 cast 会命中不存在的 (text, text) 重载报 42883。
-// 传数组时按键升序逐个取: 重叠的两批不论各自的键怎么排都不会在这一个域里反序
+// 事务级通告锁: 提交 / 回滚时自动释放。锁函数返回 void, 不声明结果列, 所以走 execute。
+// 传数组时按键升序逐个取: 重叠的两批不论各自的键怎么排都不会在这一个域里反序。键以一个逗号
+// 分隔的字符串绑定, 不用 ~/prisma/builder 的 kunIntArray: 这个文件只许类型导入, 迁移执行器要在
+// 契约还没生成时从它取域号 (lint 的 kun/inv-lock-02)
 export const lockAdvisory = async (
   tx: KunTx,
   domain: AdvisoryDomain,
@@ -275,12 +272,17 @@ export const lockAdvisory = async (
 ): Promise<void> => {
   assertInteractiveTx(tx)
   const namespace = ADVISORY_DOMAIN[domain]
-  if (typeof keys === 'number') {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${namespace}::int, ${keys}::int)`
-    return
-  }
-  await tx.$executeRaw`
-    SELECT pg_advisory_xact_lock(${namespace}::int, ordered.key)
-    FROM unnest(${keys}::int[]) AS ordered(key)
-    ORDER BY ordered.key`
+  const { sql } = tx.raw
+  await tx.execute(
+    typeof keys === 'number'
+      ? sql`SELECT pg_advisory_xact_lock(${namespace}, ${keys})`
+          .affectedCount()
+          .build()
+      : sql`
+          SELECT pg_advisory_xact_lock(${namespace}, ordered.key)
+          FROM unnest(string_to_array(${keys.join(',')}, ',')::int[]) AS ordered(key)
+          ORDER BY ordered.key`
+          .affectedCount()
+          .build()
+  )
 }

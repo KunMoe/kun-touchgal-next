@@ -1,4 +1,5 @@
-import { prisma } from '~/prisma/index'
+import { kunExisting } from '~/server/db/rows'
+import { closePrisma, prisma } from '~/prisma/index'
 import { redis } from '~/lib/redis'
 import { isReservedUsername } from '~/constants/reserved-usernames.server'
 import { finishKunSecurityEvent } from '~/server/auth/securityEvents'
@@ -30,12 +31,12 @@ const migrateReservedUsernames = async () => {
   let cursorId = 0
 
   while (true) {
-    const batch = await prisma.user.findMany({
-      where: { id: { gt: cursorId } },
-      select: { id: true, name: true, role: true },
-      take: BATCH_SIZE,
-      orderBy: { id: 'asc' }
-    })
+    const batch = await prisma.orm.public.user
+      .where((user) => user.id.gt(cursorId))
+      .select('id', 'name', 'role')
+      .orderBy((user) => user.id.asc())
+      .limit(BATCH_SIZE)
+      .all()
     if (batch.length === 0) {
       break
     }
@@ -64,10 +65,10 @@ const migrateReservedUsernames = async () => {
     }
 
     // name 是 @unique, 目标名可能恰好已被他人占用, 占用则跳过人工处理
-    const occupant = await prisma.user.findUnique({
-      where: { name: target },
-      select: { id: true }
-    })
+    const occupant = await prisma.orm.public.user
+      .where({ name: target })
+      .select('id')
+      .first()
     if (occupant) {
       skipped++
       console.log(`[skip] ${label} (目标名已被 id=${occupant.id} 占用)`)
@@ -80,10 +81,12 @@ const migrateReservedUsernames = async () => {
     }
 
     try {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { name: target }
-      })
+      kunExisting(
+        await prisma.orm.public.user
+          .where({ id: user.id })
+          .select('id')
+          .updateFirst({ name: target })
+      )
       renamed++
       console.log(`[renamed] ${label}`)
     } catch (error) {
@@ -117,7 +120,7 @@ migrateReservedUsernames()
     process.exit(1)
   })
   .finally(async () => {
-    await prisma.$disconnect()
+    await closePrisma()
     // lazyConnect 的 redis 一旦被 deleteKunToken 触发建连, 不断开进程不退出
     redis.disconnect()
   })

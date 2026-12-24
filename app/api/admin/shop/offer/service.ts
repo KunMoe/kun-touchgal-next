@@ -1,3 +1,4 @@
+import { kunExisting } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
 import {
@@ -39,17 +40,16 @@ export const createShopOffer = (
   actor: KunActor
 ): Promise<AdminShopOffer | string> =>
   kunTx('admin.shop.offer.create', async ({ tx }) => {
-    const row = await tx.shop_offer.create({
-      data: {
+    const row = await tx.orm.public.shop_offer
+      .with(adminShopOfferSelect)
+      .create({
         title: input.title,
         description: input.description,
         price: input.price,
         limit_quantity: input.limitQuantity,
         limit_period: input.limitPeriod,
         on_sale: input.onSale
-      },
-      select: adminShopOfferSelect
-    })
+      })
     const view = Object.fromEntries(
       OFFER_FIELDS.map((field) => [field, row[OFFER_COLUMN[field]]])
     )
@@ -74,10 +74,10 @@ export const updateShopOffer = (
 ): Promise<AdminShopOffer | string> => {
   const { id, ...changes } = input
   return kunTx('admin.shop.offer.update', async (ctx) => {
-    const before = await ctx.tx.shop_offer.findUnique({
-      where: { id },
-      select: adminShopOfferSelect
-    })
+    const before = await ctx.tx.orm.public.shop_offer
+      .where({ id })
+      .with(adminShopOfferSelect)
+      .first()
     if (!before) {
       return ctx.fail(OFFER_MISSING)
     }
@@ -88,18 +88,19 @@ export const updateShopOffer = (
         changes[field] !== before[OFFER_COLUMN[field]]
     )
     if (changed.length) {
-      await ctx.tx.shop_offer.update({
-        where: { id },
-        data: {
-          title: changes.title,
-          description: changes.description,
-          price: changes.price,
-          limit_quantity: changes.limitQuantity,
-          limit_period: changes.limitPeriod,
-          on_sale: changes.onSale
-        },
-        select: { id: true }
-      })
+      kunExisting(
+        await ctx.tx.orm.public.shop_offer
+          .where({ id })
+          .select('id')
+          .updateFirst({
+            title: changes.title,
+            description: changes.description,
+            price: changes.price,
+            limit_quantity: changes.limitQuantity,
+            limit_period: changes.limitPeriod,
+            on_sale: changes.onSale
+          })
+      )
       const lines = changed.map(
         (field) =>
           `${field}: ${JSON.stringify(before[OFFER_COLUMN[field]])} → ${JSON.stringify(changes[field])}`

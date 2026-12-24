@@ -9,7 +9,7 @@ import { registerServerSchema } from '~/validations/reserved-username.server'
 import { checkDisableRegister } from '~/app/api/utils/checkDisableRegister'
 import { delKv } from '~/lib/redis'
 import { prisma } from '~/prisma/index'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { kunViolationOf } from '~/server/db/violations'
 import { getUserStatus } from '~/app/api/user/status/service'
 
 const register = async (
@@ -40,24 +40,21 @@ const register = async (
   const hashedPassword = await hashPassword(password)
 
   // 唯一索引兜底并发注册: 上面两条查重与 create 之间有窗口, 同名或同邮箱 (含只差大小写,
-  // 迁移 0018 的 lower() 索引) 的并发请求会双双通过预检. 索引挡住了重复建号, 这里把 P2002
+  // 迁移 0018 的 lower() 索引) 的并发请求会双双通过预检. 索引挡住了重复建号, 这里把违例
   // 翻回字符串, 否则用户拿到 500 而非本仓「业务错误即字符串」的响应约定
   let user
   try {
-    user = await prisma.user.create({
-      data: {
+    user = await prisma.orm.public.user
+      .select('id', 'name', 'role', 'status', 'security_stamp')
+      .create({
         name,
         email,
         password: hashedPassword,
         ip,
         last_login_time: Date.now().toString()
-      }
-    })
+      })
   } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === 'P2002'
-    ) {
+    if (kunViolationOf(error) === 'unique') {
       return '您的用户名或邮箱已经有人注册了, 请修改'
     }
     throw error

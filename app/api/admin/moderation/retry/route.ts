@@ -10,9 +10,9 @@ export const PUT = kunRoute.put({
   audit: ['moderation.retry'],
   input: adminModerationRetrySchema,
   handler: async ({ input, actor }) => {
-    const task = await prisma.moderation_task.findUnique({
-      where: { id: input.taskId }
-    })
+    const task = await prisma.orm.public.moderation_task
+      .where({ id: input.taskId })
+      .first()
     if (!task) {
       return '未找到该审核任务'
     }
@@ -24,8 +24,8 @@ export const PUT = kunRoute.put({
       return '该任务已有 AI 裁决, 请直接改判'
     }
 
-    const res = await requeueModerationTask(task.id)
-    if (res.count === 0) {
+    const requeued = await requeueModerationTask(task.id)
+    if (requeued === 0) {
       return '该任务已被处理, 请刷新后重试'
     }
 

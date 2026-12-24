@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { foreignKeyViolation } from '~/prisma/__tests__/support/dbErrors'
 
 const {
   parsePostBodyMock,
@@ -36,12 +36,12 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma', () => ({
-  prisma: {
-    game_comment: { findUnique: commentFindUniqueMock },
-    game_report: { findFirst: reportFindFirstMock, create: reportCreateMock }
-  }
-}))
+vi.mock('~/prisma', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_comment: { first: commentFindUniqueMock },
+    game_report: { first: reportFindFirstMock, create: reportCreateMock }
+  })
+)
 
 import { POST } from '~/app/api/game/comment/report/route'
 
@@ -84,13 +84,8 @@ describe('评论举报', () => {
 
   // 删除命令锁着根评论与整棵回复子树: 预检之后评论被删时, 这次插入要等删除提交,
   // 随后撞外键
-  it('评论在预检之后被删 (P2003): 与预检一样返回「评论不存在」', async () => {
-    reportCreateMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('FK violation', {
-        code: 'P2003',
-        clientVersion: 'test'
-      })
-    )
+  it('评论在预检之后被删 (外键违例): 与预检一样返回「评论不存在」', async () => {
+    reportCreateMock.mockRejectedValue(foreignKeyViolation())
 
     const res = await POST(mockRequest)
 

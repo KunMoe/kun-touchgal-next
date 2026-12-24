@@ -1,8 +1,10 @@
 import * as z from 'zod'
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { invalidateUnread } from '~/server/message/unread/cache'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount, kunExisting } from '~/server/db/rows'
 import { toKunIsoDate, toKunIsoDateOrNull } from '~/utils/isoDate'
 import {
   getConversationMessagesSchema,
@@ -16,13 +18,15 @@ const verifyConversationAccess = async (
   conversationId: number,
   uid: number
 ) => {
-  const conversation = await prisma.user_conversation.findUnique({
-    where: { id: conversationId },
-    include: {
-      user_a: { select: { id: true, name: true, avatar: true } },
-      user_b: { select: { id: true, name: true, avatar: true } }
-    }
-  })
+  const conversation = await prisma.orm.public.user_conversation
+    .where({ id: conversationId })
+    .include('user_a', (user) =>
+      kunRequired(user.select('id', 'name', 'avatar'))
+    )
+    .include('user_b', (user) =>
+      kunRequired(user.select('id', 'name', 'avatar'))
+    )
+    .first()
 
   if (!conversation) {
     return null
@@ -46,18 +50,18 @@ export const getConversationMessages = async (
   }
 
   const [data, total] = await Promise.all([
-    prisma.user_private_message.findMany({
-      where: { conversation_id: conversationId },
-      include: {
-        sender: {
-          select: { id: true, name: true, avatar: true }
-        }
-      },
-      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
-    }),
-    prisma.user_private_message.count({
-      where: { conversation_id: conversationId }
-    })
+    prisma.orm.public.user_private_message
+      .where({ conversation_id: conversationId })
+      .include('sender', (user) =>
+        kunRequired(user.select('id', 'name', 'avatar'))
+      )
+      .with(kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]))
+      .all(),
+    kunCount(
+      prisma.orm.public.user_private_message.where({
+        conversation_id: conversationId
+      })
+    )
   ])
 
   const messages: PrivateMessage[] = data.map((msg) => ({
@@ -94,24 +98,24 @@ export const sendMessage = async (
   // 都已计数。拆成两条自动提交的语句的话, 读方可能在两条之间看见消息并清零, 递增随后才落地,
   // 留下一个没有新消息的角标
   const message = await kunTx('message.send', async ({ tx }) => {
-    const created = await tx.user_private_message.create({
-      data: {
-        conversation_id: conversationId,
-        sender_id: uid,
-        content
-      }
+    const created = await tx.orm.public.user_private_message.create({
+      conversation_id: conversationId,
+      sender_id: uid,
+      content
     })
 
-    await tx.user_conversation.update({
-      where: { id: conversationId },
-      data: {
-        last_message_id: created.id,
-        last_message_time: created.created,
-        ...(isUserA
-          ? { user_b_unread_count: { increment: 1 } }
-          : { user_a_unread_count: { increment: 1 } })
-      }
-    })
+    kunExisting(
+      await tx.orm.public.user_conversation
+        .where({ id: conversationId })
+        .select('id')
+        .updateFirst((row, { fns }) => ({
+          last_message_id: created.id,
+          last_message_time: created.created,
+          ...(isUserA
+            ? { user_b_unread_count: fns.add(row.user_b_unread_count, 1) }
+            : { user_a_unread_count: fns.add(row.user_a_unread_count, 1) })
+        }))
+    )
 
     return created
   })
@@ -140,9 +144,9 @@ export const updateMessage = async (
 
   const { messageId, content } = input
 
-  const message = await prisma.user_private_message.findUnique({
-    where: { id: messageId }
-  })
+  const message = await prisma.orm.public.user_private_message
+    .where({ id: messageId })
+    .first()
 
   if (!message) {
     return '消息不存在'
@@ -162,13 +166,11 @@ export const updateMessage = async (
 
   // 回写入的这个时刻 (与读回的列值相同): 列可空, 读回的值在类型上也可空, 编辑框却要拿它当编辑时间
   const editedAt = new Date()
-  const updated = await prisma.user_private_message.update({
-    where: { id: messageId },
-    data: {
-      content,
-      edited_at: editedAt
-    }
-  })
+  const updated = kunExisting(
+    await prisma.orm.public.user_private_message
+      .where({ id: messageId })
+      .updateFirst({ content, edited_at: editedAt })
+  )
 
   return {
     id: updated.id,
@@ -189,9 +191,9 @@ export const deleteMessage = async (
 
   const { messageId } = input
 
-  const message = await prisma.user_private_message.findUnique({
-    where: { id: messageId }
-  })
+  const message = await prisma.orm.public.user_private_message
+    .where({ id: messageId })
+    .first()
 
   if (!message) {
     return '消息不存在'
@@ -205,10 +207,12 @@ export const deleteMessage = async (
     return '只能删除自己的消息'
   }
 
-  await prisma.user_private_message.update({
-    where: { id: messageId },
-    data: { is_deleted: true }
-  })
+  kunExisting(
+    await prisma.orm.public.user_private_message
+      .where({ id: messageId })
+      .select('id')
+      .updateFirst({ is_deleted: true })
+  )
 
   return {}
 }
@@ -222,9 +226,12 @@ export const deleteConversation = async (
     return '会话不存在或无权访问'
   }
 
-  await prisma.user_conversation.delete({
-    where: { id: conversationId }
-  })
+  kunExisting(
+    await prisma.orm.public.user_conversation
+      .where({ id: conversationId })
+      .select('id')
+      .deleteFirst()
+  )
 
   return {}
 }

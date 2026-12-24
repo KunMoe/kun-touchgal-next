@@ -27,12 +27,12 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    user: { findUnique: userFindUniqueMock },
-    game_resource: { findFirst: resourceFindFirstMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { first: userFindUniqueMock },
+    game_resource: { first: resourceFindFirstMock }
+  })
+)
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 vi.mock('~/lib/redis', () => ({
@@ -198,7 +198,10 @@ describe('POST /api/game/resource 用户行、萌萌点与待审资源', () => {
     const res = await POST(jsonRequest('POST', createBody()))
 
     expect(await res.json()).toBe('未找到该用户')
-    expect(userFindUniqueMock).toHaveBeenCalledWith({ where: { id: UID } })
+    expect(userFindUniqueMock).toHaveBeenCalledWith({
+      where: { id: UID },
+      select: { moemoepoint: true }
+    })
     expect(resourceFindFirstMock).not.toHaveBeenCalled()
   })
 
@@ -357,7 +360,7 @@ describe('POST /api/game/resource 提交锁', () => {
     acquireKvLockMock.mockImplementation(async () => {
       const callIndex = ++acquireCalls
       // 模拟跨实例调度延迟: 请求 B 在 A 尚未落库时已发起, 直到 A 落库并释放锁后才到达 Redis SET NX
-      // 若 findFirst 在锁外, B 在此之前就已读到 null 并越过闸门
+      // 若这次读在锁外, B 在此之前就已读到 null 并越过闸门
       if (callIndex === 2) {
         bReachedAcquire()
         await new Promise<void>((resolve) => {

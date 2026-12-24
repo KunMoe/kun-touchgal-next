@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Prisma } from '~/prisma/generated/prisma/client'
 
 const {
   findTasksMock,
@@ -7,31 +6,28 @@ const {
   groupTasksMock,
   findCommentsMock,
   findRatingsMock,
-  findResourcesMock,
-  queryRawMock
+  findResourcesMock
 } = vi.hoisted(() => ({
   findTasksMock: vi.fn(),
   countTasksMock: vi.fn(),
   groupTasksMock: vi.fn(),
   findCommentsMock: vi.fn(),
   findRatingsMock: vi.fn(),
-  findResourcesMock: vi.fn(),
-  queryRawMock: vi.fn()
+  findResourcesMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     moderation_task: {
-      findMany: findTasksMock,
+      all: findTasksMock,
       count: countTasksMock,
       groupBy: groupTasksMock
     },
-    game_comment: { findMany: findCommentsMock },
-    game_rating: { findMany: findRatingsMock },
-    game_resource: { findMany: findResourcesMock },
-    $queryRaw: queryRawMock
-  }
-}))
+    game_comment: { all: findCommentsMock },
+    game_rating: { all: findRatingsMock },
+    game_resource: { all: findResourcesMock }
+  })
+)
 
 import { getUserAppeals } from '~/app/api/user/appeal/get'
 
@@ -67,7 +63,7 @@ beforeEach(() => {
     }
   ])
   countTasksMock.mockResolvedValue(1)
-  groupTasksMock.mockResolvedValue([{ _max: { id: 3 } }])
+  groupTasksMock.mockResolvedValue([{ latestId: 3 }])
   findCommentsMock.mockResolvedValue([])
   findRatingsMock.mockResolvedValue([])
   findResourcesMock.mockResolvedValue([
@@ -121,7 +117,7 @@ describe('getUserAppeals 资源链接', () => {
     await getUserAppeals(7, { page: 1, limit: 10, state: 'all' })
 
     expect(findResourcesMock.mock.calls[0][0].select.links).toEqual({
-      orderBy: { sort_order: 'asc' },
+      orderBy: [{ sort_order: 'asc' }],
       select: {
         id: true,
         storage: true,
@@ -139,45 +135,66 @@ describe('getUserAppeals 状态筛选', () => {
     state: Parameters<typeof getUserAppeals>[1]['state']
   ) => {
     await getUserAppeals(7, { page: 1, limit: 10, state })
-    const where = findTasksMock.mock.calls[0][0].where
+    const where = findTasksMock.mock.calls.at(-1)?.[0].where
     // 列表与总数必须用同一个条件, 否则页数对不上
-    expect(countTasksMock.mock.calls[0][0].where).toEqual(where)
+    expect(countTasksMock.mock.calls.at(-1)?.[0].where).toEqual(where)
     return where
   }
 
-  it('全部: 不加状态条件, 也不查可申诉任务', async () => {
-    const where = await whereOf('all')
+  // 不论筛什么状态都带着的条件: 该用户被拒、有内容可申诉的任务
+  const rejected = {
+    user_id: 7,
+    status: 'rejected',
+    dry_run: false,
+    content_type: { in: ['comment', 'rating', 'resource'] },
+    content_id: { not: null }
+  }
 
-    expect(where).not.toHaveProperty('id')
-    expect(where).not.toHaveProperty('appeal')
-    expect(queryRawMock).not.toHaveBeenCalled()
+  it('全部: 不加状态条件', async () => {
+    expect(await whereOf('all')).toEqual(rejected)
   })
 
-  it('可申诉: 只取该用户的可申诉任务', async () => {
-    queryRawMock.mockResolvedValue([{ id: 3 }, { id: 9 }])
+  it('可申诉: 尚未申诉, 内容仍被隐藏, 且是该内容最新的一条被拒任务', async () => {
     const where = await whereOf('appealable')
 
-    expect(where).toMatchObject({ user_id: 7, id: { in: [3, 9] } })
-    // 按 Prisma 的规则拼回: 绑定参数只有用户 id (状态码以字面量内联)
-    const [strings, ...values] = queryRawMock.mock.calls[0]
-    expect(new Prisma.Sql(strings, values).values).toEqual([7])
+    expect(where).toMatchObject({ ...rejected, appeal: { none: {} } })
+    // 评论 / 评价 / 资源各自的隐藏态
+    expect(where.SQL.values).toEqual([2, 2, 1])
+    expect(where.SQL.sql).toContain('FROM game_comment c WHERE c.id = ')
+    expect(where.SQL.sql).toContain('FROM game_rating r WHERE r.id = ')
+    expect(where.SQL.sql).toContain('FROM game_resource r WHERE r.id = ')
+    expect(where.AND).toEqual([
+      {
+        SQL: {
+          sql: expect.stringMatching(
+            /^NOT EXISTS \( SELECT 1 FROM moderation_task newer .* AND newer\.id > moderation_task\.id \)$/
+          ),
+          values: []
+        }
+      }
+    ])
   })
 
   it('已失效: 未申诉的任务里排除可申诉的', async () => {
-    queryRawMock.mockResolvedValue([{ id: 3 }])
-    const where = await whereOf('unavailable')
+    const appealable = await whereOf('appealable')
+    const onlyAppealable = Object.fromEntries(
+      Object.entries(appealable).filter(([key]) => !(key in rejected))
+    )
 
-    expect(where).toMatchObject({ appeal: null, id: { notIn: [3] } })
+    expect(await whereOf('unavailable')).toEqual({
+      ...rejected,
+      appeal: { none: {} },
+      NOT: onlyAppealable
+    })
   })
 
   it.each(['pending', 'approved', 'rejected'] as const)(
     '%s: 按申诉记录的状态筛选',
     async (state) => {
-      const where = await whereOf(state)
-
-      expect(where.appeal).toEqual({ status: state })
-      expect(where).not.toHaveProperty('id')
-      expect(queryRawMock).not.toHaveBeenCalled()
+      expect(await whereOf(state)).toEqual({
+        ...rejected,
+        appeal: { status: state }
+      })
     }
   )
 })

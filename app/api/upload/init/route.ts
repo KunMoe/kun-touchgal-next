@@ -45,7 +45,10 @@ export const POST = kunRoute.post({
       return UNSAFE_OBJECT_NAME_ERROR
     }
 
-    const user = await prisma.user.findUnique({ where: { id: payload.uid } })
+    const user = await prisma.orm.public.user
+      .where({ id: payload.uid })
+      .select('id', 'role', 'moemoepoint', 'daily_upload_size')
+      .first()
     if (!user) {
       return '用户未找到'
     }
@@ -72,12 +75,10 @@ export const POST = kunRoute.post({
       return RESOURCE_DAILY_UPLOAD_LIMIT_ERROR
     }
 
-    const pending = await prisma.game_resource.findFirst({
-      where: {
-        user_id: payload.uid,
-        status: RESOURCE_STATUS.awaitingApproval
-      }
-    })
+    const pending = await prisma.orm.public.game_resource
+      .where({ user_id: payload.uid, status: RESOURCE_STATUS.awaitingApproval })
+      .select('id')
+      .first()
     if (pending) {
       return '您有至少一个 Galgame 资源在待审核阶段, 请等待审核结束后再发布资源'
     }

@@ -33,7 +33,23 @@ const input = {
   is_first_party: true
 }
 
-// 库返回的行 (全局 omit 之后没有 client_secret)
+// 读写都逐列点名, 没有 client_secret
+const CLIENT_COLUMNS = {
+  id: true,
+  client_id: true,
+  client_name: true,
+  redirect_uris: true,
+  post_logout_redirect_uris: true,
+  grant_types: true,
+  response_types: true,
+  scopes: true,
+  token_endpoint_auth_method: true,
+  is_first_party: true,
+  disabled: true,
+  created: true,
+  updated: true
+}
+
 const row = {
   id: 3,
   client_id: 'touchgal_0011223344556677',
@@ -64,9 +80,9 @@ const logged = () =>
 beforeEach(() => {
   rec.reset()
   rec.on('oidc_client.create', row)
-  rec.on('oidc_client.findUnique', row)
-  rec.on('oidc_client.update', row)
-  rec.on('oidc_client.delete', row)
+  rec.on('oidc_client.first', row)
+  rec.on('oidc_client.updateFirst', row)
+  rec.on('oidc_client.deleteFirst', row)
 })
 
 describe('createOidcClient', () => {
@@ -123,7 +139,7 @@ describe('updateOidcClient', () => {
       redirect_uris: ['https://evil.example/callback'],
       disabled: true
     }
-    rec.on('oidc_client.update', updated)
+    rec.on('oidc_client.updateFirst', updated)
 
     const result = await updateOidcClient(
       {
@@ -142,12 +158,12 @@ describe('updateOidcClient', () => {
     })
     expect(rec.attempts[0].committed).toBe(true)
     expect(rec.labels()).toEqual([
-      'oidc_client.findUnique',
-      'oidc_client.update',
+      'oidc_client.first',
+      'oidc_client.updateFirst',
       'admin_log.create'
     ])
-    expect(rec.argsOf('oidc_client.findUnique')).toEqual([
-      { where: { id: 3 }, omit: { client_secret: true } }
+    expect(rec.argsOf('oidc_client.first')).toEqual([
+      { where: { id: 3 }, select: CLIENT_COLUMNS }
     ])
     expect(logged()).toEqual([
       {
@@ -168,9 +184,9 @@ describe('updateOidcClient', () => {
   })
 
   it('客户端不存在: update 的异常原样抛出 (由路由边界兜底), 不记审计', async () => {
-    const missing = new Error('P2025')
-    rec.on('oidc_client.findUnique', null)
-    rec.on('oidc_client.update', () => {
+    const missing = new Error('no such client')
+    rec.on('oidc_client.first', null)
+    rec.on('oidc_client.updateFirst', () => {
       throw missing
     })
 
@@ -186,9 +202,12 @@ describe('deleteOidcClient', () => {
     expect(await deleteOidcClient(3, admin)).toEqual({})
 
     expect(rec.attempts[0].committed).toBe(true)
-    expect(rec.labels()).toEqual(['oidc_client.delete', 'admin_log.create'])
-    expect(rec.argsOf('oidc_client.delete')).toEqual([
-      { where: { id: 3 }, omit: { client_secret: true } }
+    expect(rec.labels()).toEqual([
+      'oidc_client.deleteFirst',
+      'admin_log.create'
+    ])
+    expect(rec.argsOf('oidc_client.deleteFirst')).toEqual([
+      { where: { id: 3 }, select: CLIENT_COLUMNS }
     ])
     expect(logged()).toEqual([
       {

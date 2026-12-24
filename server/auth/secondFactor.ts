@@ -1,5 +1,6 @@
 import { generateBackupCodes, generateConfig, Hotp, Totp } from 'time2fa'
 import { prisma } from '~/prisma/index'
+import { kunList } from '~/server/db/lists'
 import { setKvIfAbsent } from '~/lib/redis'
 import { kunLog } from '~/lib/log.server'
 import { createSecretBox } from '~/lib/crypto/secretBox'
@@ -150,20 +151,19 @@ export const verifySecondFactor = (
   ctx: SecondFactorContext
 ) =>
   withinStepUpBudget(uid, ctx.ip, async () => {
-    const user = await prisma.user.findUnique({
-      where: { id: uid },
-      select: {
-        enable_2fa: true,
-        two_factor_secret: true,
-        two_factor_backup: true
-      }
-    })
+    const user = await prisma.orm.public.user
+      .where({ id: uid })
+      .select('enable_2fa', 'two_factor_secret', 'two_factor_backup')
+      .first()
     if (!user?.enable_2fa) {
       return { ok: false, reason: 'invalid' }
     }
 
     if (proof.kind === 'backup') {
-      return matchesTwoFactorBackupCode(user.two_factor_backup, proof.code)
+      return matchesTwoFactorBackupCode(
+        kunList(user.two_factor_backup),
+        proof.code
+      )
         ? { ok: true }
         : { ok: false, reason: 'invalid' }
     }

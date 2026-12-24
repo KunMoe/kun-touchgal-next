@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 import { NextRequest } from 'next/server'
 
 const {
@@ -25,7 +26,7 @@ const {
 
 // 拒绝不改角色: 事务客户端上没有 user, 碰了就抛错
 const transactionClient = {
-  creator_application: { updateMany: gateMock },
+  creator_application: { updateAndCount: gateMock },
   admin_log: { create: createAdminLogMock }
 }
 
@@ -33,13 +34,13 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    creator_application: { findUnique: findApplicationMock },
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    creator_application: { first: findApplicationMock },
     game_resource: { count: countResourcesMock },
-    $transaction: transactionMock
-  }
-}))
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/message/message', () => ({
   createMessage: createMessageMock
@@ -89,9 +90,7 @@ beforeEach(() => {
     user: { name: 'creator' }
   })
   countResourcesMock.mockResolvedValue(3)
-  gateMock.mockImplementation(
-    record('creator_application.updateMany', { count: 1 })
-  )
+  gateMock.mockImplementation(record('creator_application.updateAndCount', 1))
   createMessageMock.mockImplementation(record('createMessage', {}))
   createAdminLogMock.mockImplementation(record('admin_log.create', {}))
   invalidateUserSessionMock.mockImplementation(
@@ -118,7 +117,7 @@ describe('PUT /api/admin/creator/decline', () => {
 
     await expect(response.json()).resolves.toEqual({})
     // 幂等闸门: 事务的第一条语句, 只有待处理的申请命中; 原因、处理人与处理时刻一起写下
-    expect(txStatements()[0]).toBe('creator_application.updateMany')
+    expect(txStatements()[0]).toBe('creator_application.updateAndCount')
     expect(gateMock).toHaveBeenCalledWith({
       where: { id: 1, status: 'pending' },
       data: {
@@ -135,7 +134,7 @@ describe('PUT /api/admin/creator/decline', () => {
         recipient_id: APPLICANT,
         link: '/'
       },
-      transactionClient
+      kunTxDouble(transactionClient)
     )
     expect(createAdminLogMock).toHaveBeenCalledWith({
       data: {
@@ -160,16 +159,14 @@ describe('PUT /api/admin/creator/decline', () => {
     await expect(response.json()).resolves.toEqual({})
     expect(createMessageMock).toHaveBeenCalledWith(
       expect.objectContaining({ recipient_id: APPLICANT }),
-      transactionClient
+      kunTxDouble(transactionClient)
     )
     expect(afterCommit()).toEqual([`invalidateUnread:${APPLICANT}`])
   })
 
   // 含「先通过后拒绝」: 申请已是 approved 时闸门同样命中 0 行
   it('已处理过的申请: 闸门命中 0 行, 不通知、不审计、不失效', async () => {
-    gateMock.mockImplementation(
-      record('creator_application.updateMany', { count: 0 })
-    )
+    gateMock.mockImplementation(record('creator_application.updateAndCount', 0))
 
     const response = await PUT(put({ applicationId: 1, reason: '资源不足' }))
 

@@ -38,10 +38,11 @@ const cooldownStart = (now: Date) => new Date(now.getTime() - WINDOW_MS)
 // 发通知之前的预检, 省得冷却期内每试一次就给当前邮箱发一封带死链接的提醒。
 // 不是权威判定: 并发的两次变更都可能通过这里, 由 commitEmailChange 在行锁下再判
 export const isEmailChangeCoolingDown = async (uid: number) => {
-  const recent = await prisma.user_email_change.findFirst({
-    where: { user_id: uid, created: { gt: cooldownStart(new Date()) } },
-    select: { id: true }
-  })
+  const recent = await prisma.orm.public.user_email_change
+    .where({ user_id: uid })
+    .where((change) => change.created.gt(cooldownStart(new Date())))
+    .select('id')
+    .first()
   return !!recent
 }
 
@@ -59,7 +60,7 @@ export const commitEmailChange = (
     const updated = await applyKunCredentialChange(ctx.tx, {
       uid: passed.uid,
       event: 'email-changed',
-      where: { email: change.oldEmail },
+      where: (user) => user.email.eq(change.oldEmail),
       data: { email: change.newEmail },
       currentStamp
     })
@@ -68,10 +69,11 @@ export const commitEmailChange = (
     }
 
     // 此刻持有 user 行锁: 同一账号的另一笔变更要么已提交 (这里查得到), 要么排在后面
-    const recent = await ctx.tx.user_email_change.findFirst({
-      where: { user_id: passed.uid, created: { gt: cooldownStart(now) } },
-      select: { id: true }
-    })
+    const recent = await ctx.tx.orm.public.user_email_change
+      .where({ user_id: passed.uid })
+      .where((change) => change.created.gt(cooldownStart(now)))
+      .select('id')
+      .first()
     if (recent) {
       ctx.fail(EMAIL_CHANGE_COOLDOWN_MESSAGE)
     }
@@ -81,24 +83,22 @@ export const commitEmailChange = (
       ctx.fail(STEP_UP_BACKUP_CODE_GONE)
     }
 
-    await ctx.tx.user_email_change.create({
-      data: {
-        user_id: passed.uid,
-        old_email: change.oldEmail,
-        new_email: change.newEmail,
-        revert_token_hash: change.revertTokenHash,
-        created: now,
-        expires: new Date(now.getTime() + WINDOW_MS)
-      }
+    await ctx.tx.orm.public.user_email_change.create({
+      user_id: passed.uid,
+      old_email: change.oldEmail,
+      new_email: change.newEmail,
+      revert_token_hash: change.revertTokenHash,
+      created: now,
+      expires: new Date(now.getTime() + WINDOW_MS)
     })
     return { stamp: updated.stamp }
   })
 }
 
 const findRevertible = async (token: string, now: Date) => {
-  const row = await prisma.user_email_change.findUnique({
-    where: { revert_token_hash: hashRevertToken(token) }
-  })
+  const row = await prisma.orm.public.user_email_change
+    .where({ revert_token_hash: hashRevertToken(token) })
+    .first()
   return row && !row.reverted && row.expires > now ? row : null
 }
 
@@ -127,18 +127,17 @@ export const revertEmailChange = async (
 
   const failure = await kunTx('email.revert', async (ctx) => {
     // 先认领台账行: 同一个令牌并发提交两次, 后到的在这里落空
-    const claimed = await ctx.tx.user_email_change.updateMany({
-      where: { id: row.id, reverted: null },
-      data: { reverted: now }
-    })
-    if (!claimed.count) {
+    const claimed = await ctx.tx.orm.public.user_email_change
+      .where({ id: row.id, reverted: null })
+      .updateAndCount({ reverted: now })
+    if (!claimed) {
       ctx.fail('not-found')
     }
 
     const restored = await applyKunCredentialChange(ctx.tx, {
       uid: row.user_id,
       event: 'email-reverted',
-      where: { email: row.new_email },
+      where: (user) => user.email.eq(row.new_email),
       data: { email: row.old_email }
     })
     if (!restored.count) {

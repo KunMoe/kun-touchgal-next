@@ -1,8 +1,9 @@
+import { and, or } from '@prisma/orm-postgres/orm-client'
 import { prisma } from '~/prisma/index'
 import { toShopLimitPeriod } from '~/constants/shop'
 import { getKunSiteMonthStart } from '~/utils/time'
 import { shopOfferRowSelect, toShopOfferView } from './_dto'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunFilter } from '~/prisma/builder'
 import type { ShopLimitPeriod } from '~/constants/shop'
 import type { PointBalanceSnapshot } from '~/types/api/session'
 import type { ShopOfferView, ShopPageData } from '~/types/api/shop'
@@ -13,28 +14,29 @@ import type { ShopOfferRow } from './_dto'
 // 不加锁、不开事务: 页面上的数字只是展示, 卖不卖得出、限购到没到由购买事务自己再判
 
 // 还能卖出的码: 没卖出、没过期。与购买认领那条原生 SQL 同一个口径 (expires_at > now 才卖)
-export const sellableCodeWhere = (now: Date) =>
-  ({
-    claimed_at: null,
-    OR: [{ expires_at: null }, { expires_at: { gt: now } }]
-  }) satisfies Prisma.shop_codeWhereInput
+export const sellableCodeWhere =
+  (now: Date): KunFilter<'shop_code'> =>
+  (code) =>
+    and(
+      code.claimed_at.isNull(),
+      or(code.expires_at.isNull(), code.expires_at.gt(now))
+    )
 
 // 限购周期里的订单: 每月限购只数本站点月 (UTC+8) 起的订单, 每人限购数全部
-export const shopLimitPeriodWhere = (
-  period: ShopLimitPeriod,
-  now: Date
-): Prisma.shop_orderWhereInput =>
-  period === 'month' ? { created: { gte: getKunSiteMonthStart(now) } } : {}
+export const shopLimitPeriodWhere =
+  (period: ShopLimitPeriod, now: Date): KunFilter<'shop_order'> =>
+  (order) =>
+    period === 'month' ? order.created.gte(getKunSiteMonthStart(now)) : and()
 
-// 每个商品的库存: 一条 groupBy, 只聚合列出来的这几个商品。不用关系 _count: Prisma 把它编译成
-// 码池整表的 GROUP BY 再连回来 (形状由 order/__tests__/service.sql.test.ts 钉住)
+// 每个商品的库存: 一条 groupBy, 只聚合列出来的这几个商品 (形状由
+// order/__tests__/service.sql.test.ts 钉住)
 const countSellableCodes = async (offerIds: number[], now: Date) => {
-  const groups = await prisma.shop_code.groupBy({
-    by: ['offer_id'],
-    where: { offer_id: { in: offerIds }, ...sellableCodeWhere(now) },
-    _count: { _all: true }
-  })
-  return new Map(groups.map((group) => [group.offer_id, group._count._all]))
+  const groups = await prisma.orm.public.shop_code
+    .where((code) => code.offer_id.in(offerIds))
+    .where(sellableCodeWhere(now))
+    .groupBy('offer_id')
+    .aggregate((aggregate) => ({ total: aggregate.count() }))
+  return new Map(groups.map((group) => [group.offer_id, group.total]))
 }
 
 // 访客本人在各商品「各自的限购周期」里的订单数, 一次往返: 按周期把商品分成两组, 每组是 OR 的
@@ -50,18 +52,21 @@ const countViewerUsage = async (
     const period = toShopLimitPeriod(offer.limit_period)
     byPeriod.set(period, [...(byPeriod.get(period) ?? []), offer.id])
   }
-  const groups = await prisma.shop_order.groupBy({
-    by: ['offer_id'],
-    where: {
-      user_id: uid,
-      OR: [...byPeriod].map(([period, offerIds]) => ({
-        offer_id: { in: offerIds },
-        ...shopLimitPeriodWhere(period, now)
-      }))
-    },
-    _count: { _all: true }
-  })
-  return new Map(groups.map((group) => [group.offer_id, group._count._all]))
+  const groups = await prisma.orm.public.shop_order
+    .where({ user_id: uid })
+    .where((order) =>
+      or(
+        ...[...byPeriod].map(([period, offerIds]) =>
+          and(
+            order.offer_id.in(offerIds),
+            shopLimitPeriodWhere(period, now)(order)
+          )
+        )
+      )
+    )
+    .groupBy('offer_id')
+    .aggregate((aggregate) => ({ total: aggregate.count() }))
+  return new Map(groups.map((group) => [group.offer_id, group.total]))
 }
 
 // 给商品行配上库存与访客用量。viewerUid 为 null (游客) 时不查用量, viewerUsed 为 null
@@ -104,10 +109,10 @@ export const getPointBalance = async (
   uid: number
 ): Promise<PointBalanceSnapshot | null> => {
   const asOf = Date.now()
-  const user = await prisma.user.findUnique({
-    where: { id: uid },
-    select: { moemoepoint: true }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: uid })
+    .select('moemoepoint')
+    .first()
   return user && { uid, moemoepoint: user.moemoepoint, asOf }
 }
 
@@ -118,11 +123,11 @@ export const getShopPageData = async (
   viewerUid: number | null
 ): Promise<ShopPageData> => {
   const [offers, balance] = await Promise.all([
-    prisma.shop_offer.findMany({
-      where: { on_sale: true },
-      select: shopOfferRowSelect,
-      orderBy: { id: 'asc' }
-    }),
+    prisma.orm.public.shop_offer
+      .where({ on_sale: true })
+      .with(shopOfferRowSelect)
+      .orderBy((offer) => offer.id.asc())
+      .all(),
     viewerUid === null ? null : getPointBalance(viewerUid)
   ])
   return { offers: await buildShopOfferViews(offers, viewerUid), balance }

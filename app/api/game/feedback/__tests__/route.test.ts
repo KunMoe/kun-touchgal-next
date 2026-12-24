@@ -21,12 +21,12 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findUnique: findGameMock },
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: findGameMock },
     user_feedback: { create: createFeedbackMock }
-  }
-}))
+  })
+)
 
 // 反馈不再写进站内信表
 vi.mock('~/server/message/message', () => ({

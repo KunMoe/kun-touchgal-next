@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunRow } from '~/prisma/builder'
 import { sanitizeResourceLinksForAuditLog } from '~/server/game/resource/_helper'
 import { kunTx } from '~/server/db/tx'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
@@ -12,9 +12,10 @@ import type { KunActor } from '~/constants/role'
 
 const adminDeleteResourceSummaryLimit = 10
 
-type DeletedResource = Prisma.game_resourceGetPayload<{
-  include: { game: { select: { name: true } }; links: true }
-}>
+type DeletedResource = KunRow<'game_resource'> & {
+  game: { name: string }
+  links: KunRow<'game_resource_link'>[]
+}
 
 const buildDeleteLogContent = (
   adminName: string,
@@ -72,12 +73,12 @@ export const deleteResource = async (
         ctx.fail('未找到对应的资源')
       }
       // 审计日志要游戏名; 资源行与链接用命令在行锁下重读到的, 即删除瞬间的状态
-      const games = await ctx.tx.game.findMany({
-        where: {
-          id: { in: [...new Set(plan.rows.map((row) => row.game_id))] }
-        },
-        select: { id: true, name: true }
-      })
+      const games = await ctx.tx.orm.public.game
+        .where((game) =>
+          game.id.in([...new Set(plan.rows.map((row) => row.game_id))])
+        )
+        .select('id', 'name')
+        .all()
       const gameNameById = new Map(games.map((game) => [game.id, game.name]))
 
       await executeResourceRemoval(ctx, plan)

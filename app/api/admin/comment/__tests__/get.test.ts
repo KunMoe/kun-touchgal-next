@@ -5,11 +5,11 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
   countMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_comment: { findMany: findManyMock, count: countMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_comment: { all: findManyMock, count: countMock }
+  })
+)
 
 import { KUN_MARKDOWN_PROFILES } from '~/server/render/profiles'
 import { adminCommentExcerpt, getComment } from '~/app/api/admin/comment/get'
@@ -27,7 +27,7 @@ const commentRow = (html: string, version: number) => ({
   created: new Date('2026-01-01T00:00:00.000Z'),
   game: { unique_id: 'abcd1234', name: '游戏' },
   user: { id: 2, name: 'kun', avatar: '' },
-  _count: { like_by: 0 }
+  like_by: 0
 })
 
 beforeEach(() => {
@@ -80,8 +80,8 @@ describe('后台评论列表的排序', () => {
 
     expect(findManyMock.mock.calls[0][0]).toMatchObject({
       orderBy: [{ id: 'desc' }],
-      skip: 30,
-      take: 30
+      offset: 30,
+      limit: 30
     })
   })
 })

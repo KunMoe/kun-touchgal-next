@@ -24,6 +24,7 @@ import { RESOURCE_STATUS } from '~/constants/contentStatus'
 import { markResourcePendingReview } from '~/server/content/resource/edit'
 import { linkStorageGateError } from './storageGate'
 import { resourceViewerInclude, toViewerResource } from './_dto'
+import { kunExisting } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
 import { recordKunChanges } from '~/server/cache/publish'
 import { formatResourceSize } from '~/utils/resourceSize'
@@ -68,14 +69,10 @@ export const updateGameResource = async (
   // 联动字段随所选平台/类型归一: 未含对应平台/类型时不落库残值
   const emulator_type = input.platform.includes('emulator') ? emulatorType : []
   const model_name = input.type.includes('ai') ? modelName : ''
-  const resource = await prisma.game_resource.findUnique({
-    where: { id: resourceId },
-    include: {
-      links: {
-        orderBy: { sort_order: 'asc' }
-      }
-    }
-  })
+  const resource = await prisma.orm.public.game_resource
+    .where({ id: resourceId })
+    .include('links', (link) => link.orderBy((link) => link.sort_order.asc()))
+    .first()
   if (!resource) {
     return '未找到该资源'
   }
@@ -102,10 +99,10 @@ export const updateGameResource = async (
     return storageError
   }
   const gameId = resource.game_id
-  const currentGame = await prisma.game.findUnique({
-    where: { id: gameId },
-    select: { id: true }
-  })
+  const currentGame = await prisma.orm.public.game
+    .where({ id: gameId })
+    .select('id')
+    .first()
   if (!currentGame) {
     return '未找到该资源对应的 Galgame 信息, 请确认 Galgame 存在'
   }
@@ -156,8 +153,8 @@ export const updateGameResource = async (
   }
 
   // 阶段一 (事务外): 只完成 S3 重绑 —— copy 不进事务; 链接 diff 与删除入队推迟到
-  // 行锁之下, 以锁下集合为事实源. 事务外快照与行锁之间的并发编辑是 deleteMany +
-  // create 整体换行: 基于快照的 diff 会漏删并发重绑的新 s3 对象 (孤儿且公开可达),
+  // 行锁之下, 以锁下集合为事实源. 事务外快照与行锁之间的并发编辑是先删光再
+  // 新建、整体换行: 基于快照的 diff 会漏删并发重绑的新 s3 对象 (孤儿且公开可达),
   // 并把已入队删除的旧 key 复制回新行成悬空链接
   const nextLinkIds = new Set(
     links
@@ -217,9 +214,11 @@ export const updateGameResource = async (
     // 行锁读 update 覆写前的状态: 事务外快照与提交之间存在并发 approve (2→0) /
     // AI 审核放行 (3→0) / 隐藏 (0→1) 窗口, 用快照判定会漏失效或多失效 (64fedb7f 同型);
     // 与 moderation apply 的 FOR UPDATE 互斥, 加锁顺序 (先 game_resource 后 game) 与其一致
-    const [previous] = await prisma.$queryRaw<
-      Array<{ status: number; section: string }>
-    >`SELECT status, section FROM game_resource WHERE id = ${resourceId} FOR UPDATE`
+    const previous = await prisma.orm.public.game_resource
+      .where({ id: resourceId })
+      .select('status', 'section')
+      .forUpdate()
+      .first()
     // 锁下复检事务外守卫: 快照与事务开始之间隔着 S3 绑定/预筛的秒级窗口, 并发的
     // 管理员隐藏 (0→1) 若不复检, 预筛拦截会把隐藏行写回待审核 (3), AI 放行 (3→0)
     // 即静默撤销管理员隐藏. 拦截型任务与 status=3 同事务写入, status 复检已覆盖
@@ -240,10 +239,10 @@ export const updateGameResource = async (
     }
 
     // 阶段二 (锁下): 重读 links 并重算 diff, 删除入队与保留型链接的 content/s3_key
-    // 都以行锁下的当前集合为准 (deleteMany 即将带走的正是这个集合)
-    const currentLinks = await prisma.game_resource_link.findMany({
-      where: { resource_id: resourceId }
-    })
+    // 都以行锁下的当前集合为准 (下面整体换行时删掉的正是这个集合)
+    const currentLinks = await prisma.orm.public.game_resource_link
+      .where({ resource_id: resourceId })
+      .all()
     const currentLinksById = new Map(
       currentLinks.map((link) => [link.id, link])
     )
@@ -262,7 +261,7 @@ export const updateGameResource = async (
     }
 
     const s3LinksToDelete: Array<{ s3Key: string }> = []
-    // 未被保留的行 (含并发编辑产生的新行): 其 s3 对象随 deleteMany 一并入队
+    // 未被保留的行 (含并发编辑产生的新行): 行随整体换行删掉, 其 s3 对象一并入队
     for (const removedLink of currentLinks) {
       if (!nextLinkIds.has(removedLink.id) && removedLink.storage === 's3') {
         s3LinksToDelete.push({ s3Key: removedLink.s3_key })
@@ -333,37 +332,42 @@ export const updateGameResource = async (
       })
     }
 
-    const newResource = await prisma.game_resource.update({
-      where: { id: resourceId },
-      // 逐字段列出, 不展开 resourceData: 校验结构以后新增的字段不会不经意落库
-      // (kun/inv-content-06 要求 status 键在写入体里字面可见)
-      data: {
-        section: resourceData.section,
-        name: resourceData.name,
-        note: resourceData.note,
-        type: resourceData.type,
-        language: resourceData.language,
-        platform: resourceData.platform,
-        emulator_type,
-        model_name,
-        links: {
-          deleteMany: {},
-          create: preparedLinks
-        }
-      },
-      // 与资源 tab 列表同一份投影: 响应会被前端整条换进列表
-      include: resourceViewerInclude(gameId, actor.uid)
-    })
+    // 链接整体换行: 先删光, 再按提交的顺序重建
+    await prisma.orm.public.game_resource_link
+      .where({ resource_id: resourceId })
+      .deleteAndCount()
+    await prisma.orm.public.game_resource_link.createAndCount(
+      preparedLinks.map((link) => ({ ...link, resource_id: resourceId }))
+    )
+    const newResource = kunExisting(
+      await prisma.orm.public.game_resource
+        // 与资源 tab 列表同一份投影: 响应会被前端整条换进列表
+        .with(resourceViewerInclude(actor.uid))
+        .where({ id: resourceId })
+        // 逐字段列出, 不展开 resourceData: 校验结构以后新增的字段不会不经意落库
+        .updateFirst({
+          section: resourceData.section,
+          name: resourceData.name,
+          note: resourceData.note,
+          type: resourceData.type,
+          language: resourceData.language,
+          platform: resourceData.platform,
+          emulator_type,
+          model_name
+        })
+    )
 
     // 被审核拦截的编辑把资源转为待审核。须在重算聚合之前: 重算只读公开资源
     const status = moderation.intercept
       ? (await markResourcePendingReview(prisma, resourceId)).status
       : newResource.status
 
-    await prisma.game.update({
-      where: { id: gameId },
-      data: { resource_update_time: new Date() }
-    })
+    kunExisting(
+      await prisma.orm.public.game
+        .where({ id: gameId })
+        .select('id')
+        .updateFirst({ resource_update_time: new Date() })
+    )
     await recalcGameType(gameId, prisma)
     // 事务性入队：与游戏变更原子提交，关闭崩溃丢失窗口
     await enqueueSearchOutbox(prisma, gameId)

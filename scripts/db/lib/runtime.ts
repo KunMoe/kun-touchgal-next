@@ -1,4 +1,4 @@
-import { execFileSync } from 'child_process'
+import { spawnSync } from 'child_process'
 import { readdirSync, readFileSync } from 'fs'
 import { createRequire } from 'module'
 import path from 'path'
@@ -8,7 +8,8 @@ import { EXTERNAL_ADVISORY_DOMAIN } from '~/server/db/locks'
 import { KUN_DERIVED_COLUMN_CHECKS } from './derivedColumns'
 import {
   kunDiffObjects,
-  kunFilterPrismaDiff,
+  kunDropSnapshotStatements,
+  kunFilterPrismaIssues,
   kunParseSnapshot,
   kunRenderSnapshot
 } from './drift'
@@ -18,7 +19,7 @@ import {
   kunPlanMigrations,
   kunSplitSqlStatements
 } from './migrationFiles'
-import type { KunDbObject } from './drift'
+import type { KunDbObject, KunPrismaIssue } from './drift'
 import type {
   KunLedgerRow,
   KunMigrationFile,
@@ -34,10 +35,6 @@ const repoRoot = path.resolve(
 )
 export const KUN_MIGRATIONS_DIR = path.join(repoRoot, 'db/migrations')
 export const KUN_SNAPSHOT_PATH = path.join(repoRoot, 'db/objects.snapshot.sql')
-const PRISMA_DIFF_ALLOWLIST_PATH = path.join(
-  repoRoot,
-  'db/prisma-diff-allowlist.sql'
-)
 
 // 通告锁的域号统一登记在 server/db/locks.ts (那个模块只有类型导入, 不会把 ~/prisma 带进来)。
 // 迁移执行器独占 (481010, 0), 同一个库上同时只跑一个执行器
@@ -48,8 +45,8 @@ const MAX_ATTEMPTS = 3
 const INSUFFICIENT_PRIVILEGE = '42501'
 const SCRATCH_MARK = 'kun-scratch'
 
-// 台账放在独立 schema: Prisma 只内省 public, db push 与 migrate diff 都不会碰它
-// (7.10.1 实测), 生成的 client 里也不会多出一个 delegate
+// 台账放在独立 schema: Prisma 只看 contract 里有的 schema (这里只有 public), db verify --strict
+// 与 db update 都不会提到它 (8.0.1 实测), 查询入口里也不会多出一个模型
 const LEDGER_TABLE_DDL = `
 CREATE TABLE IF NOT EXISTS kun_meta.schema_migration (
   version text PRIMARY KEY,
@@ -147,7 +144,7 @@ export const kunReadLedger = async (
   return rows
 }
 
-// 库里已有表而基线迁移不在台账里: 这个库不是由迁移建起来的 (db push 建的, 或恢复的备份
+// 库里已有表而基线迁移不在台账里: 这个库不是由迁移建起来的 (prisma:push 建的, 或恢复的备份
 // 没带 kun_meta)。照常执行会从基线开始重建全部表, 撞上「已存在」而失败, 不如直接说清该做什么
 export const kunRefuseUnregisteredDatabase = async (
   client: pg.Client,
@@ -411,8 +408,10 @@ export const kunRunMigrations = async (
   return plan.pending.length
 }
 
-// Prisma schema 看不见的库级对象。search_path 收到 pg_catalog, 让各环境导出的定义
-// 一律带 schema 限定, 不随连接角色的 search_path 变化
+// Prisma schema 声明不了的库级对象。search_path 收到 pg_catalog, 让各环境导出的定义
+// 一律带 schema 限定, 不随连接角色的 search_path 变化。
+// 带非默认操作符类的索引 (game_released_idx 的 text_pattern_ops) 在 schema 里只能写成普通索引,
+// prisma db verify 也不比操作符类, 所以它的定义归快照守护
 export const kunExportObjects = async (
   client: pg.Client
 ): Promise<KunDbObject[]> => {
@@ -446,7 +445,14 @@ export const kunExportObjects = async (
       JOIN pg_class c ON c.oid = i.indexrelid
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public'
-        AND (i.indpred IS NOT NULL OR i.indexprs IS NOT NULL)
+        AND (
+          i.indpred IS NOT NULL
+          OR i.indexprs IS NOT NULL
+          OR EXISTS (
+            SELECT 1 FROM pg_opclass o
+            WHERE o.oid = ANY (i.indclass) AND NOT o.opcdefault
+          )
+        )
       UNION ALL
       SELECT 'check',
              c.relname || '.' || k.conname,
@@ -471,35 +477,87 @@ export const kunExportObjects = async (
   }
 }
 
-// 输出「把该库变成 prisma/schema 所需的 SQL」。Prisma 7 的 migrate diff 只能从配置
-// 文件取数据源, 所以对别的库做比对时覆盖子进程的 KUN_DATABASE_URL
-export const kunPrismaDiff = (
-  from: '--from-config-datasource' | '--from-empty',
-  databaseUrl = process.env.KUN_DATABASE_URL
-): string =>
-  execFileSync(
-    process.execPath,
-    [
-      createRequire(import.meta.url).resolve('prisma/build/index.js'),
-      'migrate',
-      'diff',
-      from,
-      '--to-schema',
-      'prisma/schema',
-      '--script'
-    ],
-    {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'inherit'],
-      env: {
-        ...process.env,
-        KUN_DATABASE_URL: databaseUrl,
-        PRISMA_HIDE_UPDATE_MESSAGE: '1',
-        CHECKPOINT_DISABLE: '1'
-      }
+// 连接串经环境变量交给 CLI (prisma.config.ts 从 KUN_DATABASE_URL 取), 不走 --db:
+// 它带着口令, 写进命令行参数同机的人都看得见
+const prismaCli = (databaseUrl: string | undefined) => {
+  const manifest = createRequire(import.meta.url).resolve('prisma/package.json')
+  const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as {
+    bin: { prisma: string }
+  }
+  return {
+    entry: path.join(path.dirname(manifest), bin.prisma),
+    env: {
+      ...process.env,
+      KUN_DATABASE_URL: databaseUrl,
+      PRISMA_DISABLE_TELEMETRY: '1'
     }
+  }
+}
+
+interface KunPrismaCliError {
+  code: string
+  summary: string
+  why?: string
+  meta?: { conflicts?: { summary: string }[] }
+  // 逐条的诊断, schema 写错时带着文件与行号
+  details: string[]
+}
+
+type KunPrismaCliOutput<Result> =
+  { result: Result } | { error: KunPrismaCliError }
+
+// 有差异时 CLI 以非零码退出, 结果照样在标准输出里
+const runPrismaCli = <Result>(
+  args: string[],
+  databaseUrl: string | undefined
+): KunPrismaCliOutput<Result> => {
+  const { entry, env } = prismaCli(databaseUrl)
+  const { stdout, stderr } = spawnSync(
+    process.execPath,
+    [entry, ...args, '--json'],
+    { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env }
   )
+  try {
+    const output = JSON.parse(stdout) as {
+      result?: Result
+      error?: Omit<KunPrismaCliError, 'details'>
+      diagnostics?: { summary: string }[]
+    }
+    if (output.result) {
+      return { result: output.result }
+    }
+    if (output.error) {
+      const details = output.diagnostics?.map(({ summary }) => summary) ?? []
+      return { error: { ...output.error, details } }
+    }
+  } catch {
+    // 落到下面: 没有按 JSON 应答, 把它写出来的东西原样带上
+  }
+  throw new Error(`prisma ${args.join(' ')} 没有给出结果: ${stderr || stdout}`)
+}
+
+const describePrismaError = ({
+  code,
+  summary,
+  why,
+  details
+}: KunPrismaCliError) =>
+  [[code, summary, why].filter(Boolean).join(': '), ...details].join('\n    ')
+
+// 要比对的是检出里的 schema, 而连库的命令读的是生成物 contract.json: 先重新生成一遍,
+// 不指望 postinstall 已经跑过
+const comparePrismaSchema = <Result>(
+  args: string[],
+  databaseUrl: string | undefined
+): KunPrismaCliOutput<Result> => {
+  const emitted = runPrismaCli(['contract', 'emit'], databaseUrl)
+  if ('error' in emitted) {
+    throw new Error(
+      `prisma/schema 没能生成 contract: ${describePrismaError(emitted.error)}`
+    )
+  }
+  return runPrismaCli<Result>(args, databaseUrl)
+}
 
 // 现网的库级对象对照 db/objects.snapshot.sql, 返回不一致项 (缺失 / 定义不同 / 多余)。
 // 先比整体文本: 逐对象解析只用来给出不一致的明细
@@ -513,15 +571,75 @@ export const kunCheckObjectDrift = (actual: KunDbObject[]): string[] => {
     : kunDiffObjects(kunParseSnapshot(snapshot), actual)
 }
 
-// 表、列与普通索引对照 prisma/schema: 扣掉白名单噪音后应当什么都不剩
-export const kunCheckPrismaDrift = (databaseUrl?: string) => {
-  const raw = kunPrismaDiff('--from-config-datasource', databaseUrl)
-  return {
-    raw,
-    ...kunFilterPrismaDiff(
-      raw,
-      readFileSync(PRISMA_DIFF_ALLOWLIST_PATH, 'utf8')
+// 表、列与普通索引对照 prisma/schema, 一致时返回空数组。只读: db verify 不往库里写任何东西
+export const kunCheckPrismaDrift = (
+  registered: KunDbObject[],
+  databaseUrl = process.env.KUN_DATABASE_URL
+): KunPrismaIssue[] => {
+  const verified = comparePrismaSchema<{
+    spaces: { issues: KunPrismaIssue[] }[]
+    // contract 里没有的整张表只列名字
+    unclaimed: string[]
+  }>(['db', 'verify', '--schema-only', '--strict'], databaseUrl)
+  if ('error' in verified) {
+    throw new Error(
+      `prisma db verify 没能比对: ${describePrismaError(verified.error)}`
     )
+  }
+  const { spaces, unclaimed } = verified.result
+  return kunFilterPrismaIssues(
+    [
+      ...spaces.flatMap((space) => space.issues),
+      ...unclaimed.map((table) => ({
+        path: ['database', 'public', table],
+        actual: {}
+      }))
+    ],
+    registered
+  )
+}
+
+// 让这个库变成 prisma/schema 的样子所需的语句, 只算不执行。notes 是 Prisma 对它们的提醒:
+// 会丢什么数据、给存量行垫了什么临时值、哪些改动它生成不出语句
+export const kunPlanPrismaChanges = (
+  registered: KunDbObject[],
+  databaseUrl = process.env.KUN_DATABASE_URL
+): { statements: string[]; dataLoss: string[]; notes: string[] } => {
+  const planned = comparePrismaSchema<{
+    preview: { statements: { body: string }[] }
+    dataLoss: { argument: string; loss: string }[]
+    temporaryValues: { field: string; value: string }[]
+  }>(['db', 'update', '--dry-run'], databaseUrl)
+  if ('error' in planned) {
+    const conflicts = planned.error.meta?.conflicts
+    if (!conflicts) {
+      throw new Error(
+        `prisma db update 没能算出改动: ${describePrismaError(planned.error)}`
+      )
+    }
+    return {
+      statements: [],
+      dataLoss: [],
+      notes: conflicts.map(
+        ({ summary }) => `Prisma 生成不出这处改动的语句, 要手写: ${summary}`
+      )
+    }
+  }
+  const { preview, dataLoss, temporaryValues } = planned.result
+  const lost = dataLoss.map(({ argument, loss }) => `${argument} (${loss})`)
+  return {
+    statements: kunDropSnapshotStatements(
+      preview.statements.map(({ body }) => body),
+      registered
+    ),
+    dataLoss: lost,
+    notes: [
+      ...lost.map((what) => `会丢数据: ${what}`),
+      ...temporaryValues.map(
+        ({ field, value }) =>
+          `${field} 不可空又没有默认值: 存量行先垫的是临时值 ${value}, 换成真正的回填`
+      )
+    ]
   }
 }
 

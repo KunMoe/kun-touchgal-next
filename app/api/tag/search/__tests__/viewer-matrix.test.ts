@@ -49,13 +49,10 @@ import { POST } from '~/app/api/tag/search/route'
 
 const TAGS = [{ id: 1, name: 'kun', count: 3, alias: [] }]
 
-// 关键词条件与视角无关; 屏蔽标签时在前面加 id.notIn
+// 关键词条件与视角无关; 屏蔽的标签在前面的 id.notIn 里
 const KEYWORD_OR = [
   {
-    OR: [
-      { name: { contains: 'kun', mode: 'insensitive' } },
-      { alias: { hasSome: ['kun'] } }
-    ]
+    OR: [{ name: { ilike: '%kun%' } }, { alias: { hasSome: ['kun'] } }]
   }
 ]
 
@@ -68,7 +65,7 @@ const viaRoute = (viewer: MatrixViewer) =>
 
 beforeEach(() => {
   resetMatrix()
-  matrixState.prismaResults = { 'game_tag.findMany': TAGS }
+  matrixState.prismaResults = { 'game_tag.all': TAGS }
 })
 
 const anonymousViewers = [V.guest, V.guestForged, V.staleToken]
@@ -79,13 +76,13 @@ interface Row {
 }
 
 const rows: Row[] = [
-  { viewer: V.userSfw, where: { OR: KEYWORD_OR } },
-  { viewer: V.userAll, where: { OR: KEYWORD_OR } },
-  { viewer: V.userNsfw, where: { OR: KEYWORD_OR } },
+  { viewer: V.userSfw, where: { id: { notIn: [] }, OR: KEYWORD_OR } },
+  { viewer: V.userAll, where: { id: { notIn: [] }, OR: KEYWORD_OR } },
+  { viewer: V.userNsfw, where: { id: { notIn: [] }, OR: KEYWORD_OR } },
   // DB 里没有屏蔽: cookie 里那份 [7, 8] 的副本不被采信
-  { viewer: V.mirrorOnly, where: { OR: KEYWORD_OR } },
-  { viewer: V.pendingAuthor, where: { OR: KEYWORD_OR } },
-  { viewer: V.admin, where: { OR: KEYWORD_OR } },
+  { viewer: V.mirrorOnly, where: { id: { notIn: [] }, OR: KEYWORD_OR } },
+  { viewer: V.pendingAuthor, where: { id: { notIn: [] }, OR: KEYWORD_OR } },
+  { viewer: V.admin, where: { id: { notIn: [] }, OR: KEYWORD_OR } },
   // 屏蔽列表取 DB 的 [10, 20], cookie 里的 [8, 7] 不被采信; notIn 原样沿用 DB 里的顺序
   {
     viewer: V.blockerMirror,
@@ -125,7 +122,7 @@ describe('标签搜索 /api/tag/search 视角矩阵 (无页面读取器)', () =>
     const recording = await viaRoute(row.viewer)
 
     expect(recording.prisma).toEqual([
-      { call: 'game_tag.findMany', where: row.where }
+      { call: 'game_tag.all', where: row.where }
     ])
     // 标签搜索不走任何缓存
     expect(recording.redis).toEqual([])

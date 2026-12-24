@@ -5,12 +5,12 @@ const { tagFindManyMock, companyFindManyMock } = vi.hoisted(() => ({
   companyFindManyMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_tag: { findMany: tagFindManyMock },
-    game_company: { findMany: companyFindManyMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_tag: { all: tagFindManyMock },
+    game_company: { all: companyFindManyMock }
+  })
+)
 
 import {
   resolveCompanyIdsByNames,

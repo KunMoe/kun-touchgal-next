@@ -42,13 +42,13 @@ const logContent = () =>
 beforeEach(() => {
   rec.reset()
   vi.resetAllMocks()
-  rec.on('game_resource.findUnique', stored)
+  rec.on('game_resource.first', stored)
   updateByRoleMock.mockResolvedValue(updated)
 })
 
 describe('后台 updateGameResource', () => {
   it('资源不存在', async () => {
-    rec.on('game_resource.findUnique', null)
+    rec.on('game_resource.first', null)
 
     expect(
       await updateGameResource(input, kunTestActor({ uid: 99, role: 4 }))

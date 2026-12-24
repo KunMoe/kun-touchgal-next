@@ -12,10 +12,10 @@ const updateGameBanner = async (
   discardOld: boolean
 ) => {
   // 编码要几秒, 不存在的游戏先挡掉; 是否存在以换指针时行锁下的读为准
-  const game = await prisma.game.findUnique({
-    where: { id: gameId },
-    select: { id: true }
-  })
+  const game = await prisma.orm.public.game
+    .where({ id: gameId })
+    .select('id')
+    .first()
   if (!game) {
     return '这个 Galgame 不存在'
   }

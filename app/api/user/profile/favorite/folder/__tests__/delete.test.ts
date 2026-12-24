@@ -11,13 +11,13 @@ const mocks = vi.hoisted(() => ({
   invalidateContent: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    user_game_favorite_folder: { findUnique: mocks.folderFindUnique },
-    user_game_favorite_folder_relation: { findMany: mocks.relationFindMany },
-    $transaction: mocks.transaction
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user_game_favorite_folder: { first: mocks.folderFindUnique },
+    user_game_favorite_folder_relation: { all: mocks.relationFindMany },
+    transaction: mocks.transaction
+  })
+)
 
 vi.mock('~/server/game/cache', () => ({
   bumpGameFavoriteCacheVersion: mocks.bumpVersion,
@@ -29,6 +29,7 @@ vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { kunLog } from '~/lib/log.server'
 
+import { deadlockDetected } from '~/prisma/__tests__/support/dbErrors'
 import { deleteFolder } from '~/app/api/user/profile/favorite/folder/delete'
 
 // 事务外读的收藏关系 (带 unique_id, 用于本人的收藏状态缓存, 最多 501 条)
@@ -53,9 +54,9 @@ beforeEach(() => {
   })
   mocks.transaction.mockImplementation(async (callback) => {
     const result = await callback({
-      user_game_favorite_folder: { delete: mocks.folderDelete },
+      user_game_favorite_folder: { deleteFirst: mocks.folderDelete },
       user_game_favorite_folder_relation: {
-        findMany: mocks.txRelationFindMany
+        all: mocks.txRelationFindMany
       }
     })
     events.push('commit')
@@ -102,9 +103,7 @@ describe('deleteFolder', () => {
   // 在 server/db/__tests__/lockOrder.db.test.ts)。第一轮跑完回调才被回滚: 它读到的游戏与登记的
   // 失效不带到第二轮
   it('被数据库判死锁回滚时重放, 失效按重放那一轮读到的游戏做一次', async () => {
-    const conflict = Object.assign(new Error('deadlock detected'), {
-      code: 'P2034'
-    })
+    const conflict = deadlockDetected()
     const run = mocks.transaction.getMockImplementation()!
     mocks.transaction.mockImplementationOnce(async (callback) => {
       await run(callback)
@@ -122,9 +121,7 @@ describe('deleteFolder', () => {
   })
 
   it('重放两次仍冲突就放弃, 把冲突抛出去', async () => {
-    const conflict = Object.assign(new Error('deadlock detected'), {
-      code: 'P2034'
-    })
+    const conflict = deadlockDetected()
     mocks.transaction.mockRejectedValue(conflict)
 
     await expect(deleteFolder({ folderId: 1 }, 7)).rejects.toBe(conflict)

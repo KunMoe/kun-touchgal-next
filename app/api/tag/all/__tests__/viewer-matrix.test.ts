@@ -72,10 +72,13 @@ const sharedTagListTrace: RedisCall[] = [
   ['setKv', TAG_LIST_KEY, TAG_LIST_TTL]
 ]
 
-const tagQueries = (where: object | undefined) => [
-  { call: 'game_tag.findMany', where },
-  { call: 'game_tag.count', where }
-]
+const tagQueries = (blockedTagIds: number[]) => {
+  const where = { id: { notIn: blockedTagIds } }
+  return [
+    { call: 'game_tag.count', where },
+    { call: 'game_tag.all', where }
+  ]
+}
 
 interface RenderedElement {
   type: unknown
@@ -102,7 +105,7 @@ beforeEach(() => {
   resetMatrix()
   matrixState.redisSeed = { [TAG_LIST_VERSION_KEY]: 'tv1' }
   matrixState.prismaResults = {
-    'game_tag.findMany': TAGS,
+    'game_tag.all': TAGS,
     'game_tag.count': TOTAL
   }
 })
@@ -115,7 +118,7 @@ interface SharedRow {
   uid: number
 }
 
-// 已登录且没有屏蔽标签: 读写共享标签列表键, where 为 undefined
+// 已登录且没有屏蔽标签: 读写共享标签列表键, 排除的 id 是空的
 const sharedRows: SharedRow[] = [
   { viewer: V.userSfw, uid: 11 },
   { viewer: V.userAll, uid: 12 },
@@ -145,14 +148,10 @@ const blockedRows: BlockedRow[] = [
 const loggedInRows = [
   ...sharedRows.map((row) => ({
     ...row,
-    where: undefined as object | undefined,
+    notIn: [] as number[],
     redis: sharedTagListTrace
   })),
-  ...blockedRows.map((row) => ({
-    ...row,
-    where: { id: { notIn: row.notIn } } as object | undefined,
-    redis: [] as RedisCall[]
-  }))
+  ...blockedRows.map((row) => ({ ...row, redis: [] as RedisCall[] }))
 ]
 
 describe('标签列表 /api/tag/all ↔ app/tag/page.tsx 视角矩阵', () => {
@@ -186,7 +185,7 @@ describe('标签列表 /api/tag/all ↔ app/tag/page.tsx 视角矩阵', () => {
   it.each(loggedInRows)('route: $viewer.name', async (row) => {
     const recording = await viaRoute(row.viewer)
 
-    expect(recording.prisma).toEqual(tagQueries(row.where))
+    expect(recording.prisma).toEqual(tagQueries(row.notIn))
     expect(recording.redis).toEqual(row.redis)
     expect(recording.result).toEqual({ tags: TAGS, total: TOTAL })
   })
@@ -194,7 +193,7 @@ describe('标签列表 /api/tag/all ↔ app/tag/page.tsx 视角矩阵', () => {
   it.each(loggedInRows)('page: $viewer.name', async (row) => {
     const recording = await viaPage(row.viewer)
 
-    expect(recording.prisma).toEqual(tagQueries(row.where))
+    expect(recording.prisma).toEqual(tagQueries(row.notIn))
     expect(recording.redis).toEqual(row.redis)
     expect(containerProps(recording.result)).toEqual({
       initialTags: TAGS,

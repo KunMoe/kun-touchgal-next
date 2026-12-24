@@ -7,11 +7,11 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
   countMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    point_ledger: { findMany: findManyMock, count: countMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    point_ledger: { all: findManyMock, count: countMock }
+  })
+)
 
 import { getPointLedger } from '~/app/api/user/moemoepoint/ledger/get'
 
@@ -32,8 +32,8 @@ describe('getPointLedger', () => {
       where: { user_id: UID },
       select: { id: true, delta: true, reason: true, created: true },
       orderBy: [{ id: 'desc' }],
-      skip: 20,
-      take: 20
+      offset: 20,
+      limit: 20
     })
     expect(countMock).toHaveBeenCalledTimes(1)
     expect(countMock).toHaveBeenCalledWith({ where: { user_id: UID } })

@@ -27,15 +27,14 @@ const approveCreator = async (
   const failure = await kunTx('admin.creator.approve', async (ctx) => {
     const { tx: prisma } = ctx
     // 幂等闸门: 只有待处理的申请可以通过, 防止重复处理与并发双击
-    const handled = await prisma.creator_application.updateMany({
-      where: { id: applicationId, status: 'pending' },
-      data: {
+    const handled = await prisma.orm.public.creator_application
+      .where({ id: applicationId, status: 'pending' })
+      .updateAndCount({
         status: 'approved',
         handler_id: actor.uid,
         handled_at: new Date()
-      }
-    })
-    if (!handled.count) {
+      })
+    if (handled === 0) {
       ctx.fail('该申请已被处理, 请刷新后重试')
     }
 
@@ -44,8 +43,8 @@ const approveCreator = async (
     await applyKunCredentialChange(prisma, {
       uid,
       event: 'creator-approved',
-      where: { role: { lt: KUN_ROLE.CREATOR } },
-      data: { role: { set: KUN_ROLE.CREATOR } }
+      where: (user) => user.role.lt(KUN_ROLE.CREATOR),
+      data: { role: KUN_ROLE.CREATOR }
     })
 
     await createMessage(

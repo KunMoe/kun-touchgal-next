@@ -31,7 +31,7 @@ const userForeignKeys = schemaTexts
 const expectedOnDelete: Record<UserReferenceAction, string> = {
   cascade: 'Cascade',
   'set-null': 'SetNull',
-  // C 片 (改 NoAction, 收尾把 P2003 当作未清完) 落地之前, purge 外键仍是 Cascade:
+  // C 片 (改 NoAction, 收尾把外键违例当作未清完) 落地之前, purge 外键仍是 Cascade:
   // 清除器漏掉的行由库兜底删掉, 而不是让删号 500
   purge: 'Cascade'
 }

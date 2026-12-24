@@ -54,18 +54,18 @@ vi.mock('~/server/company/cache', () => ({
   invalidateCompanyListCache: invalidateCompanyCacheMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     game_company: {
-      findMany: companyFindManyMock,
-      createMany: companyCreateManyMock,
-      updateMany: companyUpdateManyMock
+      all: companyFindManyMock,
+      createAndCount: companyCreateManyMock,
+      updateAndCount: companyUpdateManyMock
     },
     game_company_relation: {
-      createManyAndReturn: companyRelationCreateManyAndReturnMock
+      createAll: companyRelationCreateManyAndReturnMock
     }
-  }
-}))
+  })
+)
 
 import { DependencyFailure } from '~/lib/resilience/failure'
 import { gatherAndEnsureGameCompanies } from '~/app/api/game/introduction/company/_gatherCompanies'
@@ -77,8 +77,8 @@ beforeEach(() => {
   getDlsiteSnapshotMock.mockResolvedValue(null)
   getBangumiSnapshotMock.mockResolvedValue(null)
   companyFindManyMock.mockResolvedValue([])
-  companyCreateManyMock.mockResolvedValue({ count: 1 })
-  companyUpdateManyMock.mockResolvedValue({ count: 1 })
+  companyCreateManyMock.mockResolvedValue(1)
+  companyUpdateManyMock.mockResolvedValue(1)
   companyRelationCreateManyAndReturnMock.mockResolvedValue([{ company_id: 1 }])
   invalidateTagCacheMock.mockResolvedValue(undefined)
   invalidateCompanyCacheMock.mockResolvedValue(undefined)

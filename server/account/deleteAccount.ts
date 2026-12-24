@@ -1,5 +1,6 @@
 import { prisma } from '~/prisma/index'
 import type { KunTx } from '~/prisma/index'
+import { kunExisting } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
 import {
   applyKunCredentialChange,
@@ -80,14 +81,12 @@ const CASCADE_PROJECTIONS = {
   'user_game_resource_like_relation.user_id': {
     collect: async (tx, uid) =>
       gameIdsOf(
-        await tx.game_resource.findMany({
-          where: {
-            like_by: { some: { user_id: uid } },
-            status: RESOURCE_STATUS.public
-          },
-          select: { game_id: true },
-          distinct: ['game_id']
-        })
+        await tx.orm.public.game_resource
+          .where({ status: RESOURCE_STATUS.public })
+          .where((resource) => resource.like_by.some({ user_id: uid }))
+          .select('game_id')
+          .distinct('game_id')
+          .all()
       ),
     changes: (gameIds) =>
       gameIds.map((gameId) => ({
@@ -100,14 +99,12 @@ const CASCADE_PROJECTIONS = {
   'user_game_comment_like_relation.user_id': {
     collect: async (tx, uid) =>
       gameIdsOf(
-        await tx.game_comment.findMany({
-          where: {
-            like_by: { some: { user_id: uid } },
-            status: COMMENT_STATUS.public
-          },
-          select: { game_id: true },
-          distinct: ['game_id']
-        })
+        await tx.orm.public.game_comment
+          .where({ status: COMMENT_STATUS.public })
+          .where((comment) => comment.like_by.some({ user_id: uid }))
+          .select('game_id')
+          .distinct('game_id')
+          .all()
       ),
     invalidate: (gameIds) =>
       Promise.all(gameIds.map((gameId) => invalidateGameCommentCache(gameId)))
@@ -116,11 +113,11 @@ const CASCADE_PROJECTIONS = {
   'user_game_favorite_folder.user_id': {
     collect: async (tx, uid) =>
       gameIdsOf(
-        await tx.user_game_favorite_folder_relation.findMany({
-          where: { folder: { user_id: uid } },
-          select: { game_id: true },
-          distinct: ['game_id']
-        })
+        await tx.orm.public.user_game_favorite_folder_relation
+          .where((favorite) => favorite.folder.some({ user_id: uid }))
+          .select('game_id')
+          .distinct('game_id')
+          .all()
       ),
     invalidate: (gameIds) => invalidateGameContentCacheByGameId(gameIds)
   }
@@ -179,9 +176,12 @@ const finalizeAccountDeletion = (user: DeletedUserSnapshot, actor: KunActor) =>
     'account.delete.finalize',
     async (ctx) => {
       const { tx } = ctx
-      const locked = await tx.$queryRaw<Array<{ id: number }>>`
-        SELECT id FROM "user" WHERE id = ${user.id} FOR UPDATE`
-      if (!locked.length) {
+      const locked = await tx.orm.public.user
+        .where({ id: user.id })
+        .select('id')
+        .forUpdate()
+        .first()
+      if (!locked) {
         ctx.fail('未找到用户')
       }
 
@@ -210,10 +210,10 @@ const finalizeAccountDeletion = (user: DeletedUserSnapshot, actor: KunActor) =>
       // 之后, 对象会留下来; 两个小 avif, 接受。审核暂存对象 (pending/) 只记在头像审核任务的载荷里,
       // 任务随 user 行级联删除, 所以在这之前读出来一并入队。审核留档 (moderation/ 前缀) 按
       // imageObjects.ts 的永久保留裁定不动
-      const avatarTasks = await tx.moderation_task.findMany({
-        where: { user_id: user.id, content_type: 'avatar' },
-        select: { content_type: true, payload: true }
-      })
+      const avatarTasks = await tx.orm.public.moderation_task
+        .where({ user_id: user.id, content_type: 'avatar' })
+        .select('content_type', 'payload')
+        .all()
       const pendingKeys = avatarTasks
         .flatMap((task) => {
           const body = decodeModerationTask(task)
@@ -226,7 +226,12 @@ const finalizeAccountDeletion = (user: DeletedUserSnapshot, actor: KunActor) =>
         ...Object.values(getUserAvatarKeys(user.id)),
         ...pendingKeys
       ])
-      await tx.user.delete({ where: { id: user.id } })
+      kunExisting(
+        await tx.orm.public.user
+          .where({ id: user.id })
+          .select('id')
+          .deleteFirst()
+      )
       await recordAdminAudit(tx, actor, {
         action: 'user.delete',
         summary: `管理员 ${actor.name} 删除了一个用户\n\n${JSON.stringify(user)}`
@@ -251,10 +256,10 @@ export const deleteAccount = async (
   actor: KunActor,
   options: { budgetMs?: number } = {}
 ): Promise<AdminUserDeletionResult | string> => {
-  const user = await prisma.user.findUnique({
-    where: { id: targetUid },
-    select: { id: true, name: true, email: true, role: true, status: true }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: targetUid })
+    .select('id', 'name', 'email', 'role', 'status')
+    .first()
   if (!user) {
     return '未找到用户'
   }

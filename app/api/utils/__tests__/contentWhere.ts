@@ -1,7 +1,7 @@
 import { expect } from 'vitest'
 
-// 在一行上求值可见性 WHERE 片段的小求值器, 只认内容可见性用到的几种形状 (标量相等、in、OR、AND、
-// 可空外键为 null、to-one 关系的 is)。测试拿它比语义, 不比写法; 认不出的形状直接让测试失败
+// 在一行上求值可见性条件的小求值器, 只认内容可见性用到的几种形状 (标量相等、in、OR、AND、
+// 可空外键为 null、对一的关系), 条件的写法见 prisma/__tests__/support/queryShape.ts。测试拿它比语义, 不比写法; 认不出的形状直接让测试失败
 export type ContentWhereRow = {
   status: number
   user_id: number
@@ -25,9 +25,7 @@ export const matchesContentWhere = (
       return (value as Where[]).every((w) => matchesContentWhere(w, row))
     }
     if (key === 'resource') {
-      const { is, ...rest } = value as { is: Where }
-      expect(rest).toEqual({})
-      return !!row.resource && matchesContentWhere(is, row.resource)
+      return !!row.resource && matchesContentWhere(value as Where, row.resource)
     }
     const actual = row[key] ?? null
     if (value === null || typeof value === 'number') {

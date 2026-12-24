@@ -9,7 +9,13 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import { kunSql, kunTables } from '~/prisma/builder'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
+import { kunCount, kunExisting } from '~/server/db/rows'
 import type { KunTx } from '~/prisma/index'
 
 // 萌萌点的唯一写者与流水在真实 PostgreSQL 上的结果 (运行方式见 server/db/__tests__/dbContract.ts)。
@@ -46,26 +52,33 @@ describe.skipIf(!dbContractUrl)('萌萌点流水 (真实 PostgreSQL)', () => {
 
   // 余额与流水的总账: 应当返回 0 行 (与 db/migrations/0032 文件头的核对语句同义)
   const driftedUsers = () =>
-    prisma.$queryRaw<{ id: number }[]>`
-      SELECT u.id
-      FROM "user" u
-      LEFT JOIN (
-        SELECT user_id, SUM(delta) AS total FROM point_ledger GROUP BY user_id
-      ) l ON l.user_id = u.id
-      WHERE u.moemoepoint <> COALESCE(l.total, 0)`
+    prisma.query(
+      kunSql`
+        SELECT u.id
+        FROM "user" u
+        LEFT JOIN (
+          SELECT user_id, SUM(delta) AS total FROM point_ledger GROUP BY user_id
+        ) l ON l.user_id = u.id
+        WHERE u.moemoepoint <> COALESCE(l.total, 0)
+      `
+        .returnsRow({ id: kunTables.user.columns.id })
+        .build()
+    )
 
   afterEach(async () => {
     // 先收连接: 失败的用例可能还握着行锁, 不收的话下面的删除会一直等
     await Promise.all(clients.splice(0).map((client) => client.end()))
     const drifted = await driftedUsers()
     // 流水随 user 级联
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
+    await prisma.orm.public.user
+      .where((user) => user.id.in(createdUserIds))
+      .deleteAndCount()
     createdUserIds = []
     expect(drifted, '每个用例结束时余额都应等于流水之和').toEqual([])
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const connect = async () => {
@@ -76,14 +89,13 @@ describe.skipIf(!dbContractUrl)('萌萌点流水 (真实 PostgreSQL)', () => {
   }
 
   const newUser = async () => {
-    const user = await prisma.user.create({
-      data: {
+    const user = await prisma.orm.public.user
+      .select('id', 'name', 'moemoepoint')
+      .create({
         name: randomUUID().slice(0, 17),
         email: `${randomUUID()}@example.com`,
         password: 'hash'
-      },
-      select: { id: true, name: true, moemoepoint: true }
-    })
+      })
     createdUserIds.push(user.id)
     expect(user.moemoepoint).toBe(0)
     return user
@@ -108,28 +120,33 @@ describe.skipIf(!dbContractUrl)('萌萌点流水 (真实 PostgreSQL)', () => {
   }
 
   const stateOf = (id: number) =>
-    prisma.user.findUniqueOrThrow({
-      where: { id },
-      select: { name: true, moemoepoint: true, daily_image_count: true }
-    })
+    prisma.orm.public.user
+      .where({ id })
+      .select('name', 'moemoepoint', 'daily_image_count')
+      .firstOrThrow()
 
-  const lastLedgerId = async () =>
-    (await prisma.point_ledger.aggregate({ _max: { id: true } }))._max.id ?? 0
+  const lastLedgerId = async () => {
+    const { newest } = await prisma.orm.public.point_ledger.aggregate(
+      (entry) => ({ newest: entry.max('id') })
+    )
+    return newest ?? 0
+  }
 
   // 某个时刻之后写进去的流水, 按写入先后
   const ledgerSince = (afterId: number, where: { user_id?: number } = {}) =>
-    prisma.point_ledger.findMany({
-      where: { ...where, id: { gt: afterId } },
-      orderBy: { id: 'asc' },
-      select: { user_id: true, delta: true, reason: true }
-    })
+    prisma.orm.public.point_ledger
+      .where(where)
+      .where((entry) => entry.id.gt(afterId))
+      .select('user_id', 'delta', 'reason')
+      .orderBy((entry) => entry.id.asc())
+      .all()
 
   const ledgerOf = (uid: number) =>
-    prisma.point_ledger.findMany({
-      where: { user_id: uid },
-      orderBy: { id: 'asc' },
-      select: { delta: true, reason: true }
-    })
+    prisma.orm.public.point_ledger
+      .where({ user_id: uid })
+      .select('delta', 'reason')
+      .orderBy((entry) => entry.id.asc())
+      .all()
 
   // 等到恰有 expected 个会话排在锁上。观察用的连接不开事务: pg_stat_activity 在同一个事务
   // 里读到的是第一次读取时的快照
@@ -289,10 +306,10 @@ describe.skipIf(!dbContractUrl)('萌萌点流水 (真实 PostgreSQL)', () => {
         expect((await stateOf(user.id)).moemoepoint).toBe(
           before.moemoepoint + delta
         )
-        const written = await prisma.point_ledger.findMany({
-          where: { id: { gt: watermark } },
-          select: { user_id: true, delta: true, reason: true, created: true }
-        })
+        const written = await prisma.orm.public.point_ledger
+          .where((entry) => entry.id.gt(watermark))
+          .select('user_id', 'delta', 'reason', 'created')
+          .all()
         expect(written).toEqual([
           { user_id: user.id, delta, reason, created: expect.any(Date) }
         ])
@@ -375,20 +392,20 @@ describe.skipIf(!dbContractUrl)('萌萌点流水 (真实 PostgreSQL)', () => {
       await like(author.id)
       await like(other.id)
       await inTx((tx) => account.claimCheckIn(tx, author.id))
-      const [first] = await prisma.point_ledger.findMany({
-        where: { user_id: author.id },
-        orderBy: { id: 'asc' },
-        select: { id: true }
-      })
+      const [first] = await prisma.orm.public.point_ledger
+        .where({ user_id: author.id })
+        .select('id')
+        .orderBy((entry) => entry.id.asc())
+        .all()
 
       await unlike(author.id)
 
       expect((await stateOf(author.id)).moemoepoint).toBe(1 + CHECK_IN)
-      const left = await prisma.point_ledger.findMany({
-        where: { user_id: author.id },
-        orderBy: { id: 'asc' },
-        select: { id: true, reason: true }
-      })
+      const left = await prisma.orm.public.point_ledger
+        .where({ user_id: author.id })
+        .select('id', 'reason')
+        .orderBy((entry) => entry.id.asc())
+        .all()
       expect(left).toEqual([
         { id: first.id, reason: 'like_received' },
         { id: expect.any(Number), reason: 'check_in' }
@@ -400,12 +417,16 @@ describe.skipIf(!dbContractUrl)('萌萌点流水 (真实 PostgreSQL)', () => {
 
     it('数值与现行奖励不同的旧行不拿来抵 (总账仍然对得上)', async () => {
       const user = await newUser()
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { moemoepoint: 2 }
-      })
-      await prisma.point_ledger.create({
-        data: { user_id: user.id, delta: 2, reason: 'like_received' }
+      kunExisting(
+        await prisma.orm.public.user
+          .where({ id: user.id })
+          .select('id')
+          .updateFirst({ moemoepoint: 2 })
+      )
+      await prisma.orm.public.point_ledger.create({
+        user_id: user.id,
+        delta: 2,
+        reason: 'like_received'
       })
 
       await unlike(user.id)
@@ -521,7 +542,7 @@ describe.skipIf(!dbContractUrl)('萌萌点流水 (真实 PostgreSQL)', () => {
             async ({ tx }) => {
               await account.spendOnRename(tx, renamer.id, spell(holder.name))
             },
-            { violations: { P2002: USERNAME_TAKEN } }
+            { violations: { unique: USERNAME_TAKEN } }
           )
         ).resolves.toBe(USERNAME_TAKEN)
 
@@ -637,10 +658,15 @@ describe.skipIf(!dbContractUrl)('萌萌点流水 (真实 PostgreSQL)', () => {
     await inTx((tx) => account.claimCheckIn(tx, leaving.id))
     expect(await ledgerOf(leaving.id)).toHaveLength(2)
 
-    await prisma.user.delete({ where: { id: leaving.id } })
+    kunExisting(
+      await prisma.orm.public.user
+        .where({ id: leaving.id })
+        .select('id')
+        .deleteFirst()
+    )
 
     await expect(
-      prisma.point_ledger.count({ where: { user_id: leaving.id } })
+      kunCount(prisma.orm.public.point_ledger.where({ user_id: leaving.id }))
     ).resolves.toBe(0)
     await expect(ledgerOf(staying.id)).resolves.toEqual([
       { delta: 30, reason: 'admin_adjust' }

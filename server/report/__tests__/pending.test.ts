@@ -1,21 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 const { deleteManyMock } = vi.hoisted(() => ({
   deleteManyMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_report: { deleteMany: deleteManyMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_report: { deleteAndCount: deleteManyMock }
+  })
+)
 
 import { deleteOrphanReports } from '~/server/report/pending'
-import type { Prisma } from '~/prisma/generated/prisma/client'
 
 beforeEach(() => {
   vi.clearAllMocks()
-  deleteManyMock.mockResolvedValue({ count: 0 })
+  deleteManyMock.mockResolvedValue(0)
 })
 
 describe('deleteOrphanReports', () => {
@@ -37,10 +37,10 @@ describe('deleteOrphanReports', () => {
   })
 
   it('传入事务客户端时在该客户端上执行', async () => {
-    const txDeleteMany = vi.fn(async () => ({ count: 0 }))
-    const tx = {
-      game_report: { deleteMany: txDeleteMany }
-    } as unknown as Prisma.TransactionClient
+    const txDeleteMany = vi.fn(async () => 0)
+    const tx = kunTxDouble({
+      game_report: { deleteAndCount: txDeleteMany }
+    })
 
     await deleteOrphanReports('comment', tx)
 

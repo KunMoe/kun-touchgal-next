@@ -12,9 +12,11 @@ const redis = await vi.hoisted(async () =>
 const { findUniqueMock } = vi.hoisted(() => ({ findUniqueMock: vi.fn() }))
 
 vi.mock('~/lib/redis', () => redis.module)
-vi.mock('~/prisma/index', () => ({
-  prisma: { user: { findUnique: findUniqueMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { first: findUniqueMock }
+  })
+)
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import {

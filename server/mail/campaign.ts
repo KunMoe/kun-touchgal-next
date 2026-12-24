@@ -1,6 +1,8 @@
+import { and } from '@prisma/orm-postgres/orm-client'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { lockAdvisory } from '~/server/db/locks'
+import { kunCount } from '~/server/db/rows'
 import { recordAdminAudit, recordSystemAudit } from '~/server/audit/adminAudit'
 import { sendKunEmail } from '~/server/mail/sendKunEmail'
 import {
@@ -53,14 +55,16 @@ export const createCampaign = async (
 ): Promise<{ campaignId: number } | string> => {
   // 收件范围在这里定格: 之后注册的用户不在这一次群发里。它与估计人数都在事务之外取:
   // 两者本来就是快照与估计, 而数人数要过滤整张 user 表, 不该压在通告锁与事务超时里
-  const newest = await prisma.user.findFirst({
-    orderBy: { id: 'desc' },
-    select: { id: true }
-  })
+  const newest = await prisma.orm.public.user
+    .select('id')
+    .orderBy((user) => user.id.desc())
+    .first()
   const maxUserId = newest?.id ?? 0
-  const total = await prisma.user.count({
-    where: { id: { lte: maxUserId }, enable_email_notice: true }
-  })
+  const total = await kunCount(
+    prisma.orm.public.user
+      .where({ enable_email_notice: true })
+      .where((user) => user.id.lte(maxUserId))
+  )
 
   return kunTx('mail.campaign.create', async ({ tx, fail }) => {
     // 「没有进行中的任务才能新建」是查后插: 两个并发的创建各自都看不到对方还没提交的行,
@@ -68,25 +72,22 @@ export const createCampaign = async (
     // 一个进行中的群发
     await lockAdvisory(tx, 'mailCampaign', 0)
 
-    const active = await tx.mail_campaign.findFirst({
-      where: { status: { in: ACTIVE_STATUSES } },
-      select: { id: true }
-    })
+    const active = await tx.orm.public.mail_campaign
+      .where((campaign) => campaign.status.in(ACTIVE_STATUSES))
+      .select('id')
+      .first()
     if (active) {
       fail(`群发任务 #${active.id} 还没有结束, 等它发完或取消之后才能再发起`)
     }
 
-    const campaign = await tx.mail_campaign.create({
-      data: {
-        template_id: input.templateId,
-        title: input.title,
-        content_html: input.contentHtml,
-        site_origin: currentSiteOrigin(),
-        max_user_id: maxUserId,
-        total,
-        created_by: actor.uid
-      },
-      select: { id: true }
+    const campaign = await tx.orm.public.mail_campaign.select('id').create({
+      template_id: input.templateId,
+      title: input.title,
+      content_html: input.contentHtml,
+      site_origin: currentSiteOrigin(),
+      max_user_id: maxUserId,
+      total,
+      created_by: actor.uid
     })
     await recordAdminAudit(tx, actor, {
       action: 'mail_campaign.create',
@@ -105,17 +106,16 @@ export const transitionCampaign = async (
   const failure = await kunTx(
     'mail.campaign.transition',
     async ({ tx, fail }) => {
-      const { count } =
+      const moved =
         action === 'cancel'
-          ? await tx.mail_campaign.updateMany({
-              where: { id: campaignId, status: { in: ACTIVE_STATUSES } },
-              data: { status: 'cancelled', finished: new Date() }
-            })
-          : await tx.mail_campaign.updateMany({
-              where: { id: campaignId, status: 'paused' },
-              data: { status: 'sending', last_error: '' }
-            })
-      if (count === 0) {
+          ? await tx.orm.public.mail_campaign
+              .where({ id: campaignId })
+              .where((campaign) => campaign.status.in(ACTIVE_STATUSES))
+              .updateAndCount({ status: 'cancelled', finished: new Date() })
+          : await tx.orm.public.mail_campaign
+              .where({ id: campaignId, status: 'paused' })
+              .updateAndCount({ status: 'sending', last_error: '' })
+      if (moved === 0) {
         fail(
           action === 'cancel'
             ? '这个群发任务已经结束了'
@@ -136,24 +136,24 @@ export const transitionCampaign = async (
 export const listCampaigns = async (
   take: number
 ): Promise<AdminMailCampaign[]> => {
-  const campaigns = await prisma.mail_campaign.findMany({
-    orderBy: { id: 'desc' },
-    take,
-    select: {
-      id: true,
-      template_id: true,
-      title: true,
-      status: true,
-      site_origin: true,
-      total: true,
-      sent: true,
-      failed: true,
-      last_error: true,
-      created: true,
-      finished: true,
-      creator: { select: { id: true, name: true, avatar: true } }
-    }
-  })
+  const campaigns = await prisma.orm.public.mail_campaign
+    .select(
+      'id',
+      'template_id',
+      'title',
+      'status',
+      'site_origin',
+      'total',
+      'sent',
+      'failed',
+      'last_error',
+      'created',
+      'finished'
+    )
+    .include('creator', (user) => user.select('id', 'name', 'avatar'))
+    .orderBy((campaign) => campaign.id.desc())
+    .limit(take)
+    .all()
 
   const here = currentSiteOrigin()
   return campaigns.map((campaign) => ({
@@ -210,18 +210,17 @@ const sendToRecipient = async (
 // 或游标被别的进程推进过, 则什么都不写
 const finishCampaign = async (campaignId: number, cursor: number) => {
   const failure = await kunTx('mail.campaign.finish', async ({ tx, fail }) => {
-    const { count } = await tx.mail_campaign.updateMany({
-      where: { id: campaignId, status: 'sending', cursor_user_id: cursor },
-      data: { status: 'done', finished: new Date() }
-    })
+    const count = await tx.orm.public.mail_campaign
+      .where({ id: campaignId, status: 'sending', cursor_user_id: cursor })
+      .updateAndCount({ status: 'done', finished: new Date() })
     if (count === 0) {
       fail('任务已不在发送中')
     }
 
-    const finished = await tx.mail_campaign.findUniqueOrThrow({
-      where: { id: campaignId },
-      select: { sent: true, failed: true, created_by: true }
-    })
+    const finished = await tx.orm.public.mail_campaign
+      .where({ id: campaignId })
+      .select('sent', 'failed', 'created_by')
+      .firstOrThrow()
     // 没有会话: 这一行由 cron 写, 挂在发起人名下
     await recordSystemAudit(tx, finished.created_by, {
       action: 'mail_campaign.finish',
@@ -259,10 +258,10 @@ export const runCampaignStep = async ({
 }: {
   signal: AbortSignal
 }): Promise<CampaignStepResult> => {
-  const campaign = await prisma.mail_campaign.findFirst({
-    where: { status: 'sending', site_origin: currentSiteOrigin() },
-    orderBy: { id: 'asc' }
-  })
+  const campaign = await prisma.orm.public.mail_campaign
+    .where({ status: 'sending', site_origin: currentSiteOrigin() })
+    .orderBy((campaign) => campaign.id.asc())
+    .first()
   if (!campaign) {
     return { kind: 'idle' }
   }
@@ -277,15 +276,15 @@ export const runCampaignStep = async ({
     const held = { id: campaignId, status: 'sending', cursor_user_id: cursor }
 
     // 走 user 主键, 不需要新索引。enable_email_notice 每批现查: 群发期间退订的人即时生效
-    const recipients = await prisma.user.findMany({
-      where: {
-        id: { gt: cursor, lte: campaign.max_user_id },
-        enable_email_notice: true
-      },
-      orderBy: { id: 'asc' },
-      take: MAIL_CAMPAIGN_BATCH_SIZE,
-      select: { id: true, email: true }
-    })
+    const recipients = await prisma.orm.public.user
+      .where({ enable_email_notice: true })
+      .where((user) =>
+        and(user.id.gt(cursor), user.id.lte(campaign.max_user_id))
+      )
+      .select('id', 'email')
+      .orderBy((user) => user.id.asc())
+      .limit(MAIL_CAMPAIGN_BATCH_SIZE)
+      .all()
     if (!recipients.length) {
       return (await finishCampaign(campaignId, cursor))
         ? { kind: 'done', campaignId, sent, failed }
@@ -293,11 +292,10 @@ export const runCampaignStep = async ({
     }
 
     // 发信之前先认领 (见文件头): 命中 0 行就停, 这一批不发
-    const claimed = await prisma.mail_campaign.updateMany({
-      where: held,
-      data: { updated: new Date() }
-    })
-    if (claimed.count === 0) {
+    const claimed = await prisma.orm.public.mail_campaign
+      .where(held)
+      .updateAndCount({ updated: new Date() })
+    if (claimed === 0) {
       return { kind: 'stopped', campaignId, sent, failed }
     }
 
@@ -313,15 +311,14 @@ export const runCampaignStep = async ({
     // 实际发出的对得上。同样带游标守卫, 所以只记一次; 游标被别的进程推进过 (重叠) 则不记,
     // 那一批由对方记
     const stopAfterSend = async (): Promise<CampaignStepResult> => {
-      const recorded = await prisma.mail_campaign.updateMany({
-        where: { id: campaignId, status: 'cancelled', cursor_user_id: cursor },
-        data: {
+      const recorded = await prisma.orm.public.mail_campaign
+        .where({ id: campaignId, status: 'cancelled', cursor_user_id: cursor })
+        .updateAndCount((campaign, { fns }) => ({
           cursor_user_id: nextCursor,
-          sent: { increment: ok },
-          failed: { increment: bad }
-        }
-      })
-      return recorded.count === 0
+          sent: fns.add(campaign.sent, ok),
+          failed: fns.add(campaign.failed, bad)
+        }))
+      return recorded === 0
         ? { kind: 'stopped', campaignId, sent, failed }
         : {
             kind: 'stopped',
@@ -344,24 +341,22 @@ export const runCampaignStep = async ({
         `一批 ${recipients.length} 封里有 ${bad} 封发送失败, 已自动暂停。其中一封的错误: ${messageOf(rejected[0].reason)}`,
         LAST_ERROR_LIMIT
       )
-      const paused = await prisma.mail_campaign.updateMany({
-        where: held,
-        data: { status: 'paused', last_error: reason }
-      })
-      return paused.count === 0
+      const paused = await prisma.orm.public.mail_campaign
+        .where(held)
+        .updateAndCount({ status: 'paused', last_error: reason })
+      return paused === 0
         ? stopAfterSend()
         : { kind: 'paused', campaignId, sent, failed, reason }
     }
 
-    const advanced = await prisma.mail_campaign.updateMany({
-      where: held,
-      data: {
+    const advanced = await prisma.orm.public.mail_campaign
+      .where(held)
+      .updateAndCount((campaign, { fns }) => ({
         cursor_user_id: nextCursor,
-        sent: { increment: ok },
-        failed: { increment: bad }
-      }
-    })
-    if (advanced.count === 0) {
+        sent: fns.add(campaign.sent, ok),
+        failed: fns.add(campaign.failed, bad)
+      }))
+    if (advanced === 0) {
       return stopAfterSend()
     }
 

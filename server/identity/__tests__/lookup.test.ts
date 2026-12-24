@@ -9,9 +9,12 @@ const { queryRawMock, findUniqueMock } = vi.hoisted(() => ({
   findUniqueMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { $queryRaw: queryRawMock, user: { findUnique: findUniqueMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    query: queryRawMock,
+    user: { first: findUniqueMock }
+  })
+)
 
 import {
   findUserByEmailForReset,
@@ -19,6 +22,7 @@ import {
   isEmailTaken,
   isUsernameTaken
 } from '~/server/identity/lookup'
+import type { SqlShape } from '~/prisma/__tests__/support/queryShape'
 
 // 模拟库: 原生查询只按被查的那一列匹配 (大小写不敏感), 按主键取整行。
 // 用例因此钉的是「查哪一列、绑定什么」, 不是调用次数
@@ -33,7 +37,7 @@ const rows = [
 
 beforeEach(() => {
   queryRawMock.mockReset()
-  queryRawMock.mockImplementation(async (query: unknown) =>
+  queryRawMock.mockImplementation(async (query: SqlShape) =>
     answerLowerLookup(rows, query)
   )
   findUniqueMock.mockReset()
@@ -52,10 +56,19 @@ describe('findUserForLogin', () => {
     const user = await findUserForLogin({ kind: 'email', raw: 'victim@qq.com' })
     expect(user).toMatchObject({ id: 1 })
     expect(lookups().map(({ column }) => column)).toEqual(['email'])
-    // 登录要校验密码: 显式取回全局 omit 隐藏的 password
+    // 登录要校验密码: password 是隐藏列, 由 select 点名取回; 别的隐藏列一个都不带
     expect(findUniqueMock).toHaveBeenCalledWith({
       where: { id: 1 },
-      omit: { password: false }
+      select: {
+        id: true,
+        name: true,
+        avatar: true,
+        role: true,
+        status: true,
+        password: true,
+        enable_2fa: true,
+        security_stamp: true
+      }
     })
   })
 

@@ -5,9 +5,11 @@ const { transactionMock, invalidateGameContentCacheMock } = vi.hoisted(() => ({
   invalidateGameContentCacheMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { $transaction: transactionMock }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/game/cache', () => ({
   invalidateGameContentCache: invalidateGameContentCacheMock
@@ -34,19 +36,20 @@ vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: vi.fn()
 }))
 
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 import { recalcGameType } from '~/server/game/resource/_helper'
 
 const makeTx = (uniqueId = 'abcd1234') => ({
-  $executeRaw: vi.fn().mockResolvedValue(1),
   game_resource: {
-    findMany: vi
+    all: vi
       .fn()
       .mockResolvedValue([
         { type: ['galgame'], language: ['zh-Hans'], platform: ['windows'] }
       ])
   },
   game: {
-    update: vi.fn().mockResolvedValue({ unique_id: uniqueId })
+    forNoKeyUpdate: vi.fn().mockResolvedValue([{ id: 1 }]),
+    updateFirst: vi.fn().mockResolvedValue({ unique_id: uniqueId })
   }
 })
 
@@ -59,29 +62,32 @@ describe('recalcGameType', () => {
   it('传入事务客户端时: 第一条语句锁 game 行、不取通告锁, 重算聚合并返回 unique_id, 但不在事务内失效缓存 (M-04)', async () => {
     const tx = makeTx('unique01')
 
-    const result = await recalcGameType(1, tx as never)
+    const result = await recalcGameType(1, kunTxDouble(tx))
 
     expect(result).toBe('unique01')
     // 这份聚合只有 game 行锁一把互斥量 (481001 通告锁已退役), 随调用方事务提交/回滚释放。
     // 它必须排在读之前: 先读后锁的话, 重叠的两个事务各自读到对方提交之前的资源集
-    expect(
-      tx.$executeRaw.mock.calls.map(([template]) =>
-        (template as string[]).join('?').replace(/\s+/g, ' ').trim()
-      )
-    ).toEqual([
-      'SELECT id FROM game WHERE id = ANY(?::int[]) ORDER BY id FOR NO KEY UPDATE'
+    // 替身上没有 query / execute: 去取通告锁就会抛错
+    expect(tx.game.forNoKeyUpdate.mock.calls).toEqual([
+      [
+        {
+          where: { id: { in: [1] } },
+          select: { id: true },
+          orderBy: [{ id: 'asc' }],
+          lock: 'FOR NO KEY UPDATE'
+        }
+      ]
     ])
-    expect(tx.$executeRaw.mock.calls[0][1]).toEqual([1])
-    expect(tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
-      tx.game_resource.findMany.mock.invocationCallOrder[0]
+    expect(tx.game.forNoKeyUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.game_resource.all.mock.invocationCallOrder[0]
     )
     // 事务内写聚合字段
-    expect(tx.game.update).toHaveBeenCalledWith({
+    expect(tx.game.updateFirst).toHaveBeenCalledWith({
       where: { id: 1 },
       data: {
-        type: { set: ['galgame'] },
-        language: { set: ['zh-Hans'] },
-        platform: { set: ['windows'] }
+        type: ['galgame'],
+        language: ['zh-Hans'],
+        platform: ['windows']
       },
       select: { unique_id: true }
     })
@@ -96,7 +102,7 @@ describe('recalcGameType', () => {
     invalidateGameContentCacheMock.mockRejectedValue(new Error('redis down'))
 
     // 不抛: 重算只依赖 PostgreSQL, Redis 故障无法回滚调用方事务
-    await expect(recalcGameType(2, tx as never)).resolves.toBe('abcd1234')
+    await expect(recalcGameType(2, kunTxDouble(tx))).resolves.toBe('abcd1234')
     expect(invalidateGameContentCacheMock).not.toHaveBeenCalled()
   })
 

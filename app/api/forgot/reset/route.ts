@@ -30,10 +30,10 @@ const resetPassword = async (
   await delKv(resetKey)
 
   const payload: ForgotPasswordResetPayload = JSON.parse(stored)
-  const user = await prisma.user.findUnique({
-    where: { id: payload.uid },
-    select: { id: true, email: true }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: payload.uid })
+    .select('id', 'email')
+    .first()
   if (!user || user.email.toLowerCase() !== payload.email.toLowerCase()) {
     return INVALID_LINK_MESSAGE
   }

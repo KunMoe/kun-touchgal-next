@@ -15,10 +15,9 @@ export const updateGameViews = async (uniqueId: string) => {
   }
 
   try {
-    await prisma.game.updateMany({
-      where: { unique_id: uniqueId },
-      data: { view: { increment: 1 } }
-    })
+    await prisma.orm.public.game
+      .where({ unique_id: uniqueId })
+      .updateAndCount((game, { fns }) => ({ view: fns.add(game.view, 1) }))
   } catch (error) {
     logGameViewError('Failed to update game views in DB:', error)
   }

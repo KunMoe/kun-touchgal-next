@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
+import { uniqueViolation } from '~/prisma/__tests__/support/dbErrors'
 
 const {
   gameFindUniqueMock,
@@ -30,21 +31,26 @@ const {
 }))
 
 const transactionClient = {
-  // 事务第一条语句: SELECT … FROM game … FOR UPDATE
-  $executeRaw: lockGameRowMock,
-  game: { findUnique: storedGameFindUniqueMock, update: gameUpdateMock },
+  game: {
+    // 事务第一条语句
+    forUpdate: lockGameRowMock,
+    first: storedGameFindUniqueMock,
+    updateFirst: gameUpdateMock
+  },
   game_alias: {
-    deleteMany: aliasDeleteManyMock,
-    createMany: aliasCreateManyMock
+    deleteAndCount: aliasDeleteManyMock,
+    createAndCount: aliasCreateManyMock
   }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findUnique: gameFindUniqueMock, findFirst: gameFindFirstMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () => {
+  const { firstById, prismaModule } =
+    await import('~/prisma/__tests__/support/prismaDouble')
+  return prismaModule({
+    game: { first: firstById(gameFindUniqueMock, gameFindFirstMock) },
+    transaction: transactionMock
+  })
+})
 
 vi.mock('~/server/search/sync', () => ({
   enqueueSearchOutbox: enqueueSearchOutboxMock,
@@ -131,11 +137,11 @@ beforeEach(() => {
   committed = false
   gameFindUniqueMock.mockResolvedValue({ id: 5, unique_id: 'abcd1234' })
   gameFindFirstMock.mockResolvedValue(null)
-  lockGameRowMock.mockResolvedValue(1)
+  lockGameRowMock.mockResolvedValue({ id: 5 })
   storedGameFindUniqueMock.mockResolvedValue(makeStoredRow())
   gameUpdateMock.mockResolvedValue({})
-  aliasDeleteManyMock.mockResolvedValue({ count: 1 })
-  aliasCreateManyMock.mockResolvedValue({ count: 1 })
+  aliasDeleteManyMock.mockResolvedValue(1)
+  aliasCreateManyMock.mockResolvedValue(1)
   invalidateGameContentCacheMock.mockResolvedValue(undefined)
   transactionMock.mockImplementation(
     async (callback: (tx: typeof transactionClient) => unknown) => {
@@ -286,7 +292,7 @@ describe('updateGalgame', () => {
     )
 
     // async 函数在首个 await 前同步求值整个 Promise.all 数组, 五条查询此时都已发出;
-    // 串行形态在 findUnique 挂起期间一条 findFirst 都不会发
+    // 串行形态在第一条挂起期间后面几条都不会发
     expect(gameFindUniqueMock).toHaveBeenCalledTimes(1)
     expect(gameFindFirstMock).toHaveBeenCalledTimes(4)
 
@@ -315,12 +321,7 @@ describe('updateGalgame', () => {
   })
 
   it('预检与 update 之间的并发窗口撞唯一索引时翻成字符串而非 500', async () => {
-    gameUpdateMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('unique constraint', {
-        code: 'P2002',
-        clientVersion: 'test'
-      })
-    )
+    gameUpdateMock.mockRejectedValue(uniqueViolation())
 
     const res = await updateGalgame({ ...makeInput(), steamId: '654321' }, 1)
 
@@ -333,7 +334,7 @@ describe('updateGalgame', () => {
     expect(invalidateGameContentCacheMock).not.toHaveBeenCalled()
   })
 
-  it('非 P2002 的错误继续抛出', async () => {
+  it('不是唯一约束冲突的错误继续抛出', async () => {
     gameUpdateMock.mockRejectedValue(new Error('connection lost'))
 
     await expect(updateGalgame(makeInput(), 1)).rejects.toThrow(
@@ -341,7 +342,7 @@ describe('updateGalgame', () => {
     )
   })
 
-  it('alias 去重后写入: game_alias 无唯一约束, skipDuplicates 挡不住批内重复', async () => {
+  it('alias 去重后写入: game_alias 无唯一约束, 跳过冲突挡不住批内重复', async () => {
     const res = await updateGalgame(
       { ...makeInput(), alias: ['LOOPERS', 'LOOPERS', ' LOOPERS '] },
       1
@@ -349,8 +350,7 @@ describe('updateGalgame', () => {
 
     expect(res).toEqual({})
     expect(aliasCreateManyMock).toHaveBeenCalledWith({
-      data: [{ name: 'LOOPERS', game_id: 5 }],
-      skipDuplicates: true
+      data: [{ name: 'LOOPERS', game_id: 5 }]
     })
   })
 
@@ -364,7 +364,10 @@ describe('updateGalgame', () => {
     expect(gameUpdateMock).toHaveBeenCalledTimes(1)
     expect(aliasDeleteManyMock).toHaveBeenCalledTimes(1)
     expect(aliasCreateManyMock).toHaveBeenCalledTimes(1)
-    expect(enqueueSearchOutboxMock).toHaveBeenCalledWith(transactionClient, 5)
+    expect(enqueueSearchOutboxMock).toHaveBeenCalledWith(
+      kunTxDouble(transactionClient),
+      5
+    )
     const order = [
       lockGameRowMock,
       storedGameFindUniqueMock,
@@ -375,11 +378,9 @@ describe('updateGalgame', () => {
     ].map((mock) => mock.mock.invocationCallOrder[0])
     expect(order).toEqual([...order].sort((a, b) => a - b))
     // 行锁一步取到 FOR UPDATE: 先取较弱的锁再升级会与子表插入互等 (update.db.test 实测)
-    const [lockSql, lockedId] = lockGameRowMock.mock.calls[0]
-    expect(lockSql.join('?')).toBe(
-      'SELECT id FROM game WHERE id = ? FOR UPDATE'
-    )
-    expect(lockedId).toBe(5)
+    expect(lockGameRowMock.mock.calls).toEqual([
+      [{ where: { id: 5 }, select: { id: true }, lock: 'FOR UPDATE' }]
+    ])
     expect(processSubmittedExternalDataMock).toHaveBeenCalledTimes(1)
     expect(kickSearchOutboxDrainMock).toHaveBeenCalledTimes(1)
     expect(invalidateGameContentCacheMock).toHaveBeenCalledWith('abcd1234')

@@ -27,13 +27,13 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma', () => ({
-  prisma: {
+vi.mock('~/prisma', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     game_comment: {
-      findFirst: findFirstMock
+      first: findFirstMock
     }
-  }
-}))
+  })
+)
 
 import { GET } from '~/app/api/game/comment/markdown/route'
 

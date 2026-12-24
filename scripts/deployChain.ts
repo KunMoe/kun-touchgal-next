@@ -10,7 +10,7 @@
 // 会把好的版本拦下。所以检出一变, 这个进程只再做装依赖之前的核对与装依赖 (新脚本可能要新的依赖),
 // 其余的交给用刚检出的脚本新起的进程 (release/relaunch.ts)。新进程不再更新检出, 所以至多换一次
 //
-// 库的结构只由 db/migrations 推进, 部署链不执行 prisma db push。漏写迁移、库被手工改过,
+// 库的结构只由 db/migrations 推进, 部署链不执行 prisma:push 或 prisma db update。漏写迁移、库被手工改过,
 // 不会再被悄悄抹平: 没有待执行的 post 迁移时由构建之前的全量校验挡下; 有的时候构建之前
 // 只挡得住缺表缺列, 其余差异要到 post 之后的收尾校验才报出来 (那时新构建已上线)
 //
@@ -251,7 +251,7 @@ export const kunRunDeployChain = async ({
     throw error
   }
 
-  // schema 变了要重新生成 client: 不指望 install 的 postinstall (依赖没变时它做不做随 pnpm 版本而定)
+  // schema 变了要重新生成 prisma/generated: 不指望 install 的 postinstall (依赖没变时它做不做随 pnpm 版本而定)
   run('pnpm prisma:generate')
   build()
   const releaseId = assemble()

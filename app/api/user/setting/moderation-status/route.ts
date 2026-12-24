@@ -5,10 +5,10 @@ import { prisma } from '~/prisma/index'
 export const GET = kunRoute.get({
   auth: 'user',
   handler: async ({ actor: payload }) => {
-    const user = await prisma.user.findUnique({
-      where: { id: payload.uid },
-      select: { avatar_status: true, bio_status: true }
-    })
+    const user = await prisma.orm.public.user
+      .where({ id: payload.uid })
+      .select('avatar_status', 'bio_status')
+      .first()
     if (!user) {
       return '未找到用户'
     }

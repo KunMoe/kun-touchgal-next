@@ -1,3 +1,4 @@
+import { kunCount } from '~/server/db/rows'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
 import type { SumData } from '~/types/api/admin'
@@ -10,15 +11,11 @@ const getSumData = async (): Promise<SumData> => {
     galgamePatchResourceCount,
     galgameCommentCount
   ] = await Promise.all([
-    prisma.user.count(),
-    prisma.game.count(),
-    prisma.game_resource.count({
-      where: { section: 'galgame' }
-    }),
-    prisma.game_resource.count({
-      where: { section: 'patch' }
-    }),
-    prisma.game_comment.count()
+    kunCount(prisma.orm.public.user),
+    kunCount(prisma.orm.public.game),
+    kunCount(prisma.orm.public.game_resource.where({ section: 'galgame' })),
+    kunCount(prisma.orm.public.game_resource.where({ section: 'patch' })),
+    kunCount(prisma.orm.public.game_comment)
   ])
 
   return {

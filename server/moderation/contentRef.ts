@@ -1,5 +1,5 @@
 import type { KunTx } from '~/prisma/index'
-import type { moderation_taskModel } from '~/prisma/generated/prisma/models'
+import type { KunRow } from '~/prisma/builder'
 
 // moderation_task.content_id 的解析 (T43 S2)。
 // 契约: content_id 是软引用 —— 指向哪张表由 content_type 决定, 没有外键, 内容行被删除时
@@ -20,33 +20,31 @@ import type { moderation_taskModel } from '~/prisma/generated/prisma/models'
 // (apply.ts)
 export const moderationContentExists = async (
   db: KunTx,
-  ref: Pick<moderation_taskModel, 'content_type' | 'content_id'>
+  ref: Pick<KunRow<'moderation_task'>, 'content_type' | 'content_id'>
 ): Promise<boolean> => {
   const id = ref.content_id
   switch (ref.content_type) {
     case 'comment':
       return (
         id !== null &&
-        (await db.game_comment.findUnique({
-          where: { id },
-          select: { id: true }
-        })) !== null
+        (await db.orm.public.game_comment
+          .where({ id })
+          .select('id')
+          .first()) !== null
       )
     case 'rating':
       return (
         id !== null &&
-        (await db.game_rating.findUnique({
-          where: { id },
-          select: { id: true }
-        })) !== null
+        (await db.orm.public.game_rating.where({ id }).select('id').first()) !==
+          null
       )
     case 'resource':
       return (
         id !== null &&
-        (await db.game_resource.findUnique({
-          where: { id },
-          select: { id: true }
-        })) !== null
+        (await db.orm.public.game_resource
+          .where({ id })
+          .select('id')
+          .first()) !== null
       )
     // avatar / bio 与不认识的类型 (见文件头)
     case 'avatar':

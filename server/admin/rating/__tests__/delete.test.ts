@@ -29,6 +29,7 @@ vi.mock('~/server/content/comment/publish', () => ({
   onCommentPublished: vi.fn()
 }))
 
+import { deadlockDetected } from '~/prisma/__tests__/support/dbErrors'
 import { deleteRating } from '~/server/admin/rating/delete'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 
@@ -56,8 +57,7 @@ const locked = (id: number, gameId: number, status: number) => ({
   status
 })
 
-const RATING_LOCK =
-  /FROM game_rating WHERE id = ANY\(\?::int\[\]\) ORDER BY id FOR UPDATE$/
+const RATING_LOCK = 'game_rating.all FOR UPDATE'
 
 const shortLabels = () =>
   rec
@@ -82,7 +82,7 @@ beforeEach(() => {
   rec.reset()
   vi.resetAllMocks()
   // 事务外快照: 1 隐藏、2 与 3 公开、4 隐藏
-  rec.on('game_rating.findMany', [
+  rec.on('game_rating.all', [
     rating(1, 10, 2),
     rating(2, 10, 0),
     rating(3, 20, 0),
@@ -93,7 +93,7 @@ beforeEach(() => {
 describe('deleteRating', () => {
   // 快照与事务之间状态变了: 1 被恢复公开, 3 被隐藏。重算以锁下的当前状态为准
   it('先锁 game 再锁评价行, 只重算锁下公开评价所在的游戏', async () => {
-    rec.onRaw(RATING_LOCK, [
+    rec.on(RATING_LOCK, [
       locked(1, 10, 0),
       locked(2, 10, 0),
       locked(3, 20, 2),
@@ -109,10 +109,10 @@ describe('deleteRating', () => {
     expect(shortLabels()).toEqual([
       'lock game',
       'lock rating',
-      'game_rating.deleteMany',
-      'moderation_task.deleteMany',
-      'moderation_appeal.deleteMany',
-      'game_report.deleteMany',
+      'game_rating.deleteAndCount',
+      'moderation_task.deleteAndCount',
+      'moderation_appeal.deleteAndCount',
+      'game_report.deleteAndCount',
       'stat.lock',
       'stat.upsert',
       'admin_log.create'
@@ -120,7 +120,7 @@ describe('deleteRating', () => {
     const statLock = rec
       .labels()
       .find((label) => label.includes('pg_advisory_xact_lock')) as string
-    expect(rec.argsOf(statLock)).toEqual([[481002, [10]]])
+    expect(rec.argsOf(statLock)).toEqual([[481002, '10']])
     // 公开评价被删 → ratingSummary 变; 隐藏评价所在的游戏 20 / 30 不失效
     expect(gameContentMock.mock.calls).toEqual([[[10]]])
     expect(logContent()).toContain('批量删除了 4 条评价')
@@ -138,11 +138,11 @@ describe('deleteRating', () => {
   })
 
   it('审计日志只记锁下实际删掉的评价', async () => {
-    rec.onRaw(RATING_LOCK, [locked(2, 10, 0)])
+    rec.on(RATING_LOCK, [locked(2, 10, 0)])
 
     await deleteRating({ ratingIds: [1, 2, 3, 4] }, admin)
 
-    expect(rec.argsOf('game_rating.deleteMany')).toEqual([
+    expect(rec.argsOf('game_rating.deleteAndCount')).toEqual([
       { where: { id: { in: [2] } } }
     ])
     expect(logContent()).toContain('删除了一条评价')
@@ -161,7 +161,7 @@ describe('deleteRating', () => {
   })
 
   it('锁下一条都不剩时报未找到, 不写审计', async () => {
-    rec.onRaw(RATING_LOCK, [])
+    rec.on(RATING_LOCK, [])
 
     expect(await deleteRating({ ratingIds: [1, 2, 3, 4] }, admin)).toBe(
       '未找到对应的评价'
@@ -170,20 +170,12 @@ describe('deleteRating', () => {
     expect(rec.labels()).not.toContain('admin_log.create')
   })
 
-  it('原生语句报出的 PostgreSQL 死锁会重放整个事务', async () => {
-    const conflictError = Object.assign(new Error('raw query failed'), {
-      code: 'P2010',
-      meta: {
-        driverAdapterError: {
-          cause: { kind: 'postgres', originalCode: '40P01' }
-        }
-      }
-    })
+  it('PostgreSQL 报出的死锁会重放整个事务', async () => {
     let lockCalls = 0
-    rec.onRaw(RATING_LOCK, () => {
+    rec.on(RATING_LOCK, () => {
       lockCalls++
       if (lockCalls === 1) {
-        throw conflictError
+        throw deadlockDetected()
       }
       return [locked(2, 10, 0)]
     })
@@ -194,7 +186,7 @@ describe('deleteRating', () => {
 
     // 快照只读一次, 事务重放一次; 被回滚的那次不留下任何副作用
     expect(
-      rec.outside.filter((item) => item.label === 'game_rating.findMany')
+      rec.outside.filter((item) => item.label === 'game_rating.all')
     ).toHaveLength(1)
     expect(rec.attempts.map((attempt) => attempt.committed)).toEqual([
       false,
@@ -204,7 +196,7 @@ describe('deleteRating', () => {
   })
 
   it('事务外一条都没读到时不开事务', async () => {
-    rec.on('game_rating.findMany', [])
+    rec.on('game_rating.all', [])
 
     expect(await deleteRating({ ratingIds: [1] }, admin)).toBe(
       '未找到对应的评价'

@@ -5,14 +5,14 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
   countMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     game: {
-      findMany: findManyMock,
+      all: findManyMock,
       count: countMock
     }
-  }
-}))
+  })
+)
 
 import { getGalgame } from '~/app/api/admin/galgame/service'
 import { adminGalgamePaginationSchema } from '~/validations/admin'
@@ -37,7 +37,7 @@ describe('getGalgame 查询形状', () => {
     })
   })
 
-  it('有 search 时按名称不区分大小写过滤, 不附带分级条件, count 与 findMany 同 where', async () => {
+  it('有 search 时按名称不区分大小写过滤, 不附带分级条件, 列表与总数同一个 where', async () => {
     const input = adminGalgamePaginationSchema.parse({
       page: 2,
       limit: 50,
@@ -47,14 +47,14 @@ describe('getGalgame 查询形状', () => {
 
     const args = findManyMock.mock.calls[0][0]
     expect(args.where).toEqual({
-      name: { contains: 'kun', mode: 'insensitive' }
+      name: { ilike: '%kun%' }
     })
-    expect(args.skip).toBe(50)
-    expect(args.take).toBe(50)
+    expect(args.offset).toBe(50)
+    expect(args.limit).toBe(50)
     expect(countMock.mock.calls[0][0].where).toEqual(args.where)
   })
 
-  it('无 search 时 where 为空对象, count 与 findMany 同 where', async () => {
+  it('无 search 时 where 为空对象, 列表与总数同一个 where', async () => {
     const input = adminGalgamePaginationSchema.parse({ page: 1, limit: 30 })
     await getGalgame(input)
 

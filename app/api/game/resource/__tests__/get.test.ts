@@ -28,18 +28,18 @@ const {
   releaseKvLockMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findUnique: gameFindUniqueMock },
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: gameFindUniqueMock },
     game_resource: {
-      findMany: findManyMock,
+      all: findManyMock,
       count: countMock
     },
     user_game_resource_like_relation: {
-      findMany: likeFindManyMock
+      all: likeFindManyMock
     }
-  }
-}))
+  })
+)
 
 vi.mock('~/server/render/renderKunMarkdown', () => ({
   renderKunMarkdown: renderKunMarkdownMock
@@ -79,7 +79,7 @@ const buildRow = (overrides: Record<string, unknown> = {}) => ({
       download: 5
     }
   ],
-  _count: { like_by: 3 },
+  like_by: 3,
   status: 0,
   user_id: 7,
   game_id: 123,
@@ -89,7 +89,7 @@ const buildRow = (overrides: Record<string, unknown> = {}) => ({
     name: 'Alice',
     avatar: 'alice.webp',
     role: 1,
-    _count: { game_resource: 4 }
+    game_resource: 4
   },
   ...overrides
 })
@@ -130,9 +130,7 @@ describe('getGameResource', () => {
         name: true,
         avatar: true,
         role: true,
-        _count: {
-          select: { game_resource: true }
-        }
+        game_resource: { count: true }
       }
     })
   })
@@ -143,14 +141,16 @@ describe('getGameResource', () => {
     expect(findManyMock).toHaveBeenCalledTimes(1)
     const args = findManyMock.mock.calls[0]?.[0]
     expect(args.where).toEqual({ game_id: 123, status: 0 })
-    expect(args.include.like_by).toBeUndefined()
+    expect(args.include.like_by).toEqual({ count: true })
     expect(setKvMock).toHaveBeenCalledTimes(1)
   })
 
   // C25: 列表卡片不展示备注, noteHtml 只由详情页渲染; note 原文勿删, 编辑弹窗靠它预填
   it('omits noteHtml and skips markdown rendering on both list paths but keeps note', async () => {
     const shared = await getGameResource({ gameId: 123 }, null)
-    findManyMock.mockResolvedValue([buildRow({ like_by: [] })])
+    findManyMock.mockResolvedValue([
+      buildRow({ like_by: { total: 3, mine: [] } })
+    ])
     const bypass = await getGameResource({ gameId: 123 }, { uid: 9, role: 3 })
 
     for (const resources of [shared, bypass]) {
@@ -194,7 +194,7 @@ describe('getGameResource', () => {
 
   it('bypasses the shared cache and queries the per-viewer view for admins', async () => {
     findManyMock.mockResolvedValue([
-      buildRow({ like_by: [{ user_id: 9, resource_id: 1 }] })
+      buildRow({ like_by: { total: 3, mine: [{ user_id: 9 }] } })
     ])
 
     const resources = await getGameResource(
@@ -214,8 +214,10 @@ describe('getGameResource', () => {
       status: { in: [0, 2, 3] }
     })
     expect(args.include.like_by).toEqual({
-      where: { user_id: 9 },
-      select: { user_id: true }
+      combine: {
+        total: { count: true },
+        mine: { where: { user_id: 9 }, select: { user_id: true } }
+      }
     })
   })
 
@@ -271,25 +273,22 @@ describe('getGameResource', () => {
     )
   })
 
-  // C15: game_id 过滤对返回行恒真, 看似冗余但勿删——无外层条件时 Prisma 7 把
-  // _count 编译成点赞表整表 GROUP BY; 列表按发布时间新到旧, id 兜底 created 并列
-  const LIST_COUNT = {
-    select: { like_by: { where: { resource: { game_id: 123 } } } }
-  }
+  // 按发布时间新到旧, id 兜底 created 并列
   const LIST_ORDER_BY = [{ created: 'desc' }, { id: 'desc' }]
 
-  it('pushes the like count down to this game and orders newest first on a shared cache miss', async () => {
+  it('counts the likes and orders newest first on a shared cache miss', async () => {
     const resources = await getGameResource({ gameId: 123 }, null)
 
     expect(findManyMock).toHaveBeenCalledTimes(1)
     const args = findManyMock.mock.calls[0]?.[0]
-    expect(args.include._count).toStrictEqual(LIST_COUNT)
     expect(args.orderBy).toStrictEqual(LIST_ORDER_BY)
     expect(resources[0]?.likeCount).toBe(3)
   })
 
-  it('pushes the like count down to this game and orders newest first when bypassing the cache', async () => {
-    findManyMock.mockResolvedValue([buildRow({ like_by: [] })])
+  it('counts the likes and orders newest first when bypassing the cache', async () => {
+    findManyMock.mockResolvedValue([
+      buildRow({ like_by: { total: 3, mine: [] } })
+    ])
 
     const resources = await getGameResource(
       { gameId: 123 },
@@ -299,7 +298,6 @@ describe('getGameResource', () => {
     expect(getKvMock).not.toHaveBeenCalled()
     expect(findManyMock).toHaveBeenCalledTimes(1)
     const args = findManyMock.mock.calls[0]?.[0]
-    expect(args.include._count).toStrictEqual(LIST_COUNT)
     expect(args.orderBy).toStrictEqual(LIST_ORDER_BY)
     expect(resources[0]?.likeCount).toBe(3)
   })

@@ -7,6 +7,8 @@ import {
   tagListCache
 } from '~/server/tag/cache'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
+import { toTermItem } from '~/server/term/item'
 import type { GameVisibility } from '~/server/viewer/gameVisibility'
 
 export const getTag = async (
@@ -16,25 +18,20 @@ export const getTag = async (
   const { blockedTagIds } = visibility
 
   const load = async () => {
-    const where = blockedTagIds.length
-      ? { id: { notIn: [...blockedTagIds] } }
-      : undefined
+    // 没有屏蔽任何标签时条件恒真
+    const matched = prisma.orm.public.game_tag.where((tag) =>
+      tag.id.notIn([...blockedTagIds])
+    )
 
     const [data, total] = await Promise.all([
-      prisma.game_tag.findMany({
-        where,
-        ...kunPageSlice(input, [{ count: 'desc' }, { id: 'desc' }]),
-        select: {
-          id: true,
-          name: true,
-          count: true,
-          alias: true
-        }
-      }),
-      prisma.game_tag.count({ where })
+      matched
+        .select('id', 'name', 'count', 'alias')
+        .with(kunPageSlice(input, [{ count: 'desc' }, { id: 'desc' }]))
+        .all(),
+      kunCount(matched)
     ])
 
-    return { tags: data, total }
+    return { tags: data.map(toTermItem), total }
   }
 
   // 带屏蔽标签的视角不参与共享缓存: 屏蔽标签取自客户端的镜像 cookie, 进了键就由客户端决定键的数量;

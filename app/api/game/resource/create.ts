@@ -23,6 +23,7 @@ import { renderKunMarkdownForWrite } from '~/server/render/renderKunMarkdown'
 import { can } from '~/constants/permission'
 import { linkStorageGateError } from './storageGate'
 import { resourceViewerInclude, toViewerResource } from './_dto'
+import { kunCount, kunExisting } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
 import { creditPoints } from '~/server/points/account'
 import { formatResourceSize } from '~/utils/resourceSize'
@@ -61,17 +62,11 @@ export const createGameResource = async (
   }
 
   const [currentGame, resourceCount] = await Promise.all([
-    prisma.game.findUnique({
-      where: { id: inputGameId },
-      select: {
-        id: true,
-        unique_id: true,
-        name: true
-      }
-    }),
-    prisma.game_resource.count({
-      where: { user_id: uid }
-    })
+    prisma.orm.public.game
+      .where({ id: inputGameId })
+      .select('id', 'unique_id', 'name')
+      .first(),
+    kunCount(prisma.orm.public.game_resource.where({ user_id: uid }))
   ])
   if (!currentGame) {
     return '未找到该资源对应的 Galgame 信息, 请确认 Galgame 存在'
@@ -165,8 +160,10 @@ export const createGameResource = async (
   // 回调单独成句, 不写进 kunTx 的参数里: 带着选项内联的话 prettier 会把整段事务体重缩进
   const createInTx = async (ctx: KunTxContext) => {
     const { tx: prisma } = ctx
-    const newResource = await prisma.game_resource.create({
-      data: {
+    const newResource = await prisma.orm.public.game_resource
+      // 与资源 tab 列表同一份投影: 响应会被前端整条换进列表
+      .with(resourceViewerInclude(uid))
+      .create({
         game_id: gameId,
         user_id: uid,
         type,
@@ -180,13 +177,8 @@ export const createGameResource = async (
             ? RESOURCE_STATUS.pending
             : RESOURCE_STATUS.public,
         ...resourceData,
-        links: {
-          create: preparedLinks
-        }
-      },
-      // 与资源 tab 列表同一份投影: 响应会被前端整条换进列表
-      include: resourceViewerInclude(gameId, uid)
-    })
+        links: (link) => link.create(preparedLinks)
+      })
 
     if (moderation.queue) {
       await enqueueTextModeration(prisma, moderation, {
@@ -197,10 +189,12 @@ export const createGameResource = async (
       })
     }
 
-    await prisma.game.update({
-      where: { id: gameId },
-      data: { resource_update_time: new Date() }
-    })
+    kunExisting(
+      await prisma.orm.public.game
+        .where({ id: gameId })
+        .select('id')
+        .updateFirst({ resource_update_time: new Date() })
+    )
     await recalcGameType(gameId, prisma)
     // 发布奖励写作者的 user 行, 排在 game 行之后 (LOCK_PROTOCOL 规则 U)。公开的资源在 INSERT 时
     // 就由计数触发器拿到了 game 行; 被拦截 / 待初审的不触发计数, 上面两句才是第一次写它

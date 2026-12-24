@@ -1,4 +1,4 @@
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { kunIntArray, kunSql, kunTextArray } from '~/prisma/builder'
 import { prisma } from '~/prisma'
 import {
   acknowledgeGameViewBuffer,
@@ -29,19 +29,19 @@ export const flushGameViews = async (signal?: AbortSignal) => {
   for (let i = 0; i < validEntries.length; i += FLUSH_BATCH_SIZE) {
     signal?.throwIfAborted()
     const batch = validEntries.slice(i, i + FLUSH_BATCH_SIZE)
-    const caseFragments = batch.map(
-      ([uniqueId, count]) => Prisma.sql`WHEN ${uniqueId} THEN ${count}`
-    )
     const uniqueIdList = batch.map(([uniqueId]) => uniqueId)
+    const countList = batch.map(([, count]) => count)
 
-    await prisma.$executeRaw`
+    await prisma.execute(
+      kunSql`
         UPDATE game
-        SET view = view + CASE unique_id
-          ${Prisma.join(caseFragments, ' ')}
-          ELSE 0
-        END
-        WHERE unique_id IN (${Prisma.join(uniqueIdList)})
-      `
+        SET view = game.view + buffered.count
+        FROM unnest(${kunTextArray(uniqueIdList)}, ${kunIntArray(countList)})
+          AS buffered (unique_id, count)
+        WHERE game.unique_id = buffered.unique_id`
+        .affectedCount()
+        .build()
+    )
 
     await acknowledgeGameViewBufferEntries(buffer.key, uniqueIdList)
   }

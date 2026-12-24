@@ -7,8 +7,8 @@ const {
   delKvMock,
   acquireKvLockMock,
   releaseKvLockMock,
-  relationFindManyMock,
-  relationCountMock,
+  fallbackFindManyMock,
+  fallbackCountMock,
   gameFindManyMock,
   isMeiliEnabledMock,
   queryGalgameIdsMock
@@ -19,8 +19,8 @@ const {
   delKvMock: vi.fn(),
   acquireKvLockMock: vi.fn(),
   releaseKvLockMock: vi.fn(),
-  relationFindManyMock: vi.fn(),
-  relationCountMock: vi.fn(),
+  fallbackFindManyMock: vi.fn(),
+  fallbackCountMock: vi.fn(),
   gameFindManyMock: vi.fn(),
   isMeiliEnabledMock: vi.fn(),
   queryGalgameIdsMock: vi.fn()
@@ -35,15 +35,16 @@ vi.mock('~/lib/redis', () => ({
   releaseKvLock: releaseKvLockMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_tag_relation: {
-      findMany: relationFindManyMock,
-      count: relationCountMock
-    },
-    game: { findMany: gameFindManyMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: {
+      // PG 回退按标签查, 索引命中后回 PG 取卡片按 id 查
+      all: (args: { where: { tag?: unknown } }) =>
+        args.where.tag ? fallbackFindManyMock(args) : gameFindManyMock(args),
+      count: fallbackCountMock
+    }
+  })
+)
 
 vi.mock('~/lib/meilisearch', () => ({
   isMeiliEnabled: isMeiliEnabledMock
@@ -63,6 +64,8 @@ vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 import { getGameByTag } from '~/app/api/tag/galgame/service'
 import { toPublicListView } from '~/server/viewer/gameVisibility'
 import { GalgameCardSelectField } from '~/constants/api/select'
+import { kunModels } from '~/prisma/builder'
+import { shapeOf } from '~/prisma/__tests__/support/queryShape'
 import { buildGalgameSearchSort } from '~/server/search/filter-builder'
 import { meiliApiError, meiliDown } from '~/server/search/__tests__/meiliErrors'
 import { cardRow } from '~/server/galgame/__tests__/cardRow'
@@ -94,8 +97,8 @@ const getRequestedCacheKey = (callIndex = 0) =>
 describe('getGameByTag', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    relationFindManyMock.mockResolvedValue([])
-    relationCountMock.mockResolvedValue(0)
+    fallbackFindManyMock.mockResolvedValue([])
+    fallbackCountMock.mockResolvedValue(0)
     setKvMock.mockResolvedValue(undefined)
     setKvIfAbsentMock.mockResolvedValue(true)
     releaseKvLockMock.mockResolvedValue(undefined)
@@ -111,7 +114,7 @@ describe('getGameByTag', () => {
     expect(response).toEqual(CACHED_RESPONSE)
     expect(getRequestedCacheKey()).toMatch(/^galgame:list:tag:17:/)
     expect(acquireKvLockMock).not.toHaveBeenCalled()
-    expect(relationFindManyMock).not.toHaveBeenCalled()
+    expect(fallbackFindManyMock).not.toHaveBeenCalled()
     expect(queryGalgameIdsMock).not.toHaveBeenCalled()
   })
 
@@ -126,7 +129,7 @@ describe('getGameByTag', () => {
     expect(response).toEqual(EMPTY_RESPONSE)
     expect(acquireKvLockMock).toHaveBeenCalledWith(`${cacheKey}:lock`, 10)
     expect(queryGalgameIdsMock).toHaveBeenCalledTimes(1)
-    expect(relationFindManyMock).not.toHaveBeenCalled()
+    expect(fallbackFindManyMock).not.toHaveBeenCalled()
     expect(setKvMock).toHaveBeenCalledWith(
       cacheKey,
       JSON.stringify(response),
@@ -139,14 +142,20 @@ describe('getGameByTag', () => {
     acquireKvLockMock.mockResolvedValue('token-1')
     isMeiliEnabledMock.mockReturnValue(true)
     queryGalgameIdsMock.mockRejectedValue(meiliDown())
-    relationFindManyMock.mockResolvedValue([{ game: cardRow(3) }])
-    relationCountMock.mockResolvedValue(1)
+    fallbackFindManyMock.mockResolvedValue([cardRow(3)])
+    fallbackCountMock.mockResolvedValue(1)
 
     const response = await getGameByTag(INPUT, VIEW)
 
     expect(response).toMatchObject({ galgames: [{ id: 3 }], total: 1 })
-    expect(relationFindManyMock).toHaveBeenCalledTimes(1)
-    expect(relationCountMock).toHaveBeenCalledTimes(1)
+    expect(fallbackFindManyMock).toHaveBeenCalledTimes(1)
+    expect(fallbackFindManyMock.mock.calls[0][0]).toMatchObject({
+      where: { tag: { some: { tag_id: 17 } } },
+      orderBy: [{ created: 'desc' }, { id: 'desc' }]
+    })
+    expect(fallbackCountMock).toHaveBeenCalledExactlyOnceWith({
+      where: fallbackFindManyMock.mock.calls[0][0].where
+    })
     expect(setKvMock).toHaveBeenCalledWith(
       getRequestedCacheKey(),
       JSON.stringify(response),
@@ -198,11 +207,11 @@ describe('getGameByTag', () => {
 
     expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     expect(gameFindManyMock).toHaveBeenCalledWith({
-      where: { AND: [{ id: { in: [2, 1] } }, { content_limit: 'sfw' }] },
-      select: GalgameCardSelectField
+      where: { id: { in: [2, 1] }, content_limit: 'sfw' },
+      ...shapeOf(kunModels.game.with(GalgameCardSelectField))
     })
-    expect(relationFindManyMock).not.toHaveBeenCalled()
-    expect(relationCountMock).not.toHaveBeenCalled()
+    expect(fallbackFindManyMock).not.toHaveBeenCalled()
+    expect(fallbackCountMock).not.toHaveBeenCalled()
     expect(response).toMatchObject({
       galgames: [{ id: 2 }, { id: 1 }],
       total: 30
@@ -222,8 +231,8 @@ describe('getGameByTag', () => {
     queryGalgameIdsMock.mockRejectedValue(bug)
 
     await expect(getGameByTag(INPUT, VIEW)).rejects.toBe(bug)
-    expect(relationFindManyMock).not.toHaveBeenCalled()
-    expect(relationCountMock).not.toHaveBeenCalled()
+    expect(fallbackFindManyMock).not.toHaveBeenCalled()
+    expect(fallbackCountMock).not.toHaveBeenCalled()
     expect(setKvMock).not.toHaveBeenCalled()
   })
 
@@ -236,8 +245,8 @@ describe('getGameByTag', () => {
     gameFindManyMock.mockRejectedValue(pgDown)
 
     await expect(getGameByTag(INPUT, VIEW)).rejects.toBe(pgDown)
-    expect(relationFindManyMock).not.toHaveBeenCalled()
-    expect(relationCountMock).not.toHaveBeenCalled()
+    expect(fallbackFindManyMock).not.toHaveBeenCalled()
+    expect(fallbackCountMock).not.toHaveBeenCalled()
     expect(setKvMock).not.toHaveBeenCalled()
   })
 
@@ -253,8 +262,8 @@ describe('getGameByTag', () => {
 
     expect(response).toBe('筛选条件格式错误')
     expect(gameFindManyMock).not.toHaveBeenCalled()
-    expect(relationFindManyMock).not.toHaveBeenCalled()
-    expect(relationCountMock).not.toHaveBeenCalled()
+    expect(fallbackFindManyMock).not.toHaveBeenCalled()
+    expect(fallbackCountMock).not.toHaveBeenCalled()
     expect(setKvMock).not.toHaveBeenCalled()
     expect(releaseKvLockMock).toHaveBeenCalledTimes(1)
   })

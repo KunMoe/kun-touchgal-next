@@ -63,7 +63,9 @@ vi.mock('~/server/storage/s3Outbox', async (importOriginal) => ({
   kickS3DeletionDrain: kickS3Mock
 }))
 
+import { deadlockDetected } from '~/prisma/__tests__/support/dbErrors'
 import { deleteResource } from '~/server/admin/resource/delete'
+import { lockingRead } from '~/server/db/__tests__/recordingTransaction'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 import {
   resourceLink,
@@ -72,14 +74,6 @@ import {
   seedResourceRemoval,
   shortResourceLabels
 } from '~/server/content/resource/__tests__/removalFixture'
-
-const deadlock = () =>
-  Object.assign(new Error('deadlock detected'), {
-    code: 'P2010',
-    meta: {
-      driverAdapterError: { cause: { kind: 'postgres', originalCode: '40P01' } }
-    }
-  })
 
 // 默认的三条: 1 公开 patch (作者 5)、2 待初审 galgame (作者 6)、3 隐藏 patch (作者 7, 在游戏 20)
 const defaultRows = () => [
@@ -110,66 +104,66 @@ beforeEach(() => {
 })
 
 describe('deleteResource 批量删除', () => {
-  it('一条升序 FOR UPDATE 锁全部行, 单次 deleteMany, 派生清理整批一次', async () => {
+  it('一条升序 FOR UPDATE 锁全部行, 单次 deleteAndCount, 派生清理整批一次', async () => {
     await expect(
       deleteResource({ resourceIds: [3, 1, 2] }, admin, REFUND)
     ).resolves.toEqual({ count: 3 })
 
     expect(rec.attempts).toHaveLength(1)
     const lock = rec.labels()[0]
-    expect(lock).toBe(
-      '$queryRaw: SELECT id FROM game_resource WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
-    )
-    expect(rec.argsOf(lock)).toEqual([[[3, 1, 2]]])
+    expect(lock).toBe('game_resource.all FOR UPDATE')
+    expect(rec.argsOf(lock)).toEqual([
+      lockingRead(lock, { id: { in: [3, 1, 2] } })
+    ])
     // 后台删除收回发布奖励, 不预先锁作者行: user 行排在资源行与 game 行之后
     expect(shortResourceLabels(rec)).toEqual([
       'lock resource',
       // 锁下重读的集合 (而非入参) 是删除与派生清理的事实源
-      'game_resource.findMany',
+      'game_resource.all',
       // 这些资源下的评论行, 排在 game 行之前
       'lock resource comments',
       // 一条语句升序锁住游戏 10、20 的行, 排在第一条写语句之前
       'lock game',
-      'game.findMany',
+      'game.all',
       // 评论区站内信整批清一次, 在行删除之前 (评论行尚存时)
-      'game_comment.findMany',
-      'game_comment.findMany',
-      'user_message.deleteMany',
-      'user_message.deleteMany',
-      'game_resource.deleteMany',
+      'game_comment.all',
+      'game_comment.all',
+      'user_message.deleteAndCount',
+      'user_message.deleteAndCount',
+      'game_resource.deleteAndCount',
       // 评论的与资源自己的审核任务、申诉都在删除之后
-      'moderation_task.deleteMany',
-      'moderation_task.deleteMany',
-      'moderation_appeal.deleteMany',
-      'moderation_appeal.deleteMany',
-      'game_report.deleteMany',
+      'moderation_task.deleteAndCount',
+      'moderation_task.deleteAndCount',
+      'moderation_appeal.deleteAndCount',
+      'moderation_appeal.deleteAndCount',
+      'game_report.deleteAndCount',
       // 删除之后按作者升序各收回 3 点
-      'user.update',
-      'user.update',
-      'user.update',
+      'user.updateFirst',
+      'user.updateFirst',
+      'user.updateFirst',
       // 全部余额语句之后一次写入流水, 一个作者一行
-      'point_ledger.createMany',
+      'point_ledger.createAndCount',
       // 游戏 10、20 各重算一次: 先锁 game 行 (已预锁, 重入) 再读
       'lock game',
-      'game_resource.findMany',
-      'game.update',
+      'game_resource.all',
+      'game.updateFirst',
       'lock game',
-      'game_resource.findMany',
-      'game.update',
+      'game_resource.all',
+      'game.updateFirst',
       'search_outbox.enqueue',
       's3_deletion_outbox.enqueue',
       'admin_log.create'
     ])
-    expect(rec.argsOf('game_resource.deleteMany')).toEqual([
+    expect(rec.argsOf('game_resource.deleteAndCount')).toEqual([
       { where: { id: { in: [1, 2, 3] } } }
     ])
-    expect(rec.argsOf('user.update')).toEqual(
+    expect(rec.argsOf('user.updateFirst')).toEqual(
       [5, 6, 7].map((id) => ({
         where: { id },
         data: { moemoepoint: { increment: -3 } }
       }))
     )
-    expect(rec.argsOf('point_ledger.createMany')).toEqual([
+    expect(rec.argsOf('point_ledger.createAndCount')).toEqual([
       {
         data: [5, 6, 7].map((user_id) => ({
           user_id,
@@ -192,7 +186,7 @@ describe('deleteResource 批量删除', () => {
 
     expect(
       rec
-        .argsOf('game.update')
+        .argsOf('game.updateFirst')
         .map((args) => (args as { where: { id: number } }).where.id)
     ).toEqual([10, 20])
     const enqueue = rec
@@ -240,8 +234,8 @@ describe('deleteResource 批量删除', () => {
       })
     ).resolves.toEqual({ count: 3 })
 
-    expect(rec.labels()).not.toContain('user.update')
-    expect(rec.labels()).not.toContain('point_ledger.createMany')
+    expect(rec.labels()).not.toContain('user.updateFirst')
+    expect(rec.labels()).not.toContain('point_ledger.createAndCount')
     expect(userSessionMock).not.toHaveBeenCalled()
   })
 
@@ -312,7 +306,7 @@ describe('deleteResource 批量删除', () => {
     rec.on('admin_log.create', () => {
       lockCalls++
       if (lockCalls === 1) {
-        throw deadlock()
+        throw deadlockDetected()
       }
       return {}
     })
@@ -345,7 +339,7 @@ describe('deleteResource 批量删除', () => {
 
   it('连续 3 次冲突后放弃', async () => {
     rec.on('admin_log.create', () => {
-      throw deadlock()
+      throw deadlockDetected()
     })
 
     await expect(

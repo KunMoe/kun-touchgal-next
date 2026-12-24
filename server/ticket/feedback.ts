@@ -1,3 +1,5 @@
+import { kunRequired } from '~/prisma/builder'
+import { kunCount } from '~/server/db/rows'
 import { prisma } from '~/prisma/index'
 import { kunPageSlice } from '~/server/db/offsetPage'
 import { toKunIsoDate } from '~/utils/isoDate'
@@ -13,38 +15,32 @@ export const submitFeedback = async (input: {
   gameId: number
   content: string
 }) => {
-  const game = await prisma.game.findUnique({
-    where: { id: input.gameId },
-    select: { id: true }
-  })
+  const game = await prisma.orm.public.game
+    .where({ id: input.gameId })
+    .select('id')
+    .first()
   if (!game) {
     return '未找到 Galgame'
   }
-  await prisma.user_feedback.create({
-    data: {
-      user_id: input.uid,
-      game_id: game.id,
-      content: input.content
-    }
+  await prisma.orm.public.user_feedback.create({
+    user_id: input.uid,
+    game_id: game.id,
+    content: input.content
   })
   return {}
 }
 
 export const listFeedback = async (input: { page: number; limit: number }) => {
   const [rows, total] = await Promise.all([
-    prisma.user_feedback.findMany({
-      select: {
-        id: true,
-        content: true,
-        status: true,
-        handler_reply: true,
-        created: true,
-        user: { select: { id: true, name: true, avatar: true } },
-        game: { select: { unique_id: true, name: true } }
-      },
-      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
-    }),
-    prisma.user_feedback.count()
+    prisma.orm.public.user_feedback
+      .select('id', 'content', 'status', 'handler_reply', 'created')
+      .include('user', (user) =>
+        kunRequired(user.select('id', 'name', 'avatar'))
+      )
+      .include('game', (game) => game.select('unique_id', 'name'))
+      .with(kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]))
+      .all(),
+    kunCount(prisma.orm.public.user_feedback)
   ])
 
   const feedbacks: AdminFeedback[] = rows.map((row) => ({

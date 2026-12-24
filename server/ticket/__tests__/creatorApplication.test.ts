@@ -4,23 +4,24 @@ import type { Mock } from 'vitest'
 // 顶层客户端与事务客户端各一套: 提交时的判定必须读事务里的那一套 (行锁之下)
 const { top, tx } = vi.hoisted(() => {
   const client = () => ({
-    user: { findUnique: vi.fn() },
+    user: { first: vi.fn(), forUpdate: vi.fn() },
     game_resource: { count: vi.fn() },
     creator_application: {
-      findFirst: vi.fn(),
-      findMany: vi.fn(),
-      findUnique: vi.fn(),
+      first: vi.fn(),
+      all: vi.fn(),
       count: vi.fn(),
       create: vi.fn()
     }
   })
   return {
-    top: { ...client(), $transaction: vi.fn() },
-    tx: { ...client(), $queryRaw: vi.fn() }
+    top: { ...client(), transaction: vi.fn() },
+    tx: client()
   }
 })
 
-vi.mock('~/prisma/index', () => ({ prisma: top }))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule(top)
+)
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import {
@@ -44,33 +45,30 @@ const seed = (
   client: Client,
   state: { role: number | null; resources: number; pending?: number }
 ) => {
-  client.user.findUnique.mockResolvedValue(
+  client.user.first.mockResolvedValue(
     state.role === null ? null : { role: state.role }
   )
   client.game_resource.count.mockResolvedValue(state.resources)
-  client.creator_application.findFirst.mockResolvedValue(
+  client.creator_application.first.mockResolvedValue(
     state.pending === undefined ? null : { id: state.pending }
   )
 }
 
 const dataReads = (client: Client): Mock[] => [
-  client.user.findUnique,
+  client.user.first,
   client.game_resource.count,
-  client.creator_application.findFirst,
+  client.creator_application.first,
   client.creator_application.create
 ]
-
-const joinSql = (call: unknown[]) =>
-  (call[0] as TemplateStringsArray).join('?').replace(/\s+/g, ' ').trim()
 
 beforeEach(() => {
   vi.resetAllMocks()
   seed(top, { role: 1, resources: 3 })
   seed(tx, { role: 1, resources: 3 })
-  tx.$queryRaw.mockResolvedValue([{ id: UID }])
+  tx.user.forUpdate.mockResolvedValue({ id: UID })
   tx.creator_application.create.mockResolvedValue({ id: 1 })
   // 事务回调里 ctx.fail 抛出的中止要原样冒到 kunTx: mock 不吞异常
-  top.$transaction.mockImplementation(
+  top.transaction.mockImplementation(
     async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)
   )
 })
@@ -97,7 +95,7 @@ describe('getCreatorEligibility', () => {
   it('角色读库里的 user.role', async () => {
     await getCreatorEligibility(UID)
 
-    expect(top.user.findUnique).toHaveBeenCalledWith({
+    expect(top.user.first).toHaveBeenCalledWith({
       where: { id: UID },
       select: { role: true }
     })
@@ -113,7 +111,7 @@ describe('getCreatorEligibility', () => {
         kind: 'creator'
       })
       expect(top.game_resource.count).not.toHaveBeenCalled()
-      expect(top.creator_application.findFirst).not.toHaveBeenCalled()
+      expect(top.creator_application.first).not.toHaveBeenCalled()
     }
   )
 
@@ -128,7 +126,7 @@ describe('getCreatorEligibility', () => {
         applicationId: 9,
         resourceCount: resources
       })
-      expect(top.creator_application.findFirst).toHaveBeenCalledWith({
+      expect(top.creator_application.first).toHaveBeenCalledWith({
         where: { user_id: UID, status: 'pending' },
         select: { id: true }
       })
@@ -160,18 +158,18 @@ describe('submitCreatorApplication', () => {
 
     await expect(submitCreatorApplication(UID)).resolves.toEqual({})
 
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1)
-    expect(joinSql(tx.$queryRaw.mock.calls[0])).toBe(
-      'SELECT id FROM "user" WHERE id = ? FOR UPDATE'
-    )
-    expect(tx.$queryRaw.mock.calls[0][1]).toBe(UID)
+    expect(tx.user.forUpdate).toHaveBeenCalledExactlyOnceWith({
+      where: { id: UID },
+      select: { id: true },
+      lock: 'FOR UPDATE'
+    })
     for (const read of dataReads(tx)) {
-      expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      expect(tx.user.forUpdate.mock.invocationCallOrder[0]).toBeLessThan(
         read.mock.invocationCallOrder[0]
       )
     }
 
-    expect(tx.user.findUnique).toHaveBeenCalledTimes(1)
+    expect(tx.user.first).toHaveBeenCalledTimes(1)
     for (const read of dataReads(top)) {
       expect(read).not.toHaveBeenCalled()
     }
@@ -194,10 +192,10 @@ describe('submitCreatorApplication', () => {
   })
 
   it('user 行不存在: 不判定也不插入', async () => {
-    tx.$queryRaw.mockResolvedValue([])
+    tx.user.forUpdate.mockResolvedValue(null)
 
     await expect(submitCreatorApplication(UID)).resolves.toBe(USER_GONE)
-    expect(tx.user.findUnique).not.toHaveBeenCalled()
+    expect(tx.user.first).not.toHaveBeenCalled()
     expect(tx.creator_application.create).not.toHaveBeenCalled()
   })
 })
@@ -206,15 +204,15 @@ describe('listCreatorApplications', () => {
   const created = new Date('2026-12-01T00:00:00.000Z')
 
   it('按 created 再按 id 倒序分页, 总数是全部申请', async () => {
-    top.creator_application.findMany.mockResolvedValue([])
+    top.creator_application.all.mockResolvedValue([])
     top.creator_application.count.mockResolvedValue(31)
 
     await expect(
       listCreatorApplications({ page: 2, limit: 30 })
     ).resolves.toEqual({ creators: [], total: 31 })
 
-    // 同毫秒并列行只按 created 排序时 skip/take 会跨页重复或丢失, 须带 id 决胜
-    expect(top.creator_application.findMany).toHaveBeenCalledWith({
+    // 同毫秒并列行只按 created 排序时 offset / limit 会跨页重复或丢失, 须带 id 决胜
+    expect(top.creator_application.all).toHaveBeenCalledWith({
       select: {
         id: true,
         status: true,
@@ -224,19 +222,19 @@ describe('listCreatorApplications', () => {
             id: true,
             name: true,
             avatar: true,
-            _count: { select: { game_resource: true } }
+            game_resource: { count: true }
           }
         }
       },
       orderBy: [{ created: 'desc' }, { id: 'desc' }],
-      skip: 30,
-      take: 30
+      offset: 30,
+      limit: 30
     })
-    expect(top.creator_application.count).toHaveBeenCalledWith()
+    expect(top.creator_application.count).toHaveBeenCalledExactlyOnceWith({})
   })
 
-  it('DTO: 申请人只带 id / 名字 / 头像, 资源数取自 _count', async () => {
-    top.creator_application.findMany.mockResolvedValue([
+  it('DTO: 申请人只带 id / 名字 / 头像, 资源数取自关系计数', async () => {
+    top.creator_application.all.mockResolvedValue([
       {
         id: 3,
         status: 'declined',
@@ -245,7 +243,7 @@ describe('listCreatorApplications', () => {
           id: UID,
           name: 'kun',
           avatar: 'avatar.webp',
-          _count: { game_resource: 4 }
+          game_resource: 4
         }
       }
     ])
@@ -270,7 +268,7 @@ describe('listCreatorApplications', () => {
 
 describe('readCreatorApplicant', () => {
   it('申请人取自申请行, 带名字与名下资源数', async () => {
-    top.creator_application.findUnique.mockResolvedValue({
+    top.creator_application.first.mockResolvedValue({
       user_id: UID,
       user: { name: 'kun' }
     })
@@ -281,7 +279,7 @@ describe('readCreatorApplicant', () => {
       name: 'kun',
       resourceCount: 4
     })
-    expect(top.creator_application.findUnique).toHaveBeenCalledWith({
+    expect(top.creator_application.first).toHaveBeenCalledWith({
       where: { id: 3 },
       select: { user_id: true, user: { select: { name: true } } }
     })
@@ -291,7 +289,7 @@ describe('readCreatorApplicant', () => {
   })
 
   it('申请不存在: null, 不数资源', async () => {
-    top.creator_application.findUnique.mockResolvedValue(null)
+    top.creator_application.first.mockResolvedValue(null)
 
     await expect(readCreatorApplicant(3)).resolves.toBeNull()
     expect(top.game_resource.count).not.toHaveBeenCalled()

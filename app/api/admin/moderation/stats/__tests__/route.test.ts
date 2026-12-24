@@ -27,22 +27,21 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     moderation_task: {
       count: countMock,
       groupBy: groupByMock,
       aggregate: aggregateMock
     }
-  }
-}))
+  })
+)
 
 vi.mock('~/server/moderation/health', () => ({
   readModerationHealth: readHealthMock
 }))
 
 import { GET } from '~/app/api/admin/moderation/stats/route'
-import { Prisma } from '~/prisma/generated/prisma/client'
 
 const request = new Request('http://localhost/api/admin/moderation/stats', {
   headers: { cookie: 'kun-touchgal-token=token' }
@@ -70,6 +69,10 @@ const health = {
   }
 }
 
+interface AggregateArgs {
+  aggregate: Record<string, unknown>
+}
+
 const oldest = new Date('2026-11-20T08:00:00.000Z')
 
 describe('GET /admin/moderation/stats', () => {
@@ -84,18 +87,18 @@ describe('GET /admin/moderation/stats', () => {
     groupByMock.mockImplementation(async ({ by }: { by: string[] }) =>
       by[0] === 'status'
         ? [
-            { status: 'approved', _count: { _all: 9 } },
-            { status: 'manual', _count: { _all: 3 } }
+            { status: 'approved', total: 9 },
+            { status: 'manual', total: 3 }
           ]
         : [
-            { failure_kind: 'unavailable', _count: { _all: 2 } },
-            { failure_kind: '', _count: { _all: 5 } }
+            { failure_kind: 'unavailable', total: 2 },
+            { failure_kind: '', total: 5 }
           ]
     )
-    aggregateMock.mockImplementation(async ({ _sum }: { _sum?: unknown }) =>
-      _sum
-        ? { _sum: { tokens_in: 100, tokens_out: 20 } }
-        : { _min: { created: oldest } }
+    aggregateMock.mockImplementation(async ({ aggregate }: AggregateArgs) =>
+      'tokensIn' in aggregate
+        ? { tokensIn: 100, tokensOut: 20 }
+        : { created: oldest }
     )
     readHealthMock.mockResolvedValue(health)
   })
@@ -144,28 +147,28 @@ describe('GET /admin/moderation/stats', () => {
 
     expect(aggregateMock).toHaveBeenCalledWith({
       where: { status: 'pending' },
-      _min: { created: true }
+      aggregate: { created: { min: 'created' } }
     })
     expect(groupByMock).toHaveBeenCalledWith({
       by: ['failure_kind'],
       where: { status: 'manual' },
-      _count: { _all: true }
+      aggregate: { total: { count: true } }
     })
     expect(countMock).toHaveBeenCalledWith({
       where: {
         status: 'manual',
         failure_kind: '',
-        verdict: { not: Prisma.DbNull }
+        verdict: { not: null }
       }
     })
   })
 
   it('worker 没有上报、队列为空时都是 null', async () => {
     readHealthMock.mockResolvedValue(null)
-    aggregateMock.mockImplementation(async ({ _sum }: { _sum?: unknown }) =>
-      _sum
-        ? { _sum: { tokens_in: null, tokens_out: null } }
-        : { _min: { created: null } }
+    aggregateMock.mockImplementation(async ({ aggregate }: AggregateArgs) =>
+      'tokensIn' in aggregate
+        ? { tokensIn: null, tokensOut: null }
+        : { created: null }
     )
 
     const response = await GET(request, { params: Promise.resolve({}) })

@@ -40,10 +40,10 @@ const updateJar = (res: Response) => {
 }
 
 const main = async () => {
-  const user = await prisma.user.findFirst({
-    orderBy: { id: 'asc' },
-    select: { id: true, name: true, role: true, email: true }
-  })
+  const user = await prisma.orm.public.user
+    .select('id', 'name', 'role', 'email')
+    .orderBy((user) => user.id.asc())
+    .first()
   if (!user) {
     throw new Error('数据库无用户，无法测试')
   }

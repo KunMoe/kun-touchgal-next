@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { getUserInfoSchema } from '~/validations/user'
 import type { KunViewer } from '~/server/viewer/contentVisibility'
@@ -6,6 +7,7 @@ import type { UserRating } from '~/types/api/user'
 import { GameRefSelectField } from '~/constants/api/select'
 import { visibleWhere } from '~/server/content/visibility'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import { toKunIsoDate } from '~/utils/isoDate'
 
 export const getUserGameRating = async (
@@ -13,24 +15,17 @@ export const getUserGameRating = async (
   viewer: KunViewer
 ) => {
   const { uid } = input
-  const visibilityWhere = visibleWhere('rating', viewer)
+  const matched = prisma.orm.public.game_rating
+    .where({ user_id: uid })
+    .where(visibleWhere('rating', viewer))
 
   const [data, total] = await Promise.all([
-    prisma.game_rating.findMany({
-      where: { user_id: uid, ...visibilityWhere },
-      include: {
-        game: { select: GameRefSelectField },
-        // user_id 过滤对返回行恒真, 勿删: 无外层条件时 Prisma 把 _count
-        // 编译成点赞表整表 GROUP BY, 有它才下推成按该用户聚合
-        _count: {
-          select: { like: { where: { game_rating: { user_id: uid } } } }
-        }
-      },
-      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
-    }),
-    prisma.game_rating.count({
-      where: { user_id: uid, ...visibilityWhere }
-    })
+    matched
+      .include('game', (game) => kunRequired(game.with(GameRefSelectField)))
+      .include('like', (like) => like.count())
+      .with(kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]))
+      .all(),
+    kunCount(matched)
   ])
 
   const ratings: UserRating[] = data.map((rating) => ({
@@ -42,7 +37,7 @@ export const getUserGameRating = async (
     playStatus: rating.play_status,
     shortSummary: rating.short_summary,
     spoilerLevel: rating.spoiler_level,
-    like: rating._count.like,
+    like: rating.like,
     created: toKunIsoDate(rating.created)
   }))
 

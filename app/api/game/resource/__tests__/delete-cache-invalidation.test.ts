@@ -67,7 +67,7 @@ import { deleteResource } from '~/app/api/game/resource/delete'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 import { deleteResource as adminDeleteResource } from '~/server/admin/resource/delete'
 
-// 后台删除的操作者取自会话, 服务不再重查 user (这里没有配 user.findUnique, 重查会抛错)
+// 后台删除的操作者取自会话, 服务不再重查 user (这里没有配 user.first, 重查会抛错)
 const admin = kunTestActor({ uid: 9, role: 4, name: 'Admin' })
 import {
   resourceLink,
@@ -80,7 +80,7 @@ import type { ResourceRowFixture } from '~/server/content/resource/__tests__/rem
 
 // snapshotStatus 是事务外预检读到的状态; lockedRows 是行锁下重读到的
 const seed = (snapshotStatus: number, lockedRows: ResourceRowFixture[]) => {
-  rec.on('game_resource.findUnique', {
+  rec.on('game_resource.first', {
     id: 1,
     user_id: 7,
     status: snapshotStatus
@@ -211,30 +211,30 @@ describe('资源删除的清理顺序', () => {
 
     expect(shortResourceLabels(rec)).toEqual([
       'lock resource',
-      'game_resource.findMany',
+      'game_resource.all',
       // 资源下的评论行排在 game 行之前 (LOCK_PROTOCOL 规则 C)
       'lock resource comments',
       'lock game',
-      'game_comment.findMany',
-      'game_comment.findMany',
-      'user_message.deleteMany',
-      'user_message.deleteMany',
-      'game_resource.deleteMany',
-      'moderation_task.deleteMany',
-      'moderation_task.deleteMany',
-      'moderation_appeal.deleteMany',
-      'moderation_appeal.deleteMany',
-      'game_report.deleteMany',
-      'user.update',
+      'game_comment.all',
+      'game_comment.all',
+      'user_message.deleteAndCount',
+      'user_message.deleteAndCount',
+      'game_resource.deleteAndCount',
+      'moderation_task.deleteAndCount',
+      'moderation_task.deleteAndCount',
+      'moderation_appeal.deleteAndCount',
+      'moderation_appeal.deleteAndCount',
+      'game_report.deleteAndCount',
+      'user.updateFirst',
       // 收回发布奖励的流水紧跟在余额语句之后
-      'point_ledger.createMany',
+      'point_ledger.createAndCount',
       'lock game',
-      'game_resource.findMany',
-      'game.update',
+      'game_resource.all',
+      'game.updateFirst',
       'search_outbox.enqueue',
       's3_deletion_outbox.enqueue'
     ])
-    expect(rec.argsOf('moderation_appeal.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_appeal.deleteAndCount')).toEqual([
       {
         where: {
           content_type: 'comment',
@@ -250,10 +250,10 @@ describe('资源删除的清理顺序', () => {
         }
       }
     ])
-    expect(rec.argsOf('game_report.deleteMany')).toEqual([
+    expect(rec.argsOf('game_report.deleteAndCount')).toEqual([
       { where: { target_type: 'comment', status: 0, comment_id: null } }
     ])
-    expect(rec.argsOf('point_ledger.createMany')).toEqual([
+    expect(rec.argsOf('point_ledger.createAndCount')).toEqual([
       { data: [{ user_id: 7, delta: -3, reason: 'resource_publish_revoked' }] }
     ])
   })

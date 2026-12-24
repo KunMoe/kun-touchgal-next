@@ -1,7 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { kunSql } from '~/prisma/builder'
 import { kunConnect } from '~/scripts/db/lib/runtime'
 import { verifyResourceTaxonomy } from '~/scripts/taxonomy/lib/verify'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
 import type { TaxonomyReport } from '~/scripts/taxonomy/lib/verify'
 
 // 核查的两条扫描语句在真实 PostgreSQL 上的行为 (运行方式见 server/db/__tests__/dbContract.ts)。
@@ -20,59 +25,77 @@ describe.skipIf(!dbContractUrl)(
     let resourceIds: number[]
     let report: TaxonomyReport
 
+    const run = (statement: ReturnType<typeof kunSql>) =>
+      prisma.execute(statement.affectedCount().build())
+
     beforeAll(async () => {
       prisma = await openDbContract()
-      const [user] = await prisma.$queryRaw<{ id: number }[]>`
-        INSERT INTO "user" (name, email, password, updated)
-        VALUES ('t44-verify', 't44-verify@example.com', 'x', now())
-        RETURNING id`
+      const [user] = await prisma.query(
+        kunSql`
+          INSERT INTO "user" (name, email, password, updated)
+          VALUES ('t44-verify', 't44-verify@example.com', 'x', now())
+          RETURNING id
+        `
+          .returnsRow({ id: 'pg/int4@1' })
+          .build()
+      )
       userId = user.id
 
-      const games = await prisma.$queryRaw<{ id: number }[]>`
-        INSERT INTO game (unique_id, name, user_id, updated, type, language, platform)
-        SELECT 'v' || lpad(n::text, 7, '0'), 't44', ${userId}, now(),
-               '{game}', '{zh-Hans}', '{windows}'
-          FROM generate_series(1, ${TOTAL}) AS n
-        RETURNING id`
+      const games = await prisma.query(
+        kunSql`
+          INSERT INTO game (unique_id, name, user_id, updated, type, language, platform)
+          SELECT 'v' || lpad(n::text, 7, '0'), 't44', ${userId}, now(),
+                 '{game}', '{zh-Hans}', '{windows}'
+            FROM generate_series(1, ${TOTAL}) AS n
+          RETURNING id
+        `
+          .returnsRow({ id: 'pg/int4@1' })
+          .build()
+      )
       gameIds = games.map((game) => game.id).sort((a, b) => a - b)
-      await prisma.$executeRaw`
-        UPDATE game SET name = name WHERE id <= ${gameIds[999]}`
+      await run(kunSql`
+        UPDATE game SET name = name WHERE id <= ${gameIds[999]}`)
       // 第一批的最后一行带旧值 (status 不是 0 的作品照样核查), 第二批的第一行三列都是 NULL
-      await prisma.$executeRaw`
+      await run(kunSql`
         UPDATE game
            SET type = '{chinese,patch}', platform = '{android}', status = 1
-         WHERE id = ${gameIds[1999]}`
-      await prisma.$executeRaw`
+         WHERE id = ${gameIds[1999]}`)
+      await run(kunSql`
         UPDATE game SET type = NULL, language = NULL, platform = NULL
-         WHERE id = ${gameIds[2000]}`
+         WHERE id = ${gameIds[2000]}`)
 
       // emulator_type 不给值, 落库是 NULL: 与加列之前的存量行一样
-      const resources = await prisma.$queryRaw<{ id: number }[]>`
-        INSERT INTO game_resource
-          (section, user_id, game_id, updated, type, language, platform, model_name)
-        SELECT 'galgame', ${userId}, ${gameIds[0]}, now(),
-               '{game}', '{zh-Hans}', '{windows}', ''
-          FROM generate_series(1, ${TOTAL})
-        RETURNING id`
+      const resources = await prisma.query(
+        kunSql`
+          INSERT INTO game_resource
+            (section, user_id, game_id, updated, type, language, platform, model_name)
+          SELECT 'galgame', ${userId}, ${gameIds[0]}, now(),
+                 '{game}', '{zh-Hans}', '{windows}', ''
+            FROM generate_series(1, ${TOTAL})
+          RETURNING id
+        `
+          .returnsRow({ id: 'pg/int4@1' })
+          .build()
+      )
       resourceIds = resources.map((row) => row.id).sort((a, b) => a - b)
 
-      await prisma.$executeRaw`
+      await run(kunSql`
         UPDATE game_resource SET model_name = model_name
-         WHERE id <= ${resourceIds[999]}`
-      await prisma.$executeRaw`
+         WHERE id <= ${resourceIds[999]}`)
+      await run(kunSql`
         UPDATE game_resource SET type = '{chinese,pc}'
-         WHERE id = ${resourceIds[10]}`
+         WHERE id = ${resourceIds[10]}`)
       // 第一批的最后一行: 隐藏的资源, 旧平台值
-      await prisma.$executeRaw`
+      await run(kunSql`
         UPDATE game_resource SET platform = '{android}', status = 1
-         WHERE id = ${resourceIds[1999]}`
+         WHERE id = ${resourceIds[1999]}`)
       // 第二批的第一行
-      await prisma.$executeRaw`
+      await run(kunSql`
         UPDATE game_resource SET type = '{pc}'
-         WHERE id = ${resourceIds[2000]}`
-      await prisma.$executeRaw`
+         WHERE id = ${resourceIds[2000]}`)
+      await run(kunSql`
         UPDATE game_resource SET platform = NULL
-         WHERE id = ${resourceIds[TOTAL - 1]}`
+         WHERE id = ${resourceIds[TOTAL - 1]}`)
 
       const client = await kunConnect(dbContractUrl, 'KUN_DB_CONTRACT_URL', {
         readOnly: true
@@ -85,11 +108,11 @@ describe.skipIf(!dbContractUrl)(
     })
 
     afterAll(async () => {
-      await prisma.$executeRaw`
-        DELETE FROM game_resource WHERE user_id = ${userId}`
-      await prisma.$executeRaw`DELETE FROM game WHERE user_id = ${userId}`
-      await prisma.$executeRaw`DELETE FROM "user" WHERE id = ${userId}`
-      await prisma.$disconnect()
+      await run(kunSql`
+        DELETE FROM game_resource WHERE user_id = ${userId}`)
+      await run(kunSql`DELETE FROM game WHERE user_id = ${userId}`)
+      await run(kunSql`DELETE FROM "user" WHERE id = ${userId}`)
+      await closeDbContract()
     })
 
     it('每一行恰好读到一次, 批的边界两侧都不漏不重', () => {

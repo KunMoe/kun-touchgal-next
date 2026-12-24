@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 const {
   resourceFindUniqueMock,
   gameFindUniqueMock,
   transactionMock,
-  transactionQueryRawMock,
+  transactionResourceLockMock,
   transactionLinkFindManyMock,
+  transactionLinkDeleteManyMock,
+  transactionLinkCreateManyMock,
   transactionResourceUpdateMock,
   transactionGameUpdateMock,
   bindUploadedResourceMock,
@@ -27,8 +30,10 @@ const {
   resourceFindUniqueMock: vi.fn(),
   gameFindUniqueMock: vi.fn(),
   transactionMock: vi.fn(),
-  transactionQueryRawMock: vi.fn(),
+  transactionResourceLockMock: vi.fn(),
   transactionLinkFindManyMock: vi.fn(),
+  transactionLinkDeleteManyMock: vi.fn(),
+  transactionLinkCreateManyMock: vi.fn(),
   transactionResourceUpdateMock: vi.fn(),
   transactionGameUpdateMock: vi.fn(),
   bindUploadedResourceMock: vi.fn(),
@@ -49,19 +54,25 @@ const {
 }))
 
 const transactionClient = {
-  game_resource: { update: transactionResourceUpdateMock },
-  game_resource_link: { findMany: transactionLinkFindManyMock },
-  game: { update: transactionGameUpdateMock },
-  $queryRaw: transactionQueryRawMock
+  game_resource: {
+    forUpdate: transactionResourceLockMock,
+    updateFirst: transactionResourceUpdateMock
+  },
+  game_resource_link: {
+    all: transactionLinkFindManyMock,
+    deleteAndCount: transactionLinkDeleteManyMock,
+    createAndCount: transactionLinkCreateManyMock
+  },
+  game: { updateFirst: transactionGameUpdateMock }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_resource: { findUnique: resourceFindUniqueMock },
-    game: { findUnique: gameFindUniqueMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_resource: { first: resourceFindUniqueMock },
+    game: { first: gameFindUniqueMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/game/resource/_helper', () => ({
   abandonBoundResourceObjects: abandonBoundResourceObjectsMock,
@@ -176,12 +187,11 @@ const buildUpdated = (overrides: Record<string, unknown> = {}) => ({
     name: 'User',
     avatar: '',
     role: 1,
-    _count: { game_resource: 1 }
+    game_resource: 1
   },
   game: { unique_id: 'kun-10' },
   // 发布 / 编辑的响应与资源列表同一份 include: 点赞数与访客自己的点赞关系
-  _count: { like_by: 0 },
-  like_by: [],
+  like_by: { total: 0, mine: [] },
   links: [],
   ...overrides
 })
@@ -248,9 +258,10 @@ describe('更新资源的事务外预检: 在途审核任务', () => {
   it('管理员不查在途审核任务', async () => {
     resourceFindUniqueMock.mockResolvedValue(buildSnapshot())
     hasPendingModerationMock.mockResolvedValue(true)
-    transactionQueryRawMock.mockResolvedValue([
-      { status: 0, section: 'galgame' }
-    ])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 0,
+      section: 'galgame'
+    })
     transactionResourceUpdateMock.mockResolvedValue(buildUpdated())
 
     const result = await updateResource(buildInput(), 9, 3)
@@ -266,9 +277,10 @@ describe('更新资源的事务外预检: 在途审核任务', () => {
 describe('更新资源在行锁下复检守卫', () => {
   it('快照公开但锁下已被管理员隐藏, 拒绝写入', async () => {
     resourceFindUniqueMock.mockResolvedValue(buildSnapshot())
-    transactionQueryRawMock.mockResolvedValue([
-      { status: 1, section: 'galgame' }
-    ])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 1,
+      section: 'galgame'
+    })
 
     const result = await updateResource(buildInput(), 7, 1)
 
@@ -278,9 +290,10 @@ describe('更新资源在行锁下复检守卫', () => {
 
   it('隐藏复检对管理员同样生效', async () => {
     resourceFindUniqueMock.mockResolvedValue(buildSnapshot())
-    transactionQueryRawMock.mockResolvedValue([
-      { status: 1, section: 'galgame' }
-    ])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 1,
+      section: 'galgame'
+    })
 
     const result = await updateResource(buildInput(), 9, 3)
 
@@ -290,9 +303,10 @@ describe('更新资源在行锁下复检守卫', () => {
 
   it('快照公开但锁下已转待审核, 非特权作者被拒', async () => {
     resourceFindUniqueMock.mockResolvedValue(buildSnapshot())
-    transactionQueryRawMock.mockResolvedValue([
-      { status: 3, section: 'galgame' }
-    ])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 3,
+      section: 'galgame'
+    })
 
     const result = await updateResource(buildInput(), 7, 1)
 
@@ -302,17 +316,19 @@ describe('更新资源在行锁下复检守卫', () => {
 
   it('锁下待审核不拦管理员, 保持事务外守卫语义', async () => {
     resourceFindUniqueMock.mockResolvedValue(buildSnapshot())
-    transactionQueryRawMock.mockResolvedValue([
-      { status: 3, section: 'galgame' }
-    ])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 3,
+      section: 'galgame'
+    })
     transactionResourceUpdateMock.mockResolvedValue(buildUpdated({ status: 3 }))
 
     const result = await updateResource(buildInput(), 9, 3)
 
     expect(typeof result).not.toBe('string')
     // 内容写入照常发生 (这个文件里预筛默认拦截, 其后还有一条转待审核的写入)
+    expect(transactionLinkCreateManyMock).toHaveBeenCalledTimes(1)
     expect(transactionResourceUpdateMock.mock.calls[0][0].data).toHaveProperty(
-      'links'
+      'section'
     )
   })
 
@@ -321,9 +337,10 @@ describe('更新资源在行锁下复检守卫', () => {
     '后台入口: 快照与锁下都是 status=%i 也照常保存',
     async (status) => {
       resourceFindUniqueMock.mockResolvedValue(buildSnapshot({ status }))
-      transactionQueryRawMock.mockResolvedValue([
-        { status, section: 'galgame' }
-      ])
+      transactionResourceLockMock.mockResolvedValue({
+        status,
+        section: 'galgame'
+      })
       transactionResourceUpdateMock.mockResolvedValue(buildUpdated({ status }))
 
       const result = await updateGameResource(
@@ -340,7 +357,7 @@ describe('更新资源在行锁下复检守卫', () => {
 
   it('后台入口: 锁下行已被删除时照样拒绝', async () => {
     resourceFindUniqueMock.mockResolvedValue(buildSnapshot({ status: 1 }))
-    transactionQueryRawMock.mockResolvedValue([])
+    transactionResourceLockMock.mockResolvedValue(null)
 
     const result = await updateGameResource(
       buildInput(),
@@ -354,9 +371,10 @@ describe('更新资源在行锁下复检守卫', () => {
 
   it('快照公开但锁下已转人工审批, 非特权作者被拒', async () => {
     resourceFindUniqueMock.mockResolvedValue(buildSnapshot())
-    transactionQueryRawMock.mockResolvedValue([
-      { status: 2, section: 'galgame' }
-    ])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 2,
+      section: 'galgame'
+    })
 
     const result = await updateResource(buildInput(), 7, 1)
 
@@ -364,9 +382,9 @@ describe('更新资源在行锁下复检守卫', () => {
     expectNoWriteNoSideEffects()
   })
 
-  it('行在窗口期被删除时返回业务错误而非抛 P2025', async () => {
+  it('行在窗口期被删除时返回业务错误而非抛错', async () => {
     resourceFindUniqueMock.mockResolvedValue(buildSnapshot())
-    transactionQueryRawMock.mockResolvedValue([])
+    transactionResourceLockMock.mockResolvedValue(null)
 
     const result = await updateResource(buildInput(), 7, 1)
 
@@ -381,7 +399,10 @@ describe('更新资源在行锁下复检守卫', () => {
     resourceFindUniqueMock.mockResolvedValue(
       buildSnapshot({ section: 'patch' })
     )
-    transactionQueryRawMock.mockResolvedValue([{ status: 1, section: 'patch' }])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 1,
+      section: 'patch'
+    })
     bindUploadedResourceMock.mockResolvedValue({
       downloadLink: 'new-c',
       s3Key: 'new-k',
@@ -404,7 +425,7 @@ describe('更新资源在行锁下复检守卫', () => {
     expect(result).toBe('未找到该资源')
     expect(transactionResourceUpdateMock).not.toHaveBeenCalled()
     expect(enqueueResourceLinkDeletionsMock).toHaveBeenCalledWith(
-      transactionClient,
+      kunTxDouble(transactionClient),
       [{ s3Key: 'new-k' }]
     )
     expectCleanupCommitted()
@@ -414,7 +435,10 @@ describe('更新资源在行锁下复检守卫', () => {
     resourceFindUniqueMock.mockResolvedValue(
       buildSnapshot({ section: 'patch' })
     )
-    transactionQueryRawMock.mockResolvedValue([{ status: 3, section: 'patch' }])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 3,
+      section: 'patch'
+    })
     bindUploadedResourceMock.mockResolvedValue({
       downloadLink: 'new-c',
       s3Key: 'new-k',
@@ -437,7 +461,7 @@ describe('更新资源在行锁下复检守卫', () => {
     expect(result).toBe('您发布的资源正在审核中, 暂时无法修改')
     expect(transactionResourceUpdateMock).not.toHaveBeenCalled()
     expect(enqueueResourceLinkDeletionsMock).toHaveBeenCalledWith(
-      transactionClient,
+      kunTxDouble(transactionClient),
       [{ s3Key: 'new-k' }]
     )
     expectCleanupCommitted()
@@ -445,15 +469,16 @@ describe('更新资源在行锁下复检守卫', () => {
 })
 
 // links diff 的事实源是行锁下重读的集合: 事务外快照与行锁之间的并发编辑是
-// deleteMany + create 整体换行, 基于快照的 diff 会漏删并发重绑的新 s3 对象、
+// 先删后插、整体换行, 基于快照的 diff 会漏删并发重绑的新 s3 对象、
 // 并把已入队删除的旧 key 复制回新行成悬空链接
 describe('更新资源在行锁下重算 links diff', () => {
   it('S3 删除入队取锁下集合, 并发换行也被入队', async () => {
     resourceFindUniqueMock.mockResolvedValue(buildSnapshot())
-    transactionQueryRawMock.mockResolvedValue([
-      { status: 0, section: 'galgame' }
-    ])
-    // 并发编辑在快照后创建的行: 不在保留集合里, 即将随 deleteMany 一并消失
+    transactionResourceLockMock.mockResolvedValue({
+      status: 0,
+      section: 'galgame'
+    })
+    // 并发编辑在快照后创建的行: 不在保留集合里, 即将随删除一并消失
     transactionLinkFindManyMock.mockResolvedValue([
       { id: 91, storage: 's3', content: 'cc', hash: 'hh', s3_key: 'kk' }
     ])
@@ -463,7 +488,7 @@ describe('更新资源在行锁下重算 links diff', () => {
 
     expect(typeof result).not.toBe('string')
     expect(enqueueResourceLinkDeletionsMock).toHaveBeenCalledWith(
-      transactionClient,
+      kunTxDouble(transactionClient),
       [{ s3Key: 'kk' }]
     )
   })
@@ -486,8 +511,11 @@ describe('更新资源在行锁下重算 links diff', () => {
         ]
       })
     )
-    transactionQueryRawMock.mockResolvedValue([{ status: 0, section: 'patch' }])
-    // 锁下集合已无 id=5: 并发编辑已 deleteMany + create 整体换行
+    transactionResourceLockMock.mockResolvedValue({
+      status: 0,
+      section: 'patch'
+    })
+    // 锁下集合已无 id=5: 并发编辑已先删后插、整体换行
     transactionLinkFindManyMock.mockResolvedValue([])
     bindUploadedResourceMock.mockResolvedValue({
       downloadLink: 'new-c',
@@ -518,7 +546,7 @@ describe('更新资源在行锁下重算 links diff', () => {
     expect(transactionResourceUpdateMock).not.toHaveBeenCalled()
     // 本次已重绑的新对象随本事务入队清理, 不留公开可达的孤儿
     expect(enqueueResourceLinkDeletionsMock).toHaveBeenCalledWith(
-      transactionClient,
+      kunTxDouble(transactionClient),
       [{ s3Key: 'new-k' }]
     )
     expectCleanupCommitted()
@@ -556,7 +584,10 @@ describe('更新资源在行锁下复判存储闸门', () => {
     resourceFindUniqueMock.mockResolvedValue(
       buildSnapshot({ section: 'patch', links: [touchgalLink] })
     )
-    transactionQueryRawMock.mockResolvedValue([{ status: 0, section: 'patch' }])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 0,
+      section: 'patch'
+    })
     bindUploadedResourceMock.mockResolvedValue({
       downloadLink: 'new-c',
       s3Key: 'new-k',
@@ -578,7 +609,7 @@ describe('更新资源在行锁下复判存储闸门', () => {
     expect(result).toBe('仅超级管理员可使用 TouchGal 资源盘')
     expect(transactionResourceUpdateMock).not.toHaveBeenCalled()
     expect(enqueueResourceLinkDeletionsMock).toHaveBeenCalledWith(
-      transactionClient,
+      kunTxDouble(transactionClient),
       [{ s3Key: 'new-k' }]
     )
     expectCleanupCommitted()
@@ -637,9 +668,10 @@ describe('更新资源保留历史 s3 链接', () => {
     resourceFindUniqueMock.mockResolvedValue(
       buildSnapshot({ links: [legacyLink] })
     )
-    transactionQueryRawMock.mockResolvedValue([
-      { status: 0, section: 'galgame' }
-    ])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 0,
+      section: 'galgame'
+    })
     transactionLinkFindManyMock.mockResolvedValue([legacyLink])
     transactionResourceUpdateMock.mockResolvedValue(buildUpdated())
   })
@@ -653,10 +685,10 @@ describe('更新资源保留历史 s3 链接', () => {
 
     expect(typeof result).not.toBe('string')
     expect(bindUploadedResourceMock).not.toHaveBeenCalled()
-    const created =
-      transactionResourceUpdateMock.mock.calls[0][0].data.links.create
+    const created = transactionLinkCreateManyMock.mock.calls[0][0].data
     expect(created).toEqual([
       {
+        resource_id: 1,
         storage: 's3',
         content: 'legacy-c',
         hash: 'blake3-hash',
@@ -669,7 +701,7 @@ describe('更新资源保留历史 s3 链接', () => {
       }
     ])
     expect(enqueueResourceLinkDeletionsMock).toHaveBeenCalledWith(
-      transactionClient,
+      kunTxDouble(transactionClient),
       []
     )
   })
@@ -688,8 +720,7 @@ describe('更新资源保留历史 s3 链接', () => {
 
     await updateResource(buildInput({ links: [legacyInputLink] }), 7, 1)
 
-    const created =
-      transactionResourceUpdateMock.mock.calls[0][0].data.links.create
+    const created = transactionLinkCreateManyMock.mock.calls[0][0].data
     expect(created).toEqual([
       expect.objectContaining({
         content: 'locked-c',
@@ -707,7 +738,10 @@ describe('更新资源保留历史 s3 链接', () => {
     resourceFindUniqueMock.mockResolvedValue(
       buildSnapshot({ section: 'patch', links: [legacyLink] })
     )
-    transactionQueryRawMock.mockResolvedValue([{ status: 0, section: 'patch' }])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 0,
+      section: 'patch'
+    })
     bindUploadedResourceMock.mockResolvedValue({
       downloadLink: 'new-c',
       s3Key: 'new-k',
@@ -725,8 +759,7 @@ describe('更新资源保留历史 s3 链接', () => {
 
     expect(typeof result).not.toBe('string')
     expect(bindUploadedResourceMock).toHaveBeenCalledWith(10, 'upload-token', 7)
-    const created =
-      transactionResourceUpdateMock.mock.calls[0][0].data.links.create
+    const created = transactionLinkCreateManyMock.mock.calls[0][0].data
     expect(created).toEqual([
       expect.objectContaining({
         content: 'new-c',
@@ -736,7 +769,7 @@ describe('更新资源保留历史 s3 链接', () => {
       })
     ])
     expect(enqueueResourceLinkDeletionsMock).toHaveBeenCalledWith(
-      transactionClient,
+      kunTxDouble(transactionClient),
       [{ s3Key: 'legacy-k' }]
     )
   })
@@ -772,17 +805,17 @@ describe('更新资源不把 hash 写到外链行上', () => {
       password: ''
     }
     resourceFindUniqueMock.mockResolvedValue(buildSnapshot({ links: [stored] }))
-    transactionQueryRawMock.mockResolvedValue([
-      { status: 0, section: 'galgame' }
-    ])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 0,
+      section: 'galgame'
+    })
     transactionLinkFindManyMock.mockResolvedValue([stored])
     transactionResourceUpdateMock.mockResolvedValue(buildUpdated())
 
     const [link] = buildInput().links
     await updateResource(buildInput({ links: [{ ...link, id: 5 }] }), 7, 1)
 
-    const created =
-      transactionResourceUpdateMock.mock.calls[0][0].data.links.create
+    const created = transactionLinkCreateManyMock.mock.calls[0][0].data
     expect(created).toEqual([
       expect.objectContaining({
         storage: 'user',
@@ -815,9 +848,10 @@ describe('更新资源按链接形态落库', () => {
   }
 
   beforeEach(() => {
-    transactionQueryRawMock.mockResolvedValue([
-      { status: 0, section: 'galgame' }
-    ])
+    transactionResourceLockMock.mockResolvedValue({
+      status: 0,
+      section: 'galgame'
+    })
     transactionResourceUpdateMock.mockResolvedValue(buildUpdated())
   })
 
@@ -844,10 +878,9 @@ describe('更新资源按链接形态落库', () => {
       1
     )
 
-    expect(
-      transactionResourceUpdateMock.mock.calls[0][0].data.links.create
-    ).toEqual([
+    expect(transactionLinkCreateManyMock.mock.calls[0][0].data).toEqual([
       {
+        resource_id: 1,
         storage: 'user',
         content: 'https://example.com/new',
         size: '2 GB',
@@ -860,7 +893,7 @@ describe('更新资源按链接形态落库', () => {
       }
     ])
     expect(enqueueResourceLinkDeletionsMock).toHaveBeenCalledWith(
-      transactionClient,
+      kunTxDouble(transactionClient),
       []
     )
   })
@@ -890,9 +923,7 @@ describe('更新资源按链接形态落库', () => {
 
     expect(typeof result).not.toBe('string')
     expect(bindUploadedResourceMock).not.toHaveBeenCalled()
-    expect(
-      transactionResourceUpdateMock.mock.calls[0][0].data.links.create
-    ).toEqual([
+    expect(transactionLinkCreateManyMock.mock.calls[0][0].data).toEqual([
       expect.objectContaining({
         storage: 'user',
         content: 'https://example.com/new',
@@ -901,7 +932,7 @@ describe('更新资源按链接形态落库', () => {
       })
     ])
     expect(enqueueResourceLinkDeletionsMock).toHaveBeenCalledWith(
-      transactionClient,
+      kunTxDouble(transactionClient),
       [{ s3Key: 'old-k' }]
     )
   })

@@ -4,13 +4,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const { pools, layer } = vi.hoisted(() => ({
   pools: [] as { options: Record<string, unknown>; pool: EventEmitter }[],
   // 每一层看到的 Prisma 错误类: 外部包每个进程只加载一份, 各层拿到同一个类
-  layer: { knownRequestError: class {} as unknown }
+  layer: { sqlQueryError: class {} as unknown }
 }))
 
 vi.mock('pg', async () => {
   const { EventEmitter } = await import('events')
   return {
     default: {
+      Client: class {
+        query() {}
+      },
       Pool: class extends EventEmitter {
         constructor(options: Record<string, unknown>) {
           super()
@@ -20,15 +23,10 @@ vi.mock('pg', async () => {
     }
   }
 })
-vi.mock('~/prisma/createClient', () => ({
-  createKunPrismaClient: () => ({}),
-  statementNameGenerator: () => ''
-}))
-vi.mock('~/prisma/generated/prisma/client', () => ({
-  Prisma: {
-    get PrismaClientKnownRequestError() {
-      return layer.knownRequestError
-    }
+vi.mock('~/prisma/createClient', () => ({ createKunPrismaClient: () => ({}) }))
+vi.mock('@prisma/orm-family-sql/errors', () => ({
+  get SqlQueryError() {
+    return layer.sqlQueryError
   }
 }))
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
@@ -70,6 +68,13 @@ describe('应用的 PG 连接池', () => {
     })
   })
 
+  // 没有名字的语句库每次都重新解析、重新做计划 (prisma/pgClient.ts)
+  it('用按 SQL 文本给语句命名的连接', async () => {
+    await loadProcess()
+    const { KunPgClient } = await import('~/prisma/pgClient')
+    expect(pools[0].options.Client).toBe(KunPgClient)
+  })
+
   it('空闲连接上的错误记 dep.pg_pool_error, 不让进程因未监听的 error 事件退出', async () => {
     await loadProcess()
     const { kunLog } = await import('~/lib/log.server')
@@ -103,16 +108,16 @@ describe('每个进程一个池', () => {
     expect(second.prisma).toBe(first.prisma)
   })
 
-  // 共享的前提: 两层的错误类是同一个 (Prisma 的 runtime 是外部包)。前提不成立时宁可在加载时就失败,
-  // 也不要让别的层构造的 client 抛出本层 instanceof 认不出的错误
+  // 共享的前提: 两层的错误类是同一个 (Prisma 的运行时包都是外部包)。前提不成立时宁可在加载时就失败,
+  // 也不要让别的层构造的 client 抛出本层认不出的错误、收到本层拼的条件时报奇怪的错
   it('另一层的 Prisma 错误类与构造方的不是同一个时, 加载即抛错', async () => {
-    const shared = layer.knownRequestError
+    const shared = layer.sqlQueryError
     await loadProcess()
-    layer.knownRequestError = class {}
+    layer.sqlQueryError = class {}
     try {
       await expect(loadLayer()).rejects.toThrow('不是同一个类')
     } finally {
-      layer.knownRequestError = shared
+      layer.sqlQueryError = shared
     }
     await expect(loadLayer()).resolves.toHaveProperty('prisma')
   })

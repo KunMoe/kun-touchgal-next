@@ -1,7 +1,12 @@
 import { randomUUID } from 'crypto'
 import pg from 'pg'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
+import { kunRequired } from '~/prisma/builder'
 
 // 手动标签差量在真实 PostgreSQL 上的行为 (运行方式见 server/db/__tests__/dbContract.ts)。
 // 计数触发器的取锁、唯一索引上的等待、并发事务之间看不看得见对方的行, mock 都测不出来
@@ -17,75 +22,76 @@ describe.skipIf(!dbContractUrl)('manual tag change on real PostgreSQL', () => {
   beforeAll(async () => {
     prisma = await openDbContract()
     ;({ saveManualTagChange } = await import('~/app/api/edit/batchTag'))
-    const newest = await prisma.game_tag.findFirst({
-      orderBy: { id: 'desc' },
-      select: { id: true }
-    })
+    const newest = await prisma.orm.public.game_tag
+      .select('id')
+      .orderBy((tag) => tag.id.desc())
+      .first()
     tagBaseline = newest?.id ?? 0
   })
 
   afterEach(async () => {
     // game 与关联随 user 级联; 标签的建立者只是置空, 按本文件建行之前的最大 id 清
-    await prisma.user.deleteMany({ where: { id: { in: userIds } } })
-    await prisma.game_tag.deleteMany({ where: { id: { gt: tagBaseline } } })
+    await prisma.orm.public.user
+      .where((user) => user.id.in(userIds))
+      .deleteAndCount()
+    await prisma.orm.public.game_tag
+      .where((tag) => tag.id.gt(tagBaseline))
+      .deleteAndCount()
     userIds = []
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const newUser = async () => {
-    const user = await prisma.user.create({
-      data: {
-        name: randomUUID().slice(0, 17),
-        email: `${randomUUID()}@example.com`,
-        password: 'x'
-      }
+    const user = await prisma.orm.public.user.select('id').create({
+      name: randomUUID().slice(0, 17),
+      email: `${randomUUID()}@example.com`,
+      password: 'x'
     })
     userIds.push(user.id)
     return user
   }
 
   const newGame = (userId: number) =>
-    prisma.game.create({
-      data: {
-        unique_id: randomUUID().slice(0, 8),
-        name: 'manual tag contract',
-        user_id: userId
-      }
+    prisma.orm.public.game.create({
+      unique_id: randomUUID().slice(0, 8),
+      name: 'manual tag contract',
+      user_id: userId
     })
 
   // 名字带随机段: game_tag.name 全库唯一, 不与别的用例相撞
   const tagName = (label: string) => `t14-${randomUUID().slice(0, 8)}-${label}`
 
   const newTag = (name: string, alias: string[] = []) =>
-    prisma.game_tag.create({ data: { name, alias } })
+    prisma.orm.public.game_tag.create({ name, alias })
 
   const relate = (gameId: number, tagIds: number[]) =>
-    prisma.game_tag_relation.createMany({
-      data: tagIds.map((tagId) => ({ game_id: gameId, tag_id: tagId }))
-    })
+    prisma.orm.public.game_tag_relation.createAndCount(
+      tagIds.map((tagId) => ({ game_id: gameId, tag_id: tagId }))
+    )
 
   const relatedNames = async (gameId: number) =>
     (
-      await prisma.game_tag_relation.findMany({
-        where: { game_id: gameId },
-        select: { tag: { select: { name: true } } },
-        orderBy: { tag_id: 'asc' }
-      })
+      await prisma.orm.public.game_tag_relation
+        .where({ game_id: gameId })
+        .select('id')
+        .include('tag', (tag) => kunRequired(tag.select('name')))
+        .orderBy((link) => link.tag_id.asc())
+        .all()
     ).map((relation) => relation.tag.name)
 
   const countOf = async (tagId: number) =>
     (
-      await prisma.game_tag.findUnique({
-        where: { id: tagId },
-        select: { count: true }
-      })
+      await prisma.orm.public.game_tag
+        .where({ id: tagId })
+        .select('count')
+        .first()
     )?.count
 
   const tagsNamed = (name: string) =>
-    prisma.game_tag.findMany({ where: { name } })
+    prisma.orm.public.game_tag.where({ name }).all()
 
   it('按 id 移除、按名新增、别名解析到规范标签, 计数由触发器跟着变', async () => {
     const user = await newUser()
@@ -218,7 +224,7 @@ describe.skipIf(!dbContractUrl)('manual tag change on real PostgreSQL', () => {
     }
 
     // 另一个事务已经插入了同名标签但还没提交: 解析时看不到它, 插入等在唯一索引上,
-    // 对方提交之后跳过并回读到那一行。没有 skipDuplicates 的话这里是唯一约束违例
+    // 对方提交之后跳过并回读到那一行。没有 onConflict: 'skip' 的话这里是唯一约束违例
     it('新标签名被另一个尚未提交的事务抢先建好: 等它提交后关联到那一行', async () => {
       const user = await newUser()
       const game = await newGame(user.id)

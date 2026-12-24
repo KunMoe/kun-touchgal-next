@@ -13,7 +13,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ListObjectsV2Command } from '@aws-sdk/client-s3'
 import { s3 } from '~/lib/s3'
-import { prisma } from '~/prisma/index'
+import { closePrisma, prisma } from '~/prisma/index'
 import { GAME_OBJECT_DIR } from '~/server/storage/gameObjectDir'
 import { isS3ObjectReferenced } from '~/server/storage/references'
 
@@ -67,10 +67,10 @@ export const auditResourceS3Orphans = async ({
         summary.referenced++
         continue
       }
-      const queued = await prisma.s3_deletion_outbox.findUnique({
-        where: { s3_key: object.Key },
-        select: { s3_key: true }
-      })
+      const queued = await prisma.orm.public.s3_deletion_outbox
+        .where({ s3_key: object.Key })
+        .select('s3_key')
+        .first()
       summary.orphans++
       summary.orphanBytes += object.Size ?? 0
       if (queued) {
@@ -112,5 +112,5 @@ if (isDirectRun) {
       console.error(error)
       process.exitCode = 1
     })
-    .finally(() => prisma.$disconnect())
+    .finally(() => closePrisma())
 }

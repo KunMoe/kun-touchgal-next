@@ -1,3 +1,4 @@
+import { kunIntArray, kunSql, kunTables } from '~/prisma/builder'
 import { cleanupCommentNotifications } from '~/server/game/comment/notifications'
 import { deleteOrphanReports } from '~/server/report/pending'
 import { purgeContentDerivatives } from '~/server/content/derivatives'
@@ -38,22 +39,28 @@ export interface CommentRemovalPlan {
 // 后代时, 子树只算一次。
 // 根先锁、子树后锁, 所以加锁顺序不是全局升序: 两个批次的根互为对方子树里的行时
 // (一批删 A 与它的孙评论, 另一批删夹在中间的那条) 仍会互等, 由数据库判死锁回滚其一
-const lockSubtree = (tx: KunTx, rootIds: number[]) =>
-  tx.$queryRaw<CommentRemovalPlan['subtree']>`
-    WITH RECURSIVE subtree AS (
-      SELECT id
-      FROM game_comment
-      WHERE id = ANY(${rootIds}::int[])
-      UNION
-      SELECT gc.id
+const lockSubtree = async (tx: KunTx, rootIds: number[]) => {
+  const { id, game_id, resource_id, status } = kunTables.game_comment.columns
+  return (await tx.query(
+    kunSql`
+      WITH RECURSIVE subtree AS (
+        SELECT id
+        FROM game_comment
+        WHERE id = ANY(${kunIntArray(rootIds)})
+        UNION
+        SELECT gc.id
+        FROM game_comment gc
+        INNER JOIN subtree s ON gc.parent_id = s.id
+      )
+      SELECT gc.id, gc.game_id, gc.resource_id, gc.status
       FROM game_comment gc
-      INNER JOIN subtree s ON gc.parent_id = s.id
-    )
-    SELECT gc.id, gc.game_id, gc.resource_id, gc.status
-    FROM game_comment gc
-    WHERE gc.id IN (SELECT id FROM subtree)
-    ORDER BY gc.id
-    FOR UPDATE OF gc`
+      WHERE gc.id IN (SELECT id FROM subtree)
+      ORDER BY gc.id
+      FOR UPDATE OF gc`
+      .returnsRow({ id, game_id, resource_id, status })
+      .build()
+  )) as CommentRemovalPlan['subtree']
+}
 
 export const planCommentRemoval = async (
   { tx }: KunTxContext,
@@ -66,12 +73,12 @@ export const planCommentRemoval = async (
   // 升序锁根行: 与审核裁决、编辑的 FOR UPDATE 互斥, 批与批之间不会在根行上反序 (子树在根之后
   // 锁, 见 lockSubtree 的说明与 LOCK_PROTOCOL 的已知逆序 R5)。
   // 守卫在锁下判定, 所以并发的隐藏 / 送审要么已提交 (这里看到新状态), 要么排在本事务之后
-  const locked = await tx.$queryRaw<CommentRow[]>`
-    SELECT id, user_id, game_id, resource_id, status
-    FROM game_comment
-    WHERE id = ANY(${rootIds}::int[])
-    ORDER BY id
-    FOR UPDATE`
+  const locked = (await tx.orm.public.game_comment
+    .where((comment) => comment.id.in(rootIds))
+    .select('id', 'user_id', 'game_id', 'resource_id', 'status')
+    .orderBy((comment) => comment.id.asc())
+    .forUpdate()
+    .all()) as CommentRow[]
   const { passed: roots, skipped } = applyContentGuard(rootIds, locked, guard)
   if (!roots.length) {
     return { roots, skipped, subtree: [] }
@@ -124,9 +131,9 @@ export const executeCommentRemoval = async (
 
   // 行删除后深链即成死链, 通知须在删除前按 link 清理
   await cleanupCommentNotifications(tx, deletedIds)
-  await tx.game_comment.deleteMany({
-    where: { id: { in: plan.roots.map((row) => row.id) } }
-  })
+  await tx.orm.public.game_comment
+    .where((comment) => comment.id.in(plan.roots.map((row) => row.id)))
+    .deleteAndCount()
   await purgeContentDerivatives(tx, { comment: deletedIds })
   if (options.orphanReports === 'inline') {
     await deleteOrphanReports('comment', tx)

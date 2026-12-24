@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextRequest } from 'next/server'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 import {
   createGarbage,
@@ -43,16 +44,16 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-// 额度的抢占与退还走真实的 imageQuota, 这里只替换它下面的 updateMany
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+// 额度的抢占与退还走真实的 imageQuota, 这里只替换它下面的 updateAndCount
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     user: {
-      findUnique: userFindUniqueMock,
-      updateMany: userUpdateManyMock,
-      update: userUpdateMock
+      first: userFindUniqueMock,
+      updateAndCount: userUpdateManyMock,
+      updateFirst: userUpdateMock
     }
-  }
-}))
+  })
+)
 
 vi.mock('~/server/db/tx', () => ({ kunTx: kunTxMock }))
 
@@ -108,10 +109,10 @@ beforeEach(() => {
   vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', IMAGE_BED_URL)
   verifyHeaderCookieMock.mockResolvedValue({ uid: UID, name: 'kun', role: 1 })
   userFindUniqueMock.mockResolvedValue({ id: UID })
-  userUpdateManyMock.mockResolvedValue({ count: 1 })
+  userUpdateManyMock.mockResolvedValue(1)
   userUpdateMock.mockResolvedValue({})
   kunTxMock.mockImplementation(async (_name, body) =>
-    body({ tx: { user: { update: txUserUpdateMock } } })
+    body({ tx: kunTxDouble({ user: { updateFirst: txUserUpdateMock } }) })
   )
   uploadImageToS3Mock.mockResolvedValue(undefined)
   copyObjectMock.mockResolvedValue(undefined)
@@ -218,7 +219,7 @@ describe('POST /api/user/setting/avatar', () => {
   })
 
   it('额度用尽时直接拒绝, 不编码也不写入', async () => {
-    userUpdateManyMock.mockResolvedValue({ count: 0 })
+    userUpdateManyMock.mockResolvedValue(0)
 
     expect(await (await postAvatar(await createPng(64, 64))).json()).toBe(
       '您今日上传的图片已达到 50 张限额'

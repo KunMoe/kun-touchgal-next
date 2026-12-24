@@ -6,20 +6,20 @@ const { findFirstMock, createMock, invalidateMock } = vi.hoisted(() => ({
   invalidateMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     game_tag: {
-      findFirst: findFirstMock,
+      first: findFirstMock,
       create: createMock
     }
-  }
-}))
+  })
+)
 
 vi.mock('~/server/tag/cache', () => ({
   invalidateTagListCache: invalidateMock
 }))
 
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { uniqueViolation } from '~/prisma/__tests__/support/dbErrors'
 import { createTag } from '~/app/api/tag/create'
 
 const INPUT = {
@@ -71,12 +71,7 @@ describe('createTag cache invalidation', () => {
   })
 
   it('translates a concurrent duplicate name into the duplicate message', async () => {
-    createMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('dup', {
-        code: 'P2002',
-        clientVersion: 'test'
-      })
-    )
+    createMock.mockRejectedValue(uniqueViolation())
 
     await expect(createTag(INPUT, 7)).resolves.toBe('这个标签已经存在了')
     expect(invalidateMock).not.toHaveBeenCalled()

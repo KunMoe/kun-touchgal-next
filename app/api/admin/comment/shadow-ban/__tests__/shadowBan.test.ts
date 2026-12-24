@@ -40,20 +40,18 @@ import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 // 操作者取自会话 (kunRoute 的 actor), 服务不再为拼文案重查 user
 const admin = kunTestActor({ uid: 99, role: 4, name: 'admin' })
 
-const LOCK =
-  '$queryRaw: SELECT id, game_id, resource_id, status FROM game_comment WHERE id = ANY(?::int[]) ORDER BY id FOR UPDATE'
+const LOCK = 'game_comment.all FOR UPDATE'
 
 // 评论行之前先钉住 game 行 (server/db/locks.ts 的 pinGameRowsOfComments): 删游戏拿着 game 行
 // 去级联删评论, 评论一侧不能先锁评论行再去改 game 行
-const GAME_PIN =
-  '$executeRaw: SELECT id FROM game WHERE id IN ( SELECT game_id FROM game_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
+const GAME_PIN = 'game.all FOR KEY SHARE'
 
 // snapshotStatus 是事务外预检读到的状态; lockedStatus 是行锁下读到的 (null 即已删除)
 const seed = (
   snapshotStatus: number,
   lockedStatus: number | null = snapshotStatus
 ) => {
-  rec.on('game_comment.findUnique', (args: { select: { status?: boolean } }) =>
+  rec.on('game_comment.first', (args: { select: { status?: boolean } }) =>
     // 带 status 的是事务外预检; 不带的是迁移落空后查行是否还在
     args.select.status
       ? { id: 5, status: snapshotStatus, user: { name: 'user' } }
@@ -61,8 +59,8 @@ const seed = (
         ? null
         : { id: 5 }
   )
-  rec.onRaw(
-    /FOR UPDATE$/,
+  rec.on(
+    LOCK,
     lockedStatus === null
       ? []
       : [{ id: 5, game_id: 10, resource_id: null, status: lockedStatus }]
@@ -77,7 +75,7 @@ beforeEach(() => {
 
 describe('updateCommentShadowBan 拒绝分支', () => {
   it('评论不存在', async () => {
-    rec.on('game_comment.findUnique', null)
+    rec.on('game_comment.first', null)
 
     expect(
       await updateCommentShadowBan({ commentId: 5, status: 2 }, admin)
@@ -105,7 +103,7 @@ describe('updateCommentShadowBan 行锁下复检', () => {
       await updateCommentShadowBan({ commentId: 5, status: 2 }, admin)
     ).toBe('该评论已处于隐藏状态')
     expect(rec.attempts[0].rolledBack).toBe(true)
-    expect(rec.labels()).toEqual([GAME_PIN, LOCK, 'game_comment.findUnique'])
+    expect(rec.labels()).toEqual([GAME_PIN, LOCK, 'game_comment.first'])
     expect(commentCacheMock).not.toHaveBeenCalled()
   })
 
@@ -133,11 +131,11 @@ describe('updateCommentShadowBan 隐藏', () => {
     expect(rec.labels()).toEqual([
       GAME_PIN,
       LOCK,
-      'game_comment.updateMany',
-      'moderation_task.deleteMany',
+      'game_comment.updateAndCount',
+      'moderation_task.deleteAndCount',
       'admin_log.create'
     ])
-    expect(rec.argsOf('moderation_task.deleteMany')).toEqual([
+    expect(rec.argsOf('moderation_task.deleteAndCount')).toEqual([
       {
         where: {
           content_type: 'comment',
@@ -148,7 +146,7 @@ describe('updateCommentShadowBan 隐藏', () => {
       }
     ])
     // 待审核的评论也可以隐藏
-    expect(rec.argsOf('game_comment.updateMany')).toEqual([
+    expect(rec.argsOf('game_comment.updateAndCount')).toEqual([
       {
         where: { id: { in: [5] }, status: { in: [0, 1] } },
         data: { status: 2 }
@@ -205,7 +203,7 @@ describe('updateCommentShadowBan 恢复为正常', () => {
     )
 
     expect(result).toEqual({})
-    expect(rec.argsOf('game_comment.updateMany')).toEqual([
+    expect(rec.argsOf('game_comment.updateAndCount')).toEqual([
       {
         where: { id: { in: [5] }, status: { in: [1, 2] } },
         data: { status: 0 }

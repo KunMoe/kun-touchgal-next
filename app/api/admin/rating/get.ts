@@ -1,7 +1,11 @@
 import * as z from 'zod'
+import { and } from '@prisma/orm-postgres/orm-client'
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { adminRatingPaginationSchema } from '~/validations/admin'
+import { containsPattern } from '~/server/db/likePattern'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import { toKunIsoDate } from '~/utils/isoDate'
 import type { AdminRating } from '~/types/api/admin'
 
@@ -11,50 +15,27 @@ export const getRating = async (
   const { search, searchType, userId } = input
   const normalizedSearch = search?.trim()
 
-  const where = (() => {
+  const matched = prisma.orm.public.game_rating.where((rating) => {
     if (searchType === 'user' && userId) {
-      return { user_id: userId }
+      return rating.user_id.eq(userId)
     }
 
-    if (!normalizedSearch) {
-      return {}
-    }
-
-    return {
-      short_summary: {
-        contains: normalizedSearch,
-        mode: 'insensitive' as const
-      }
-    }
-  })()
+    return normalizedSearch
+      ? rating.short_summary.ilike(containsPattern(normalizedSearch))
+      : and()
+  })
 
   const [data, total] = await Promise.all([
-    prisma.game_rating.findMany({
-      where,
+    matched
+      .include('game', (game) => kunRequired(game.select('name', 'unique_id')))
+      .include('user', (user) =>
+        kunRequired(user.select('id', 'name', 'avatar'))
+      )
+      .include('like', (like) => like.count())
       // 只按主键排: created 没有单独的索引, 按它排每页都要排序整张 game_rating; id 自增, 与 created 同序
-      ...kunPageSlice(input, [{ id: 'desc' }]),
-      include: {
-        game: {
-          select: {
-            name: true,
-            unique_id: true
-          }
-        },
-        user: {
-          select: {
-            id: true,
-            name: true,
-            avatar: true
-          }
-        },
-        _count: {
-          select: {
-            like: true
-          }
-        }
-      }
-    }),
-    prisma.game_rating.count({ where })
+      .with(kunPageSlice(input, [{ id: 'desc' }]))
+      .all(),
+    kunCount(matched)
   ])
 
   const ratings: AdminRating[] = data.map((rating) => ({
@@ -68,7 +49,7 @@ export const getRating = async (
     spoilerLevel: rating.spoiler_level,
     gameName: rating.game.name,
     gameId: rating.game_id,
-    like: rating._count.like,
+    like: rating.like,
     status: rating.status,
     created: toKunIsoDate(rating.created)
   }))

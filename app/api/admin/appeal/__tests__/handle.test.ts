@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { deadlockDetected } from '~/prisma/__tests__/support/dbErrors'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 const {
   findAppealMock,
   transactionMock,
   claimAppealMock,
-  executeRawMock,
+  contentLockMock,
   updateResourceMock,
   txLinkFindManyMock,
   updateLinkMock,
@@ -25,7 +27,8 @@ const {
   findAppealMock: vi.fn(),
   transactionMock: vi.fn(),
   claimAppealMock: vi.fn(),
-  executeRawMock: vi.fn(),
+  // 收 (表名, 查询): 几张表的行锁按先后记在一起
+  contentLockMock: vi.fn(),
   updateResourceMock: vi.fn(),
   txLinkFindManyMock: vi.fn(),
   updateLinkMock: vi.fn(),
@@ -46,23 +49,32 @@ const {
 
 const events: string[] = []
 const transactionClient = {
-  $executeRaw: executeRawMock,
-  moderation_appeal: { updateMany: claimAppealMock },
-  game_resource: { updateMany: updateResourceMock },
+  moderation_appeal: { updateAndCount: claimAppealMock },
+  game: { forKeyShare: (args: unknown) => contentLockMock('game', args) },
+  game_comment: {
+    forUpdate: (args: unknown) => contentLockMock('game_comment', args)
+  },
+  game_rating: {
+    forUpdate: (args: unknown) => contentLockMock('game_rating', args)
+  },
+  game_resource: {
+    forUpdate: (args: unknown) => contentLockMock('game_resource', args),
+    updateAndCount: updateResourceMock
+  },
   game_resource_link: {
-    findMany: txLinkFindManyMock,
-    update: updateLinkMock
+    all: txLinkFindManyMock,
+    updateFirst: updateLinkMock
   },
   admin_log: { create: createLogMock }
 }
 
 // 没有 user: 操作者取自会话 (kunRoute 的 actor), 服务不再为拼文案重查 user, 重查即抛错
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    moderation_appeal: { findUnique: findAppealMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    moderation_appeal: { first: findAppealMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/message/message', () => ({
   createMessage: createMessageMock
@@ -121,15 +133,19 @@ const ratingAppeal = {
   payload: { text: 'restored' }
 }
 
-const txContext = expect.objectContaining({ tx: transactionClient })
+const txContext = expect.objectContaining({
+  tx: kunTxDouble(transactionClient)
+})
 
 beforeEach(() => {
   vi.clearAllMocks()
   events.length = 0
   findAppealMock.mockResolvedValue(ratingAppeal)
-  claimAppealMock.mockResolvedValue({ count: 1 })
-  executeRawMock.mockResolvedValue(1)
-  updateResourceMock.mockResolvedValue({ count: 1 })
+  claimAppealMock.mockResolvedValue(1)
+  contentLockMock.mockImplementation(async (table: string) =>
+    table === 'game' ? [{ id: 10 }] : { id: 5 }
+  )
+  updateResourceMock.mockResolvedValue(1)
   updateLinkMock.mockResolvedValue({})
   txLinkFindManyMock.mockResolvedValue([])
   renderForWriteMock.mockResolvedValue({ html: '<p>ok</p>', version: 2 })
@@ -184,8 +200,15 @@ describe('handleAppeal 预检', () => {
 // 删除命令的顺序是「内容行 → 待处理的申诉」。申诉处理若先认领申诉行再去锁内容行,
 // 与并发的删除就各拿一把、互等对方那把。评论还要在评论行之前钉住 game 行: 通过申诉让评论
 // 恢复公开、驳回时删除它都要改 game 行, 而删游戏是拿着 game 行去级联删评论
-const GAME_PIN =
-  'SELECT id FROM game WHERE id IN ( SELECT game_id FROM game_comment WHERE id = ANY(?::int[]) ) ORDER BY id FOR KEY SHARE'
+const GAME_PIN = [
+  'game',
+  {
+    where: { comment: { some: { id: { in: [5] } } } },
+    select: { id: true },
+    orderBy: [{ id: 'asc' }],
+    lock: 'FOR KEY SHARE'
+  }
+]
 
 describe('handleAppeal 锁序', () => {
   it.each([
@@ -202,27 +225,21 @@ describe('handleAppeal 锁序', () => {
       })
 
       for (const approve of [true, false]) {
-        executeRawMock.mockClear()
+        contentLockMock.mockClear()
         claimAppealMock.mockClear()
 
         expect(await handleAppeal({ appealId: 1, approve }, admin)).toEqual({
           outcome: approve ? 'restored' : 'deleted'
         })
 
-        const statements = executeRawMock.mock.calls.map(
-          ([template, ...values]) => ({
-            sql: (template as string[]).join('?').replace(/\s+/g, ' ').trim(),
-            values
-          })
+        const lock = [
+          table,
+          { where: { id: 5 }, select: { id: true }, lock: 'FOR UPDATE' }
+        ]
+        expect(contentLockMock.mock.calls).toEqual(
+          type === 'comment' ? [GAME_PIN, lock] : [lock]
         )
-        const lock = {
-          sql: `SELECT id FROM ${table} WHERE id = ? FOR UPDATE`,
-          values: [5]
-        }
-        expect(statements).toEqual(
-          type === 'comment' ? [{ sql: GAME_PIN, values: [[5]] }, lock] : [lock]
-        )
-        expect(executeRawMock.mock.invocationCallOrder.at(-1)).toBeLessThan(
+        expect(contentLockMock.mock.invocationCallOrder.at(-1)).toBeLessThan(
           claimAppealMock.mock.invocationCallOrder[0]
         )
       }
@@ -254,7 +271,9 @@ describe('handleAppeal approve rating', () => {
     expect(createMessageMock.mock.calls[0][0].content).toBe(
       APPEAL_RESULT_NOTICE.approved(MODERATION_CONTENT_TYPE_MAP.rating)
     )
-    expect(createMessageMock.mock.calls[0][1]).toBe(transactionClient)
+    expect(createMessageMock.mock.calls[0][1]).toBe(
+      kunTxDouble(transactionClient)
+    )
     expect(createLogMock).toHaveBeenCalledTimes(1)
     // 操作者的 uid 与名字取自会话里的 actor
     expect(createLogMock).toHaveBeenCalledWith({
@@ -286,7 +305,7 @@ describe('handleAppeal approve rating', () => {
   })
 
   it('returns an error and touches nothing when the appeal was already handled', async () => {
-    claimAppealMock.mockResolvedValue({ count: 0 })
+    claimAppealMock.mockResolvedValue(0)
 
     const result = await handleAppeal({ appealId: 1, approve: true }, admin)
 
@@ -297,14 +316,7 @@ describe('handleAppeal approve rating', () => {
 
   // 重试是兜底: 与别的事务互等、被数据库判死锁回滚时重放一遍
   it('replays the transaction when it loses a deadlock', async () => {
-    transactionMock.mockRejectedValueOnce({
-      code: 'P2010',
-      meta: {
-        driverAdapterError: {
-          cause: { kind: 'postgres', originalCode: '40P01' }
-        }
-      }
-    })
+    transactionMock.mockRejectedValueOnce(deadlockDetected())
 
     const result = await handleAppeal({ appealId: 1, approve: true }, admin)
 
@@ -588,7 +600,9 @@ describe('handleAppeal reject', () => {
     )
     // R3: 通知与审计随删除同事务 —— createMessage 收到 tx, admin_log 写在 tx 上
     expect(createMessageMock).toHaveBeenCalledTimes(1)
-    expect(createMessageMock.mock.calls[0][1]).toBe(transactionClient)
+    expect(createMessageMock.mock.calls[0][1]).toBe(
+      kunTxDouble(transactionClient)
+    )
     expect(createMessageMock.mock.calls[0][0].content).toBe(
       APPEAL_RESULT_NOTICE.rejected(MODERATION_CONTENT_TYPE_MAP.rating)
     )
@@ -623,7 +637,9 @@ describe('handleAppeal reject', () => {
     expect(createMessageMock.mock.calls[0][0].content).toBe(
       APPEAL_RESULT_NOTICE.rejectedKept(MODERATION_CONTENT_TYPE_MAP.rating)
     )
-    expect(createMessageMock.mock.calls[0][1]).toBe(transactionClient)
+    expect(createMessageMock.mock.calls[0][1]).toBe(
+      kunTxDouble(transactionClient)
+    )
   })
 
   it('closes the appeal without side effects when the rating is already gone', async () => {
@@ -644,7 +660,7 @@ describe('handleAppeal reject', () => {
 
   it('returns an error and touches nothing when the appeal was already handled', async () => {
     // 认领失败: 整体回滚, 不删不通知, 不留下孤儿 pending 申诉 (R2)
-    claimAppealMock.mockResolvedValue({ count: 0 })
+    claimAppealMock.mockResolvedValue(0)
 
     const result = await handleAppeal({ appealId: 1, approve: false }, admin)
 
@@ -680,7 +696,9 @@ describe('handleAppeal reject', () => {
       expect(createMessageMock.mock.calls[0][0].content).toBe(
         APPEAL_RESULT_NOTICE.rejected(MODERATION_CONTENT_TYPE_MAP.resource)
       )
-      expect(createMessageMock.mock.calls[0][1]).toBe(transactionClient)
+      expect(createMessageMock.mock.calls[0][1]).toBe(
+        kunTxDouble(transactionClient)
+      )
       expect(createLogMock.mock.calls[0][0].data.content).toContain(
         ', 内容已删除'
       )
@@ -749,7 +767,9 @@ describe('handleAppeal reject', () => {
       expect(createMessageMock.mock.calls[0][0].content).toBe(
         APPEAL_RESULT_NOTICE.rejected(MODERATION_CONTENT_TYPE_MAP.comment)
       )
-      expect(createMessageMock.mock.calls[0][1]).toBe(transactionClient)
+      expect(createMessageMock.mock.calls[0][1]).toBe(
+        kunTxDouble(transactionClient)
+      )
       expect(createLogMock.mock.calls[0][0].data.content).toContain(
         ', 内容已删除'
       )
@@ -795,7 +815,7 @@ describe('handleAppeal reject', () => {
     })
 
     it('does not touch the comment when the appeal was already handled', async () => {
-      claimAppealMock.mockResolvedValue({ count: 0 })
+      claimAppealMock.mockResolvedValue(0)
 
       const result = await handleAppeal({ appealId: 1, approve: false }, admin)
 
@@ -807,14 +827,7 @@ describe('handleAppeal reject', () => {
 
   // 与并发的取消隐藏 / 审核裁决在行锁上互等时, 数据库会判死锁回滚其中一方
   it('replays the transaction when it loses a deadlock', async () => {
-    transactionMock.mockRejectedValueOnce({
-      code: 'P2010',
-      meta: {
-        driverAdapterError: {
-          cause: { kind: 'postgres', originalCode: '40P01' }
-        }
-      }
-    })
+    transactionMock.mockRejectedValueOnce(deadlockDetected())
 
     const result = await handleAppeal({ appealId: 1, approve: false }, admin)
 

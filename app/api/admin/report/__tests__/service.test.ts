@@ -5,11 +5,11 @@ const { findManyMock, countMock } = vi.hoisted(() => ({
   countMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_report: { findMany: findManyMock, count: countMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_report: { all: findManyMock, count: countMock }
+  })
+)
 
 import { KUN_MARKDOWN_PROFILES } from '~/server/render/profiles'
 import { getReport } from '~/app/api/admin/report/service'

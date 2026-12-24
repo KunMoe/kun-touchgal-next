@@ -65,9 +65,9 @@ const HOME_NSFW_KEY = 'home:v3:1f035bb8804256f0' // sha1('nsfw:')
 const HOME_TTL = 60
 
 const homeQueries = (game: object, status: object) => [
-  { call: 'game.findMany', where: game },
+  { call: 'game.all', where: game },
   {
-    call: 'game_resource.findMany',
+    call: 'game_resource.all',
     where: { game, section: 'patch', ...status }
   }
 ]

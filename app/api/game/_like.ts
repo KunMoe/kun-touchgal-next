@@ -4,7 +4,7 @@ import { createDedupMessage } from '~/server/message/message'
 import { invalidateUserSession } from '~/server/auth/sessionCache'
 import { invalidateUnread } from '~/server/message/unread/cache'
 import type { KunTx } from '~/prisma/index'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunFilter } from '~/prisma/builder'
 import type { KunTxContext } from '~/server/db/tx'
 import type { ContentDecision, ContentViewer } from '~/utils/content/policy'
 import type { CreateMessageType } from '~/types/api/message'
@@ -28,15 +28,13 @@ export interface LikeTarget<Row extends { id: number; user_id: number }> {
   notFound: string
   // 碰点赞行之前要钉住的行 (事务的第一条语句); 目标已被删掉就在这里 ctx.fail
   pin?(ctx: KunTxContext, row: Row): Promise<void>
-  insertLike(tx: KunTx, uid: number, row: Row): Promise<{ count: number }>
-  deleteLike(tx: KunTx, uid: number, row: Row): Promise<{ count: number }>
+  // 返回真正插入 / 删除的行数
+  insertLike(tx: KunTx, uid: number, row: Row): Promise<number>
+  deleteLike(tx: KunTx, uid: number, row: Row): Promise<number>
   // 给作者的通知。类型、发信人与收件人由流程补上, 描述符写不错
   notice(row: Row): { content: string; link: string }
   // 取消点赞时按什么认出这条赞的通知, 与类型、发信人、收件人一起作删除条件。缺省按 link
-  noticeMatch?(
-    row: Row,
-    notice: CreateMessageType
-  ): Prisma.user_messageWhereInput
+  noticeMatch?(row: Row, notice: CreateMessageType): KunFilter<'user_message'>
   // 必填: 每种目标都要对自己的共享缓存表态 (没有的写空实现), 漏了编译不过。
   // 在事务回调里登记 (ctx.afterCommit / recordKunChanges), 提交之后执行
   invalidate(ctx: KunTxContext, row: Row): void
@@ -67,7 +65,7 @@ export const setLike = async <Row extends { id: number; user_id: number }>(
     ...target.notice(row)
   }
 
-  // createMany(skipDuplicates) / deleteMany 使并发的同一意图不会触发 P2002/P2025
+  // 点赞行的插入跳过已存在的 (onConflict: 'skip'), 删除按条件: 并发的同一意图不会撞唯一约束
   const response = await kunTx(
     target.name,
     async (ctx) => {
@@ -75,22 +73,25 @@ export const setLike = async <Row extends { id: number; user_id: number }>(
       await target.pin?.(ctx, row)
 
       if (isLike) {
-        const { count } = await target.insertLike(tx, uid, row)
+        const count = await target.insertLike(tx, uid, row)
         if (count > 0) {
           await createDedupMessage(notice, tx)
           await creditPoints(tx, row.user_id, 'like_received')
         }
       } else {
-        const { count } = await target.deleteLike(tx, uid, row)
+        const count = await target.deleteLike(tx, uid, row)
         if (count > 0) {
-          await tx.user_message.deleteMany({
-            where: {
+          await tx.orm.public.user_message
+            .where({
               type: 'like',
               sender_id: uid,
-              recipient_id: row.user_id,
-              ...(target.noticeMatch?.(row, notice) ?? { link: notice.link })
-            }
-          })
+              recipient_id: row.user_id
+            })
+            .where(
+              target.noticeMatch?.(row, notice) ??
+                ((message) => message.link.eq(notice.link))
+            )
+            .deleteAndCount()
           await reverseCredit(tx, row.user_id, 'like_received')
         }
       }
@@ -98,7 +99,7 @@ export const setLike = async <Row extends { id: number; user_id: number }>(
 
       return isLike
     },
-    { violations: { P2003: target.notFound } }
+    { violations: { foreignKey: target.notFound } }
   )
 
   if (typeof response === 'string') {

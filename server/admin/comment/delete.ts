@@ -51,13 +51,9 @@ export const deleteComment = async (
   input: z.infer<typeof adminDeleteCommentSchema>,
   actor: KunActor
 ) => {
-  const comments = await prisma.game_comment.findMany({
-    where: {
-      id: {
-        in: input.commentIds
-      }
-    }
-  })
+  const comments = await prisma.orm.public.game_comment
+    .where((comment) => comment.id.in(input.commentIds))
+    .all()
   if (!comments.length) {
     return '未找到对应的评论'
   }

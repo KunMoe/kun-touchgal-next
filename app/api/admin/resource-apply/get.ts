@@ -1,7 +1,10 @@
 import * as z from 'zod'
+import { and, or } from '@prisma/orm-postgres/orm-client'
 import { prisma } from '~/prisma/index'
 import { adminResourceApplyPaginationSchema } from '~/validations/admin'
+import { containsPattern } from '~/server/db/likePattern'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import {
   adminResourceInclude,
   toAdminResource
@@ -13,41 +16,25 @@ export const getGameResourceApply = async (
 ) => {
   const { search } = input
 
-  const whereBase = {
-    status: RESOURCE_STATUS.awaitingApproval
-  } as const
-
-  const where = search
-    ? {
-        ...whereBase,
-        links: {
-          some: {
-            OR: [
-              {
-                content: {
-                  contains: search,
-                  mode: 'insensitive' as const
-                }
-              },
-              {
-                hash: {
-                  contains: search,
-                  mode: 'insensitive' as const
-                }
-              }
-            ]
-          }
-        }
+  const matched = prisma.orm.public.game_resource
+    .where({ status: RESOURCE_STATUS.awaitingApproval })
+    .where((resource) => {
+      if (!search) {
+        return and()
       }
-    : whereBase
+
+      const pattern = containsPattern(search)
+      return resource.links.some((link) =>
+        or(link.content.ilike(pattern), link.hash.ilike(pattern))
+      )
+    })
 
   const [data, total] = await Promise.all([
-    prisma.game_resource.findMany({
-      where,
-      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
-      include: adminResourceInclude
-    }),
-    prisma.game_resource.count({ where })
+    matched
+      .with(adminResourceInclude)
+      .with(kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]))
+      .all(),
+    kunCount(matched)
   ])
 
   const resources = data.map(toAdminResource)

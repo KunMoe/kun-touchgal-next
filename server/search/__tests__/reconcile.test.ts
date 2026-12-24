@@ -18,9 +18,11 @@ const {
   enqueueBatchMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { game: { findMany: gameFindManyMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { all: gameFindManyMock }
+  })
+)
 
 vi.mock('~/lib/meilisearch', () => ({
   getMeiliClient: getMeiliClientMock
@@ -50,6 +52,8 @@ import {
   reconcileSearchIndex
 } from '~/server/search/reconcile'
 
+const tagLink = (name: string) => ({ id: 101, tag: { id: 1, name } })
+
 // 文档用真实的构建器, 摘要也是真算的: 判定「过时」的依据正是它
 const payload = (
   id: number,
@@ -77,7 +81,7 @@ const payload = (
   created: new Date('2024-01-01T00:00:00Z'),
   resource_update_time: new Date('2024-01-01T00:00:00Z'),
   alias: [],
-  tag: [{ tag: { id: 1, name: '恋爱' } }],
+  tag: [tagLink('恋爱')],
   company: [],
   rating_stat: null,
   ...overrides
@@ -135,8 +139,8 @@ describe('detectSearchDrift 只读检测', () => {
       { id: { gt: 2 } },
       { id: { gt: 3 } }
     ])
-    expect(gameFindManyMock.mock.calls[0][0].orderBy).toEqual({ id: 'asc' })
-    expect(gameFindManyMock.mock.calls[0][0].take).toBe(1000)
+    expect(gameFindManyMock.mock.calls[0][0].orderBy).toEqual([{ id: 'asc' }])
+    expect(gameFindManyMock.mock.calls[0][0].limit).toBe(1000)
     expect(getDocumentsMock.mock.calls[0][0]).toMatchObject({
       fields: ['id', 'docHash'],
       limit: 1000,
@@ -169,12 +173,7 @@ describe('detectSearchDrift 只读检测', () => {
       { id: 3 },
       { id: 9, docHash: 'orphan' }
     ])
-    pgBatches([
-      same,
-      payload(2, { tag: [{ tag: { id: 1, name: '纯爱' } }] }),
-      legacy,
-      fresh
-    ])
+    pgBatches([same, payload(2, { tag: [tagLink('纯爱')] }), legacy, fresh])
 
     const drift = await detectSearchDrift()
 
@@ -200,7 +199,7 @@ describe('detectSearchDrift 只读检测', () => {
     indexHas([{ id: 1, docHash: await hashOf(indexed) }])
     pgBatches([
       payload(1, {
-        company: [{ company: { id: 3, name: 'Yuzusoft' } }],
+        company: [{ id: 203, company: { id: 3, name: 'Yuzusoft' } }],
         alias: [{ name: '别名' }]
       })
     ])

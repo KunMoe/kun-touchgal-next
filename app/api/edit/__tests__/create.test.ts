@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 import sharp from 'sharp'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { uniqueViolation } from '~/prisma/__tests__/support/dbErrors'
 
 const {
   uploadImageToS3Mock,
@@ -45,9 +46,9 @@ const {
 const transactionClient = {
   game: { create: gameCreateMock },
   game_rating_stat: { create: ratingStatCreateMock },
-  game_alias: { createMany: aliasCreateManyMock },
-  user: { update: userUpdateMock },
-  point_ledger: { createMany: ledgerCreateManyMock }
+  game_alias: { createAndCount: aliasCreateManyMock },
+  user: { updateFirst: userUpdateMock },
+  point_ledger: { createAndCount: ledgerCreateManyMock }
 }
 
 vi.mock('~/lib/s3', () => ({
@@ -60,13 +61,15 @@ vi.mock('~/server/storage/s3Outbox', () => ({
   kickS3DeletionDrain: kickS3DeletionDrainMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findFirst: gameFindFirstMock, findUnique: gameFindUniqueMock },
-    $queryRaw: reserveGameIdMock,
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () => {
+  const { firstById, prismaModule } =
+    await import('~/prisma/__tests__/support/prismaDouble')
+  return prismaModule({
+    game: { first: firstById(gameFindUniqueMock, gameFindFirstMock) },
+    query: reserveGameIdMock,
+    transaction: transactionMock
+  })
+})
 
 vi.mock('~/server/search/sync', () => ({
   enqueueSearchOutbox: enqueueSearchOutboxMock,
@@ -258,12 +261,7 @@ describe('createGalgame', () => {
 
   it('预检与 create 之间的并发窗口撞唯一索引时翻成字符串而非 500', async () => {
     const image = await createPng(400, 300)
-    gameCreateMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('unique constraint', {
-        code: 'P2002',
-        clientVersion: 'test'
-      })
-    )
+    gameCreateMock.mockRejectedValue(uniqueViolation())
 
     const res = await createGalgame(
       { ...makeInput(image), steamId: '654321' },
@@ -324,7 +322,7 @@ describe('createGalgame', () => {
     expect(kickS3DeletionDrainMock).not.toHaveBeenCalled()
   }, 30000)
 
-  it('非 P2002 的错误继续抛出', async () => {
+  it('唯一约束违例之外的错误继续抛出', async () => {
     const image = await createPng(400, 300)
     gameCreateMock.mockRejectedValue(new Error('connection lost'))
 
@@ -379,7 +377,10 @@ describe('createGalgame', () => {
     expect(ledgerCreateManyMock.mock.calls).toEqual([
       [{ data: [{ user_id: 1, delta: 3, reason: 'galgame_publish' }] }]
     ])
-    expect(enqueueSearchOutboxMock).toHaveBeenCalledWith(transactionClient, 42)
+    expect(enqueueSearchOutboxMock).toHaveBeenCalledWith(
+      kunTxDouble(transactionClient),
+      42
+    )
     expect(invalidateUserSessionMock).toHaveBeenCalledWith(1)
     expect(processSubmittedExternalDataMock).toHaveBeenCalledTimes(1)
     expect(kickSearchOutboxDrainMock).toHaveBeenCalledTimes(1)

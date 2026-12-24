@@ -23,7 +23,9 @@ import type { RedisContract } from '~/lib/__tests__/redisContract'
 // lib/__tests__/redisContract.ts): 并发里只有一个成功、不续也不丢 TTL、不把删掉的键写回来,
 // 以及输掉并发的请求经真实的 provider 拿到的应答。键都是本用例造的随机 id, 用完删掉
 
-vi.mock('~/prisma/index', () => ({ prisma: {} }))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({})
+)
 // 「读到之后、写回之前键被删掉」要插在 consume 的两步之间: getKv 默认就是真实现
 vi.mock('~/lib/redis', async (importOriginal) => {
   const actual = await importOriginal<typeof import('~/lib/redis')>()

@@ -26,16 +26,17 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 }))
 
 // 写库逻辑内联在路由里, 由 route.test.ts 覆盖; 这里只看闸门放行后是否触达数据库
-vi.mock('~/prisma', () => ({
-  prisma: {
+vi.mock('~/prisma', async () => {
+  const { firstById, prismaModule } =
+    await import('~/prisma/__tests__/support/prismaDouble')
+  return prismaModule({
     game_company: {
-      findFirst: findFirstMock,
-      findUnique: findUniqueMock,
+      first: firstById(findUniqueMock, findFirstMock),
       create: createMock
     },
-    $transaction: transactionMock
-  }
-}))
+    transaction: transactionMock
+  })
+})
 
 vi.mock('~/server/search/sync', () => ({
   enqueueSearchOutboxBatch: enqueueBatchMock,

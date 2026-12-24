@@ -23,8 +23,8 @@ const updateUsername = async (username: string, uid: number) => {
   // (误报余额不足, 此时用户确实已被扣过一次)。形状由 __tests__/route.sql.test.ts 守护
   // (不连库, 升级 Prisma 时随 pnpm test 复验)。
   // 唯一索引兜底并发改名: 上面的查重与写入之间有窗口, 完全同名撞 name 的 @unique, 只差大小写
-  // (Kun / kun 并发) 撞迁移 0018 的 lower(name) 索引, 都是 P2002。撞上之后事务已经中止, 回调里
-  // 接不住, 交给 violations 翻译 (流水表只有自增主键, 这个事务里的 P2002 只可能出自名字)
+  // (Kun / kun 并发) 撞迁移 0018 的 lower(name) 索引, 都是唯一约束违例。撞上之后事务已经中止, 回调里
+  // 接不住, 交给 violations 翻译 (流水表只有自增主键, 这个事务里的唯一约束违例只可能出自名字)
   const renamed = await kunTx(
     'user.rename',
     async ({ tx, fail }) => {
@@ -32,7 +32,7 @@ const updateUsername = async (username: string, uid: number) => {
         fail(POINT_GATE_MESSAGE.rename)
       }
     },
-    { violations: { P2002: USERNAME_TAKEN } }
+    { violations: { unique: USERNAME_TAKEN } }
   )
   if (typeof renamed === 'string') {
     return renamed

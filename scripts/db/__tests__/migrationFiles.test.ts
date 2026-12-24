@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { KUN_DERIVED_COLUMN_CHECKS } from '../lib/derivedColumns'
 import {
+  kunDescribePrismaIssue,
   kunDiffObjects,
-  kunFilterPrismaDiff,
+  kunDropSnapshotStatements,
+  kunFilterPrismaIssues,
   kunParseSnapshot,
   kunRenderSnapshot,
   kunSelectMissingTablesAndColumns
@@ -15,7 +17,7 @@ import {
   kunSplitSqlStatements
 } from '../lib/migrationFiles'
 import { kunLoadMigrationFiles } from '../lib/runtime'
-import type { KunDbObject } from '../lib/drift'
+import type { KunDbObject, KunPrismaIssue } from '../lib/drift'
 import type { KunLedgerRow, KunMigrationFile } from '../lib/migrationFiles'
 
 const parseOk = (fileName: string, content: string): KunMigrationFile => {
@@ -484,69 +486,144 @@ describe('对象快照', () => {
   })
 })
 
-describe('kunFilterPrismaDiff', () => {
-  const allowlist =
-    '-- 已知噪音\nDROP INDEX "game_released_idx";\nCREATE INDEX "game_released_idx" ON "game"("released" text_pattern_ops);\n'
+// 形状取自 prisma db verify --schema-only --strict --json 的真实输出 (8.0.1)
+describe('prisma db verify 的差异', () => {
+  const issue = (
+    path: string,
+    sides: Pick<KunPrismaIssue, 'expected' | 'actual'>
+  ): KunPrismaIssue => ({
+    path: ['database', 'public', ...path.split('/')],
+    ...sides
+  })
+  const registered: KunDbObject[] = [
+    {
+      kind: 'index',
+      name: 'user_name_lower_key',
+      definition: 'CREATE UNIQUE INDEX …'
+    },
+    {
+      kind: 'check',
+      name: 'user_conversation.user_conversation_ends_ordered',
+      definition: 'ALTER TABLE …'
+    },
+    { kind: 'trigger', name: 'game.game_released_sort_trg', definition: '…' }
+  ]
+  const lowerIndex = issue('user/index:user_name_lower_key', {
+    actual: { expression: 'lower(name::text)' }
+  })
+  const orderedEnds = issue(
+    'user_conversation/check:user_conversation_ends_ordered',
+    { actual: { expression: '(user_a_id < user_b_id)' } }
+  )
 
-  it('只剩白名单噪音时两项皆空', () => {
+  it('归快照管的索引与 CHECK 约束报成「多余」时扣掉', () => {
     expect(
-      kunFilterPrismaDiff(
-        '-- DropIndex\nDROP INDEX "game_released_idx";\n\n-- CreateIndex\nCREATE INDEX "game_released_idx" ON "game"("released" text_pattern_ops);\n',
-        allowlist
-      )
-    ).toEqual({ unexpected: [], stale: [] })
+      kunFilterPrismaIssues([lowerIndex, orderedEnds], registered)
+    ).toEqual([])
   })
 
-  it('白名单之外的语句与不再出现的白名单条目分别报告', () => {
-    expect(
-      kunFilterPrismaDiff(
-        'DROP INDEX "game_released_idx";\nALTER TABLE "game" ADD COLUMN "foo" INTEGER;',
-        allowlist
-      )
-    ).toEqual({
-      unexpected: ['ALTER TABLE "game" ADD COLUMN "foo" INTEGER'],
-      stale: [
-        'CREATE INDEX "game_released_idx" ON "game"("released" text_pattern_ops)'
-      ]
+  it('没登记的多余对象照报; 别的表上同名的 CHECK 约束也照报', () => {
+    const unknownIndex = issue('user/index:user_bio_idx', { actual: {} })
+    const sameName = issue('game/check:user_conversation_ends_ordered', {
+      actual: {}
     })
-  })
 
-  it('语句原样返回, 不改动字符串字面量里的空白', () => {
     expect(
-      kunFilterPrismaDiff(
-        `ALTER TABLE "t" ADD COLUMN "c" TEXT NOT NULL DEFAULT 'a  b';`,
-        ''
-      ).unexpected
-    ).toEqual([`ALTER TABLE "t" ADD COLUMN "c" TEXT NOT NULL DEFAULT 'a  b'`])
+      kunFilterPrismaIssues([unknownIndex, lowerIndex, sameName], registered)
+    ).toEqual([unknownIndex, sameName])
   })
 
-  it('空差异 (只有注释) 时白名单条目全部判为过期', () => {
+  it('schema 里声明了、库里缺或对不上的, 与登记的对象同名也照报', () => {
+    const missing = issue('user/index:user_name_lower_key', { expected: {} })
+    const changed = issue('user/index:user_name_lower_key', {
+      expected: {},
+      actual: {}
+    })
+
+    expect(kunFilterPrismaIssues([missing], registered)).toEqual([missing])
+    expect(kunFilterPrismaIssues([changed], registered)).toEqual([changed])
+  })
+
+  it('整张表缺失时只留表那一条, 名字是它前缀的别的表不受影响', () => {
+    const table = issue('game_alias', { expected: {} })
+    const other = issue('game_alias_log/column:id', { expected: {} })
+
     expect(
-      kunFilterPrismaDiff('-- This is an empty migration.', allowlist).stale
-    ).toHaveLength(2)
+      kunFilterPrismaIssues(
+        [
+          table,
+          issue('game_alias/column:created', { expected: {} }),
+          issue('game_alias/column:created/default', { expected: {} }),
+          issue('game_alias/index:game_alias_name_idx', { expected: {} }),
+          other
+        ],
+        registered
+      )
+    ).toEqual([table, other])
   })
-})
 
-describe('kunSelectMissingTablesAndColumns', () => {
-  it('只留下建表与加列: 新代码一启动就要用的东西', () => {
-    const createTable = 'CREATE TABLE "t" (\n    "id" SERIAL NOT NULL\n)'
-    const addColumn = 'ALTER TABLE "game" ADD COLUMN     "foo" INTEGER'
-    // Prisma 把同一张表的改动合成一条语句, 加列可能排在删列后面
-    const dropAndAdd =
-      'ALTER TABLE "game" DROP COLUMN "old",\nADD COLUMN     "new" TEXT'
+  it('描述里说清方向', () => {
+    expect(
+      kunDescribePrismaIssue(
+        issue('game/column:foo', {
+          expected: { nodeKind: 'sql-column', name: 'foo', nullable: false }
+        })
+      )
+    ).toBe('缺失 game/column:foo: 应为 {"nullable":false}')
+    expect(
+      kunDescribePrismaIssue(
+        issue('game/column:foo', { actual: { nullable: true } })
+      )
+    ).toBe('多余 game/column:foo: 实际 {"nullable":true}')
+    expect(kunDescribePrismaIssue(issue('game_alias', { expected: {} }))).toBe(
+      '缺失 表 game_alias'
+    )
+    expect(
+      kunDescribePrismaIssue(
+        issue('game/column:foo', {
+          expected: { nullable: false },
+          actual: { nullable: true }
+        })
+      )
+    ).toBe(
+      '不同 game/column:foo: 应为 {"nullable":false}, 实际 {"nullable":true}'
+    )
+  })
+
+  it('只留下缺表与缺列: 新代码一启动就要用的东西', () => {
+    const missingTable = issue('point_ledger', { expected: {} })
+    const missingColumn = issue('game/column:foo', { expected: {} })
 
     expect(
       kunSelectMissingTablesAndColumns([
-        createTable,
-        'ALTER TABLE "game" DROP COLUMN "legacy"',
-        addColumn,
-        'ALTER TABLE "game" ALTER COLUMN "name" SET NOT NULL',
-        'CREATE UNIQUE INDEX "game_name_key" ON "game"("name")',
-        'DROP TABLE "gone"',
-        dropAndAdd,
-        'ALTER TABLE "a" ADD CONSTRAINT "a_b_fkey" FOREIGN KEY ("b") REFERENCES "b"("id")'
+        missingTable,
+        missingColumn,
+        issue('game/column:legacy', { actual: {} }),
+        issue('game/column:name', { expected: {}, actual: {} }),
+        issue('game/column:name/default', { expected: {} }),
+        issue('game/index:game_name_key', { expected: {} }),
+        issue('gone', { actual: {} }),
+        issue('a/foreign-key:b->public.b(id)', { expected: {} })
       ])
-    ).toEqual([createTable, addColumn, dropAndAdd])
+    ).toEqual([missingTable, missingColumn])
+  })
+
+  it('改动语句里去掉「删掉归快照管的对象」, 其余原样保留', () => {
+    const addColumn =
+      'ALTER TABLE "public"."game" ADD COLUMN "note" text DEFAULT \'a  b\''
+    const dropOther = 'DROP INDEX "public"."user_bio_idx"'
+
+    expect(
+      kunDropSnapshotStatements(
+        [
+          'DROP INDEX "public"."user_name_lower_key"',
+          addColumn,
+          'ALTER TABLE "public"."user_conversation" DROP CONSTRAINT "user_conversation_ends_ordered"',
+          dropOther
+        ],
+        registered
+      )
+    ).toEqual([addColumn, dropOther])
   })
 })
 

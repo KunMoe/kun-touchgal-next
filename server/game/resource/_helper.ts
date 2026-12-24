@@ -6,7 +6,9 @@ import { acquireKvLock, releaseKvLock } from '~/lib/redis'
 import { prisma } from '~/prisma/index'
 import type { KunTx } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
+import { kunList } from '~/server/db/lists'
 import { lockGameRows } from '~/server/db/locks'
+import { kunExisting } from '~/server/db/rows'
 import {
   enqueueS3Deletion,
   kickS3DeletionDrain
@@ -61,16 +63,15 @@ export const bindUploadedResource = async (
     }
     const actualSize = verified.size
     const fileSizeMB = Number((actualSize / (1024 * 1024)).toFixed(3))
-    const quota = await prisma.user.updateMany({
-      where: {
-        id: uid,
-        daily_upload_size: {
-          lte: RESOURCE_DAILY_UPLOAD_LIMIT_MB - fileSizeMB
-        }
-      },
-      data: { daily_upload_size: { increment: fileSizeMB } }
-    })
-    if (quota.count === 0) {
+    const charged = await prisma.orm.public.user
+      .where({ id: uid })
+      .where((user) =>
+        user.daily_upload_size.lte(RESOURCE_DAILY_UPLOAD_LIMIT_MB - fileSizeMB)
+      )
+      .updateAndCount((user, { fns }) => ({
+        daily_upload_size: fns.add(user.daily_upload_size, fileSizeMB)
+      }))
+    if (charged === 0) {
       await discardStagedUpload(token, meta)
       return RESOURCE_DAILY_UPLOAD_LIMIT_ERROR
     }
@@ -93,14 +94,12 @@ export const bindUploadedResource = async (
           )
         )
       )
-      await prisma.user
-        .updateMany({
-          where: {
-            id: uid,
-            daily_upload_size: { gte: fileSizeMB }
-          },
-          data: { daily_upload_size: { decrement: fileSizeMB } }
-        })
+      await prisma.orm.public.user
+        .where({ id: uid })
+        .where((user) => user.daily_upload_size.gte(fileSizeMB))
+        .updateAndCount((user, { fns }) => ({
+          daily_upload_size: fns.subtract(user.daily_upload_size, fileSizeMB)
+        }))
         .catch((refundError) =>
           kunLog(
             'upload.quota_refund_failed',
@@ -134,10 +133,10 @@ export const cleanupResourceCommentNotifications = async (
   resourceId: number | number[]
 ): Promise<number[]> => {
   const resourceIds = Array.isArray(resourceId) ? resourceId : [resourceId]
-  const comments = await tx.game_comment.findMany({
-    where: { resource_id: { in: resourceIds } },
-    select: { id: true }
-  })
+  const comments = await tx.orm.public.game_comment
+    .where((comment) => comment.resource_id.in(resourceIds))
+    .select('id')
+    .all()
   if (comments.length === 0) {
     return []
   }
@@ -209,24 +208,21 @@ const recalcGameTypeLocked = async (
   // 调用方若在此之前改过资源的 status / 删过公开资源, 计数触发器已经拿到这把锁, 这里只是重入
   await lockGameRows(tx, [gameId])
 
-  const resources = await tx.game_resource.findMany({
-    where: { game_id: gameId, status: RESOURCE_STATUS.public },
-    select: { type: true, language: true, platform: true }
-  })
+  const resources = await tx.orm.public.game_resource
+    .where({ game_id: gameId, status: RESOURCE_STATUS.public })
+    .select('type', 'language', 'platform')
+    .all()
 
-  const types = [...new Set(resources.flatMap((r) => r.type))]
-  const languages = [...new Set(resources.flatMap((r) => r.language))]
-  const platforms = [...new Set(resources.flatMap((r) => r.platform))]
+  const types = [...new Set(resources.flatMap((r) => kunList(r.type)))]
+  const languages = [...new Set(resources.flatMap((r) => kunList(r.language)))]
+  const platforms = [...new Set(resources.flatMap((r) => kunList(r.platform)))]
 
-  const game = await tx.game.update({
-    where: { id: gameId },
-    data: {
-      type: { set: types },
-      language: { set: languages },
-      platform: { set: platforms }
-    },
-    select: { unique_id: true }
-  })
+  const game = kunExisting(
+    await tx.orm.public.game
+      .where({ id: gameId })
+      .select('unique_id')
+      .updateFirst({ type: types, language: languages, platform: platforms })
+  )
 
   // 缓存失效移出事务: 事务内删 Redis 会 (1) 提交前失效、并发读回填旧值、提交后无二次
   // 删致旧值滞留至 TTL; (2) Redis 故障回滚本应只依赖 PostgreSQL 的写入. 返回 unique_id

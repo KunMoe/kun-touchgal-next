@@ -7,10 +7,10 @@ export const GET = kunRoute.get({
   capability: 'admin.access',
   input: adminGetFullCommentSchema,
   handler: async ({ input }) => {
-    const comment = await prisma.game_comment.findUnique({
-      where: { id: input.commentId },
-      select: { content: true }
-    })
+    const comment = await prisma.orm.public.game_comment
+      .where({ id: input.commentId })
+      .select('content')
+      .first()
     if (!comment) {
       return '未找到对应的评论'
     }

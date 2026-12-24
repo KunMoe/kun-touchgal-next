@@ -15,13 +15,11 @@ const getCommentMarkdown = async (
 ) => {
   const { commentId } = input
 
-  const comment = await prisma.game_comment.findFirst({
-    where: { id: commentId, ...commentContainerWhere(viewer) },
-    select: {
-      content: true,
-      is_spoiler: true
-    }
-  })
+  const comment = await prisma.orm.public.game_comment
+    .where({ id: commentId })
+    .where(commentContainerWhere(viewer))
+    .select('content', 'is_spoiler')
+    .first()
 
   // 已删除与对查看者不可见同一文案, 与 PUT 一致, 不泄露存在性;
   // 不能回成功形状的空对象: 客户端会打开空编辑器、剧透开关为关

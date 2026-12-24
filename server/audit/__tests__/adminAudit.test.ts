@@ -7,10 +7,11 @@ import {
 } from '~/server/audit/adminAudit'
 import { ADMIN_LOG_CONTENT_LIMIT, ADMIN_LOG_TYPE_MAP } from '~/constants/admin'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 const fakeDb = () => {
   const create = vi.fn().mockResolvedValue({})
-  return { db: { admin_log: { create } } as never, create }
+  return { db: kunTxDouble({ admin_log: { create } }), create }
 }
 
 const admin = kunTestActor({ uid: 7, role: 4, name: '鲲' })

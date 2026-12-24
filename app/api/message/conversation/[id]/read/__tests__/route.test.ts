@@ -31,16 +31,16 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     user_conversation: {
-      findUnique: conversationFindUniqueMock,
-      updateMany: conversationUpdateManyMock
+      first: conversationFindUniqueMock,
+      updateAndCount: conversationUpdateManyMock
     },
-    $transaction: transactionMock,
-    $queryRaw: queryRawMock
-  }
-}))
+    transaction: transactionMock,
+    query: queryRawMock
+  })
+)
 
 vi.mock('~/app/api/message/unread/service', () => ({
   getUnreadMessageStatus: getUnreadMessageStatusMock
@@ -64,7 +64,7 @@ describe('conversation/[id]/read PUT', () => {
       user_a_id: UID,
       user_b_id: 99
     })
-    conversationUpdateManyMock.mockResolvedValue({ count: 1 })
+    conversationUpdateManyMock.mockResolvedValue(1)
     invalidateUnreadMock.mockResolvedValue(undefined)
     getUnreadMessageStatusMock.mockResolvedValue({
       hasUnreadNotification: false,
@@ -103,9 +103,9 @@ describe('conversation/[id]/read PUT', () => {
     }
   )
 
-  // 会话在读取与清零之间被删掉: 回业务错误而不是 P2025 的 500, 也不失效缓存 (bc731085)
+  // 会话在读取与清零之间被删掉: 回业务错误而不是 500, 也不失效缓存 (bc731085)
   it('条件更新命中 0 行时返回「会话不存在」, 不失效缓存', async () => {
-    conversationUpdateManyMock.mockResolvedValue({ count: 0 })
+    conversationUpdateManyMock.mockResolvedValue(0)
 
     const res = await PUT({} as never, { params })
 
@@ -146,7 +146,7 @@ describe('conversation/[id]/read PUT', () => {
     expect(getUnreadMessageStatusMock).not.toHaveBeenCalled()
   })
 
-  // 越界值裸穿到 Int 主键会让 prisma 抛 P2020, 必须在 handler 就截断
+  // 越界值进了查询, 库会以 22003 拒绝, 必须在 handler 就截断
   it('会话 ID 越过 int4 时拒绝, 不触达 prisma', async () => {
     const res = await PUT({} as never, {
       params: Promise.resolve({ id: '99999999999' })

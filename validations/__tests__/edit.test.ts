@@ -6,7 +6,7 @@ import {
 } from '~/validations/edit'
 
 // game.bangumi_id / steam_id 是 int4 列。仅 max(10) 会放行 2147483648 ~ 9999999999，
-// 这些值进入 Prisma 后抛 P2020 而非业务错误字符串，冒泡成 500
+// 这些值进了查询会被库以 22003 拒绝，不是业务错误字符串，冒泡成 500
 describe('外部 ID 的 int4 范围校验', () => {
   const cases = [
     { schema: gameCreateSchema, schemaName: 'create', field: 'bangumiId' },
@@ -118,7 +118,7 @@ describe('update 标签差量与别名的条数上限', () => {
   })
 })
 
-// game_tag.id 是 int4: 越界的值进了查询抛 P2020, 冒泡成 500
+// game_tag.id 是 int4: 越界的值进了查询会被库以 22003 拒绝, 冒泡成 500
 describe('update removeTagIds 的元素', () => {
   const parse = (value: unknown) =>
     gameUpdateSchema.shape.removeTagIds.safeParse([value])

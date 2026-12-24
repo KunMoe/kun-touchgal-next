@@ -1,6 +1,6 @@
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { kunCount } from '~/server/db/rows'
 import { readModerationHealth } from '~/server/moderation/health'
 import { getKunSiteDayStart } from '~/utils/time'
 import { toKunIsoDateOrNull } from '~/utils/isoDate'
@@ -24,60 +24,59 @@ export const GET = kunRoute.get({
       manualUnsure,
       worker
     ] = await Promise.all([
-      prisma.moderation_task.count({
-        where: { created: { gte: todayStart } }
-      }),
-      prisma.moderation_task.groupBy({
-        by: ['status'],
-        where: { created: { gte: windowStart } },
-        _count: { _all: true }
-      }),
-      prisma.moderation_task.aggregate({
-        where: { created: { gte: windowStart } },
-        _sum: { tokens_in: true, tokens_out: true }
-      }),
+      kunCount(
+        prisma.orm.public.moderation_task.where((task) =>
+          task.created.gte(todayStart)
+        )
+      ),
+      prisma.orm.public.moderation_task
+        .where((task) => task.created.gte(windowStart))
+        .groupBy('status')
+        .aggregate((aggregate) => ({ total: aggregate.count() })),
+      prisma.orm.public.moderation_task
+        .where((task) => task.created.gte(windowStart))
+        .aggregate((aggregate) => ({
+          tokensIn: aggregate.sum('tokens_in'),
+          tokensOut: aggregate.sum('tokens_out')
+        })),
       // 下面两项看的是仍然挂着的任务, 不限 30 天: 待审核与转人工的行很少, 走
       // [status, next_attempt] 索引。车道被暂停时任务不转人工而是留在待审核, 所以
       // 「最早一条等了多久」是队列有没有在动的直接信号
-      prisma.moderation_task.aggregate({
-        where: { status: 'pending' },
-        _min: { created: true }
-      }),
-      prisma.moderation_task.groupBy({
-        by: ['failure_kind'],
-        where: { status: 'manual' },
-        _count: { _all: true }
-      }),
+      prisma.orm.public.moderation_task
+        .where({ status: 'pending' })
+        .aggregate((aggregate) => ({ created: aggregate.min('created') })),
+      prisma.orm.public.moderation_task
+        .where({ status: 'manual' })
+        .groupBy('failure_kind')
+        .aggregate((aggregate) => ({ total: aggregate.count() })),
       // 没有失败类别的转人工任务分两种: 有裁决的是 AI 拿不准 (m=1); 没有裁决的是
       // 引入失败类别之前转人工的, 原因只在 reject_reason 里
-      prisma.moderation_task.count({
-        where: {
-          status: 'manual',
-          failure_kind: '',
-          verdict: { not: Prisma.DbNull }
-        }
-      }),
+      kunCount(
+        prisma.orm.public.moderation_task
+          .where({ status: 'manual', failure_kind: '' })
+          .where((task) => task.verdict.isNotNull())
+      ),
       readModerationHealth()
     ])
 
     const stats: AdminModerationStats = {
       todayTotal,
       statusCounts: Object.fromEntries(
-        statusGroups.map((group) => [group.status, group._count._all])
+        statusGroups.map((group) => [group.status, group.total])
       ),
-      tokensIn: tokenAgg._sum.tokens_in ?? 0,
-      tokensOut: tokenAgg._sum.tokens_out ?? 0,
+      tokensIn: tokenAgg.tokensIn ?? 0,
+      tokensOut: tokenAgg.tokensOut ?? 0,
       worker,
-      oldestPendingAt: toKunIsoDateOrNull(oldestPending._min.created),
+      oldestPendingAt: toKunIsoDateOrNull(oldestPending.created),
       manualKindCounts: Object.fromEntries(
         manualKindGroups
           .filter((group) => group.failure_kind)
-          .map((group) => [group.failure_kind, group._count._all])
+          .map((group) => [group.failure_kind, group.total])
       ),
       manualUnsureCount: manualUnsure,
       manualUnclassifiedCount:
-        (manualKindGroups.find((group) => !group.failure_kind)?._count._all ??
-          0) - manualUnsure
+        (manualKindGroups.find((group) => !group.failure_kind)?.total ?? 0) -
+        manualUnsure
     }
 
     return stats

@@ -7,13 +7,10 @@ const unfollowUser = async (uid: number, currentUserUid: number) => {
     return '您不能取消关注自己'
   }
 
-  // deleteMany 幂等: 关系已在别处被取消时 count 为 0 而非抛 P2025 → 500
-  await prisma.user_follow_relation.deleteMany({
-    where: {
-      follower_id: currentUserUid,
-      following_id: uid
-    }
-  })
+  // 按条件删除, 幂等: 关系已在别处被取消时删 0 行, 不抛错
+  await prisma.orm.public.user_follow_relation
+    .where({ follower_id: currentUserUid, following_id: uid })
+    .deleteAndCount()
 
   return {}
 }

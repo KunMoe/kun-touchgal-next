@@ -35,14 +35,14 @@ jobs:
           node-version-file: .node-version
           cache: 'pnpm'
 
-      # the postinstall hook runs `prisma generate`, which reads KUN_DATABASE_URL
+      # the postinstall hook (`prisma contract emit`) and the steps below load .env
       - name: Copy .env.example to .env
         run: cp .env.example .env
 
       - name: Install dependencies
         run: pnpm install
 
-      - name: Generate prisma client
+      - name: Emit prisma contract
         run: pnpm run prisma:generate
 
       - name: Run ESLint
@@ -96,7 +96,7 @@ jobs:
           node-version-file: .node-version
           cache: 'pnpm'
 
-      # postinstall 钩子会执行 prisma generate, 它要读 .env
+      # postinstall 钩子 (prisma contract emit) 与后面的命令都会加载 .env
       - name: 复制 .env.example 为 .env
         run: cp .env.example .env
 
@@ -146,7 +146,7 @@ jobs:
           node-version-file: .node-version
           cache: 'pnpm'
 
-      # postinstall 钩子会执行 prisma generate, 它要读 .env
+      # postinstall 钩子 (prisma contract emit) 与后面的命令都会加载 .env
       - name: 复制 .env.example 为 .env
         run: cp .env.example .env
 
@@ -181,6 +181,7 @@ jobs:
           server/db/__tests__/tx.db.test.ts
           server/db/__tests__/locks.db.test.ts
           server/db/__tests__/lockOrder.db.test.ts
+          server/db/__tests__/offsetPage.db.test.ts
           app/api/edit/__tests__/create.db.test.ts
           app/api/edit/__tests__/manualTag.db.test.ts
           app/api/edit/__tests__/update.db.test.ts

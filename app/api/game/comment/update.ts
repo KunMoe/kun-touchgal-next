@@ -25,16 +25,11 @@ export const updateComment = async (
 ) => {
   const { commentId, content, isSpoiler } = input
 
-  const found = await prisma.game_comment.findUnique({
-    where: { id: commentId },
-    select: {
-      id: true,
-      user_id: true,
-      status: true,
-      content: true,
-      resource: { select: { status: true, user_id: true } }
-    }
-  })
+  const found = await prisma.orm.public.game_comment
+    .where({ id: commentId })
+    .select('id', 'user_id', 'status', 'content')
+    .include('resource', (resource) => resource.select('status', 'user_id'))
+    .first()
   const pendingTask =
     !!found &&
     pendingTaskBlocks(actor) &&
@@ -81,11 +76,11 @@ export const updateComment = async (
     }
 
     // 读回这一行, 与评论分页同一份投影: 响应会被前端整条换进评论树。status 是这次编辑
-    // 写入之后的 (被审核拦截时已转待审核); 计数按行自己的 game_id 过滤 (取自行锁下)
-    const written = await ctx.tx.game_comment.findUniqueOrThrow({
-      where: { id: commentId },
-      select: commentWriteSelect(row.game_id, actor.uid)
-    })
+    // 写入之后的 (被审核拦截时已转待审核)
+    const written = await ctx.tx.orm.public.game_comment
+      .where({ id: commentId })
+      .with(commentWriteSelect(actor.uid))
+      .firstOrThrow()
     return toWrittenComment(ctx.tx, written, prepared.content_html)
   })
 }

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { kunModels } from '~/prisma/builder'
+import { whereOf } from '~/prisma/__tests__/support/queryShape'
 import {
   PUBLIC_VISIBILITY,
   toCacheVariant,
@@ -13,8 +15,11 @@ import {
 const LIMITS: (ContentLimit | null)[] = ['sfw', 'nsfw', null]
 
 const blockedWhere = (ids: number[]) => ({
-  NOT: { tag: { some: { tag_id: { in: ids } } } }
+  tag: { none: { tag_id: { in: ids } } }
 })
+
+const gameWhereOf = (visibility: GameVisibility) =>
+  whereOf(kunModels.game, toGameWhere(visibility))
 
 describe('toGameWhere', () => {
   it.each([
@@ -22,24 +27,24 @@ describe('toGameWhere', () => {
     ['nsfw', { content_limit: 'nsfw' }],
     [null, {}]
   ] as const)('分级 %s 且无屏蔽标签', (contentLimit, expected) => {
-    expect(toGameWhere({ contentLimit, blockedTagIds: [] })).toEqual(expected)
+    expect(gameWhereOf({ contentLimit, blockedTagIds: [] })).toEqual(expected)
   })
 
-  it('屏蔽标签升序进 NOT, 不改动传入的数组', () => {
+  it('屏蔽标签按升序排除, 不改动传入的数组', () => {
     const blockedTagIds = [3, 1, 2]
 
-    expect(toGameWhere({ contentLimit: 'sfw', blockedTagIds })).toEqual({
+    expect(gameWhereOf({ contentLimit: 'sfw', blockedTagIds })).toEqual({
       content_limit: 'sfw',
       ...blockedWhere([1, 2, 3])
     })
-    expect(toGameWhere({ contentLimit: null, blockedTagIds })).toEqual(
+    expect(gameWhereOf({ contentLimit: null, blockedTagIds })).toEqual(
       blockedWhere([1, 2, 3])
     )
     expect(blockedTagIds).toEqual([3, 1, 2])
   })
 
   it('未登录视角是 sfw 且不带屏蔽标签', () => {
-    expect(toGameWhere(PUBLIC_VISIBILITY)).toEqual({ content_limit: 'sfw' })
+    expect(gameWhereOf(PUBLIC_VISIBILITY)).toEqual({ content_limit: 'sfw' })
   })
 
   // 它是所有游客共用的同一个对象: 被原地改掉会影响此后每一个游客
@@ -116,7 +121,7 @@ describe('toCacheVariant', () => {
     }
 
     expect(toCacheVariant(handBuilt)).toBe('all:')
-    expect(toGameWhere(handBuilt.visibility)).toEqual({})
+    expect(gameWhereOf(handBuilt.visibility)).toEqual({})
   })
 })
 

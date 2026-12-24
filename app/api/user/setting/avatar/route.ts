@@ -4,6 +4,7 @@ import { kunServerEnv } from '~/config/env.server'
 import { KUN_BODY_BUDGET } from '~/constants/bodyBudget'
 import { prisma } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
+import { kunExisting } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
 import { avatarSchema } from '~/validations/user'
 import { purgeCloudflareCache } from '~/server/cdn/purgeCloudflareCache'
@@ -40,9 +41,10 @@ const purgeCache = async (uid: number) => {
 
 const updateUserAvatar = async (actor: KunActor, avatar: ArrayBuffer) => {
   const { uid } = actor
-  const user = await prisma.user.findUnique({
-    where: { id: uid }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: uid })
+    .select('id')
+    .first()
   if (!user) {
     return '用户未找到'
   }
@@ -92,10 +94,12 @@ const updateUserAvatar = async (actor: KunActor, avatar: ArrayBuffer) => {
       nonce
     )
     const failure = await kunTx('avatar.submit', async ({ tx }) => {
-      await tx.user.update({
-        where: { id: uid },
-        data: { avatar_status: 1 }
-      })
+      kunExisting(
+        await tx.orm.public.user
+          .where({ id: uid })
+          .select('id')
+          .updateFirst({ avatar_status: 1 })
+      )
       await createModerationTask(
         {
           contentType: 'avatar',
@@ -124,13 +128,12 @@ const updateUserAvatar = async (actor: KunActor, avatar: ArrayBuffer) => {
     return { avatar: pendingLink, pending: true }
   }
 
-  await prisma.user.update({
-    where: { id: uid },
-    data: {
-      avatar: imageLink,
-      avatar_status: 0
-    }
-  })
+  kunExisting(
+    await prisma.orm.public.user
+      .where({ id: uid })
+      .select('id')
+      .updateFirst({ avatar: imageLink, avatar_status: 0 })
+  )
 
   if (moderation.queue) {
     // dryRun: 头像直接生效, 任务仅记录 AI 裁决用于校准; 正式 key 会被后续上传覆盖,

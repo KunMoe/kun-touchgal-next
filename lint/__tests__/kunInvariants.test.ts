@@ -1,12 +1,12 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
 import { describe, expect, it } from 'vitest'
 import eslintConfig from '../../eslint.config.mjs'
 import {
-  CONTENT_RELATION_FIELDS,
+  TYPED_EXAMPLE_FILE,
   KUN_INVARIANTS,
   createKunInvariantRule
 } from '../kunInvariants.mjs'
@@ -18,11 +18,15 @@ const SELF = 'lint/__tests__/kunInvariants.test.ts'
 const TIMEOUT = 60_000
 
 // 样例路径多数是虚构的 (磁盘上没有这些文件), 类型服务找不到它们, 开着类型块连解析都过不了。
-// 不变量规则只看语法, 所以本文件的每个 ESLint 实例都把类型块关掉 (见 lint/kunTypeAware.mjs)
+// 多数不变量只看语法, 所以用一个关掉类型块的 ESLint 实例 (见 lint/kunTypeAware.mjs)
 const eslint = new ESLint({
   cwd: repoRoot,
   overrideConfig: [kunWithoutTypeInfo]
 })
+// 按类型认 Prisma 调用的几条 (样例落在 TYPED_EXAMPLE_FILE 这个真实的文件上) 用线上的配置原样跑
+const typedEslint = new ESLint({ cwd: repoRoot })
+const linterFor = (file: string) =>
+  file === TYPED_EXAMPLE_FILE ? typedEslint : eslint
 
 const reportsOf = async (
   linter: ESLint,
@@ -32,6 +36,12 @@ const reportsOf = async (
 ) => {
   const [result] = await linter.lintText(`${code}\n`, { filePath: file })
   return result.messages.filter((message) => message.ruleId === ruleId)
+}
+
+// 这条规则管不管某个路径 (files / ignores); 路径可以是虚构的
+const isEnforcedAt = async (id: string, file: string) => {
+  const config = await eslint.calculateConfigForFile(file)
+  return config?.rules?.[`kun/${id}`]?.[0] === 2
 }
 
 // 已跟踪与未跟踪 (未被 gitignore) 的非 md 文件; 无命中时 git grep 以 1 退出
@@ -64,23 +74,6 @@ const grepRepo = (needle: string) => {
   }
 }
 
-// prisma/schema 里每个模型的字段: 名字与类型 (列表类型去掉 []、可空去掉 ?)
-const schemaFields = () => {
-  const schemaDir = join(repoRoot, 'prisma/schema')
-  const schema = readdirSync(schemaDir)
-    .filter((file) => file.endsWith('.prisma'))
-    .map((file) => readFileSync(join(schemaDir, file), 'utf-8'))
-    .join('\n')
-  return [...schema.matchAll(/^model\s+(\w+)\s*\{([\s\S]*?)^\}/gm)]
-    .flatMap(([, model, body]) =>
-      body.split('\n').map((line) => {
-        const match = line.split('//')[0].match(/^\s*(\w+)\s+(\w+)/)
-        return match ? { model, name: match[1], type: match[2] } : null
-      })
-    )
-    .filter((field) => field !== null)
-}
-
 describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
   it('id 唯一且都以 inv- 开头', () => {
     const ids = KUN_INVARIANTS.map((inv) => inv.id)
@@ -91,15 +84,16 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
   it.each(KUN_INVARIANTS)(
     '$id: bad 样例必报, good 样例 0 报',
     async ({ id, examples }) => {
+      const linter = linterFor(examples.file)
       expect(examples.bad.length).toBeGreaterThan(0)
       for (const bad of examples.bad) {
-        const reports = await reportsOf(eslint, bad, examples.file, `kun/${id}`)
+        const reports = await reportsOf(linter, bad, examples.file, `kun/${id}`)
         expect(reports.length, `bad 样例未报出: ${bad}`).toBeGreaterThan(0)
         expect(reports[0].message).toContain(id)
       }
       for (const good of examples.good) {
         const reports = await reportsOf(
-          eslint,
+          linter,
           good,
           examples.file,
           `kun/${id}`
@@ -118,51 +112,26 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     }
   )
 
-  // inv-content-05/06 按字段名认嵌套写: 名单须等于 schema 里指向三张内容表的关系字段名,
-  // 且这些名字不能在别的模型上指向别的表 (否则同名的非内容关系会被误报, 或得另想办法区分)
-  it('内容表关系字段名单与 prisma/schema 一致且无歧义', () => {
-    const fields = schemaFields()
-    const content = new Set(['game_comment', 'game_rating', 'game_resource'])
-    const names = [
-      ...new Set(
-        fields.filter((field) => content.has(field.type)).map((f) => f.name)
-      )
-    ].sort()
+  // 按类型认 Prisma 调用的几条在没有类型信息时必须抛错, 不能悄悄不报 (那样 lint 照样全绿)。
+  // 上面那个实例能跑, 是因为 kunWithoutTypeInfo 的 settings 明说了这里只试别的规则
+  it('按类型执法的规则拿不到类型信息时抛错', async () => {
+    const { languageOptions } = kunWithoutTypeInfo
+    const untyped = new ESLint({
+      cwd: repoRoot,
+      overrideConfig: [{ files: ['**/*.ts'], languageOptions }],
+      ruleFilter: ({ ruleId }) => ruleId === 'kun/inv-content-05'
+    })
 
-    expect(names).toEqual([...CONTENT_RELATION_FIELDS].sort())
-    expect(
-      fields
-        .filter(
-          (field) => names.includes(field.name) && !content.has(field.type)
-        )
-        .map((field) => `${field.model}.${field.name}: ${field.type}`)
-    ).toEqual([])
+    await expect(
+      untyped.lintText('export const a = 1\n', { filePath: TYPED_EXAMPLE_FILE })
+    ).rejects.toThrow('kun/inv-content-05 需要类型信息')
   })
 
-  // 按表归属的规则 (inv-audit-01、inv-points-02) 认嵌套写时只认与表同名的关系字段: 指向这两张表的
-  // 关系字段起了别的名字 (ledger point_ledger[]), 经它的嵌套写 ({ ledger: { create … } }) 就看不见了
-  it('指向按表归属的表的关系字段都与表同名', () => {
-    const owned = ['admin_log', 'point_ledger']
-    const relations = schemaFields().filter((field) =>
-      owned.includes(field.type)
-    )
-
-    expect(new Set(relations.map((field) => field.type))).toEqual(
-      new Set(owned)
-    )
-    expect(
-      relations
-        .filter((field) => field.name !== field.type)
-        .map((field) => `${field.model}.${field.name}: ${field.type}`)
-    ).toEqual([])
-  })
-
-  // 测试做不了生产写入, 却常要 mock / 断言这些方法 (inv-content-05/06), 输入夹具也常写
-  // { ...baseInput, role: 2 } (inv-authz-03), 构造操作者要用 kunTestActor (inv-authz-04),
-  // 拼 Cookie 头要写镜像 cookie 的名字 (inv-viewer-02), 路由与页面读取器要放在一起比 (inv-viewer-01),
-  // 索引查询的测试要直接调 queryGalgameIds (inv-search-02), 管理日志的测试要摆数据、断言
-  // admin_log.create 的入参 (inv-audit-01), 流水的测试同样要摆数据、断言 point_ledger.createMany
-  // 的入参 (inv-points-02);
+  // 测试做不了生产写入, 却常要直接摆数据、清数据 (inv-content-05/06、inv-audit-01、inv-points-02),
+  // 输入夹具也常写 { ...baseInput, role: 2 } (inv-authz-03), 构造操作者要用 kunTestActor
+  // (inv-authz-04), 拼 Cookie 头要写镜像 cookie 的名字 (inv-viewer-02), 路由与页面读取器要放在一起比
+  // (inv-viewer-01), 索引查询的测试要直接调 queryGalgameIds (inv-search-02), 编译契约要看没转义的
+  // 模式编译成什么 (inv-db-01);
   // 示例路径不在 __tests__ 下, 上面照常执行
   it.each([
     'inv-content-05',
@@ -179,15 +148,9 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
   ])('%s 不管 __tests__ 下的文件', async (id) => {
     const inv = KUN_INVARIANTS.find((item) => item.id === id)
     expect(inv?.examples.file).not.toContain('__tests__')
-    for (const bad of inv?.examples.bad ?? []) {
-      const reports = await reportsOf(
-        eslint,
-        bad,
-        'app/api/__tests__/kunInvariantExample.test.ts',
-        `kun/${id}`
-      )
-      expect(reports, bad).toEqual([])
-    }
+    expect(
+      await isEnforcedAt(id, 'app/api/__tests__/kunInvariantExample.test.ts')
+    ).toBe(false)
   })
 
   // 浏览器里的 fetch (kunFetch、Cap 的求解请求、Alist 取大小) 由浏览器自己管超时与取消, 不归这条管;
@@ -398,17 +361,9 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
   // 流水的写者只在 server/points。全仓执法: components 下也有服务端组件, scripts 与 migration 下的
   // 一次性脚本同样连着库。作用域收窄、或放行被放宽到 server/ 整个目录, 这条都会变红
   it('inv-points-02 全仓执法, 只放过 server/points 与测试', async () => {
-    const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-points-02')
-    const bad = inv?.examples.bad ?? []
-    const reportsAt = (file: string, code: string) =>
-      reportsOf(eslint, code, file, 'kun/inv-points-02')
-
-    expect(bad.length).toBeGreaterThan(0)
-    for (const code of bad) {
-      expect(await reportsAt('server/points/account.ts', code), code).toEqual(
-        []
-      )
-    }
+    expect(
+      await isEnforcedAt('inv-points-02', 'server/points/account.ts')
+    ).toBe(false)
     for (const file of [
       'app/api/user/moemoepoint/ledger/get.ts',
       'app/api/shop/order/service.ts',
@@ -425,7 +380,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
       'middleware/kunInvariantExample.ts',
       'instrumentation.ts'
     ]) {
-      expect((await reportsAt(file, bad[0])).length, file).toBeGreaterThan(0)
+      expect(await isEnforcedAt('inv-points-02', file), file).toBe(true)
     }
   })
 
@@ -714,14 +669,10 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     ).toBeGreaterThan(0)
   })
 
-  // 管的是查询与查询片段 (共享的 select、分页参数) 能落脚的目录。客户端目录里的 skip 是别的东西
-  // (各种库的选项名), zod 字段表也可能叫这个名字; scripts/ 是批处理, 按主键分批, 也可以用 Prisma 的
-  // 游标写法 (cursor + skip: 1)。写 skip 的只有原语自己。作用域收窄或放宽都会让这条变红
+  // 管的是查询与查询片段能落脚的目录。客户端目录里的 offset 是别的东西; scripts/ 是批处理, 按主键
+  // 分批。写 offset 的只有原语自己。作用域收窄或放宽都会让这条变红
   it('inv-page-01 管服务端目录, 只放过 offsetPage.ts 与测试', async () => {
-    const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-page-01')
-    const [bad] = inv?.examples.bad ?? []
-    const reportsAt = (file: string) =>
-      reportsOf(eslint, bad, file, 'kun/inv-page-01')
+    const enforcedAt = (file: string) => isEnforcedAt('inv-page-01', file)
 
     for (const file of [
       'app/api/kunInvariantExample.ts',
@@ -734,7 +685,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
       'middleware/kunInvariantExample.ts',
       'prisma/kunInvariantExample.ts'
     ]) {
-      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+      expect(await enforcedAt(file), file).toBe(true)
     }
     for (const file of [
       'server/db/offsetPage.ts',
@@ -745,62 +696,29 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
       'validations/kunInvariantExample.ts',
       'scripts/kunInvariantExample.ts'
     ]) {
-      expect(await reportsAt(file), file).toEqual([])
+      expect(await enforcedAt(file), file).toBe(false)
     }
   })
 
-  // 展开之后再写 orderBy 是另一条选择器: 它报的是那个 orderBy, 不是 skip
-  it('inv-page-01 报展开原语之后另写的 orderBy, 不报嵌套的与展开之前没有原语的', async () => {
-    const reportsFor = (code: string) =>
-      reportsOf(
-        eslint,
-        code,
-        'app/api/kunInvariantExample.ts',
-        'kun/inv-page-01'
-      )
-    const call = "kunPageSlice(input, [{ id: 'desc' }])"
-
-    const after = await reportsFor(
-      `export const q = (db: any, input: any) => db.game.findMany({ ...${call}, orderBy: { created: 'desc' } })`
-    )
-    expect(after).toHaveLength(1)
-    // 报在后写的那个 orderBy 上 (第 1 行, 展开之后)
-    expect(after[0].column).toBeGreaterThan(
-      'export const q = (db: any, input: any) => db.game.findMany({ ...'.length
-    )
-
-    for (const code of [
-      `export const q = (db: any, input: any) => db.game.findMany({ ...${call}, include: { alias: { orderBy: { id: 'asc' } } } })`,
-      `export const q = (db: any, input: any) => db.game.findMany({ where: { id: 1 }, ...${call} })`,
-      "export const q = (db: any, rest: any) => db.game.findMany({ ...rest, orderBy: { created: 'desc' } })"
-    ]) {
-      expect(await reportsFor(code), code).toEqual([])
-    }
-  })
-
-  // 裸写 equals + mode: 'insensitive' 全仓执法, 只放过 helper 自身与测试 (编译契约需要直接测原样写法)
-  it('inv-db-01 全仓执法, 只放过 server/db/insensitiveEquals.ts 与测试', async () => {
-    const inv = KUN_INVARIANTS.find((item) => item.id === 'inv-db-01')
-    const [bad] = inv?.examples.bad ?? []
-    const reportsAt = (file: string) =>
-      reportsOf(eslint, bad, file, 'kun/inv-db-01')
-
+  // 模式只能在 likePattern.ts 造, 那里自己不调 .like / .ilike, 所以也不必放行
+  it('inv-db-01 全仓执法, 只放过测试', async () => {
     for (const file of [
       'app/api/edit/duplicate/route.ts',
+      'server/db/likePattern.ts',
       'server/db/kunInvariantExample.ts',
       'server/galgame/kunInvariantExample.ts',
       'scripts/kunInvariantExample.ts',
       'migration/kunInvariantExample.ts',
       'lib/kunInvariantExample.ts'
     ]) {
-      expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
+      expect(await isEnforcedAt('inv-db-01', file), file).toBe(true)
     }
-    for (const file of [
-      'server/db/insensitiveEquals.ts',
-      'prisma/__tests__/compile-contract.test.ts'
-    ]) {
-      expect(await reportsAt(file), file).toEqual([])
-    }
+    expect(
+      await isEnforcedAt(
+        'inv-db-01',
+        'prisma/__tests__/compile-contract.test.ts'
+      )
+    ).toBe(false)
   })
 
   // 这正是不用核心 no-restricted-* 承载不变量的原因: flat config 里后出现的同名规则

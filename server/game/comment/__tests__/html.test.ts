@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { updateManyMock } = vi.hoisted(() => ({ updateManyMock: vi.fn() }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { game_comment: { updateMany: updateManyMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_comment: { updateAndCount: updateManyMock }
+  })
+)
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
@@ -26,7 +28,7 @@ const markdownCommentProcessor = getKunMarkdownProcessor('comment')
 beforeEach(() => {
   vi.stubEnv('REDIS_HOST', '')
   vi.stubEnv('REDIS_PORT', '')
-  updateManyMock.mockResolvedValue({ count: 1 })
+  updateManyMock.mockResolvedValue(1)
 })
 
 afterEach(() => {
@@ -269,9 +271,9 @@ describe('persistCommentHtml', () => {
 
   it('CAS 未命中与写入失败都计入 skipped, 不影响其余行', async () => {
     updateManyMock
-      .mockResolvedValueOnce({ count: 0 })
+      .mockResolvedValueOnce(0)
       .mockRejectedValueOnce(new Error('connection lost'))
-      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce(1)
 
     const result = await persistCommentHtml(
       await Promise.all([1, 2, 3].map(healOf))

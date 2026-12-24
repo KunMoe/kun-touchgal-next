@@ -10,22 +10,42 @@ vi.mock('~/prisma/index', () => rec.module)
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { kunLog } from '~/lib/log.server'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import {
+  deadlockDetected,
+  foreignKeyViolation,
+  serializationFailure,
+  transactionTimeout,
+  uniqueViolation
+} from '~/prisma/__tests__/support/dbErrors'
+import { kunIntArray, kunSql, kunTables } from '~/prisma/builder'
+import { lockingRead } from '~/server/db/__tests__/recordingTransaction'
+import { KunRowMissingError } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
 import { isPrismaTransactionConflict } from '~/server/db/txErrors'
+import type { KunTx } from '~/prisma/createClient'
 
-const deadlock = {
-  code: 'P2010',
-  meta: {
-    driverAdapterError: { cause: { kind: 'postgres', originalCode: '40P01' } }
-  }
-}
+const deadlock = deadlockDetected()
 
-const violation = (code: string) =>
-  new Prisma.PrismaClientKnownRequestError(`violation ${code}`, {
-    code,
-    clientVersion: 'test'
-  })
+// 随便一条写语句
+const touchUser = (tx: KunTx) =>
+  tx.orm.public.user.where({ id: 1 }).select('id').updateFirst({ bio: '' })
+
+const lockRatings = (tx: KunTx, ids: number[]) =>
+  tx.orm.public.game_rating
+    .where((rating) => rating.id.in(ids))
+    .select('id')
+    .orderBy((rating) => rating.id.asc())
+    .forUpdate()
+    .all()
+
+const ratingIds = (ids: number[]) =>
+  kunSql`
+    SELECT id FROM game_rating
+    WHERE id = ANY(${kunIntArray(ids)})
+    ORDER BY id
+  `
+    .returnsRow({ id: kunTables.game_rating.columns.id })
+    .build()
 
 beforeEach(() => {
   rec.reset()
@@ -37,7 +57,7 @@ beforeEach(() => {
 describe('kunTx 提交与回滚', () => {
   it('回调正常返回时提交, 并把返回值交给调用方', async () => {
     const result = await kunTx('probe', async ({ tx }) => {
-      await tx.admin_log.create({ data: { type: 'x' } } as never)
+      await tx.orm.public.admin_log.create({ type: 'x', content: 'y' })
       return { id: 7 }
     })
 
@@ -49,7 +69,7 @@ describe('kunTx 提交与回滚', () => {
 
   it('fail 回滚事务并以消息作为结果', async () => {
     const result = await kunTx('probe', async ({ tx, fail }) => {
-      await tx.user.update({ where: { id: 1 }, data: {} } as never)
+      await touchUser(tx)
       fail('未找到对应的资源')
     })
 
@@ -62,7 +82,7 @@ describe('kunTx 提交与回滚', () => {
   // 「先行的写入随失败一起提交」的老问题
   it('fail 抛出的中止被回调内的 catch 吞掉后仍然回滚', async () => {
     const result = await kunTx('probe', async ({ tx, fail }) => {
-      await tx.user.update({ where: { id: 1 }, data: {} } as never)
+      await touchUser(tx)
       try {
         fail('该资源正在审核中, 暂时无法删除')
       } catch {
@@ -93,7 +113,7 @@ describe('kunTx 提交与回滚', () => {
 
     await expect(
       kunTx('probe', async ({ tx }) => {
-        await tx.user.update({ where: { id: 1 }, data: {} } as never)
+        await touchUser(tx)
         return helper()
       })
     ).rejects.toThrow('[kunTx:probe] 回调返回了字符串')
@@ -122,7 +142,7 @@ describe('kunTx 提交与回滚', () => {
 })
 
 // 这一组在 pnpm typecheck 里生效: 每个 @ts-expect-error 下面的写法必须编译不过。
-// prisma.$transaction 的回调 return 字符串等于提交, kunTx 又会把它当失败返回给调用方
+// prisma.transaction 的回调 return 字符串等于提交, kunTx 又会把它当失败返回给调用方
 describe('kunTx 回调的返回类型', () => {
   it('返回字符串的回调编译不过, 没有值可返回的回调不 return', async () => {
     const failed = Math.random() > 2
@@ -212,7 +232,9 @@ describe('kunTx 失败但提交', () => {
     const result = await kunTx(
       'probe',
       async ({ tx, commitWith, afterCommit, onRollback }) => {
-        await tx.s3_deletion_outbox.createMany({ data: [] } as never)
+        await tx.orm.public.s3_deletion_outbox.createAndCount([
+          { s3_key: 'old' }
+        ])
         afterCommit('cache', committed)
         onRollback('cleanup', rolledBack)
         return commitWith('该资源的链接已被修改, 请刷新后重试')
@@ -222,7 +244,7 @@ describe('kunTx 失败但提交', () => {
 
     expect(result).toBe('该资源的链接已被修改, 请刷新后重试')
     expect(rec.attempts[0].committed).toBe(true)
-    expect(rec.labels()).toEqual(['s3_deletion_outbox.createMany'])
+    expect(rec.labels()).toEqual(['s3_deletion_outbox.createAndCount'])
     expect(committed).toHaveBeenCalledTimes(1)
     expect(rolledBack).not.toHaveBeenCalled()
   })
@@ -317,7 +339,7 @@ describe('kunTx 没有提交时的清理', () => {
   // 事务前就已绑定的对象靠选项里的清理兜底: 拿不到连接时回调根本没有执行,
   // 回调里登记的清理无从谈起
   it('事务没开起来 (回调未执行) 时, 选项里给的清理照样执行', async () => {
-    const startTimeout = { code: 'P2028' }
+    const startTimeout = new Error('timeout exceeded when trying to connect')
     const cleanup = vi.fn()
     const body = vi.fn(async () => {})
     rec.failNextBegin(startTimeout)
@@ -389,32 +411,33 @@ describe('kunTx 没有提交时的清理', () => {
 })
 
 describe('kunTx 违例文案', () => {
-  it.each(['P2002', 'P2003', 'P2025'] as const)(
-    '%s 在表里时回滚并以对应文案作为结果',
-    async (code) => {
-      const committed = vi.fn()
-      const cleanup = vi.fn()
+  it.each([
+    ['unique', uniqueViolation()],
+    ['foreignKey', foreignKeyViolation()],
+    ['rowMissing', new KunRowMissingError()]
+  ] as const)('%s 在表里时回滚并以对应文案作为结果', async (kind, error) => {
+    const committed = vi.fn()
+    const cleanup = vi.fn()
 
-      const result = await kunTx(
-        'probe',
-        async ({ tx, afterCommit, onRollback }) => {
-          afterCommit('cache', committed)
-          onRollback('banner', cleanup)
-          await tx.user.update({ where: { id: 1 }, data: {} } as never)
-          throw violation(code)
-        },
-        { violations: { [code]: `撞了 ${code}` } }
-      )
+    const result = await kunTx(
+      'probe',
+      async ({ tx, afterCommit, onRollback }) => {
+        afterCommit('cache', committed)
+        onRollback('banner', cleanup)
+        await touchUser(tx)
+        throw error
+      },
+      { violations: { [kind]: `撞了 ${kind}` } }
+    )
 
-      expect(result).toBe(`撞了 ${code}`)
-      expect(rec.attempts[0].rolledBack).toBe(true)
-      expect(committed).not.toHaveBeenCalled()
-      expect(cleanup).toHaveBeenCalledTimes(1)
-    }
-  )
+    expect(result).toBe(`撞了 ${kind}`)
+    expect(rec.attempts[0].rolledBack).toBe(true)
+    expect(committed).not.toHaveBeenCalled()
+    expect(cleanup).toHaveBeenCalledTimes(1)
+  })
 
   it('表里没有的违例原样抛出', async () => {
-    const error = violation('P2003')
+    const error = foreignKeyViolation()
 
     await expect(
       kunTx(
@@ -422,13 +445,13 @@ describe('kunTx 违例文案', () => {
         async () => {
           throw error
         },
-        { violations: { P2002: '已存在' } }
+        { violations: { unique: '已存在' } }
       )
     ).rejects.toBe(error)
   })
 
   it('没有 violations 时不翻译', async () => {
-    const error = violation('P2002')
+    const error = uniqueViolation()
 
     await expect(
       kunTx('probe', async () => {
@@ -437,9 +460,12 @@ describe('kunTx 违例文案', () => {
     ).rejects.toBe(error)
   })
 
-  // 与 kunRoute 的兜底同一份判据: 只认 Prisma 已知错误, 不认碰巧带同名 code 的别的异常
-  it('不是 Prisma 已知错误的异常不翻译, 只看类型不看 code 字段', async () => {
-    const error = Object.assign(new Error('fk'), { code: 'P2003' })
+  // 与 kunRoute 的兜底同一份判据: 只认 Prisma 包好的库错误, 不认碰巧带同名字段的别的异常
+  it('不是 Prisma 抛出的库错误不翻译, 只看类型不看 SQLSTATE 字段', async () => {
+    const error = Object.assign(new Error('fk'), {
+      code: '23503',
+      sqlState: '23503'
+    })
 
     await expect(
       kunTx(
@@ -447,7 +473,7 @@ describe('kunTx 违例文案', () => {
         async () => {
           throw error
         },
-        { violations: { P2003: '未找到 Galgame' } }
+        { violations: { foreignKey: '未找到 Galgame' } }
       )
     ).rejects.toBe(error)
   })
@@ -456,9 +482,9 @@ describe('kunTx 违例文案', () => {
     const result = await kunTx(
       'probe',
       async () => {
-        throw violation('P2002')
+        throw uniqueViolation()
       },
-      { retry: 2, violations: { P2002: '已存在' } }
+      { retry: 2, violations: { unique: '已存在' } }
     )
 
     expect(result).toBe('已存在')
@@ -539,8 +565,8 @@ describe('kunTx 提交后副作用', () => {
 
 describe('kunTx 冲突重试', () => {
   it.each([
-    ['P2034', { code: 'P2034' }],
-    ['原生语句的 40P01', deadlock]
+    ['死锁 (40P01)', deadlock],
+    ['序列化失败 (40001)', serializationFailure()]
   ])('%s 在 retry 额度内重放', async (_name, conflict) => {
     let calls = 0
     const result = await kunTx(
@@ -652,8 +678,8 @@ describe('kunTx 冲突重试', () => {
   })
 
   it.each([
-    ['P2002', { code: 'P2002' }],
-    ['P2028', { code: 'P2028' }]
+    ['唯一约束', uniqueViolation()],
+    ['事务超时', transactionTimeout()]
   ])('%s 不重试', async (_name, error) => {
     await expect(
       kunTx(
@@ -669,7 +695,7 @@ describe('kunTx 冲突重试', () => {
 })
 
 describe('kunTx 事务选项', () => {
-  it('没给选项时只向 $transaction 传回调', async () => {
+  it('没给选项时只向 transaction 传回调', async () => {
     await kunTx('probe', async () => {})
 
     expect(rec.attempts[0].options).toBeUndefined()
@@ -683,17 +709,17 @@ describe('kunTx 事务选项', () => {
 
   it('只给 violations / onRollback 时同样只传回调', async () => {
     await kunTx('probe', async () => {}, {
-      violations: { P2002: '已存在' },
+      violations: { unique: '已存在' },
       onRollback: () => {}
     })
 
     expect(rec.attempts[0].options).toBeUndefined()
   })
 
-  it('timeout / maxWait / isolationLevel 原样透传, 不带执行器自己的选项', async () => {
+  it('timeout / isolationLevel 原样透传, 不带执行器自己的选项', async () => {
     await kunTx('probe', async () => {}, {
       retry: 2,
-      violations: { P2002: '已存在' },
+      violations: { unique: '已存在' },
       onRollback: () => {},
       timeout: 60000,
       isolationLevel: 'Serializable'
@@ -710,48 +736,59 @@ describe('recordingTransaction', () => {
   it('没配置的读取直接抛错, 不默认回空', async () => {
     await expect(
       kunTx('probe', async ({ tx }) => {
-        await tx.game_comment.findMany({ where: { id: 1 } })
+        await tx.orm.public.game_comment.where({ id: 1 }).all()
       })
-    ).rejects.toThrow('未配置读取 game_comment.findMany')
+    ).rejects.toThrow('未配置读取 game_comment.all')
 
     await expect(
       kunTx('probe', async ({ tx }) => {
-        await tx.$queryRaw`SELECT id FROM game_comment WHERE id = ${1} FOR UPDATE`
+        await tx.query(ratingIds([1]))
       })
-    ).rejects.toThrow('未配置查询 SELECT id FROM game_comment')
+    ).rejects.toThrow('未配置查询 SELECT id FROM game_rating')
   })
 
-  it('原生 SQL 展平内嵌片段, 记录取锁语句与参数', async () => {
-    const { Prisma } = await import('~/prisma/generated/prisma/client')
+  // 只为加锁的读 (不看结果) 不用配; 用到它的行时才抛错
+  it('没配置的加锁读: 只加锁可以, 用到行就抛错', async () => {
+    await kunTx('probe', async ({ tx }) => {
+      await lockRatings(tx, [5, 3])
+    })
+    expect(rec.labels()).toEqual(['game_rating.all FOR UPDATE'])
+    expect(rec.argsOf(rec.labels()[0])).toEqual([
+      lockingRead(rec.labels()[0], { id: { in: [5, 3] } })
+    ])
+
+    await expect(
+      kunTx('probe', async ({ tx }) => {
+        const rows = await lockRatings(tx, [5, 3])
+        return { count: rows.length }
+      })
+    ).rejects.toThrow('game_rating.all')
+  })
+
+  it('原生 SQL 记录展平后的语句与参数, 按文本匹配返回值', async () => {
     rec.onRaw(/FROM game_rating/, [{ id: 3 }, { id: 5 }])
 
-    const rows = await kunTx(
-      'probe',
-      async ({ tx }) =>
-        tx.$queryRaw<{ id: number }[]>`
-        SELECT id FROM game_rating
-        WHERE id IN (${Prisma.join([5, 3])})
-        ORDER BY id
-        FOR UPDATE
-      `
+    const rows = await kunTx('probe', async ({ tx }) =>
+      tx.query(ratingIds([5, 3]))
     )
 
     expect(rows).toEqual([{ id: 3 }, { id: 5 }])
     expect(rec.labels()).toEqual([
-      '$queryRaw: SELECT id FROM game_rating WHERE id IN (?,?) ORDER BY id FOR UPDATE'
+      'query: SELECT id FROM game_rating WHERE id = ANY(?) ORDER BY id'
     ])
-    expect(rec.argsOf(rec.labels()[0])).toEqual([[5, 3]])
+    expect(rec.argsOf(rec.labels()[0])).toEqual([[[5, 3]]])
   })
 
   it('事务之外的调用单独记录', async () => {
-    rec.on('user.findUnique', { id: 1, name: 'admin' })
-    const { prisma } = rec.module as { prisma: any }
+    rec.on('user.first', { id: 1, name: 'admin' })
 
-    expect(await prisma.user.findUnique({ where: { id: 1 } })).toEqual({
-      id: 1,
-      name: 'admin'
-    })
-    expect(rec.outside.map((item) => item.label)).toEqual(['user.findUnique'])
+    expect(
+      await rec.module.prisma.orm.public.user
+        .where({ id: 1 })
+        .select('id', 'name')
+        .first()
+    ).toEqual({ id: 1, name: 'admin' })
+    expect(rec.outside.map((item) => item.label)).toEqual(['user.first'])
     expect(rec.attempts).toHaveLength(0)
   })
 })

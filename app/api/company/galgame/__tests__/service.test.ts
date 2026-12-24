@@ -33,11 +33,11 @@ vi.mock('~/lib/redis', () => ({
   releaseKvLock: releaseKvLockMock
 }))
 
-vi.mock('~/prisma', () => ({
-  prisma: {
-    game: { findMany: gameFindManyMock, count: gameCountMock }
-  }
-}))
+vi.mock('~/prisma', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { all: gameFindManyMock, count: gameCountMock }
+  })
+)
 
 vi.mock('~/lib/meilisearch', () => ({
   isMeiliEnabled: isMeiliEnabledMock
@@ -57,6 +57,8 @@ vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 import { getGameByCompany } from '~/app/api/company/galgame/service'
 import { toPublicListView } from '~/server/viewer/gameVisibility'
 import { GalgameCardSelectField } from '~/constants/api/select'
+import { kunModels } from '~/prisma/builder'
+import { shapeOf } from '~/prisma/__tests__/support/queryShape'
 import { buildGalgameSearchSort } from '~/server/search/filter-builder'
 import { meiliApiError, meiliDown } from '~/server/search/__tests__/meiliErrors'
 import { cardRow } from '~/server/galgame/__tests__/cardRow'
@@ -192,8 +194,8 @@ describe('getGameByCompany', () => {
 
     expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     expect(gameFindManyMock).toHaveBeenCalledWith({
-      where: { AND: [{ id: { in: [2, 1] } }, { content_limit: 'sfw' }] },
-      select: GalgameCardSelectField
+      where: { id: { in: [2, 1] }, content_limit: 'sfw' },
+      ...shapeOf(kunModels.game.with(GalgameCardSelectField))
     })
     expect(gameCountMock).not.toHaveBeenCalled()
     expect(response).toMatchObject({

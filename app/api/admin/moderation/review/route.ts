@@ -11,9 +11,9 @@ export const PUT = kunRoute.put({
   audit: ['moderation.review'],
   input: adminModerationReviewSchema,
   handler: async ({ input, actor }) => {
-    const task = await prisma.moderation_task.findUnique({
-      where: { id: input.taskId }
-    })
+    const task = await prisma.orm.public.moderation_task
+      .where({ id: input.taskId })
+      .first()
     if (!task) {
       return '未找到该审核任务'
     }

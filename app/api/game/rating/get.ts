@@ -1,12 +1,13 @@
 import * as z from 'zod'
+import { and, or } from '@prisma/orm-postgres/orm-client'
 import { kunId, kunLimit, kunPage } from '~/validations/primitives'
 import { prisma } from '~/prisma/index'
 import type { KunViewer } from '~/server/viewer/contentVisibility'
-import type { Prisma } from '~/prisma/generated/prisma/client'
 import type { KunGameRating } from '~/types/api/galgame'
 import { visibleWhere } from '~/server/content/visibility'
 import { kunPageSlice } from '~/server/db/offsetPage'
-import { toKunIsoDate } from '~/utils/isoDate'
+import { kunCount } from '~/server/db/rows'
+import { ratingViewerInclude, toGameRating } from './_dto'
 
 export const getGameRatingSchema = z.object({
   gameId: kunId('游戏 ID'),
@@ -24,54 +25,25 @@ export const getGameRating = async (
   viewer: KunViewer
 ) => {
   const { gameId, targetRatingId, onlyWithShortSummary } = input
-  const uid = viewer.uid
-  const visibilityWhere = visibleWhere('rating', viewer)
-  const where: Prisma.game_ratingWhereInput = {
-    game_id: gameId,
-    AND: [
-      visibilityWhere,
-      ...(onlyWithShortSummary
-        ? [
-            {
-              OR: [
-                { short_summary: { not: '' } },
-                ...(targetRatingId ? [{ id: targetRatingId }] : [])
-              ]
-            }
-          ]
-        : [])
-    ]
-  }
-  const include = {
-    game: { select: { unique_id: true } },
-    user: {
-      select: {
-        id: true,
-        name: true,
-        avatar: true
-      }
-    },
-    // game_id 过滤对返回行恒真, 勿删: 无外层条件时 Prisma 把 _count
-    // 编译成点赞表整表 GROUP BY, 有它才下推成按本 game 聚合
-    _count: {
-      select: { like: { where: { game_rating: { game_id: gameId } } } }
-    },
-    like: {
-      where: {
-        user_id: uid
-      }
-    }
-  } satisfies Prisma.game_ratingInclude
+  const visible = prisma.orm.public.game_rating
+    .where({ game_id: gameId })
+    .where(visibleWhere('rating', viewer))
+  // 只看有短评的时候, 深链指过来的那一条照样算在内
+  const matched = visible.where((rating) =>
+    onlyWithShortSummary
+      ? or(
+          rating.short_summary.neq(''),
+          ...(targetRatingId ? [rating.id.eq(targetRatingId)] : [])
+        )
+      : and()
+  )
 
   const [data, total] = await Promise.all([
-    prisma.game_rating.findMany({
-      where,
-      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]),
-      include
-    }),
-    prisma.game_rating.count({
-      where
-    })
+    matched
+      .with(ratingViewerInclude(viewer.uid))
+      .with(kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]))
+      .all(),
+    kunCount(matched)
   ])
 
   // 深链目标不在第 1 页时单独按同一可见性口径补取并置顶;
@@ -82,40 +54,16 @@ export const getGameRating = async (
     targetRatingId &&
     !data.some((rating) => rating.id === targetRatingId)
   ) {
-    const target = await prisma.game_rating.findFirst({
-      where: {
-        id: targetRatingId,
-        game_id: gameId,
-        AND: [visibilityWhere]
-      },
-      include
-    })
+    const target = await visible
+      .where({ id: targetRatingId })
+      .with(ratingViewerInclude(viewer.uid))
+      .first()
     if (target) {
       rows = [target, ...data]
     }
   }
 
-  const ratings: KunGameRating[] = rows.map((rating) => ({
-    id: rating.id,
-    uniqueId: rating.game.unique_id,
-    recommend: rating.recommend,
-    overall: rating.overall,
-    playStatus: rating.play_status,
-    shortSummary: rating.short_summary,
-    spoilerLevel: rating.spoiler_level,
-    status: rating.status,
-    isLike: rating.like.length > 0,
-    likeCount: rating._count.like,
-    userId: rating.user_id,
-    gameId: rating.game_id,
-    created: toKunIsoDate(rating.created),
-    updated: toKunIsoDate(rating.updated),
-    user: {
-      id: rating.user.id,
-      name: rating.user.name,
-      avatar: rating.user.avatar
-    }
-  }))
+  const ratings: KunGameRating[] = rows.map(toGameRating)
 
   return { ratings, total }
 }

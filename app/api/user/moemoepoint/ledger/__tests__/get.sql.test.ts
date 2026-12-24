@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { pageQuery } from '~/prisma/__tests__/support/sqlShape'
 
 // 收支明细依赖的编译器输出, 不连库 (录制客户端见 prisma/__tests__/support/sqlRecorder.ts)。
 // 「访客只看得到自己的流水」靠的是列表与总数两条 SQL 的过滤都只有 user_id = 会话里的 uid:
@@ -14,15 +15,10 @@ vi.mock('~/prisma/index', () => recorder.module)
 import { getPointLedger } from '~/app/api/user/moemoepoint/ledger/get'
 
 const UID = 7
-const LEDGER = '"public"."point_ledger"'
-
-// WHERE 到 ORDER BY / OFFSET 之间的整段过滤条件
-const filterOf = (sql: string) =>
-  / WHERE (.+?) (?:ORDER BY|OFFSET) /.exec(sql.replace(/\s+/g, ' '))?.[1]
+const LEDGER = '"point_ledger"'
 
 beforeEach(() => {
   recorder.reset()
-  recorder.reply(/^SELECT COUNT\(\*\)/, { rows: [{ _count$_all: 0n }] })
 })
 
 describe('GET /api/user/moemoepoint/ledger 的 SQL', () => {
@@ -31,16 +27,20 @@ describe('GET /api/user/moemoepoint/ledger 的 SQL', () => {
 
     const statements = recorder.take()
     expect(statements).toHaveLength(2)
-    const list = statements.find(({ sql }) => !/^SELECT COUNT/.test(sql))
+    const [list] = statements.filter(({ sql }) => !/^SELECT COUNT/.test(sql))
     const count = statements.find(({ sql }) => /^SELECT COUNT/.test(sql))
 
-    expect(list?.sql).toBe(
-      `SELECT ${LEDGER}."id", ${LEDGER}."delta", ${LEDGER}."reason", ${LEDGER}."created" FROM ${LEDGER} WHERE ${LEDGER}."user_id" = $1 ORDER BY ${LEDGER}."id" DESC LIMIT $2 OFFSET $3`
+    expect(pageQuery(list).sql).toBe(
+      `SELECT ${LEDGER}."id" AS "id" FROM "public".${LEDGER} WHERE ${LEDGER}."user_id" = $1 ORDER BY ${LEDGER}."id" DESC LIMIT $2 OFFSET $3`
     )
-    expect(list?.values).toEqual([UID, '20', '40'])
+    expect(list.sql).toMatch(
+      `SELECT ${LEDGER}."id" AS "id", ${LEDGER}."delta" AS "delta", ${LEDGER}."reason" AS "reason", ${LEDGER}."created" AS "created" FROM "public".${LEDGER} WHERE `
+    )
+    expect(list.values.map(Number)).toEqual([UID, 20, 40])
 
-    expect(filterOf(count?.sql ?? '')).toBe(`${LEDGER}."user_id" = $1`)
-    expect(count?.sql).toContain(`FROM ${LEDGER} WHERE`)
-    expect(count?.values[0]).toBe(UID)
+    expect(count?.sql).toBe(
+      `SELECT COUNT(*) AS "total" FROM "public".${LEDGER} WHERE ${LEDGER}."user_id" = $1`
+    )
+    expect(count?.values).toEqual([UID])
   })
 })

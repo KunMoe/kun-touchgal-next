@@ -182,10 +182,10 @@ export const invalidateGameContentCacheByGameId = async (
   if (!ids.length) {
     return
   }
-  const games = await prisma.game.findMany({
-    where: { id: { in: ids } },
-    select: { unique_id: true }
-  })
+  const games = await prisma.orm.public.game
+    .where((game) => game.id.in(ids))
+    .select('unique_id')
+    .all()
   await delGameContentCacheKeys(
     games.flatMap((game) => getGameContentCacheKeys(game.unique_id))
   )

@@ -1,6 +1,7 @@
 import { prisma } from '~/prisma/index'
+import { kunCount } from '~/server/db/rows'
 import type { KunTx } from '~/prisma/index'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunJson } from '~/prisma/builder'
 import { MODERATION_MAX_PENDING_PER_USER } from '~/constants/moderation'
 import type {
   ModerationContentType,
@@ -108,9 +109,13 @@ const pendingLimitError = async (actor: KunActor) => {
   if (can(actor, 'abuse.exempt')) {
     return null
   }
-  const pending = await prisma.moderation_task.count({
-    where: { user_id: actor.uid, status: 'pending', dry_run: false }
-  })
+  const pending = await kunCount(
+    prisma.orm.public.moderation_task.where({
+      user_id: actor.uid,
+      status: 'pending',
+      dry_run: false
+    })
+  )
   return pending >= MODERATION_MAX_PENDING_PER_USER
     ? `您已有 ${pending} 条内容在等待审核, 请等审核完成后再提交`
     : null
@@ -123,16 +128,16 @@ export const hasPendingModeration = async (
   contentType: ModerationContentType,
   target: { contentId: number } | { userId: number }
 ) => {
-  const count = await prisma.moderation_task.count({
-    where: {
-      content_type: contentType,
-      status: { in: ['pending', 'manual'] },
-      dry_run: false,
-      ...('contentId' in target
-        ? { content_id: target.contentId }
-        : { user_id: target.userId })
-    }
-  })
+  const count = await kunCount(
+    prisma.orm.public.moderation_task
+      .where({ content_type: contentType, dry_run: false })
+      .where((task) => task.status.in(['pending', 'manual']))
+      .where(
+        'contentId' in target
+          ? { content_id: target.contentId }
+          : { user_id: target.userId }
+      )
+  )
   return count > 0
 }
 
@@ -146,14 +151,16 @@ export const deletePendingModerationTasks = async (
   db: ModerationClient = prisma,
   excludeDryRun = false
 ) =>
-  db.moderation_task.deleteMany({
-    where: {
-      content_type: contentType,
-      content_id: Array.isArray(contentId) ? { in: contentId } : contentId,
-      status: { in: ['pending', 'manual'] },
-      ...(excludeDryRun ? { dry_run: false } : {})
-    }
-  })
+  db.orm.public.moderation_task
+    .where({ content_type: contentType })
+    .where((task) =>
+      Array.isArray(contentId)
+        ? task.content_id.in(contentId)
+        : task.content_id.eq(contentId)
+    )
+    .where((task) => task.status.in(['pending', 'manual']))
+    .where(excludeDryRun ? { dry_run: false } : {})
+    .deleteAndCount()
 
 interface ModerationTaskTarget {
   contentId?: number
@@ -168,28 +175,24 @@ export const createModerationTask = async (
 ) => {
   // an edit supersedes any verdict still in flight for the same content,
   // otherwise an older approval could land after this newer submission
-  await db.moderation_task.updateMany({
-    where: {
-      content_type: input.contentType,
-      status: 'pending',
-      ...(input.contentId
+  await db.orm.public.moderation_task
+    .where({ content_type: input.contentType, status: 'pending' })
+    .where(
+      input.contentId
         ? { content_id: input.contentId }
-        : { user_id: input.userId })
-    },
+        : { user_id: input.userId }
+    )
     // 失败类别随之清掉: 它描述的是「还挂着的任务卡在哪」, 已作废的任务不该再被
     // 管理端按失败类别筛出来
-    data: { status: 'superseded', failure_kind: '' }
-  })
+    .updateAndCount({ status: 'superseded', failure_kind: '' })
 
-  return db.moderation_task.create({
-    data: {
-      content_type: input.contentType,
-      content_id: input.contentId ?? null,
-      game_id: input.gameId ?? null,
-      user_id: input.userId,
-      payload: encodeModerationPayload(input) as Prisma.InputJsonValue,
-      dry_run: input.dryRun
-    }
+  return db.orm.public.moderation_task.create({
+    content_type: input.contentType,
+    content_id: input.contentId ?? null,
+    game_id: input.gameId ?? null,
+    user_id: input.userId,
+    payload: encodeModerationPayload(input) as KunJson,
+    dry_run: input.dryRun
   })
 }
 

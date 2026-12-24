@@ -63,12 +63,12 @@ vi.mock('~/server/auth/cookieOptions', () => ({
   kunCookieOptions: (maxAge: number) => ({ maxAge })
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    $queryRaw: queryRawMock,
-    user: { findUnique: findUniqueMock, updateMany: vi.fn() }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    query: queryRawMock,
+    user: { first: findUniqueMock, updateAndCount: vi.fn() }
+  })
+)
 
 vi.mock('~/app/api/utils/verifyKunCaptcha', () => ({
   checkKunCaptchaExist: checkCaptchaMock
@@ -91,6 +91,7 @@ vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { POST } from '~/app/api/auth/login/route'
 import { kunLog } from '~/lib/log.server'
+import type { SqlShape } from '~/prisma/__tests__/support/queryShape'
 
 const createRequest = () =>
   new Request('http://localhost/api/auth/login', {
@@ -239,7 +240,7 @@ describe('POST /api/auth/login 按种类解析登录标识符', () => {
   const rows = [owner, squatter]
 
   beforeEach(() => {
-    queryRawMock.mockImplementation(async (query: unknown) =>
+    queryRawMock.mockImplementation(async (query: SqlShape) =>
       answerLowerLookup(rows, query)
     )
     findUniqueMock.mockImplementation(

@@ -34,12 +34,12 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
 }))
 
 // 没有 user: 操作者取自会话 (kunRoute 的 actor), 路由不再为拼文案重查 user, 重查即抛错
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    moderation_task: { findMany: findTasksMock },
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    moderation_task: { all: findTasksMock },
     admin_log: { create: createAdminLogMock }
-  }
-}))
+  })
+)
 
 vi.mock('~/server/moderation/apply', () => ({
   applyModerationVerdict: applyVerdictMock,
@@ -73,7 +73,7 @@ describe('PUT /admin/moderation/batch', () => {
     verifyHeaderCookieMock.mockResolvedValue({ uid: 1, role: 4, name: 'kun' })
     createAdminLogMock.mockResolvedValue({})
     applyVerdictMock.mockResolvedValue(true)
-    requeueMock.mockResolvedValue({ count: 1 })
+    requeueMock.mockResolvedValue(1)
   })
 
   it('rejects non super admins', async () => {
@@ -215,10 +215,10 @@ describe('PUT /admin/moderation/batch', () => {
   it('lets the claim guard absorb a stale verdict race without a pre-filter', async () => {
     // 客户端已不过滤: 选中集原样提交, 服务端仅对快照里 verdict 非空的剔除;
     // 快照后到落库前被 worker 写入 verdict 的任务, 由 requeue 的认领守卫
-    // (verdict: DbNull) 以 count 0 兜住, 计为失败而非静默放行
+    // (verdict 仍为空) 以命中 0 行兜住, 计为失败而非静默放行
     kunParsePutBodyMock.mockResolvedValue({ taskIds: [1], action: 'retry' })
     findTasksMock.mockResolvedValue([task(1, { status: 'manual' })])
-    requeueMock.mockResolvedValue({ count: 0 })
+    requeueMock.mockResolvedValue(0)
 
     const res = await PUT(request)
 

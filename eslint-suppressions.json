@@ -26,7 +26,7 @@
   },
   "app/api/message/read/route.ts": {
     "kun/inv-status-01": {
-      "count": 3
+      "count": 2
     }
   },
   "app/api/message/unread/service.ts": {

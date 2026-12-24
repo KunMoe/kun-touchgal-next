@@ -1,4 +1,6 @@
+import { and, or } from '@prisma/orm-postgres/orm-client'
 import { NextResponse } from 'next/server'
+import { kunRequired } from '~/prisma/builder'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
 import { defineLikeTarget, setLike } from '~/app/api/game/_like'
@@ -14,13 +16,11 @@ import {
 const commentLikeTarget = defineLikeTarget({
   name: 'comment.like',
   load: async (id, viewer) => {
-    const found = await prisma.game_comment.findUnique({
-      where: { id },
-      include: {
-        game: { select: { unique_id: true } },
-        resource: { select: { status: true, user_id: true } }
-      }
-    })
+    const found = await prisma.orm.public.game_comment
+      .where({ id })
+      .include('game', (game) => kunRequired(game.select('unique_id')))
+      .include('resource', (resource) => resource.select('status', 'user_id'))
+      .first()
     return decideContentAction('comment', found, viewer, 'like', {
       containerVisible: isCommentContainerVisible(found?.resource, viewer)
     })
@@ -31,21 +31,24 @@ const commentLikeTarget = defineLikeTarget({
   // (LOCK_PROTOCOL 规则 K), 与拿着评论行的删除在评论行上排队。评论已被删掉的话在这里
   // 就知道, 不再往下走
   pin: async (ctx, comment) => {
-    const pinned = await ctx.tx.$queryRaw<Array<{ id: number }>>`
-      SELECT id FROM game_comment WHERE id = ${comment.id} FOR KEY SHARE`
-    if (!pinned.length) {
+    const pinned = await ctx.tx.orm.public.game_comment
+      .where({ id: comment.id })
+      .select('id')
+      .forKeyShare()
+      .first()
+    if (!pinned) {
       ctx.fail('未找到评论')
     }
   },
   insertLike: (tx, uid, comment) =>
-    tx.user_game_comment_like_relation.createMany({
-      data: { user_id: uid, comment_id: comment.id },
-      skipDuplicates: true
-    }),
+    tx.orm.public.user_game_comment_like_relation.createAndCount(
+      [{ user_id: uid, comment_id: comment.id }],
+      { onConflict: 'skip' }
+    ),
   deleteLike: (tx, uid, comment) =>
-    tx.user_game_comment_like_relation.deleteMany({
-      where: { user_id: uid, comment_id: comment.id }
-    }),
+    tx.orm.public.user_game_comment_like_relation
+      .where({ user_id: uid, comment_id: comment.id })
+      .deleteAndCount(),
   notice: (comment) => ({
     content: `赞了您的评论：${commentExcerpt(comment, 107)}`,
     link: buildCommentLink(
@@ -56,15 +59,14 @@ const commentLikeTarget = defineLikeTarget({
   }),
   // 早期的通知只链到游戏页, 按「游戏页链接 + 同一段内容」认出来一并删掉。那时的正文是
   // 原文按 UTF-16 截的前 107 个码元, 不是现在的显示文本, 这里照旧拼, 勿改成 notice.content
-  noticeMatch: (comment, notice) => ({
-    OR: [
-      { link: notice.link },
-      {
-        link: `/${comment.game.unique_id}`,
-        content: `赞了您的评论：${comment.content.slice(0, 107)}`
-      }
-    ]
-  }),
+  noticeMatch: (comment, notice) => (message) =>
+    or(
+      message.link.eq(notice.link),
+      and(
+        message.link.eq(`/${comment.game.unique_id}`),
+        message.content.eq(`赞了您的评论：${comment.content.slice(0, 107)}`)
+      )
+    ),
   // 评论分页共享缓存内嵌 likeCount 且有 UI 消费方 (CommentLike 直接渲染计数),
   // 不失效会与读路径按 uid 叠加的 isLike 矛盾 (红心已亮但计数仍是旧值)。点赞是该缓存
   // 的高频写路径, 此处明知会压低命中率仍选一致性 (取舍同资源点赞, 与 download

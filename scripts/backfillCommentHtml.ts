@@ -1,4 +1,4 @@
-import { prisma } from '~/prisma/index'
+import { closePrisma, prisma } from '~/prisma/index'
 import { KUN_MARKDOWN_PROFILES } from '~/server/render/profiles'
 import {
   persistCommentHtml,
@@ -19,21 +19,21 @@ const backfillCommentHtml = async () => {
   let cursorId = 0
 
   while (true) {
-    const batch = await prisma.game_comment.findMany({
-      where: {
-        content_html_version: { not: COMMENT_HTML_VERSION },
-        id: { gt: cursorId }
-      },
-      select: {
-        id: true,
-        content: true,
-        content_html: true,
-        content_html_version: true,
-        updated: true
-      },
-      take: BATCH_SIZE,
-      orderBy: { id: 'asc' }
-    })
+    const batch = await prisma.orm.public.game_comment
+      .where((comment) =>
+        comment.content_html_version.neq(COMMENT_HTML_VERSION)
+      )
+      .where((comment) => comment.id.gt(cursorId))
+      .select(
+        'id',
+        'content',
+        'content_html',
+        'content_html_version',
+        'updated'
+      )
+      .orderBy((comment) => comment.id.asc())
+      .limit(BATCH_SIZE)
+      .all()
 
     if (batch.length === 0) {
       break
@@ -72,5 +72,5 @@ backfillCommentHtml()
     process.exit(1)
   })
   .finally(async () => {
-    await prisma.$disconnect()
+    await closePrisma()
   })

@@ -37,25 +37,23 @@ export const planRatingRemoval = async (
   // (game → 评价) 同序, 不反向等待。守卫只放行非公开评价时 (申诉驳回只删隐藏态)
   // 不改统计, 也就不碰 game
   if (!guard || guard.statusIn.includes(RATING_STATUS.public)) {
-    await tx.$executeRaw`
-      SELECT id
-      FROM game
-      WHERE id IN (
-        SELECT game_id FROM game_rating WHERE id = ANY(${ids}::int[])
-      )
-      ORDER BY id
-      FOR KEY SHARE`
+    await tx.orm.public.game
+      .where((game) => game.rating.some((rating) => rating.id.in(ids)))
+      .select('id')
+      .orderBy((game) => game.id.asc())
+      .forKeyShare()
+      .all()
   }
 
   // 升序锁评价行: 与审核裁决、编辑的 FOR UPDATE 互斥, 批与批之间不会在评价行上反序。
   // 守卫在锁下判定, 所以并发的隐藏 / 恢复 / 送审要么已提交 (这里看到新状态), 要么
   // 排在本事务之后
-  const locked = await tx.$queryRaw<RatingRow[]>`
-    SELECT id, user_id, game_id, status
-    FROM game_rating
-    WHERE id = ANY(${ids}::int[])
-    ORDER BY id
-    FOR UPDATE`
+  const locked = (await tx.orm.public.game_rating
+    .where((rating) => rating.id.in(ids))
+    .select('id', 'user_id', 'game_id', 'status')
+    .orderBy((rating) => rating.id.asc())
+    .forUpdate()
+    .all()) as RatingRow[]
   const { passed: rows, skipped } = applyContentGuard(ids, locked, guard)
   return { rows, skipped }
 }
@@ -75,7 +73,9 @@ export const executeRatingRemoval = async (
   }
   const { tx } = ctx
 
-  await tx.game_rating.deleteMany({ where: { id: { in: deletedIds } } })
+  await tx.orm.public.game_rating
+    .where((rating) => rating.id.in(deletedIds))
+    .deleteAndCount()
   await purgeContentDerivatives(tx, { rating: deletedIds })
   if (options.orphanReports === 'inline') {
     await deleteOrphanReports('rating', tx)

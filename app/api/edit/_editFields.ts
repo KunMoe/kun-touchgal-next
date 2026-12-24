@@ -1,7 +1,8 @@
 import { createHash } from 'crypto'
+import { kunModels, kunRequired } from '~/prisma/builder'
 import { normalizeExternalId } from '~/utils/normalizeExternalId'
 import { normalizeStringArray } from '~/utils/normalizeStringArray'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunRowOf } from '~/prisma/builder'
 
 // 一次编辑能改到的字段, 取值与库里存的一模一样。提交值怎样变成库里的值只在本文件定一次:
 // 建档、编辑的预检与写入、编辑基线的指纹都从这里取, 各写一份的话, 读基线时与提交时算出的
@@ -62,29 +63,47 @@ export const normalizeGalgameEditInput = (
   released: input.released,
   ...normalizeGalgameExternalIds(input),
   officialLink: normalizeOfficialLink(input.officialLink),
-  // game_alias 无 (game_id, name) 唯一约束, skipDuplicates 挡不住批内重复, 在这里去重
+  // game_alias 无 (game_id, name) 唯一约束, 库层挡不住批内重复, 在这里去重
   alias: normalizeStringArray(input.alias)
 })
 
 // 读这些字段一律用这一份 select: 别名的顺序是指纹的一部分, 少了 orderBy 两次读到的顺序
 // 可以不同
-export const GALGAME_EDIT_SELECT = {
-  name: true,
-  introduction: true,
-  content_limit: true,
-  released: true,
-  vndb_id: true,
-  vndb_relation_id: true,
-  bangumi_id: true,
-  steam_id: true,
-  dlsite_code: true,
-  official_link: true,
-  alias: { select: { name: true }, orderBy: { id: 'asc' } }
-} satisfies Prisma.gameSelect
+const EDIT_COLUMNS = [
+  'name',
+  'introduction',
+  'content_limit',
+  'released',
+  'vndb_id',
+  'vndb_relation_id',
+  'bangumi_id',
+  'steam_id',
+  'dlsite_code',
+  'official_link'
+] as const
 
-type GalgameEditRow = Prisma.gameGetPayload<{
-  select: typeof GALGAME_EDIT_SELECT
-}>
+const aliasNamesInOrder = kunModels.game_alias.fragment((aliases) =>
+  aliases.select('name').orderBy((alias) => alias.id.asc())
+)
+
+export const GALGAME_EDIT_SELECT = kunModels.game.fragment((games) =>
+  games.select(...EDIT_COLUMNS).include('alias', aliasNamesInOrder)
+)
+
+// 重新编辑表单的初值: 参与指纹的字段之外, 再带上两个 id 与现存的标签
+export const GALGAME_REWRITE_SELECT = kunModels.game.fragment((games) =>
+  games
+    .select('id', 'unique_id', ...EDIT_COLUMNS)
+    .include('alias', aliasNamesInOrder)
+    .include('tag', (links) =>
+      links
+        .select('id')
+        .include('tag', (tag) => kunRequired(tag.select('id', 'name')))
+        .orderBy((link) => link.id.asc())
+    )
+)
+
+type GalgameEditRow = KunRowOf<typeof GALGAME_EDIT_SELECT>
 
 // 库里的值原样取出, 不再规范化: 历史数据里没按现行规则存的值 (首尾带空白的名字) 也要
 // 如实进指纹, 「库里是不是这次提交的值」才判断得准

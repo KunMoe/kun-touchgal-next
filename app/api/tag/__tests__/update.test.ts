@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 const {
   findFirstMock,
@@ -25,21 +26,22 @@ const {
     kickDrainMock: vi.fn(),
     gameContentMock: vi.fn(),
     tx: {
-      game_tag: { update: updateMock },
-      game_tag_relation: { findMany: relationFindManyMock }
+      game_tag: { updateFirst: updateMock },
+      game_tag_relation: { all: relationFindManyMock }
     }
   }
 })
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () => {
+  const { firstById, prismaModule } =
+    await import('~/prisma/__tests__/support/prismaDouble')
+  return prismaModule({
     game_tag: {
-      findFirst: findFirstMock,
-      findUnique: findUniqueMock
+      first: firstById(findUniqueMock, findFirstMock)
     },
-    $transaction: transactionMock
-  }
-}))
+    transaction: transactionMock
+  })
+})
 
 vi.mock('~/server/tag/cache', () => ({
   invalidateTagListCache: invalidateMock
@@ -55,7 +57,7 @@ vi.mock('~/server/game/cache', () => ({
   invalidateGameContentCacheByGameId: gameContentMock
 }))
 
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { uniqueViolation } from '~/prisma/__tests__/support/dbErrors'
 import { updateTag } from '~/app/api/tag/update'
 
 const INPUT = { tagId: 1, name: 'ADV', introduction: '', alias: ['AVG'] }
@@ -91,7 +93,7 @@ describe('updateTag 搜索索引同步', () => {
       select: { game_id: true }
     })
     // 入队作用在事务 tx 上，与标签变更原子提交
-    expect(enqueueBatchMock).toHaveBeenCalledWith(tx, [11, 12])
+    expect(enqueueBatchMock).toHaveBeenCalledWith(kunTxDouble(tx), [11, 12])
     expect(kickDrainMock).toHaveBeenCalledTimes(1)
     expect(invalidateMock).toHaveBeenCalledTimes(1)
     expect(gameContentMock.mock.calls).toEqual([[[11, 12]]])
@@ -103,7 +105,7 @@ describe('updateTag 搜索索引同步', () => {
     await expect(updateTag(INPUT)).resolves.toEqual(TAG)
 
     expect(relationFindManyMock).not.toHaveBeenCalled()
-    expect(enqueueBatchMock).toHaveBeenCalledWith(tx, [])
+    expect(enqueueBatchMock).toHaveBeenCalledWith(kunTxDouble(tx), [])
     expect(kickDrainMock).not.toHaveBeenCalled()
     // 别名在简介里没有界面消费方, 不扇出到关联游戏 (KUN_TTL_TOLERATED)
     expect(gameContentMock).not.toHaveBeenCalled()
@@ -135,12 +137,7 @@ describe('updateTag 搜索索引同步', () => {
   })
 
   it('并发改名撞上 name 唯一索引时返回重名消息, 不失效缓存', async () => {
-    updateMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('unique', {
-        code: 'P2002',
-        clientVersion: 'test'
-      })
-    )
+    updateMock.mockRejectedValue(uniqueViolation())
 
     await expect(updateTag(INPUT)).resolves.toBe('这个标签已经存在了')
     expect(invalidateMock).not.toHaveBeenCalled()

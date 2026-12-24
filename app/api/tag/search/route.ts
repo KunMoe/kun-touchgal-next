@@ -1,7 +1,10 @@
 import * as z from 'zod'
+import { or } from '@prisma/orm-postgres/orm-client'
 import { prisma } from '~/prisma'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { viewerContextFromRequest } from '~/server/viewer/fromRequest'
+import { containsPattern } from '~/server/db/likePattern'
+import { toTermItem } from '~/server/term/item'
 import { termAliasFilter } from '~/server/term/match'
 import { searchTagSchema } from '~/validations/search'
 
@@ -11,27 +14,21 @@ const searchTag = async (
 ) => {
   const { query } = input
 
-  const tags = await prisma.game_tag.findMany({
-    where: {
-      ...(blockedTagIds.length ? { id: { notIn: [...blockedTagIds] } } : {}),
-      OR: query.map((q) => ({
-        OR: [
-          { name: { contains: q, mode: 'insensitive' } },
-          { alias: termAliasFilter(q) }
-        ]
-      }))
-    },
-    select: {
-      id: true,
-      name: true,
-      count: true,
-      alias: true
-    },
-    orderBy: { count: 'desc' },
-    take: 100
-  })
+  const tags = await prisma.orm.public.game_tag
+    .where((tag) => tag.id.notIn([...blockedTagIds]))
+    .where((tag) =>
+      or(
+        ...query.map((q) =>
+          or(tag.name.ilike(containsPattern(q)), termAliasFilter(tag.alias, q))
+        )
+      )
+    )
+    .select('id', 'name', 'count', 'alias')
+    .orderBy((tag) => tag.count.desc())
+    .limit(100)
+    .all()
 
-  return tags
+  return tags.map(toTermItem)
 }
 
 export const POST = kunRoute.post({

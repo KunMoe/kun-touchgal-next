@@ -16,14 +16,14 @@ vi.mock('~/lib/redis', () => ({
   delKv: delKvMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     game_company: {
-      findMany: findManyMock,
+      all: findManyMock,
       count: countMock
     }
-  }
-}))
+  })
+)
 
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
@@ -51,8 +51,8 @@ describe('getCompany', () => {
 
     expect(response).toEqual(RESPONSE)
     expect(findManyMock).toHaveBeenCalledWith({
-      take: 100,
-      skip: 100,
+      limit: 100,
+      offset: 100,
       select: {
         id: true,
         name: true,

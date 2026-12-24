@@ -1,3 +1,4 @@
+import { and } from '@prisma/orm-postgres/orm-client'
 import { prisma } from '~/prisma/index'
 import type { KunTx } from '~/prisma/index'
 import { kunMoyuMoe } from '~/config/moyu-moe'
@@ -15,7 +16,7 @@ import type { StepUpPassed } from './stepUp'
 
 // 2FA 的三次状态迁移 (生成待确认的密钥 → 确认启用 → 关闭)。应用对 enable_2fa、
 // two_factor_secret 的写入只在这里, two_factor_backup 除了逐个消费 (twoFactorBackupCode.ts)
-// 也只在这里; 一律是带前置状态的条件更新: 平铺 WHERE 的 updateMany 在并发下由数据库重新
+// 也只在这里; 一律是带前置状态的条件更新: 平铺 WHERE 的 updateAndCount 在并发下由数据库重新
 // 判定, 命中 0 行就是状态已经被别的请求改了。
 // two_factor_secret 的值只在本文件与 secondFactor.ts 里被解读
 
@@ -25,10 +26,10 @@ export const TWO_FACTOR_STATE_CHANGED = '当前 2FA 状态已变化，请刷新�
 export const beginEnrollment = async (
   passed: StepUpPassed<'twoFactor.enroll'>
 ) => {
-  const user = await prisma.user.findUnique({
-    where: { id: passed.uid },
-    select: { name: true, enable_2fa: true }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: passed.uid })
+    .select('name', 'enable_2fa')
+    .first()
   if (!user) {
     return '用户不存在'
   }
@@ -43,7 +44,7 @@ export const beginEnrollment = async (
   const updated = await applyKunCredentialChange(prisma, {
     uid: passed.uid,
     event: '2fa-secret-staged',
-    where: { enable_2fa: false },
+    where: (user) => user.enable_2fa.eq(false),
     data: {
       two_factor_secret: key.stored,
       two_factor_backup: [],
@@ -66,10 +67,10 @@ export const confirmEnrollment = async (
   code: string,
   ctx: { ip: string; currentStamp: number }
 ) => {
-  const user = await prisma.user.findUnique({
-    where: { id: uid },
-    select: { enable_2fa: true, two_factor_secret: true }
-  })
+  const user = await prisma.orm.public.user
+    .where({ id: uid })
+    .select('enable_2fa', 'two_factor_secret')
+    .first()
   if (!user || !user.two_factor_secret) {
     return '未找到 2FA 密钥, 请先生成 2FA 密钥'
   }
@@ -89,11 +90,13 @@ export const confirmEnrollment = async (
       : SECOND_FACTOR_FAILURE_MESSAGE[verified.reason]
   }
 
+  const verifiedSecret = user.two_factor_secret
   const codes = issueBackupCodes()
   const updated = await applyKunCredentialChange(prisma, {
     uid,
     event: '2fa-enabled',
-    where: { enable_2fa: false, two_factor_secret: user.two_factor_secret },
+    where: (user) =>
+      and(user.enable_2fa.eq(false), user.two_factor_secret.eq(verifiedSecret)),
     data: { enable_2fa: true, two_factor_backup: codes.stored },
     currentStamp: ctx.currentStamp
   })
@@ -129,7 +132,7 @@ export const disableTwoFactor = async (
   const updated = await applyKunCredentialChange(tx, {
     uid: by.uid,
     event: isAdmin ? '2fa-disabled-by-admin' : '2fa-disabled',
-    where: { enable_2fa: true },
+    where: (user) => user.enable_2fa.eq(true),
     data: { enable_2fa: false, two_factor_secret: '', two_factor_backup: [] },
     currentStamp: isAdmin ? undefined : currentStamp
   })
@@ -154,12 +157,13 @@ export const sealLegacyTotpSecrets = async ({
   let cursorId = 0
 
   while (true) {
-    const batch = await prisma.user.findMany({
-      where: { id: { gt: cursorId }, two_factor_secret: { not: '' } },
-      select: { id: true, two_factor_secret: true },
-      orderBy: { id: 'asc' },
-      take: batchSize
-    })
+    const batch = await prisma.orm.public.user
+      .where((user) => user.id.gt(cursorId))
+      .where((user) => user.two_factor_secret.neq(''))
+      .select('id', 'two_factor_secret')
+      .orderBy((user) => user.id.asc())
+      .limit(batchSize)
+      .all()
     if (batch.length === 0) {
       break
     }
@@ -176,7 +180,7 @@ export const sealLegacyTotpSecrets = async ({
       const updated = await applyKunCredentialChange(prisma, {
         uid: row.id,
         event: '2fa-secret-sealed',
-        where: { two_factor_secret: row.two_factor_secret },
+        where: (user) => user.two_factor_secret.eq(row.two_factor_secret),
         data: { two_factor_secret: sealTotpSecret(row.two_factor_secret) }
       })
       if (updated.count) {

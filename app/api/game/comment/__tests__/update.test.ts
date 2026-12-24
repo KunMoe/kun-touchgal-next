@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunModels } from '~/prisma/builder'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
+import { shapeOf } from '~/prisma/__tests__/support/queryShape'
 
 const {
   findCommentMock,
@@ -22,16 +25,16 @@ const {
 
 // 事务里只剩读回: 编辑命令之后按评论分页的投影读回这一行, 回复的回复再上溯求根
 const transactionClient = {
-  game_comment: { findUniqueOrThrow: findWrittenMock },
-  $queryRaw: rootQueryMock
+  game_comment: { firstOrThrow: findWrittenMock },
+  query: rootQueryMock
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_comment: { findUnique: findCommentMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_comment: { first: findCommentMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/render/renderKunMarkdown', () => ({
   renderKunMarkdownForWrite: renderMock
@@ -58,7 +61,9 @@ const input = { commentId: 5, content: 'after', isSpoiler: false }
 const SKIP = { queue: false, intercept: false, dryRun: false }
 const INTERCEPT = { queue: true, intercept: true, dryRun: false }
 
-const txContext = expect.objectContaining({ tx: transactionClient })
+const txContext = expect.objectContaining({
+  tx: kunTxDouble(transactionClient)
+})
 
 // 锁下通过守卫的那一行 (编辑命令的返回)
 const lockedRow = {
@@ -86,8 +91,7 @@ const writtenRow = (overrides: Record<string, unknown> = {}) => ({
   updated: new Date('2026-01-02T00:00:00.000Z'),
   user: author,
   game: { unique_id: 'game-10' },
-  _count: { like_by: 2 },
-  like_by: [],
+  like_by: { total: 2, mine: [] },
   parent: null,
   ...overrides
 })
@@ -163,14 +167,16 @@ describe('updateComment 送审', () => {
 // 前端拿编辑的响应整条换进评论树 (replaceComment), 所以它要与评论分页同形: 带作者、状态,
 // 树里的位置按分页的语义由服务端算 (P02-04: 原先只回两个字段, 被拦截后界面仍按公开展示)
 describe('updateComment 的响应与评论分页同一份投影', () => {
-  it('按锁下这一行的 game_id 读回, 点赞关系取编辑者的; 响应带作者与点赞数', async () => {
-    findWrittenMock.mockResolvedValue(writtenRow({ like_by: [{ user_id: 9 }] }))
+  it('读回时点赞关系取编辑者的; 响应带作者与点赞数', async () => {
+    findWrittenMock.mockResolvedValue(
+      writtenRow({ like_by: { total: 2, mine: [{ user_id: 9 }] } })
+    )
 
     const result = await updateComment(input, kunTestActor({ uid: 9, role: 3 }))
 
     expect(findWrittenMock).toHaveBeenCalledWith({
       where: { id: 5 },
-      select: commentWriteSelect(10, 9)
+      ...shapeOf(kunModels.game_comment.with(commentWriteSelect(9)))
     })
     expect(result).toEqual({
       id: 5,
@@ -256,7 +262,7 @@ describe('updateComment 的响应与评论分页同一份投影', () => {
       replyToUser: parentAuthor
     })
     // 从父评论起、在这个游戏里上溯
-    expect(rootQueryMock.mock.calls[0].slice(1, 3)).toEqual([4, 10])
+    expect(rootQueryMock.mock.calls[0][0].values).toEqual([4, 10, 10])
   })
 
   it('锁下守卫未通过: 不读回', async () => {

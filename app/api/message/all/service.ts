@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { prisma } from '~/prisma/index'
 import { getMessageSchema } from '~/validations/message'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import { toKunIsoDate } from '~/utils/isoDate'
 import type { Message } from '~/types/api/message'
 
@@ -19,20 +20,12 @@ export const getMessage = async (
       }
 
   const [data, total] = await Promise.all([
-    prisma.user_message.findMany({
-      where,
-      include: {
-        sender: {
-          select: {
-            id: true,
-            name: true,
-            avatar: true
-          }
-        }
-      },
-      ...kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }])
-    }),
-    prisma.user_message.count({ where })
+    prisma.orm.public.user_message
+      .where(where)
+      .include('sender', (user) => user.select('id', 'name', 'avatar'))
+      .with(kunPageSlice(input, [{ created: 'desc' }, { id: 'desc' }]))
+      .all(),
+    kunCount(prisma.orm.public.user_message.where(where))
   ])
 
   const messages: Message[] = data.map((msg) => ({

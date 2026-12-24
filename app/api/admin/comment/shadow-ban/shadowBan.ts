@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { kunTx } from '~/server/db/tx'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
@@ -16,14 +17,11 @@ export const updateCommentShadowBan = async (
 ) => {
   const { commentId, status } = input
 
-  const comment = await prisma.game_comment.findUnique({
-    where: { id: commentId },
-    select: {
-      id: true,
-      status: true,
-      user: { select: { name: true } }
-    }
-  })
+  const comment = await prisma.orm.public.game_comment
+    .where({ id: commentId })
+    .select('id', 'status')
+    .include('user', (user) => kunRequired(user.select('name')))
+    .first()
   if (!comment) {
     return '未找到该评论'
   }
@@ -42,10 +40,10 @@ export const updateCommentShadowBan = async (
     })
     // 上面判的是事务外快照; 行锁下已是目标状态, 或已被删除
     if (!moved) {
-      const exists = await ctx.tx.game_comment.findUnique({
-        where: { id: commentId },
-        select: { id: true }
-      })
+      const exists = await ctx.tx.orm.public.game_comment
+        .where({ id: commentId })
+        .select('id')
+        .first()
       return ctx.fail(
         exists ? `该评论已处于${statusLabel(status)}状态` : '未找到该评论'
       )

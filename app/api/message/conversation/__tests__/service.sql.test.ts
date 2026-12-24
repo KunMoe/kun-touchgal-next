@@ -109,7 +109,7 @@ describe('getOrCreateConversation 发出的 SQL', () => {
     // 已写进事务的扣费与流水随建会话的失败一起回滚
     const statements = recorder.take()
     const transaction = statements
-      .filter(({ clientId }) => clientId !== 0)
+      .filter(({ transactionId }) => transactionId !== 0)
       .map(({ sql }) => sql)
     expect(transaction).toEqual([
       'BEGIN',

@@ -1,5 +1,6 @@
 -- 生成物, 不要手改。由 `pnpm db:snapshot` 从空库按序回放 db/migrations 后导出,
--- 只含 Prisma schema 看不见的库级对象: 函数、触发器、部分索引与表达式索引、CHECK 约束、视图。
+-- 只含 Prisma schema 声明不了的库级对象: 函数、触发器、CHECK 约束、视图, 以及部分索引、
+-- 表达式索引与带非默认操作符类的索引。
 -- 表、列与普通索引由 `pnpm db:verify --prisma` 对照 prisma/schema 比对。
 -- `pnpm db:verify` 拿各环境的实际对象与本文件逐个比对, 它也是所装对象的版本标识。
 
@@ -310,6 +311,9 @@ CREATE TRIGGER game_tag_count_trg_upd AFTER UPDATE ON public.game_tag_relation R
 
 -- trigger: user_game_favorite_folder_relation.game_favorite_count_trg
 CREATE TRIGGER game_favorite_count_trg AFTER INSERT OR DELETE OR UPDATE OF game_id ON public.user_game_favorite_folder_relation FOR EACH ROW EXECUTE FUNCTION public.game_favorite_count_trg();
+
+-- index: game_released_idx
+CREATE INDEX game_released_idx ON public.game USING btree (released text_pattern_ops);
 
 -- index: game_vndb_id_solo_key
 CREATE UNIQUE INDEX game_vndb_id_solo_key ON public.game USING btree (vndb_id) WHERE (vndb_relation_id IS NULL);

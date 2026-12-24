@@ -17,9 +17,11 @@ const {
   setKvHashFieldsMock: vi.fn()
 }))
 
-vi.mock('~/prisma', () => ({
-  prisma: { game: { findMany: gameFindManyMock } }
-}))
+vi.mock('~/prisma', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { all: gameFindManyMock }
+  })
+)
 
 vi.mock('~/lib/meilisearch', () => ({
   getMeiliClient: getMeiliClientMock
@@ -91,7 +93,7 @@ const docOf = (row: GameCountsRow): GalgameSearchCountsDoc => ({
 
 const fpOf = (row: GameCountsRow) => countsFingerprint(docOf(row))
 
-// findMany 是游标分页：先返回给定批次，再返回空数组终止循环
+// 作品按游标分页：先返回给定批次，再返回空数组终止循环
 const mockRowsOnce = (rows: GameCountsRow[]) => {
   gameFindManyMock.mockResolvedValueOnce(rows).mockResolvedValueOnce([])
 }

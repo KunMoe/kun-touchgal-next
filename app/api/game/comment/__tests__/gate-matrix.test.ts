@@ -31,14 +31,12 @@ const writtenComment = {
   updated: new Date(0),
   user: { id: GATE_OWNER_UID, name: 'owner', avatar: '' },
   game: { unique_id: 'kun123' },
-  _count: { like_by: 0 },
-  like_by: [],
+  like_by: { total: 0, mine: [] },
   parent: null
 }
 
 const {
   findUniqueMock,
-  findFirstMock,
   reportFindFirstMock,
   hasPendingModerationMock,
   planTextModerationMock,
@@ -51,7 +49,6 @@ const {
   txMode
 } = vi.hoisted(() => ({
   findUniqueMock: vi.fn(),
-  findFirstMock: vi.fn(),
   reportFindFirstMock: vi.fn(),
   hasPendingModerationMock: vi.fn(),
   planTextModerationMock: vi.fn(),
@@ -65,17 +62,17 @@ const {
   txMode: { snapshot: true }
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_comment: { findUnique: findUniqueMock, findFirst: findFirstMock },
-    game_report: { findFirst: reportFindFirstMock },
-    $transaction: (callback: (tx: object) => unknown) =>
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_comment: { first: findUniqueMock },
+    game_report: { first: reportFindFirstMock },
+    transaction: (callback: (tx: object) => unknown) =>
       callback({
         // 编辑通过锁下守卫之后读回这一行, 映射成响应
-        game_comment: { findUniqueOrThrow: async () => writtenComment }
+        game_comment: { firstOrThrow: async () => writtenComment }
       })
-  }
-}))
+  })
+)
 
 vi.mock('~/server/db/tx', async (importOriginal) => {
   const actual = await importOriginal<typeof import('~/server/db/tx')>()
@@ -159,7 +156,6 @@ const runGate = async (
   resource: ContainerRow = null
 ) => {
   findUniqueMock.mockResolvedValue(commentRow(row, resource))
-  findFirstMock.mockResolvedValue(commentRow(row, resource))
   verifyHeaderCookieMock.mockResolvedValue({
     uid: viewer.uid,
     role: viewer.role,

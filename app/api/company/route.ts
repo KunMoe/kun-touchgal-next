@@ -1,7 +1,9 @@
 import * as z from 'zod'
 import { prisma } from '~/prisma'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { kunList } from '~/server/db/lists'
+import { kunExisting } from '~/server/db/rows'
 import { kunTx } from '~/server/db/tx'
+import { kunViolationOf } from '~/server/db/violations'
 import { recordKunChanges } from '~/server/cache/publish'
 import {
   createCompanySchema,
@@ -10,6 +12,7 @@ import {
 } from '~/validations/company'
 import { kunRoute } from '~/app/api/utils/kunRoute'
 import { companyTerms, findTermConflict } from '~/server/term/identity'
+import { toTermItem } from '~/server/term/item'
 import { companyDetailSelect, getCompanyById, toCompanyDetail } from './service'
 import { invalidateCompanyListCache } from '~/server/company/cache'
 import {
@@ -34,14 +37,17 @@ const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
     parent_brand = []
   } = input
 
-  const currentCompany = await prisma.game_company.findUnique({
-    where: { id: companyId },
-    select: { id: true, name: true, alias: true }
-  })
+  const currentCompany = await prisma.orm.public.game_company
+    .where({ id: companyId })
+    .select('id', 'name', 'alias')
+    .first()
   const conflict = await findTermConflict(prisma, companyTerms, {
     name,
     alias,
-    self: currentCompany
+    self: currentCompany && {
+      ...currentCompany,
+      alias: kunList(currentCompany.alias)
+    }
   })
   if (conflict) {
     return conflict
@@ -56,24 +62,25 @@ const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
     'company.update',
     async (ctx) => {
       const { tx } = ctx
-      const newCompany = await tx.game_company.update({
-        where: { id: companyId },
-        data: {
-          name,
-          introduction,
-          alias,
-          primary_language,
-          official_website,
-          parent_brand
-        },
-        select: companyDetailSelect
-      })
+      const newCompany = kunExisting(
+        await tx.orm.public.game_company
+          .with(companyDetailSelect)
+          .where({ id: companyId })
+          .updateFirst({
+            name,
+            introduction,
+            alias,
+            primary_language,
+            official_website,
+            parent_brand
+          })
+      )
       const gameIds = shouldSyncSearch
         ? (
-            await tx.game_company_relation.findMany({
-              where: { company_id: companyId },
-              select: { game_id: true }
-            })
+            await tx.orm.public.game_company_relation
+              .where({ company_id: companyId })
+              .select('game_id')
+              .all()
           ).map((relation) => relation.game_id)
         : []
       await enqueueSearchOutboxBatch(tx, gameIds)
@@ -85,7 +92,7 @@ const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
       return { newCompany, gameIds }
     },
     // name 唯一索引兜底并发改名
-    { violations: { P2002: '这个会社已经存在了' } }
+    { violations: { unique: '这个会社已经存在了' } }
   )
   if (typeof result === 'string') {
     return result
@@ -128,8 +135,9 @@ const createCompany = async (
   }
 
   try {
-    const newCompany = await prisma.game_company.create({
-      data: {
+    const newCompany = await prisma.orm.public.game_company
+      .select('id', 'name', 'count', 'alias')
+      .create({
         user_id: uid,
         name,
         introduction,
@@ -137,23 +145,13 @@ const createCompany = async (
         primary_language,
         official_website,
         parent_brand
-      },
-      select: {
-        id: true,
-        name: true,
-        count: true,
-        alias: true
-      }
-    })
+      })
     await invalidateCompanyListCache()
 
-    return newCompany
+    return toTermItem(newCompany)
   } catch (error) {
     // name 唯一索引兜底并发创建
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === 'P2002'
-    ) {
+    if (kunViolationOf(error) === 'unique') {
       return '这个会社已经存在了'
     }
     throw error
@@ -178,11 +176,16 @@ export const DELETE = kunRoute.delete({
     try {
       gameIds = await kunTx('company.delete', async (ctx) => {
         const { tx } = ctx
-        const relations = await tx.game_company_relation.findMany({
-          where: { company_id: input.companyId },
-          select: { game_id: true }
-        })
-        await tx.game_company.delete({ where: { id: input.companyId } })
+        const relations = await tx.orm.public.game_company_relation
+          .where({ company_id: input.companyId })
+          .select('game_id')
+          .all()
+        kunExisting(
+          await tx.orm.public.game_company
+            .where({ id: input.companyId })
+            .select('id')
+            .deleteFirst()
+        )
         const ids = relations.map((relation) => relation.game_id)
         await enqueueSearchOutboxBatch(tx, ids)
         recordKunChanges(ctx, [

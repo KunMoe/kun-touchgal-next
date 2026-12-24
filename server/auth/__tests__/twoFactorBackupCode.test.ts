@@ -4,18 +4,17 @@ const { executeRawMock } = vi.hoisted(() => ({
   executeRawMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: { $executeRaw: executeRawMock }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    execute: executeRawMock
+  })
+)
 
 import {
   consumeTwoFactorBackupCode,
   hashTwoFactorBackupCode,
   isHashedTwoFactorBackupCode
 } from '~/server/auth/twoFactorBackupCode'
-
-const joinSql = (call: unknown[]) =>
-  (call[0] as TemplateStringsArray).join('?').replace(/\s+/g, ' ').trim()
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -42,15 +41,8 @@ describe('2FA backup code storage', () => {
 
     await expect(consumeTwoFactorBackupCode(7, '123456')).resolves.toBe(true)
 
-    expect(executeRawMock.mock.calls[0].slice(1)).toEqual([
-      '123456',
-      hashed,
-      7,
-      '123456',
-      hashed
-    ])
-
-    const sql = joinSql(executeRawMock.mock.calls[0])
+    const [{ sql, values }] = executeRawMock.mock.calls[0]
+    expect(values).toEqual(['123456', hashed, 7, '123456', hashed])
     expect(sql).toContain('AND enable_2fa = true')
     expect(sql).toContain('= ANY(two_factor_backup)')
   })

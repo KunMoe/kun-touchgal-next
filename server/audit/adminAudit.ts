@@ -80,7 +80,7 @@ export interface AdminAuditEntry {
   summary: string
 }
 
-type AdminAuditDb = Pick<KunTx, 'admin_log'>
+type AdminAuditDb = Pick<KunTx, 'orm'>
 
 const TRUNCATED_SUFFIX = '...(truncated)'
 
@@ -96,13 +96,11 @@ const write = async (
   actor: { uid: number | null; name: string | null },
   entry: AdminAuditEntry
 ) => {
-  await db.admin_log.create({
-    data: {
-      type: ADMIN_AUDIT_ACTIONS[entry.action],
-      user_id: actor.uid,
-      actor_name: actor.name,
-      content: truncateAuditSummary(entry.summary)
-    }
+  await db.orm.public.admin_log.create({
+    type: ADMIN_AUDIT_ACTIONS[entry.action],
+    user_id: actor.uid,
+    actor_name: actor.name,
+    content: truncateAuditSummary(entry.summary)
   })
 }
 

@@ -1,6 +1,6 @@
+import { and, not, or } from '@prisma/orm-postgres/orm-client'
 import { prisma } from '~/prisma'
-import type { moderation_taskModel } from '~/prisma/generated/prisma/models'
-import type { Prisma } from '~/prisma/generated/prisma/client'
+import type { KunFilter, KunJson, KunRow } from '~/prisma/builder'
 import { getKv, setKv } from '~/lib/redis'
 import { kunLog } from '~/lib/log.server'
 import { getFileFromS3 } from '~/lib/s3'
@@ -8,6 +8,7 @@ import {
   DependencyFailure,
   toDependencyFailure
 } from '~/lib/resilience/failure'
+import { kunList } from '~/server/db/lists'
 import { transcodeTrustedAvifToJpeg } from '~/server/image/transcode'
 import { KUN_MODERATION_VERDICT_CACHE_KEY } from '~/config/redis'
 import {
@@ -113,8 +114,10 @@ const cacheVerdict = async (
   )
 }
 
+type ModerationTask = KunRow<'moderation_task'>
+
 const applyAiResult = async (
-  task: moderation_taskModel,
+  task: ModerationTask,
   result: ModerationAiResult,
   signal?: AbortSignal
 ) => {
@@ -126,7 +129,7 @@ const applyAiResult = async (
     manual: verdict.manual === true,
     rejectCode: verdict.code,
     rejectReason: verdict.reason,
-    verdict: verdict as Prisma.InputJsonValue,
+    verdict: verdict as KunJson,
     model: result.model,
     tokensIn: result.tokensIn,
     tokensOut: result.tokensOut
@@ -141,7 +144,7 @@ type LaneHealthy = () => void
 
 // signal: 中止时放弃在途的模型调用 (作业关停的宽限期满)
 export const processTextTask = async (
-  task: moderation_taskModel,
+  task: ModerationTask,
   blacklistEntries: ModerationBlacklistEntry[],
   policy: ModerationPolicy,
   laneHealthy: LaneHealthy = () => {},
@@ -208,7 +211,7 @@ export const processTextTask = async (
 
 // signal: 中止时放弃在途的取图、模型调用与落地复制 (作业关停的宽限期满)
 export const processAvatarTask = async (
-  task: moderation_taskModel,
+  task: ModerationTask,
   policy: ModerationPolicy,
   laneHealthy: LaneHealthy = () => {},
   signal?: AbortSignal
@@ -246,14 +249,14 @@ export const processAvatarTask = async (
 // fetch 候选与逐行认领共用同一谓词: 待处理、已到重试时刻 (next_attempt)、租约为空或已
 // 过期 (picked_at). 抽成工厂而非常量对象, 因两处各用自己的 now、共享 leaseStaleBefore;
 // 认领时复用它二次校验, 避免并发下另一 worker 刚把该行退避推后时被本 worker 提前重试
-const claimablePredicate = (
-  now: Date,
-  leaseStaleBefore: Date
-): Prisma.moderation_taskWhereInput => ({
-  status: 'pending',
-  next_attempt: { lte: now },
-  OR: [{ picked_at: null }, { picked_at: { lt: leaseStaleBefore } }]
-})
+const claimablePredicate =
+  (now: Date, leaseStaleBefore: Date): KunFilter<'moderation_task'> =>
+  (task) =>
+    and(
+      task.status.eq('pending'),
+      task.next_attempt.lte(now),
+      or(task.picked_at.isNull(), task.picked_at.lt(leaseStaleBefore))
+    )
 
 const laneOf = (task: { content_type: string }): ModerationLane =>
   task.content_type === 'avatar' ? 'avatar' : 'text'
@@ -331,9 +334,9 @@ const applyAccounting = async (taskId: number, decision: FailureAccounting) => {
     })
     return
   }
-  await prisma.moderation_task.updateMany({
-    where: { id: taskId, status: 'pending' },
-    data: {
+  await prisma.orm.public.moderation_task
+    .where({ id: taskId, status: 'pending' })
+    .updateAndCount({
       ...(decision.action === 'retry' ? { retry: decision.retry } : {}),
       ...(decision.action === 'defer' && decision.deferCount !== undefined
         ? { defer_count: decision.deferCount }
@@ -341,8 +344,7 @@ const applyAccounting = async (taskId: number, decision: FailureAccounting) => {
       failure_kind: decision.kind,
       next_attempt: decision.nextAttempt,
       picked_at: null
-    }
-  })
+    })
 }
 
 // 一条任务的处理上下文。同一轮取出的任务共用除 probe 之外的各项
@@ -361,17 +363,16 @@ interface TaskContext {
 // 清掉认领, 下一个进程立即就能重新取到它; 不清的话要等认领租约过期, 回收时还会被当成崩溃
 // 扣一次 retry
 const releaseClaim = (taskId: number) =>
-  prisma.moderation_task.updateMany({
-    where: { id: taskId, status: 'pending' },
-    data: { picked_at: null }
-  })
+  prisma.orm.public.moderation_task
+    .where({ id: taskId, status: 'pending' })
+    .updateAndCount({ picked_at: null })
 
 // 处理单条任务: 成功即落裁决, 失败按 accounting.ts 记账. 各任务的 apply 是独立事务,
 // 缓存与黑名单为共享只读, 因此可安全并发。只有写库失败 (认领、记账、转人工) 才会抛出。
 // 返回这一行是否由它认领: 没认领到 (被车道挡住、被别人抢先) 不算工作池的进展
 const processTask = async (
   worker: ModerationWorker,
-  task: moderation_taskModel,
+  task: ModerationTask,
   context: TaskContext
 ): Promise<boolean> => {
   const breaker = worker.breakers[laneOf(task)]
@@ -391,20 +392,17 @@ const processTask = async (
     const isReclaim = task.picked_at !== null
 
     // 认领: 在昂贵的 AI/S3 调用前先给这一行盖上租约. 锁键丢失或部署期两个 cron 短暂
-    // 并存时, 抢不到 (count 0) 的一方直接跳过, 同一任务永不被重复调用/重复扣费; 过期
+    // 并存时, 抢不到 (命中 0 行) 的一方直接跳过, 同一任务永不被重复调用/重复扣费; 过期
     // 租约 (崩溃 worker 遗留) 可被回收。抢不到说明这一行在取出之后刚被改过 (认领、退避
     // 或结算), 下一轮按同一谓词取不到它, 池不会在它身上空转
-    const claim = await prisma.moderation_task.updateMany({
-      where: {
-        id: task.id,
-        ...claimablePredicate(new Date(), context.leaseStaleBefore)
-      },
-      data: {
+    const claimed = await prisma.orm.public.moderation_task
+      .where({ id: task.id })
+      .where(claimablePredicate(new Date(), context.leaseStaleBefore))
+      .updateAndCount((row, { fns }) => ({
         picked_at: new Date(),
-        ...(isReclaim ? { retry: { increment: 1 } } : {})
-      }
-    })
-    if (claim.count === 0) {
+        ...(isReclaim ? { retry: fns.add(row.retry, 1) } : {})
+      }))
+    if (claimed === 0) {
       return false
     }
 
@@ -429,9 +427,9 @@ const processTask = async (
       // 算池的进展。放在这个 try 里: 探测时的库错误按这条任务的内部失败记账; 拿着的探测
       // 名额没被回报, 由下面的 finally 归还 —— 内容没了说明不了依赖的状态
       if (!(await moderationContentExists(prisma, task))) {
-        await prisma.moderation_task.deleteMany({
-          where: { id: task.id, status: 'pending' }
-        })
+        await prisma.orm.public.moderation_task
+          .where({ id: task.id, status: 'pending' })
+          .deleteAndCount()
         kunLog('moderation.orphan_task', {
           taskId: task.id,
           contentType: task.content_type,
@@ -506,7 +504,7 @@ const processTask = async (
 // game:<id> 键属保守简化); 旧任务无 game_id 时降级按类型整体串行. avatar/bio 写同一
 // user 行, 按 user 分组; 评论各自独立, 全并发。正确性不靠它 (supersede、status CAS、game
 // 行锁、评分统计的通告锁与 user 行锁), 它只把争用维持在原来的水平
-const serializationKey = (task: moderation_taskModel): string => {
+const serializationKey = (task: ModerationTask): string => {
   switch (task.content_type) {
     case 'resource':
     case 'rating':
@@ -534,9 +532,13 @@ const getBlacklistEntries = async (): Promise<ModerationBlacklistEntry[]> => {
   if (blacklistCache && blacklistCache.expire > now) {
     return blacklistCache.entries
   }
-  const entries = await prisma.moderation_blacklist.findMany({
-    select: { pattern: true, content_types: true }
-  })
+  const rows = await prisma.orm.public.moderation_blacklist
+    .select('pattern', 'content_types')
+    .all()
+  const entries = rows.map((row) => ({
+    pattern: row.pattern,
+    content_types: kunList(row.content_types)
+  }))
   blacklistCache = { entries, expire: now + BLACKLIST_CACHE_DURATION_MS }
   return entries
 }
@@ -547,9 +549,7 @@ const CANDIDATE_WINDOW = MODERATION_CONCURRENCY * 2
 // 在途任务的 id 与序列化键 (serializationKey) 在查询里的写法: 取候选时排除, 一个积压很多的
 // 热点 (新作发售时同一 game 的一串评价) 只占一条在途, 不占满候选窗口、把别的内容挡在外面。
 // 在途的行本来就因认领 (picked_at) 取不到, 排除 id 只为认领还没落库的那一刻
-const busyExclusions = (
-  tasks: moderation_taskModel[]
-): Prisma.moderation_taskWhereInput[] => {
+const busyExclusions = (tasks: ModerationTask[]) => {
   const gameIds = new Set<number>()
   const unscopedTypes = new Set<string>()
   const userIds = new Set<number>()
@@ -568,29 +568,29 @@ const busyExclusions = (
         userIds.add(task.user_id)
     }
   }
-  return [
-    ...(tasks.length ? [{ id: { in: tasks.map((task) => task.id) } }] : []),
-    ...(gameIds.size
-      ? [
-          {
-            content_type: { in: ['resource', 'rating'] },
-            game_id: { in: [...gameIds] }
-          }
-        ]
-      : []),
-    ...[...unscopedTypes].map((contentType) => ({
-      content_type: contentType,
-      game_id: null
-    })),
-    ...(userIds.size
-      ? [
-          {
-            content_type: { in: ['avatar', 'bio'] },
-            user_id: { in: [...userIds] }
-          }
-        ]
-      : [])
-  ]
+  const exclusions: KunFilter<'moderation_task'>[] = []
+  if (tasks.length) {
+    exclusions.push((row) => row.id.in(tasks.map((task) => task.id)))
+  }
+  if (gameIds.size) {
+    exclusions.push((row) =>
+      and(
+        row.content_type.in(['resource', 'rating']),
+        row.game_id.in([...gameIds])
+      )
+    )
+  }
+  for (const contentType of unscopedTypes) {
+    exclusions.push((row) =>
+      and(row.content_type.eq(contentType), row.game_id.isNull())
+    )
+  }
+  if (userIds.size) {
+    exclusions.push((row) =>
+      and(row.content_type.in(['avatar', 'bio']), row.user_id.in([...userIds]))
+    )
+  }
+  return exclusions
 }
 
 // 按车道取候选: 一条车道被挡住时另一条照常取, 不被排在前面的对方任务占满。content_type 与
@@ -599,7 +599,7 @@ const busyExclusions = (
 const fetchCandidates = async (
   worker: ModerationWorker,
   leaseStaleBefore: Date,
-  { report, busy }: { report: boolean; busy: moderation_taskModel[] }
+  { report, busy }: { report: boolean; busy: ModerationTask[] }
 ) => {
   const admissions = {
     text: worker.breakers.text.admit(),
@@ -627,11 +627,14 @@ const fetchCandidates = async (
     if (take === 0) {
       return []
     }
-    const where: Prisma.moderation_taskWhereInput = {
-      ...claimablePredicate(now, leaseStaleBefore),
-      content_type: lane === 'avatar' ? 'avatar' : { not: 'avatar' },
-      ...(exclusions.length ? { NOT: exclusions } : {})
-    }
+    const candidates = prisma.orm.public.moderation_task
+      .where(claimablePredicate(now, leaseStaleBefore))
+      .where((task) =>
+        lane === 'avatar'
+          ? task.content_type.eq('avatar')
+          : task.content_type.neq('avatar')
+      )
+      .where((task) => and(...exclusions.map((busy) => not(busy(task)))))
     if (admissions[lane] === 'probe') {
       // 探测要回答的是「依赖现在好了吗」, 所以挑最不可能自己有毛病的那一条: 还没失败过
       // 的任务里最新到的。按就绪时刻取的话, 探测总落在把车道打开的那一波内容上 ——
@@ -640,27 +643,27 @@ const fetchCandidates = async (
       // 翻倍, 正常内容跟着等。队列里只剩失败过的任务时才按就绪时刻取它们 —— 故障
       // 结束后的积压要靠这一条动起来。没失败过的任务 next_attempt 就是入队时刻, 按它
       // 倒序即「最新到的」, 且仍走 [status, next_attempt] 索引
-      const fresh = await prisma.moderation_task.findMany({
-        where: { ...where, failure_kind: '' },
-        orderBy: { next_attempt: 'desc' },
-        take: 1
-      })
-      if (fresh.length) {
-        return fresh
+      const fresh = await candidates
+        .where({ failure_kind: '' })
+        .orderBy((task) => task.next_attempt.desc())
+        .first()
+      if (fresh) {
+        return [fresh]
       }
     }
-    return prisma.moderation_task.findMany({
-      where,
-      // 按 next_attempt 升序取: 与 [status, next_attempt] 索引同序, Postgres
-      // 直接索引取前 N 免去额外 Sort. next_attempt 是范围条件, 其后的列 (如
-      // created) 在索引里不构成有序, 故加复合索引也消不掉排序; 换排序键才是
-      // 零成本解. 未重试任务 next_attempt 默认等于 created, FIFO 不变, 重试
-      // 任务则按就绪时刻公平排队
-      orderBy: { next_attempt: 'asc' },
-      take
-    })
+    return (
+      candidates
+        // 按 next_attempt 升序取: 与 [status, next_attempt] 索引同序, Postgres
+        // 直接索引取前 N 免去额外 Sort. next_attempt 是范围条件, 其后的列 (如
+        // created) 在索引里不构成有序, 故加复合索引也消不掉排序; 换排序键才是
+        // 零成本解. 未重试任务 next_attempt 默认等于 created, FIFO 不变, 重试
+        // 任务则按就绪时刻公平排队
+        .orderBy((task) => task.next_attempt.asc())
+        .limit(take)
+        .all()
+    )
   }
-  let fetched: moderation_taskModel[][]
+  let fetched: ModerationTask[][]
   try {
     if (report) {
       // 车道状态以问过门之后的为准 (到点的 open 此刻已是 half_open)
@@ -724,7 +727,7 @@ export const runModerationPool = async (
 ) => {
   const inFlight = new Map<
     number,
-    { task: moderation_taskModel; done: Promise<void> }
+    { task: ModerationTask; done: Promise<void> }
   >()
   let rounds = 0
   let startedAny = false
@@ -749,7 +752,7 @@ export const runModerationPool = async (
         busy: [...inFlight.values()].map(({ task }) => task)
       }
     )
-    const releaseProbes = (candidates: moderation_taskModel[]) => {
+    const releaseProbes = (candidates: ModerationTask[]) => {
       for (const task of candidates) {
         if (probeTaskIds.delete(task.id)) {
           worker.breakers[laneOf(task)].releaseProbe()
@@ -763,7 +766,7 @@ export const runModerationPool = async (
     const busyKeys = new Set(
       [...inFlight.values()].map(({ task }) => serializationKey(task))
     )
-    const picked: moderation_taskModel[] = []
+    const picked: ModerationTask[] = []
     let crowded = false
     for (const task of [
       ...tasks.filter((task) => probeTaskIds.has(task.id)),

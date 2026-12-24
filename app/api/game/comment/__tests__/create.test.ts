@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const {
   createCommentMock,
   lockMock,
+  rootQueryMock,
   transactionMock,
   renderForWriteMock,
   planTextModerationMock,
@@ -15,6 +16,7 @@ const {
 } = vi.hoisted(() => ({
   createCommentMock: vi.fn(),
   lockMock: vi.fn(),
+  rootQueryMock: vi.fn(),
   transactionMock: vi.fn(),
   renderForWriteMock: vi.fn(),
   planTextModerationMock: vi.fn(),
@@ -26,28 +28,31 @@ const {
   resourceFindFirstMock: vi.fn()
 }))
 
+// 三张表的取锁语句记在同一个 mock 里 (第一个参数是表名), 才比得出先后
+const lockOn = (table: string) => (args: unknown) => lockMock(table, args)
 const transactionClient = {
-  $queryRaw: lockMock,
-  $executeRaw: lockMock,
+  game_resource: { forKeyShare: lockOn('game_resource') },
+  game: { forKeyShare: lockOn('game') },
   game_comment: {
+    forKeyShare: lockOn('game_comment'),
     create: createCommentMock
-  }
+  },
+  query: rootQueryMock
 }
 
-// 事务里各条取锁语句读到的行, 按表区分; root 是回复的回复上溯求根读到的行
-const locked: { resource: unknown[]; parent: unknown[]; root: unknown[] } = {
-  resource: [],
-  parent: [],
-  root: []
+// 事务里取锁语句读到的行, 按表区分
+const locked: { resource: unknown; parent: unknown } = {
+  resource: null,
+  parent: null
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_comment: { findFirst: parentFindFirstMock },
-    game_resource: { findFirst: resourceFindFirstMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_comment: { first: parentFindFirstMock },
+    game_resource: { first: resourceFindFirstMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/content/comment/publish', () => ({
   onCommentPublished: onCommentPublishedMock
@@ -70,7 +75,9 @@ vi.mock('~/server/game/cache', () => ({
   invalidateGameContentCache: invalidateContentMock
 }))
 
-import { Prisma } from '~/prisma/generated/prisma/client'
+import { kunModels } from '~/prisma/builder'
+import { foreignKeyViolation } from '~/prisma/__tests__/support/dbErrors'
+import { shapeOf } from '~/prisma/__tests__/support/queryShape'
 import { commentSubject } from '~/server/moderation/subject'
 import { createGameComment } from '~/app/api/game/comment/create'
 import { commentWriteSelect } from '~/app/api/game/comment/_dto'
@@ -92,8 +99,7 @@ const comment = {
   updated: created,
   game: { unique_id: 'game-10' },
   user: { id: 7, name: 'user', avatar: 'u.webp' },
-  _count: { like_by: 0 },
-  like_by: [],
+  like_by: { total: 0, mine: [] },
   parent: null as {
     id: number
     parent_id: number | null
@@ -111,19 +117,15 @@ const input = {
 beforeEach(() => {
   vi.clearAllMocks()
   createCommentMock.mockResolvedValue(comment)
-  locked.resource = [{ id: 5 }]
-  locked.parent = [{ status: 0 }]
-  locked.root = []
-  lockMock.mockImplementation(async (template: string[]) => {
-    const sql = template.join('?')
-    return sql.includes('WITH RECURSIVE ancestors')
-      ? locked.root
-      : sql.includes('FROM game_resource')
-        ? locked.resource
-        : sql.includes('FROM game_comment')
-          ? locked.parent
-          : [{ id: 10 }]
-  })
+  locked.resource = { id: 5 }
+  locked.parent = { status: 0 }
+  lockMock.mockImplementation(async (table: string) =>
+    table === 'game_resource'
+      ? locked.resource
+      : table === 'game_comment'
+        ? locked.parent
+        : { id: 10 }
+  )
   renderForWriteMock.mockResolvedValue({ html: '<p>comment</p>', version: 1 })
   planTextModerationMock.mockResolvedValue({
     queue: false,
@@ -267,13 +269,8 @@ describe('createGameComment', () => {
 
 // 游戏的一级评论不取任何行锁, 游戏不存在或被并发删除时由 INSERT 的外键检查发现
 describe('createGameComment 撞外键', () => {
-  it('P2003 回滚并返回「未找到 Galgame」, 不失效缓存、不发通知', async () => {
-    createCommentMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('fk', {
-        code: 'P2003',
-        clientVersion: 'test'
-      })
-    )
+  it('外键违例回滚并返回「未找到 Galgame」, 不失效缓存、不发通知', async () => {
+    createCommentMock.mockRejectedValue(foreignKeyViolation())
 
     await expect(
       createGameComment(input, kunTestActor({ uid: 7, role: 1 }))
@@ -296,15 +293,17 @@ describe('createGameComment 撞外键', () => {
 // 事务外的预检之后, 资源或父评论可能被删、被隐藏。删除命令锁着这些行: 不在事务里
 // 先确认的话, INSERT 的外键检查要等删除提交后才失败, 调用方看到的是 500
 describe('createGameComment 事务内的行锁', () => {
-  const lockSql = () =>
-    lockMock.mock.calls.map(([template]) =>
-      (template as string[]).join('?').replace(/\s+/g, ' ').trim()
-    )
-  const RESOURCE_LOCK =
-    'SELECT id FROM game_resource WHERE id = ? FOR KEY SHARE'
-  const GAME_LOCK = 'SELECT id FROM game WHERE id = ? FOR KEY SHARE'
-  const PARENT_LOCK =
-    'SELECT status, user_id FROM game_comment WHERE id = ? FOR KEY SHARE'
+  const keyShare = (
+    table: string,
+    id: number,
+    select: Record<string, true> = { id: true }
+  ) => [table, { where: { id }, select, lock: 'FOR KEY SHARE' }]
+  const RESOURCE_LOCK = keyShare('game_resource', 5)
+  const GAME_LOCK = keyShare('game', 10)
+  const PARENT_LOCK = keyShare('game_comment', 6, {
+    status: true,
+    user_id: true
+  })
 
   beforeEach(() => {
     parentFindFirstMock.mockResolvedValue({ status: 0, resource_id: null })
@@ -317,8 +316,7 @@ describe('createGameComment 事务内的行锁', () => {
       kunTestActor({ uid: 7, role: 2 })
     )
 
-    expect(lockSql()).toEqual([GAME_LOCK, PARENT_LOCK])
-    expect(lockMock.mock.calls.map((call) => call[1])).toEqual([10, 6])
+    expect(lockMock.mock.calls).toEqual([GAME_LOCK, PARENT_LOCK])
     expect(lockMock.mock.invocationCallOrder[1]).toBeLessThan(
       createCommentMock.mock.invocationCallOrder[0]
     )
@@ -334,8 +332,7 @@ describe('createGameComment 事务内的行锁', () => {
       kunTestActor({ uid: 7, role: 2 })
     )
 
-    expect(lockSql()).toEqual([RESOURCE_LOCK, GAME_LOCK, PARENT_LOCK])
-    expect(lockMock.mock.calls.map((call) => call[1])).toEqual([5, 10, 6])
+    expect(lockMock.mock.calls).toEqual([RESOURCE_LOCK, GAME_LOCK, PARENT_LOCK])
   })
 
   it('资源的一级评论只锁资源行', async () => {
@@ -344,7 +341,7 @@ describe('createGameComment 事务内的行锁', () => {
       kunTestActor({ uid: 7, role: 2 })
     )
 
-    expect(lockSql()).toEqual([RESOURCE_LOCK])
+    expect(lockMock.mock.calls).toEqual([RESOURCE_LOCK])
     expect(createCommentMock).toHaveBeenCalledTimes(1)
   })
 
@@ -356,13 +353,13 @@ describe('createGameComment 事务内的行锁', () => {
   })
 
   it.each([
-    ['已不存在', [], '未找到该评论'],
-    ['转为待审核', [{ status: 1 }], '该评论正在审核中, 暂时无法回复'],
-    ['已被隐藏', [{ status: 2 }], '未找到该评论']
+    ['已不存在', null, '未找到该评论'],
+    ['转为待审核', { status: 1 }, '该评论正在审核中, 暂时无法回复'],
+    ['已被隐藏', { status: 2 }, '未找到该评论']
   ])(
     '锁下父评论%s: 返回与预检相同的提示, 不插入、不送审、不发通知、不失效缓存',
-    async (_label, parentRows, message) => {
-      locked.parent = parentRows
+    async (_label, parentRow, message) => {
+      locked.parent = parentRow
       planTextModerationMock.mockResolvedValue({
         queue: true,
         intercept: false,
@@ -384,7 +381,7 @@ describe('createGameComment 事务内的行锁', () => {
 
   it('锁下资源已不存在: 返回「未找到该资源」, 不再去锁评论', async () => {
     parentFindFirstMock.mockResolvedValue({ status: 0, resource_id: 5 })
-    locked.resource = []
+    locked.resource = null
 
     const result = await createGameComment(
       { ...input, parentId: 6 },
@@ -392,7 +389,7 @@ describe('createGameComment 事务内的行锁', () => {
     )
 
     expect(result).toBe('未找到该资源')
-    expect(lockSql()).toEqual([RESOURCE_LOCK])
+    expect(lockMock.mock.calls).toEqual([RESOURCE_LOCK])
     expect(createCommentMock).not.toHaveBeenCalled()
   })
 })
@@ -505,14 +502,14 @@ describe('createGameComment 的响应与评论分页同一份投影', () => {
     parentFindFirstMock.mockResolvedValue({ status: 0, resource_id: null })
   })
 
-  it('一级评论: 按本游戏读回, 响应带作者、状态与点赞数, 不在任何楼里', async () => {
+  it('一级评论: 响应带作者、状态与点赞数, 不在任何楼里', async () => {
     const result = await createGameComment(
       input,
       kunTestActor({ uid: 7, role: 2 })
     )
 
     expect(createCommentMock.mock.calls[0][0].select).toEqual(
-      commentWriteSelect(10, 7)
+      shapeOf(kunModels.game_comment.with(commentWriteSelect(7))).select
     )
     expect(result).toEqual({
       id: 11,
@@ -554,11 +551,7 @@ describe('createGameComment 的响应与评论分页同一份投影', () => {
       replyToId: 6,
       replyToUser: null
     })
-    expect(
-      lockMock.mock.calls.some(([template]) =>
-        (template as string[]).join('?').includes('WITH RECURSIVE ancestors')
-      )
-    ).toBe(false)
+    expect(rootQueryMock).not.toHaveBeenCalled()
   })
 
   it('回复的回复: 拿着父评论的锁上溯求根; parentId 是根评论, replyToUser 是父评论的作者', async () => {
@@ -567,9 +560,9 @@ describe('createGameComment 的响应与评论分页同一份投影', () => {
       parent_id: 6,
       parent: { id: 6, parent_id: 3, game_id: 10, user: parentAuthor }
     })
-    locked.root = [
+    rootQueryMock.mockResolvedValue([
       { id: 1, game_id: 10, parent_id: null, resource_id: null, created }
-    ]
+    ])
 
     const result = await createGameComment(
       { ...input, parentId: 6 },
@@ -581,15 +574,19 @@ describe('createGameComment 的响应与评论分页同一份投影', () => {
       replyToId: 6,
       replyToUser: parentAuthor
     })
-    const rootQuery = lockMock.mock.calls.findIndex(([template]) =>
-      (template as string[]).join('?').includes('WITH RECURSIVE ancestors')
-    )
     // 从父评论起、在这个游戏里上溯; 排在插入之后, 仍在事务里
-    expect(lockMock.mock.calls[rootQuery].slice(1, 3)).toEqual([6, 10])
+    expect(rootQueryMock.mock.calls).toEqual([
+      [
+        {
+          sql: expect.stringContaining('WITH RECURSIVE ancestors'),
+          values: [6, 10, 10]
+        }
+      ]
+    ])
     expect(createCommentMock.mock.invocationCallOrder[0]).toBeLessThan(
-      lockMock.mock.invocationCallOrder[rootQuery]
+      rootQueryMock.mock.invocationCallOrder[0]
     )
-    expect(lockMock.mock.invocationCallOrder[rootQuery]).toBeLessThan(
+    expect(rootQueryMock.mock.invocationCallOrder[0]).toBeLessThan(
       onCommentPublishedMock.mock.invocationCallOrder[0]
     )
   })

@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Prisma } from '~/prisma/generated/prisma/client'
+import {
+  foreignKeyViolation,
+  uniqueViolation
+} from '~/prisma/__tests__/support/dbErrors'
 import {
   answerLowerLookup,
   parseLowerLookup
@@ -50,24 +53,25 @@ vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateUserSessionMock
 }))
 
-// 扣费与它的流水在同一个事务里: 写者只拿到事务客户端 (没有 $connect); 事务之前的查重
-// 走顶层客户端的 $queryRaw
+// 扣费与它的流水在同一个事务里: 写者只拿到事务客户端 (没有 transaction); 事务之前的查重
+// 走顶层客户端的 query
 const tx = {
   user: {
-    update: updateMock,
-    updateMany: updateManyMock
+    updateFirst: updateMock,
+    updateAndCount: updateManyMock
   },
-  point_ledger: { createMany: ledgerCreateManyMock }
+  point_ledger: { createAndCount: ledgerCreateManyMock }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    $queryRaw: queryRawMock,
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    query: queryRawMock,
+    transaction: transactionMock
+  })
+)
 
 import { POST } from '~/app/api/user/setting/username/route'
+import type { SqlShape } from '~/prisma/__tests__/support/queryShape'
 
 const mockRequest = new Request('http://localhost') as unknown as Parameters<
   typeof POST
@@ -79,8 +83,8 @@ beforeEach(() => {
   verifyHeaderCookieMock.mockResolvedValue({ uid: 42, name: 'OldName' })
   // server/identity/lookup.ts 的查重: 没有命中的行
   queryRawMock.mockResolvedValue([])
-  updateManyMock.mockResolvedValue({ count: 1 })
-  ledgerCreateManyMock.mockResolvedValue({ count: 1 })
+  updateManyMock.mockResolvedValue(1)
+  ledgerCreateManyMock.mockResolvedValue(1)
   transactionMock.mockImplementation(
     async (callback: (client: typeof tx) => unknown) => callback(tx)
   )
@@ -88,7 +92,7 @@ beforeEach(() => {
 })
 
 describe('POST /api/user/setting/username', () => {
-  it('charges through a conditional updateMany guarded by moemoepoint', async () => {
+  it('charges through a conditional update guarded by moemoepoint', async () => {
     const res = await POST(mockRequest)
     await expect(res.json()).resolves.toEqual({})
 
@@ -109,7 +113,7 @@ describe('POST /api/user/setting/username', () => {
   })
 
   it('余额不足 (count 0) 时回门槛文案, 不记流水', async () => {
-    updateManyMock.mockResolvedValue({ count: 0 })
+    updateManyMock.mockResolvedValue(0)
 
     const res = await POST(mockRequest)
     await expect(res.json()).resolves.toBe(
@@ -127,10 +131,10 @@ describe('POST /api/user/setting/username', () => {
     let balance = 30
     updateManyMock.mockImplementation(async () => {
       if (balance < 30) {
-        return { count: 0 }
+        return 0
       }
       balance -= 30
-      return { count: 1 }
+      return 1
     })
 
     const responses = await Promise.all(
@@ -151,15 +155,10 @@ describe('POST /api/user/setting/username', () => {
     expect(invalidateUserSessionMock).toHaveBeenCalledTimes(1)
   })
 
-  // 撞唯一索引之后事务已经中止, 回调里接不住: P2002 从 $transaction 抛出, 由 kunTx 的
+  // 撞唯一索引之后事务已经中止, 回调里接不住: 唯一约束违例从 transaction 抛出, 由 kunTx 的
   // violations 翻成与预检同一句文案
   it('rejects a name taken between the lookup and the update', async () => {
-    updateManyMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
-        code: 'P2002',
-        clientVersion: 'test'
-      })
-    )
+    updateManyMock.mockRejectedValue(uniqueViolation())
 
     const res = await POST(mockRequest)
     await expect(res.json()).resolves.toBe('您的用户名已经有人注册了, 请修改')
@@ -169,14 +168,9 @@ describe('POST /api/user/setting/username', () => {
     expect(invalidateUserSessionMock).not.toHaveBeenCalled()
   })
 
-  // 违例表只列 P2002: 别的违例不被翻成「名字已被注册」, 交给 kunRoute 的通用兜底
-  it('P2003 不被认作名字冲突', async () => {
-    updateManyMock.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError('Foreign key failed', {
-        code: 'P2003',
-        clientVersion: 'test'
-      })
-    )
+  // 违例表只列 unique: 别的违例不被翻成「名字已被注册」, 交给 kunRoute 的通用兜底
+  it('外键违例不被认作名字冲突', async () => {
+    updateManyMock.mockRejectedValue(foreignKeyViolation())
 
     const res = await POST(mockRequest)
     await expect(res.json()).resolves.toBe(
@@ -184,7 +178,7 @@ describe('POST /api/user/setting/username', () => {
     )
     expect(kunLogMock).toHaveBeenCalledWith(
       'route.violation',
-      expect.objectContaining({ code: 'P2003' })
+      expect.objectContaining({ violation: 'foreignKey' })
     )
     expect(invalidateUserSessionMock).not.toHaveBeenCalled()
   })
@@ -212,7 +206,7 @@ describe('POST /api/user/setting/username', () => {
   it('lets a user change the case of their own name', async () => {
     parsePostMock.mockResolvedValue({ username: 'KUN' })
     verifyHeaderCookieMock.mockResolvedValue({ uid: 42, name: 'Kun' })
-    queryRawMock.mockImplementation(async (query: unknown) =>
+    queryRawMock.mockImplementation(async (query: SqlShape) =>
       answerLowerLookup([{ id: 42, name: 'Kun', email: 'kun@qq.com' }], query)
     )
 

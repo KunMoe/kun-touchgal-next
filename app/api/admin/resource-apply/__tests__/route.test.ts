@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 const {
   kunParsePutBodyMock,
@@ -48,13 +49,13 @@ vi.mock('~/middleware/_verifyHeaderCookie', () => ({
   verifyHeaderCookie: verifyHeaderCookieMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_resource: { findUnique: findResourceMock },
-    user: { findUnique: findAdminMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_resource: { first: findResourceMock },
+    user: { first: findAdminMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/message/message', () => ({
   createMessage: createMessageMock
@@ -93,7 +94,9 @@ const pendingResource = {
   game: { name: 'p', unique_id: 'unique-x' }
 }
 
-const txContext = expect.objectContaining({ tx: transactionClient })
+const txContext = expect.objectContaining({
+  tx: kunTxDouble(transactionClient)
+})
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -143,7 +146,9 @@ describe('resource-apply decline', () => {
       recipient_id: 7,
       link: '/unique-x?tab=resources&resourceSection=patch'
     })
-    expect(createMessageMock.mock.calls[0][1]).toBe(transactionClient)
+    expect(createMessageMock.mock.calls[0][1]).toBe(
+      kunTxDouble(transactionClient)
+    )
     expect(createLogMock).toHaveBeenCalledTimes(1)
     expect(createLogMock).toHaveBeenCalledWith({
       data: {
@@ -222,7 +227,9 @@ describe('resource-apply approve', () => {
       recipient_id: 7,
       link: '/unique-x?tab=resources&resourceId=3'
     })
-    expect(createMessageMock.mock.calls[0][1]).toBe(transactionClient)
+    expect(createMessageMock.mock.calls[0][1]).toBe(
+      kunTxDouble(transactionClient)
+    )
     expect(createLogMock).toHaveBeenCalledTimes(1)
     expect(createLogMock).toHaveBeenCalledWith({
       data: {

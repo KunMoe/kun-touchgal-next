@@ -29,9 +29,11 @@ vi.mock(
     (await import('~/server/viewer/__tests__/viewerMatrix'))
       .pendingResourceModule
 )
-vi.mock('~/prisma/index', () => ({
-  prisma: { game: { findMany: findManyMock, count: countMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { all: findManyMock, count: countMock }
+  })
+)
 vi.mock('~/lib/meilisearch', () => ({
   isMeiliEnabled: () => true
 }))
@@ -85,7 +87,8 @@ describe('/api/search POST 引擎选择 (Meilisearch 开启)', () => {
 
     expect(findManyMock).toHaveBeenCalledTimes(1)
     expect(findManyMock.mock.calls[0][0].where).toEqual({
-      AND: [{ id: { in: [2, 1] } }, SFW]
+      id: { in: [2, 1] },
+      ...SFW
     })
     expect(countMock).not.toHaveBeenCalled()
     expect(body).toMatchObject({

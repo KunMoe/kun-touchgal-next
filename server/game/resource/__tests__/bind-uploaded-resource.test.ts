@@ -31,7 +31,7 @@ const {
     userUpdateManyMock,
     enqueueS3DeletionMock: vi.fn(),
     invalidateUserSessionMock: vi.fn(),
-    prismaMock: { user: { updateMany: userUpdateManyMock } }
+    prismaMock: { user: { updateAndCount: userUpdateManyMock } }
   }
 })
 
@@ -50,7 +50,11 @@ vi.mock('~/lib/redis', () => ({
   takeKv: takeKvMock
 }))
 
-vi.mock('~/prisma/index', () => ({ prisma: prismaMock }))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule(
+    prismaMock
+  )
+)
 
 vi.mock('~/server/storage/s3Outbox', () => ({
   enqueueS3Deletion: enqueueS3DeletionMock,
@@ -76,6 +80,7 @@ vi.mock('~/server/auth/sessionCache', () => ({
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { kunLog } from '~/lib/log.server'
+import { prisma } from '~/prisma/index'
 import { bindUploadedResource } from '~/server/game/resource/_helper'
 import {
   RESOURCE_S3_COPY_TIMEOUT_MS,
@@ -157,9 +162,7 @@ beforeEach(() => {
   deleteFileFromS3Mock.mockImplementation(async (key: string) => {
     calls.push(`deleteFileFromS3:${site(key)}`)
   })
-  userUpdateManyMock.mockImplementation(
-    record('user.updateMany', () => ({ count: 1 }))
-  )
+  userUpdateManyMock.mockImplementation(record('user.updateAndCount', () => 1))
   enqueueS3DeletionMock.mockImplementation(
     record('enqueueS3Deletion', () => undefined)
   )
@@ -381,7 +384,7 @@ describe('bindUploadedResource 每日额度', () => {
   })
 
   it('额度不足: 拒绝并清掉暂存对象与令牌, 不复制', async () => {
-    userUpdateManyMock.mockResolvedValue({ count: 0 })
+    userUpdateManyMock.mockResolvedValue(0)
 
     expect(await bind()).toBe(QUOTA_EXCEEDED)
     expect(deleteFileFromS3Mock).toHaveBeenCalledWith(STAGING_KEY)
@@ -421,7 +424,7 @@ describe('bindUploadedResource 转正', () => {
       'acquireKvLock',
       'getKv',
       'headObject:staging',
-      'user.updateMany',
+      'user.updateAndCount',
       'promoteObject',
       'headObject:final',
       'takeKv',
@@ -471,9 +474,7 @@ describe('bindUploadedResource 转正', () => {
 
     await expect(bind()).rejects.toBe(failure)
 
-    expect(enqueueS3DeletionMock).toHaveBeenCalledWith(prismaMock, [
-      promotedKey()
-    ])
+    expect(enqueueS3DeletionMock).toHaveBeenCalledWith(prisma, [promotedKey()])
   })
 
   it('复制失败后的清理与退额度都失败: 仍抛出最初的错误', async () => {
@@ -484,7 +485,7 @@ describe('bindUploadedResource 转正', () => {
     const refundError = new Error('db down again')
     enqueueS3DeletionMock.mockRejectedValue(enqueueError)
     userUpdateManyMock
-      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce(1)
       .mockRejectedValueOnce(refundError)
 
     await expect(bind()).rejects.toBe(failure)

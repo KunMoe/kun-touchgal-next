@@ -9,7 +9,12 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
+import { kunSql } from '~/prisma/builder'
 
 // 条件更新当 CAS 用的前提, 在真实 PostgreSQL 上的样子 (运行方式见
 // server/db/__tests__/dbContract.ts)。签到路由的注释与 prisma/__tests__/support/sqlShape.ts
@@ -62,12 +67,14 @@ describe.skipIf(!dbContractUrl)('daily check-in on real PostgreSQL', () => {
   afterEach(async () => {
     // 先收连接: 失败的用例可能还握着行锁, 不收的话下面的删除会一直等
     await Promise.all(clients.splice(0).map((client) => client.end()))
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
+    await prisma.orm.public.user
+      .where((user) => user.id.in(createdUserIds))
+      .deleteAndCount()
     createdUserIds = []
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const connect = async () => {
@@ -78,28 +85,28 @@ describe.skipIf(!dbContractUrl)('daily check-in on real PostgreSQL', () => {
   }
 
   const newUser = async () => {
-    const user = await prisma.user.create({
-      data: {
+    const user = await prisma.orm.public.user
+      .select('id', 'moemoepoint')
+      .create({
         name: randomUUID().slice(0, 17),
         email: `${randomUUID()}@example.com`,
         password: 'hash'
-      }
-    })
+      })
     createdUserIds.push(user.id)
     return user
   }
 
   const stateOf = (id: number) =>
-    prisma.user.findUniqueOrThrow({
-      where: { id },
-      select: { moemoepoint: true, daily_check_in: true }
-    })
+    prisma.orm.public.user
+      .where({ id })
+      .select('moemoepoint', 'daily_check_in')
+      .firstOrThrow()
 
   const ledgerOf = (id: number) =>
-    prisma.point_ledger.findMany({
-      where: { user_id: id },
-      select: { delta: true, reason: true }
-    })
+    prisma.orm.public.point_ledger
+      .where({ user_id: id })
+      .select('delta', 'reason')
+      .all()
 
   // 等到恰有 expected 个会话排在锁上。观察用的连接不开事务: pg_stat_activity 在同一个事务
   // 里读到的是第一次读取时的快照
@@ -191,18 +198,24 @@ describe.skipIf(!dbContractUrl)('daily check-in on real PostgreSQL', () => {
     const user = await newUser()
 
     const affected = await raceBehindRowLock(user.id, () =>
-      Array.from(
-        { length: CONCURRENCY },
-        () => prisma.$executeRaw`
-          UPDATE "user"
-          SET moemoepoint = moemoepoint + ${REWARD}, daily_check_in = 1
-          WHERE id IN (
-            SELECT id FROM "user" WHERE id = ${user.id} AND daily_check_in = 0
-          )`
+      Array.from({ length: CONCURRENCY }, () =>
+        prisma.execute(
+          kunSql`
+            UPDATE "user"
+            SET moemoepoint = moemoepoint + ${REWARD}, daily_check_in = 1
+            WHERE id IN (
+              SELECT id FROM "user" WHERE id = ${user.id} AND daily_check_in = 0
+            )
+          `
+            .affectedCount()
+            .build()
+        )
       )
     )
 
-    const winners = affected.filter((count) => count === 1).length
+    const winners = affected.filter(
+      (result) => result.affectedRows === 1
+    ).length
     expect(winners).toBeGreaterThan(1)
     await expect(stateOf(user.id)).resolves.toEqual({
       moemoepoint: user.moemoepoint + REWARD * winners,

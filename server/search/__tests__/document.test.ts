@@ -132,6 +132,16 @@ describe('markdownToSearchText', () => {
   })
 })
 
+// 关联表的一行: 只有另一头的标签 / 会社进文档
+const tagLink = (id: number, name: string) => ({
+  id: 100 + id,
+  tag: { id, name }
+})
+const companyLink = (id: number, name: string) => ({
+  id: 200 + id,
+  company: { id, name }
+})
+
 const basePayload: GameSearchPayload = {
   id: 1024,
   unique_id: 'abcd1234',
@@ -155,8 +165,8 @@ const basePayload: GameSearchPayload = {
   created: new Date('2023-11-15T00:00:00Z'),
   resource_update_time: new Date('2024-03-10T00:00:00Z'),
   alias: [{ name: '魔女的夜宴' }, { name: 'sanoba witch' }],
-  tag: [{ tag: { id: 1, name: '恋爱' } }, { tag: { id: 2, name: '魔女' } }],
-  company: [{ company: { id: 3, name: 'Yuzusoft' } }],
+  tag: [tagLink(1, '恋爱'), tagLink(2, '魔女')],
+  company: [companyLink(3, 'Yuzusoft')],
   rating_stat: { avg_overall: 8.6, count: 87 }
 }
 
@@ -206,8 +216,8 @@ describe('gameToSearchDoc', () => {
       ...basePayload,
       name: raw,
       alias: [{ name: raw }],
-      tag: [{ tag: { id: 1, name: raw } }],
-      company: [{ company: { id: 3, name: raw } }],
+      tag: [tagLink(1, raw)],
+      company: [companyLink(3, raw)],
       introduction: raw,
       vndb_relation_id: 'r123',
       dlsite_code: 'RJ01234567'
@@ -270,11 +280,8 @@ describe('computeSearchDocHash 文档摘要', () => {
   })
 
   it.each([
-    [
-      '标签改名',
-      { tag: [{ tag: { id: 1, name: '纯爱' } }, basePayload.tag[1]] }
-    ],
-    ['会社改指', { company: [{ company: { id: 4, name: 'Yuzusoft' } }] }],
+    ['标签改名', { tag: [tagLink(1, '纯爱'), basePayload.tag[1]] }],
+    ['会社改指', { company: [companyLink(4, 'Yuzusoft')] }],
     ['别名变化', { alias: [{ name: '魔女的夜宴' }] }],
     ['简介变化', { introduction: '**魔女**的故事续' }],
     ['分级变化', { content_limit: 'nsfw' }],
@@ -290,7 +297,7 @@ describe('computeSearchDocHash 文档摘要', () => {
       ...basePayload,
       alias: [...basePayload.alias].reverse(),
       tag: [...basePayload.tag].reverse(),
-      language: [...basePayload.language].reverse()
+      language: ['ja', 'zh-Hans']
     })
     expect(reordered).toBe(await hashOf(basePayload))
   })

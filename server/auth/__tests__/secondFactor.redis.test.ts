@@ -20,13 +20,13 @@ import type { RedisContract } from '~/lib/__tests__/redisContract'
 
 const SECRET = 'JBSWY3DPEHPK3PXP'
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
     user: {
-      findUnique: async () => ({ enable_2fa: true, two_factor_secret: SECRET })
+      first: async () => ({ enable_2fa: true, two_factor_secret: SECRET })
     }
-  }
-}))
+  })
+)
 
 const stepNow = () => Math.floor(Date.now() / 30_000)
 const codeAt = (step: number) =>

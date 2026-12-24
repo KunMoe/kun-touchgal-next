@@ -13,9 +13,9 @@ import type { KunPrismaRuntime } from '~/prisma/index'
 // - 生产也无条件写入: 分层在生产构建里同样存在, 这不是只为 dev 热更新准备的缓存
 // - create 抛错时不占槽, 下一次调用重试
 // - 共享出去的对象会被别的层的代码拿到: 跨层用 instanceof 比较的类必须来自不被打包的外部包
-//   (Prisma 的错误类取自 @prisma/client/runtime/client, 它与 pg 都在 Next 的
-//   server-external-packages 名单里; prisma/index.ts 在加载时核对这一条, 不成立就抛错)
-// - dev 下它活过热更新: 改了 create 里的配置、重新生成了 Prisma client 之后要重启 dev
+//   (Prisma 的几个运行时包列在 next.config.ts 的 serverExternalPackages 里, pg 在 Next 自带的
+//   名单里; prisma/index.ts 在加载时核对这一条, 不成立就抛错)
+// - dev 下它活过热更新: 改了 create 里的配置、重新生成了 Prisma 契约之后要重启 dev
 //
 // 下面的接口就是进程级资源的台账: 名字与槽里放的类型, 只登记真实的使用者 (只有类型导入, 不把
 // 属主模块拉进来)。两处用同一个名字放不同的东西过不了类型检查。新增之前先确认那份状态在两层都

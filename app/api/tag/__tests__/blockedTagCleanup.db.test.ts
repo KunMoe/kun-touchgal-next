@@ -9,7 +9,11 @@ import {
   it,
   vi
 } from 'vitest'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
 
 // 删除标签时清理 user.blocked_tag_ids 的真实 PostgreSQL 契约 (运行方式见
 // server/db/__tests__/dbContract.ts):
@@ -98,10 +102,10 @@ describe.skipIf(!dbContractUrl)(
       prisma = await openDbContract()
       ;({ deleteTag } = await import('~/app/api/tag/delete'))
       ;({ POST } = await import('~/app/api/user/setting/blocked-tag/route'))
-      const newest = await prisma.game_tag.findFirst({
-        orderBy: { id: 'desc' },
-        select: { id: true }
-      })
+      const newest = await prisma.orm.public.game_tag
+        .select('id')
+        .orderBy((tag) => tag.id.desc())
+        .first()
       tagBaseline = newest?.id ?? 0
     })
 
@@ -110,14 +114,18 @@ describe.skipIf(!dbContractUrl)(
         await client.query('ROLLBACK').catch(() => {})
         await client.end().catch(() => {})
       }
-      await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
-      await prisma.game_tag.deleteMany({ where: { id: { gt: tagBaseline } } })
+      await prisma.orm.public.user
+        .where((user) => user.id.in(createdUserIds))
+        .deleteAndCount()
+      await prisma.orm.public.game_tag
+        .where((tag) => tag.id.gt(tagBaseline))
+        .deleteAndCount()
       createdUserIds = []
       vi.clearAllMocks()
     })
 
     afterAll(async () => {
-      await prisma?.$disconnect()
+      await closeDbContract()
     })
 
     const openRawClient = async () => {
@@ -128,29 +136,27 @@ describe.skipIf(!dbContractUrl)(
     }
 
     const newUser = async (blockedTagIds: number[] = []) => {
-      const user = await prisma.user.create({
-        data: {
-          name: randomUUID().slice(0, 17),
-          email: `${randomUUID()}@example.com`,
-          password: 'x',
-          blocked_tag_ids: blockedTagIds
-        }
+      const user = await prisma.orm.public.user.select('id').create({
+        name: randomUUID().slice(0, 17),
+        email: `${randomUUID()}@example.com`,
+        password: 'x',
+        blocked_tag_ids: blockedTagIds
       })
       createdUserIds.push(user.id)
       return user
     }
 
     const newTag = (label: string) =>
-      prisma.game_tag.create({
-        data: { name: `x14-${randomUUID().slice(0, 8)}-${label}` }
+      prisma.orm.public.game_tag.create({
+        name: `x14-${randomUUID().slice(0, 8)}-${label}`
       })
 
     const blockedIdsOf = async (uid: number) =>
       (
-        await prisma.user.findUniqueOrThrow({
-          where: { id: uid },
-          select: { blocked_tag_ids: true }
-        })
+        await prisma.orm.public.user
+          .where({ id: uid })
+          .select('blocked_tag_ids')
+          .firstOrThrow()
       ).blocked_tag_ids
 
     const addBlockedTagRequest = (tagId: number) =>
@@ -194,7 +200,7 @@ describe.skipIf(!dbContractUrl)(
       const user = await newUser([tagC.id, tagA.id, tagB.id])
 
       // 0 行删除不报错也不改动数据
-      await prisma.game_tag.deleteMany({ where: { id: -1 } })
+      await prisma.orm.public.game_tag.where({ id: -1 }).deleteAndCount()
       await expect(blockedIdsOf(user.id)).resolves.toEqual([
         tagC.id,
         tagA.id,
@@ -202,9 +208,9 @@ describe.skipIf(!dbContractUrl)(
       ])
 
       // 一次语句删两个标签
-      await prisma.game_tag.deleteMany({
-        where: { id: { in: [tagA.id, tagC.id] } }
-      })
+      await prisma.orm.public.game_tag
+        .where((tag) => tag.id.in([tagA.id, tagC.id]))
+        .deleteAndCount()
       await expect(blockedIdsOf(user.id)).resolves.toEqual([tagB.id])
     })
 

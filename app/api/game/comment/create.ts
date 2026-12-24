@@ -43,10 +43,10 @@ export const createGameComment = async (
   } | null = null
   if (input.parentId) {
     // game_id 同查: 防跨游戏回复造出 game_id 与 resource_id 互相矛盾的评论
-    parentComment = await prisma.game_comment.findFirst({
-      where: { id: input.parentId, game_id: input.gameId },
-      select: { status: true, user_id: true, resource_id: true }
-    })
+    parentComment = await prisma.orm.public.game_comment
+      .where({ id: input.parentId, game_id: input.gameId })
+      .select('status', 'user_id', 'resource_id')
+      .first()
     const parentError = replyParentError(parentComment, actor)
     if (parentError) {
       return parentError
@@ -59,14 +59,11 @@ export const createGameComment = async (
     : (input.resourceId ?? null)
   // 顶层与回复都校验资源属于该 game 且对评论者可见 (资源被隐藏后评论区随之关闭)
   if (resourceId) {
-    const resource = await prisma.game_resource.findFirst({
-      where: {
-        id: resourceId,
-        game_id: input.gameId,
-        ...getResourceVisibilityWhere(actor)
-      },
-      select: { id: true }
-    })
+    const resource = await prisma.orm.public.game_resource
+      .where({ id: resourceId, game_id: input.gameId })
+      .where(getResourceVisibilityWhere(actor))
+      .select('id')
+      .first()
     if (!resource) {
       return '未找到该资源'
     }
@@ -93,27 +90,37 @@ export const createGameComment = async (
       // 顺序与级联删除一致 (资源 → 游戏 → 评论): 先锁父评论的话, 删资源的事务锁着资源行
       // 去级联删评论, 这里锁着评论行去等资源行, 两边互等
       if (resourceId) {
-        const resources = await tx.$queryRaw<Array<{ id: number }>>`
-        SELECT id FROM game_resource WHERE id = ${resourceId} FOR KEY SHARE`
-        if (!resources.length) {
+        const resource = await tx.orm.public.game_resource
+          .where({ id: resourceId })
+          .select('id')
+          .forKeyShare()
+          .first()
+        if (!resource) {
           ctx.fail('未找到该资源')
         }
       }
       if (input.parentId) {
         // 游戏被整体删除时父评论随之消失, 由下面的父评论检查给出结果
-        await tx.$executeRaw`SELECT id FROM game WHERE id = ${input.gameId} FOR KEY SHARE`
-        const [parent] = await tx.$queryRaw<
-          Array<{ status: number; user_id: number }>
-        >`
-        SELECT status, user_id FROM game_comment WHERE id = ${input.parentId} FOR KEY SHARE`
+        await tx.orm.public.game
+          .where({ id: input.gameId })
+          .select('id')
+          .forKeyShare()
+          .first()
+        const parent = await tx.orm.public.game_comment
+          .where({ id: input.parentId })
+          .select('status', 'user_id')
+          .forKeyShare()
+          .first()
         const parentError = replyParentError(parent, actor)
         if (parentError) {
           ctx.fail(parentError)
         }
       }
 
-      const created = await tx.game_comment.create({
-        data: {
+      const created = await tx.orm.public.game_comment
+        // 与评论分页同一份投影: 响应会被前端整条换进评论树
+        .with(commentWriteSelect(uid))
+        .create({
           ...prepared,
           is_spoiler: input.isSpoiler,
           status: moderation.intercept
@@ -123,10 +130,7 @@ export const createGameComment = async (
           game_id: input.gameId,
           parent_id: input.parentId,
           resource_id: resourceId
-        },
-        // 与评论分页同一份投影: 响应会被前端整条换进评论树
-        select: commentWriteSelect(input.gameId, uid)
-      })
+        })
 
       if (moderation.queue) {
         await enqueueTextModeration(tx, moderation, {
@@ -140,7 +144,7 @@ export const createGameComment = async (
     },
     // 外键命中几乎都是 game_id: 游戏的一级评论不取行锁, 游戏不存在或被并发删除时由
     // INSERT 发现。评论者自己被并发删号时 user_id 外键也会命中, 那时请求本身已无意义
-    { violations: { P2003: '未找到 Galgame' } }
+    { violations: { foreignKey: '未找到 Galgame' } }
   )
   if (typeof data === 'string') {
     return data

@@ -64,12 +64,12 @@ vi.mock('~/lib/redis', () => ({
   releaseKvLock: releaseKvLockMock
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findUnique: findUniqueMock },
-    user_game_favorite_folder_relation: { findFirst: favoriteFindFirstMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: findUniqueMock },
+    user_game_favorite_folder_relation: { first: favoriteFindFirstMock }
+  })
+)
 
 vi.mock('~/server/render/renderKunMarkdown', () => ({
   renderKunMarkdown: markdownMock
@@ -368,21 +368,26 @@ describe('详情缓存直读开关 KUN_GAME_DETAIL_CACHE', () => {
   })
 })
 
-// 关系 _count 会被 Prisma 编译成子表整表 GROUP BY (C3), 详情计数必须读计数列
+// 三个计数由触发器维护在 game 自己的列上, 不再去数子表 (C3)
 describe('详情计数读触发器计数列', () => {
   const expectedCount = { favorite_folder: 3, resource: 2, comment: 1 }
+  // 关系计数在查询形状里是 { 关系名: { count: true } }
+  const countedRelations = () =>
+    Object.entries<{ count?: boolean }>(
+      findUniqueMock.mock.calls[0][0].include
+    ).filter(([, part]) => part.count)
 
-  it('getGameById 不查关系 _count, 由计数列映射', async () => {
+  it('getGameById 不数关系, 由计数列映射', async () => {
     const result = await getGameById(input, null)
 
-    expect(findUniqueMock.mock.calls[0][0].include).not.toHaveProperty('_count')
+    expect(countedRelations()).toEqual([])
     expect(result).toMatchObject({ _count: expectedCount })
   })
 
-  it('getGamePageData 不查关系 _count, 由计数列映射', async () => {
+  it('getGamePageData 不数关系, 由计数列映射', async () => {
     const result = await getGamePageData(input, null)
 
-    expect(findUniqueMock.mock.calls[0][0].include).not.toHaveProperty('_count')
+    expect(countedRelations()).toEqual([])
     expect(result).toMatchObject({ game: { _count: expectedCount } })
   })
 })

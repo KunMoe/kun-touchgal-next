@@ -1,7 +1,9 @@
 import * as z from 'zod'
 import { kunRoute } from '~/app/api/utils/kunRoute'
+import { kunRequired } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { kunPageSlice } from '~/server/db/offsetPage'
+import { kunCount } from '~/server/db/rows'
 import { getUserFollowStatusSchema } from '~/validations/user'
 import type { UserFollow } from '~/types/api/user'
 
@@ -12,30 +14,20 @@ const getUserFollowing = async (
   const { uid } = input
 
   const [data, total] = await Promise.all([
-    prisma.user_follow_relation.findMany({
-      // 不写 orderBy 时 Prisma 也补 ORDER BY id ASC; 写出来, 不靠没有写进类型的引擎行为
-      ...kunPageSlice(input, [{ id: 'asc' }]),
-      where: { follower_id: uid },
-      select: {
-        following: {
-          select: {
-            id: true,
-            name: true,
-            avatar: true,
-            bio: true,
-            _count: {
-              select: {
-                followed_by: true,
-                follows: true
-              }
-            }
-          }
-        }
-      }
-    }),
-    prisma.user_follow_relation.count({
-      where: { follower_id: uid }
-    })
+    prisma.orm.public.user_follow_relation
+      .where({ follower_id: uid })
+      .select('id')
+      .include('following', (user) =>
+        kunRequired(
+          user
+            .select('id', 'name', 'avatar', 'bio')
+            .include('followed_by', (follow) => follow.count())
+            .include('follows', (follow) => follow.count())
+        )
+      )
+      .with(kunPageSlice(input, [{ id: 'asc' }]))
+      .all(),
+    kunCount(prisma.orm.public.user_follow_relation.where({ follower_id: uid }))
   ])
 
   const followingIds = data.map((relation) => relation.following.id)
@@ -43,13 +35,11 @@ const getUserFollowing = async (
     currentUserUid && followingIds.length
       ? new Set(
           (
-            await prisma.user_follow_relation.findMany({
-              where: {
-                follower_id: currentUserUid,
-                following_id: { in: followingIds }
-              },
-              select: { following_id: true }
-            })
+            await prisma.orm.public.user_follow_relation
+              .where({ follower_id: currentUserUid })
+              .where((follow) => follow.following_id.in(followingIds))
+              .select('following_id')
+              .all()
           ).map((relation) => relation.following_id)
         )
       : new Set<number>()
@@ -59,8 +49,8 @@ const getUserFollowing = async (
     name: relation.following.name,
     avatar: relation.following.avatar,
     bio: relation.following.bio,
-    follower: relation.following._count.followed_by,
-    following: relation.following._count.follows,
+    follower: relation.following.followed_by,
+    following: relation.following.follows,
     isFollow: followedIds.has(relation.following.id)
   }))
 

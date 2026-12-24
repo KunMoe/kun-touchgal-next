@@ -31,7 +31,9 @@ vi.mock('~/lib/redis', () => ({
   acquireKvLock: vi.fn(async () => 'token'),
   releaseKvLock: vi.fn(async () => undefined)
 }))
-vi.mock('~/prisma/index', () => ({ prisma: {} }))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({})
+)
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 vi.mock('~/server/cache/stats', () => ({ kunRecordCacheOutcome: vi.fn() }))
 

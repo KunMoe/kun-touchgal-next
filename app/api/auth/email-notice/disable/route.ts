@@ -10,10 +10,9 @@ const disableByToken = async (uid: number, token: string) => {
   }
 
   // 重复点击、账号已不存在都按成功处理: 结果都是不会再收到邮件
-  const { count } = await prisma.user.updateMany({
-    where: { id: uid },
-    data: { enable_email_notice: false }
-  })
+  const count = await prisma.orm.public.user
+    .where({ id: uid })
+    .updateAndCount({ enable_email_notice: false })
   if (count) {
     await invalidateUserSession(uid)
   }

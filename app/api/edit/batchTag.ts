@@ -41,13 +41,14 @@ export const applyManualTagChange = async (
   // 只移除这个 Galgame 确实关联着的: 表单基线陈旧时带来的 id (已被别人解除、标签已删)
   // 落空即可
   const relatedToRemove = removeIds.length
-    ? await tx.game_tag_relation.findMany({
-        where: { game_id: gameId, tag_id: { in: removeIds } },
-        select: { tag_id: true }
-      })
+    ? await tx.orm.public.game_tag_relation
+        .where({ game_id: gameId })
+        .where((link) => link.tag_id.in(removeIds))
+        .select('tag_id')
+        .all()
     : []
   // 正要移除的标签又被按名字或别名加了回来时, 它同时落在候删集与解析集; 事务内先 INSERT
-  // 后 DELETE, skipDuplicates 跳过插入后 DELETE 会把它删掉, 故从删除集剔除
+  // 后 DELETE, 插入因已存在而跳过、随后的 DELETE 会把它删掉, 故从删除集剔除
   const tagIdsToRemove = relatedToRemove
     .map((relation) => relation.tag_id)
     .filter((id) => !resolvedTagIds.has(id))
@@ -60,10 +61,15 @@ export const applyManualTagChange = async (
     (a, b) => a - b
   )
   if (lockIds.length > 0) {
-    await tx.$queryRaw`SELECT id FROM game_tag WHERE id = ANY(${lockIds}::int4[]) ORDER BY id FOR NO KEY UPDATE`
+    await tx.orm.public.game_tag
+      .where((tag) => tag.id.in(lockIds))
+      .select('id')
+      .orderBy((tag) => tag.id.asc())
+      .forNoKeyUpdate()
+      .all()
   }
 
-  // 新标签按名排序后一条语句插入、skipDuplicates 跳过并发方刚建好的同名行 (否则撞唯一索引,
+  // 新标签按名排序后一条语句插入、跳过并发方刚建好的同名行 (否则撞唯一索引,
   // 而这时 game 的主事务已经提交), 再按名回读拿到那一行; 见 createTerms
   const createdCount = await createTerms(
     tx,
@@ -80,24 +86,25 @@ export const applyManualTagChange = async (
   const tagIdsToRelate = [...resolvedTagIds, ...newTagIds.values()]
   const inserted =
     tagIdsToRelate.length > 0
-      ? await tx.game_tag_relation.createMany({
-          data: tagIdsToRelate.map((tagId) => ({
+      ? await tx.orm.public.game_tag_relation.createAndCount(
+          tagIdsToRelate.map((tagId) => ({
             game_id: gameId,
             tag_id: tagId
           })),
-          skipDuplicates: true
-        })
-      : { count: 0 }
+          { onConflict: 'skip' }
+        )
+      : 0
 
   const deleted =
     tagIdsToRemove.length > 0
-      ? await tx.game_tag_relation.deleteMany({
-          where: { game_id: gameId, tag_id: { in: tagIdsToRemove } }
-        })
-      : { count: 0 }
+      ? await tx.orm.public.game_tag_relation
+          .where({ game_id: gameId })
+          .where((link) => link.tag_id.in(tagIdsToRemove))
+          .deleteAndCount()
+      : 0
 
   return {
-    changed: createdCount > 0 || inserted.count > 0 || deleted.count > 0
+    changed: createdCount > 0 || inserted > 0 || deleted > 0
   }
 }
 

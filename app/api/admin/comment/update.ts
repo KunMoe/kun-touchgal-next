@@ -16,9 +16,9 @@ export const updateComment = async (
   input: z.infer<typeof gameCommentUpdateSchema>,
   actor: KunActor
 ) => {
-  const comment = await prisma.game_comment.findUnique({
-    where: { id: input.commentId }
-  })
+  const comment = await prisma.orm.public.game_comment
+    .where({ id: input.commentId })
+    .first()
   if (!comment) {
     return '未找到对应的评论'
   }

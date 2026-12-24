@@ -4,11 +4,11 @@ const { updateManyMock } = vi.hoisted(() => ({
   updateManyMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    user: { updateMany: updateManyMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    user: { updateAndCount: updateManyMock }
+  })
+)
 
 import {
   DAILY_IMAGE_LIMIT,
@@ -25,7 +25,7 @@ describe('claimDailyImageQuota', () => {
   })
 
   it('把 "计数 < 上限" 判定下推到 DB 单条写, +1 并返回 true', async () => {
-    updateManyMock.mockResolvedValue({ count: 1 })
+    updateManyMock.mockResolvedValue(1)
 
     const ok = await claimDailyImageQuota(7)
 
@@ -38,7 +38,7 @@ describe('claimDailyImageQuota', () => {
   })
 
   it('已达上限时 0 行受影响, 返回 false 且不放行', async () => {
-    updateManyMock.mockResolvedValue({ count: 0 })
+    updateManyMock.mockResolvedValue(0)
 
     const ok = await claimDailyImageQuota(7)
 
@@ -52,7 +52,7 @@ describe('refundDailyImageQuota', () => {
   })
 
   it('对称退还一个额度 (decrement), 且 where 携带下限守卫', async () => {
-    updateManyMock.mockResolvedValue({ count: 1 })
+    updateManyMock.mockResolvedValue(1)
 
     await refundDailyImageQuota(7)
 
@@ -65,7 +65,7 @@ describe('refundDailyImageQuota', () => {
   })
 
   it('抢占已被日重置 / 管理员下调吞掉时 0 行受影响, 静默返回不抛错', async () => {
-    updateManyMock.mockResolvedValue({ count: 0 })
+    updateManyMock.mockResolvedValue(0)
 
     await expect(refundDailyImageQuota(7)).resolves.toBeUndefined()
   })
@@ -83,7 +83,7 @@ describe('withDailyImageQuota', () => {
 
   beforeEach(() => {
     updateManyMock.mockReset()
-    updateManyMock.mockResolvedValue({ count: 1 })
+    updateManyMock.mockResolvedValue(1)
   })
 
   it('成功: 额度落定, 原样返回 work 的结果', async () => {
@@ -92,7 +92,7 @@ describe('withDailyImageQuota', () => {
   })
 
   it('抢不到: 返回限额文案, 不调 work', async () => {
-    updateManyMock.mockResolvedValue({ count: 0 })
+    updateManyMock.mockResolvedValue(0)
     const work = vi.fn()
 
     expect(await withDailyImageQuota(7, work)).toBe(DAILY_IMAGE_QUOTA_EXHAUSTED)
@@ -115,7 +115,7 @@ describe('withDailyImageQuota', () => {
 
   it('不计费的拒绝退还失败时照样返回文案', async () => {
     updateManyMock
-      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce(1)
       .mockRejectedValueOnce(new Error('db down'))
 
     expect(
@@ -125,7 +125,7 @@ describe('withDailyImageQuota', () => {
 
   it('work 抛错: 退还后原样抛出, 退还自己失败不盖住原始错误', async () => {
     updateManyMock
-      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce(1)
       .mockRejectedValueOnce(new Error('db down'))
 
     await expect(

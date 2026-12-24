@@ -1,3 +1,4 @@
+import { or } from '@prisma/orm-postgres/orm-client'
 import { prisma } from '~/prisma/index'
 import { kunLog } from '~/lib/log.server'
 import { invalidateAllUserSessions } from '~/server/auth/sessionCache'
@@ -17,22 +18,21 @@ const DAY_MS = 24 * 60 * 60 * 1000
 // 「同一个站点日至多清零一次」
 const resetDailyStats = async (tx: KunTx) => {
   // 只重写三列任一非 0 的行: 无 where 会把全表 (数十万行, 绝大多数本就为 0) 逐行重写,
-  // 且 updateMany 会注入 @updatedAt, 让每个用户的 updated 都被推到每天 0 点.
-  // 用 not: 0 而非 gt: 0, 以便历史或未来出现的负值也能被清零.
-  const { count } = await tx.user.updateMany({
-    where: {
-      OR: [
-        { daily_image_count: { not: 0 } },
-        { daily_check_in: { not: 0 } },
-        { daily_upload_size: { not: 0 } }
-      ]
-    },
-    data: {
+  // 且更新会注入 @updatedAt, 让每个用户的 updated 都被推到每天 0 点.
+  // 用 neq(0) 而非 gt(0), 以便历史或未来出现的负值也能被清零.
+  const count = await tx.orm.public.user
+    .where((user) =>
+      or(
+        user.daily_image_count.neq(0),
+        user.daily_check_in.neq(0),
+        user.daily_upload_size.neq(0)
+      )
+    )
+    .updateAndCount({
       daily_image_count: 0,
       daily_check_in: 0,
       daily_upload_size: 0
-    }
-  })
+    })
   return count
 }
 
@@ -50,10 +50,10 @@ export const runDailyResetIfDue = async (
   now: number = Date.now()
 ): Promise<DailyResetOutcome> => {
   const day = getKunSiteDayKey(now)
-  const row = await prisma.admin_setting.findUnique({
-    where: { key: DAILY_RESET_DAY_KEY },
-    select: { value: true }
-  })
+  const row = await prisma.orm.public.admin_setting
+    .where({ key: DAILY_RESET_DAY_KEY })
+    .select('value')
+    .first()
   const stored = row?.value
 
   // 日戳用不了的时候只记下今天, 不清零:
@@ -66,10 +66,10 @@ export const runDailyResetIfDue = async (
     !Number.isInteger(stored) ||
     stored > getKunSiteDayKey(now + DAY_MS)
   ) {
-    await prisma.admin_setting.upsert({
-      where: { key: DAILY_RESET_DAY_KEY },
+    await prisma.orm.public.admin_setting.upsert({
       create: { key: DAILY_RESET_DAY_KEY, value: day },
-      update: { value: day }
+      update: { value: day },
+      conflictOn: ['key']
     })
     if (row) {
       kunLog('job.daily_reset_stamp', {
@@ -99,11 +99,11 @@ export const runDailyResetIfDue = async (
   const result = await kunTx(
     'job.resetDaily',
     async ({ tx, afterCommit }) => {
-      const claimed = await tx.admin_setting.updateMany({
-        where: { key: DAILY_RESET_DAY_KEY, value: { equals: stored } },
-        data: { value: day }
-      })
-      if (claimed.count === 0) {
+      const claimed = await tx.orm.public.admin_setting
+        .where({ key: DAILY_RESET_DAY_KEY })
+        .where((setting) => setting.value.eq(stored))
+        .updateAndCount({ value: day })
+      if (claimed === 0) {
         return { rows: null }
       }
       const rows = await resetDailyStats(tx)

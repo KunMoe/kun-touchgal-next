@@ -1,3 +1,5 @@
+import { kunSql } from '~/prisma/builder'
+
 // 应用层在真实 PostgreSQL 上的用例 (条件更新在并发下由库重新判定、事务回滚、唯一约束)
 // 的入口。只在给了 KUN_DB_CONTRACT_URL 时运行:
 //   docker run --rm -d --name kun-db-scratch -p 127.0.0.1:55433:5432 --tmpfs /var/lib/postgresql/data -e POSTGRES_PASSWORD=kun postgres:17-alpine
@@ -12,6 +14,19 @@ export const dbContractUrl = process.env.KUN_DB_CONTRACT_URL
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
+let closeContract: (() => Promise<void>) | undefined
+
+// afterAll 里收连接池。openDbContract 没开成 (连不上、库不对) 时什么都不做
+export const closeDbContract = async () => {
+  const close = closeContract
+  closeContract = undefined
+  await close?.()
+}
+
+// 用例自己拼出来的语句 (迁移文件的原文、SET LOCAL、EXPLAIN): 整段当 SQL 文本, 没有绑定参数
+export const statementOf = (text: string) =>
+  kunSql(Object.assign([text], { raw: [text] }) as TemplateStringsArray)
+
 export const openDbContract = async () => {
   if (!dbContractUrl) {
     throw new Error('KUN_DB_CONTRACT_URL is not set')
@@ -25,14 +40,20 @@ export const openDbContract = async () => {
 
   // prisma/index.ts 在加载时读这个变量; dotenv 不覆盖已有的值, 所以先设好再动态导入
   process.env.KUN_DATABASE_URL = dbContractUrl
-  const { prisma } = await import('~/prisma/index')
+  const { closePrisma, prisma } = await import('~/prisma/index')
+  closeContract = closePrisma
 
-  const [target] = await prisma.$queryRaw<
-    { database: string; users: bigint }[]
-  >`SELECT current_database() AS database, (SELECT count(*) FROM "user") AS users`
+  const [target] = await prisma.query(
+    kunSql`
+      SELECT current_database()::text AS database,
+        (SELECT count(*) FROM "user") AS users
+    `
+      .returnsRow({ database: 'pg/text@1', users: 'pg/int8number@1' })
+      .build()
+  )
   const expectedDatabase = decodeURIComponent(url.pathname.slice(1))
-  if (target.database !== expectedDatabase || target.users !== 0n) {
-    await prisma.$disconnect()
+  if (target.database !== expectedDatabase || target.users !== 0) {
+    await closeDbContract()
     throw new Error(
       `refusing to run against ${target.database} (expected an empty ${expectedDatabase}, found ${target.users} users)`
     )

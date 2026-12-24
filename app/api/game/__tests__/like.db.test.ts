@@ -10,7 +10,12 @@ import {
   vi
 } from 'vitest'
 import { LIKE_OFFSET_WINDOW_MS } from '~/constants/points'
-import { dbContractUrl, openDbContract } from '~/server/db/__tests__/dbContract'
+import {
+  closeDbContract,
+  dbContractUrl,
+  openDbContract
+} from '~/server/db/__tests__/dbContract'
+import { kunCount } from '~/server/db/rows'
 
 // 三种点赞在真实 PostgreSQL 上的并发契约 (运行方式见 server/db/__tests__/dbContract.ts)。
 // 请求带期望状态 isLike, 事务内的副作用 (通知、萌萌点) 只在点赞行的 count 为 1 时做
@@ -85,12 +90,14 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
     // 先收连接: 失败的用例可能还握着锁, 不收的话下面的删除会一直等
     await Promise.all(clients.splice(0).map((client) => client.end()))
     // Galgame、评价 / 评论 / 资源、点赞行、站内信与萌萌点流水都随 user 级联
-    await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
+    await prisma.orm.public.user
+      .where((user) => user.id.in(createdUserIds))
+      .deleteAndCount()
     createdUserIds = []
   })
 
   afterAll(async () => {
-    await prisma?.$disconnect()
+    await closeDbContract()
   })
 
   const connect = async () => {
@@ -101,12 +108,10 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
   }
 
   const newUser = async () => {
-    const user = await prisma.user.create({
-      data: {
-        name: randomUUID().slice(0, 17),
-        email: `${randomUUID()}@example.com`,
-        password: 'hash'
-      }
+    const user = await prisma.orm.public.user.select('id').create({
+      name: randomUUID().slice(0, 17),
+      email: `${randomUUID()}@example.com`,
+      password: 'hash'
     })
     createdUserIds.push(user.id)
     return user
@@ -118,58 +123,58 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
       body: (id: number, isLike: boolean) => ({ ratingId: id, isLike }),
       create: async (authorId: number, gameId: number) =>
         (
-          await prisma.game_rating.create({
-            data: {
-              recommend: 'yes',
-              overall: 8,
-              short_summary: '点赞契约的评价',
-              user_id: authorId,
-              game_id: gameId
-            }
+          await prisma.orm.public.game_rating.create({
+            recommend: 'yes',
+            overall: 8,
+            short_summary: '点赞契约的评价',
+            user_id: authorId,
+            game_id: gameId
           })
         ).id,
       likes: (id: number) =>
-        prisma.game_rating_like.count({ where: { game_rating_id: id } })
+        kunCount(
+          prisma.orm.public.game_rating_like.where({ game_rating_id: id })
+        )
     },
     comment: {
       route: () => import('~/app/api/game/comment/like/route'),
       body: (id: number, isLike: boolean) => ({ commentId: id, isLike }),
       create: async (authorId: number, gameId: number) =>
         (
-          await prisma.game_comment.create({
-            data: {
-              content: '点赞契约的评论',
-              user_id: authorId,
-              game_id: gameId
-            }
+          await prisma.orm.public.game_comment.create({
+            content: '点赞契约的评论',
+            user_id: authorId,
+            game_id: gameId
           })
         ).id,
       likes: (id: number) =>
-        prisma.user_game_comment_like_relation.count({
-          where: { comment_id: id }
-        })
+        kunCount(
+          prisma.orm.public.user_game_comment_like_relation.where({
+            comment_id: id
+          })
+        )
     },
     resource: {
       route: () => import('~/app/api/game/resource/like/route'),
       body: (id: number, isLike: boolean) => ({ resourceId: id, isLike }),
       create: async (authorId: number, gameId: number) =>
         (
-          await prisma.game_resource.create({
-            data: {
-              section: 'galgame',
-              type: ['pc'],
-              language: ['zh-Hans'],
-              platform: ['windows'],
-              emulator_type: [],
-              user_id: authorId,
-              game_id: gameId
-            }
+          await prisma.orm.public.game_resource.create({
+            section: 'galgame',
+            type: ['pc'],
+            language: ['zh-Hans'],
+            platform: ['windows'],
+            emulator_type: [],
+            user_id: authorId,
+            game_id: gameId
           })
         ).id,
       likes: (id: number) =>
-        prisma.user_game_resource_like_relation.count({
-          where: { resource_id: id }
-        })
+        kunCount(
+          prisma.orm.public.user_game_resource_like_relation.where({
+            resource_id: id
+          })
+        )
     }
   } satisfies Record<Kind, unknown>
 
@@ -178,12 +183,10 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
   // 也是作者流水的合计
   const newScene = async (kind: Kind): Promise<Scene> => {
     const [author, fan] = [await newUser(), await newUser()]
-    const game = await prisma.game.create({
-      data: {
-        unique_id: randomUUID().slice(0, 8),
-        name: 'like contract',
-        user_id: author.id
-      }
+    const game = await prisma.orm.public.game.create({
+      unique_id: randomUUID().slice(0, 8),
+      name: 'like contract',
+      user_id: author.id
     })
     const targetId = await targets[kind].create(author.id, game.id)
     verifyHeaderCookieMock.mockResolvedValue({ uid: fan.id })
@@ -192,12 +195,10 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
 
   // 同一作者在另一部 Galgame 下的同类目标 (一部 Galgame 每人只能写一条评价)
   const anotherTarget = async (kind: Kind, scene: Scene): Promise<Scene> => {
-    const game = await prisma.game.create({
-      data: {
-        unique_id: randomUUID().slice(0, 8),
-        name: 'like contract 2',
-        user_id: scene.authorId
-      }
+    const game = await prisma.orm.public.game.create({
+      unique_id: randomUUID().slice(0, 8),
+      name: 'like contract 2',
+      user_id: scene.authorId
     })
     return {
       ...scene,
@@ -216,25 +217,25 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
   }
 
   const stateOf = async (kind: Kind, scene: Scene) => {
-    const author = await prisma.user.findUniqueOrThrow({
-      where: { id: scene.authorId },
-      select: { moemoepoint: true }
-    })
+    const author = await prisma.orm.public.user
+      .where({ id: scene.authorId })
+      .select('moemoepoint')
+      .firstOrThrow()
     return {
       likes: await targets[kind].likes(scene.targetId),
-      notices: await prisma.user_message.count({
-        where: {
+      notices: await kunCount(
+        prisma.orm.public.user_message.where({
           type: 'like',
           sender_id: scene.fanId,
           recipient_id: scene.authorId
-        }
-      }),
+        })
+      ),
       points: author.moemoepoint,
-      ledger: await prisma.point_ledger.findMany({
-        where: { user_id: scene.authorId },
-        select: { reason: true, delta: true },
-        orderBy: { id: 'asc' }
-      })
+      ledger: await prisma.orm.public.point_ledger
+        .where({ user_id: scene.authorId })
+        .select('reason', 'delta')
+        .orderBy((entry) => entry.id.asc())
+        .all()
     }
   }
 
@@ -383,10 +384,11 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
     it('取消很久以前的赞: 早先的那行留着, 另记一行 -1', async () => {
       const scene = await newScene(kind)
       await expect(setLike(kind, scene, true)).resolves.toBe(true)
-      await prisma.point_ledger.updateMany({
-        where: { user_id: scene.authorId },
-        data: { created: new Date(Date.now() - LIKE_OFFSET_WINDOW_MS - 1000) }
-      })
+      await prisma.orm.public.point_ledger
+        .where({ user_id: scene.authorId })
+        .updateAndCount({
+          created: new Date(Date.now() - LIKE_OFFSET_WINDOW_MS - 1000)
+        })
 
       await expect(setLike(kind, scene, false)).resolves.toBe(false)
       await expect(stateOf(kind, scene)).resolves.toEqual({

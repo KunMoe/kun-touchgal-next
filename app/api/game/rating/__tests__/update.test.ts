@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 const {
   findUniqueMock,
@@ -17,15 +18,15 @@ const {
 }))
 
 const transactionClient = {
-  game_rating: { findUniqueOrThrow: findUpdatedMock }
+  game_rating: { firstOrThrow: findUpdatedMock }
 }
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game_rating: { findUnique: findUniqueMock },
-    $transaction: transactionMock
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game_rating: { first: findUniqueMock },
+    transaction: transactionMock
+  })
+)
 
 vi.mock('~/server/moderation/submit', () => ({
   hasPendingModeration: hasPendingModerationMock,
@@ -66,12 +67,13 @@ const updated = {
   updated: created,
   game: { unique_id: 'game-10' },
   user: { id: 7, name: 'user', avatar: 'avatar' },
-  _count: { like: 3 },
-  like: [{ user_id: 7 }]
+  like: { total: 3, mine: [{ user_id: 7 }] }
 }
 const SKIP = { queue: false, intercept: false, dryRun: false }
 
-const txContext = expect.objectContaining({ tx: transactionClient })
+const txContext = expect.objectContaining({
+  tx: kunTxDouble(transactionClient)
+})
 
 beforeEach(() => {
   vi.resetAllMocks()

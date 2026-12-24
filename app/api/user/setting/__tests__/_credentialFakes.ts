@@ -1,7 +1,10 @@
 import { createHash } from 'crypto'
 import { vi } from 'vitest'
 import { generateConfig, Hotp } from 'time2fa'
+import { uniqueViolation } from '~/prisma/__tests__/support/dbErrors'
+import { kunPrismaDouble } from '~/prisma/__tests__/support/prismaDouble'
 import { answerLowerLookup } from '~/server/identity/__tests__/support/lowerLookup'
+import type { SqlShape } from '~/prisma/__tests__/support/queryShape'
 
 // 凭证类路由 (改邮箱 / 改密码 / 2FA / 管理员关 2FA) 的边界假对象, 全部是内存状态:
 // user / admin_log / user_email_change 三张表、KV、尝试预算、会话、邮件投递。断言看最终状态,
@@ -77,20 +80,6 @@ const unsupported = (what: string, args?: unknown): never => {
   )
 }
 
-// 访问没实现的方法立即抛错 (symbol 与 then 放行, 否则 await / 打印会误触)
-const strict = <T extends object>(name: string, target: T): T =>
-  new Proxy(target, {
-    get(obj, key, receiver) {
-      if (typeof key === 'symbol' || key === 'then' || key in obj) {
-        return Reflect.get(obj, key, receiver)
-      }
-      return unsupported(`${name}.${key}`)
-    }
-  })
-
-const prismaError = (code: string, message: string) =>
-  Object.assign(new Error(message), { code })
-
 const isScalar = (value: unknown) =>
   value === null || ['string', 'number', 'boolean'].includes(typeof value)
 
@@ -120,9 +109,9 @@ const createFakeDb = () => {
   let users = new Map<number, FakeUserRow>()
   let adminLogs: FakeAdminLogRow[] = []
   let emailChanges: FakeEmailChangeRow[] = []
-  // 每次查询的标签 ('user.findUnique' 等), 用于「校验失败不碰库」一类断言
+  // 每次查询的标签 ('user.first' 等), 用于「校验失败不碰库」一类断言
   const queries: string[] = []
-  // 每次 $transaction 的结局, 按调用顺序
+  // 每个事务的结局, 按调用顺序
   const transactions: { committed: boolean }[] = []
   let nextWriteHook: (() => void) | null = null
 
@@ -176,7 +165,7 @@ const createFakeDb = () => {
         !USER_COLUMNS.has(key) ||
         !(isScalar(value) || value instanceof Date)
       ) {
-        unsupported('user updateMany where', { [key]: value })
+        unsupported('user where', { [key]: value })
       }
       return sameValue(row[key as keyof FakeUserRow], value)
     })
@@ -197,7 +186,7 @@ const createFakeDb = () => {
     })
   }
 
-  // 写入一行; email / name 守唯一约束 (P2002)。库里每列除了大小写敏感的 @unique 还有
+  // 写入一行; email / name 守唯一约束 (23505)。库里每列除了大小写敏感的 @unique 还有
   // lower() 唯一索引 (迁移 0018), 所以只差大小写也算冲突
   const writeUser = (
     journal: Journal,
@@ -213,47 +202,27 @@ const createFakeDb = () => {
           other[column].toLowerCase() === next[column].toLowerCase()
       )
       if (column in data && taken) {
-        throw prismaError(
-          'P2002',
-          `Unique constraint failed on the fields: (\`${column}\`)`
-        )
+        throw uniqueViolation({ table: 'user', column })
       }
     }
     setUser(journal, next)
   }
 
   const delegates = (journal: Journal) => ({
-    user: strict('prisma.user', {
-      findUnique: async (args: {
+    user: {
+      first: async (args: {
         where: Record<string, unknown>
         select?: Record<string, unknown>
       }) => {
-        queries.push('user.findUnique')
+        queries.push('user.first')
         const row = findByUniqueWhere(args.where)
         return row ? project(row, args.select) : null
       },
-      update: async (args: {
+      updateAndCount: async (args: {
         where: Record<string, unknown>
         data: Record<string, unknown>
       }) => {
-        queries.push('user.update')
-        const keys = Object.keys(args.where ?? {})
-        if (keys.length !== 1 || typeof args.where.id !== 'number') {
-          unsupported('user.update where', args.where)
-        }
-        runWriteHook()
-        const row = users.get(args.where.id as number)
-        if (!row) {
-          throw prismaError('P2025', 'Record to update not found.')
-        }
-        writeUser(journal, row, args.data)
-        return structuredClone(users.get(row.id))
-      },
-      updateMany: async (args: {
-        where: Record<string, unknown>
-        data: Record<string, unknown>
-      }) => {
-        queries.push('user.updateMany')
+        queries.push('user.updateAndCount')
         runWriteHook()
         const matched = [...users.values()].filter((row) =>
           matchesFlatWhere(row, args.where)
@@ -261,10 +230,10 @@ const createFakeDb = () => {
         for (const row of matched) {
           writeUser(journal, row, args.data)
         }
-        return { count: matched.length }
+        return matched.length
       }
-    }),
-    admin_log: strict('prisma.admin_log', {
+    },
+    admin_log: {
       create: async (args: { data: Record<string, unknown> }) => {
         queries.push('admin_log.create')
         checkColumns(ADMIN_LOG_COLUMNS, 'admin_log data', args.data)
@@ -279,18 +248,28 @@ const createFakeDb = () => {
         })
         return structuredClone(row)
       }
-    }),
+    },
     // 只实现 server/auth/emailChange.ts 用到的四种形状
-    user_email_change: strict('prisma.user_email_change', {
-      findFirst: async (args: {
+    user_email_change: {
+      first: async (args: {
         where: Record<string, unknown>
-        select?: Record<string, unknown>
-        orderBy?: Record<string, unknown>
+        orderBy?: unknown
       }) => {
-        queries.push('user_email_change.findFirst')
-        const { user_id, created, ...rest } = args.where
-        if (typeof user_id !== 'number' || Object.keys(rest).length) {
-          return unsupported('user_email_change.findFirst where', args.where)
+        queries.push('user_email_change.first')
+        const { user_id, created, revert_token_hash, ...rest } = args.where
+        // 按撤销令牌找
+        if (Object.keys(args.where).join() === 'revert_token_hash') {
+          const row = emailChanges.find(
+            (change) => change.revert_token_hash === revert_token_hash
+          )
+          return row ? structuredClone(row) : null
+        }
+        if (
+          typeof user_id !== 'number' ||
+          revert_token_hash !== undefined ||
+          Object.keys(rest).length
+        ) {
+          return unsupported('user_email_change.first where', args.where)
         }
 
         // 冷却: { user_id, created: { gt } }
@@ -300,21 +279,10 @@ const createFakeDb = () => {
           Object.keys(created as object).length !== 1 ||
           args.orderBy
         ) {
-          return unsupported('user_email_change.findFirst where', args.where)
+          return unsupported('user_email_change.first where', args.where)
         }
         const row = emailChanges.find(
           (change) => change.user_id === user_id && change.created > after
-        )
-        return row ? structuredClone(row) : null
-      },
-      findUnique: async (args: { where: { revert_token_hash: string } }) => {
-        queries.push('user_email_change.findUnique')
-        const keys = Object.keys(args.where ?? {})
-        if (keys.length !== 1 || keys[0] !== 'revert_token_hash') {
-          return unsupported('user_email_change.findUnique where', args.where)
-        }
-        const row = emailChanges.find(
-          (change) => change.revert_token_hash === args.where.revert_token_hash
         )
         return row ? structuredClone(row) : null
       },
@@ -336,10 +304,7 @@ const createFakeDb = () => {
             (change) => change.revert_token_hash === data.revert_token_hash
           )
         ) {
-          throw prismaError(
-            'P2002',
-            'Unique constraint failed on the fields: (`revert_token_hash`)'
-          )
+          throw uniqueViolation({ table: 'user_email_change' })
         }
         const row: FakeEmailChangeRow = {
           ...structuredClone(data),
@@ -352,11 +317,11 @@ const createFakeDb = () => {
         })
         return structuredClone(row)
       },
-      updateMany: async (args: {
+      updateAndCount: async (args: {
         where: { id: number; reverted: null }
         data: { reverted: Date }
       }) => {
-        queries.push('user_email_change.updateMany')
+        queries.push('user_email_change.updateAndCount')
         const whereKeys = Object.keys(args.where ?? {}).sort()
         const dataKeys = Object.keys(args.data ?? {})
         if (
@@ -365,35 +330,31 @@ const createFakeDb = () => {
           dataKeys.join() !== 'reverted' ||
           !(args.data.reverted instanceof Date)
         ) {
-          return unsupported('user_email_change.updateMany', args)
+          return unsupported('user_email_change.updateAndCount', args)
         }
         runWriteHook()
         const row = emailChanges.find(
           (change) => change.id === args.where.id && change.reverted === null
         )
         if (!row) {
-          return { count: 0 }
+          return 0
         }
         row.reverted = args.data.reverted
         journal?.push(() => {
           row.reverted = null
         })
-        return { count: 1 }
+        return 1
       }
-    }),
+    },
     // 只认 server/identity/lookup.ts 按 lower() 找人 / 查重的那一条, 其它原生查询抛错
-    $queryRaw: async (query: unknown) => {
-      queries.push('$queryRaw')
+    query: async (query: SqlShape) => {
+      queries.push('query')
       return answerLowerLookup(users.values(), query)
     },
-    $executeRaw: async (
-      strings: TemplateStringsArray,
-      ...values: unknown[]
-    ) => {
-      const sql = strings.join('?').replace(/\s+/g, ' ').trim()
-      queries.push('$executeRaw')
+    execute: async ({ sql, values }: SqlShape) => {
+      queries.push('execute')
       if (sql !== BACKUP_CONSUME_SQL) {
-        return unsupported('$executeRaw', sql)
+        return unsupported('execute', sql)
       }
       runWriteHook()
       const [token, hashedToken, uid] = values as [string, string, number]
@@ -412,14 +373,13 @@ const createFakeDb = () => {
     }
   })
 
-  // 只支持回调式事务: 抛错即按撤销记录倒序回滚本事务的写
-  const $transaction = async (callback: unknown) => {
-    if (typeof callback !== 'function') {
-      return unsupported('$transaction(非回调)')
-    }
+  // 抛错即按撤销记录倒序回滚本事务的写
+  const transaction = async (
+    run: (tx: ReturnType<typeof delegates>) => Promise<unknown>
+  ) => {
     const journal: (() => void)[] = []
     try {
-      const result = await callback(strict('prisma(tx)', delegates(journal)))
+      const result = await run(delegates(journal))
       transactions.push({ committed: true })
       return result
     } catch (error) {
@@ -432,7 +392,7 @@ const createFakeDb = () => {
   }
 
   return {
-    client: strict('prisma', { ...delegates(null), $transaction }),
+    client: kunPrismaDouble({ ...delegates(null), transaction }),
     queries,
     transactions,
     insertUser: (row: FakeUserRow) => {
@@ -456,14 +416,12 @@ const createFakeDb = () => {
         id: Math.max(0, ...emailChanges.map((change) => change.id)) + 1
       })
     },
-    // 下一次写 (update / updateMany / create / $executeRaw) 真正落库前先跑 hook;
+    // 下一次写 (updateAndCount / create / execute) 真正落库前先跑 hook;
     // hook 抛错即该次写失败
     interceptNextWrite: (hook: () => void) => {
       nextWriteHook = hook
     },
-    failNextWrite: (
-      error: unknown = prismaError('P2002', 'Unique constraint failed')
-    ) => {
+    failNextWrite: (error: unknown = uniqueViolation()) => {
       nextWriteHook = () => {
         throw error
       }

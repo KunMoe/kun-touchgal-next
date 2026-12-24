@@ -5,11 +5,11 @@ const { findFirstMock } = vi.hoisted(() => ({
   findFirstMock: vi.fn()
 }))
 
-vi.mock('~/prisma/index', () => ({
-  prisma: {
-    game: { findFirst: findFirstMock }
-  }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    game: { first: findFirstMock }
+  })
+)
 
 import { GET } from '../route'
 
@@ -22,7 +22,7 @@ describe('GET /api/edit/duplicate', () => {
     findFirstMock.mockResolvedValue(null)
   })
 
-  // 超出 int4 的值原样传给 Prisma 会抛 P2020 → 500。查重是输入即触发的只读探测，
+  // 超出 int4 的值原样进了查询, 库会以 22003 拒绝 → 500。查重是输入即触发的只读探测，
   // 这类值在 game 表里必然不存在，跳过条件既安全又不漏判
   it('超出 int4 的 bangumiId 不进入查询, 返回空对象', async () => {
     const res = await GET(request('bangumiId=9999999999'))
@@ -94,11 +94,11 @@ describe('GET /api/edit/duplicate', () => {
     expect(findFirstMock).toHaveBeenCalledTimes(1)
     expect(findFirstMock.mock.calls[0][0].where).toEqual({
       OR: [
-        { name: { equals: '\\_summer\\%100\\\\', mode: 'insensitive' } },
+        { name: { ilike: '\\_summer\\%100\\\\' } },
         {
           alias: {
             some: {
-              name: { equals: '\\_summer\\%100\\\\', mode: 'insensitive' }
+              name: { ilike: '\\_summer\\%100\\\\' }
             }
           }
         }
@@ -115,11 +115,11 @@ describe('GET /api/edit/duplicate', () => {
     expect(findFirstMock).toHaveBeenCalledTimes(1)
     expect(findFirstMock.mock.calls[0][0].where).toEqual({
       OR: [
-        { name: { equals: 'Summer Pockets', mode: 'insensitive' } },
+        { name: { ilike: 'Summer Pockets' } },
         {
           alias: {
             some: {
-              name: { equals: 'Summer Pockets', mode: 'insensitive' }
+              name: { ilike: 'Summer Pockets' }
             }
           }
         }

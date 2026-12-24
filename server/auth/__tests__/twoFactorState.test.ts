@@ -34,6 +34,7 @@ import {
 import { hashTwoFactorBackupCode } from '~/server/auth/twoFactorBackupCode'
 import { createSecretBox } from '~/lib/crypto/secretBox'
 import type { StepUpPassed } from '~/server/auth/stepUp'
+import type { KunTx } from '~/prisma/createClient'
 
 // 品牌值只有 requireStepUp 造得出来; 这里测的是它之后的状态迁移
 const passed = <A extends 'twoFactor.enroll' | 'twoFactor.disable'>(
@@ -228,8 +229,8 @@ describe('disableTwoFactor', () => {
       two_factor_backup: BACKUP.map(hashTwoFactorBackupCode)
     })
 
-  const inTx = <T>(run: (tx: never) => Promise<T>) =>
-    fakes.db.client.$transaction(run) as Promise<T>
+  const inTx = <T>(run: (tx: KunTx) => Promise<T>) =>
+    fakes.db.client.transaction(run)
 
   it('clears the secret and the backup codes of an account with 2FA on', async () => {
     fakes.db.insertUser(enabled())
@@ -264,10 +265,8 @@ describe('disableTwoFactor', () => {
     await expect(
       inTx((tx) => disableTwoFactor(proved, tx, 0))
     ).resolves.toMatchObject({ outcome: 'disabled' })
-    const writes = fakes.db.queries.filter(
-      (query) => !query.endsWith('findUnique')
-    )
-    expect(writes).toEqual(['$executeRaw', 'user.updateMany'])
+    const writes = fakes.db.queries.filter((query) => !query.endsWith('.first'))
+    expect(writes).toEqual(['execute', 'user.updateAndCount'])
   })
 
   it('refuses when that backup code was used by another request in the meantime', async () => {

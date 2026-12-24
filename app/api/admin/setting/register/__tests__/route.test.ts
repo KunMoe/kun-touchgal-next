@@ -17,9 +17,11 @@ vi.mock('~/lib/redis', () => ({
   setKv: setKvMock,
   delKv: delKvMock
 }))
-vi.mock('~/prisma/index', () => ({
-  prisma: { admin_log: { create: createLogMock } }
-}))
+vi.mock('~/prisma/index', async () =>
+  (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule({
+    admin_log: { create: createLogMock }
+  })
+)
 
 import { PUT } from '~/app/api/admin/setting/register/route'
 
