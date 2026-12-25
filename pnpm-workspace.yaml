@@ -76,5 +76,14 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
 
+# 某个版本的发布凭证 (可信发布、provenance) 比它之前发布的版本弱就拒绝安装: 维护者账号被盗后手工发布的
+# 恶意版本正是这个样子。锁文件里的每一条都查, frozen 安装也查
+trustPolicy: no-downgrade
+# 只写核对过的确切版本, 不写裸包名 (等于以后的版本都不查)
+trustPolicyExclude:
+  # 3.x 维护分支, 手工发布; 先发布的 4.x 已带 provenance, 所以算降级。与 3.10.0 逐文件比过, 只差代码格式与
+  # 两个依赖的下限。由 eslint-config-next 引入 (声明 ^3.5.2), 它不再要 3.x 之后删掉这一条
+  - eslint-import-resolver-typescript@3.10.1
+
 patchedDependencies:
   '@milkdown/plugin-automd@7.26.1': patches/@milkdown__plugin-automd@7.26.1.patch
