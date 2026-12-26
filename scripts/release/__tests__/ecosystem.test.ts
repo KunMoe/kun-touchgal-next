@@ -19,6 +19,8 @@ interface App {
   exp_backoff_restart_delay?: number
   max_restarts?: number
   min_uptime?: number
+  max_memory_restart: string
+  node_args?: string
   env: Record<string, unknown>
 }
 
@@ -104,6 +106,31 @@ describe('起不来时的退避重启', () => {
       expect(waited, app.name).toBeGreaterThan(
         (app.min_uptime ?? 1000) * maxRestarts
       )
+    }
+  })
+})
+
+describe('web 进程的 V8 堆上限', () => {
+  // 整串都要认得: 金丝雀不带 node_args, 写错的参数要到切换之后才让进程起不来, 自动换回上一版用的
+  // 也是这份配置
+  const heapLimitMb = (app: App) =>
+    Number(/^--max-old-space-size=(\d+)$/.exec(app.node_args ?? '')?.[1])
+  const restartLineMb = (app: App) =>
+    Number(/^(\d+)G$/.exec(app.max_memory_restart)?.[1]) * 1024
+
+  // 高于重启线等于没设: V8 还没开始使劲回收, PM2 已经把进程换掉了
+  it('写在 node_args 里, 不高于 PM2 的内存重启线', () => {
+    stubCurrent('present')
+    const web = loadApps().find((app) => app.env.KUN_ENABLE_CRON === 'false')!
+    expect(heapLimitMb(web)).toBeGreaterThan(0)
+    expect(heapLimitMb(web)).toBeLessThanOrEqual(restartLineMb(web))
+  })
+
+  // cluster 模式下 PM2 在进程起来之后才写入 env, 写在那里看着设了、实际没有生效
+  it('不用 env 里的 NODE_OPTIONS', () => {
+    stubCurrent('present')
+    for (const app of loadApps()) {
+      expect(app.env, app.name).not.toHaveProperty('NODE_OPTIONS')
     }
   })
 })

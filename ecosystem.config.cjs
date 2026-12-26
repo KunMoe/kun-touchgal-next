@@ -42,6 +42,12 @@ const webLogs = {
 // 恢复。代价是起不来的进程不停在 errored, 会一直重试: 看 pm2 ls 的重启次数, 不能只看状态
 const backoffRestart = { exp_backoff_restart_delay: 100 }
 
+// web 进程的 V8 堆上限 (老生代, MB)。不设时 Node 26 给到约 4 GB, V8 不急着回收, 过载时垃圾先把内存堆过
+// max_memory_restart 的 1G, PM2 就换掉正忙的进程、在途请求断开。不高于那条线, 让 V8 先回收, 重启只用来兜
+// 泄漏 (堆外内存另算, 不是硬保证)。只能写成 node_args: cluster 模式下 PM2 在进程起来之后才写入 env,
+// 放在 env 里的 NODE_OPTIONS 不生效
+const WEB_HEAP_LIMIT_MB = 1024
+
 // —— 库连接预算 ——
 // 一个进程只有一个连接池 (prisma/index.ts), 最多开 KUN_DB_POOL_MAX 条库连接, 所以本站最多占用的库
 // 连接数就是各进程的上限之和, 不取决于打包器把服务端分成几层。改实例数、预算或上限只改下面的常量:
@@ -99,6 +105,7 @@ module.exports = {
       ...backoffRestart,
       watch: false,
       max_memory_restart: '1G',
+      node_args: `--max-old-space-size=${WEB_HEAP_LIMIT_MB}`,
       script: standaloneServer,
       ...webLogs,
       // https://nextjs.org/docs/pages/api-reference/config/next-config-js/output

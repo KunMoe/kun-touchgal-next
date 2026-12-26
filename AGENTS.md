@@ -226,7 +226,7 @@ pnpm prisma:generate
 - `styles/editor.css`：简介可视化编辑器（milkdown）的样式，只由它的懒加载块 `components/kun/milkdown/EditorImpl.tsx` 导入，不写进 `styles/index.css`；单独编译，主题与变体经 `@reference './tailwind.css'` 取用。客户端导航后它不会卸载，所以选择器一律以 `.milkdown` 开头。别的本地样式表仍只从根布局的 `styles/index.css` 进入（`styles/__tests__/no-local-stylesheet-import.test.ts` 执法）。
 - `validations/env-schema.ts`、`validations/dotenv-check.ts`、`config/env.server.ts`、`config/env.public.ts`、`.env.example`：环境契约（按生效时机分组的 schema、构建期与进程启动时的两道校验、两个读取口）。
 - `vitest.config.ts`：测试别名（含把 `server-only` 指到空模块）与发现规则。
-- `instrumentation.ts`、`server/cron.ts`、`ecosystem.config.cjs`：cron 启动链路、作业清单、关停信号、PM2 拓扑与日志选项（ecosystem 有 `current` 时跑发布根里的发布，没有时跑检出里的旧构建）；`instrumentation.ts` 另有 `onRequestError` 与进程级错误监听。
+- `instrumentation.ts`、`server/cron.ts`、`ecosystem.config.cjs`：cron 启动链路、作业清单、关停信号、PM2 拓扑与日志选项（ecosystem 有 `current` 时跑发布根里的发布，没有时跑检出里的旧构建）；web 进程的 V8 堆上限写在 `node_args`，不高于 `max_memory_restart`（过载时让 V8 先回收，不等 PM2 把正忙的进程换掉），不要挪到 `env` 的 `NODE_OPTIONS`（cluster 模式下 PM2 在进程起来之后才写入 `env`，不生效）；`instrumentation.ts` 另有 `onRequestError` 与进程级错误监听。
 - `lib/log.server.ts`：服务端唯一的日志出口与事件登记表 `KUN_LOG_EVENTS`。
 - `lib/http/kunOutboundFetch.ts`、`server/integrations/core.ts`、`utils/externalSource.ts`：服务端出站 HTTP 的唯一入口、外部元数据来源的失败分类与文案、跨来源的导入优先级与去重。
 - `server/jobs/registry.ts`、`server/jobs/lease.ts`：进程内作业层——作业 spec、节拍与进程内防重叠、优雅关停，跨进程的心跳租约。
