@@ -164,6 +164,7 @@ export const updateUser = async (
   // 改权 (降权 / 封禁) 必须删光会话 (策略表 admin-edited: redis all): 删掉 access token 使
   // 旧凭证校验先行失败, 是「旧鉴权缓存不被采信」的根闸门。不能只轮转缓存版本键, 那一步的
   // 失败会被吞掉, 存活的旧 token 将命中旧权限缓存。不按这次改了哪些列收窄, 每次保存都删
-  await finishKunSecurityEvent(uid, event)
+  // 改了邮箱时通知发往变更之前的地址
+  await finishKunSecurityEvent(uid, event, { noticeEmail: user.email })
   return result
 }

@@ -49,6 +49,18 @@ const db = vi.hoisted(() => {
   }
 })
 
+const { afterTasks, sendKunEmail } = vi.hoisted(() => ({
+  afterTasks: [] as (() => unknown)[],
+  sendKunEmail: vi.fn()
+}))
+
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (task: () => unknown) => {
+    afterTasks.push(task)
+  }
+}))
+vi.mock('~/server/mail/sendKunEmail', () => ({ sendKunEmail }))
 vi.mock('~/lib/redis', () => redis.module)
 vi.mock('~/prisma/index', async () =>
   (await import('~/prisma/__tests__/support/prismaDouble')).prismaModule(
@@ -78,6 +90,13 @@ const INVALID_LINK = '重置链接无效或已过期, 请重新发起重置密�
 const ARGON2_TIMEOUT = 60_000
 
 const resetKey = (token: string) => `forgot:reset:${token}`
+
+// 应答发完之后, after 里登记的任务才执行
+const runAfterTasks = async () => {
+  for (const task of afterTasks.splice(0)) {
+    await task()
+  }
+}
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -110,6 +129,8 @@ const resetBody = (token: string, overrides: Record<string, unknown> = {}) => ({
 })
 
 beforeEach(() => {
+  afterTasks.length = 0
+  sendKunEmail.mockReset()
   redis.reset()
   db.users.clear()
   db.queries.length = 0
@@ -204,6 +225,30 @@ describe('POST /api/forgot/reset', () => {
   )
 
   it(
+    '重置之后发信告诉本人; 作废的链接不发',
+    async () => {
+      const token = seedResetLink('kun@example.com')
+
+      await post(resetBody(token))
+      expect(sendKunEmail).not.toHaveBeenCalled()
+      await runAfterTasks()
+      expect(sendKunEmail.mock.calls).toEqual([
+        [
+          expect.objectContaining({
+            to: ['kun@example.com'],
+            subject: 'TouchGal - 密码已重置'
+          })
+        ]
+      ])
+
+      await post(resetBody(token))
+      await runAfterTasks()
+      expect(sendKunEmail).toHaveBeenCalledTimes(1)
+    },
+    ARGON2_TIMEOUT
+  )
+
+  it(
     'consumes the reset key: a second use of the same link is rejected',
     async () => {
       const token = seedResetLink('kun@example.com')
@@ -277,6 +322,10 @@ describe('POST /api/forgot/reset', () => {
         verifyPassword(NEW_PASSWORD, db.users.get(UID)!.password)
       ).resolves.toBe(true)
       expect(await verifyKunTokenPayload(session)).toBeNull()
+
+      // 密码已经换了, 请求虽然失败, 信照发
+      await runAfterTasks()
+      expect(sendKunEmail).toHaveBeenCalledTimes(1)
     },
     ARGON2_TIMEOUT
   )

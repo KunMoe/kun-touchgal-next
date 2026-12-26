@@ -6,14 +6,16 @@ const {
   deleteOthersMock,
   reissueMock,
   invalidateMock,
-  cookieDeleteMock
+  cookieDeleteMock,
+  noticeMock
 } = vi.hoisted(() => ({
   updateManyMock: vi.fn(),
   deleteKunTokenMock: vi.fn(),
   deleteOthersMock: vi.fn(),
   reissueMock: vi.fn(),
   invalidateMock: vi.fn(),
-  cookieDeleteMock: vi.fn()
+  cookieDeleteMock: vi.fn(),
+  noticeMock: vi.fn()
 }))
 
 vi.mock('~/server/auth/session', () => ({
@@ -23,6 +25,9 @@ vi.mock('~/server/auth/session', () => ({
 }))
 vi.mock('~/server/auth/sessionCache', () => ({
   invalidateUserSession: invalidateMock
+}))
+vi.mock('~/server/mail/securityNotice', () => ({
+  scheduleSecurityNotice: noticeMock
 }))
 vi.mock('next/headers', () => ({
   cookies: async () => ({ delete: cookieDeleteMock })
@@ -63,47 +68,117 @@ afterEach(() => {
 })
 
 describe('KUN_SECURITY_POLICY', () => {
-  // 改这张表就是改「哪个账号事件吊销什么」: 让这里变红, 逼着改的人看见
+  // 改这张表就是改「哪个账号事件吊销什么、要不要告诉本人」: 让这里变红, 逼着改的人看见
   it('每个事件的策略', () => {
     expect(KUN_SECURITY_POLICY).toEqual({
-      'password-changed': { bumpStamp: true, current: 'revoke', redis: 'all' },
-      'password-reset': { bumpStamp: true, current: 'none', redis: 'all' },
-      'password-rehashed': { bumpStamp: false, current: 'none', redis: 'none' },
-      'email-changed': { bumpStamp: true, current: 'keep', redis: 'others' },
-      'email-reverted': { bumpStamp: true, current: 'none', redis: 'all' },
-      '2fa-secret-staged': { bumpStamp: false, current: 'none', redis: 'none' },
-      '2fa-secret-sealed': { bumpStamp: false, current: 'none', redis: 'none' },
-      '2fa-enabled': { bumpStamp: true, current: 'keep', redis: 'others' },
-      '2fa-disabled': { bumpStamp: true, current: 'keep', redis: 'others' },
+      'password-changed': {
+        bumpStamp: true,
+        current: 'revoke',
+        redis: 'all',
+        notify: true
+      },
+      'password-reset': {
+        bumpStamp: true,
+        current: 'none',
+        redis: 'all',
+        notify: true
+      },
+      'password-rehashed': {
+        bumpStamp: false,
+        current: 'none',
+        redis: 'none',
+        notify: false
+      },
+      'email-changed': {
+        bumpStamp: true,
+        current: 'keep',
+        redis: 'others',
+        notify: false
+      },
+      'email-reverted': {
+        bumpStamp: true,
+        current: 'none',
+        redis: 'all',
+        notify: false
+      },
+      '2fa-secret-staged': {
+        bumpStamp: false,
+        current: 'none',
+        redis: 'none',
+        notify: false
+      },
+      '2fa-secret-sealed': {
+        bumpStamp: false,
+        current: 'none',
+        redis: 'none',
+        notify: false
+      },
+      '2fa-enabled': {
+        bumpStamp: true,
+        current: 'keep',
+        redis: 'others',
+        notify: true
+      },
+      '2fa-disabled': {
+        bumpStamp: true,
+        current: 'keep',
+        redis: 'others',
+        notify: true
+      },
       '2fa-disabled-by-admin': {
         bumpStamp: false,
         current: 'none',
-        redis: 'all'
+        redis: 'all',
+        notify: true
       },
-      'admin-edited': { bumpStamp: false, current: 'none', redis: 'all' },
+      'admin-edited': {
+        bumpStamp: false,
+        current: 'none',
+        redis: 'all',
+        notify: false
+      },
       'admin-credentials-changed': {
         bumpStamp: true,
         current: 'none',
-        redis: 'all'
+        redis: 'all',
+        notify: true
       },
-      'creator-approved': { bumpStamp: false, current: 'none', redis: 'none' },
+      'creator-approved': {
+        bumpStamp: false,
+        current: 'none',
+        redis: 'none',
+        notify: false
+      },
       'username-reserved-migrated': {
         bumpStamp: false,
         current: 'none',
-        redis: 'all'
+        redis: 'all',
+        notify: false
       },
       'other-sessions-revoked': {
         bumpStamp: true,
         current: 'keep',
-        redis: 'others'
+        redis: 'others',
+        notify: false
       },
       'account-deletion-started': {
         bumpStamp: false,
         current: 'none',
-        redis: 'all'
+        redis: 'all',
+        notify: false
       },
-      'account-deleted': { bumpStamp: false, current: 'none', redis: 'all' },
-      'ban-detected': { bumpStamp: false, current: 'none', redis: 'all' }
+      'account-deleted': {
+        bumpStamp: false,
+        current: 'none',
+        redis: 'all',
+        notify: false
+      },
+      'ban-detected': {
+        bumpStamp: false,
+        current: 'none',
+        redis: 'all',
+        notify: false
+      }
     })
   })
 })
@@ -314,5 +389,28 @@ describe('finishKunSecurityEvent', () => {
     await expect(finishKunSecurityEvent(7, 'password-reset')).rejects.toThrow(
       'redis down'
     )
+    // 变更已经提交了: 吊销没做完, 也要告诉本人
+    expect(noticeMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('要通知的事件: 按策略安排一封, 带上调用方给的收件地址', async () => {
+    await finishKunSecurityEvent(7, 'admin-credentials-changed', {
+      noticeEmail: 'before@example.com'
+    })
+    await finishKunSecurityEvent(7, 'password-reset')
+
+    expect(noticeMock.mock.calls).toEqual([
+      [7, 'admin-credentials-changed', 'before@example.com'],
+      [7, 'password-reset', undefined]
+    ])
+  })
+
+  it('不通知的事件不发信, 传了收件地址也不发', async () => {
+    await finishKunSecurityEvent(7, 'admin-edited', {
+      noticeEmail: 'before@example.com'
+    })
+    await finishKunSecurityEvent(7, 'email-changed', { current, stamp: NOW })
+
+    expect(noticeMock).not.toHaveBeenCalled()
   })
 })

@@ -13,6 +13,10 @@ vi.mock('~/lib/redis', () => fakes.modules.redis)
 vi.mock('~/server/auth/attemptBudget', () => fakes.modules.budget)
 vi.mock('~/middleware/_verifyHeaderCookie', () => fakes.modules.session)
 vi.mock('~/server/auth/session', () => fakes.modules.sessionStore)
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: fakes.after.schedule
+}))
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { hashTwoFactorBackupCode } from '~/server/auth/twoFactorBackupCode'
@@ -26,7 +30,7 @@ import {
 } from '~/app/api/user/setting/__tests__/_credentialFakes'
 import { POST } from '~/app/api/user/setting/2fa/enable/route'
 
-const { budget, db, kv, session } = fakes
+const { after, budget, db, kv, mail, session } = fakes
 const UID = 7
 const NO_SECRET = '未找到 2FA 密钥, 请先生成 2FA 密钥'
 const STATE_CHANGED = '当前 2FA 状态已变化，请刷新后重试'
@@ -74,6 +78,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -136,6 +141,20 @@ describe('POST /api/user/setting/2fa/enable', () => {
     expect(session.revokedOthers).toEqual([{ uid: UID, keptJti: `jti-${UID}` }])
     expect(session.reissued).toEqual([{ uid: UID, jti: `jti-${UID}`, stamp }])
     expect(session.revokedUids).toEqual([])
+  })
+
+  it('启用之后发信告诉本人; 验证码不对就不发', async () => {
+    mail.install()
+
+    await post({ token: wrongTotp(TOTP_SECRET) })
+    await after.run()
+    expect(mail.outbox).toEqual([])
+
+    await post({ token: totpAt(TOTP_SECRET) })
+    await after.run()
+    expect(mail.outbox).toMatchObject([
+      { to: ['old@example.com'], subject: 'TouchGal - 两步验证已启用' }
+    ])
   })
 
   // X07-02: 已启用的账号再提交正确的验证码, 曾经会悄悄换发全部备份码

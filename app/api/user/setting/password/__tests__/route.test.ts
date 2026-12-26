@@ -21,6 +21,10 @@ vi.mock('~/lib/redis', () => fakes.modules.redis)
 vi.mock('~/server/auth/attemptBudget', () => fakes.modules.budget)
 vi.mock('~/middleware/_verifyHeaderCookie', () => fakes.modules.session)
 vi.mock('~/server/auth/session', () => fakes.modules.sessionStore)
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: fakes.after.schedule
+}))
 vi.mock('next/headers', () => fakes.modules.headers)
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
@@ -30,8 +34,9 @@ import {
   makeUser
 } from '~/app/api/user/setting/__tests__/_credentialFakes'
 import { POST } from '~/app/api/user/setting/password/route'
+import { kunLog } from '~/lib/log.server'
 
-const { budget, db, session } = fakes
+const { after, budget, db, mail, session } = fakes
 const UID = 7
 const OLD_PASSWORD = 'oldpass123'
 const NEW_PASSWORD = 'newpass456'
@@ -57,6 +62,7 @@ beforeAll(async () => {
 })
 
 beforeEach(() => {
+  vi.mocked(kunLog).mockClear()
   fakes.reset()
   db.insertUser(makeUser({ id: UID, password: oldHash }))
   session.signIn(UID, KUN_ROLE.USER)
@@ -174,6 +180,61 @@ describe('POST /api/user/setting/password', () => {
     },
     ARGON2_HEAVY_TIMEOUT
   )
+
+  describe('通知本人', () => {
+    beforeEach(() => {
+      mail.install()
+    })
+
+    it(
+      '改成之后发信到账号的邮箱, 应答不等它',
+      async () => {
+        const response = await post({
+          oldPassword: OLD_PASSWORD,
+          newPassword: NEW_PASSWORD
+        })
+
+        expect(await read(response)).toEqual({})
+        expect(mail.outbox).toEqual([])
+
+        await after.run()
+        expect(mail.outbox).toMatchObject([
+          { to: ['old@example.com'], subject: 'TouchGal - 密码已修改' }
+        ])
+      },
+      ARGON2_HEAVY_TIMEOUT
+    )
+
+    it.each(['http-error', 'status-error', 'throw'] as const)(
+      '信发不出去 (%s): 改密照样成功, 只记日志',
+      async (mode) => {
+        mail.setMode(mode)
+
+        const response = await post({
+          oldPassword: OLD_PASSWORD,
+          newPassword: NEW_PASSWORD
+        })
+        await after.run()
+
+        expect(await read(response)).toEqual({})
+        const stored = db.user(UID)?.password ?? ''
+        expect(await verifyPassword(NEW_PASSWORD, stored)).toBe(true)
+        expect(session.revokedUids).toEqual([UID])
+        expect(mail.outbox).toHaveLength(1)
+        expect(vi.mocked(kunLog).mock.calls.map(([event]) => event)).toEqual([
+          'email.send_failed'
+        ])
+      },
+      ARGON2_HEAVY_TIMEOUT
+    )
+
+    it('旧密码不对: 没改成就不发信', async () => {
+      await post({ oldPassword: WRONG_PASSWORD, newPassword: NEW_PASSWORD })
+      await after.run()
+
+      expect(mail.outbox).toEqual([])
+    })
+  })
 
   it(
     'locks after ten wrong old passwords, even for the right one, and changes nothing',

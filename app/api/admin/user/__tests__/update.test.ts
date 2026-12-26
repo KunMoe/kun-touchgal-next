@@ -229,7 +229,11 @@ describe('updateUser 只写请求里带的列', () => {
     expect(createLogMock.mock.calls[0][0].data.content).toMatch(
       /^管理员 root-admin 更改了一个用户的信息\n/
     )
-    expect(finishMock).toHaveBeenCalledWith(7, 'admin-edited')
+    expect(finishMock).toHaveBeenCalledWith(
+      7,
+      'admin-edited',
+      expect.anything()
+    )
   })
 
   it('只带状态即可封禁负余额、计数超过上限的存量保留名用户', async () => {
@@ -244,7 +248,11 @@ describe('updateUser 只写请求里带的列', () => {
     expect(updateUserMock.mock.calls).toEqual([
       [{ where: { id: 7 }, data: { status: 2 } }]
     ])
-    expect(finishMock).toHaveBeenCalledWith(7, 'admin-edited')
+    expect(finishMock).toHaveBeenCalledWith(
+      7,
+      'admin-edited',
+      expect.anything()
+    )
   })
 
   it('清零图片计数: 写 0', async () => {
@@ -384,7 +392,10 @@ describe('updateUser 改了密码或邮箱 (账号恢复)', () => {
     const logContent = createLogMock.mock.calls[0][0].data.content
     expect(logContent).not.toContain('newpass123')
     expect(logContent).not.toContain('new-hash')
-    expect(finishMock).toHaveBeenCalledWith(7, 'admin-credentials-changed')
+    // 通知发往变更之前的邮箱: 改了邮箱的, 新地址不一定是本人的
+    expect(finishMock).toHaveBeenCalledWith(7, 'admin-credentials-changed', {
+      noticeEmail: 'target@example.com'
+    })
   })
 
   it('带着与原值相同的邮箱: 不查重, 不算账号恢复', async () => {
@@ -394,7 +405,11 @@ describe('updateUser 改了密码或邮箱 (账号恢复)', () => {
     expect(updateUserMock.mock.calls[0][0].data).not.toHaveProperty(
       'security_stamp'
     )
-    expect(finishMock).toHaveBeenCalledWith(7, 'admin-edited')
+    expect(finishMock).toHaveBeenCalledWith(
+      7,
+      'admin-edited',
+      expect.anything()
+    )
   })
 
   it('只改资料与权限: 不刷新戳', async () => {
@@ -403,7 +418,11 @@ describe('updateUser 改了密码或邮箱 (账号恢复)', () => {
     expect(updateUserMock.mock.calls[0][0].data).not.toHaveProperty(
       'security_stamp'
     )
-    expect(finishMock).toHaveBeenCalledWith(7, 'admin-edited')
+    expect(finishMock).toHaveBeenCalledWith(
+      7,
+      'admin-edited',
+      expect.anything()
+    )
   })
 })
 
@@ -456,7 +475,11 @@ describe('updateUser 超级管理员账号', () => {
     expect(ledgerCreateManyMock.mock.calls).toEqual([
       [{ data: [{ user_id: 7, delta: 5, reason: 'admin_adjust' }] }]
     ])
-    expect(finishMock).toHaveBeenCalledWith(7, 'admin-edited')
+    expect(finishMock).toHaveBeenCalledWith(
+      7,
+      'admin-edited',
+      expect.anything()
+    )
   })
 })
 
@@ -488,7 +511,11 @@ describe('updateUser 角色按 delta 判定', () => {
     expect(updateUserMock.mock.calls).toEqual([
       [{ where: { id: 7 }, data: { role: to } }]
     ])
-    expect(finishMock).toHaveBeenCalledWith(7, 'admin-edited')
+    expect(finishMock).toHaveBeenCalledWith(
+      7,
+      'admin-edited',
+      expect.anything()
+    )
   })
 
   // 操作者的角色取自会话的 actor (会话层从库或鉴权缓存读出), 不再另读操作者的 user 行
@@ -535,7 +562,11 @@ describe('updateUser 萌萌点按差值调整', () => {
     expect(createLogMock.mock.calls[0][0].data.content).toContain(
       '"moemoepointDelta":-30'
     )
-    expect(finishMock).toHaveBeenCalledWith(7, 'admin-edited')
+    expect(finishMock).toHaveBeenCalledWith(
+      7,
+      'admin-edited',
+      expect.anything()
+    )
   })
 
   it('与别的列一起改: 萌萌点不进凭据写入体', async () => {

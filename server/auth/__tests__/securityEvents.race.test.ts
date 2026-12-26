@@ -79,6 +79,10 @@ vi.mock('next/headers', () => ({
     }
   })
 }))
+// 发信不在这里的范围内 (after 也要求在请求里)
+vi.mock('~/server/mail/securityNotice', () => ({
+  scheduleSecurityNotice: vi.fn()
+}))
 vi.mock('~/server/auth/securityStamp', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/server/auth/securityStamp')>()),
   rejectOnStampMismatch: vi.fn(() => stampMode.enforce)

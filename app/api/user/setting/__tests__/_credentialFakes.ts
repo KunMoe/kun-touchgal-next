@@ -7,7 +7,7 @@ import { answerLowerLookup } from '~/server/identity/__tests__/support/lowerLook
 import type { SqlShape } from '~/prisma/__tests__/support/queryShape'
 
 // 凭证类路由 (改邮箱 / 改密码 / 2FA / 管理员关 2FA) 的边界假对象, 全部是内存状态:
-// user / admin_log / user_email_change 三张表、KV、尝试预算、会话、邮件投递。断言看最终状态,
+// user / admin_log / user_email_change 三张表、KV、尝试预算、会话、邮件投递、next 的 after。断言看最终状态,
 // 不看内部调用形状。
 // 只实现被测路由用到的查询形状, 其余 (没实现的方法、复合 where、操作符对象) 一律抛错,
 // 免得一条没实现的查询静默回空让用例照样通过。
@@ -24,7 +24,12 @@ import type { SqlShape } from '~/prisma/__tests__/support/queryShape'
 //   vi.mock('~/middleware/_verifyHeaderCookie', () => fakes.modules.session)
 //   vi.mock('~/server/auth/session', () => fakes.modules.sessionStore)
 //   vi.mock('next/headers', () => fakes.modules.headers)
-// 每个用例前调 fakes.reset(); 要发邮件的用例再调 fakes.mail.install() (vi.stubGlobal 的 fetch)
+//   vi.mock('next/server', async (importOriginal) => ({
+//     ...(await importOriginal<typeof import('next/server')>()),
+//     after: fakes.after.schedule
+//   }))
+// 每个用例前调 fakes.reset(); 要发邮件的用例再调 fakes.mail.install() (vi.stubGlobal 的 fetch)。
+// after 里的任务只登记, 应答回来之后由用例调 fakes.after.run() 执行
 
 export interface FakeUserRow {
   id: number
@@ -694,12 +699,33 @@ const createFakeMail = () => {
   }
 }
 
+// next/server 的 after: 任务在应答发完之后才执行, 抛错不影响应答
+const createFakeAfter = () => {
+  let tasks: (() => unknown)[] = []
+  return {
+    schedule: (task: () => unknown) => {
+      tasks.push(task)
+    },
+    run: async () => {
+      const pending = tasks
+      tasks = []
+      for (const task of pending) {
+        await task()
+      }
+    },
+    reset: () => {
+      tasks = []
+    }
+  }
+}
+
 export const createCredentialFakes = () => {
   const db = createFakeDb()
   const kv = createFakeKv()
   const budget = createFakeBudget()
   const session = createFakeSession()
   const mail = createFakeMail()
+  const after = createFakeAfter()
 
   return {
     db,
@@ -707,6 +733,7 @@ export const createCredentialFakes = () => {
     budget,
     session,
     mail,
+    after,
     // 这个浏览器发起过的邮箱验证码: 归属记录、验证码本身、浏览器带着的 cookie。键与 cookie 名
     // 是字面量, 与 app/api/utils/emailCodeBrowser.ts 对账 (真实的发码每次换一个随机值, 这里
     // 固定一个, 同一个浏览器可以同时握着几个地址的码)
@@ -735,6 +762,7 @@ export const createCredentialFakes = () => {
       budget.reset()
       session.reset()
       mail.reset()
+      after.reset()
     }
   }
 }

@@ -12,6 +12,10 @@ vi.mock('~/prisma/index', () => fakes.modules.prisma)
 vi.mock('~/lib/redis', () => fakes.modules.redis)
 vi.mock('~/middleware/_verifyHeaderCookie', () => fakes.modules.session)
 vi.mock('~/server/auth/session', () => fakes.modules.sessionStore)
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: fakes.after.schedule
+}))
 
 import {
   jsonRequest,
@@ -20,7 +24,7 @@ import {
 } from '~/app/api/user/setting/__tests__/_credentialFakes'
 import { POST } from '~/app/api/admin/user/2fa/disable/route'
 
-const { db, session } = fakes
+const { after, db, mail, session } = fakes
 const ADMIN_UID = 1
 const TARGET_UID = 7
 
@@ -62,6 +66,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
 })
 
 describe('POST /api/admin/user/2fa/disable', () => {
@@ -177,6 +182,20 @@ describe('POST /api/admin/user/2fa/disable', () => {
       enabled: false,
       logs: 1
     })
+  })
+
+  it('发信告诉被关闭的那个人, 不是操作者', async () => {
+    mail.install()
+
+    await post({ uid: TARGET_UID })
+    await after.run()
+
+    expect(mail.outbox).toMatchObject([
+      {
+        to: ['victim@example.com'],
+        subject: 'TouchGal - 两步验证已由管理员关闭'
+      }
+    ])
   })
 
   // 关闭是条件写入: 预检之后目标自己先关掉了, 不能再记一条「管理员关闭」的日志

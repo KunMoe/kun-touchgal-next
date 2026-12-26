@@ -14,6 +14,10 @@ vi.mock('~/lib/redis', () => fakes.modules.redis)
 vi.mock('~/server/auth/attemptBudget', () => fakes.modules.budget)
 vi.mock('~/middleware/_verifyHeaderCookie', () => fakes.modules.session)
 vi.mock('~/server/auth/session', () => fakes.modules.sessionStore)
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: fakes.after.schedule
+}))
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 import { hashTwoFactorBackupCode } from '~/server/auth/twoFactorBackupCode'
@@ -28,7 +32,7 @@ import {
 import { POST as enable } from '~/app/api/user/setting/2fa/enable/route'
 import { POST } from '~/app/api/user/setting/2fa/disable/route'
 
-const { budget, db, session } = fakes
+const { after, budget, db, mail, session } = fakes
 const UID = 7
 const BACKUP_CODES = ['111111', '222222']
 const DISABLED = { success: true, message: '2FA 已禁用' }
@@ -72,6 +76,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -142,6 +147,20 @@ describe('POST /api/user/setting/2fa/disable', () => {
         { uid: UID, keptJti: `jti-${UID}` }
       ])
       expect(session.reissued).toEqual([{ uid: UID, jti: `jti-${UID}`, stamp }])
+    })
+
+    it('关闭之后发信告诉本人; 验证码不对就不发', async () => {
+      mail.install()
+
+      await post({ token: wrongTotp(TOTP_SECRET) })
+      await after.run()
+      expect(mail.outbox).toEqual([])
+
+      await post({ token: totpAt(TOTP_SECRET) })
+      await after.run()
+      expect(mail.outbox).toMatchObject([
+        { to: ['old@example.com'], subject: 'TouchGal - 两步验证已关闭' }
+      ])
     })
 
     it('a wrong code revokes no session', async () => {
