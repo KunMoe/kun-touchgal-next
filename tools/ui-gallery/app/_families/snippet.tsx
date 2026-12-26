@@ -31,7 +31,7 @@ const copyable: GalleryCase[] = [
     node: (
       <div className="space-y-2">
         <p className="text-sm">
-          BLACK3 校验码 (您可以根据此校验码校验下载文件完整性)
+          BLAKE3 校验码 (您可以根据此校验码校验下载文件完整性)
         </p>
         <Snippet symbol="" className="flex overflow-auto whitespace-normal">
           9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08

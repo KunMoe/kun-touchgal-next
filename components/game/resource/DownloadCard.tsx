@@ -97,7 +97,7 @@ export const ResourceDownloadCard = ({ resource, link }: Props) => {
         {link.storage === 's3' && link.hash && (
           <>
             <p className="text-sm">
-              BLACK3 校验码 (您可以根据此校验码校验下载文件完整性)
+              BLAKE3 校验码 (您可以根据此校验码校验下载文件完整性)
             </p>
             <Snippet symbol="" className="flex overflow-auto whitespace-normal">
               {link.hash}
