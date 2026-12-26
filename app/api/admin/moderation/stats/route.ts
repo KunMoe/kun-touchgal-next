@@ -1,4 +1,5 @@
 import { kunRoute } from '~/app/api/utils/kunRoute'
+import { kunSql } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import { kunCount } from '~/server/db/rows'
 import { readModerationHealth } from '~/server/moderation/health'
@@ -19,7 +20,7 @@ export const GET = kunRoute.get({
       todayTotal,
       statusGroups,
       tokenAgg,
-      oldestPending,
+      [oldestPending],
       manualKindGroups,
       manualUnsure,
       worker
@@ -39,12 +40,22 @@ export const GET = kunRoute.get({
           tokensIn: aggregate.sum('tokens_in'),
           tokensOut: aggregate.sum('tokens_out')
         })),
-      // 下面两项看的是仍然挂着的任务, 不限 30 天: 待审核与转人工的行很少, 走
+      // 下面几项看的是仍然挂着的任务, 不限 30 天: 待审核与转人工的行很少, 走
       // [status, next_attempt] 索引。车道被暂停时任务不转人工而是留在待审核, 所以
-      // 「最早一条等了多久」是队列有没有在动的直接信号
-      prisma.orm.public.moderation_task
-        .where({ status: 'pending' })
-        .aggregate((aggregate) => ({ created: aggregate.min('created') })),
+      // 「最早一条等了多久」是队列有没有在动的直接信号。
+      // 这一条的 status 写成字面量, 不要换回 ORM 或绑定参数: 语句按文本命名 (prisma/pgClient.ts),
+      // 同一条连接上执行 5 次之后库会改用不看参数值的通用计划, 按「各状态行数均等」估算,
+      // 沿 created 索引把整张表扫完 (本地 11.6 万行: 0.1ms → 40ms)
+      prisma.query(
+        kunSql`
+          SELECT min(created) AS created
+          FROM moderation_task
+          WHERE status = 'pending'`
+          .returnsRow({
+            created: { codecId: 'pg/timestamp-date@1', nullable: true }
+          })
+          .build()
+      ),
       prisma.orm.public.moderation_task
         .where({ status: 'manual' })
         .groupBy('failure_kind')

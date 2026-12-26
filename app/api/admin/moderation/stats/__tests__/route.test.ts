@@ -5,12 +5,14 @@ const {
   countMock,
   groupByMock,
   aggregateMock,
+  queryMock,
   readHealthMock
 } = vi.hoisted(() => ({
   verifyHeaderCookieMock: vi.fn(),
   countMock: vi.fn(),
   groupByMock: vi.fn(),
   aggregateMock: vi.fn(),
+  queryMock: vi.fn(),
   readHealthMock: vi.fn()
 }))
 
@@ -33,7 +35,8 @@ vi.mock('~/prisma/index', async () =>
       count: countMock,
       groupBy: groupByMock,
       aggregate: aggregateMock
-    }
+    },
+    query: queryMock
   })
 )
 
@@ -69,10 +72,6 @@ const health = {
   }
 }
 
-interface AggregateArgs {
-  aggregate: Record<string, unknown>
-}
-
 const oldest = new Date('2026-11-20T08:00:00.000Z')
 
 describe('GET /admin/moderation/stats', () => {
@@ -95,11 +94,8 @@ describe('GET /admin/moderation/stats', () => {
             { failure_kind: '', total: 5 }
           ]
     )
-    aggregateMock.mockImplementation(async ({ aggregate }: AggregateArgs) =>
-      'tokensIn' in aggregate
-        ? { tokensIn: 100, tokensOut: 20 }
-        : { created: oldest }
-    )
+    aggregateMock.mockResolvedValue({ tokensIn: 100, tokensOut: 20 })
+    queryMock.mockResolvedValue([{ created: oldest }])
     readHealthMock.mockResolvedValue(health)
   })
 
@@ -145,10 +141,14 @@ describe('GET /admin/moderation/stats', () => {
   it('积压与转人工的统计不限时间窗口, 只按状态取', async () => {
     await GET(request, { params: Promise.resolve({}) })
 
-    expect(aggregateMock).toHaveBeenCalledWith({
-      where: { status: 'pending' },
-      aggregate: { created: { min: 'created' } }
-    })
+    // 状态是 SQL 文本里的字面量, 没有绑定参数: 绑定的话, 同一条连接上执行几次之后库换成
+    // 通用计划, 这一条会扫完整张表
+    expect(queryMock).toHaveBeenCalledTimes(1)
+    const [{ sql, values }] = queryMock.mock.calls[0]
+    expect(sql.replace(/\s+/g, ' ').trim()).toBe(
+      "SELECT min(created) AS created FROM moderation_task WHERE status = 'pending'"
+    )
+    expect(values).toEqual([])
     expect(groupByMock).toHaveBeenCalledWith({
       by: ['failure_kind'],
       where: { status: 'manual' },
@@ -165,11 +165,8 @@ describe('GET /admin/moderation/stats', () => {
 
   it('worker 没有上报、队列为空时都是 null', async () => {
     readHealthMock.mockResolvedValue(null)
-    aggregateMock.mockImplementation(async ({ aggregate }: AggregateArgs) =>
-      'tokensIn' in aggregate
-        ? { tokensIn: null, tokensOut: null }
-        : { created: null }
-    )
+    aggregateMock.mockResolvedValue({ tokensIn: null, tokensOut: null })
+    queryMock.mockResolvedValue([{ created: null }])
 
     const response = await GET(request, { params: Promise.resolve({}) })
 
