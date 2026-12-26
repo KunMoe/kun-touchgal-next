@@ -1,5 +1,6 @@
-// 发布的自检: 必需文件、软链、Turbopack 的外部包。postbuild 在每次 pnpm build 之后对 standalone 跑一遍
-// (本地、CI 与生产构建都会走到), 部署链因此在停掉任何线上进程之前就挡下残缺的构建。
+// 发布的自检: 必需文件、软链、客户端分块里的 react-aria 字典、Turbopack 的外部包。postbuild 在每次
+// pnpm build 之后对 standalone 跑一遍 (本地、CI 与生产构建都会走到), 部署链因此在停掉任何线上进程
+// 之前就挡下残缺的构建。
 //
 // 在线进程跑在检出之外的发布目录里: standalone 缺的东西上线后直接崩, 不会再被检出的 node_modules
 // 悄悄补上。外部包 (<distDir>/node_modules/<包>-<hash>, chunk 按这个名字 import / require) 要真的加载
@@ -33,6 +34,12 @@ export const kunReleaseRequiredFiles = (distDir: string): string[] => [
   'posts'
 ]
 
+// react-aria 的俄语字典里弹层关闭按钮的读屏文案。next.config.ts 的规则把 zh-CN 与 en-US 之外的字典
+// 裁掉, 客户端分块里还有它就是规则没匹配上 (见 config/react-aria-locales.ts)。认这一个词, 不笼统地找
+// 俄文: Video.js 自己带着俄语文案。装着的版本里它还是不是这个词, 由
+// config/__tests__/react-aria-locales.test.ts 核对
+export const KUN_UNTRIMMED_LOCALE_MARKER = 'Пропустить'
+
 export interface KunGuardEscape {
   specifier: string
   resolved: string
@@ -46,6 +53,8 @@ export interface VerifyReport {
   extraPosts: string[]
   danglingLinks: string[]
   escapingLinks: { link: string; target: string }[]
+  // 带着没裁掉的 react-aria 字典的客户端分块 (相对 <distDir>/static)
+  untrimmedLocaleChunks: string[]
   externals: string[]
   loadFailures: { specifier: string; error: string }[]
   escapes: KunGuardEscape[]
@@ -187,6 +196,26 @@ const checkLinks = (dir: string, realDir: string) => {
   danglingLinks.sort()
   escapingLinks.sort((a, b) => (a.link < b.link ? -1 : a.link > b.link ? 1 : 0))
   return { danglingLinks, escapingLinks }
+}
+
+const findUntrimmedLocaleChunks = (staticDir: string) => {
+  // 目录不在时由 missingFiles 报
+  if (!fs.existsSync(staticDir)) {
+    return []
+  }
+  const chunks: string[] = []
+  walk(staticDir, (relative, entry) => {
+    if (
+      entry.isFile() &&
+      entry.name.endsWith('.js') &&
+      fs
+        .readFileSync(path.join(staticDir, relative), 'utf8')
+        .includes(KUN_UNTRIMMED_LOCALE_MARKER)
+    ) {
+      chunks.push(relative)
+    }
+  })
+  return chunks.sort()
 }
 
 const readDirNames = (dir: string) => {
@@ -420,6 +449,9 @@ export const verifyRelease = (
       ? { missingPosts: [], extraPosts: [] }
       : comparePosts(postsSource, path.join(root, 'posts'))
   const { danglingLinks, escapingLinks } = checkLinks(root, realRoot)
+  const untrimmedLocaleChunks = findUntrimmedLocaleChunks(
+    path.join(root, distDir, 'static')
+  )
   const names = listExternalNames(path.join(root, distDir, 'node_modules'))
   const externals = collectSpecifiers(path.join(root, distDir, 'server'), names)
   const probed =
@@ -436,6 +468,7 @@ export const verifyRelease = (
     extraPosts,
     danglingLinks,
     escapingLinks,
+    untrimmedLocaleChunks,
     externals,
     loadFailures,
     escapes
@@ -448,12 +481,13 @@ export const isVerifyClean = (report: VerifyReport) =>
   report.extraPosts.length === 0 &&
   report.danglingLinks.length === 0 &&
   report.escapingLinks.length === 0 &&
+  report.untrimmedLocaleChunks.length === 0 &&
   report.loadFailures.length === 0 &&
   report.escapes.length === 0
 
 export const formatVerifyReport = (report: VerifyReport) => {
   if (isVerifyClean(report)) {
-    return `发布自检通过: 必需文件齐全, 软链都在发布里面, 探测了 ${report.externals.length} 个外部包说明符, 没有加载失败与解析逃逸`
+    return `发布自检通过: 必需文件齐全, 软链都在发布里面, 客户端分块里没有多余的 react-aria 字典, 探测了 ${report.externals.length} 个外部包说明符, 没有加载失败与解析逃逸`
   }
   const counts = [
     [report.missingFiles.length, '个必需文件缺失'],
@@ -461,6 +495,7 @@ export const formatVerifyReport = (report: VerifyReport) => {
     [report.extraPosts.length, '篇文章只在发布里'],
     [report.danglingLinks.length, '个软链悬空'],
     [report.escapingLinks.length, '个软链指向发布之外'],
+    [report.untrimmedLocaleChunks.length, '个客户端分块带着多余的字典'],
     [report.loadFailures.length, '个外部包说明符加载失败'],
     [report.escapes.length, '处模块解析逃出发布']
   ] as const
@@ -479,6 +514,10 @@ export const formatVerifyReport = (report: VerifyReport) => {
     ...report.danglingLinks.map((link) => `软链悬空: ${link}`),
     ...report.escapingLinks.map(
       ({ link, target }) => `软链指向发布之外: ${link} → ${target}`
+    ),
+    ...report.untrimmedLocaleChunks.map(
+      (chunk) =>
+        `react-aria 的多余语言没有裁掉 (config/react-aria-locales.ts): static/${chunk}`
     ),
     ...report.loadFailures.map(
       ({ specifier, error }) => `外部包加载失败: ${specifier}: ${error}`

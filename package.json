@@ -148,6 +148,7 @@
     "@milkdown/react": "7.26.1",
     "@milkdown/utils": "7.26.1",
     "@prosemirror-adapter/react": "^0.5.5",
+    "@react-aria/optimize-locales-plugin": "^2.1.1",
     "@types/canvas-confetti": "^1.9.0",
     "@types/css-modules": "^1.0.5",
     "@types/html-to-text": "^9.0.4",

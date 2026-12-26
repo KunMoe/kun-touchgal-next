@@ -12,6 +12,10 @@ const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const lockfile = readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8')
 const snapshots = lockfile.slice(lockfile.indexOf('\nsnapshots:'))
 
+// 只在构建时跑的插件 (next.config.ts 经 config/react-aria-locales.ts 用它裁语言), 不进任何包,
+// 谈不上第二份单例
+const BUILD_ONLY_PACKAGES = ['@react-aria/optimize-locales-plugin']
+
 const SINGLE_PACKAGES = [
   'react-aria',
   'react-aria-components',
@@ -52,6 +56,10 @@ describe('react-aria 家族只有一份实例', () => {
     const splitPackages = snapshots
       .split(/\n(?= {2}\S)/)
       .filter((block) => /^ {2}'?@react-(?:aria|stately)\//.test(block))
+      .filter(
+        (block) =>
+          !BUILD_ONLY_PACKAGES.some((name) => block.startsWith(`  '${name}@`))
+      )
     const names = splitPackages.map((block) =>
       block.slice(0, block.indexOf('\n')).trim()
     )

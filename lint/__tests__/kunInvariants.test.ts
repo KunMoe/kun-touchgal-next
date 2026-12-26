@@ -532,8 +532,8 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
     }
   })
 
-  // 放行的三个文件旁边都配了同目录的路径: 名单被放宽成 app/、对照页或 toast 整个目录, 这条会变红
-  it('inv-ui-01 只放过 components/ui、两个 Provider、toast 的播报与测试', async () => {
+  // 放行的四个文件旁边都配了同目录的路径: 名单被放宽成 app/、对照页、toast 或 config 整个目录, 这条会变红
+  it('inv-ui-01 只放过 components/ui、两个 Provider、toast 的播报、语言裁剪的配置与测试', async () => {
     const reportsAt = (file: string) =>
       reportsOf(
         eslint,
@@ -550,7 +550,9 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
       'components/kun/toast/KunToaster.tsx',
       'components/kun/toast/kunInvariantExample.ts',
       'components/kun/KunInvariantExample.tsx',
-      'hooks/kunInvariantExample.ts'
+      'hooks/kunInvariantExample.ts',
+      'config/kunInvariantExample.ts',
+      'next.config.ts'
     ]) {
       expect((await reportsAt(file)).length, file).toBeGreaterThan(0)
     }
@@ -560,6 +562,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
       'app/providers.tsx',
       'tools/ui-gallery/app/GalleryProviders.tsx',
       'components/kun/toast/announcement.ts',
+      'config/react-aria-locales.ts',
       'components/kun/__tests__/kunInvariantExample.test.ts'
     ]) {
       expect(await reportsAt(file), file).toEqual([])

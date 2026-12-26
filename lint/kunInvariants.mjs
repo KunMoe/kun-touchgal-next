@@ -2410,9 +2410,9 @@ export const KUN_INVARIANTS = [
     id: 'inv-ui-01',
     aliases: ['HeroUI v3'],
     statement:
-      "react-aria 家族 (react-aria、react-aria-components、react-stately 连同子路径, 拆包 @react-aria/*、@react-stately/*、@react-types/*) 只许 components/ui/ 导入, 纯类型导入、转出、import() 与 require 都算: 调用点从 '~/components/ui/<名字>' 的同名模块拿组件、hook 与类型 (要 react-aria 的类型时由那个模块转出)。例外只有挂 I18nProvider 的两个 Provider (app/providers.tsx、tools/ui-gallery/app/GalleryProviders.tsx) 与 toast 的播报 (components/kun/toast/announcement.ts)",
+      "react-aria 家族 (react-aria、react-aria-components、react-stately 连同子路径, 拆包 @react-aria/*、@react-stately/*、@react-types/*) 只许 components/ui/ 导入, 纯类型导入、转出、import() 与 require 都算: 调用点从 '~/components/ui/<名字>' 的同名模块拿组件、hook 与类型 (要 react-aria 的类型时由那个模块转出)。例外只有挂 I18nProvider 的两个 Provider (app/providers.tsx、tools/ui-gallery/app/GalleryProviders.tsx)、toast 的播报 (components/kun/toast/announcement.ts) 与裁剪读屏文案语言的构建配置 (config/react-aria-locales.ts)",
     reason:
-      'components/ui 是调用点与控件实现之间的隔离层。原来隔开的是 HeroUI: 换实现时调用点留着原来的属性词汇, 只动这一层, 对照页 (tools/ui-gallery) 换实现前后比的是同一批导入。HeroUI 删掉之后实现是 react-aria 的 hook 与 react-aria-components 加冻结的 v2 类名表, 要隔开的换成了 react-aria: 它的缺省行为跟着版本变 (3.54 的 useTooltipTrigger 不再给非交互的触发器 tabIndex), 输入法选字时的回车与 Esc、关列表那一下 Esc 的归属、焦点归还这类修正也只写在 components/ui 里。调用点直接用 react-aria, 同一个控件就一处照这一层的规矩、一处照 react-aria 的缺省, 升级时又得逐个改调用点。类型也算: 拿 react-aria 的 Key / Selection / PressEvent 写处理函数, 调用点同样绑在它的 API 上。三个例外都不是控件: I18nProvider 给全站的 react-aria hook 定语言环境 (站点与对照页各挂一次), live-announcer 是 toast 播报用的常驻 live region (弹窗藏起外部时放过它)。按说明符认, 类型位置的 import() (typeof import(…)) 看不到',
+      'components/ui 是调用点与控件实现之间的隔离层。原来隔开的是 HeroUI: 换实现时调用点留着原来的属性词汇, 只动这一层, 对照页 (tools/ui-gallery) 换实现前后比的是同一批导入。HeroUI 删掉之后实现是 react-aria 的 hook 与 react-aria-components 加冻结的 v2 类名表, 要隔开的换成了 react-aria: 它的缺省行为跟着版本变 (3.54 的 useTooltipTrigger 不再给非交互的触发器 tabIndex), 输入法选字时的回车与 Esc、关列表那一下 Esc 的归属、焦点归还这类修正也只写在 components/ui 里。调用点直接用 react-aria, 同一个控件就一处照这一层的规矩、一处照 react-aria 的缺省, 升级时又得逐个改调用点。类型也算: 拿 react-aria 的 Key / Selection / PressEvent 写处理函数, 调用点同样绑在它的 API 上。四个例外都不是控件: I18nProvider 给全站的 react-aria hook 定语言环境 (站点与对照页各挂一次), live-announcer 是 toast 播报用的常驻 live region (弹窗藏起外部时放过它), @react-aria/optimize-locales-plugin 是只在构建时跑的插件。按说明符认, 类型位置的 import() (typeof import(…)) 看不到',
     removeWhen:
       'components/ui 不再基于 react-aria 实现, 或不再保留 components/ui 这一层 (调用点直接用组件库的 API)',
     ignores: [
@@ -2422,7 +2422,9 @@ export const KUN_INVARIANTS = [
       'app/providers.tsx',
       'tools/ui-gallery/app/GalleryProviders.tsx',
       // KunToaster 每条 toast 经 react-aria 的 live-announcer 播报一次 (见 inv-toast-01)
-      'components/kun/toast/announcement.ts'
+      'components/kun/toast/announcement.ts',
+      // next.config.ts 用的构建插件, 裁掉站点不用的语言的读屏文案
+      'config/react-aria-locales.ts'
     ],
     enforce: {
       kind: 'syntax',

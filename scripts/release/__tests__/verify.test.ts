@@ -7,6 +7,7 @@ import {
   formatVerifyReport,
   isExpectedKunGuardEscape,
   isVerifyClean,
+  KUN_UNTRIMMED_LOCALE_MARKER,
   kunReleaseGuardPath,
   kunReleaseRequiredFiles,
   verifyRelease
@@ -96,6 +97,7 @@ describe('verifyRelease', () => {
       extraPosts: [],
       danglingLinks: [],
       escapingLinks: [],
+      untrimmedLocaleChunks: [],
       externals: [],
       loadFailures: [],
       escapes: []
@@ -151,6 +153,22 @@ describe('verifyRelease', () => {
     expect(report.escapingLinks.map((entry) => entry.link)).toEqual([
       'public/outside-dir'
     ])
+  })
+
+  it('reports client chunks that still carry a trimmed react-aria locale', () => {
+    const dictionary = `{"ru-RU":{dismiss:"${KUN_UNTRIMMED_LOCALE_MARKER}"}}`
+    write(`${DIST}/static/chunks/b.js`, dictionary)
+    write(`${DIST}/static/chunks/a.js`, dictionary)
+    // 别的俄语文案 (Video.js 自带的) 与不是脚本的文件不算, 服务端分块也不看
+    write(`${DIST}/static/chunks/video.js`, '{ru:{Play:"Воспроизвести"}}')
+    write(`${DIST}/static/media/notes.txt`, dictionary)
+    chunk(`module.exports=[1,()=>(${dictionary})]`)
+    const report = verifyRelease(dir, { distDir: DIST })
+    expect(report.untrimmedLocaleChunks).toEqual(['chunks/a.js', 'chunks/b.js'])
+    expect(isVerifyClean(report)).toBe(false)
+    const text = formatVerifyReport(report)
+    expect(text).toContain('2 个客户端分块带着多余的字典')
+    expect(text).toContain('static/chunks/a.js')
   })
 
   it('loads the externals the chunks reference, scoped and with subpaths', () => {
