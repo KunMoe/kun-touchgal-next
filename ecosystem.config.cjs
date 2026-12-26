@@ -19,11 +19,26 @@ const cwd = hasCurrentRelease ? currentLink : __dirname
 const standaloneServer = hasCurrentRelease
   ? './server.js'
   : './.next/standalone/server.js'
+
+// 应用的每条库连接建立时带上的会话参数。pg 驱动自己读 PGOPTIONS; 连接串里写了 options 的话以连接串为准,
+// 这里的就不生效, 所以生产的 KUN_DATABASE_URL 不要带它。迁移、esno 脚本与 psql 不经过本文件, 不受影响
+const PG_SESSION_OPTIONS = [
+  // 事务超时 (prisma/createClient.ts 的 KUN_TX_TIMEOUT_MS) 是客户端直接销毁连接, 池随即补开新的; 库端那条
+  // 后端不知道客户端已经走了, 会一直等它的锁。实测 (PG 17, 池上限 5, 一行被长期锁住) 24 秒攒到 25 条,
+  // 下面的连接预算就不是硬上限了。让库在语句运行期间每 2 秒看一眼客户端还在不在, 断了就中止: 每次超时
+  // 最多有 2 秒新旧重叠, 之后回到上限
+  '-c client_connection_check_interval=2000',
+  // 本站的查询都短, JIT 的编译开销高过收益: Meilisearch 故障时的 basic 搜索大半时间花在编译上。只关
+  // 本站的连接, 不用 ALTER SYSTEM: 同一个 PG 上还有别的项目
+  '-c jit=off'
+].join(' ')
+
 const commonEnv = {
   NODE_ENV: 'production',
   HOSTNAME: '127.0.0.1',
   // 抬高 libuv 线程池 (默认 4): 编码占槽时给同池的 fs / dns.lookup 留余量
-  UV_THREADPOOL_SIZE: '8'
+  UV_THREADPOOL_SIZE: '8',
+  PGOPTIONS: PG_SESSION_OPTIONS
 }
 // 不按实例号拆日志文件: 16 个 cluster 实例并进同一个 out / error 文件。kunLog 的行本身就是带 ts 的
 // JSON, 不开 log_type: 'json' (会双重编码)。体积上限交给主机上的 pm2-logrotate

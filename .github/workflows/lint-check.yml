@@ -187,6 +187,7 @@ jobs:
           app/api/edit/__tests__/update.db.test.ts
           app/api/tag/__tests__/blockedTagCleanup.db.test.ts
           prisma/__tests__/pgErrorFixtures.db.test.ts
+          prisma/__tests__/sessionOptions.db.test.ts
           app/api/user/status/check-in/__tests__/route.db.test.ts
           app/api/game/favorite/__tests__/route.db.test.ts
           app/api/game/__tests__/like.db.test.ts
