@@ -54,7 +54,6 @@ model game {
   @@unique([vndb_id, vndb_relation_id])
   @@index([created])
   @@index([resource_update_time])
-  @@index([content_limit])
   @@index([content_limit, id])
   // 库里的操作符类是 text_pattern_ops (年月筛选是前缀匹配), schema 里写不出来,
   // 由 db/objects.snapshot.sql 守护
