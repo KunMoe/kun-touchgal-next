@@ -11,6 +11,11 @@ import { kunProcessSingleton } from '~/lib/runtime/processSingleton'
 import { createOidcAdapter } from './adapter'
 import { findAccount } from './account'
 import { loadKunExistingGrant } from './existingGrant'
+import {
+  renderOidcError,
+  renderOidcLogoutConfirm,
+  renderOidcLogoutDone
+} from './pages'
 import { buildKunInteractionPolicy } from './policy'
 import { registerKunSiteLogout } from './siteLogout'
 
@@ -65,8 +70,14 @@ const createProvider = () => {
       devInteractions: { enabled: false },
       revocation: { enabled: true },
       introspection: { enabled: true },
-      userinfo: { enabled: true }
+      userinfo: { enabled: true },
+      rpInitiatedLogout: {
+        enabled: true,
+        logoutSource: renderOidcLogoutConfirm,
+        postLogoutSuccessSource: renderOidcLogoutDone
+      }
     },
+    renderError: renderOidcError,
     interactions: {
       policy: buildKunInteractionPolicy(),
       url(_ctx, interaction) {

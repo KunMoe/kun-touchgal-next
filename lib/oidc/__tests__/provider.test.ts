@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Configuration } from 'oidc-provider'
 
 const { constructed, composed } = vi.hoisted(() => ({
-  constructed: [] as object[],
+  constructed: [] as { configuration: Configuration }[],
   composed: { count: 0 }
 }))
 
 vi.mock('oidc-provider', () => ({
   default: class {
-    constructor() {
+    constructor(
+      _issuer: string,
+      public configuration: Configuration
+    ) {
       constructed.push(this)
     }
     callback() {
@@ -83,5 +87,22 @@ describe('OIDC provider: 每个进程一个', () => {
     vi.stubEnv('OIDC_JWKS', '{"keys":[]}')
     expect(getOidcProvider()).toBe(constructed[0])
     expect(constructed).toHaveLength(1)
+  })
+})
+
+describe('OIDC provider: 配置', () => {
+  // 少接一个, 那一种页面就退回上游的英文默认页 (页面本身在 pages.provider.test.ts)
+  it('出错页、登出确认页与登出完成页用本站的', async () => {
+    const { getOidcProvider } = await loadLayer()
+    getOidcProvider()
+    const pages = await import('~/lib/oidc/pages')
+
+    const { renderError, features } = constructed[0].configuration
+    expect(renderError).toBe(pages.renderOidcError)
+    expect(features?.rpInitiatedLogout).toEqual({
+      enabled: true,
+      logoutSource: pages.renderOidcLogoutConfirm,
+      postLogoutSuccessSource: pages.renderOidcLogoutDone
+    })
   })
 })

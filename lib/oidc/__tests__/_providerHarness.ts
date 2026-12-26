@@ -6,6 +6,11 @@ import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import type { interactionPolicy, JWK } from 'oidc-provider'
 import { loadKunExistingGrant } from '../existingGrant'
+import {
+  renderOidcError,
+  renderOidcLogoutConfirm,
+  renderOidcLogoutDone
+} from '../pages'
 
 // 用真实的 oidc-provider (内存 adapter) 跑授权与登出端点。站点会话由各测试文件 mock:
 // 站点 cookie 里的 token 写成 'site-<uid>'
@@ -15,6 +20,8 @@ export const TOKEN_COOKIE = 'kun-touchgal-token'
 export const CLIENT_ID = 'rp'
 export const THIRD_PARTY_CLIENT_ID = 'rp-third'
 export const REDIRECT_URI = 'https://rp.example/cb'
+// 后台可以填任何字符, 页面上要转义
+export const CLIENT_NAME = '论坛 <b>&"'
 
 const signingKey = generateKeyPairSync('rsa', {
   modulusLength: 2048
@@ -50,6 +57,7 @@ export const buildProvider = (
     clients: [
       {
         client_id: CLIENT_ID,
+        client_name: CLIENT_NAME,
         client_secret: 'secret',
         redirect_uris: [REDIRECT_URI],
         grant_types: ['authorization_code'],
@@ -69,7 +77,15 @@ export const buildProvider = (
     jwks: { keys: [signingKey] },
     cookies: { keys: ['test-cookie-key'] },
     pkce: { required: () => false },
-    features: { devInteractions: { enabled: false } },
+    features: {
+      devInteractions: { enabled: false },
+      rpInitiatedLogout: {
+        enabled: true,
+        logoutSource: renderOidcLogoutConfirm,
+        postLogoutSuccessSource: renderOidcLogoutDone
+      }
+    },
+    renderError: renderOidcError,
     interactions: {
       policy,
       url: (_ctx, interaction) => `/interaction/${interaction.uid}`
@@ -147,6 +163,7 @@ export const send = async (
     method: init.method ?? 'GET',
     body: init.body,
     headers: {
+      accept: 'text/html,application/xhtml+xml,*/*;q=0.8',
       cookie: cookieHeader(browser, site),
       ...(init.body
         ? { 'content-type': 'application/x-www-form-urlencoded' }
@@ -267,20 +284,58 @@ export const loginOnce = async (
   expect(done).toEqual({ kind: 'code', sub: String(uid) })
 }
 
-// 依赖方发起的登出: 打开上游的登出确认页, 点「是」(logout=yes) 或「否」, 返回确认请求的响应
+// 照登出确认页上真实的表单与按钮提交: 表单里的隐藏字段, 加上被点的按钮自己的 name / value。
+// 按钮在表单外面, 只有 form 属性指着那张表单的才提交得了它
+export const submitLogoutPage = async (
+  browser: Browser,
+  page: Response,
+  site: number | undefined,
+  answer: 'yes' | 'no'
+) => {
+  const html = await page.text()
+  const form =
+    /<form id="([^"]+)" method="post" action="([^"]+)">([\s\S]*?)<\/form>/.exec(
+      html
+    )
+  if (!form) {
+    throw new Error('登出确认页上没有表单')
+  }
+  const attr = (tag: string, name: string) =>
+    new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1]
+  const buttons = [...html.matchAll(/<button[^>]*>/g)]
+    .map(([tag]) => tag)
+    .filter((tag) => attr(tag, 'form') === form[1])
+  const button = buttons.find(
+    (tag) => (attr(tag, 'name') === 'logout') === (answer === 'yes')
+  )
+  if (!button) {
+    throw new Error(`登出确认页上没有「${answer}」对应的按钮`)
+  }
+  const body = new URLSearchParams(
+    [...form[3].matchAll(/<input[^>]*>/g)].map(([tag]) => [
+      attr(tag, 'name') ?? '',
+      attr(tag, 'value') ?? ''
+    ])
+  )
+  const name = attr(button, 'name')
+  if (name) {
+    body.set(name, attr(button, 'value') ?? '')
+  }
+  return send(browser, new URL(form[2]).pathname, site, {
+    method: 'POST',
+    body: body.toString()
+  })
+}
+
+// 依赖方发起的登出: 打开登出确认页, 点退出 (yes) 或保持登录 (no), 返回确认请求的响应
 export const rpLogout = async (
   browser: Browser,
   site: number | undefined,
   answer: 'yes' | 'no'
-) => {
-  const page = await send(browser, `/session/end?client_id=${CLIENT_ID}`, site)
-  const xsrf = /name="xsrf" value="([^"]+)"/.exec(await page.text())?.[1]
-  expect(xsrf).toBeTruthy()
-  return send(browser, '/session/end/confirm', site, {
-    method: 'POST',
-    body: new URLSearchParams({
-      xsrf: xsrf ?? '',
-      ...(answer === 'yes' ? { logout: 'yes' } : {})
-    }).toString()
-  })
-}
+) =>
+  submitLogoutPage(
+    browser,
+    await send(browser, `/session/end?client_id=${CLIENT_ID}`, site),
+    site,
+    answer
+  )
