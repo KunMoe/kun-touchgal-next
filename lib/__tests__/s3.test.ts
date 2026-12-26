@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { CopyObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3'
+import {
+  CopyObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand
+} from '@aws-sdk/client-s3'
 
 // lib/s3 在导入时建客户端。给假凭据与解析不到的端点: 预签名只在本地算签名, 不联网;
 // 其余调用都把 send 打桩, 只看发出去的命令
@@ -19,7 +23,8 @@ import {
   headObject,
   presignPutObject,
   promoteObject,
-  s3
+  s3,
+  uploadImageToS3
 } from '~/lib/s3'
 
 const STAGING_KEY = 'patch/tmp/7/abc/游戏.zip'
@@ -37,6 +42,25 @@ const sentCommand = (spy: ReturnType<typeof sendSpy>) => {
 
 beforeEach(() => {
   vi.restoreAllMocks()
+})
+
+describe('uploadImageToS3', () => {
+  it('对象的类型是调用方写明的那个, 不是二进制流', async () => {
+    const spy = sendSpy()
+    const key = 'patch/10/banner/banner.avif'
+    const body = Buffer.from('avif')
+
+    await uploadImageToS3(key, body, 'image/avif')
+
+    const { command } = sentCommand(spy)
+    expect(command).toBeInstanceOf(PutObjectCommand)
+    expect(command.input).toEqual({
+      Bucket: 'kun-test',
+      Key: key,
+      Body: body,
+      ContentType: 'image/avif'
+    })
+  })
 })
 
 describe('presignPutObject', () => {

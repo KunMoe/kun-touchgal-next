@@ -17,5 +17,5 @@ export const uploadIntroductionImage = async (
     return encoded
   }
 
-  await uploadImageToS3(key, encoded.image)
+  await uploadImageToS3(key, encoded.image, 'image/avif')
 }

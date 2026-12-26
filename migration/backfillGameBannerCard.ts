@@ -123,7 +123,7 @@ export const backfillGameBannerCards = async ({
     if (card instanceof ImageRejection) {
       throw new Error(card.message)
     }
-    await uploadImageToS3(cardKey, card)
+    await uploadImageToS3(cardKey, card, 'image/avif')
 
     // 编码的这一会儿里封面可能被换掉或撤下、游戏可能被删: 那边的回收也许在写入之前就跑过了, 这里
     // 补一次入队, 由 cron 的 drain 删 (删之前还会按指针再判一次在不在用)

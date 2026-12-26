@@ -34,12 +34,19 @@ export const s3 = new S3Client({
 
 const Bucket = process.env.KUN_VISUAL_NOVEL_S3_STORAGE_BUCKET_NAME!
 
-export const uploadImageToS3 = async (key: string, fileBuffer: Buffer) => {
+// 只写服务端自己编码的图片 (server/image/pipeline.ts)。类型必填, 按编码结果写: 存成二进制流的图片在
+// 页面里照样显示, 直接打开它的地址却会变成下载。只列编码器会产出的类型; 上传者决定字节的资源文件不走
+// 这里, 它们一律是二进制流加 attachment (promoteObject)
+export const uploadImageToS3 = async (
+  key: string,
+  fileBuffer: Buffer,
+  contentType: 'image/avif'
+) => {
   const uploadCommand = new PutObjectCommand({
     Bucket: process.env.KUN_VISUAL_NOVEL_S3_STORAGE_BUCKET_NAME!,
     Key: key,
     Body: fileBuffer,
-    ContentType: 'application/octet-stream'
+    ContentType: contentType
   })
   await s3.send(uploadCommand)
 }

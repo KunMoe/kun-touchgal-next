@@ -52,11 +52,11 @@ export const uploadUserAvatar = async (
   const { avatar, miniAvatar } = encoded
 
   if (pendingKeys) {
-    await uploadImageToS3(pendingKeys.pendingKey, avatar)
-    await uploadImageToS3(pendingKeys.pendingMiniKey, miniAvatar)
+    await uploadImageToS3(pendingKeys.pendingKey, avatar, 'image/avif')
+    await uploadImageToS3(pendingKeys.pendingMiniKey, miniAvatar, 'image/avif')
   } else {
     const keys = getUserAvatarKeys(uid)
-    await uploadImageToS3(keys.avatarKey, avatar)
-    await uploadImageToS3(keys.avatarMiniKey, miniAvatar)
+    await uploadImageToS3(keys.avatarKey, avatar, 'image/avif')
+    await uploadImageToS3(keys.avatarMiniKey, miniAvatar, 'image/avif')
   }
 }

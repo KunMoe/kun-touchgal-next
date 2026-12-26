@@ -39,11 +39,11 @@ export const putGameBannerSet = async (
   set: GameBannerSet
 ) => {
   const results = await Promise.allSettled([
-    uploadImageToS3(set.keys.main, encoded.banner),
-    uploadImageToS3(set.keys.mini, encoded.miniBanner),
-    uploadImageToS3(set.keys.card, encoded.cardBanner),
+    uploadImageToS3(set.keys.main, encoded.banner, 'image/avif'),
+    uploadImageToS3(set.keys.mini, encoded.miniBanner, 'image/avif'),
+    uploadImageToS3(set.keys.card, encoded.cardBanner, 'image/avif'),
     ...(encoded.fullBanner
-      ? [uploadImageToS3(set.keys.full, encoded.fullBanner)]
+      ? [uploadImageToS3(set.keys.full, encoded.fullBanner, 'image/avif')]
       : [])
   ])
   const failed = results.find((result) => result.status === 'rejected')
