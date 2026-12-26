@@ -6,7 +6,7 @@ import Link from 'next/link'
 export const KunTopBarBrand = () => {
   return (
     <NavbarBrand className="hidden sm:flex">
-      <Link className="flex items-center" href="/">
+      <Link className="flex items-center" href="/" prefetch={false}>
         <Image
           src="/logo.webp"
           alt=""

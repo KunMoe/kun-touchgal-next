@@ -55,7 +55,9 @@ export default function GlobalError({
             <button type="button" onClick={() => retry()}>
               重试
             </button>
-            <Link href="/">返回首页</Link>
+            <Link href="/" prefetch={false}>
+              返回首页
+            </Link>
           </div>
         </main>
       </body>

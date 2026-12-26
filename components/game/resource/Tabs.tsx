@@ -253,6 +253,7 @@ export const ResourceTabs = ({
               >
                 <Link
                   href={buildResourceDetailPath(resource.uniqueId, resource.id)}
+                  prefetch={false}
                   className="transition-colors group-hover/resource-card:text-primary"
                 >
                   {resource.name}
@@ -351,7 +352,7 @@ export const ResourceTabs = ({
               {official.length > 0 && (
                 <Card>
                   <CardHeader>
-                    <Link href="/">
+                    <Link href="/" prefetch={false}>
                       <User
                         avatarProps={{
                           src: '/logo.webp',

@@ -65,6 +65,7 @@ export const CommentCard = ({
                   <Link
                     className="text-primary-500"
                     href={`/${comment.uniqueId}`}
+                    prefetch={false}
                   >
                     {comment.gameName}
                   </Link>

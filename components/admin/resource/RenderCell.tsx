@@ -45,6 +45,7 @@ export const RenderCell = (
       return (
         <Link
           href={`/${resource.uniqueId}`}
+          prefetch={false}
           className="font-medium hover:text-primary-500"
         >
           {resource.gameName}

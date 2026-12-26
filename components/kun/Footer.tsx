@@ -9,6 +9,7 @@ export const KunFooter = () => {
         <div className="grid grid-cols-1 items-center justify-items-center gap-4 py-6 md:grid-cols-[1fr_auto_1fr]">
           <Link
             href="/"
+            prefetch={false}
             className="flex items-center space-x-2 md:justify-self-start"
           >
             <Image
@@ -32,7 +33,11 @@ export const KunFooter = () => {
               导航页面
             </Link>
 
-            <Link href="/friend-link" className="flex items-center">
+            <Link
+              href="/friend-link"
+              prefetch={false}
+              className="flex items-center"
+            >
               友情链接
             </Link>
 

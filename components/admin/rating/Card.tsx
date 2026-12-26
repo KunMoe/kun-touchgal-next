@@ -99,6 +99,7 @@ export const RatingCard = ({
                   <Link
                     className="text-primary-500"
                     href={`/${rating.uniqueId}`}
+                    prefetch={false}
                   >
                     {rating.gameName}
                   </Link>

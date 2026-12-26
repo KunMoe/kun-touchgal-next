@@ -116,7 +116,9 @@ const KunTopBarGuestEntry = () => {
   return (
     <NavbarContent justify="end">
       <NavbarItem className="hidden lg:flex">
-        <Link href={loginHref}>登录</Link>
+        <Link href={loginHref} prefetch={false}>
+          登录
+        </Link>
       </NavbarItem>
       <NavbarItem>
         <KunLinkButton

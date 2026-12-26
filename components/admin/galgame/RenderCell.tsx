@@ -28,6 +28,7 @@ export const RenderCell = (galgame: AdminGalgame, columnKey: string) => {
       return (
         <Link
           href={`/${galgame.uniqueId}`}
+          prefetch={false}
           className="font-medium hover:text-primary-500"
         >
           {galgame.name}

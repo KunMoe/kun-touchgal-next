@@ -88,6 +88,7 @@ export const KunNavigationBreadcrumb = () => {
                     title={item.label}
                     className="max-w-32 truncate transition-colors hover:text-foreground sm:max-w-96"
                     href={item.href}
+                    prefetch={false}
                   >
                     {item.label}
                   </Link>

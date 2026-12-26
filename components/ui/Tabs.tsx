@@ -206,7 +206,8 @@ const KunTab = ({
   }
   if (tab.as) {
     const LinkComponent = tab.as
-    return <LinkComponent {...elementProps} href={tab.href} />
+    // 链接标签指向动态页 (用户主页的分栏): 不预取
+    return <LinkComponent {...elementProps} href={tab.href} prefetch={false} />
   }
   return <button {...elementProps} type="button" />
 }

@@ -52,6 +52,7 @@ export const KunTopBar = ({ initialSession, isSessionPending }: Props) => {
                   pathname === item.href ? 'text-primary' : 'text-foreground'
                 }
                 href={item.href}
+                prefetch={item.isStatic ? 'auto' : false}
               >
                 {item.name}
               </Link>

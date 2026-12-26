@@ -80,6 +80,7 @@ export const OtherResources = ({
               <li key={item.id}>
                 <Link
                   href={buildResourceDetailPath(gameUniqueId, item.id)}
+                  prefetch={false}
                   className="block rounded-large border border-default-200 p-3 transition-colors hover:border-primary-300 hover:bg-default-100"
                 >
                   <p

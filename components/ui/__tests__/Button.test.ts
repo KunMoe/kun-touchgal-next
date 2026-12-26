@@ -185,3 +185,12 @@ describe('KunButton 的 isPending 契约', () => {
     expect([...named, ...namedLinks]).toHaveLength(6)
   })
 })
+
+describe('KunLinkButton 的预取', () => {
+  it('默认不预取, 指向静态页 (/doc) 的写 prefetch="auto" 原样传给 next/link', () => {
+    expect(KunLinkButton({ href: '/galgame' }).props.prefetch).toBe(false)
+    expect(
+      KunLinkButton({ href: '/doc/a', prefetch: 'auto' }).props.prefetch
+    ).toBe('auto')
+  })
+})

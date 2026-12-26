@@ -95,6 +95,7 @@ export const GalgameSummaryCard = ({ galgame }: Props) => {
   return (
     <KunCardLink
       href={`/${galgame.uniqueId}`}
+      prefetch={false}
       className="group w-full after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-large after:ring-1 after:ring-inset after:ring-divider after:transition hover:after:ring-primary-400"
     >
       <CardBody className="flex flex-row items-stretch gap-4 p-0 sm:gap-6">

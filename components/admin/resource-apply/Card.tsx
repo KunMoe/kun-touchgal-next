@@ -45,6 +45,7 @@ export const AdminResourceApplyCard = ({ resource, actions }: Props) => {
         <div className="space-y-1">
           <Link
             href={`/${resource.uniqueId}`}
+            prefetch={false}
             className="sm:text-lg text-base font-semibold hover:text-primary-500 transition-colors"
           >
             {resource.gameName}

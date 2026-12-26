@@ -252,6 +252,7 @@ export const ModerationTaskCard = ({
                 <Link
                   className="text-primary-500"
                   href={`/${task.game.uniqueId}`}
+                  prefetch={false}
                 >
                   {task.game.name}
                 </Link>

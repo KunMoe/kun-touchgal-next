@@ -1,6 +1,8 @@
 export interface KunNavItem {
   name: string
   href: string
+  // 构建期生成的静态页 (/doc): 只有指向它们的链接才预取, 其余是动态页
+  isStatic?: boolean
 }
 
 export const kunNavItem: KunNavItem[] = [
@@ -18,7 +20,8 @@ export const kunNavItem: KunNavItem[] = [
   },
   {
     name: '帮助文档',
-    href: '/doc'
+    href: '/doc',
+    isStatic: true
   }
 ]
 
@@ -30,6 +33,7 @@ export const kunMobileNavItem: KunNavItem[] = [
   },
   {
     name: '联系我们',
-    href: '/doc/notice/feedback'
+    href: '/doc/notice/feedback',
+    isStatic: true
   }
 ]

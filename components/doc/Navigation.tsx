@@ -19,6 +19,7 @@ export const KunBottomNavigation = ({ prev, next }: NavigationProps) => {
         <KunLinkButton
           variant="flat"
           href={`/doc/${prev.slug}`}
+          prefetch="auto"
           startContent={<ChevronLeft className="size-4 shrink-0" />}
           className="h-auto min-h-16 justify-start rounded-2xl px-4 py-3"
         >
@@ -36,6 +37,7 @@ export const KunBottomNavigation = ({ prev, next }: NavigationProps) => {
       {next ? (
         <KunLinkButton
           href={`/doc/${next.slug}`}
+          prefetch="auto"
           variant="flat"
           color="primary"
           endContent={<ChevronRight className="size-4 shrink-0" />}
