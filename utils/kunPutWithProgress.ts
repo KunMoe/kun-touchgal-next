@@ -10,6 +10,13 @@ interface KunPutOptions {
   onProgress: (percent: number) => void
 }
 
+interface KunPutRetryOptions extends KunPutOptions {
+  // 这一次断了、还会再试: 在等待开始时调用, 下一次从头传
+  onRetry: () => void
+}
+
+const RETRY_DELAYS_MS = [1000, 4000]
+
 // 把文件直传到预签名地址。用 XMLHttpRequest 是因为 fetch 报不了上传进度。只给对象存储用:
 // 不带 cookie 与 x-requested-with, 站内接口走 kunFetch。
 // 与 kunFetch 一样不抛异常: 传完返回 null, 失败 (含被中止) 返回 KunPutFailure
@@ -42,3 +49,49 @@ export const kunPutWithProgress = (
       abort()
     }
   })
+
+// 失败之后隔多久再试一次, null 是不再试。retried 是已经重试过的次数。
+// 只重试等一等可能就好的: 没有应答 (0)、408、429 与 5xx; 其余 4xx (签名过期、大小或类型
+// 不符) 再传一遍结果一样。被中止的 status 也是 0, 由调用方先看 signal
+export const kunPutRetryDelay = (status: number, retried: number) => {
+  const isTemporary =
+    status === 0 || status === 408 || status === 429 || status >= 500
+  return isTemporary ? (RETRY_DELAYS_MS[retried] ?? null) : null
+}
+
+// 等满 ms, 或者 signal 中止就提前结束
+const waitUnlessAborted = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', finish)
+      resolve()
+    }
+    const timer = setTimeout(finish, ms)
+    signal.addEventListener('abort', finish)
+  })
+
+// 带重试的直传: 预签名地址在有效期内可以重复使用, 每次都往同一个地址重传整个文件。
+// 返回值同 kunPutWithProgress, 失败时是最后一次的原因
+export const kunPutWithRetry = async (
+  url: string,
+  file: Blob,
+  { onRetry, ...options }: KunPutRetryOptions
+) => {
+  const { signal } = options
+  for (let retried = 0; ; retried++) {
+    const failure = await kunPutWithProgress(url, file, options)
+    if (!failure || signal.aborted) {
+      return failure
+    }
+    const delay = kunPutRetryDelay(failure.status, retried)
+    if (delay === null) {
+      return failure
+    }
+    onRetry()
+    await waitUnlessAborted(delay, signal)
+    if (signal.aborted) {
+      return failure
+    }
+  }
+}

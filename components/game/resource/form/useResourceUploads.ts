@@ -4,7 +4,8 @@ import toast from 'react-hot-toast'
 import { useEffect, useRef, useState } from 'react'
 import { attachUpload } from './linkDraft'
 import { KUN_FETCH_NETWORK_MESSAGE, kunFetchPost } from '~/utils/kunFetch'
-import { kunPutWithProgress } from '~/utils/kunPutWithProgress'
+import { kunPutWithRetry } from '~/utils/kunPutWithProgress'
+import { kunAnnounce } from '~/components/kun/toast/announcement'
 import type {
   UseFormGetValues,
   UseFormSetValue,
@@ -17,6 +18,8 @@ export interface ResourceUploadProgress {
   fileName: string
   bytes: number
   progress: number
+  // 上一次传到一半断了, 正在等着重传或者已经在重传
+  isRetrying: boolean
 }
 
 interface UploadForm {
@@ -90,7 +93,12 @@ export const useResourceUploads = ({
     controllers.current.set(key, controller)
     setUploads((prev) => ({
       ...prev,
-      [key]: { fileName: file.name, bytes: file.size, progress: 0 }
+      [key]: {
+        fileName: file.name,
+        bytes: file.size,
+        progress: 0,
+        isRetrying: false
+      }
     }))
 
     // 被中止的上传不是失败: 链接已经不在了, 没有可提示的对象, 每一步之后先看 signal
@@ -108,7 +116,7 @@ export const useResourceUploads = ({
         return
       }
 
-      const failure = await kunPutWithProgress(staged.uploadUrl, file, {
+      const failure = await kunPutWithRetry(staged.uploadUrl, file, {
         signal,
         // 进度事件约 50ms 一次, 百分比没变就不重渲染
         onProgress: (progress) =>
@@ -116,7 +124,18 @@ export const useResourceUploads = ({
             prev[key] && prev[key].progress !== progress
               ? { ...prev, [key]: { ...prev[key], progress } }
               : prev
+          ),
+        onRetry: () => {
+          setUploads((prev) =>
+            prev[key]
+              ? {
+                  ...prev,
+                  [key]: { ...prev[key], progress: 0, isRetrying: true }
+                }
+              : prev
           )
+          kunAnnounce(`${file.name} 上传中断, 正在重试`)
+        }
       })
       if (signal.aborted) {
         return

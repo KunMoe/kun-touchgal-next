@@ -13,6 +13,8 @@ export interface FileStatus {
   fileName: string
   size: string
   progress: number
+  // 断过一次、正在重传 (见 form/useResourceUploads.ts)
+  isRetrying?: boolean
   error?: string
   done: boolean
 }

@@ -90,6 +90,7 @@ export const FileUploadContainer = ({
         fileName: progress.fileName,
         size: formatResourceSize(progress.bytes),
         progress: progress.progress,
+        isRetrying: progress.isRetrying,
         done: false
       }
     : pendingFile

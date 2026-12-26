@@ -41,7 +41,9 @@ export const FileUploadCard = ({ fileData, onRemove }: Props) => {
           </div>
         ) : (
           <div className="space-y-2">
-            <p className="text-sm text-default-500">正在上传中...</p>
+            <p className="text-sm text-default-500">
+              {fileData.isRetrying ? '上传中断, 正在重试...' : '正在上传中...'}
+            </p>
             <Progress
               value={fileData.progress}
               className="w-24"
