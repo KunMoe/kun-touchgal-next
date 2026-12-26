@@ -145,10 +145,11 @@ const bannerDir = () => {
 const bannerKeys = () => [
   `${bannerDir()}/banner.avif`,
   `${bannerDir()}/banner-mini.avif`,
+  `${bannerDir()}/banner-card.avif`,
   `${bannerDir()}/banner-full.avif`
 ]
 
-// 没建成时回收这个版本的三个 key (没写的 full 删了也成功): 经删除写出箱, 用事务外的 client
+// 没建成时回收这个版本的全部 key (没写的 full 删了也成功): 经删除写出箱, 用事务外的 client
 // (事务已回滚或没开起来), 真正删之前还会按指针判一次在不在用
 const expectBannerRecycled = () => {
   expect(bannerDir()).toMatch(VERSION_DIR)
@@ -200,7 +201,7 @@ describe('createGalgame', () => {
 
     await expect(createGalgame(makeInput(image), 1)).rejects.toThrow('S3 down')
     expect(transactionMock).not.toHaveBeenCalled()
-    // 部分写入成功也要回收: 三个 key 全部入队
+    // 部分写入成功也要回收: 全部 key 都入队
     expectBannerRecycled()
   }, 30000)
 
@@ -349,10 +350,10 @@ describe('createGalgame', () => {
     expect(gameCreateMock).toHaveBeenCalledTimes(1)
     // 没填官方链接: 可空列存 NULL, 不存空串
     expect(gameCreateMock.mock.calls[0][0].data.official_link).toBeNull()
-    expect(uploadImageToS3Mock).toHaveBeenCalledTimes(2)
+    expect(uploadImageToS3Mock).toHaveBeenCalledTimes(3)
     expect(bannerDir()).toMatch(VERSION_DIR)
     expect(uploadImageToS3Mock.mock.calls.map(([key]) => key)).toEqual(
-      bannerKeys().slice(0, 2)
+      bannerKeys().slice(0, 3)
     )
     // 行用预先取好的 id 建, 指针就是写入的主图地址, 不再回写一次
     expect(gameCreateMock.mock.calls[0][0].data).toMatchObject({

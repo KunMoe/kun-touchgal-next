@@ -3,11 +3,10 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { KunCardLink, CardBody } from '~/components/ui/Card'
 import { Chip } from '~/components/ui/Chip'
-import { KunImage } from '~/components/ui/Image'
+import { GalgameCardBanner } from '~/components/galgame/CardBanner'
 import { SUPPORTED_TYPE_MAP } from '~/constants/resource'
 import { cn } from '~/utils/cn'
 import { kunCjkIndentClass } from '~/utils/kunCjkIndent'
-import { bannerVariantUrl } from '~/utils/imageVariant'
 
 // 分类 chip 最多两行, 溢出时去掉第二行末位 chip 腾位, 以省略号 chip 收尾;
 // 隐藏测量层渲染全部 chip, 显示层按测量结果截断, 宽度变化时经 ResizeObserver 重算;
@@ -90,8 +89,6 @@ interface Props {
 // rounded-large 与 HeroUI Card 默认圆角耦合 (rounded-[inherit] 在 v4 不生成);
 // after:z-20 必须压过 HeroUI Image 自带的 z-10, 否则线在封面区域被图片盖住
 export const GalgameSummaryCard = ({ galgame }: Props) => {
-  const [bannerFailed, setBannerFailed] = useState(false)
-
   return (
     <KunCardLink
       href={`/${galgame.uniqueId}`}
@@ -100,17 +97,12 @@ export const GalgameSummaryCard = ({ galgame }: Props) => {
     >
       <CardBody className="flex flex-row items-stretch gap-4 p-0 sm:gap-6">
         <div className="relative aspect-video w-32 shrink-0 bg-default-100 sm:w-48">
-          <KunImage
+          <GalgameCardBanner
+            banner={galgame.banner}
             radius="none"
             removeWrapper
             alt={galgame.name}
             className="absolute inset-0 size-full object-cover"
-            src={
-              galgame.banner && !bannerFailed
-                ? bannerVariantUrl(galgame.banner, 'mini')
-                : '/touchgal.avif'
-            }
-            onError={() => setBannerFailed(true)}
           />
         </div>
 

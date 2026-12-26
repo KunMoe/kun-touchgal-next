@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useTransition } from 'react'
 import { Card, CardBody, CardHeader } from '~/components/ui/Card'
 import {
   Modal,
@@ -12,10 +12,9 @@ import {
 import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Trash2 } from 'lucide-react'
 import Link from 'next/link'
-import { KunImage } from '~/components/ui/Image'
+import { GalgameCardBanner } from '~/components/galgame/CardBanner'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { kunFetchPut } from '~/utils/kunFetch'
-import { bannerVariantUrl } from '~/utils/imageVariant'
 import toast from 'react-hot-toast'
 import { KunButton } from '~/components/ui/Button'
 
@@ -35,7 +34,6 @@ export const UserGalgameCard = ({
   onRemoveFavorite
 }: Props) => {
   const [isPending, startTransition] = useTransition()
-  const [bannerFailed, setBannerFailed] = useState(false)
 
   const {
     isOpen: isOpenDelete,
@@ -87,18 +85,13 @@ export const UserGalgameCard = ({
       >
         <CardHeader className="p-0">
           <div className="relative w-full overflow-hidden rounded-t-lg opacity-90">
-            <KunImage
+            <GalgameCardBanner
+              banner={galgame.banner}
               alt={galgame.name}
               className="size-full object-cover opacity-90"
               radius="none"
               removeWrapper={true}
-              src={
-                galgame.banner && !bannerFailed
-                  ? bannerVariantUrl(galgame.banner, 'mini')
-                  : '/touchgal.avif'
-              }
               style={{ aspectRatio: '16/9' }}
-              onError={() => setBannerFailed(true)}
             />
           </div>
         </CardHeader>

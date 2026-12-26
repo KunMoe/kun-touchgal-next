@@ -123,7 +123,7 @@ export const classifyTransportError = (error: unknown): FailureScope | null => {
   return networkCodeOf(error) === null ? null : 'transient'
 }
 
-const awsStatusOf = (error: unknown) => {
+export const awsStatusOf = (error: unknown) => {
   if (typeof error !== 'object' || error === null || !('$metadata' in error)) {
     return undefined
   }

@@ -123,18 +123,19 @@ describe('isUserAvatarPendingKey', () => {
 describe('gameBannerKeysFromPointer', () => {
   const UUID = '0f8c8a8e-3a3b-4c5d-9e6f-1a2b3c4d5e6f'
 
-  it('存量形态: 推出固定目录下的三件套', () => {
+  it('存量形态: 推出固定目录下的全部对象', () => {
     vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', BED)
     expect(
       gameBannerKeysFromPointer(1, `${BED}/patch/1/banner/banner.avif`)
     ).toEqual([
       'patch/1/banner/banner.avif',
       'patch/1/banner/banner-mini.avif',
+      'patch/1/banner/banner-card.avif',
       'patch/1/banner/banner-full.avif'
     ])
   })
 
-  it('版本目录形态: 推出同一版本目录下的三件套', () => {
+  it('版本目录形态: 推出同一版本目录下的全部对象', () => {
     vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', BED)
     expect(
       gameBannerKeysFromPointer(
@@ -144,6 +145,7 @@ describe('gameBannerKeysFromPointer', () => {
     ).toEqual([
       `patch/10/banner/${UUID}/banner.avif`,
       `patch/10/banner/${UUID}/banner-mini.avif`,
+      `patch/10/banner/${UUID}/banner-card.avif`,
       `patch/10/banner/${UUID}/banner-full.avif`
     ])
   })
@@ -194,8 +196,13 @@ describe('gameBannerKeysFromPointer', () => {
 describe('parseGameBannerKey / isGameBannerPointerIn', () => {
   const UUID = '0f8c8a8e-3a3b-4c5d-9e6f-1a2b3c4d5e6f'
 
-  it('三种变体都归到同一个版本目录', () => {
-    for (const name of ['banner', 'banner-mini', 'banner-full']) {
+  it('每种变体都归到同一个版本目录', () => {
+    for (const name of [
+      'banner',
+      'banner-mini',
+      'banner-card',
+      'banner-full'
+    ]) {
       expect(
         parseGameBannerKey(`patch/12/banner/${UUID}/${name}.avif`)
       ).toEqual({ gameId: 12, dir: `patch/12/banner/${UUID}` })

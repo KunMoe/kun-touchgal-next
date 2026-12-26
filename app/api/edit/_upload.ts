@@ -1,4 +1,8 @@
 import {
+  GAME_BANNER_LIST_PLAN,
+  isGameBannerCardAsIs
+} from '~/server/image/gameBannerList'
+import {
   ImageRejection,
   admitImage,
   encodeVariants
@@ -8,8 +12,8 @@ import type { EncodedGameBanner } from '~/server/storage/gameBanner'
 
 const BANNER_PLAN = {
   banner: { width: 1920, height: 1080, quality: 60, maxMB: 5 },
-  miniBanner: { width: 460, height: 259, quality: 60, maxMB: 1.007 }
-} as const satisfies VariantPlan<'banner' | 'miniBanner'>
+  ...GAME_BANNER_LIST_PLAN
+} as const satisfies VariantPlan<'banner' | 'miniBanner' | 'cardBanner'>
 
 const FULL_BANNER_PLAN = {
   fullBanner: { width: 3840, height: null, quality: 60, maxMB: 10 }
@@ -47,5 +51,11 @@ export const encodeGameBanner = async (
     return full.message
   }
 
-  return { ...main, fullBanner: full?.fullBanner }
+  return {
+    ...main,
+    cardBanner: isGameBannerCardAsIs(admittedImage)
+      ? main.banner
+      : main.cardBanner,
+    fullBanner: full?.fullBanner
+  }
 }

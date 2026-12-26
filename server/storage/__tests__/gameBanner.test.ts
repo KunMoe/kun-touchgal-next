@@ -65,6 +65,7 @@ const OLD_POINTER = `${BED}/${OLD_VERSION}/banner.avif`
 const OLD_KEYS = [
   `${OLD_VERSION}/banner.avif`,
   `${OLD_VERSION}/banner-mini.avif`,
+  `${OLD_VERSION}/banner-card.avif`,
   `${OLD_VERSION}/banner-full.avif`
 ]
 const VERSION_POINTER = new RegExp(
@@ -73,7 +74,8 @@ const VERSION_POINTER = new RegExp(
 
 const encoded = {
   banner: Buffer.from('main'),
-  miniBanner: Buffer.from('mini')
+  miniBanner: Buffer.from('mini'),
+  cardBanner: Buffer.from('card')
 }
 
 const LOCK = 'game.first FOR NO KEY UPDATE'
@@ -85,6 +87,7 @@ const newKeys = () => {
   return [
     `${dir}/banner.avif`,
     `${dir}/banner-mini.avif`,
+    `${dir}/banner-card.avif`,
     `${dir}/banner-full.avif`
   ]
 }
@@ -135,7 +138,7 @@ afterEach(() => {
 })
 
 describe('putGameBannerSet', () => {
-  it('写主图与小图, 有原图才写 full', async () => {
+  it('写主图与两张列表图, 有原图才写 full', async () => {
     const set = newGameBannerSet(GAME_ID)
 
     await putGameBannerSet(encoded, set)
@@ -144,8 +147,10 @@ describe('putGameBannerSet', () => {
     expect(mocks.uploadImageToS3.mock.calls.map(([key]) => key)).toEqual([
       set.keys.main,
       set.keys.mini,
+      set.keys.card,
       set.keys.main,
       set.keys.mini,
+      set.keys.card,
       set.keys.full
     ])
   })
@@ -177,7 +182,12 @@ describe('replaceGameBanner', () => {
 
     expect(res).toEqual({ banner: expect.stringMatching(VERSION_POINTER) })
     const pointer = (res as { banner: string }).banner
-    expect(events).toEqual(['put:banner.avif', 'put:banner-mini.avif', 'lock'])
+    expect(events).toEqual([
+      'put:banner.avif',
+      'put:banner-mini.avif',
+      'put:banner-card.avif',
+      'lock'
+    ])
 
     const [attempt] = rec.attempts
     expect(attempt.committed).toBe(true)
@@ -213,7 +223,7 @@ describe('replaceGameBanner', () => {
     expect(mocks.kickS3DeletionDrain).not.toHaveBeenCalled()
   })
 
-  it('存量的固定目录指针: 换下来的是固定目录的三件套', async () => {
+  it('存量的固定目录指针: 换下来的是固定目录的那一组', async () => {
     rec.on(LOCK, {
       banner: `${BED}/patch/${GAME_ID}/banner/banner.avif`,
       unique_id: 'u42'
@@ -226,6 +236,7 @@ describe('replaceGameBanner', () => {
       [
         `patch/${GAME_ID}/banner/banner.avif`,
         `patch/${GAME_ID}/banner/banner-mini.avif`,
+        `patch/${GAME_ID}/banner/banner-card.avif`,
         `patch/${GAME_ID}/banner/banner-full.avif`
       ],
       { delayMs: IMAGE_VERSION_DELETION_GRACE_MS }
@@ -244,7 +255,7 @@ describe('replaceGameBanner', () => {
       'execute: -- enqueueS3Deletion'
     )
     // 反过来的话, 清完到删掉之间回源的请求会把旧图重新缓存到边缘
-    expect(events.slice(-4)).toEqual([
+    expect(events.slice(-5)).toEqual([
       ...OLD_KEYS.map((key) => `delete:${key}`),
       'purge'
     ])
@@ -254,7 +265,7 @@ describe('replaceGameBanner', () => {
   })
 
   // 改成版本目录之前, 换封面每次都覆盖本游戏的固定目录, 撤图对换过域名的存量照旧生效
-  it('discardOld 而旧指针不在配置的图床下: 退回本游戏固定目录的三件套', async () => {
+  it('discardOld 而旧指针不在配置的图床下: 退回本游戏固定目录的那一组', async () => {
     rec.on(LOCK, {
       banner: `https://old-domain.example.test/patch/${GAME_ID}/banner/banner.avif`,
       unique_id: 'u42'
@@ -262,6 +273,7 @@ describe('replaceGameBanner', () => {
     const legacyKeys = [
       `patch/${GAME_ID}/banner/banner.avif`,
       `patch/${GAME_ID}/banner/banner-mini.avif`,
+      `patch/${GAME_ID}/banner/banner-card.avif`,
       `patch/${GAME_ID}/banner/banner-full.avif`
     ]
 
@@ -300,7 +312,11 @@ describe('replaceGameBanner', () => {
       { via: 'banner.withdraw', key: OLD_KEYS[1] },
       expect.objectContaining({ message: 'S3 flaky' })
     )
-    expect(events.slice(-2)).toEqual([`delete:${OLD_KEYS[2]}`, 'purge'])
+    expect(events.slice(-3)).toEqual([
+      `delete:${OLD_KEYS[2]}`,
+      `delete:${OLD_KEYS[3]}`,
+      'purge'
+    ])
   })
 
   it('行锁下读不到行 (被并发删掉): 回不存在, 不提交, 回收新版本', async () => {

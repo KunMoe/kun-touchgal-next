@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { avatarLargeUrl, bannerVariantUrl } from '~/utils/imageVariant'
+import {
+  avatarLargeUrl,
+  bannerVariantUrl,
+  gameCardBannerSources
+} from '~/utils/imageVariant'
 
 // 对照组是收进 helper 之前各组件里手写的表达式 (卡片 5 处 mini、详情灯箱 1 处 full、
 // 个人主页 1 处大头像), 逐字照抄: helper 的结果必须与它们逐字节相同
@@ -40,9 +44,36 @@ describe('bannerVariantUrl', () => {
     expect(bannerVariantUrl(pointer, 'mini')).toBe(
       `${BED}/patch/10/banner/${UUID}/banner-mini.avif`
     )
+    expect(bannerVariantUrl(pointer, 'card')).toBe(
+      `${BED}/patch/10/banner/${UUID}/banner-card.avif`
+    )
     expect(bannerVariantUrl(pointer, 'full')).toBe(
       `${BED}/patch/10/banner/${UUID}/banner-full.avif`
     )
+  })
+})
+
+describe('gameCardBannerSources', () => {
+  const pointer = `${BED}/patch/1/banner/banner.avif`
+
+  it('补图完成后: 卡片图 → 小图 → 默认图', () => {
+    expect(gameCardBannerSources(pointer, true)).toEqual([
+      `${BED}/patch/1/banner/banner-card.avif`,
+      `${BED}/patch/1/banner/banner-mini.avif`,
+      '/touchgal.avif'
+    ])
+  })
+
+  // 图床的 404 带一天的缓存, 补图完成之前不能去取卡片图
+  it('补图完成前不出现卡片图', () => {
+    expect(gameCardBannerSources(pointer, false)).toEqual([
+      `${BED}/patch/1/banner/banner-mini.avif`,
+      '/touchgal.avif'
+    ])
+  })
+
+  it.each([true, false])('没有封面时只有默认图 (cardReady: %s)', (ready) => {
+    expect(gameCardBannerSources('', ready)).toEqual(['/touchgal.avif'])
   })
 })
 

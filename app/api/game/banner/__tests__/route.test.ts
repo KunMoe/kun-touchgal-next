@@ -37,7 +37,11 @@ import { POST } from '~/app/api/game/banner/route'
 
 const GAME_ID = 42
 const NEW_BANNER = 'https://img.example.com/patch/42/banner/v/banner.avif'
-const ENCODED = { banner: Buffer.from('b'), miniBanner: Buffer.from('m') }
+const ENCODED = {
+  banner: Buffer.from('b'),
+  miniBanner: Buffer.from('m'),
+  cardBanner: Buffer.from('c')
+}
 const IMAGE_BYTES = [1, 2, 3]
 const ORIGINAL_BYTES = [4, 5, 6, 7]
 

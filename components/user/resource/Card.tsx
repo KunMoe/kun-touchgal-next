@@ -1,12 +1,10 @@
 'use client'
 
-import { useState } from 'react'
 import { Chip } from '~/components/ui/Chip'
 import { KunCardLink, CardBody } from '~/components/ui/Card'
-import { KunImage } from '~/components/ui/Image'
+import { GalgameCardBanner } from '~/components/galgame/CardBanner'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunResourceAttribute } from '~/components/kun/ResourceAttribute'
-import { bannerVariantUrl } from '~/utils/imageVariant'
 import { buildResourceLink } from '~/utils/game/gameLink'
 
 import type { UserResource as UserResourceType } from '~/types/api/user'
@@ -16,12 +14,6 @@ interface Props {
 }
 
 export const UserResourceCard = ({ resource }: Props) => {
-  const [bannerFailed, setBannerFailed] = useState(false)
-  const bannerImageSrc =
-    resource.gameBanner && !bannerFailed
-      ? bannerVariantUrl(resource.gameBanner, 'mini')
-      : '/touchgal.avif'
-
   return (
     <KunCardLink
       href={buildResourceLink(resource.gameUniqueId, resource.id)}
@@ -31,14 +23,13 @@ export const UserResourceCard = ({ resource }: Props) => {
       <CardBody className="p-4">
         <div className="flex flex-col gap-4 sm:flex-row">
           <div className="relative w-full sm:h-auto sm:w-40">
-            <KunImage
-              src={bannerImageSrc}
+            <GalgameCardBanner
+              banner={resource.gameBanner}
               alt={resource.gameName}
               className="object-cover w-full rounded-lg max-h-52 bg-default-100"
               radius="lg"
               removeWrapper
               style={{ aspectRatio: '16/9' }}
-              onError={() => setBannerFailed(true)}
             />
           </div>
           <div className="flex-1 space-y-3">

@@ -51,16 +51,16 @@ export const newContentImageKey = (uid: number) => {
   return { key, url: imageUrlOfKey(key) }
 }
 
-// 封面: 一个版本是同一目录下的一组对象 (主图、列表小图、可选的原图大图), game.banner 存主图的公开
-// 地址, 是「当前是哪个版本」的唯一指针。存量指针没有版本段 (patch/{id}/banner/banner.avif), 下一次
-// 替换时自然迁走, 不回填
+// 封面: 一个版本是同一目录下的一组对象 (主图、列表小图、列表卡片图、可选的原图大图), game.banner 存
+// 主图的公开地址, 是「当前是哪个版本」的唯一指针。存量指针没有版本段 (patch/{id}/banner/banner.avif),
+// 下一次替换时自然迁走, 不回填
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const GAME_BANNER_DIR = `${GAME_OBJECT_DIR}/(\\d+)/banner(?:/${UUID})?`
 const GAME_BANNER_POINTER_PATH = new RegExp(
   `^(${GAME_BANNER_DIR})/banner\\.avif$`
 )
 const GAME_BANNER_KEY = new RegExp(
-  `^(${GAME_BANNER_DIR})/banner(?:-mini|-full)?\\.avif$`
+  `^(${GAME_BANNER_DIR})/banner(?:-mini|-card|-full)?\\.avif$`
 )
 
 const gameBannerDir = (gameId: number) => `${GAME_OBJECT_DIR}/${gameId}/banner`
@@ -68,17 +68,18 @@ const gameBannerDir = (gameId: number) => `${GAME_OBJECT_DIR}/${gameId}/banner`
 const gameBannerKeysIn = (dir: string) => [
   `${dir}/banner.avif`,
   `${dir}/banner-mini.avif`,
+  `${dir}/banner-card.avif`,
   `${dir}/banner-full.avif`
 ]
 
 // 新版本的对象 key 与指针。目录带随机段: 每次写都是没人引用过、也没人入过删除队列的新 key
 // (server/storage/references.ts 的写入不变量)
 export const newGameBannerSet = (gameId: number) => {
-  const [main, mini, full] = gameBannerKeysIn(
+  const [main, mini, card, full] = gameBannerKeysIn(
     `${gameBannerDir(gameId)}/${randomUUID()}`
   )
   return {
-    keys: { main, mini, full },
+    keys: { main, mini, card, full },
     pointer: imageUrlOfKey(main)
   }
 }
@@ -96,8 +97,8 @@ export const IMAGE_VERSION_DELETION_GRACE_MS = 24 * 60 * 60 * 1000
 
 // 指针所指那个版本的全部对象 key, 用来回收。只认「配置的图床前缀 + /」开头、路径严格是本游戏封面
 // 的指针, 其余 (外站地址、别的游戏、换过域名的存量、空串) 一律返回 []: 认错的代价是删掉别人的对象,
-// 认不出只是留下孤儿。不用 new URL().pathname, 它会接受外站主机。full 不一定存在, 照样返回
-// (DeleteObject 删不存在的 key 也成功)
+// 认不出只是留下孤儿。不用 new URL().pathname, 它会接受外站主机。card 与 full 不一定存在, 照样
+// 返回 (DeleteObject 删不存在的 key 也成功)
 export const gameBannerKeysFromPointer = (
   gameId: number,
   pointer: string

@@ -28,6 +28,7 @@ import type { GameBannerSet } from './imageObjects'
 export interface EncodedGameBanner {
   banner: Buffer
   miniBanner: Buffer
+  cardBanner: Buffer
   fullBanner?: Buffer
 }
 
@@ -40,6 +41,7 @@ export const putGameBannerSet = async (
   const results = await Promise.allSettled([
     uploadImageToS3(set.keys.main, encoded.banner),
     uploadImageToS3(set.keys.mini, encoded.miniBanner),
+    uploadImageToS3(set.keys.card, encoded.cardBanner),
     ...(encoded.fullBanner
       ? [uploadImageToS3(set.keys.full, encoded.fullBanner)]
       : [])
@@ -114,8 +116,8 @@ export const recycleUncommittedGameBanner = async (
   }
 }
 
-// 撤图时要删的旧对象。指针认不出 (存量换过域名、不在配置的图床下) 时退回本游戏固定目录的三件套:
-// 改成版本目录之前, 换封面每次都原地覆盖这三个 key, 撤图对这类行照旧生效。key 只落在本游戏自己的
+// 撤图时要删的旧对象。指针认不出 (存量换过域名、不在配置的图床下) 时退回本游戏固定目录的那一组:
+// 改成版本目录之前, 换封面每次都原地覆盖固定目录, 撤图对这类行照旧生效。key 只落在本游戏自己的
 // 封面目录下, 删之前仍逐个判一次在不在用
 const discardedKeys = (gameId: number, pointer: string) => {
   const keys = gameBannerKeysFromPointer(gameId, pointer)

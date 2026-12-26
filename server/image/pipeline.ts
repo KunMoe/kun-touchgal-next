@@ -1,5 +1,5 @@
 import sharp from 'sharp'
-import type { Metadata } from 'sharp'
+import type { Metadata, ResizeOptions } from 'sharp'
 
 import { kunLog } from '~/lib/log.server'
 import { MAX_IMAGE_PIXELS } from '~/validations/file'
@@ -82,18 +82,42 @@ export const admitImage = async (
   return { input, width, height } as AdmittedImage
 }
 
-// 一个变体: 等比缩进 width × height 之内 (height 为 null 时只限宽), 不放大, 编成 AVIF。
+// 一个变体, 编成 AVIF, 不放大。默认等比缩进 width × height 之内 (height 为 null 时只限宽);
+// fit: 'cover' 居中裁成 width × height 的比例, 原图不够大时按同一比例缩小输出 (coverSize)。
 // maxMB 必填: 每个变体都有体积上限, 漏检写不出来
-export interface VariantSpec {
-  readonly width: number
-  readonly height: number | null
+export type VariantSpec = {
   readonly quality: number
   readonly maxMB: number
-}
+} & (
+  | {
+      readonly fit?: undefined
+      readonly width: number
+      readonly height: number | null
+    }
+  | { readonly fit: 'cover'; readonly width: number; readonly height: number }
+)
 
 export type VariantPlan<K extends string> = Readonly<Record<K, VariantSpec>>
 
 const BYTES_PER_MB = 1024 * 1024
+
+// 原图够不到 width × height 时, sharp 的 withoutEnlargement 只裁超出的那一边, 出来的不是要的比例。
+// 先把框等比缩到原图装得下再裁
+const coverSize = (image: AdmittedImage, width: number, height: number) => {
+  const scale = Math.min(1, image.width / width, image.height / height)
+  return {
+    width: Math.round(width * scale),
+    height: Math.round(height * scale)
+  }
+}
+
+const resizeOptions = (
+  image: AdmittedImage,
+  spec: VariantSpec
+): ResizeOptions =>
+  spec.fit === 'cover'
+    ? { fit: 'cover', ...coverSize(image, spec.width, spec.height) }
+    : { fit: 'inside', width: spec.width, height: spec.height ?? undefined }
 
 // 一次调用只占一个编码槽 (有界队列, 满或排队超时即拒绝), 槽内逐个变体从原始字节独立解码。
 // 排队忙不计费; 解码失败与编码后超限计费 (已经花了解码成本, 退额度就能无限重放)。
@@ -107,11 +131,14 @@ export const encodeVariants = async <K extends string>(
     return await withEncodeSlot(async () => {
       const encoded = {} as Record<K, Buffer>
       for (const name of Object.keys(plan) as K[]) {
-        const { width, height, quality, maxMB } = plan[name]
+        const { quality, maxMB } = plan[name]
         const buffer = await sharp(image.input, {
           limitInputPixels: MAX_IMAGE_PIXELS
         })
-          .resize(width, height, { fit: 'inside', withoutEnlargement: true })
+          .resize({
+            ...resizeOptions(image, plan[name]),
+            withoutEnlargement: true
+          })
           .avif({ quality })
           .toBuffer()
         if (buffer.length > maxMB * BYTES_PER_MB) {

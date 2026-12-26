@@ -113,6 +113,61 @@ describe('encodeVariants', () => {
     expect([wide.width, wide.height]).toEqual([1000, 500])
   })
 
+  // 原图不够大时仍是要的比例, 不放大; 单靠 withoutEnlargement 的话竖图会裁成 496×360
+  it.each([
+    ['够大的横图', 1920, 1080, 640, 360],
+    ['够大的竖图', 1000, 1400, 640, 360],
+    ['不够宽的竖图', 496, 700, 496, 279],
+    ['不够高的横图', 1000, 200, 356, 200],
+    ['极扁的图', 3900, 1, 2, 1]
+  ])(
+    "fit: 'cover' 裁成要的比例: %s",
+    async (_label, width, height, outWidth, outHeight) => {
+      const image = await admit(await createPng(width, height))
+      const res = await encodeVariants(image, {
+        card: { fit: 'cover', width: 640, height: 360, quality: 50, maxMB: 1 }
+      })
+      if (res instanceof ImageRejection) {
+        throw new Error(res.message)
+      }
+      const card = await sharp(res.card).metadata()
+      expect([card.width, card.height]).toEqual([outWidth, outHeight])
+    }
+  )
+
+  it("fit: 'cover' 裁的是中间", async () => {
+    // 左右各 100 宽的红边, 中间 200×200 的绿: 裁成 1:1 之后只剩绿
+    const input = await sharp({
+      create: { width: 400, height: 200, channels: 3, background: '#ff0000' }
+    })
+      .composite([
+        {
+          input: {
+            create: {
+              width: 200,
+              height: 200,
+              channels: 3,
+              background: '#00ff00'
+            }
+          },
+          left: 100,
+          top: 0
+        }
+      ])
+      .png()
+      .toBuffer()
+    const image = await admit(new Uint8Array(input).buffer)
+    const res = await encodeVariants(image, {
+      card: { fit: 'cover', width: 100, height: 100, quality: 90, maxMB: 1 }
+    })
+    if (res instanceof ImageRejection) {
+      throw new Error(res.message)
+    }
+    const { channels } = await sharp(res.card).stats()
+    expect(channels[0].mean).toBeLessThan(10)
+    expect(channels[1].mean).toBeGreaterThan(245)
+  })
+
   it('任何一个变体超过体积上限都拒绝并计费', async () => {
     const image = await admit(await createPng(400, 300))
     const res = await encodeVariants(image, {

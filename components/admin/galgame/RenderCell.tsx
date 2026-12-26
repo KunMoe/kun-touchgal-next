@@ -2,25 +2,20 @@
 
 import { Chip } from '~/components/ui/Chip'
 import Link from 'next/link'
-import { KunImage } from '~/components/ui/Image'
+import { GalgameCardBanner } from '~/components/galgame/CardBanner'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
-import { bannerVariantUrl } from '~/utils/imageVariant'
 import type { AdminGalgame } from '~/types/api/admin'
 
 export const RenderCell = (galgame: AdminGalgame, columnKey: string) => {
   switch (columnKey) {
     case 'banner':
       return (
-        <KunImage
+        <GalgameCardBanner
+          banner={galgame.banner}
           alt={galgame.name}
           className="object-cover"
           width={128}
-          src={
-            galgame.banner
-              ? bannerVariantUrl(galgame.banner, 'mini')
-              : '/touchgal.avif'
-          }
           style={{ aspectRatio: '16/9' }}
         />
       )

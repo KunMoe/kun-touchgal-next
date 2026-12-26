@@ -276,6 +276,7 @@ describe('deleteGameById', () => {
       [
         `patch/7/banner/${UUID}/banner.avif`,
         `patch/7/banner/${UUID}/banner-mini.avif`,
+        `patch/7/banner/${UUID}/banner-card.avif`,
         `patch/7/banner/${UUID}/banner-full.avif`
       ],
       {}

@@ -66,7 +66,7 @@ describe('encodeGameBanner', () => {
     }
   })
 
-  it('正常图片编出三个变体, full 变体被限制在 3840 宽以内', async () => {
+  it('正常图片编出全部变体, full 变体被限制在 3840 宽以内', async () => {
     const image = await createPng(3900, 100)
     const res = await encodeGameBanner(image, image)
     if (typeof res === 'string') {
@@ -74,8 +74,20 @@ describe('encodeGameBanner', () => {
     }
     expect(res.banner.length).toBeGreaterThan(0)
     expect(res.miniBanner.length).toBeGreaterThan(0)
+    expect(res.cardBanner.length).toBeGreaterThan(0)
     const fullMeta = await sharp(res.fullBanner).metadata()
     expect(fullMeta.width).toBeLessThanOrEqual(3840)
+  }, 30000)
+
+  it('卡片图裁成 640×360; 主图不超过小图的框时直接用主图的内容', async () => {
+    const large = await encodeGameBanner(await createPng(1000, 1400))
+    const small = await encodeGameBanner(await createPng(460, 215))
+    if (typeof large === 'string' || typeof small === 'string') {
+      throw new Error('编码失败')
+    }
+    const card = await sharp(large.cardBanner).metadata()
+    expect([card.width, card.height]).toEqual([640, 360])
+    expect(small.cardBanner).toBe(small.banner)
   }, 30000)
 
   it('不带原图时没有 full 变体', async () => {
