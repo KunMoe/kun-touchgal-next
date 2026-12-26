@@ -223,6 +223,13 @@ export const ResourceTabs = ({
   const clearPressed = (event: PointerEvent<HTMLDivElement>) =>
     event.currentTarget.removeAttribute('data-pressed')
 
+  // 编辑与删除只有作者和管理员能用, 其余访客不渲染操作菜单 (每张卡片一个, 几十条时
+  // 占掉列表渲染的一大块). 待审核时照旧渲染、只置灰: 作者编辑之后资源可能转为待审核,
+  // 触发按钮要留着, 弹窗关闭后焦点才有处可还
+  const canModerateAny = can(user, 'content.moderateAny')
+  const canManageResource = (resource: GameResource) =>
+    canModerateAny || user.uid === resource.userId
+
   // 按压缩放动画参考首页 GalgameCard (isPressable), 缩放幅度更轻 (0.99);
   // 只在会触发整卡导航的按压上出现, 点卡内交互元素不缩放
   const renderResourceCard = (resource: GameResource) => (
@@ -269,59 +276,58 @@ export const ResourceTabs = ({
               </Tooltip>
             )}
           </div>
-          <Dropdown
-            onOpenChange={(isOpen) => {
-              // 编辑表单在 Resource.tsx 里是懒加载的, 打开操作菜单时先预热
-              if (isOpen && user.uid > 0) {
-                void LazyEditResourceDialog.preload()
-              }
-            }}
-          >
-            <DropdownTrigger>
-              <KunButton
-                variant="light"
-                isIconOnly
-                aria-label="资源操作"
-                size="sm"
-              >
-                <MoreHorizontal className="size-4" />
-              </KunButton>
-            </DropdownTrigger>
-            <DropdownMenu
-              aria-label="Resource actions"
-              disabledKeys={
-                isPendingStatus('resource', resource.status)
-                  ? ['edit', 'delete']
-                  : user.uid !== resource.userId &&
-                      !can(user, 'content.moderateAny')
+          {canManageResource(resource) && (
+            <Dropdown
+              onOpenChange={(isOpen) => {
+                // 编辑表单在 Resource.tsx 里是懒加载的, 打开操作菜单时先预热
+                if (isOpen) {
+                  void LazyEditResourceDialog.preload()
+                }
+              }}
+            >
+              <DropdownTrigger>
+                <KunButton
+                  variant="light"
+                  isIconOnly
+                  aria-label="资源操作"
+                  size="sm"
+                >
+                  <MoreHorizontal className="size-4" />
+                </KunButton>
+              </DropdownTrigger>
+              <DropdownMenu
+                aria-label="Resource actions"
+                disabledKeys={
+                  isPendingStatus('resource', resource.status)
                     ? ['edit', 'delete']
                     : []
-              }
-            >
-              <DropdownItem
-                key="edit"
-                startContent={<Edit className="size-4" />}
-                onPress={() => {
-                  setEditResource(resource)
-                  onOpenEdit()
-                }}
+                }
               >
-                编辑
-              </DropdownItem>
-              <DropdownItem
-                key="delete"
-                className="text-danger"
-                color="danger"
-                startContent={<Trash2 className="size-4" />}
-                onPress={() => {
-                  setDeleteResourceId(resource.id)
-                  onOpenDelete()
-                }}
-              >
-                删除
-              </DropdownItem>
-            </DropdownMenu>
-          </Dropdown>
+                <DropdownItem
+                  key="edit"
+                  startContent={<Edit className="size-4" />}
+                  onPress={() => {
+                    setEditResource(resource)
+                    onOpenEdit()
+                  }}
+                >
+                  编辑
+                </DropdownItem>
+                <DropdownItem
+                  key="delete"
+                  className="text-danger"
+                  color="danger"
+                  startContent={<Trash2 className="size-4" />}
+                  onPress={() => {
+                    setDeleteResourceId(resource.id)
+                    onOpenDelete()
+                  }}
+                >
+                  删除
+                </DropdownItem>
+              </DropdownMenu>
+            </Dropdown>
+          )}
         </div>
         <ResourceDownload
           resource={resource}

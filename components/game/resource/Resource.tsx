@@ -1,6 +1,12 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 import { Alert } from '~/components/ui/Alert'
 import {
   Modal,
@@ -100,16 +106,21 @@ export const Resources = ({
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true)
-      try {
-        const res = await kunFetchGet('/game/resource', {
-          gameId: Number(id)
-        })
-        kunErrorHandler(res, setResources)
-      } catch {
-        toast.error('获取资源列表失败, 请稍后重试')
-      } finally {
+      const res = await kunFetchGet('/game/resource', {
+        gameId: Number(id)
+      })
+      if (typeof res === 'string') {
+        toast.error(res)
         setLoading(false)
+        return
       }
+      // 全部卡片一次画出, 几十条时是一段很长的主线程任务: 放进 transition 让 React 分段
+      // 渲染, 中途能响应输入. 两个 setState 要在同一个 transition 里: 拆开的话
+      // ResourceTabs 会先拿着空列表挂载, 深链的目标分区就锁在链接带的旧分区上
+      startTransition(() => {
+        setResources(res)
+        setLoading(false)
+      })
     }
     fetchData()
   }, [])
