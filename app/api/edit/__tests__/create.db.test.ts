@@ -53,7 +53,8 @@ vi.mock('~/server/jobs/lease', () => ({
 }))
 
 const TAKEN = '您填写的外部 ID 已经被其它 Galgame 使用, 请检查后重试'
-const BANNER_KEY = /^patch\/(\d+)\/banner\/[0-9a-f-]{36}\/banner(-mini)?\.avif$/
+const BANNER_KEY =
+  /^patch\/(\d+)\/banner\/[0-9a-f-]{36}\/banner(-mini|-card)?\.avif$/
 
 describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
   let prisma: Awaited<ReturnType<typeof openDbContract>>
@@ -180,7 +181,8 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
 
     await createGalgame(input(), userId)
 
-    expect(openTransactions).toEqual([0, 0])
+    // 主图、小图、卡片图各一次
+    expect(openTransactions).toEqual([0, 0, 0])
   }, 30000)
 
   it('并发填同一个 Steam ID: 一方建成, 另一方得到文案且封面被回收', async () => {
@@ -209,7 +211,7 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
     const loserKeys = uploadedKeys().filter(
       (key) => gameIdOfKey(key) !== games[0].id
     )
-    expect(loserKeys).toHaveLength(2)
+    expect(loserKeys).toHaveLength(3)
     // 入队之后立即踢一次消费, 不等它
     await vi.waitFor(async () => {
       expect(await kunCount(prisma.orm.public.s3_deletion_outbox)).toBe(0)
@@ -217,7 +219,8 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
     const deleted: string[] = s3.deleteFilesFromS3.mock.calls.flatMap(
       ([keys]) => keys
     )
-    expect(deleted).toHaveLength(3)
+    // 回收按版本目录的全部 key 入队, 比上传的多一张没写过的原图 (banner-full)
+    expect(deleted).toHaveLength(4)
     expect(deleted).toEqual(expect.arrayContaining(loserKeys))
     expect(deleted.some((key) => key.startsWith(`patch/${games[0].id}/`))).toBe(
       false

@@ -214,10 +214,14 @@ describe.skipIf(!dbContractUrl)(
       await expect(blockedIdsOf(user.id)).resolves.toEqual([tagB.id])
     })
 
+    // 语句照抄 0034 触发器里的那一条, 看的是「能不能」走部分索引。表几乎是空的, 按 user_pkey 顺着
+    // ORDER BY 读完全表也很便宜, 选哪边取决于 autovacuum 有没有先更新过 user 的统计信息; 所以顺扫与
+    // 普通索引扫描都关掉 (GIN 只走位图扫描, 不受影响), 谓词与部分索引对不上时这一例仍然变红
     it('0033 的部分 GIN 索引能被查询计划命中', async () => {
       const client = await openRawClient()
       await client.query('BEGIN')
       await client.query('SET LOCAL enable_seqscan = off')
+      await client.query('SET LOCAL enable_indexscan = off')
       const { rows } = await client.query<{ 'QUERY PLAN': string }>(
         `EXPLAIN
          SELECT id
