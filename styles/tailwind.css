@@ -81,6 +81,23 @@
   }
 }
 
+/* 小字对比度: v2 色板里有几档颜色当小字用时不到 WCAG 1.4.3 要求的 4.5:1 (用户名下的说明、标签页标题、
+   输入框与表头的文字、红色标签), 在这里只改亮度盖过去, 冻结主题层的值不动。foreground-500 与
+   foreground-400 要一起改, 否则亮色下 400 反而比 500 深。
+   不放进任何 @layer: 冻结层的变量在 base / utilities 层里, 不分层的规则不论先后都压得过它。亮色那条
+   因此必须排除 .dark: 只写 :root 的话, 暗色下 default-500 这类没有另写的变量也会取到亮色的值。
+   哪种文字落在哪种底上、各是多少, 由 styles/__tests__/text-contrast.test.ts 计算核对 */
+:root:not(.dark) {
+  --heroui-foreground-400: 240 5.03% 45%;
+  --heroui-foreground-500: 240 3.83% 45%;
+  --heroui-default-500: 240 3.83% 45%;
+  --heroui-danger-600: 339 86.54% 39%;
+}
+.dark {
+  --heroui-foreground-400: 240 3.83% 56%;
+  --heroui-danger-500: 339 90% 64%;
+}
+
 /* 减弱动态 (T82): 装饰性 animate-* 工具类在 prefers-reduced-motion 下的唯一 CSS 入口。工具类取的是
    var(--animate-x), 这里把变量置为 none 就盖住全部调用点; 存量的 motion-reduce:animate-none
    已是冗余, 新代码不必再写。加载指示 (spin 与两个 spinner-*) 刻意不停: 表示「正在进行」, 属
