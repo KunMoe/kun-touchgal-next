@@ -86,9 +86,8 @@ const errorMessage = (error: unknown) =>
 const labelOf = (id: ReleaseId | null) => id ?? '检出里的旧构建 (旧布局)'
 
 // 等待期间每看一次进程列表都核对两件事。errored 是 PM2 放弃重启之后的终态。重启次数比第一次看到这个
-// 进程时多, 说明它在等待期间退出过: 起来超过 min_uptime (1 秒) 才退出的进程 (Next 已经启动、在
-// instrumentation 的 register() 里退出) PM2 每次都当成正常重启, 永远到不了 errored, 只看状态会一直
-// 等到时限。基线按 pm_id 记在第一次看到它时, 不假定新起的进程从 0 数起
+// 进程时多, 说明它在等待期间退出过: ecosystem 设了退避重启, 起不来的进程一直被重试, 到不了 errored,
+// 只看状态会一直等到时限。基线按 pm_id 记在第一次看到它时, 不假定新起的进程从 0 数起
 const watchProcesses = () => {
   const firstSeen = new Map<number, number>()
   return (processes: readonly KunPm2Process[]): string | null => {

@@ -16,6 +16,9 @@ interface App {
   cwd: string
   script: string
   instances: number
+  exp_backoff_restart_delay?: number
+  max_restarts?: number
+  min_uptime?: number
   env: Record<string, unknown>
 }
 
@@ -82,6 +85,26 @@ describe('ecosystem.config.cjs', () => {
 
   it('looks for current next to the checkout, never inside it', () => {
     expect(path.relative(repoDir, currentLink).startsWith('..')).toBe(true)
+  })
+})
+
+describe('起不来时的退避重启', () => {
+  // PM2 在进程创建后的 min_uptime × max_restarts (默认 1 秒 × 16) 之内数到 max_restarts 次快速退出就标成
+  // errored, 不再重启。前面几次等待加起来超过这个窗口才数不满, 端口被占几秒之后能自己恢复
+  it('两个 app 都不会因为连着起不来而停在 errored', () => {
+    stubCurrent('present')
+    for (const app of loadApps()) {
+      const maxRestarts = app.max_restarts ?? 16
+      let delay = app.exp_backoff_restart_delay ?? 0
+      let waited = 0
+      for (let exits = 1; exits < maxRestarts; exits++) {
+        waited += delay
+        delay = Math.floor(Math.min(15_000, delay * 1.5))
+      }
+      expect(waited, app.name).toBeGreaterThan(
+        (app.min_uptime ?? 1000) * maxRestarts
+      )
+    }
   })
 })
 

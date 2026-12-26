@@ -37,6 +37,11 @@ const webLogs = {
   log_date_format: 'YYYY-MM-DDTHH:mm:ss.SSSZ'
 }
 
+// 进程退出后隔 100ms 再拉起, 之后每次乘 1.5、最长 15 秒, 稳定运行 30 秒后归零。不设的话 PM2 不等待就重启,
+// 连着十几次起不来便标成 errored、不再重启: 端口只被占几秒 (11-27 发布时的旧守护进程) 也会让全站停到人工
+// 恢复。代价是起不来的进程不停在 errored, 会一直重试: 看 pm2 ls 的重启次数, 不能只看状态
+const backoffRestart = { exp_backoff_restart_delay: 100 }
+
 // —— 库连接预算 ——
 // 一个进程只有一个连接池 (prisma/index.ts), 最多开 KUN_DB_POOL_MAX 条库连接, 所以本站最多占用的库
 // 连接数就是各进程的上限之和, 不取决于打包器把服务端分成几层。改实例数、预算或上限只改下面的常量:
@@ -91,6 +96,7 @@ module.exports = {
       instances: WEB_INSTANCES,
       exec_mode: 'cluster',
       autorestart: true,
+      ...backoffRestart,
       watch: false,
       max_memory_restart: '1G',
       script: standaloneServer,
@@ -109,6 +115,7 @@ module.exports = {
       cwd,
       instances: 1,
       autorestart: true,
+      ...backoffRestart,
       watch: false,
       max_memory_restart: '1G',
       script: standaloneServer,
