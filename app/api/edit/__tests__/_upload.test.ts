@@ -66,6 +66,18 @@ describe('encodeGameBanner', () => {
     }
   })
 
+  it('主图缩到 1280×720 以内, 不够大的不放大', async () => {
+    const large = await encodeGameBanner(await createPng(1920, 1080))
+    const small = await encodeGameBanner(await createPng(1000, 500))
+    if (typeof large === 'string' || typeof small === 'string') {
+      throw new Error('编码失败')
+    }
+    const largeMeta = await sharp(large.banner).metadata()
+    const smallMeta = await sharp(small.banner).metadata()
+    expect([largeMeta.width, largeMeta.height]).toEqual([1280, 720])
+    expect([smallMeta.width, smallMeta.height]).toEqual([1000, 500])
+  }, 30000)
+
   it('正常图片编出全部变体, full 变体被限制在 3840 宽以内', async () => {
     const image = await createPng(3900, 100)
     const res = await encodeGameBanner(image, image)

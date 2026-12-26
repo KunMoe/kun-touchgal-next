@@ -23,10 +23,11 @@ export interface KunCropRegion {
 // ctx.setTransform(a, b, c, d, e, f) 的六个参数
 export type KunAffine = [number, number, number, number, number, number]
 
-// 客户端预算。数值与服务端 app/api/edit/_upload.ts 的 BANNER_PLAN / FULL_BANNER_PLAN 对齐,
-// 但不共享常量 (#31 驳回过把这类常量挪进 validations/file.ts)
+// 客户端预算。原图与服务端 app/api/edit/_upload.ts 的 FULL_BANNER_PLAN 对齐, 封面刻意比它的
+// BANNER_PLAN 大; 都不共享常量 (#31 驳回过把这类常量挪进 validations/file.ts)
 export const BANNER_EDIT_LIMITS = {
-  // 弹窗文案「固定为 1920 × 1080」
+  // 只是上传的尺寸, 服务端再缩到 1280 × 720 (弹窗文案写的是这个)。不要跟着降: 在浏览器里先缩一次
+  // 画质更低, 量过的数写在 BANNER_PLAN 旁边
   cropped: { width: 1920, height: 1080 },
   originalMaxEdge: 3840,
   // 打码工作画布。起作用的是长边 3840 (面积因此至多 3840², 已在 iOS Safari 的 canvas 上限

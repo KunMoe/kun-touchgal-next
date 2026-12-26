@@ -343,6 +343,30 @@ describe('replaceGameBanner', () => {
     expect(mocks.kickSearchOutboxDrain).not.toHaveBeenCalled()
   })
 
+  it('expectedPointer 与行锁下的指针相同才换', async () => {
+    expect(
+      await replaceGameBanner(GAME_ID, encoded, {
+        expectedPointer: OLD_POINTER
+      })
+    ).toEqual({ banner: expect.stringMatching(VERSION_POINTER) })
+  })
+
+  it('expectedPointer 对不上 (其间有人换过封面): 不换指针, 回收新版本, 不碰在用的那一组', async () => {
+    expect(
+      await replaceGameBanner(GAME_ID, encoded, {
+        expectedPointer: `${BED}/patch/${GAME_ID}/banner/banner.avif`
+      })
+    ).toBe('封面在处理期间被换过')
+
+    const [attempt] = rec.attempts
+    expect(attempt.rolledBack).toBe(true)
+    expect(attempt.statements.map((s) => s.label)).toEqual([LOCK])
+    expect(mocks.enqueueS3Deletion.mock.calls).toEqual([
+      [rec.module.prisma, newKeys()]
+    ])
+    expect(mocks.kickSearchOutboxDrain).not.toHaveBeenCalled()
+  })
+
   it('新版本写入失败: 不开事务, 这一组立即回收后抛出', async () => {
     mocks.uploadImageToS3.mockRejectedValue(new Error('S3 down'))
 

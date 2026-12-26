@@ -29,7 +29,7 @@ export const generateKunMetadataTemplate = (
           : `${game.name}`,
         description,
         images: [
-          { url: game.banner, width: 1920, height: 1080, alt: game.name }
+          { url: game.banner, width: 1280, height: 720, alt: game.name }
         ],
         article: {
           publishedTime: game.created,

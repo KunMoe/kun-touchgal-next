@@ -10,8 +10,11 @@ import {
 import type { VariantPlan } from '~/server/image/pipeline'
 import type { EncodedGameBanner } from '~/server/storage/gameBanner'
 
+// 主图是作品页的封面, 不分设备都下载它: 1280 宽够手机 3 倍屏用, 看原尺寸点开灯箱 (fullBanner)。
+// 裁剪弹窗送来的最大是 1920×1080, 由这里缩: 25 张站内大图, 比在浏览器里先缩到 1280 再上传画质略高、
+// 体积略小 (SSIMULACRA2 平均 71.6 对 69.7, 62 KB 对 64 KB)
 const BANNER_PLAN = {
-  banner: { width: 1920, height: 1080, quality: 60, maxMB: 5 },
+  banner: { width: 1280, height: 720, quality: 60, maxMB: 5 },
   ...GAME_BANNER_LIST_PLAN
 } as const satisfies VariantPlan<'banner' | 'miniBanner' | 'cardBanner'>
 

@@ -58,7 +58,7 @@ const timeout = () => AbortSignal.timeout(REQUEST_TIMEOUT_MS)
 
 // 凭据没有列目录的权限时, 有的存储对不存在的对象回 403 而不是 404: 先拿一个不可能存在的 key 问一次。
 // 凭据本身错了也是 403, 那样取主图会失败, 由连续失败的上限停下
-const probeMissingStatus = async () => {
+export const probeMissingStatus = async () => {
   try {
     await headObject(newGameBannerSet(0).keys.card, timeout())
   } catch (error) {
@@ -195,7 +195,7 @@ export const backfillGameBannerCards = async ({
   return counts
 }
 
-const positiveInteger = (name: string, value: string | undefined) => {
+export const positiveInteger = (name: string, value: string | undefined) => {
   if (value === undefined) {
     return undefined
   }

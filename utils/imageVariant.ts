@@ -4,7 +4,8 @@
 // 不要把版本挪进查询串, 那样 mini 的 `.avif$` 就失配了
 
 // mini 与 card 是列表卡片用的两张图 (server/image/gameBannerList.ts), 卡片经下面的
-// gameCardBannerSources 取; full 是带原图上传时才有的大图, 没有时探测会 404, 由调用方回落
+// gameCardBannerSources 取; full 是带原图上传时才有的大图 (缩小过的老封面是当时的主图,
+// migration/shrinkGameBanner.ts), 没有时探测会 404, 由调用方回落
 export const bannerVariantUrl = (
   pointer: string,
   variant: 'mini' | 'card' | 'full'

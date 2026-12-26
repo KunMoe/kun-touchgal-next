@@ -67,7 +67,7 @@ export const BannerImage = ({ errors }: Props) => {
       <KunImageCropper
         aspect={{ x: 16, y: 9 }}
         previewUrl={previewUrl}
-        description="您的预览图片将会被固定为 1920 × 1080 分辨率"
+        description="您的预览图片将会被固定为 1280 × 720 分辨率"
         onComplete={onComplete}
         onRemove={removeBanner}
       />
