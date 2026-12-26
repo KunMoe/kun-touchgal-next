@@ -1,19 +1,30 @@
 import { randomBytes, randomUUID } from 'crypto'
 import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { resolve } from 'path'
+import { parse } from 'dotenv'
 import { generateKeyPair, exportJWK, calculateJwkThumbprint } from 'jose'
 
 // 一次性脚本：生成 OIDC Provider 的 RS256 签名密钥（JWK Set）、cookie 密钥与
-// client_secret 加密 KEK，幂等写入 .env 的 OIDC_JWKS / OIDC_COOKIE_KEYS /
-// OIDC_SECRET_ENC_KEY（各自已有非空值则跳过）。
+// client_secret 加密 KEK，写入 .env 的 OIDC_JWKS / OIDC_COOKIE_KEYS / OIDC_SECRET_ENC_KEY。
+// 三个键各判各的，已有非空值的不动：换掉签名密钥会让已签发的 ID Token 验不过，换掉 KEK 会让
+// 库里的 client_secret 解不开，都不能因为缺了另一个键而连带发生。
 // 运行：pnpm exec esno scripts/generateOidcJwks.ts
 const ENV_PATH = resolve(process.cwd(), '.env')
 
-const hasValue = (content: string, key: string) => {
-  const match = content.match(
-    new RegExp(`^${key}\\s*=\\s*['"]?([^'"\\n]+)`, 'm')
-  )
-  return Boolean(match && match[1] && match[1].trim())
+const createJwks = async () => {
+  const { privateKey } = await generateKeyPair('RS256', { extractable: true })
+  const jwk = await exportJWK(privateKey)
+  jwk.use = 'sig'
+  jwk.alg = 'RS256'
+  jwk.kid = await calculateJwkThumbprint(jwk)
+  console.log(`新签名密钥的 kid：${jwk.kid}`)
+  return JSON.stringify({ keys: [jwk] })
+}
+
+const GENERATORS: Record<string, () => string | Promise<string>> = {
+  OIDC_JWKS: createJwks,
+  OIDC_COOKIE_KEYS: () => `${randomUUID()},${randomUUID()}`,
+  OIDC_SECRET_ENC_KEY: () => randomBytes(32).toString('base64url')
 }
 
 const upsertEnv = (content: string, key: string, value: string) => {
@@ -33,42 +44,19 @@ const main = async () => {
   }
 
   let content = readFileSync(ENV_PATH, 'utf-8')
-  const needJwks =
-    !hasValue(content, 'OIDC_JWKS') || !hasValue(content, 'OIDC_COOKIE_KEYS')
-  const needEncKey = !hasValue(content, 'OIDC_SECRET_ENC_KEY')
-  if (!needJwks && !needEncKey) {
-    console.log(
-      'OIDC_JWKS / OIDC_COOKIE_KEYS / OIDC_SECRET_ENC_KEY 已存在非空值，跳过生成'
-    )
+  // 用应用读 .env 的同一个解析器判断有没有值
+  const current = parse(content)
+  const missing = Object.keys(GENERATORS).filter((key) => !current[key]?.trim())
+  if (!missing.length) {
+    console.log(`${Object.keys(GENERATORS).join(' / ')} 已存在非空值，跳过生成`)
     return
   }
 
-  let kid = ''
-  if (needJwks) {
-    const { privateKey } = await generateKeyPair('RS256', { extractable: true })
-    const jwk = await exportJWK(privateKey)
-    jwk.use = 'sig'
-    jwk.alg = 'RS256'
-    jwk.kid = await calculateJwkThumbprint(jwk)
-    kid = jwk.kid
-    content = upsertEnv(content, 'OIDC_JWKS', JSON.stringify({ keys: [jwk] }))
-    content = upsertEnv(
-      content,
-      'OIDC_COOKIE_KEYS',
-      `${randomUUID()},${randomUUID()}`
-    )
-  }
-  if (needEncKey) {
-    content = upsertEnv(
-      content,
-      'OIDC_SECRET_ENC_KEY',
-      randomBytes(32).toString('base64url')
-    )
+  for (const key of missing) {
+    content = upsertEnv(content, key, await GENERATORS[key]())
   }
   writeFileSync(ENV_PATH, content)
-  console.log(
-    `已更新 .env 的 OIDC 密钥${needJwks ? `（JWKS kid=${kid}）` : ''}`
-  )
+  console.log(`已写入 .env：${missing.join(' / ')}`)
 }
 
-main()
+await main()

@@ -27,8 +27,8 @@ const input = {
   client_name: 'app',
   redirect_uris: ['https://app.example/callback'],
   post_logout_redirect_uris: [],
-  scopes: ['openid'],
-  grant_types: ['authorization_code', 'refresh_token'],
+  scopes: ['openid' as const],
+  grant_types: ['authorization_code' as const, 'refresh_token' as const],
   token_endpoint_auth_method: 'client_secret_basic' as const,
   is_first_party: true
 }

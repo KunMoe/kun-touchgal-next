@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AccessToken,
   Account,
@@ -33,7 +33,6 @@ const userRow = (overrides: Record<string, unknown> = {}) => ({
   name: 'kun',
   email: 'kun@example.com',
   avatar: 'https://img.test/a.webp',
-  bio: 'hello',
   status: 0,
   security_stamp: null,
   ...overrides
@@ -46,6 +45,11 @@ beforeEach(() => {
   vi.resetAllMocks()
   findUniqueMock.mockResolvedValue(userRow())
   stampMode.enforce = true
+  vi.stubEnv('NEXT_PUBLIC_KUN_SITE_ADDRESS_PROD', 'https://site.test')
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
 })
 
 describe('findAccount', () => {
@@ -60,7 +64,6 @@ describe('findAccount', () => {
         name: true,
         email: true,
         avatar: true,
-        bio: true,
         status: true,
         security_stamp: true
       }
@@ -119,19 +122,19 @@ describe('findAccount', () => {
       sub: '7',
       name: 'kun',
       picture: 'https://img.test/a.webp',
-      profile: 'hello'
+      profile: 'https://site.test/user/7'
     })
   })
 
-  it('maps an empty avatar / bio to undefined (keys present)', async () => {
-    findUniqueMock.mockResolvedValue(userRow({ avatar: '', bio: '' }))
+  it('maps an empty avatar to undefined (key present)', async () => {
+    findUniqueMock.mockResolvedValue(userRow({ avatar: '' }))
     const account = await findAccount(ctx, '7')
 
     expect(await claimsFor(account, 'openid profile')).toStrictEqual({
       sub: '7',
       name: 'kun',
       picture: undefined,
-      profile: undefined
+      profile: 'https://site.test/user/7'
     })
   })
 

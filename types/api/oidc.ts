@@ -16,7 +16,12 @@ export interface AdminOidcClient {
   updated: KunIsoDate
 }
 
-// 仅创建响应携带明文 client_secret，一次性展示给管理员；列表 / 更新一律不返回。
+// 明文 client_secret 只出现在创建与重置密钥的响应里，一次性展示给管理员；列表 / 更新一律不返回。
 export interface AdminOidcClientWithSecret extends AdminOidcClient {
   client_secret: string
 }
+
+export type AdminOidcCredential = Pick<
+  AdminOidcClientWithSecret,
+  'client_id' | 'client_secret'
+>

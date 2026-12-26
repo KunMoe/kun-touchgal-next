@@ -6,7 +6,7 @@ import { Chip } from '~/components/ui/Chip'
 
 const SCOPE_LABEL: Record<string, string> = {
   openid: '确认你的身份（唯一标识）',
-  profile: '你的用户名、头像与简介',
+  profile: '你的用户名、头像与主页地址',
   email: '你的邮箱地址',
   offline_access: '在你离线时保持登录'
 }

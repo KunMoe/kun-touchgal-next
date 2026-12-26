@@ -449,11 +449,6 @@
       "count": 1
     }
   },
-  "scripts/generateOidcJwks.ts": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
   "scripts/postbuild.ts": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1

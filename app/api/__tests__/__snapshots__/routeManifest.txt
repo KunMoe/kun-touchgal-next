@@ -23,6 +23,7 @@ PUT /api/admin/moderation/retry                          user capability=admin.a
 PUT /api/admin/moderation/review                         user capability=admin.access audit=moderation.review
 GET /api/admin/moderation                                user capability=admin.access
 GET /api/admin/moderation/stats                          user capability=admin.access
+POST /api/admin/oidc/reset-secret                        user capability=admin.access audit=oidc_client.reset_secret
 GET /api/admin/oidc                                      user capability=admin.access
 POST /api/admin/oidc                                     user capability=admin.access audit=oidc_client.create
 PUT /api/admin/oidc                                      user capability=admin.access audit=oidc_client.update

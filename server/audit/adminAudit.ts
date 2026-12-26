@@ -57,6 +57,7 @@ export const ADMIN_AUDIT_ACTIONS = {
   'setting.dlsite': 'update',
   'oidc_client.create': 'create',
   'oidc_client.update': 'update',
+  'oidc_client.reset_secret': 'update',
   'oidc_client.delete': 'delete',
   'shop_offer.create': 'create',
   'shop_offer.update': 'update',

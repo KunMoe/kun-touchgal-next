@@ -1,4 +1,5 @@
 import { prisma } from '~/prisma/index'
+import { kunSiteOrigin } from '~/config/env.public'
 import { rejectOnStampMismatch } from '~/server/auth/securityStamp'
 import type { AccountClaims, FindAccount } from 'oidc-provider'
 
@@ -18,7 +19,7 @@ export const findAccount: FindAccount = async (_ctx, id, token) => {
 
   const user = await prisma.orm.public.user
     .where({ id: uid })
-    .select('id', 'name', 'email', 'avatar', 'bio', 'status', 'security_stamp')
+    .select('id', 'name', 'email', 'avatar', 'status', 'security_stamp')
     .first()
   // status === 2 为封禁用户，与登录/JWT 校验一致，拒绝签发任何 OIDC 身份。
   if (!user || user.status === 2) {
@@ -47,7 +48,8 @@ export const findAccount: FindAccount = async (_ctx, id, token) => {
       if (scopes.has('profile')) {
         result.name = user.name
         result.picture = user.avatar || undefined
-        result.profile = user.bio || undefined
+        // 规范 (OpenID Connect Core 5.1) 里它是主页的网址, 不是个人简介
+        result.profile = `${kunSiteOrigin()}/user/${user.id}`
       }
       if (scopes.has('email')) {
         result.email = user.email

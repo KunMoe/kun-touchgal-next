@@ -26,13 +26,14 @@ import { useDisclosure } from '~/components/ui/useDisclosure'
 import toast from 'react-hot-toast'
 import { kunFetchDelete, kunFetchPost, kunFetchPut } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
-import type { AdminOidcClient } from '~/types/api/oidc'
+import { OIDC_CLIENT_SCOPES } from '~/constants/oidc'
+import type { OidcClientScope } from '~/constants/oidc'
+import type { AdminOidcClient, AdminOidcCredential } from '~/types/api/oidc'
 import { KunButton } from '~/components/ui/Button'
 import { KunSelect } from '~/components/ui/Select'
 import type { KunSelectOption } from '~/components/ui/Select'
 import type { KunApiBody } from '~/types/api/contract'
 
-const ALL_SCOPES = ['openid', 'profile', 'email', 'offline_access']
 type AuthMethod = NonNullable<
   KunApiBody<'POST', '/admin/oidc'>['token_endpoint_auth_method']
 >
@@ -43,15 +44,23 @@ const AUTH_METHODS: KunSelectOption<AuthMethod>[] = [
   { value: 'none', label: 'none（公开应用 / SPA，需 PKCE）' }
 ]
 
+// 复选框组与库里的列都是 string[], 只留认识的那几种
+const toScopes = (values: string[]): OidcClientScope[] =>
+  OIDC_CLIENT_SCOPES.filter((scope) => values.includes(scope))
+
 const emptyForm = {
   clientName: '',
   redirectUris: '',
   postLogoutUris: '',
-  scopes: ['openid', 'profile', 'email'] as string[],
+  scopes: ['openid', 'profile', 'email'] as OidcClientScope[],
   authMethod: 'client_secret_basic' as AuthMethod,
   isFirstParty: false,
   disabled: false
 }
+
+// 已有的应用只看得到 client_id, 密钥只在创建与重置之后带着
+type Credential = Pick<AdminOidcCredential, 'client_id'> &
+  Partial<AdminOidcCredential>
 
 interface Props {
   initialClients: AdminOidcClient[]
@@ -62,17 +71,18 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
   const [editingId, setEditingId] = useState<number | null>(null)
   const [form, setForm] = useState(emptyForm)
   const [saving, setSaving] = useState(false)
-  const [credential, setCredential] = useState<{
-    client_id: string
-    client_secret?: string
-  } | null>(null)
+  const [credential, setCredential] = useState<Credential | null>(null)
 
   const [deleteTarget, setDeleteTarget] = useState<AdminOidcClient | null>(null)
   const [deleting, setDeleting] = useState(false)
 
+  const [resetTarget, setResetTarget] = useState<AdminOidcClient | null>(null)
+  const [resetting, setResetting] = useState(false)
+
   const formModal = useDisclosure()
   const credModal = useDisclosure()
   const deleteModal = useDisclosure()
+  const resetModal = useDisclosure()
 
   const openCreate = () => {
     setEditingId(null)
@@ -86,7 +96,7 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
       clientName: client.client_name,
       redirectUris: client.redirect_uris.join('\n'),
       postLogoutUris: client.post_logout_redirect_uris.join('\n'),
-      scopes: client.scopes,
+      scopes: toScopes(client.scopes),
       // 库里的列是 string, 写入时由 schema 限定在这三种取值里
       authMethod: client.token_endpoint_auth_method as AuthMethod,
       isFirstParty: client.is_first_party,
@@ -95,10 +105,7 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
     formModal.onOpen()
   }
 
-  const showCredential = (cred: {
-    client_id: string
-    client_secret?: string
-  }) => {
+  const showCredential = (cred: Credential) => {
     setCredential(cred)
     credModal.onOpen()
   }
@@ -111,7 +118,7 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
 
   const handleSubmit = async () => {
     setSaving(true)
-    const body = {
+    const body: KunApiBody<'POST', '/admin/oidc'> = {
       client_name: form.clientName,
       redirect_uris: parseLines(form.redirectUris),
       post_logout_redirect_uris: parseLines(form.postLogoutUris),
@@ -185,6 +192,32 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
     }
   }
 
+  const openReset = (client: AdminOidcClient) => {
+    setResetTarget(client)
+    resetModal.onOpen()
+  }
+
+  const handleReset = async () => {
+    if (!resetTarget) {
+      return
+    }
+    setResetting(true)
+    try {
+      const res = await kunFetchPost('/admin/oidc/reset-secret', {
+        id: resetTarget.id
+      })
+      kunErrorHandler(res, (value) => {
+        toast.success('密钥已重置')
+        resetModal.onClose()
+        showCredential(value)
+      })
+    } catch (error) {
+      errorReporter(error)
+    } finally {
+      setResetting(false)
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -246,6 +279,14 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
                     }
                   >
                     凭据
+                  </KunButton>
+                  <KunButton
+                    size="sm"
+                    variant="flat"
+                    color="warning"
+                    onPress={() => openReset(client)}
+                  >
+                    重置密钥
                   </KunButton>
                   <KunButton
                     size="sm"
@@ -322,10 +363,10 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
               orientation="horizontal"
               value={form.scopes}
               onValueChange={(value) =>
-                setForm((prev) => ({ ...prev, scopes: value }))
+                setForm((prev) => ({ ...prev, scopes: toScopes(value) }))
               }
             >
-              {ALL_SCOPES.map((scope) => (
+              {OIDC_CLIENT_SCOPES.map((scope) => (
                 <Checkbox
                   key={scope}
                   value={scope}
@@ -402,6 +443,33 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
         </ModalContent>
       </Modal>
 
+      <Modal
+        isOpen={resetModal.isOpen}
+        onClose={resetModal.onClose}
+        placement="center"
+      >
+        <ModalContent>
+          <ModalHeader>重置 Client Secret</ModalHeader>
+          <ModalBody>
+            确定要重置应用「{resetTarget?.client_name}」的密钥吗?
+            旧密钥立即失效, 对方换上新密钥之前, 使用该应用的登录会失败。Client
+            ID 与其余配置不变
+          </ModalBody>
+          <ModalFooter>
+            <KunButton variant="light" onPress={resetModal.onClose}>
+              取消
+            </KunButton>
+            <KunButton
+              color="warning"
+              isPending={resetting}
+              onPress={handleReset}
+            >
+              确认重置
+            </KunButton>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
       <Modal isOpen={credModal.isOpen} onClose={credModal.onClose} size="xl">
         <ModalContent>
           <ModalHeader>应用凭据</ModalHeader>
@@ -424,14 +492,15 @@ export const OidcClientContainer = ({ initialClients }: Props) => {
                     </div>
                     <p className="text-xs text-warning">
                       Client Secret
-                      仅在创建时展示这一次，请立即保存；遗失后无法找回，
-                      只能删除应用后重建。Issuer 为当前站点的 /oidc 路径。
+                      仅展示这一次，请立即保存；遗失后只能重置密钥。Issuer
+                      为当前站点的 /oidc 路径。
                     </p>
                   </>
                 ) : (
                   <p className="text-xs text-default-600">
-                    Client Secret 仅在创建时展示一次，此处不再显示。如已遗失，请
-                    删除应用后重新创建。Issuer 为当前站点的 /oidc 路径。
+                    Client Secret
+                    仅在创建或重置时展示一次，如已遗失请重置密钥。Issuer
+                    为当前站点的 /oidc 路径。
                   </p>
                 )}
               </>

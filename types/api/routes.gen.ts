@@ -19,6 +19,7 @@ import type * as r_admin_moderation_retry from '~/app/api/admin/moderation/retry
 import type * as r_admin_moderation_review from '~/app/api/admin/moderation/review/route'
 import type * as r_admin_moderation from '~/app/api/admin/moderation/route'
 import type * as r_admin_moderation_stats from '~/app/api/admin/moderation/stats/route'
+import type * as r_admin_oidc_reset_secret from '~/app/api/admin/oidc/reset-secret/route'
 import type * as r_admin_oidc from '~/app/api/admin/oidc/route'
 import type * as r_admin_rating_full from '~/app/api/admin/rating/full/route'
 import type * as r_admin_rating from '~/app/api/admin/rating/route'
@@ -160,6 +161,7 @@ export interface KunApiRouteModules {
   '/admin/moderation/review': typeof r_admin_moderation_review
   '/admin/moderation': typeof r_admin_moderation
   '/admin/moderation/stats': typeof r_admin_moderation_stats
+  '/admin/oidc/reset-secret': typeof r_admin_oidc_reset_secret
   '/admin/oidc': typeof r_admin_oidc
   '/admin/rating/full': typeof r_admin_rating_full
   '/admin/rating': typeof r_admin_rating
