@@ -17,40 +17,41 @@ export async function register() {
 
     const { kunLog } = await import('./lib/log.server')
 
-    // 第一件事: 这个进程自己的环境不合 schema 就不启动。构建期的 dotenv-check 校验的是构建那一刻的
-    // 环境; 没随产物复制的 .env.local、发布之后手改的 .env 只有在这里才看得见。部署链的金丝雀先于
-    // 切换跑到这一句, 不过的发布上不了线。
-    // 自己退出而不是把错误抛给 Next: 生产服务器不因 register() 抛错而退出 (next-server.js 把
-    // prepare 的失败留到每个请求里再抛), 进程会一直活着、每个请求回 500, PM2 里看是 online,
-    // cron 进程则不起作业也不报错
-    const { assertServerEnv } = await import('./config/env.server')
-    let features: ReturnType<typeof assertServerEnv>
+    // 启动的任何一步失败都记一条日志、自己以退出码 1 退出, 不把错误抛给 Next: 生产服务器不因
+    // register() 抛错而退出 (next-server.js 把 prepare 的失败留到每个请求里再抛), 进程会一直活着、
+    // 每个请求回 500, PM2 里看是 online, cron 进程则不起作业也不报错
     try {
-      features = assertServerEnv()
+      // 第一件事: 这个进程自己的环境不合 schema 就不启动。构建期的 dotenv-check 校验的是构建那一刻的
+      // 环境; 没随产物复制的 .env.local、发布之后手改的 .env 只有在这里才看得见。部署链的金丝雀先于
+      // 切换跑到这一句, 不过的发布上不了线
+      const { assertServerEnv } = await import('./config/env.server')
+      const features = assertServerEnv()
+
+      // 每进程限制 libvips 每次编码用 1 线程: cluster (16 实例) 下避免 16×核数 过度
+      // 订阅, 也让 withEncodeSlot 的并发计数与实际线程占用一致
+      const sharp = (await import('sharp')).default
+      sharp.concurrency(1)
+
+      // Next 已注册只记录、不退出的同类监听 (process-error-handlers.js), 这里只补一行带上下文的
+      // 结构化日志。异常用 uncaughtExceptionMonitor: 只观察, 不改变进程对异常的处置
+      process.on('unhandledRejection', (reason) => {
+        kunLog('process.unhandled', { kind: 'unhandledRejection' }, reason)
+      })
+      process.on('uncaughtExceptionMonitor', (error, origin) => {
+        kunLog('process.unhandled', { kind: origin }, error)
+      })
+      kunLog('config.ready', features)
+
+      if (process.env.KUN_ENABLE_CRON === 'true') {
+        const { handleKunJobShutdownSignals, startKunJobs } =
+          await import('./server/cron')
+        handleKunJobShutdownSignals(await startKunJobs())
+      }
     } catch (error) {
-      kunLog('config.invalid', {}, error)
+      // 按名字认 (config/env.server.ts 的 KunEnvError): 那个模块自己加载失败时也走到这里, 拿不到它的类
+      const invalidEnv = error instanceof Error && error.name === 'KunEnvError'
+      kunLog(invalidEnv ? 'config.invalid' : 'startup.failed', {}, error)
       return exitAfterStderrFlush(1)
-    }
-
-    // 每进程限制 libvips 每次编码用 1 线程: cluster (16 实例) 下避免 16×核数 过度
-    // 订阅, 也让 withEncodeSlot 的并发计数与实际线程占用一致
-    const sharp = (await import('sharp')).default
-    sharp.concurrency(1)
-
-    // Next 已注册只记录、不退出的同类监听 (process-error-handlers.js), 这里只补一行带上下文的
-    // 结构化日志。异常用 uncaughtExceptionMonitor: 只观察, 不改变进程对异常的处置
-    process.on('unhandledRejection', (reason) => {
-      kunLog('process.unhandled', { kind: 'unhandledRejection' }, reason)
-    })
-    process.on('uncaughtExceptionMonitor', (error, origin) => {
-      kunLog('process.unhandled', { kind: origin }, error)
-    })
-    kunLog('config.ready', features)
-
-    if (process.env.KUN_ENABLE_CRON === 'true') {
-      const { handleKunJobShutdownSignals, startKunJobs } =
-        await import('./server/cron')
-      handleKunJobShutdownSignals(await startKunJobs())
     }
   }
 }

@@ -51,6 +51,8 @@ export const KUN_LOG_EVENTS = {
   'config.ready': { level: 'info', fields: ['oidc', 'bangumi', 'dbPoolMax'] },
   // 进程启动时环境不合 schema, 记完这一条就以退出码 1 退出。err.message 里是分组、键名与原因, 不带取值
   'config.invalid': { level: 'error', fields: [] },
+  // 环境校验之外的启动步骤失败 (加载 sharp、启动定时作业), 同样记完就以退出码 1 退出
+  'startup.failed': { level: 'error', fields: [] },
 
   // —— 请求入口 ——
   // kunRoute 兜底翻译的三类违例 (unique / foreignKey / rowMissing)
