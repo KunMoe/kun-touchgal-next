@@ -49,7 +49,9 @@ export const RatingLikeButton = ({ rating, isDisabled }: Props) => {
     <Tooltip key="like" color="default" content="点赞" placement="bottom">
       <KunButton
         variant="light"
-        isDisabled={isDisabled || loading}
+        isPending={loading}
+        isDisabled={isDisabled}
+        spinner={null}
         onPress={toggleLike}
         className="min-w-0 px-2"
       >
