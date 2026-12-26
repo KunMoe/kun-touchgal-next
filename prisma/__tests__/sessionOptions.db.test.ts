@@ -15,7 +15,9 @@ import {
 
 const { apps } = createRequire(import.meta.url)(
   '../../ecosystem.config.cjs'
-) as { apps: { env: { PGOPTIONS: string } }[] }
+) as { apps: { env: { PGOPTIONS: string; KUN_ENABLE_CRON: string } }[] }
+// web 的那一份: 共用的参数之外还带语句时限
+const web = apps.find((app) => app.env.KUN_ENABLE_CRON === 'false')!
 
 describe.skipIf(!dbContractUrl)('PGOPTIONS on real PostgreSQL', () => {
   const original = process.env.PGOPTIONS
@@ -26,7 +28,7 @@ describe.skipIf(!dbContractUrl)('PGOPTIONS on real PostgreSQL', () => {
 
   beforeAll(async () => {
     // 驱动在建连接时才读
-    process.env.PGOPTIONS = apps[0].env.PGOPTIONS
+    process.env.PGOPTIONS = web.env.PGOPTIONS
     prisma = await openDbContract()
     ;({ kunTx } = await import('~/server/db/tx'))
     holder = new pg.Client({ connectionString: dbContractUrl })
@@ -44,16 +46,25 @@ describe.skipIf(!dbContractUrl)('PGOPTIONS on real PostgreSQL', () => {
     }
   })
 
-  it('应用连接池里的连接带着这两个参数', async () => {
+  it('应用连接池里的连接带着这几个参数', async () => {
     const [row] = await prisma.query(
       kunSql`
         SELECT current_setting('client_connection_check_interval') AS check_interval,
-          current_setting('jit') AS jit
+          current_setting('jit') AS jit,
+          current_setting('statement_timeout') AS statement_timeout
       `
-        .returnsRow({ check_interval: 'pg/text@1', jit: 'pg/text@1' })
+        .returnsRow({
+          check_interval: 'pg/text@1',
+          jit: 'pg/text@1',
+          statement_timeout: 'pg/text@1'
+        })
         .build()
     )
-    expect(row).toEqual({ check_interval: '2s', jit: 'off' })
+    expect(row).toEqual({
+      check_interval: '2s',
+      jit: 'off',
+      statement_timeout: '30s'
+    })
   })
 
   it('事务超时之后, 库端等锁的后端随之退出, 不等到锁放开', async () => {

@@ -211,14 +211,22 @@ describe('每个进程的库连接上限', () => {
 
 // 值在库上的效果由 prisma/__tests__/sessionOptions.db.test.ts 守护
 describe('库连接的会话参数', () => {
-  // 漏了哪个进程, 它超时的事务就会在库端留下等锁的后端, 上限之和不再管得住连接数
-  it('两个 app 与金丝雀都带着同一份 PGOPTIONS', () => {
+  const shared = '-c client_connection_check_interval=2000 -c jit=off'
+
+  // 漏了哪个进程, 它超时的事务就会在库端留下等锁的后端, 上限之和不再管得住连接数。语句时限只给 web:
+  // cron 的批量作业不按单条语句限时
+  it('两个 app 都带着共用的参数, 语句时限只有 web 带', () => {
     stubCurrent('present')
-    const expected = '-c client_connection_check_interval=2000 -c jit=off'
-    for (const app of loadApps()) {
-      expect(app.env.PGOPTIONS, app.name).toBe(expected)
-    }
-    expect(kunCanaryEnv(repoDir).PGOPTIONS).toBe(expected)
+    const optionsOf = (cron: 'true' | 'false') =>
+      loadApps().find((app) => app.env.KUN_ENABLE_CRON === cron)!.env.PGOPTIONS
+    expect(optionsOf('false')).toBe(`${shared} -c statement_timeout=30000`)
+    expect(optionsOf('true')).toBe(shared)
+  })
+
+  it('金丝雀带着与 web 相同的一份', () => {
+    stubCurrent('present')
+    const web = loadApps().find((app) => app.env.KUN_ENABLE_CRON === 'false')!
+    expect(kunCanaryEnv(repoDir).PGOPTIONS).toBe(web.env.PGOPTIONS)
   })
 })
 

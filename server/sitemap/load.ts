@@ -26,9 +26,10 @@ const loadKunSitemap = async () => {
   })
 }
 
-// 库里的查询没有语句超时: 连接半开、或排在一把长锁后面时它可以一直不返回。记忆里存的是
-// promise, 不设上限的话这个进程此后的站点地图请求都跟着空等, 库恢复了也要等到记忆过期。
-// 到点按失败处理 (路由回 500), 下一个请求重新加载
+// 库里的查询可以一直不返回: 连接半开时库端的语句时限管不到, 而且那个时限只有生产的 web 进程
+// 带着 (ecosystem.config.cjs 的 PGOPTIONS)。记忆里存的是 promise, 不设上限的话这个进程此后的
+// 站点地图请求都跟着空等, 库恢复了也要等到记忆过期。到点按失败处理 (路由回 500), 下一个请求
+// 重新加载
 const LOAD_TIMEOUT_MS = 30 * 1000
 
 const withLoadTimeout = <T>(work: Promise<T>): Promise<T> => {

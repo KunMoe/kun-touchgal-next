@@ -30,7 +30,8 @@ const createKunPrismaRuntime = () => {
     // 查询最终报错, 而不是永远等下去 —— 心跳租约下, 等下去的作业会一直占着它的锁, 直到停滞看门狗
     // 放开 (server/jobs/lease.ts)。首个探测在连接空闲 10 秒后发, 之后的间隔与次数取系统默认 (Linux
     // 75 秒 × 9 次, 约 11 分钟判死)。库在算的长查询不受影响: 对端的 TCP 栈照样应答探测。
-    // 没设 query_timeout: 最长的合法查询还没在生产上确认
+    // 没设 query_timeout: 失控的语句由库端的 statement_timeout 取消, 只给生产的 web 进程设
+    // (ecosystem.config.cjs 的 PGOPTIONS)
     keepAlive: true,
     keepAliveInitialDelayMillis: 10_000,
     // 空闲取用是 LIFO, 最热的连接在有流量期间永不空闲; 定期回收给每条连接上
