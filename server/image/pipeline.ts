@@ -119,6 +119,11 @@ const resizeOptions = (
     ? { fit: 'cover', ...coverSize(image, spec.width, spec.height) }
     : { fit: 'inside', width: spec.width, height: spec.height ?? undefined }
 
+// sharp 默认是 4。取 2 是拿一点体积和画质换编码时间: 15 张 1920 宽的站内公开图, 单线程、q60, 每张 CPU
+// 中位数从 4.5 秒降到 0.65 秒, 体积大 7%, SSIMULACRA2 从 81.8 变为 79.7 (sharp 0.35.6)。同一个
+// quality 在不同档位下画质不同, 改这里要连各入口 _upload.ts 里的 quality 一起重新量
+const AVIF_EFFORT = 2
+
 // 一次调用只占一个编码槽 (有界队列, 满或排队超时即拒绝), 槽内逐个变体从原始字节独立解码。
 // 排队忙不计费; 解码失败与编码后超限计费 (已经花了解码成本, 退额度就能无限重放)。
 // 不复用 .raw() 中间结果: 8-bit 非预乘中转对带 alpha 的图有损 (sharp-raw-roundtrip-alpha-lossy)。
@@ -139,7 +144,7 @@ export const encodeVariants = async <K extends string>(
             ...resizeOptions(image, plan[name]),
             withoutEnlargement: true
           })
-          .avif({ quality })
+          .avif({ quality, effort: AVIF_EFFORT })
           .toBuffer()
         if (buffer.length > maxMB * BYTES_PER_MB) {
           return new ImageRejection('图片体积过大', true)

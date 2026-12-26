@@ -168,6 +168,24 @@ describe('encodeVariants', () => {
     expect(channels[1].mean).toBeGreaterThan(245)
   })
 
+  it('每个变体按自己的 quality 与固定的 effort 2 编码', async () => {
+    const image = await admit(await createPng(64, 64))
+    const avif = vi.spyOn(sharp.prototype, 'avif')
+    try {
+      const res = await encodeVariants(image, {
+        first: { width: 64, height: 64, quality: 60, maxMB: 1 },
+        second: { width: 32, height: 32, quality: 32, maxMB: 1 }
+      })
+      expect(res).not.toBeInstanceOf(ImageRejection)
+      expect(avif.mock.calls).toEqual([
+        [{ quality: 60, effort: 2 }],
+        [{ quality: 32, effort: 2 }]
+      ])
+    } finally {
+      avif.mockRestore()
+    }
+  })
+
   it('任何一个变体超过体积上限都拒绝并计费', async () => {
     const image = await admit(await createPng(400, 300))
     const res = await encodeVariants(image, {
