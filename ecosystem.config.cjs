@@ -32,10 +32,12 @@ const PG_SESSION_OPTIONS = [
   // 本站的连接, 不用 ALTER SYSTEM: 同一个 PG 上还有别的项目
   '-c jit=off'
 ].join(' ')
-// 只给 web 的语句时限: 一条语句连等锁最多 30 秒, 到点由库取消 (57014), 那个请求回 500。没有它的话, 事务外的
+// web 的语句时限: 一条语句连等锁最多 30 秒, 到点由库取消 (57014), 那个请求回 500。没有它的话, 事务外的
 // 语句能一直占着连接, 一个进程的池只有 20 条; 事务另有客户端的时限, 默认 5 秒。量过的最长的合法语句是删号的
-// 级联删除, 生产副本上 2.2 秒 (server/account/deleteAccount.ts), 要更久的操作拆成小批。cron 不带: 批量作业
-// 不按单条语句限时, 另有租约与停滞看门狗
+// 级联删除, 生产副本上 2.2 秒 (server/account/deleteAccount.ts), 要更久的操作拆成小批。
+// 生产的 postgresql.conf 给所有连接设了同样的 30 秒, 另有 lock_timeout 5 秒 (2026-12-26 实测), cron 与脚本
+// 在生产上也受它们限制。这里再写一份, 换库或重置库的配置之后 web 仍有上限; cron 不靠这里限时, 另有租约与
+// 停滞看门狗
 const PG_WEB_STATEMENT_TIMEOUT = '-c statement_timeout=30000'
 
 const commonEnv = {

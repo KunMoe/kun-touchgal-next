@@ -213,8 +213,8 @@ describe('每个进程的库连接上限', () => {
 describe('库连接的会话参数', () => {
   const shared = '-c client_connection_check_interval=2000 -c jit=off'
 
-  // 漏了哪个进程, 它超时的事务就会在库端留下等锁的后端, 上限之和不再管得住连接数。语句时限只给 web:
-  // cron 的批量作业不按单条语句限时
+  // 漏了哪个进程, 它超时的事务就会在库端留下等锁的后端, 上限之和不再管得住连接数。语句时限在这里只写给
+  // web, cron 受不受限由库自己的配置决定
   it('两个 app 都带着共用的参数, 语句时限只有 web 带', () => {
     stubCurrent('present')
     const optionsOf = (cron: 'true' | 'false') =>
