@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { kunTxDouble } from '~/prisma/__tests__/support/prismaDouble'
 
 const {
@@ -8,6 +8,7 @@ const {
   executeRawMock,
   deleteFileFromS3Mock,
   deleteFilesFromS3Mock,
+  purgeCloudflareCacheMock,
   isS3ObjectReferencedMock,
   withJobLeaseMock
 } = vi.hoisted(() => ({
@@ -17,6 +18,7 @@ const {
   executeRawMock: vi.fn(),
   deleteFileFromS3Mock: vi.fn(),
   deleteFilesFromS3Mock: vi.fn(),
+  purgeCloudflareCacheMock: vi.fn(),
   isS3ObjectReferencedMock: vi.fn(),
   withJobLeaseMock: vi.fn()
 }))
@@ -43,6 +45,11 @@ vi.mock('~/lib/s3', () => ({
   deleteFilesFromS3: deleteFilesFromS3Mock
 }))
 
+vi.mock('~/server/cdn/purgeCloudflareCache', () => ({
+  CF_PURGE_MAX_FILES: 100,
+  purgeCloudflareCache: purgeCloudflareCacheMock
+}))
+
 // 租约直接执行传入的任务体，聚焦 drain 逻辑本身; 用例可以中止 lease 模拟租约丢失
 vi.mock('~/server/jobs/lease', () => ({
   withJobLease: withJobLeaseMock
@@ -63,8 +70,15 @@ const flush = () => new Promise((resolve) => setImmediate(resolve))
 let lease: AbortController
 const progressMock = vi.fn()
 
+// 生产上资源与图片共用一个公开域名 (图床的取值见 vitest.config.ts 的基线)
+const PUBLIC_URL = 'https://image.kun.test'
+
+afterEach(() => vi.unstubAllEnvs())
+
 beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL', PUBLIC_URL)
   vi.mocked(kunLog).mockReset()
+  purgeCloudflareCacheMock.mockReset().mockResolvedValue({ status: 200 })
   outboxFindManyMock.mockReset().mockResolvedValue([])
   outboxDeleteManyMock.mockReset().mockResolvedValue(1)
   outboxUpdateManyMock.mockReset().mockResolvedValue(1)
@@ -428,6 +442,97 @@ describe('drainS3DeletionOutbox 合并删除', () => {
     expect(deleteFileFromS3Mock).not.toHaveBeenCalled()
     expect(outboxUpdateManyMock).not.toHaveBeenCalled()
     expect(result).toEqual({ deleted: 1, skippedReferenced: 0 })
+  })
+})
+
+describe('drainS3DeletionOutbox 清 CDN 缓存', () => {
+  const rowsOf = (...keys: string[]) =>
+    keys.map((s3_key, seq) => ({ s3_key, seq }))
+  const purgedUrls = () =>
+    purgeCloudflareCacheMock.mock.calls.flatMap(([files]) => files)
+
+  it('逐行删: 先删对象, 再清缓存, 最后删出箱行', async () => {
+    outboxFindManyMock.mockResolvedValue(rowsOf('k1'))
+
+    await drainS3DeletionOutbox()
+
+    expect(purgeCloudflareCacheMock).toHaveBeenCalledExactlyOnceWith([
+      `${PUBLIC_URL}/k1`
+    ])
+    expect(deleteFileFromS3Mock).toHaveBeenCalledBefore(
+      purgeCloudflareCacheMock
+    )
+    expect(purgeCloudflareCacheMock).toHaveBeenCalledBefore(
+      outboxDeleteManyMock
+    )
+  })
+
+  it('合并删: 同样的先后, 几个对象合成一次清除', async () => {
+    outboxFindManyMock.mockResolvedValue(rowsOf('k1', 'k2'))
+
+    await drainS3DeletionOutbox()
+
+    expect(purgeCloudflareCacheMock).toHaveBeenCalledExactlyOnceWith([
+      `${PUBLIC_URL}/k1`,
+      `${PUBLIC_URL}/k2`
+    ])
+    expect(deleteFilesFromS3Mock).toHaveBeenCalledBefore(
+      purgeCloudflareCacheMock
+    )
+    expect(purgeCloudflareCacheMock).toHaveBeenCalledBefore(
+      outboxDeleteManyMock
+    )
+  })
+
+  it('没删掉的对象不清: 仍被引用的、单个 key 失败的', async () => {
+    outboxFindManyMock.mockResolvedValue(rowsOf('k1', 'shared', 'bad'))
+    isS3ObjectReferencedMock.mockImplementation(
+      async (_db: unknown, key: string) => key === 'shared'
+    )
+    deleteFilesFromS3Mock.mockResolvedValue({
+      deleted: new Set(['k1']),
+      errorCodes: ['InternalError']
+    })
+    deleteFileFromS3Mock.mockRejectedValue(new Error('locked'))
+
+    await drainS3DeletionOutbox()
+
+    expect(purgedUrls()).toEqual([`${PUBLIC_URL}/k1`])
+  })
+
+  it('资源与图片的公开域名不同时两个地址都清', async () => {
+    vi.stubEnv(
+      'NEXT_PUBLIC_KUN_VISUAL_NOVEL_S3_STORAGE_URL',
+      'https://resource.kun.test'
+    )
+    outboxFindManyMock.mockResolvedValue(rowsOf('k1'))
+
+    await drainS3DeletionOutbox()
+
+    expect(purgedUrls()).toEqual([
+      'https://resource.kun.test/k1',
+      `${PUBLIC_URL}/k1`
+    ])
+  })
+
+  it('一次请求至多 100 个地址; 一批失败只记日志, 后面的照清, 出箱行照删', async () => {
+    const error = new Error('timeout')
+    const keys = Array.from({ length: 150 }, (_, i) => `k${i}`)
+    outboxFindManyMock.mockResolvedValue(rowsOf(...keys))
+    purgeCloudflareCacheMock.mockRejectedValueOnce(error)
+
+    const result = await drainS3DeletionOutbox()
+
+    expect(
+      purgeCloudflareCacheMock.mock.calls.map(([files]) => files.length)
+    ).toEqual([100, 50])
+    expect(kunLog).toHaveBeenCalledExactlyOnceWith(
+      'cdn.purge_failed',
+      { via: 's3_outbox', files: 100 },
+      error
+    )
+    expect(outboxUpdateManyMock).not.toHaveBeenCalled()
+    expect(result).toEqual({ deleted: 150, skippedReferenced: 0 })
   })
 })
 

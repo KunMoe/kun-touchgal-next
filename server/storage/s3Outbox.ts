@@ -2,9 +2,15 @@ import { or } from '@prisma/orm-postgres/orm-client'
 import { kunBigint, kunSql, kunTextArray } from '~/prisma/builder'
 import { prisma } from '~/prisma/index'
 import type { KunTx } from '~/prisma/index'
+import { kunS3PublicUrl } from '~/config/env.public'
 import { deleteFileFromS3, deleteFilesFromS3 } from '~/lib/s3'
 import { kunLog } from '~/lib/log.server'
+import {
+  CF_PURGE_MAX_FILES,
+  purgeCloudflareCache
+} from '~/server/cdn/purgeCloudflareCache'
 import { withJobLease, type JobLease } from '~/server/jobs/lease'
+import { imageUrlOfKey } from './imageObjects'
 import { isS3ObjectReferenced } from './references'
 
 // 一批合成一个 DeleteObjects 请求 (协议上限 1000 个 key)
@@ -63,6 +69,28 @@ const removeOutboxRow = (row: OutboxRow) =>
     .where({ s3_key: row.s3_key, seq: row.seq })
     .deleteAndCount()
 
+// 清掉已删对象在 CDN 上的副本: 对象存储的公开域名会把压缩包与图片缓存几十天, 不清的话拿着旧直链的
+// 人照样下载得到。只在对象删掉之后调: 反过来的话, 清完到删掉之间的请求会把它重新缓存。
+// 资源与图片在同一个桶里, 两个公开地址都取得到同一个对象 (生产上是同一个域名, 去重后只清一次)。
+// 不抛错, 失败只记日志、不留出箱行: Cloudflare 配错或故障时出箱照样要排空
+const purgeDeletedObjects = async (keys: string[]) => {
+  const urls = [
+    ...new Set(
+      keys.flatMap((key) => [`${kunS3PublicUrl()}/${key}`, imageUrlOfKey(key)])
+    )
+  ]
+  for (let i = 0; i < urls.length; i += CF_PURGE_MAX_FILES) {
+    const files = urls.slice(i, i + CF_PURGE_MAX_FILES)
+    await purgeCloudflareCache(files).catch((error) =>
+      kunLog(
+        'cdn.purge_failed',
+        { via: 's3_outbox', files: files.length },
+        error
+      )
+    )
+  }
+}
+
 const applyOutboxRow = async (row: OutboxRow): Promise<RowOutcome> => {
   try {
     const referenced = await isS3ObjectReferenced(prisma, row.s3_key)
@@ -72,6 +100,7 @@ const applyOutboxRow = async (row: OutboxRow): Promise<RowOutcome> => {
       kunLog('s3.outbox_row_skipped', { key: row.s3_key })
     } else {
       await deleteFileFromS3(row.s3_key)
+      await purgeDeletedObjects([row.s3_key])
     }
     await removeOutboxRow(row)
     return referenced ? 'referenced' : 'deleted'
@@ -135,6 +164,11 @@ const deleteBatch = async (
     return rows
   } finally {
     lease.progress()
+  }
+
+  // 清 CDN 排在删行之前：进程在这之间被杀，行还在，下一轮连同清 CDN 一起重做
+  if (deleted.size > 0) {
+    await purgeDeletedObjects([...deleted])
   }
 
   // 对象已经删掉，不看 signal：把这几行删完，免得下一轮重做。删不掉的行留给逐行处理

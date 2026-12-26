@@ -183,7 +183,11 @@ export const KUN_LOG_EVENTS = {
   // 上游答复了「拿不到」(Steam 代理的 success: false), 当作没有这个条目; reason 是上游给的原因。
   // 录样本时没见过这种应答, 它是不存在、锁区还是代理自己的故障还没核实, 所以记 warn
   'external.not_found': { level: 'warn', fields: ['source', 'id', 'reason'] },
-  'cdn.purge_failed': { level: 'warn', fields: ['via', 'status', 'files'] },
+  // CDN 上的旧副本没清掉, 会一直发到缓存过期 (对象存储的公开域名上约 83 天)。codes 是应答里的错误码
+  'cdn.purge_failed': {
+    level: 'warn',
+    fields: ['via', 'status', 'files', 'codes']
+  },
   // 中继的原始响应体不写: 里面可能带收件地址
   'email.send_failed': {
     level: 'error',

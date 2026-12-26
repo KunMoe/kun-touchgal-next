@@ -30,6 +30,10 @@ vi.mock('~/lib/s3', () => ({
   deleteFileFromS3: deleteFileFromS3Mock,
   deleteFilesFromS3: deleteFilesFromS3Mock
 }))
+vi.mock('~/server/cdn/purgeCloudflareCache', () => ({
+  CF_PURGE_MAX_FILES: 100,
+  purgeCloudflareCache: vi.fn(async () => ({ status: 200 }))
+}))
 vi.mock('~/lib/log.server', () => ({ kunLog: vi.fn() }))
 
 // 单消费者锁在 Redis 上, 与这里测的库语义无关: 直接执行任务体
