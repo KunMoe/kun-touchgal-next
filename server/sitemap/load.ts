@@ -6,13 +6,20 @@ import { buildKunSitemap } from './entries'
 import type { MetadataRoute } from 'next'
 
 const loadKunSitemap = async () => {
+  // 站点地图只收游客能看到的内容, 与游客打开详情页、会社页时的视角是同一个
+  const visibleGame = toGameWhere(PUBLIC_VISIBILITY)
   const [games, companies] = await Promise.all([
-    // 站点地图只收游客能看到的作品, 与游客打开详情页时的视角是同一个
     prisma.orm.public.game
-      .where(toGameWhere(PUBLIC_VISIBILITY))
+      .where(visibleGame)
       .select('unique_id', 'resource_update_time')
       .all(),
-    prisma.orm.public.game_company.select('id').all()
+    // 名下没有游客可见作品的会社不提交: 它的页面回 200, 列表却是空的, 可能被搜索引擎当成 soft 404
+    prisma.orm.public.game_company
+      .where((company) =>
+        company.game_relations.some((link) => link.game.some(visibleGame))
+      )
+      .select('id')
+      .all()
   ])
 
   return buildKunSitemap({

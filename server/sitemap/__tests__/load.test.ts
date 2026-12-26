@@ -50,7 +50,7 @@ describe('kunGetSitemap', () => {
     vi.useRealTimers()
   })
 
-  it('作品只按游客视角查, 两张表都只取站点地图要的列, 查到的行交给构造器', async () => {
+  it('作品按游客视角查, 会社只取名下有游客可见作品的, 都只取要用的列, 查到的行交给构造器', async () => {
     const kunGetSitemap = await loadKunGetSitemap()
 
     const sitemap = await kunGetSitemap()
@@ -62,6 +62,13 @@ describe('kunGetSitemap', () => {
     })
     expect(companyFindManyMock).toHaveBeenCalledTimes(1)
     expect(companyFindManyMock.mock.calls[0][0]).toStrictEqual({
+      where: {
+        game_relations: {
+          some: {
+            game: whereOf(kunModels.game, toGameWhere(PUBLIC_VISIBILITY))
+          }
+        }
+      },
       select: { id: true }
     })
     expect(sitemap).toContainEqual({
