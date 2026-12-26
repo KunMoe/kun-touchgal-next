@@ -297,7 +297,13 @@ export const CompanyDetailContainer: FC<Props> = ({
           <h2 className="mb-2 text-lg font-semibold">官网地址</h2>
           <div className="flex flex-wrap gap-2">
             {company.official_website.map((site, index) => (
-              <Link showAnchorIcon isExternal href={site} key={index}>
+              <Link
+                showAnchorIcon
+                isExternal
+                href={site}
+                key={index}
+                className="min-w-0 wrap-anywhere [&>svg]:shrink-0"
+              >
                 {site}
               </Link>
             ))}
