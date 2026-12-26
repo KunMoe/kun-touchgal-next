@@ -166,24 +166,6 @@ describe('KunForm 的接线', () => {
     expect(onSubmit).toHaveBeenCalledTimes(2)
   })
 
-  it('没有 reportError 的老浏览器: 照样弹文案, 不另抛错', async () => {
-    vi.stubGlobal('reportError', undefined)
-    const unhandled = vi.fn()
-    process.on('unhandledRejection', unhandled)
-    try {
-      wire({ onSubmit: () => Promise.reject(new Error('boom')) }).onSubmit(
-        submitEvent()
-      )
-      await settle()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-
-      expect(toast.error).toHaveBeenCalledWith('提交失败, 请稍后重试')
-      expect(unhandled).not.toHaveBeenCalled()
-    } finally {
-      process.off('unhandledRejection', unhandled)
-    }
-  })
-
   describe('输入法确认回车的兜底 (捕获阶段)', () => {
     class FakeInput {}
     class FakeTextarea {}

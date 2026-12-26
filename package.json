@@ -47,10 +47,10 @@
   },
   "license": "AGPL-3.0-only",
   "browserslist": [
-    "Chrome >= 93",
-    "Edge >= 93",
-    "Firefox >= 90",
-    "Safari >= 15.4",
+    "Chrome >= 111",
+    "Edge >= 111",
+    "Firefox >= 128",
+    "Safari >= 16.4",
     "not dead",
     "not op_mini all"
   ],

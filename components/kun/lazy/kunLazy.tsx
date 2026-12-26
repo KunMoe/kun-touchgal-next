@@ -103,11 +103,8 @@ export const kunLazy = <P extends object>(
           return
         }
         // 吞掉之后就没处查了: 模块求值时抛的错也走到这里, 网络面板里连一条失败的请求都没有。照未捕获
-        // 异常的路径报出去 (控制台、Next 的错误浮层)。browserslist 里最老的 Chrome 93 / Firefox 90
-        // 还没有 reportError
-        if (typeof reportError === 'function') {
-          reportError(error)
-        }
+        // 异常的路径报出去 (控制台、Next 的错误浮层)
+        reportError(error)
         setHasFailed(true)
       })
       return () => {
