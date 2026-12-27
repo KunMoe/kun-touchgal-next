@@ -168,11 +168,6 @@
       "count": 1
     }
   },
-  "components/company/Container.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
   "components/company/detail/Container.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
@@ -327,11 +322,6 @@
   "components/settings/user/Username.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
-    }
-  },
-  "components/tag/Container.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 3
     }
   },
   "components/tag/detail/Container.tsx": {

@@ -31,7 +31,9 @@ const pagedListContainers = [
   '../admin/moderation/Container.tsx',
   '../admin/rating/Container.tsx',
   '../admin/report/Container.tsx',
-  '../admin/resource/Container.tsx'
+  '../admin/resource/Container.tsx',
+  '../company/Container.tsx',
+  '../tag/Container.tsx'
 ]
 
 const fetchEffectPattern =
