@@ -235,16 +235,6 @@
       "count": 1
     }
   },
-  "components/message/MessageCard.tsx": {
-    "kun/inv-status-01": {
-      "count": 1
-    }
-  },
-  "components/message/MessageNav.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
   "components/message/chat/ChatContainer.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1

@@ -3,7 +3,11 @@
 import { KunButton } from '~/components/ui/Button'
 import { Tooltip } from '~/components/ui/Tooltip'
 import { Bell, BellRing } from 'lucide-react'
+import { usePathname } from 'next/navigation'
 import { useRouter } from '@bprogress/next/app'
+import { MESSAGE_REFRESH_INTERVAL_MS } from '~/constants/message'
+import { useKunRefreshOnVisible } from '~/hooks/useKunRefreshOnVisible'
+import { refreshKunUnread } from '~/store/session'
 
 interface AnimatedNotificationBellProps {
   hasUnreadMessages: boolean
@@ -15,6 +19,15 @@ export const UserMessageBell = ({
   setReadMessage
 }: AnimatedNotificationBellProps) => {
   const router = useRouter()
+  const pathname = usePathname()
+
+  // 进入 /message 下的页面不检查: 它们自己带回未读 (已读接口的应答或会话列表的首屏), 这里再取一次
+  // 会让刚点掉的红点先亮回来再灭
+  useKunRefreshOnVisible(
+    MESSAGE_REFRESH_INTERVAL_MS,
+    refreshKunUnread,
+    pathname.startsWith('/message') ? undefined : pathname
+  )
 
   const handleClickButton = () => {
     router.push('/message/notice')

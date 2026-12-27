@@ -15,6 +15,8 @@ import { kunDocumentTitle } from '~/utils/pageMetadata'
 import { useUserStore } from '~/store/userStore'
 import { applyUnreadSnapshot } from '~/store/session'
 import { useKunInfiniteList } from '~/hooks/useKunInfiniteList'
+import { useKunRefreshOnVisible } from '~/hooks/useKunRefreshOnVisible'
+import { CHAT_REFRESH_INTERVAL_MS } from '~/constants/message'
 import toast from 'react-hot-toast'
 import type {
   MessageUpdateData,
@@ -74,11 +76,29 @@ export const ChatContainer = ({
   const { insertLocal, patchLocal } = list
   const messages = useMemo(() => sortMessagesByTime(list.items), [list.items])
   const loading = list.status === 'loading'
+  // 对方最新的一条; 往上翻出更早的消息时不变
+  const latestIncomingId = useMemo(
+    () =>
+      list.items.reduce(
+        (latest, msg) =>
+          msg.sender.id === otherUser.id ? Math.max(latest, msg.id) : latest,
+        0
+      ),
+    [list.items, otherUser.id]
+  )
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const user = useUserStore((state) => state.user)
   const isAtBottomRef = useRef(true)
   // 加载更早的一页时记下滚动高度, 那一页落地后按增量把视口留在原来那条消息上
   const scrollAnchorRef = useRef<number | null>(null)
+
+  // 后台刷新拿第 1 页换掉整份列表: 已经翻出更早的消息、或正在取更早的一页时不刷, 否则翻出来的历史
+  // 没了、视口跳走
+  useKunRefreshOnVisible(CHAT_REFRESH_INTERVAL_MS, () => {
+    if (list.loadedPage === 1 && !loading) {
+      list.refresh({ background: true })
+    }
+  })
 
   const scrollToBottom = useCallback(() => {
     const container = scrollContainerRef.current
@@ -112,7 +132,7 @@ export const ChatContainer = ({
     }
   }, [list.loadedPage])
 
-  // 进入会话时停在底部; 之后消息变了 (后退回来补取到的), 原来停在底部的仍停在底部, 往上翻着的不动
+  // 进入会话时停在底部; 之后消息变了 (后退或切回来补取到的), 原来停在底部的仍停在底部, 往上翻着的不动
   useLayoutEffect(() => {
     if (isAtBottomRef.current) {
       scrollToBottom()
@@ -159,6 +179,7 @@ export const ChatContainer = ({
     document.title = kunDocumentTitle(`与${otherUser.name}的私聊`)
   }, [otherUser.name])
 
+  // 进入会话时标一次已读, 补取到对方的新消息之后再标一次
   useEffect(() => {
     const markAsRead = async () => {
       const response = await kunFetchPut<
@@ -169,7 +190,7 @@ export const ChatContainer = ({
       }
     }
     markAsRead()
-  }, [conversationId])
+  }, [conversationId, latestIncomingId])
 
   return (
     <Card className="h-[calc(100vh-200px)] min-h-[500px]">

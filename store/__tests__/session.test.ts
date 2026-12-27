@@ -238,6 +238,46 @@ describe('登入、登出与换号的代次', () => {
   })
 })
 
+// 顶栏的铃铛在切回页面与换页时调
+describe('refreshKunUnread', () => {
+  it('取一次未读并落地; 失败时留着原来的状态', async () => {
+    const s = await load()
+    s.reconcileKunSession({ user: A, unread: snapshot(100, false) })
+
+    kunFetchGetMock.mockResolvedValue(snapshot(200, true))
+    s.refreshKunUnread()
+    expect(kunFetchGetMock.mock.calls).toEqual([['/message/unread']])
+    await vi.waitFor(() => expect(s.unread()).toEqual(snapshot(200, true)))
+
+    kunFetchGetMock.mockResolvedValue('网络连接失败, 请检查网络后重试')
+    s.refreshKunUnread()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(s.unread()).toEqual(snapshot(200, true))
+  })
+
+  it('在途时换了账号或登出: 晚到的应答丢弃', async () => {
+    const s = await load()
+    const pending: ((value: UnreadSnapshot) => void)[] = []
+    kunFetchGetMock.mockImplementation(
+      () => new Promise((resolve) => pending.push(resolve))
+    )
+    s.reconcileKunSession({ user: A, unread: snapshot(100, false) })
+
+    s.refreshKunUnread()
+    s.reconcileKunSession({ user: B, unread: snapshot(110, false) })
+    pending[0](snapshot(200, true, true))
+    await Promise.resolve()
+    expect(s.unread()).toEqual(snapshot(110, false))
+
+    s.refreshKunUnread()
+    s.endKunClientSession()
+    pending[1](snapshot(300, true, true))
+    await Promise.resolve()
+    expect(s.unread()).toEqual(snapshot(0, false))
+  })
+})
+
 describe('同一文档里再次收到服务端会话', () => {
   it('同一账号: 以服务端快照覆盖 user (刷新自愈)', async () => {
     const s = await load()

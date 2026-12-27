@@ -9,6 +9,8 @@ import { ConversationCard } from './ConversationCard'
 import { kunFetchGet } from '~/utils/kunFetch'
 import { applyUnreadSnapshot } from '~/store/session'
 import { useKunPagedList } from '~/hooks/useKunPagedList'
+import { useKunRefreshOnVisible } from '~/hooks/useKunRefreshOnVisible'
+import { CHAT_REFRESH_INTERVAL_MS } from '~/constants/message'
 import type { KunListQuery } from '~/utils/list/kunListMachine'
 import type { Conversation } from '~/types/api/conversation'
 import type { UnreadSnapshot } from '~/types/api/message'
@@ -46,6 +48,10 @@ export const ConversationList = ({
     fetchPage: fetchConversationPage
   })
   const loading = list.status === 'loading'
+
+  useKunRefreshOnVisible(CHAT_REFRESH_INTERVAL_MS, () =>
+    list.refresh({ background: true })
+  )
 
   useEffect(() => {
     applyUnreadSnapshot(initialUnread)

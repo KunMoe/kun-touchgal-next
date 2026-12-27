@@ -1,16 +1,22 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { KunLoading } from '~/components/kun/Loading'
 import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import { MessageCard } from './MessageCard'
-import { kunFetchDelete, kunFetchGet } from '~/utils/kunFetch'
+import { kunFetchDelete, kunFetchGet, kunFetchPut } from '~/utils/kunFetch'
 import { KunNull } from '~/components/kun/Null'
-import { MESSAGE_TYPE } from '~/constants/message'
+import {
+  MESSAGE_REFRESH_INTERVAL_MS,
+  MESSAGE_STATUS,
+  MESSAGE_TYPE
+} from '~/constants/message'
 import toast from 'react-hot-toast'
 import { KunPagination } from '~/components/kun/Pagination'
 import { Trash2 } from 'lucide-react'
 import { useKunPagedList } from '~/hooks/useKunPagedList'
+import { useKunRefreshOnVisible } from '~/hooks/useKunRefreshOnVisible'
+import { applyUnreadSnapshot } from '~/store/session'
 import type { Message } from '~/types/api/message'
 import { KunButton } from '~/components/ui/Button'
 
@@ -38,16 +44,43 @@ const fetchMessagePage = async (query: MessageQuery) => {
     : { items: response.messages, total: response.total }
 }
 
-export const MessageContainer = ({ initialMessages, total, type }: Props) => {
+const readAllMessage = async () => {
+  const res = await kunFetchPut('/message/read')
+  if (typeof res === 'string') {
+    toast.error(res)
+  } else {
+    applyUnreadSnapshot(res)
+  }
+}
+
+const MessageList = ({ initialMessages, total, type }: Props) => {
   const currentType = type ?? ''
   const list = useKunPagedList<Message, MessageQuery>({
     query: { page: 1, limit: 30, type: currentType },
     initial: { items: initialMessages, total },
+    // 后退回来时载荷是离开前的, 下面的已读请求却会把这期间的新通知一并标掉
+    refreshOnRestore: true,
     getId: (msg) => msg.id,
     fetchPage: fetchMessagePage
   })
   const loading = list.status === 'loading'
   const [clearing, setClearing] = useState(false)
+  const { items } = list
+
+  useKunRefreshOnVisible(MESSAGE_REFRESH_INTERVAL_MS, () =>
+    list.refresh({ background: true })
+  )
+
+  // 进入页面即全部已读 (不分类型)。之后取回的列表里又有未读的才再发一次: 等列表到了再发, 新来的才以
+  // 「新消息」显示; 停在别的页或别的类型、看不到新通知时不发, 红点留着
+  useEffect(() => {
+    if (
+      items === initialMessages ||
+      items.some((msg) => msg.status === MESSAGE_STATUS.unread)
+    ) {
+      void readAllMessage()
+    }
+  }, [items, initialMessages])
 
   const handleClearReadMessages = async () => {
     try {
@@ -122,3 +155,9 @@ export const MessageContainer = ({ initialMessages, total, type }: Props) => {
     </div>
   )
 }
+
+// 已经在通知页时再点铃铛或「全部消息」, 页面会重取首屏, 但列表只在挂载时收 initial。铃铛一点红点就灭,
+// 列表却停在原来那一页, 新通知就没人看见了: 首屏换了最新的一条就重新挂载
+export const MessageContainer = (props: Props) => (
+  <MessageList key={props.initialMessages[0]?.id ?? 0} {...props} />
+)

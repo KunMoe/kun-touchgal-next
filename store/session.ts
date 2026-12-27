@@ -49,7 +49,7 @@ const resetUnread = () => {
 }
 
 // 站内登入、登出与换号的代次。发出之后要等一阵才落地的结果 (顶栏等懒块的首屏会话与会话回查、
-// 登入后补取的未读) 落地前比一下: 等待期间换过账号或登出过就丢弃, 不把新账号盖回旧账号、
+// 补取的未读) 落地前比一下: 等待期间换过账号或登出过就丢弃, 不把新账号盖回旧账号、
 // 不把刚登入的会话按旧的 401 登出、不把上一账号的未读落到新账号上
 let kunSessionEpoch = 0
 export const getKunSessionEpoch = () => kunSessionEpoch
@@ -101,16 +101,22 @@ export const keepKunStoredSession = () => {
   }
 }
 
-// 登录、2FA 第二步与注册共用。这三个接口不带未读, 登入后补取一次
-export const signInKunSession = (user: UserState) => {
-  const epoch = ++kunSessionEpoch
-  resetUnread()
-  kunUserStore.setState({ status: 'authenticated', user })
+// 补取未读: 登入之后一次, 之后由顶栏的铃铛在切回页面与换页时按间隔调。失败就留着原来的状态
+export const refreshKunUnread = () => {
+  const epoch = kunSessionEpoch
   void kunFetchGet('/message/unread').then((res) => {
     if (typeof res !== 'string' && epoch === kunSessionEpoch) {
       applyUnreadSnapshot(res)
     }
   })
+}
+
+// 登录、2FA 第二步与注册共用。这三个接口不带未读, 登入后补取一次
+export const signInKunSession = (user: UserState) => {
+  kunSessionEpoch++
+  resetUnread()
+  kunUserStore.setState({ status: 'authenticated', user })
+  refreshKunUnread()
 }
 
 // 所有登出路径的客户端清理 (导航与提示在 hooks/useKunSession.ts)。分级偏好随会话重置

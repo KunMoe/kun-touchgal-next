@@ -1,14 +1,10 @@
 'use client'
 
-import { useEffect } from 'react'
-import { kunFetchPut } from '~/utils/kunFetch'
 import { KunLinkButton } from '~/components/ui/LinkButton'
 import { Card, CardBody } from '~/components/ui/Card'
 import { AtSign, Bell, Globe, MessageSquare, UserPlus } from 'lucide-react'
 import { usePathname } from 'next/navigation'
-import toast from 'react-hot-toast'
 import { useMessageStore } from '~/store/messageStore'
-import { applyUnreadSnapshot } from '~/store/session'
 
 const notificationSubTypes = [
   { type: 'notice', label: '全部消息', icon: Bell, href: '/message/notice' },
@@ -43,22 +39,6 @@ export const MessageNav = () => {
   const hasUnreadConversation = useMessageStore(
     (state) => state.hasUnreadConversation
   )
-
-  useEffect(() => {
-    if (!isNotificationSection) {
-      return
-    }
-
-    const readAllMessage = async () => {
-      const res = await kunFetchPut('/message/read')
-      if (typeof res === 'string') {
-        toast.error(res)
-      } else {
-        applyUnreadSnapshot(res)
-      }
-    }
-    readAllMessage()
-  }, [isNotificationSection])
 
   return (
     <Card className="w-full lg:w-1/4">

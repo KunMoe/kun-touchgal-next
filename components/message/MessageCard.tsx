@@ -13,7 +13,7 @@ import {
   ThumbsUp,
   Users
 } from 'lucide-react'
-import { MESSAGE_TYPE_MAP } from '~/constants/message'
+import { MESSAGE_STATUS, MESSAGE_TYPE_MAP } from '~/constants/message'
 import { KunAvatar } from '~/components/kun/floating-card/KunAvatar'
 import type { Message } from '~/types/api/message'
 
@@ -93,7 +93,7 @@ export const MessageCard = ({ msg }: Props) => {
             <KunTimeAgo date={msg.created} />
           </span>
         </div>
-        {msg.status === 0 ? (
+        {msg.status === MESSAGE_STATUS.unread ? (
           <Chip color="danger" size="sm">
             新消息
           </Chip>
