@@ -21,6 +21,7 @@ import {
   readGameTabTargets
 } from '~/utils/game/gameLink'
 import { canRestoreResourceView } from '~/components/game/resource/resourceView'
+import { kunRetryChunkLoad } from '~/utils/kunChunkLoad'
 import { kunScrollBehavior } from '~/utils/kunMotion'
 import type { GameIntroduction } from '~/types/api/game'
 import type { GameTabKey } from '~/utils/game/gameLink'
@@ -36,7 +37,7 @@ interface GameHeaderProps {
 const loadResourceTab = () => import('~/components/game/resource/ResourceTab')
 
 const ResourceTab = dynamic(
-  () => loadResourceTab().then((mod) => mod.ResourceTab),
+  () => kunRetryChunkLoad(loadResourceTab).then((mod) => mod.ResourceTab),
   {
     ssr: false,
     loading: () => (
@@ -47,9 +48,9 @@ const ResourceTab = dynamic(
 
 const CommentTab = dynamic(
   () =>
-    import('~/components/game/comment/CommentTab').then(
-      (mod) => mod.CommentTab
-    ),
+    kunRetryChunkLoad(
+      () => import('~/components/game/comment/CommentTab')
+    ).then((mod) => mod.CommentTab),
   {
     ssr: false,
     loading: () => <KunLoading className="min-h-64" hint="正在加载讨论版..." />
@@ -58,7 +59,9 @@ const CommentTab = dynamic(
 
 const RatingTab = dynamic(
   () =>
-    import('~/components/game/rating/RatingTab').then((mod) => mod.RatingTab),
+    kunRetryChunkLoad(() => import('~/components/game/rating/RatingTab')).then(
+      (mod) => mod.RatingTab
+    ),
   {
     ssr: false,
     loading: () => (

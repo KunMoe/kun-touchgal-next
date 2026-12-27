@@ -53,9 +53,9 @@ describe('资源 tab 预热命中 dynamic 且不出 fallback', () => {
     )
   })
 
-  it('dynamic 与挂载预热都调用 loadResourceTab()', () => {
+  it('dynamic 与挂载预热都用 loadResourceTab', () => {
     expect(tabsSource).toMatch(
-      /const ResourceTab = dynamic\(\s*\(\) => loadResourceTab\(\)/
+      /const ResourceTab = dynamic\(\s*\(\) => kunRetryChunkLoad\(loadResourceTab\)/
     )
     expect(tabsSource).toMatch(
       /useEffect\(\(\) => \{\s*void loadResourceTab\(\)\s*\}, \[\]\)/
@@ -71,6 +71,20 @@ describe('资源 tab 预热命中 dynamic 且不出 fallback', () => {
     expect(mounts.length).toBeGreaterThan(0)
     expect(wrapped).toHaveLength(mounts.length)
   })
+})
+
+// 分块没取到时抛给 app/error.tsx, 整页 (封面、简介、别的 tab) 换成错误卡
+describe('懒加载 tab 的分块没取到先重取', () => {
+  it.each(['ResourceTab', 'CommentTab', 'RatingTab'])(
+    '%s 的 loader 经 kunRetryChunkLoad',
+    (name) => {
+      expect(tabsSource).toMatch(
+        new RegExp(
+          `const ${name} = dynamic\\(\\s*\\(\\) =>\\s*kunRetryChunkLoad\\(`
+        )
+      )
+    }
+  )
 })
 
 // 换 tab 会把 #game-detail-tabs 滚到视口顶端, 那里是吸顶的顶栏: 不留出它的高度,

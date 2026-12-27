@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { buttons } = vi.hoisted(() => ({
   buttons: [] as { children?: unknown; onPress?: () => void }[]
@@ -31,6 +31,10 @@ beforeEach(() => {
   buttons.length = 0
 })
 
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
 describe('app/error', () => {
   it('「重试」接的是 retry (重新取数), 不是只清掉错误的 reset', () => {
     const retry = vi.fn()
@@ -43,6 +47,23 @@ describe('app/error', () => {
 
     expect(retry).toHaveBeenCalledTimes(1)
     expect(reset).not.toHaveBeenCalled()
+  })
+
+  // React.lazy 记住了分块的失败, retry 重新渲染抛的还是同一个错: 网络恢复之后「重试」照样无效
+  it('分块没取到时「重试」刷新整页, 错误卡不显示分块地址', () => {
+    const retry = vi.fn()
+    const reload = vi.fn()
+    const error = new Error('Failed to load chunk /_next/static/chunks/a.js')
+    error.name = 'ChunkLoadError'
+    const html = renderToString(createElement(RouteError, { error, retry }))
+
+    vi.stubGlobal('window', { location: { reload } })
+    findRetryButton()?.onPress?.()
+
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(retry).not.toHaveBeenCalled()
+    expect(html).toContain('页面资源加载失败, 请重试')
+    expect(html).not.toContain('/_next/static')
   })
 
   it('页面自己渲染的错误卡没有 retry, 不显示「重试」', () => {
