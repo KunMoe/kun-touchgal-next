@@ -41,7 +41,8 @@ export const VideoInsertButton = ({ call }: VideoInsertButtonProps) => {
       <PopoverTrigger>
         <KunButton isIconOnly variant="light" aria-label="插入视频">
           <Tooltip content="插入视频" offset={16}>
-            <Video className="size-6" />
+            {/* 停靠点是外面的按钮: 盖掉 Tooltip 给触发器补的 tabIndex 0 */}
+            <Video tabIndex={-1} className="size-6" />
           </Tooltip>
         </KunButton>
       </PopoverTrigger>

@@ -28,11 +28,12 @@ export const KunSpinnerRings = ({
   </div>
 )
 
-// 读屏名用中文 (v2 缺省是英文 Loading; 站点的 react-aria 文案也固定为中文)
+// 纯装饰, 对读屏隐藏: 「在加载」由旁边的文字或所在的控件说明。v2 把名字写在没有 role 的 div 上,
+// ARIA 不许给它命名, 读屏也不读。KunButton 在途时的读屏名在它自己的 progressbar 上
 export const Spinner = (props: SpinnerProps) => {
   const slots = kunSpinnerSlots(props)
   return (
-    <div aria-label="加载中" className={slots.base}>
+    <div aria-hidden="true" className={slots.base}>
       <KunSpinnerRings slots={slots} />
     </div>
   )

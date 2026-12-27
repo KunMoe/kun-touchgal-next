@@ -153,6 +153,7 @@ export const Report = ({ initialReports, total, title, targetType }: Props) => {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">{title}</h1>
       <Tabs
+        aria-label="处理状态"
         selectedKey={query.tab}
         onSelectionChange={(key) =>
           list.setQuery({ tab: key.toString() as ReportTab })

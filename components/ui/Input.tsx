@@ -19,7 +19,7 @@ export const Input = (props: InputProps) => {
   const { startContent, endContent, isReadOnly } = props
 
   // 清除钮: v2 的 usePress + 不进 Tab 序 (Esc 是键盘上的清除方式)。按完把焦点放回输入框。
-  // 读屏名用中文 (v2 是英文的 clear input; 站点是中文界面, spinner 也已改成「加载中」)
+  // 读屏名用中文 (v2 是英文的 clear input; 站点是中文界面, KunButton 在途时的读屏名也是「加载中」)
   const { pressProps } = usePress({
     isDisabled: field.isDisabled || !!isReadOnly,
     onPress: () => {

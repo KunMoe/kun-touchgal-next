@@ -339,6 +339,7 @@ export const ResourceTabs = ({
 
   return (
     <Tabs
+      aria-label="资源分区"
       selectedKey={selectedSection}
       onSelectionChange={(key) => setSelectedSection(key as ResourceSection)}
       className="mb-4"

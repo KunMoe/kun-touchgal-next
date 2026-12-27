@@ -28,7 +28,7 @@ export interface SnippetProps {
   className?: string
 }
 
-// 复制钮的读屏名与提示文案是适配层自己写的名字, 用中文 (同 Spinner 的「加载中」、Chip 关闭钮的「移除」);
+// 复制钮的读屏名与提示文案是适配层自己写的名字, 用中文 (同 KunButton 在途时的「加载中」、Chip 关闭钮的「移除」);
 // v2 的 "Copy to clipboard" 是库的英文默认值, 不是站点的选择
 const COPY_LABEL = '复制到剪贴板'
 

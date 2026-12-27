@@ -43,7 +43,8 @@ export const LinkInsertButton = ({ call }: LinkInsertButtonProps) => {
       <PopoverTrigger>
         <KunButton isIconOnly variant="light" aria-label="插入链接">
           <Tooltip content="插入链接" offset={16}>
-            <Link2 className="size-6" />
+            {/* 停靠点是外面的按钮: 盖掉 Tooltip 给触发器补的 tabIndex 0 */}
+            <Link2 tabIndex={-1} className="size-6" />
           </Tooltip>
         </KunButton>
       </PopoverTrigger>

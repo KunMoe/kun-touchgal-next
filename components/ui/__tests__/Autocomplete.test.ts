@@ -178,7 +178,7 @@ describe('Autocomplete 的服务端标记 (关着)', () => {
       })
     )
     expect(html.slice(html.indexOf(loading))).toMatch(
-      /^<button [^>]*><div aria-label="加载中"/
+      /^<button [^>]*><div aria-hidden="true"/
     )
   })
 })

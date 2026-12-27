@@ -195,6 +195,7 @@ export const GameHeaderTabs = ({ id, vndbId, uid, intro }: GameHeaderProps) => {
   return (
     <div ref={tabsRef} id="game-detail-tabs" className="scroll-mt-16">
       <Tabs
+        aria-label="游戏详情"
         className="w-full my-6 overflow-hidden shadow-medium rounded-large"
         fullWidth={true}
         defaultSelectedKey="introduction"
