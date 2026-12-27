@@ -19,7 +19,7 @@ import type { AvatarProps } from './Avatar'
 // 默认, 不用写。v2 不替头像补 name, 这里也不补
 export interface UserAvatarProps extends Omit<
   AvatarProps,
-  'as' | 'onClick' | 'onMouseEnter' | 'onFocus'
+  'as' | 'tabIndex' | 'onClick' | 'onMouseEnter' | 'onFocus'
 > {
   classNames?: { base?: string }
 }
@@ -29,6 +29,8 @@ export interface UserProps {
   description?: ReactNode
   className?: string
   avatarProps?: UserAvatarProps
+  // 只用来退出 Tab 序列: 盖掉 Tooltip 给触发器补的 0
+  tabIndex?: -1
   onClick?: MouseEventHandler<HTMLDivElement>
   onMouseEnter?: MouseEventHandler<HTMLDivElement>
   onFocus?: FocusEventHandler<HTMLDivElement>
@@ -50,10 +52,11 @@ export const User = ({
     ...avatar
   } = avatarProps ?? {}
 
-  // tabIndex 照 v2 写在其余属性之前, 让 Tooltip 克隆触发器时塞进来的 tabIndex 盖掉它: Tooltip 照 v2
-  // 给触发器补 tabIndex 0 (见 Tooltip.tsx), KunUser 的 User 因此是 tabindex="0"、可以 Tab 到并由焦点
-  // 打开名片, 其余调用点是 -1, 与 v2 实测相同。其余属性 (KunUser 的事件、Tooltip 克隆上来的 ref、
-  // 指针 / 焦点 / 键盘事件与 aria-describedby) 落在根元素上
+  // tabIndex 照 v2 写在其余属性之前, 让 Tooltip 克隆触发器时塞进来的 tabIndex 盖掉它 (Tooltip 照 v2
+  // 给触发器补 tabIndex 0, 见 Tooltip.tsx)。直接当触发器的只有卡片链接里的 KunUser, 它自己写了 -1、
+  // 不进 Tab 序列; 独立的 KunUser 外面是一个链接, 停靠点是那个链接。所以现有调用点都是 -1。
+  // 其余属性 (KunUser 的事件、Tooltip 克隆上来的 ref、指针 / 焦点 / 键盘事件与 aria-describedby)
+  // 落在根元素上
   return (
     <div tabIndex={-1} className={cn(SLOTS.base, className)} {...rest}>
       <Avatar {...avatar} className={cn(classNames?.base, avatarClassName)} />

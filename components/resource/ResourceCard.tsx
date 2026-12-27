@@ -64,6 +64,7 @@ export const ResourceCard = ({ resource, openOnNewTab = false }: Props) => {
         <div className="mt-auto flex items-end justify-between gap-3 pt-1">
           <div className="min-w-0">
             <KunUser
+              isInsideLink
               user={resource.user}
               userProps={{
                 name: resource.user.name,

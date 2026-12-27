@@ -20,6 +20,7 @@ import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { RatingLikeButton } from './RatingLike'
 import { useUserStore } from '~/store/userStore'
 import { can } from '~/constants/permission'
+import { cn } from '~/utils/cn'
 import toast from 'react-hot-toast'
 import { kunFetchDelete, kunFetchPost } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
@@ -142,7 +143,12 @@ export const RatingCard = memo(function RatingCard({
   return (
     <Card className="w-full">
       <CardHeader className="flex items-start justify-between gap-2 pb-0">
-        <div className="ml-1">
+        <div
+          className={cn(
+            'ml-1',
+            isPending && 'flex flex-wrap items-center gap-2'
+          )}
+        >
           <KunUser
             user={rating.user}
             userProps={{
@@ -168,18 +174,6 @@ export const RatingCard = memo(function RatingCard({
                   >
                     {KUN_GALGAME_RATING_PLAY_STATUS_MAP[rating.playStatus]}
                   </Chip>
-                  {isPending && (
-                    <Tooltip content="审核中，仅你和管理员可见">
-                      <Chip
-                        color="warning"
-                        variant="flat"
-                        size="sm"
-                        className="h-5 px-1.5"
-                      >
-                        待审核
-                      </Chip>
-                    </Tooltip>
-                  )}
                 </span>
               ),
               avatarProps: {
@@ -188,6 +182,18 @@ export const RatingCard = memo(function RatingCard({
               }
             }}
           />
+          {isPending && (
+            <Tooltip content="审核中，仅你和管理员可见">
+              <Chip
+                color="warning"
+                variant="flat"
+                size="sm"
+                className="h-5 px-1.5"
+              >
+                待审核
+              </Chip>
+            </Tooltip>
+          )}
         </div>
         <div
           className={`flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-default-100 dark:bg-default-50/10 ${getScoreColor(rating.overall)}`}

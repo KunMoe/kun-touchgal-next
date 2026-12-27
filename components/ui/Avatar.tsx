@@ -26,6 +26,8 @@ export interface AvatarProps {
   isBordered?: boolean
   showFallback?: boolean
   className?: string
+  // 只用来退出 Tab 序列: 盖掉 Tooltip 给触发器补的 0
+  tabIndex?: -1
   onClick?: MouseEventHandler<HTMLElement>
   onMouseEnter?: MouseEventHandler<HTMLElement>
   onFocus?: FocusEventHandler<HTMLElement>
@@ -69,7 +71,7 @@ export const Avatar = ({
     )
   }
 
-  // 其余属性 (KunAvatar 的事件、Tooltip / v2 DropdownTrigger 克隆上来的 ref 与触发器属性) 落在根元素上
+  // 其余属性 (KunAvatar 的事件与 tabIndex、Tooltip / v2 DropdownTrigger 克隆上来的 ref 与触发器属性) 落在根元素上
   return (
     <Component
       tabIndex={canBeFocused ? 0 : -1}

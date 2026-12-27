@@ -17,6 +17,7 @@ export const ConversationCard = ({ conversation }: Props) => {
     >
       <CardBody className="flex flex-row items-center gap-4">
         <KunAvatar
+          isInsideLink
           uid={conversation.otherUser.id}
           avatarProps={{
             src: conversation.otherUser.avatar,

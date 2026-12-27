@@ -67,6 +67,7 @@ export const MessageCard = ({ msg }: Props) => {
       <CardBody className="flex flex-row items-center gap-4">
         {msg.sender ? (
           <KunAvatar
+            isInsideLink
             uid={msg.sender.id}
             avatarProps={{
               src: msg.sender.avatar,

@@ -25,14 +25,14 @@ describe('User 的服务端标记', () => {
     )
   })
 
-  // Tooltip 克隆触发器时塞进来的 tabIndex 与 aria-describedby 都要落到根元素上, 盖过默认的 -1
-  // (KunUser 的 User 因此可以 Tab 到); 属性类型里没有它们, 所以这里绕过类型传
+  // Tooltip 克隆触发器时塞进来的 tabIndex 与 aria-describedby 都要落到根元素上, 盖过默认的 -1;
+  // 属性类型里没有 0 与 aria-describedby, 所以这里绕过类型传
   it('展开进来的 tabIndex 盖过默认值, 其余属性落在根元素上', () => {
     const markup = html({
       name: 'kun',
       tabIndex: 0,
       'aria-describedby': 'tip'
-    } as UserProps)
+    } as unknown as UserProps)
     expect(markup).toMatch(/^(<link [^>]*>)?<div tabindex="0" /)
     expect(markup).toMatch(/^(<link [^>]*>)?<div [^>]*aria-describedby="tip"/)
   })

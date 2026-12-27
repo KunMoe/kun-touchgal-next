@@ -64,8 +64,9 @@ const UserCard = () => (
   </div>
 )
 
-// KunUser (components/kun/floating-card/KunUser.tsx) 套在 KunUserCardTooltip 里: 名片在提示第一次打开时
-// 才请求 (content 先是 null)。头像的 name / alt 是 KunUser 算出来的首字, className 是它写死的那一串
+// KunUser (components/kun/floating-card/KunUser.tsx) 独立出现时的样子: 套在 KunUserCardTooltip 里的一个
+// 链接, 焦点环在链接上。名片在提示第一次打开时才请求 (content 先是 null)。头像的 name / alt 是 KunUser
+// 算出来的首字, className 是它写死的那一串
 const KunUserCell = ({ src }: { src?: string }) => {
   const [isCardRequested, setIsCardRequested] = useState(false)
 
@@ -84,21 +85,24 @@ const KunUserCell = ({ src }: { src?: string }) => {
         content: ['bg-background/70 backdrop-blur-md']
       }}
     >
-      <User
-        name="鲲"
-        description="已发布资源 3 个"
-        onClick={noop}
-        onMouseEnter={noop}
-        onFocus={noop}
-        avatarProps={{
-          name: '鲲',
-          alt: '鲲',
-          className:
-            'transition-transform duration-200 cursor-pointer shrink-0 hover:scale-110',
-          src
-        }}
-        className="cursor-pointer"
-      />
+      <Link
+        href="/"
+        prefetch={false}
+        className="inline-flex rounded-(--heroui-radius-small) focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+      >
+        <User
+          name="鲲"
+          description="已发布资源 3 个"
+          avatarProps={{
+            name: '鲲',
+            alt: '鲲',
+            className:
+              'transition-transform duration-200 cursor-pointer shrink-0 hover:scale-110',
+            src
+          }}
+          className="cursor-pointer"
+        />
+      </Link>
     </Tooltip>
   )
 }
