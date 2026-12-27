@@ -27,7 +27,7 @@ export const HomeHero = () => {
                 <h1 className="py-1 text-3xl font-bold text-transparent xl:text-4xl bg-gradient-to-r from-primary-500 to-secondary-500 bg-clip-text">
                   一站式 Galgame 文化社区！
                 </h1>
-                <p className="text-md text-default-600">
+                <p className="text-base text-default-600">
                   免费, 高质量的 Galgame 资源下载站
                 </p>
               </div>

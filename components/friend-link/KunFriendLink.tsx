@@ -30,7 +30,7 @@ export const KunFriendLink = () => {
             rel="noopener"
             className={FRIEND_CARD_CLASS_NAME}
           >
-            <div className="relative flex w-full flex-auto flex-col place-content-inherit align-items-inherit h-auto break-words text-left subpixel-antialiased p-0 overflow-visible">
+            <div className="relative flex w-full flex-auto flex-col h-auto break-words text-left subpixel-antialiased p-0 overflow-visible">
               <div className="flex justify-center w-full pt-4">
                 {/* 有宽高的 img 加载失败时即使 alt="" 也显示破图图标, 背景图失败只留空白 */}
                 <div
@@ -40,7 +40,7 @@ export const KunFriendLink = () => {
               </div>
             </div>
             {/* text-center 补回原 <button> 的 UA 默认居中 */}
-            <div className="p-3 h-auto w-full overflow-hidden color-inherit subpixel-antialiased rounded-b-large flex flex-col items-center pt-4 pb-6 text-center">
+            <div className="p-3 h-auto w-full overflow-hidden subpixel-antialiased rounded-b-large flex flex-col items-center pt-4 pb-6 text-center">
               <h4 className="font-bold text-lg">{friend.name}</h4>
               <p className="mt-1 text-sm text-center text-default-500 line-clamp-4">
                 {friend.label}

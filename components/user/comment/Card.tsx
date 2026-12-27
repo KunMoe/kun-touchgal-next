@@ -29,7 +29,7 @@ export const UserCommentCard = ({ comment }: Props) => {
         <p>{comment.content}</p>
 
         <div className="flex items-center justify-between text-default-500">
-          <span className="text-sm text-muted-foreground">
+          <span className="text-sm">
             发布于 <KunTimeAgo date={comment.created} />
           </span>
 

@@ -23,7 +23,7 @@ export const RatingDistributionChart = ({ data }: Props) => {
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart
-        className="[&_.recharts-surface]:outline-0 [&_.recharts-surface]:focus-visible:outline-2 [&_.recharts-surface]:focus-visible:outline-red"
+        className="[&_.recharts-surface]:outline-0 [&_.recharts-surface]:focus-visible:outline-2 [&_.recharts-surface]:focus-visible:outline-danger"
         data={data}
         margin={{ left: 4, right: 4, top: 8 }}
       >

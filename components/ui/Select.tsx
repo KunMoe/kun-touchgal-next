@@ -146,7 +146,7 @@ export const kunSelectItems = <V extends string | number>(
     >
       {option.description ? (
         <div className="flex flex-col">
-          <span className="text">{option.label}</span>
+          <span>{option.label}</span>
           <span className="text-sm text-default-500">{option.description}</span>
         </div>
       ) : (

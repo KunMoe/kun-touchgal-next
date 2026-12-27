@@ -114,7 +114,7 @@ export const GameHeaderInfo = ({
                     name: game.user.name.charAt(0).toUpperCase(),
                     src: game.user.avatar,
                     size: 'sm',
-                    className: 'border border-border/30'
+                    className: 'border'
                   }
                 }}
               />

@@ -108,7 +108,7 @@ export const UserRatingCard = ({ rating }: Props) => {
         )}
 
         <div className="flex items-center justify-between text-default-500">
-          <span className="text-sm text-muted-foreground">
+          <span className="text-sm">
             发布于 <KunTimeAgo date={rating.created} />
           </span>
 
