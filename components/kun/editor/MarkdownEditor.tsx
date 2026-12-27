@@ -31,6 +31,7 @@ import {
 } from 'lucide-react'
 import { cn } from '~/utils/cn'
 import { kunInnerHtml } from '~/utils/kunInnerHtml'
+import { kunReplaceTextRange } from '~/utils/kunReplaceTextRange'
 import { markdownToPreviewHtml } from '~/utils/markdownPreview'
 
 interface Props {
@@ -293,12 +294,8 @@ export const KunMarkdownEditor = ({
 
       const end = mention.anchor + 1 + mention.query.length
       const inserted = `[@${user.name}](/user/${user.id}/comment) `
-      const newText =
-        textarea.value.slice(0, mention.anchor) +
-        inserted +
-        textarea.value.slice(end)
 
-      onChange(newText)
+      kunReplaceTextRange(textarea, mention.anchor, end, inserted, onChange)
       closeMention()
 
       requestAnimationFrame(() => {
@@ -317,53 +314,27 @@ export const KunMarkdownEditor = ({
 
       const start = textarea.selectionStart
       const end = textarea.selectionEnd
-      const selectedText = value.substring(start, end)
       const hasSelection = start !== end
+      const content = hasSelection
+        ? textarea.value.slice(start, end)
+        : action.placeholder || action.label
+      const inserted = action.prefix + content + action.suffix
 
-      let newText: string
-      let cursorOffset: number
-
-      if (hasSelection) {
-        newText =
-          value.substring(0, start) +
-          action.prefix +
-          selectedText +
-          action.suffix +
-          value.substring(end)
-        cursorOffset =
-          start +
-          action.prefix.length +
-          selectedText.length +
-          action.suffix.length
-      } else {
-        const placeholder = action.placeholder || action.label
-        newText =
-          value.substring(0, start) +
-          action.prefix +
-          placeholder +
-          action.suffix +
-          value.substring(end)
-        cursorOffset =
-          start +
-          action.prefix.length +
-          placeholder.length +
-          (action.suffix ? 0 : 0)
-      }
-
-      onChange(newText)
+      kunReplaceTextRange(textarea, start, end, inserted, onChange)
 
       requestAnimationFrame(() => {
         textarea.focus()
         if (hasSelection) {
-          textarea.setSelectionRange(cursorOffset, cursorOffset)
+          const cursor = start + inserted.length
+          textarea.setSelectionRange(cursor, cursor)
         } else {
+          // 选中占位文字, 接着打字就换掉它
           const selStart = start + action.prefix.length
-          const selEnd = selStart + (action.placeholder || action.label).length
-          textarea.setSelectionRange(selStart, selEnd)
+          textarea.setSelectionRange(selStart, selStart + content.length)
         }
       })
     },
-    [value, onChange]
+    [onChange]
   )
 
   const handleKeyDown = useCallback(

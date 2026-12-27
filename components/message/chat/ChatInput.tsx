@@ -7,6 +7,7 @@ import { kunFetchPost } from '~/utils/kunFetch'
 import type { KunApiOut } from '~/types/api/contract'
 import type { KunIsoDate } from '~/types/date'
 import { isKunEnterKey, isKunImeEnter } from '~/utils/kunKeyboard'
+import { kunReplaceTextRange } from '~/utils/kunReplaceTextRange'
 import toast from 'react-hot-toast'
 import { KunButton } from '~/components/ui/Button'
 
@@ -63,9 +64,13 @@ export const ChatInput = ({ conversationId, onMessageSent }: Props) => {
         e.preventDefault()
         const target = e.target as HTMLTextAreaElement
         const start = target.selectionStart
-        const end = target.selectionEnd
-        const newContent = content.slice(0, start) + '\n' + content.slice(end)
-        setContent(newContent)
+        kunReplaceTextRange(
+          target,
+          start,
+          target.selectionEnd,
+          '\n',
+          setContent
+        )
         setTimeout(() => {
           target.selectionStart = target.selectionEnd = start + 1
         }, 0)
