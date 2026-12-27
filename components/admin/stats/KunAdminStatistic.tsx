@@ -32,7 +32,7 @@ export const KunAdminStatistic: FC = () => {
 
       <div className="flex flex-col space-y-6">
         {/* 标题写屏幕上这份数字所属的天数, 不写滑块的当前值 */}
-        <h3 className="text-lg font-semibold whitespace-nowrap">{`${overview.dataKey ?? days} 天内数据统计`}</h3>
+        <h2 className="text-lg font-semibold whitespace-nowrap">{`${overview.dataKey ?? days} 天内数据统计`}</h2>
 
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
           {Object.entries(ADMIN_STATS_MAP).map(([key, title]) => (

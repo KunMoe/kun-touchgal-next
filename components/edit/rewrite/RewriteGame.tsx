@@ -104,7 +104,7 @@ export const RewriteGame = ({ initial }: Props) => {
       <Card className="w-full overflow-clip">
         <CardHeader className="flex gap-3">
           <div className="flex flex-col">
-            <p className="text-2xl">编辑游戏信息</p>
+            <h1 className="text-2xl">编辑游戏信息</h1>
           </div>
         </CardHeader>
         <CardBody className="mt-4 space-y-12 overflow-visible">

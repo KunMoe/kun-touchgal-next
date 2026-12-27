@@ -6,6 +6,7 @@ import { KunFooter } from '~/components/kun/Footer'
 import { KunNavigationBreadcrumb } from '~/components/kun/NavigationBreadcrumb'
 import { generateKunMetadata, kunViewport } from './metadata'
 import { KunBackToTop } from '~/components/kun/BackToTop'
+import { KunSkipLink } from '~/components/kun/SkipLink'
 import { KunToaster } from '~/components/kun/toast/KunToaster'
 import { kunMoyuMoe } from '~/config/moyu-moe'
 import { preconnect, prefetchDNS } from 'react-dom'
@@ -40,6 +41,7 @@ export default function RootLayout({
       <body>
         <Providers now={requestTime}>
           <div className="relative flex flex-col items-center justify-center min-h-dvh bg-radial">
+            <KunSkipLink />
             <Suspense
               fallback={
                 <KunTopBar initialSession={null} isSessionPending={true} />
@@ -49,10 +51,14 @@ export default function RootLayout({
             </Suspense>
             <KunNavigationBreadcrumb />
             {/* 流式外置的 Suspense 边界由内联 $RC 延迟揭示; 揭示前隐藏页脚, 长内容揭示时就不会把可见的页脚推下去 */}
-            <div className="flex min-h-[calc(100dvh-256px)] w-full max-w-7xl grow px-3 sm:px-6 [&:has(template[id^=B])~footer]:invisible">
+            {/* 全站唯一的 main, 页面与嵌套布局里不再写。不在这里挂 tabIndex: 「跳到正文」按下时才临时加 */}
+            <main
+              id="kun-main"
+              className="flex min-h-[calc(100dvh-256px)] w-full max-w-7xl grow px-3 outline-none sm:px-6 [&:has(template[id^=B])~footer]:invisible"
+            >
               {children}
               <KunToaster />
-            </div>
+            </main>
             <KunBackToTop />
             <KunFooter />
           </div>

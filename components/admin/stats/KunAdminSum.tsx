@@ -19,7 +19,7 @@ export const KunAdminSum: FC = () => {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-bold">数据统计</h2>
+      <h1 className="text-2xl font-bold">数据统计</h1>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
         {Object.entries(ADMIN_STATS_SUM_MAP).map(([key, title]) => (

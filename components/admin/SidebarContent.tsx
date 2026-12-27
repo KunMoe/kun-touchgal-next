@@ -136,7 +136,10 @@ const menuGroups = [
 
 export const SidebarContent = ({ pathname }: { pathname: string }) => {
   return (
-    <nav className="flex-1 space-y-5 overflow-y-auto p-4 pl-0">
+    <nav
+      aria-label="后台导航"
+      className="flex-1 space-y-5 overflow-y-auto p-4 pl-0"
+    >
       {menuGroups.map((group) => (
         <div key={group.label}>
           <p className="mb-1 px-4 text-xs font-semibold text-default-600">

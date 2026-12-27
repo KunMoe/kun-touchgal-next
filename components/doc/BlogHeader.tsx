@@ -73,9 +73,9 @@ export const BlogHeader = ({ frontmatter }: BlogHeaderProps) => {
                 <UserRound className="size-4" />
                 <span>作者</span>
               </div>
-              <h2 className="mt-1 font-semibold leading-none text-foreground">
+              <p className="mt-1 font-semibold leading-none text-foreground">
                 {frontmatter.authorName}
-              </h2>
+              </p>
             </div>
           </div>
 

@@ -28,7 +28,7 @@ export const UserProfile = ({ user }: { user: UserInfo }) => {
               color="primary"
             />
             <div className="flex flex-col items-center gap-1">
-              <h4 className="text-2xl font-bold">{user.name}</h4>
+              <h1 className="text-2xl font-bold">{user.name}</h1>
               <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
                 <Chip color="primary" variant="flat" size="sm">
                   {KUN_ROLE_LABEL[toKunRole(user.role)]}

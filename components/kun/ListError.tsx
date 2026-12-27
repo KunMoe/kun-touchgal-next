@@ -10,6 +10,7 @@ import {
   type RefObject
 } from 'react'
 import { KunButton } from '~/components/ui/Button'
+import { kunParkFocus } from '~/utils/kunParkFocus'
 
 const KunListRegionContext =
   createContext<RefObject<HTMLDivElement | null> | null>(null)
@@ -32,25 +33,6 @@ export const KunListRegion = ({ className, children }: RegionProps) => {
       </div>
     </KunListRegionContext>
   )
-}
-
-// 容器只是临时可聚焦: 长期留着 tabindex 的话, 点列表里的空白处会让它拿到焦点, 顺序导航的
-// 起点被拉回容器开头
-const parkFocus = (region: HTMLElement) => {
-  if (!region.hasAttribute('tabindex')) {
-    region.setAttribute('tabindex', '-1')
-    // 切到别的窗口或标签页也会给它派发 blur, 那时焦点其实还在它身上: 只在焦点真的移走时还原
-    const restore = () => {
-      if (document.activeElement === region) {
-        return
-      }
-      region.removeAttribute('tabindex')
-      region.removeEventListener('blur', restore)
-    }
-    region.addEventListener('blur', restore)
-  }
-  // 人刚按过这里的按钮, 不需要再滚动
-  region.focus({ preventScroll: true })
 }
 
 interface Props {
@@ -81,7 +63,7 @@ export const KunListError = ({ message, onRetry }: Props) => {
     return () => {
       const region = regionRef.current
       if (region && root.contains(document.activeElement)) {
-        parkFocus(region)
+        kunParkFocus(region)
       }
     }
   }, [regionRef])
