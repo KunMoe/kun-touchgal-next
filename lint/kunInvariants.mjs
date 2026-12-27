@@ -312,12 +312,13 @@ export const KUN_INVARIANTS = [
       '品牌只存在于编译期, 随手断言等于把没渲染过的字符串放行到 HTML 汇点与文本投影',
     removeWhen: 'KunSafeHtml 品牌被移除',
     // 生产者: 服务端 markdown 渲染的唯一入口、落库 HTML 读取器、编辑器预览器,
-    // 以及 MDX 代码块的高亮 (sugar-high)
+    // MDX 代码块的高亮 (sugar-high), 以及转义过「<」的 JSON-LD
     ignores: [
       'server/render/renderKunMarkdown.ts',
       'server/game/comment/html.ts',
       'utils/markdownPreview.ts',
       'lib/mdx/element/KunCode.tsx',
+      'components/kun/JsonLd.tsx',
       // 测试只造夹具, 不产出给用户看的 HTML
       '**/__tests__/**'
     ],
@@ -2114,12 +2115,14 @@ export const KUN_INVARIANTS = [
     removeWhen: '页面不再以 HTML 字符串的形式渲染富文本',
     // 编辑器预览是另一套渲染器, 内容是作者自己正在写的, 链接写死新标签打开;
     // KunCode 高亮的是仓库里的 MDX 代码块;
-    // 群发邮件的预览把管理员自己正在写的模板放进独立的 iframe 文档, 不是页面上的用户内容
+    // 群发邮件的预览把管理员自己正在写的模板放进独立的 iframe 文档, 不是页面上的用户内容;
+    // JsonLd 往 <script type="application/ld+json"> 里写 JSON, 不是 HTML, 也没有链接
     ignores: [
       'components/kun/rich-text/KunRichText.tsx',
       'components/kun/editor/MarkdownEditor.tsx',
       'lib/mdx/element/KunCode.tsx',
-      'components/admin/email/EmailPreview.tsx'
+      'components/admin/email/EmailPreview.tsx',
+      'components/kun/JsonLd.tsx'
     ],
     enforce: {
       kind: 'syntax',

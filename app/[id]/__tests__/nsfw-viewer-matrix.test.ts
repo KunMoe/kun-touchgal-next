@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { isValidElement } from 'react'
+import { kunBreadcrumbJsonLd } from '~/utils/structuredData'
 import {
   V,
   record,
@@ -102,6 +103,7 @@ import ResourcePage, {
 } from '~/app/[id]/resource/[resourceId]/page'
 import { GameHeaderContainer } from '~/components/game/header/Container'
 import { KunBreadcrumbTitle } from '~/components/kun/BreadcrumbTitle'
+import { KunJsonLd } from '~/components/kun/JsonLd'
 import { ResourceDetail } from '~/components/game/resource-detail/ResourceDetail'
 import { KunNull } from '~/components/kun/Null'
 
@@ -194,6 +196,14 @@ describe('app/[id]/page 默认导出: NSFW 视角', () => {
         }
       ]
     )
+    // 屏蔽时不输出结构化数据, 否则作品名会出现在源码里
+    expect(findByType(element, KunJsonLd).map((c) => c.props)).toEqual([
+      {
+        data: row.nsfwAllowed
+          ? kunBreadcrumbJsonLd(`/${GAME_ID}`, GAME_TITLE)
+          : null
+      }
+    ])
     expect(
       findByType(element, GameHeaderContainer).map((c) => c.props)
     ).toEqual([
@@ -221,6 +231,9 @@ describe('app/[id]/page 默认导出: NSFW 视角', () => {
     expect(findByType(element, KunBreadcrumbTitle).map((c) => c.props)).toEqual(
       [{ routeKey: `/${GAME_ID}`, title: GAME_TITLE }]
     )
+    expect(findByType(element, KunJsonLd).map((c) => c.props)).toEqual([
+      { data: kunBreadcrumbJsonLd(`/${GAME_ID}`, GAME_TITLE) }
+    ])
     expect(
       findByType(element, GameHeaderContainer).map((c) => c.props.nsfwAllowed)
     ).toEqual([row.nsfwAllowed])

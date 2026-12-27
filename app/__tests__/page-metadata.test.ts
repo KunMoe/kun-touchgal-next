@@ -349,7 +349,7 @@ describe.each(chains)('$route', ({ route, pathname, layers }) => {
       : title
 
     expect(metadata.openGraph.url).toBe(expectedUrl)
-    expect(metadata.openGraph.siteName).toBe(kunMoyuMoe.title)
+    expect(metadata.openGraph.siteName).toBe(kunMoyuMoe.titleShort)
     expect(metadata.openGraph.locale).toBe('zh_CN')
     expect(metadata.openGraph.title?.absolute).toBe(socialTitle)
     expect(metadata.twitter?.title?.absolute).toBe(socialTitle)

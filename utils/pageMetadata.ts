@@ -9,7 +9,7 @@ import type { KunIsoDate } from '~/types/date'
 export const KUN_BASE_OPEN_GRAPH = {
   type: 'website',
   locale: 'zh_CN',
-  siteName: kunMoyuMoe.title,
+  siteName: kunMoyuMoe.titleShort,
   images: kunMoyuMoe.images,
   url: './'
 } satisfies Metadata['openGraph']

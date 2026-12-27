@@ -1,5 +1,6 @@
 import { GameHeaderContainer } from '~/components/game/header/Container'
 import { KunBreadcrumbTitle } from '~/components/kun/BreadcrumbTitle'
+import { KunJsonLd } from '~/components/kun/JsonLd'
 import { generateKunMetadataTemplate } from './metadata'
 import {
   kunGetDlsiteConfigActions,
@@ -10,6 +11,7 @@ import { verifyHeaderCookie } from '~/utils/actions/verifyHeaderCookie'
 import { getViewerContext } from '~/server/viewer/fromHeaders'
 import { getGamePageTitle } from '~/utils/game/getGamePageTitle'
 import { buildGamePurchaseLinks } from '~/utils/game/purchaseLink'
+import { kunBreadcrumbJsonLd } from '~/utils/structuredData'
 import { after } from 'next/server'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next'
@@ -55,13 +57,14 @@ export default async function Kun({ params }: Props) {
   after(() => kunUpdateGameViewsActions({ uniqueId: id }))
 
   const isNsfwBlocked = pageData.game.contentLimit === 'nsfw' && !nsfwAllowed
+  // 屏蔽时标题为空: 面包屑塌缩, 结构化数据不输出, 作品名都不出现
+  const breadcrumbTitle = isNsfwBlocked ? '' : getGamePageTitle(pageData.game)
+  const pathname = `/${pageData.game.uniqueId}`
 
   return (
     <div className="container pt-4 pb-6 mx-auto space-y-6">
-      <KunBreadcrumbTitle
-        routeKey={`/${pageData.game.uniqueId}`}
-        title={isNsfwBlocked ? '' : getGamePageTitle(pageData.game)}
-      />
+      <KunJsonLd data={kunBreadcrumbJsonLd(pathname, breadcrumbTitle)} />
+      <KunBreadcrumbTitle routeKey={pathname} title={breadcrumbTitle} />
       <GameHeaderContainer
         game={pageData.game}
         intro={pageData.intro}

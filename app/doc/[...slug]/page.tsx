@@ -11,6 +11,8 @@ import { KunBottomNavigation } from '~/components/doc/Navigation'
 import { generateKunMetadataTemplate } from './metadata'
 import { BlogHeader } from '~/components/doc/BlogHeader'
 import { KunBreadcrumbTitle } from '~/components/kun/BreadcrumbTitle'
+import { KunJsonLd } from '~/components/kun/JsonLd'
+import { kunBreadcrumbJsonLd } from '~/utils/structuredData'
 import type { Metadata } from 'next'
 
 export const dynamic = 'force-static'
@@ -44,10 +46,12 @@ export default async function Kun({ params }: Props) {
   const { content, frontmatter } = getPostBySlug(url)
   const { prev, next } = getAdjacentPosts(url)
   const headings = extractKunHeadings(content)
+  const pathname = `/doc/${url}`
 
   return (
     <div className="flex w-full min-w-0 gap-6">
-      <KunBreadcrumbTitle routeKey={`/doc/${url}`} title={frontmatter.title} />
+      <KunJsonLd data={kunBreadcrumbJsonLd(pathname, frontmatter.title)} />
+      <KunBreadcrumbTitle routeKey={pathname} title={frontmatter.title} />
       <div className="min-w-0 flex-1">
         <div className="space-y-6">
           <BlogHeader frontmatter={frontmatter} />

@@ -6,6 +6,8 @@ import {
 } from './actions'
 import { ErrorComponent } from '~/components/error/ErrorComponent'
 import { KunBreadcrumbTitle } from '~/components/kun/BreadcrumbTitle'
+import { KunJsonLd } from '~/components/kun/JsonLd'
+import { kunBreadcrumbJsonLd } from '~/utils/structuredData'
 import type { Metadata } from 'next'
 import {
   DEFAULT_GALGAME_FILTER_VALUE,
@@ -57,13 +59,12 @@ export default async function Kun({ params }: Props) {
   }
 
   const { company, response } = result
+  const pathname = `/company/${company.id}`
 
   return (
     <>
-      <KunBreadcrumbTitle
-        routeKey={`/company/${company.id}`}
-        title={company.name}
-      />
+      <KunJsonLd data={kunBreadcrumbJsonLd(pathname, company.name)} />
+      <KunBreadcrumbTitle routeKey={pathname} title={company.name} />
       <CompanyDetailContainer
         initialCompany={company}
         initialGames={response.galgames}

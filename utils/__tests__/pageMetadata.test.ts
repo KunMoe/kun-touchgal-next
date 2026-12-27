@@ -69,7 +69,7 @@ describe('kunPageMetadata', () => {
       title: '登录 - TouchGal',
       description: '说明',
       url: './',
-      siteName: kunMoyuMoe.title,
+      siteName: kunMoyuMoe.titleShort,
       locale: 'zh_CN',
       type: 'website',
       images: kunMoyuMoe.images
@@ -117,7 +117,7 @@ describe('kunPageMetadata', () => {
         description: '卡片描述',
         images,
         url: './',
-        siteName: kunMoyuMoe.title
+        siteName: kunMoyuMoe.titleShort
       })
       expect(metadata.twitter).toMatchObject({
         title: '某作品 | 某别名 - TouchGal',

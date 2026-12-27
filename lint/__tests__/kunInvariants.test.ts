@@ -209,7 +209,8 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
           'components/kun/rich-text/KunRichText.tsx',
           'components/kun/editor/MarkdownEditor.tsx',
           'lib/mdx/element/KunCode.tsx',
-          'components/admin/email/EmailPreview.tsx'
+          'components/admin/email/EmailPreview.tsx',
+          'components/kun/JsonLd.tsx'
         ],
         banned: [
           'components/game/comment/CommentContent.tsx',
@@ -220,6 +221,7 @@ describe('kun 不变量注册表', { timeout: TIMEOUT }, () => {
           'components/kun/editor/KunInvariantExample.tsx',
           'lib/mdx/element/KunInvariantExample.tsx',
           'components/admin/email/KunInvariantExample.tsx',
+          'components/kun/KunInvariantExample.tsx',
           'app/(main)/kunInvariantExample/page.tsx'
         ]
       },
