@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDebounce } from 'use-debounce'
 import { Autocomplete, AutocompleteItem } from '~/components/ui/Autocomplete'
 import { Card, CardBody, CardHeader } from '~/components/ui/Card'
 import { Chip } from '~/components/ui/Chip'
+import { useDisclosure } from '~/components/ui/useDisclosure'
 import { Search } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { kunFetchDelete, kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
@@ -13,6 +14,8 @@ import { KUN_MAX_SEARCH_TERMS } from '~/utils/term/parseSearchTerms'
 import { useUserStore } from '~/store/userStore'
 import { patchKunUser } from '~/store/session'
 import { KunListError, KunListRegion } from '~/components/kun/ListError'
+import { BlockTagDialog } from '~/components/tag/BlockTagDialog'
+import { BLOCK_TAG_CONFIRM_MIN_COUNT } from '~/constants/tag'
 import type { Tag } from '~/types/api/tag'
 
 interface BlockedTagsProps {
@@ -54,6 +57,21 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
   const [load, setLoad] = useState<BlockedTagsLoad>('loading')
   const [loadError, setLoadError] = useState('')
   const [updatingId, setUpdatingId] = useState(0)
+  // 游戏较多的标签选中之后先确认。关上弹窗不清它, 下次选中时换掉
+  const [tagToConfirm, setTagToConfirm] = useState<Tag | null>(null)
+  const {
+    isOpen: isConfirmOpen,
+    onOpen: onOpenConfirm,
+    onClose: onCloseConfirm
+  } = useDisclosure()
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  // 确认弹窗关上之后焦点回到搜索框, 弹窗自己还不回来 (原因见 Autocomplete 的 inputRef)。放在 effect 里:
+  // 这时弹窗已经放开焦点圈子与外面的 inert
+  useEffect(() => {
+    if (tagToConfirm && !isConfirmOpen) {
+      searchInputRef.current?.focus()
+    }
+  }, [isConfirmOpen])
 
   const [searchQuery, setSearchQuery] = useState('')
   const [debouncedQuery] = useDebounce(searchQuery, 300)
@@ -108,6 +126,7 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
 
       patchKunUser({ blockedTagIds: response.blockedTagIds })
       setBlockedTags((prev) => [...prev, tag])
+      onCloseConfirm()
       // 清空输入, 列表随之变空、关上; 焦点留在输入框里, 接着打字就是下一次搜索
       setSearchQuery('')
       toast.success(`已屏蔽标签「${tag.name}」`)
@@ -116,6 +135,15 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
     } finally {
       setUpdatingId(0)
     }
+  }
+
+  const handleSelectTag = (tag: Tag) => {
+    if (tag.count >= BLOCK_TAG_CONFIRM_MIN_COUNT) {
+      setTagToConfirm(tag)
+      onOpenConfirm()
+      return
+    }
+    void handleBlockTag(tag)
   }
 
   const handleUnblockTag = async (tag: Tag) => {
@@ -208,10 +236,11 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
             isLoading={isSearching}
             items={options}
             disabledKeys={disabledKeys}
+            inputRef={searchInputRef}
             onAction={(key) => {
               const tag = options.find((item) => String(item.id) === key)
               if (tag) {
-                void handleBlockTag(tag)
+                handleSelectTag(tag)
               }
             }}
           >
@@ -220,6 +249,15 @@ export const BlockedTags = ({ isActive = true }: BlockedTagsProps) => {
           <p role="status" className="min-h-4 text-xs text-default-400">
             {searchStatus}
           </p>
+          {tagToConfirm && (
+            <BlockTagDialog
+              tag={tagToConfirm}
+              isOpen={isConfirmOpen}
+              onClose={onCloseConfirm}
+              onConfirm={() => void handleBlockTag(tagToConfirm)}
+              isPending={updatingId === tagToConfirm.id}
+            />
+          )}
         </div>
 
         <KunListRegion className="space-y-3 rounded-2xl border border-default-200 bg-default-50/70 p-4 dark:bg-default-100/10">

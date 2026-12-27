@@ -22,6 +22,7 @@ import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { useUserStore } from '~/store/userStore'
 import { patchKunUser } from '~/store/session'
 import { can } from '~/constants/permission'
+import { BLOCK_TAG_CONFIRM_MIN_COUNT } from '~/constants/tag'
 import { DELETED_USER_NAME } from '~/constants/user'
 import { KunPagination } from '~/components/kun/Pagination'
 import { FilterBar } from '~/components/galgame/FilterBar'
@@ -53,6 +54,15 @@ const EditTagModal = kunLazy(
 // 同样只有管理员用得到, 静态导入会让每位访客首屏多下约 2.7KB gz
 const DeleteTagModal = kunLazy(
   () => import('./DeleteTagModal').then((m) => m.DeleteTagModal),
+  {
+    fallback: <LazyDialogFallback hint="正在加载弹窗..." />,
+    failed: kunLazyDialogFailed
+  }
+)
+
+// 只有屏蔽游戏较多的标签时才用得到
+const BlockTagDialog = kunLazy(
+  () => import('../BlockTagDialog').then((m) => m.BlockTagDialog),
   {
     fallback: <LazyDialogFallback hint="正在加载弹窗..." />,
     failed: kunLazyDialogFailed
@@ -117,7 +127,15 @@ export const TagDetailContainer = ({
     onClose: onCloseDelete
   } = useDisclosure()
   const [hasOpenedDelete, setHasOpenedDelete] = useState(false)
+  const {
+    isOpen: isBlockConfirmOpen,
+    onOpen: onOpenBlockConfirm,
+    onClose: onCloseBlockConfirm
+  } = useDisclosure()
+  const [hasOpenedBlockConfirm, setHasOpenedBlockConfirm] = useState(false)
   const isBlocked = user.blockedTagIds.includes(tag.id)
+  const needsBlockConfirm =
+    !!user.uid && !isBlocked && tag.count >= BLOCK_TAG_CONFIRM_MIN_COUNT
   const withPageReset = useKunPageReset(setPage)
 
   const fetchGames = async () => {
@@ -227,6 +245,7 @@ export const TagDetailContainer = ({
         setGames([])
         setTotalCount(0)
         setError(null)
+        onCloseBlockConfirm()
         toast.success(`已屏蔽标签「${tag.name}」`)
       }
     } finally {
@@ -272,11 +291,30 @@ export const TagDetailContainer = ({
                 variant="flat"
                 color={isBlocked ? 'default' : 'danger'}
                 isPending={updatingBlockedTag}
-                onPress={handleToggleBlockedTag}
+                onPress={() => {
+                  if (needsBlockConfirm) {
+                    setHasOpenedBlockConfirm(true)
+                    onOpenBlockConfirm()
+                    return
+                  }
+                  void handleToggleBlockedTag()
+                }}
+                {...(needsBlockConfirm
+                  ? kunPreloadIntentProps(BlockTagDialog)
+                  : {})}
                 startContent={<CircleOff />}
               >
                 {isBlocked ? '取消屏蔽' : '屏蔽该标签'}
               </KunButton>
+              {hasOpenedBlockConfirm && (
+                <BlockTagDialog
+                  tag={tag}
+                  isOpen={isBlockConfirmOpen}
+                  onClose={onCloseBlockConfirm}
+                  onConfirm={() => void handleToggleBlockedTag()}
+                  isPending={updatingBlockedTag}
+                />
+              )}
 
               {can(user, 'tag.manage') && (
                 <KunButton

@@ -20,7 +20,7 @@ import { kunFieldAriaLabel, useKunTextField } from './textField'
 import { v2Slots } from './v2/engine'
 import { v2Autocomplete } from './v2/autocomplete.gen'
 import { v2Popover } from './v2/popover.gen'
-import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
+import type { KeyboardEvent, ReactElement, ReactNode, RefObject } from 'react'
 import type { ComboBoxStateOptions, Key } from 'react-stately'
 import type { KunListItemProps } from './listView'
 
@@ -70,6 +70,9 @@ interface KunAutocompleteCommonProps<T> {
   isLoading?: boolean
   // 不可选的项 (集合的 key 是元素 key 的字符串形式)。引用同样只随内容变, 理由同 items
   disabledKeys?: Iterable<Key>
+  // 选一项会打开弹窗的调用点用它在弹窗关上时把焦点还给输入框: 弹窗自己还不回来 —— useComboBox 拦下
+  // react-aria 归还焦点的事件 (useSelectableCollection), 只记虚拟焦点, 不聚焦输入框, 焦点会掉到 body
+  inputRef?: RefObject<HTMLInputElement | null>
   // 调用点只写裸的 fullWidth / isClearable (两者也是 v2 的缺省)
   fullWidth?: true
   isClearable?: true
@@ -97,10 +100,12 @@ export const Autocomplete = <T extends object>({
   startContent,
   isLoading = false,
   disabledKeys: disabledKeysProp,
+  inputRef: inputRefProp,
   fullWidth,
   isClearable
 }: KunAutocompleteProps<T>) => {
-  const inputRef = useRef<HTMLInputElement>(null)
+  const ownInputRef = useRef<HTMLInputElement>(null)
+  const inputRef = inputRefProp ?? ownInputRef
   const wrapperRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const listBoxRef = useRef<HTMLUListElement>(null)
