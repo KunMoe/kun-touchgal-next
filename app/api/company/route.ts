@@ -26,6 +26,10 @@ export const GET = kunRoute.get({
   handler: async ({ input }) => (await getCompanyById(input)) ?? '未找到公司'
 })
 
+// 顺序不同也算变了: 多入队一次只是照原样重写一遍文档
+const sameList = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((item, index) => item === b[index])
+
 const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
   const {
     companyId,
@@ -39,7 +43,7 @@ const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
 
   const currentCompany = await prisma.orm.public.game_company
     .where({ id: companyId })
-    .select('id', 'name', 'alias')
+    .select('id', 'name', 'alias', 'parent_brand')
     .first()
   const conflict = await findTermConflict(prisma, companyTerms, {
     name,
@@ -53,9 +57,15 @@ const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
     return conflict
   }
 
-  // 索引文档内嵌会社名，改名须重建全部关联 game 的文档；仅改简介/别名不入文档
-  //（别名解析在查询期实时读库），无需入队
-  const shouldSyncSearch = !!currentCompany && currentCompany.name !== name
+  // 两个判断分开。索引文档的会社一栏写着正式名、别名与母品牌 (server/search/document.ts
+  // 的 toCompanySearchTexts): 三者任一有变, 关联 game 的文档都要重建。作品页的简介只内嵌
+  // 会社名: 改了名才失效关联游戏的详情缓存。只改简介、语言或官网的两样都不动
+  const renamed = !!currentCompany && currentCompany.name !== name
+  const searchTextChanged =
+    !!currentCompany &&
+    (renamed ||
+      !sameList(kunList(currentCompany.alias), alias) ||
+      !sameList(kunList(currentCompany.parent_brand), parent_brand))
 
   // 事务性入队：会社变更与写出箱入队原子提交，关闭崩溃丢失窗口
   const result = await kunTx(
@@ -75,7 +85,7 @@ const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
             parent_brand
           })
       )
-      const gameIds = shouldSyncSearch
+      const gameIds = searchTextChanged
         ? (
             await tx.orm.public.game_company_relation
               .where({ company_id: companyId })
@@ -84,7 +94,7 @@ const rewriteCompany = async (input: z.infer<typeof updateCompanySchema>) => {
           ).map((relation) => relation.game_id)
         : []
       await enqueueSearchOutboxBatch(tx, gameIds)
-      if (shouldSyncSearch) {
+      if (renamed) {
         recordKunChanges(ctx, [
           { kind: 'taxonomyRenamed', taxonomy: 'company', gameIds }
         ])

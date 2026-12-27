@@ -127,7 +127,12 @@ beforeEach(() => {
   vi.resetAllMocks()
   verifyHeaderCookieMock.mockResolvedValue({ uid: 7, role: 3 })
   findFirstMock.mockResolvedValue(null)
-  findUniqueMock.mockResolvedValue({ id: 1, name: 'Key-old', alias: [] })
+  findUniqueMock.mockResolvedValue({
+    id: 1,
+    name: 'Key-old',
+    alias: [],
+    parent_brand: []
+  })
   createMock.mockResolvedValue(COMPANY)
   updateMock.mockResolvedValue(COMPANY_DETAIL_ROW)
   deleteMock.mockResolvedValue(COMPANY)
@@ -243,8 +248,52 @@ describe('company search index sync', () => {
     expect(gameContentMock.mock.calls).toEqual([[[11, 12]]])
   })
 
-  it('update without rename enqueues nothing and does not kick', async () => {
-    findUniqueMock.mockResolvedValue({ id: 1, name: 'Key', alias: [] })
+  // 索引文档的会社一栏写着别名与母品牌: 只改它们, 关联 game 的文档也要重建。
+  // 作品页的简介只内嵌会社名, 详情缓存不用失效
+  it.each([
+    ['alias', { alias: ['key社', '键社'] }],
+    ['parent brand', { parent_brand: ['visual arts'] }],
+    ['removed alias', { alias: [] }]
+  ])(
+    '%s change without rename enqueues related games, leaves detail caches',
+    async (_name, changed) => {
+      findUniqueMock.mockResolvedValue({
+        id: 1,
+        name: 'Key',
+        alias: ['key社'],
+        parent_brand: ['va']
+      })
+      parsePutMock.mockResolvedValue({
+        ...CREATE_INPUT,
+        companyId: 1,
+        alias: ['key社'],
+        parent_brand: ['va'],
+        ...changed
+      })
+
+      await PUT(request)
+
+      expect(enqueueBatchMock).toHaveBeenCalledWith(kunTxDouble(tx), [11, 12])
+      expect(kickDrainMock).toHaveBeenCalledTimes(1)
+      expect(gameContentMock).not.toHaveBeenCalled()
+    }
+  )
+
+  it('update that keeps name, alias and parent brand enqueues nothing and does not kick', async () => {
+    findUniqueMock.mockResolvedValue({
+      id: 1,
+      name: 'Key',
+      alias: ['key社'],
+      parent_brand: ['va']
+    })
+    parsePutMock.mockResolvedValue({
+      ...CREATE_INPUT,
+      companyId: 1,
+      introduction: '新的简介',
+      official_website: ['https://key.visualarts.gr.jp'],
+      alias: ['key社'],
+      parent_brand: ['va']
+    })
 
     await PUT(request)
 
@@ -252,6 +301,21 @@ describe('company search index sync', () => {
     expect(enqueueBatchMock).toHaveBeenCalledWith(kunTxDouble(tx), [])
     expect(kickDrainMock).not.toHaveBeenCalled()
     expect(gameContentMock).not.toHaveBeenCalled()
+  })
+
+  // 没有默认值的数组列建行时省略就是 NULL: 与空列表是同一回事, 不算变化
+  it('treats a NULL alias or parent brand column as an empty list', async () => {
+    findUniqueMock.mockResolvedValue({
+      id: 1,
+      name: 'Key',
+      alias: null,
+      parent_brand: null
+    })
+
+    await PUT(request)
+
+    expect(enqueueBatchMock).toHaveBeenCalledWith(kunTxDouble(tx), [])
+    expect(kickDrainMock).not.toHaveBeenCalled()
   })
 
   it('delete reads relations before deletion, enqueues and kicks', async () => {

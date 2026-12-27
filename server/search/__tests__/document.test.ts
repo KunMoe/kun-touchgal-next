@@ -137,9 +137,13 @@ const tagLink = (id: number, name: string) => ({
   id: 100 + id,
   tag: { id, name }
 })
-const companyLink = (id: number, name: string) => ({
+const companyLink = (
+  id: number,
+  name: string,
+  extra: { alias?: string[] | null; parent_brand?: string[] | null } = {}
+) => ({
   id: 200 + id,
-  company: { id, name }
+  company: { id, name, alias: [], parent_brand: [], ...extra }
 })
 
 const basePayload: GameSearchPayload = {
@@ -218,7 +222,7 @@ describe('gameToSearchDoc', () => {
       name: raw,
       alias: [{ name: raw }],
       tag: [tagLink(1, raw)],
-      company: [companyLink(3, raw)],
+      company: [companyLink(3, raw, { alias: [raw], parent_brand: [raw] })],
       introduction: raw,
       vndb_relation_id: 'r123',
       dlsite_code: 'RJ01234567'
@@ -228,6 +232,43 @@ describe('gameToSearchDoc', () => {
       expect(texts, field).not.toEqual([])
       expect(texts, field).toEqual(texts.map((t) => toSearchText(String(t))))
     }
+  })
+
+  // 正式名多是罗马字, 访客搜的是俗名: 「柚子社」只写在会社的别名里
+  it('会社一栏写正式名、别名与母品牌, 正式名在前', async () => {
+    const doc = await gameToSearchDoc({
+      ...basePayload,
+      company: [
+        companyLink(3, 'Yuzusoft', {
+          alias: ['柚子社', 'ゆずソフト'],
+          parent_brand: ['junos']
+        }),
+        companyLink(4, 'TYPE-MOON', { alias: ['型月'] })
+      ]
+    })
+    expect(doc.company).toEqual([
+      'Yuzusoft',
+      'TYPE MOON',
+      '柚子社',
+      'ゆ ず そ ふ と',
+      '型月',
+      'junos'
+    ])
+    // 过滤用的 id 只有关联的会社本身
+    expect(doc.companyIds).toEqual([3, 4])
+  })
+
+  it('会社一栏规整之后相同的只留一份, 变空的不要', async () => {
+    const doc = await gameToSearchDoc({
+      ...basePayload,
+      company: [
+        // 全角写法的别名规整后与正式名相同; 只有符号的别名规整后是空串
+        companyLink(3, 'Key', { alias: ['Ｋｅｙ', '☆'], parent_brand: ['va'] }),
+        // 同一个母品牌; 没有默认值的数组列建行时省略就是 NULL
+        companyLink(4, 'Tone Work', { alias: null, parent_brand: ['va'] })
+      ]
+    })
+    expect(doc.company).toEqual(['Key', 'Tone Work', 'va'])
   })
 
   it('空关联与缺失评分统计取默认值', async () => {
@@ -284,6 +325,14 @@ describe('computeSearchDocHash 文档摘要', () => {
   it.each([
     ['标签改名', { tag: [tagLink(1, '纯爱'), basePayload.tag[1]] }],
     ['会社改指', { company: [companyLink(4, 'Yuzusoft')] }],
+    [
+      '会社的别名变化',
+      { company: [companyLink(3, 'Yuzusoft', { alias: ['柚子社'] })] }
+    ],
+    [
+      '会社的母品牌变化',
+      { company: [companyLink(3, 'Yuzusoft', { parent_brand: ['junos'] })] }
+    ],
     ['别名变化', { alias: [{ name: '魔女的夜宴' }] }],
     ['简介变化', { introduction: '**魔女**的故事续' }],
     ['分级变化', { content_limit: 'nsfw' }],

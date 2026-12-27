@@ -199,7 +199,12 @@ describe('detectSearchDrift 只读检测', () => {
     indexHas([{ id: 1, docHash: await hashOf(indexed) }])
     pgBatches([
       payload(1, {
-        company: [{ id: 203, company: { id: 3, name: 'Yuzusoft' } }],
+        company: [
+          {
+            id: 203,
+            company: { id: 3, name: 'Yuzusoft', alias: [], parent_brand: [] }
+          }
+        ],
         alias: [{ name: '别名' }]
       })
     ])

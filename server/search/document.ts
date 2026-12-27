@@ -44,7 +44,7 @@ export const GAME_SEARCH_SELECT = kunModels.game.fragment((games) =>
       link
         .select('id')
         .include('company', (company) =>
-          kunRequired(company.select('id', 'name'))
+          kunRequired(company.select('id', 'name', 'alias', 'parent_brand'))
         )
     )
     .include('rating_stat', (stat) =>
@@ -116,10 +116,10 @@ const SEARCH_DOC_HASH_EXCLUDED = new Set<string>([
   'docHash'
 ])
 
-// 摘要取自构建出的文档而不是 PG 载荷：别名 / 标签 / 会社关联与改名、构建器自身或依赖
-// (remark、html-to-text) 输出的变化都会改变它，不用维护构建器版本号，也不用另抄一份 PG
-// 字段清单。计数字段由计数刷新任务单独写入，不进摘要。关联查询没有 orderBy，数组按元素
-// 排序后再算，返回顺序变了不算过时
+// 摘要取自构建出的文档而不是 PG 载荷：别名 / 标签 / 会社关联与改名、会社的别名与母品牌、
+// 构建器自身或依赖 (remark、html-to-text) 输出的变化都会改变它，不用维护构建器版本号，
+// 也不用另抄一份 PG 字段清单。计数字段由计数刷新任务单独写入，不进摘要。关联查询没有
+// orderBy，数组按元素排序后再算，返回顺序变了不算过时
 export const computeSearchDocHash = (
   doc: Omit<GalgameSearchDoc, 'docHash'>
 ) => {
@@ -165,6 +165,24 @@ export const parseReleasedDate = (released: string) => {
   return { releasedYear: match[1], releasedMonth: match[2] ?? null }
 }
 
+// 会社这一栏的检索文本: 正式名在前, 再是别名与母品牌 (建议项的解析 resolve.ts 认的也是
+// 这三样)。正式名多是罗马字, 访客按俗名搜 (「柚子社」「型月」), 只写正式名时这些词是 0 条。
+// 规整之后相同的 (全角与半角两种写法、几家会社共用的母品牌) 只留一份, 变空的 (只有符号)
+// 不要。改这里读的列, PUT /api/company 的入队判断 (searchTextChanged) 要跟着改
+const toCompanySearchTexts = (
+  companies: readonly GameSearchPayload['company'][number]['company'][]
+): string[] => [
+  ...new Set(
+    [
+      ...companies.map((company) => company.name),
+      ...companies.flatMap((company) => kunList(company.alias)),
+      ...companies.flatMap((company) => kunList(company.parent_brand))
+    ]
+      .map(toSearchText)
+      .filter(Boolean)
+  )
+]
+
 export const gameToSearchDoc = async (
   game: GameSearchPayload
 ): Promise<GalgameSearchDoc> => {
@@ -177,7 +195,7 @@ export const gameToSearchDoc = async (
     banner: game.banner,
     alias: game.alias.map((a) => toSearchText(a.name)),
     tag: game.tag.map((t) => toSearchText(t.tag.name)),
-    company: game.company.map((c) => toSearchText(c.company.name)),
+    company: toCompanySearchTexts(game.company.map((c) => c.company)),
     introduction: toSearchText(await markdownToSearchText(game.introduction)),
     vndbId: game.vndb_id,
     vndbRelationId: game.vndb_relation_id,
