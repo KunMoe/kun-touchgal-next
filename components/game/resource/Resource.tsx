@@ -21,6 +21,7 @@ import { kunFetchDelete, kunFetchGet } from '~/utils/kunFetch'
 import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { ResourceTabs } from './Tabs'
 import { KunLoading } from '~/components/kun/Loading'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
 import { kunLazyDialogFailed } from '~/components/kun/lazy/kunLazyDialogFailed'
 import { LazyDialogFallback } from '~/components/game/header/LazyDialogFallback'
@@ -61,6 +62,7 @@ export const Resources = ({
 }: Props) => {
   // 初值为 true: 否则挂载首帧会把空列表画成「本游戏暂无」并预加载 null.webp
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [resources, setResources] = useState<GameResource[]>([])
   const uid = useUserStore((state) => state.user.uid)
   const [isViewRestored] = useState(() => enterResourceView(id))
@@ -103,25 +105,28 @@ export const Resources = ({
     }
   }, [loading])
 
-  useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true)
-      const res = await kunFetchGet('/game/resource', {
-        gameId: Number(id)
-      })
-      if (typeof res === 'string') {
-        toast.error(res)
-        setLoading(false)
-        return
-      }
-      // 全部卡片一次画出, 几十条时是一段很长的主线程任务: 放进 transition 让 React 分段
-      // 渲染, 中途能响应输入. 两个 setState 要在同一个 transition 里: 拆开的话
-      // ResourceTabs 会先拿着空列表挂载, 深链的目标分区就锁在链接带的旧分区上
-      startTransition(() => {
-        setResources(res)
-        setLoading(false)
-      })
+  const fetchData = async () => {
+    setLoading(true)
+    setError(null)
+    const res = await kunFetchGet('/game/resource', {
+      gameId: Number(id)
+    })
+    if (typeof res === 'string') {
+      toast.error(res)
+      setError(res)
+      setLoading(false)
+      return
     }
+    // 全部卡片一次画出, 几十条时是一段很长的主线程任务: 放进 transition 让 React 分段
+    // 渲染, 中途能响应输入. 两个 setState 要在同一个 transition 里: 拆开的话
+    // ResourceTabs 会先拿着空列表挂载, 深链的目标分区就锁在链接带的旧分区上
+    startTransition(() => {
+      setResources(res)
+      setLoading(false)
+    })
+  }
+
+  useEffect(() => {
     fetchData()
   }, [])
 
@@ -209,22 +214,26 @@ export const Resources = ({
         }
       >
         <div ref={listRef}>
-          {loading ? (
-            <KunLoading hint="正在获取 Galgame 资源数据..." />
-          ) : (
-            <ResourceTabs
-              vndbId={vndbId}
-              resources={resources}
-              targetResourceId={targetResourceId}
-              targetResourceSection={targetResourceSection}
-              isViewRestored={isViewRestored}
-              setEditResource={setEditResource}
-              onOpenEdit={onOpenEdit}
-              onOpenDelete={onOpenDelete}
-              setDeleteResourceId={setDeleteResourceId}
-              updateResourceLocal={updateResourceLocal}
-            />
-          )}
+          <KunListRegion>
+            {loading ? (
+              <KunLoading hint="正在获取 Galgame 资源数据..." />
+            ) : error !== null ? (
+              <KunListError message={error} onRetry={() => void fetchData()} />
+            ) : (
+              <ResourceTabs
+                vndbId={vndbId}
+                resources={resources}
+                targetResourceId={targetResourceId}
+                targetResourceSection={targetResourceSection}
+                isViewRestored={isViewRestored}
+                setEditResource={setEditResource}
+                onOpenEdit={onOpenEdit}
+                onOpenDelete={onOpenDelete}
+                setDeleteResourceId={setDeleteResourceId}
+                updateResourceLocal={updateResourceLocal}
+              />
+            )}
+          </KunListRegion>
         </div>
       </div>
 
@@ -240,7 +249,12 @@ export const Resources = ({
           gameId={id}
           onClose={onCloseCreate}
           onSuccess={(res) => {
-            setResources([res, ...resources])
+            // 列表没读到时只接上这一条, 看上去就像全部: 重取整份
+            if (error !== null) {
+              void fetchData()
+            } else {
+              setResources([res, ...resources])
+            }
             onCloseCreate()
           }}
         />

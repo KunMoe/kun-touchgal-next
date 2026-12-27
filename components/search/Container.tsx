@@ -6,6 +6,7 @@ import { useKunPageReset } from '~/hooks/useKunPageReset'
 import { kunFetchPost } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { KunHeader } from '~/components/kun/Header'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import { GalgameCard } from '~/components/galgame/Card'
 import { useSearchStore } from '~/store/searchStore'
 import {
@@ -58,6 +59,7 @@ export const SearchPage = ({ filterEndYear }: Props) => {
   const [hasSearched, setHasSearched] = useState(false)
   const [games, setGames] = useState<GalgameCard[]>([])
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [showSuggestions, setShowSuggestions] = useState(false)
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1)
   const suggestionNavRef = useRef<SearchPopupNav | null>(null)
@@ -148,6 +150,7 @@ export const SearchPage = ({ filterEndYear }: Props) => {
     latestSearchRequestIdRef.current = requestId
 
     setLoading(true)
+    setError(null)
     setShowHistory(false)
     setShowSuggestions(false)
 
@@ -180,9 +183,10 @@ export const SearchPage = ({ filterEndYear }: Props) => {
       }
 
       if (typeof response === 'string') {
+        // 不清 total: 分页器要留着, 停在没读到的这一页上
         kunErrorHandler(response, () => {})
         setGames([])
-        setTotal(0)
+        setError(response)
         setHasSearched(true)
         return
       }
@@ -217,7 +221,7 @@ export const SearchPage = ({ filterEndYear }: Props) => {
       }
 
       setGames([])
-      setTotal(0)
+      setError('搜索失败, 请稍后重试')
       setHasSearched(true)
       errorReporter(error)
     } finally {
@@ -291,6 +295,7 @@ export const SearchPage = ({ filterEndYear }: Props) => {
       setHasSearched(false)
       setPage(1)
       setTotal(0)
+      setError(null)
       setLoading(false)
     }
   }, [
@@ -392,55 +397,59 @@ export const SearchPage = ({ filterEndYear }: Props) => {
       >
         {loading
           ? '正在搜索中'
-          : hasSearched
+          : hasSearched && error === null
             ? games.length
               ? `共 ${total} 个结果`
               : '未找到相关内容'
             : ''}
       </p>
 
-      {loading ? (
-        <div>
-          <div
-            aria-hidden="true"
-            className="mb-6 h-5 w-28 animate-pulse rounded-lg bg-default-200 motion-reduce:animate-none"
-          />
-          <div className="grid grid-cols-2 gap-2 mx-auto mb-8 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {Array.from({ length: 12 }, (_, index) => (
-              <GalgameCardSkeleton key={index} />
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div>
-          <div className="grid grid-cols-2 gap-2 mx-auto mb-8 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {games.map((pa) => (
-              <GalgameCard key={pa.id} game={pa} />
-            ))}
-          </div>
-
-          {hasSearched && games.length === 0 && (
-            <div className="flex flex-col items-center justify-center space-y-4 size-full">
-              <Image
-                className="rounded-2xl"
-                src="/null.webp"
-                alt="未找到相关内容"
-                width={150}
-                height={150}
-                priority
-              />
-              <div className="space-y-1 text-center">
-                <p>未找到相关内容</p>
-                <p>
-                  {isNSFWEnabled
-                    ? '请尝试使用游戏的日文原名搜索'
-                    : '请尝试使用游戏的日文原名搜索或打开 NSFW'}
-                </p>
-              </div>
+      <KunListRegion>
+        {loading ? (
+          <div>
+            <div
+              aria-hidden="true"
+              className="mb-6 h-5 w-28 animate-pulse rounded-lg bg-default-200 motion-reduce:animate-none"
+            />
+            <div className="grid grid-cols-2 gap-2 mx-auto mb-8 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {Array.from({ length: 12 }, (_, index) => (
+                <GalgameCardSkeleton key={index} />
+              ))}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        ) : error !== null ? (
+          <KunListError message={error} onRetry={() => void handleSearch()} />
+        ) : (
+          <div>
+            <div className="grid grid-cols-2 gap-2 mx-auto mb-8 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {games.map((pa) => (
+                <GalgameCard key={pa.id} game={pa} />
+              ))}
+            </div>
+
+            {hasSearched && games.length === 0 && (
+              <div className="flex flex-col items-center justify-center space-y-4 size-full">
+                <Image
+                  className="rounded-2xl"
+                  src="/null.webp"
+                  alt="未找到相关内容"
+                  width={150}
+                  height={150}
+                  priority
+                />
+                <div className="space-y-1 text-center">
+                  <p>未找到相关内容</p>
+                  <p>
+                    {isNSFWEnabled
+                      ? '请尝试使用游戏的日文原名搜索'
+                      : '请尝试使用游戏的日文原名搜索或打开 NSFW'}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </KunListRegion>
 
       {total > 12 && (
         <div className="flex justify-center">

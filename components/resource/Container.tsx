@@ -10,6 +10,7 @@ import { KunHeader } from '../kun/Header'
 import { useSearchParams } from 'next/navigation'
 import { KunPagination } from '~/components/kun/Pagination'
 import { KunNull } from '~/components/kun/Null'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import {
   kunShouldResetOverflowPage,
   toNumberParam
@@ -27,6 +28,7 @@ export const CardContainer = ({ initialResources, initialTotal }: Props) => {
   const [resources, setResources] = useState<GameResource[]>(initialResources)
   const [total, setTotal] = useState(initialTotal)
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const latestFetchRequestIdRef = useRef(0)
   const [sortField, setSortField] = useState<SortOption>('created')
   const [sortOrder, setSortOrder] = useState<SortDirection>('desc')
@@ -43,6 +45,7 @@ export const CardContainer = ({ initialResources, initialTotal }: Props) => {
     const requestId = latestFetchRequestIdRef.current + 1
     latestFetchRequestIdRef.current = requestId
     setLoading(true)
+    setError(null)
 
     try {
       const response = await kunFetchGet('/resource', {
@@ -57,9 +60,9 @@ export const CardContainer = ({ initialResources, initialTotal }: Props) => {
       }
 
       if (typeof response === 'string') {
+        // 不清 total: 分页器要留着, 停在没读到的这一页上
         kunErrorHandler(response, () => {})
-        setResources([])
-        setTotal(0)
+        setError(response)
         return
       }
 
@@ -80,8 +83,7 @@ export const CardContainer = ({ initialResources, initialTotal }: Props) => {
       if (requestId !== latestFetchRequestIdRef.current) {
         return
       }
-      setResources([])
-      setTotal(0)
+      setError('获取补丁资源失败, 请稍后重试')
       errorReporter(error)
     } finally {
       if (requestId === latestFetchRequestIdRef.current) {
@@ -116,16 +118,29 @@ export const CardContainer = ({ initialResources, initialTotal }: Props) => {
         sortOrder={sortOrder}
         setSortOrder={withPageReset(setSortOrder)}
       />
-      {loading ? (
-        <KunLoading hint="正在获取补丁资源数据..." />
-      ) : (
-        <div className="grid grid-cols-1 gap-3 sm:gap-6 md:grid-cols-2">
-          {/* 开新标签: 页码与排序只在本组件的 state 里, 同标签跳走再后退会回到默认的第 1 页 */}
-          {resources.map((resource) => (
-            <ResourceCard key={resource.id} resource={resource} openOnNewTab />
-          ))}
-        </div>
-      )}
+      <KunListRegion>
+        {loading ? (
+          <KunLoading
+            hint="正在获取补丁资源数据..."
+            className="h-auto min-h-[50vh]"
+          />
+        ) : error !== null ? (
+          <KunListError message={error} onRetry={() => void fetchData()} />
+        ) : !total ? (
+          <KunNull message="暂无补丁资源, 或您未开启网站 NSFW" />
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:gap-6 md:grid-cols-2">
+            {/* 开新标签: 页码与排序只在本组件的 state 里, 同标签跳走再后退会回到默认的第 1 页 */}
+            {resources.map((resource) => (
+              <ResourceCard
+                key={resource.id}
+                resource={resource}
+                openOnNewTab
+              />
+            ))}
+          </div>
+        )}
+      </KunListRegion>
 
       {total > 50 && (
         <div className="flex justify-center">
@@ -136,10 +151,6 @@ export const CardContainer = ({ initialResources, initialTotal }: Props) => {
             isLoading={loading}
           />
         </div>
-      )}
-
-      {!loading && !total && (
-        <KunNull message="暂无补丁资源, 或您未开启网站 NSFW" />
       )}
     </div>
   )

@@ -8,6 +8,8 @@ import { GalgameCard } from './Card'
 import { FilterBar } from './FilterBar'
 import { KunHeader } from '../kun/Header'
 import { KunPagination } from '../kun/Pagination'
+import { KunLoading } from '~/components/kun/Loading'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import {
   DEFAULT_GALGAME_MIN_RATING_COUNT,
   effectiveMinRatingCount,
@@ -31,6 +33,7 @@ export const CardContainer = ({
   const [galgames, setGalgames] = useState<GalgameCard[]>(initialGalgames)
   const [total, setTotal] = useState(initialTotal)
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const latestFetchRequestIdRef = useRef(0)
   const [selectedType, setSelectedType] = useState<string>('all')
   const [selectedLanguage, setSelectedLanguage] = useState<string>('all')
@@ -51,6 +54,7 @@ export const CardContainer = ({
     const requestId = latestFetchRequestIdRef.current + 1
     latestFetchRequestIdRef.current = requestId
     setLoading(true)
+    setError(null)
 
     try {
       const response = await kunFetchGet('/galgame', {
@@ -71,9 +75,10 @@ export const CardContainer = ({
       }
 
       if (typeof response === 'string') {
+        // 不清 total: 分页器要留着, 停在没读到的这一页上
         kunErrorHandler(response, () => {})
         setGalgames([])
-        setTotal(0)
+        setError(response)
         return
       }
 
@@ -84,7 +89,7 @@ export const CardContainer = ({
         return
       }
       setGalgames([])
-      setTotal(0)
+      setError('获取 Galgame 失败, 请稍后重试')
       errorReporter(error)
     } finally {
       if (requestId === latestFetchRequestIdRef.current) {
@@ -139,11 +144,23 @@ export const CardContainer = ({
         endYear={filterEndYear}
       />
 
-      <div className="grid grid-cols-2 gap-2 mx-auto mb-8 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {galgames.map((pa) => (
-          <GalgameCard key={pa.id} game={pa} />
-        ))}
-      </div>
+      <KunListRegion>
+        {error !== null ? (
+          <KunListError message={error} onRetry={() => void fetchGames()} />
+        ) : loading && !galgames.length ? (
+          // 平时加载期间留着上一次的卡片; 失败时已经清掉了, 重试期间没有卡片可留
+          <KunLoading
+            hint="正在获取 Galgame 数据..."
+            className="h-auto min-h-[50vh]"
+          />
+        ) : (
+          <div className="grid grid-cols-2 gap-2 mx-auto mb-8 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {galgames.map((pa) => (
+              <GalgameCard key={pa.id} game={pa} />
+            ))}
+          </div>
+        )}
+      </KunListRegion>
 
       {total > 24 && (
         <div className="flex justify-center">

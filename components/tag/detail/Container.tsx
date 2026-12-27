@@ -13,6 +13,7 @@ import { KunHeader } from '~/components/kun/Header'
 import { useKunPageReset } from '~/hooks/useKunPageReset'
 import { GalgameCard } from '~/components/galgame/Card'
 import { KunNull } from '~/components/kun/Null'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
 import { kunLazyDialogFailed } from '~/components/kun/lazy/kunLazyDialogFailed'
 import { LazyDialogFallback } from '~/components/game/header/LazyDialogFallback'
@@ -105,6 +106,7 @@ export const TagDetailContainer = ({
   const [games, setGames] = useState<GalgameCard[]>(initialGames)
   const [totalCount, setTotalCount] = useState(total)
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const latestFetchRequestIdRef = useRef(0)
   const [updatingBlockedTag, setUpdatingBlockedTag] = useState(false)
   const { isOpen, onOpen, onClose } = useDisclosure()
@@ -123,6 +125,7 @@ export const TagDetailContainer = ({
     latestFetchRequestIdRef.current = requestId
 
     setLoading(true)
+    setError(null)
 
     try {
       const response = await kunFetchGet('/tag/galgame', {
@@ -147,9 +150,9 @@ export const TagDetailContainer = ({
       }
 
       if (typeof response === 'string') {
+        // 不清 totalCount: 分页器要留着, 停在没读到的这一页上
         kunErrorHandler(response, () => {})
-        setGames([])
-        setTotalCount(0)
+        setError(response)
         return
       }
 
@@ -171,8 +174,7 @@ export const TagDetailContainer = ({
         return
       }
 
-      setGames([])
-      setTotalCount(0)
+      setError('获取 Galgame 失败, 请稍后重试')
       errorReporter(error)
     } finally {
       if (requestId === latestFetchRequestIdRef.current) {
@@ -224,6 +226,7 @@ export const TagDetailContainer = ({
       } else {
         setGames([])
         setTotalCount(0)
+        setError(null)
         toast.success(`已屏蔽标签「${tag.name}」`)
       }
     } finally {
@@ -364,30 +367,34 @@ export const TagDetailContainer = ({
       )}
 
       {/* KunLoading 缺省占满整个主区域的高度, 会把后面的分页挤到页脚下面, 所以写 h-auto */}
-      {loading ? (
-        <KunLoading
-          hint="正在获取 Galgame 中..."
-          className="h-auto min-h-[50vh]"
-        />
-      ) : (
-        <div>
-          <div className="grid grid-cols-2 gap-2 mx-auto sm:gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {games.map((pa) => (
-              <GalgameCard key={pa.id} game={pa} />
-            ))}
-          </div>
+      <KunListRegion>
+        {loading ? (
+          <KunLoading
+            hint="正在获取 Galgame 中..."
+            className="h-auto min-h-[50vh]"
+          />
+        ) : error !== null ? (
+          <KunListError message={error} onRetry={() => void fetchGames()} />
+        ) : (
+          <div>
+            <div className="grid grid-cols-2 gap-2 mx-auto sm:gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {games.map((pa) => (
+                <GalgameCard key={pa.id} game={pa} />
+              ))}
+            </div>
 
-          {!totalCount && (
-            <KunNull
-              message={
-                isBlocked
-                  ? '您已屏蔽该标签, 关联游戏不会在公开列表中显示'
-                  : '这个标签暂无 Galgame 使用'
-              }
-            />
-          )}
-        </div>
-      )}
+            {!totalCount && (
+              <KunNull
+                message={
+                  isBlocked
+                    ? '您已屏蔽该标签, 关联游戏不会在公开列表中显示'
+                    : '这个标签暂无 Galgame 使用'
+                }
+              />
+            )}
+          </div>
+        )}
+      </KunListRegion>
 
       {totalCount > 24 && (
         <div className="flex justify-center">

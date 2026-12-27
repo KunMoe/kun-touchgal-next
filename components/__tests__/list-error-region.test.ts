@@ -47,6 +47,36 @@ describe('KunListError 的宿主把它放在 KunListRegion 里', () => {
   })
 })
 
+// 公开列表读取失败时曾经清空列表与总数: 画成「暂无」、收起分页器, 没有重试 (CLIENT-1)。
+// 失败要占住列表的位置, 总数留着, 分页器才停在没读到的那一页上
+describe('公开列表读取失败不画成空态', () => {
+  it.each([
+    'components/game/resource/Resource.tsx',
+    'components/game/comment/Comments.tsx',
+    'components/resource/Container.tsx',
+    'components/galgame/Container.tsx',
+    'components/search/Container.tsx',
+    'components/tag/detail/Container.tsx',
+    'components/company/detail/Container.tsx',
+    'components/user/comment/Container.tsx',
+    'components/user/rating/Container.tsx',
+    'components/user/resource/Container.tsx'
+  ])('%s', (file) => {
+    const source = readFileSync(join(root, file), 'utf-8')
+    expect(source).toContain('<KunListError')
+
+    // 取数函数: 从切到加载中起, 到它后面的第一个 effect 为止
+    const start = source.indexOf('    setLoading(true)\n')
+    const body = source.slice(
+      start,
+      source.indexOf('  useEffect(() => {', start)
+    )
+    expect(start).toBeGreaterThan(-1)
+    expect(body).toMatch(/\bset(?:Error|Failure)\((?!null\))/)
+    expect(body).not.toMatch(/\bsetTotal(?:Count)?\(0\)/)
+  })
+})
+
 describe('KunListError 的结构', () => {
   const render = (inRegion: boolean) => {
     const error = createElement(KunListError, {

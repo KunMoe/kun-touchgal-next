@@ -112,7 +112,7 @@ describe('资源列表在 transition 里挂载', () => {
   it('transition 之外只有失败分支退出加载态', () => {
     expect(source.match(/setLoading\(false\)/g)).toHaveLength(2)
     expect(source).toMatch(
-      /if \(typeof res === 'string'\) \{\s*toast\.error\(res\)\s*setLoading\(false\)\s*return\s*\}/
+      /if \(typeof res === 'string'\) \{\s*toast\.error\(res\)\s*setError\(res\)\s*setLoading\(false\)\s*return\s*\}/
     )
   })
 })

@@ -24,6 +24,7 @@ import {
 } from './replyPagination'
 import { useUserStore } from '~/store/userStore'
 import { KunNull } from '~/components/kun/Null'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import toast from 'react-hot-toast'
 import type { GameComment } from '~/types/api/game'
 import { GAME_COMMENT_PAGE_SIZE } from '~/constants/comment'
@@ -45,6 +46,11 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
   const [page, setPage] = useState(1)
   const [replyTo, setReplyTo] = useState<CommentReplyTarget | null>(null)
   const [loading, setLoading] = useState(false)
+  // 失败的那次请求带没带定位也记下来, 「重试」照原样重发
+  const [failure, setFailure] = useState<{
+    message: string
+    locateCommentId: number | null
+  } | null>(null)
   const [showEditor, setShowEditor] = useState(false)
   const [highlightedCommentId, setHighlightedCommentId] = useState<
     number | null
@@ -62,19 +68,23 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
   const scrolledCommentIdRef = useRef<number | null>(null)
   // 自己刚发出的回复: 等它随 comments 提交进 DOM 后滚到可见
   const postedReplyIdRef = useRef<number | null>(null)
-  // 给 handleDeletedComment 读当前值用: 它要跨渲染不变, 不能从闭包里取
-  const latestRef = useRef({ page, comments, loading })
+  // 给 handleDeletedComment 与发布评论的回调读当前值用: 前者要跨渲染不变, 后者在请求回来之后才跑,
+  // 都不能从闭包里取
+  // isCurrent: 手里的列表就是当前页的 (拉取中与拉取失败时还是旧页的)
+  const isCurrent = !loading && failure === null
+  const latestRef = useRef({ page, comments, isCurrent })
 
   useLayoutEffect(() => {
-    latestRef.current = { page, comments, loading }
-  }, [page, comments, loading])
+    latestRef.current = { page, comments, isCurrent }
+  }, [page, comments, isCurrent])
 
   const fetchComments = async (
     pageNum: number,
-    locateCommentId?: number | null
+    locateCommentId: number | null = null
   ) => {
     const requestId = ++requestIdRef.current
     setLoading(true)
+    setFailure(null)
     try {
       const res = await kunFetchGet('/game/comment', {
         gameId: Number(id),
@@ -99,10 +109,13 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
         }
       } else if (typeof res === 'string') {
         toast.error(res)
+        setFailure({ message: res, locateCommentId })
       }
     } catch {
       if (requestId === requestIdRef.current) {
-        toast.error('获取评论失败, 请稍后重试')
+        const message = '获取评论失败, 请稍后重试'
+        toast.error(message)
+        setFailure({ message, locateCommentId })
       }
     } finally {
       if (requestId === requestIdRef.current) {
@@ -207,10 +220,10 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
     setTotal((prev) => Math.max(0, prev - 1))
     // 本页的根评论删空了且不在首页: 退回上一页由 page effect 重新拉取,
     // 否则 totalPages 降到 1 后分页控件整体隐藏, 用户困在空页。
-    // 正在拉取说明用户已经翻走: 手里的列表还是旧页的, 不能拿它判断新页空了没有
-    const { page, comments, loading } = latestRef.current
+    // 正在拉取或拉取失败说明用户已经翻走: 手里的列表还是旧页的, 不能拿它判断新页空了没有
+    const { page, comments, isCurrent } = latestRef.current
     if (
-      !loading &&
+      isCurrent &&
       page > 1 &&
       comments.every((comment) => comment.id === deleted.id)
     ) {
@@ -229,6 +242,15 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
     window.scrollTo({ top: 0, behavior: kunScrollBehavior() })
   }
 
+  const handleRetry = () => {
+    const locateCommentId = failure?.locateCommentId ?? null
+    // 失败时滚动定位已经放弃了这个目标, 重发定位请求前放开它
+    if (locateCommentId) {
+      scrolledCommentIdRef.current = null
+    }
+    void fetchComments(page, locateCommentId)
+  }
+
   if (!user.uid) {
     return <KunNull message="请登录后查看评论" />
   }
@@ -243,7 +265,13 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
           resourceId={resourceId}
           receiverUsername={null}
           setNewComment={(newComment) => {
-            handleNewComment(newComment)
+            // 当前页没读到时只接上这一条, 看上去就像全部: 重取当前页
+            const { page, isCurrent } = latestRef.current
+            if (isCurrent) {
+              handleNewComment(newComment)
+            } else {
+              void fetchComments(page)
+            }
             setShowEditor(false)
           }}
           onCancel={() => setShowEditor(false)}
@@ -261,36 +289,41 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
         </div>
       )}
 
-      {loading && <KunNull message="加载中..." />}
-
-      {!loading &&
-        comments.map((comment) => (
-          <CommentItem
-            key={comment.id}
-            gameId={id}
-            resourceId={resourceId}
-            comment={comment}
-            highlightedCommentId={
-              highlightedCommentId !== null &&
-              isInThread(comment, highlightedCommentId)
-                ? highlightedCommentId
-                : null
-            }
-            replyTo={
-              replyTo && isInThread(comment, replyTo.commentId) ? replyTo : null
-            }
-            replyView={replyViews[comment.id]}
-            setComments={setComments}
-            setReplyTo={setReplyTo}
-            onReplyViewChange={handleReplyViewChange}
-            onCreated={handleNewComment}
-            onDeleted={handleDeletedComment}
-          />
-        ))}
-
-      {!loading && comments.length === 0 && (
-        <KunNull message="暂无评论，来发表第一条评论吧" />
-      )}
+      <KunListRegion className="space-y-4">
+        {loading ? (
+          <KunNull message="加载中..." />
+        ) : failure ? (
+          <KunListError message={failure.message} onRetry={handleRetry} />
+        ) : comments.length === 0 ? (
+          <KunNull message="暂无评论，来发表第一条评论吧" />
+        ) : (
+          comments.map((comment) => (
+            <CommentItem
+              key={comment.id}
+              gameId={id}
+              resourceId={resourceId}
+              comment={comment}
+              highlightedCommentId={
+                highlightedCommentId !== null &&
+                isInThread(comment, highlightedCommentId)
+                  ? highlightedCommentId
+                  : null
+              }
+              replyTo={
+                replyTo && isInThread(comment, replyTo.commentId)
+                  ? replyTo
+                  : null
+              }
+              replyView={replyViews[comment.id]}
+              setComments={setComments}
+              setReplyTo={setReplyTo}
+              onReplyViewChange={handleReplyViewChange}
+              onCreated={handleNewComment}
+              onDeleted={handleDeletedComment}
+            />
+          ))
+        )}
+      </KunListRegion>
 
       {totalPages > 1 && (
         <div className="flex justify-center mt-4">

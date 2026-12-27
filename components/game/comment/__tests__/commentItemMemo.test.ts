@@ -9,9 +9,9 @@ const readSource = (file: string) =>
 
 const comments = readSource('../Comments.tsx')
 
-const element = /<CommentItem\n([\s\S]*?)\n {10}\/>/.exec(comments)?.[1] ?? ''
+const element = /<CommentItem\n([\s\S]*?)\n {12}\/>/.exec(comments)?.[1] ?? ''
 const props = Object.fromEntries(
-  [...element.matchAll(/^ {12}(\w+)=\{([\s\S]*?)\}$/gm)].map((match) => [
+  [...element.matchAll(/^ {14}(\w+)=\{([\s\S]*?)\}$/gm)].map((match) => [
     match[1],
     match[2].replace(/\s+/g, ' ').trim()
   ])

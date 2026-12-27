@@ -5,6 +5,7 @@ import { kunFetchGet } from '~/utils/kunFetch'
 import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
 import { KunPagination } from '~/components/kun/Pagination'
 import { KunNull } from '~/components/kun/Null'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import { KunLoading } from '~/components/kun/Loading'
 import { UserCommentCard } from './Card'
 import type { UserComment as UserCommentType } from '~/types/api/user'
@@ -18,6 +19,7 @@ interface Props {
 export const UserComment = ({ initComments, total, uid }: Props) => {
   const [comments, setComments] = useState<UserCommentType[]>(initComments)
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   // 陈旧响应守卫: 分页输入框在 loading 期间仍可跳页, 慢响应不得覆盖新页数据
   const latestFetchRequestIdRef = useRef(0)
@@ -26,6 +28,7 @@ export const UserComment = ({ initComments, total, uid }: Props) => {
     const requestId = latestFetchRequestIdRef.current + 1
     latestFetchRequestIdRef.current = requestId
     setLoading(true)
+    setError(null)
     try {
       const response = await kunFetchGet('/user/profile/comment', {
         uid,
@@ -36,8 +39,17 @@ export const UserComment = ({ initComments, total, uid }: Props) => {
       if (requestId !== latestFetchRequestIdRef.current) {
         return
       }
-      kunErrorHandler(response, (value) => setComments(value.comments))
+      if (typeof response === 'string') {
+        kunErrorHandler(response, () => {})
+        setError(response)
+        return
+      }
+      setComments(response.comments)
     } catch (error) {
+      if (requestId !== latestFetchRequestIdRef.current) {
+        return
+      }
+      setError('获取评论失败, 请稍后重试')
       errorReporter(error)
     } finally {
       if (requestId === latestFetchRequestIdRef.current) {
@@ -52,6 +64,7 @@ export const UserComment = ({ initComments, total, uid }: Props) => {
       latestFetchRequestIdRef.current += 1
       setComments(initComments)
       setLoading(false)
+      setError(null)
       return
     }
     fetchData()
@@ -59,17 +72,17 @@ export const UserComment = ({ initComments, total, uid }: Props) => {
 
   return (
     <div className="space-y-4">
-      {loading ? (
-        <KunLoading hint="正在获取评论数据..." />
-      ) : (
-        <>
-          {comments.map((com) => (
-            <UserCommentCard key={com.id} comment={com} />
-          ))}
-        </>
-      )}
-
-      {!total && <KunNull message="这个孩子还没有发布过评论哦" />}
+      <KunListRegion className="space-y-4">
+        {loading ? (
+          <KunLoading hint="正在获取评论数据..." />
+        ) : error !== null ? (
+          <KunListError message={error} onRetry={() => void fetchData()} />
+        ) : !total ? (
+          <KunNull message="这个孩子还没有发布过评论哦" />
+        ) : (
+          comments.map((com) => <UserCommentCard key={com.id} comment={com} />)
+        )}
+      </KunListRegion>
 
       {total > 20 && (
         <div className="flex justify-center">

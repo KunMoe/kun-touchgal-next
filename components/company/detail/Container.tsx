@@ -15,6 +15,7 @@ import { KunUser } from '~/components/kun/floating-card/KunUser'
 import { KunLoading } from '~/components/kun/Loading'
 import { GalgameCard } from '~/components/galgame/Card'
 import { KunNull } from '~/components/kun/Null'
+import { KunListError, KunListRegion } from '~/components/kun/ListError'
 import { KunPagination } from '~/components/kun/Pagination'
 import { kunLazy, kunPreloadIntentProps } from '~/components/kun/lazy/kunLazy'
 import { kunLazyDialogFailed } from '~/components/kun/lazy/kunLazyDialogFailed'
@@ -108,6 +109,7 @@ export const CompanyDetailContainer: FC<Props> = ({
   const [games, setGames] = useState<GalgameCard[]>(initialGames)
   const [totalCount, setTotalCount] = useState(total)
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const latestFetchRequestIdRef = useRef(0)
   const withPageReset = useKunPageReset(setPage)
 
@@ -116,6 +118,7 @@ export const CompanyDetailContainer: FC<Props> = ({
     latestFetchRequestIdRef.current = requestId
 
     setLoading(true)
+    setError(null)
 
     try {
       const response = await kunFetchGet('/company/galgame', {
@@ -140,9 +143,9 @@ export const CompanyDetailContainer: FC<Props> = ({
       }
 
       if (typeof response === 'string') {
+        // 不清 totalCount: 分页器要留着, 停在没读到的这一页上
         kunErrorHandler(response, () => {})
-        setGames([])
-        setTotalCount(0)
+        setError(response)
         return
       }
 
@@ -164,8 +167,7 @@ export const CompanyDetailContainer: FC<Props> = ({
         return
       }
 
-      setGames([])
-      setTotalCount(0)
+      setError('获取 Galgame 失败, 请稍后重试')
       errorReporter(error)
     } finally {
       if (requestId === latestFetchRequestIdRef.current) {
@@ -361,24 +363,28 @@ export const CompanyDetailContainer: FC<Props> = ({
       )}
 
       {/* KunLoading 缺省占满整个主区域的高度, 会把后面的分页挤到页脚下面, 所以写 h-auto */}
-      {loading ? (
-        <KunLoading
-          hint="正在获取 Galgame 中..."
-          className="h-auto min-h-[50vh]"
-        />
-      ) : (
-        <div>
-          <div className="grid grid-cols-2 gap-2 mx-auto mb-8 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {games.map((game) => (
-              <GalgameCard key={game.id} game={game} />
-            ))}
-          </div>
+      <KunListRegion>
+        {loading ? (
+          <KunLoading
+            hint="正在获取 Galgame 中..."
+            className="h-auto min-h-[50vh]"
+          />
+        ) : error !== null ? (
+          <KunListError message={error} onRetry={() => void fetchGames()} />
+        ) : (
+          <div>
+            <div className="grid grid-cols-2 gap-2 mx-auto mb-8 sm:gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {games.map((game) => (
+                <GalgameCard key={game.id} game={game} />
+              ))}
+            </div>
 
-          {!totalCount && (
-            <KunNull message="暂无 Galgame, 或您未开启网站 NSFW" />
-          )}
-        </div>
-      )}
+            {!totalCount && (
+              <KunNull message="暂无 Galgame, 或您未开启网站 NSFW" />
+            )}
+          </div>
+        )}
+      </KunListRegion>
 
       {totalCount > 24 && (
         <div className="flex justify-center">
