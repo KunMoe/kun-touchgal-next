@@ -1,5 +1,5 @@
 import { COMMENT_STATUS, RESOURCE_STATUS } from '~/constants/contentStatus'
-// 6 个派生列的只读对账: 每条查询返回「列值与实算值不一致」的行数, 期望全为 0。
+// 7 个派生列的只读对账: 每条查询返回「列值与实算值不一致」的行数, 期望全为 0。
 // 这些列没有任何应用层写入方, 只由 db/migrations 里的触发器维护。
 // 只读: 发现不一致时不要拿这些表达式直接 UPDATE —— READ COMMITTED 下无锁的绝对重算
 // 会把触发器刚加上的 +1 覆盖回去; 修正只能写成新的迁移, 在 SHARE 锁下回填
@@ -80,5 +80,17 @@ WHERE released_sort IS DISTINCT FROM (
       + COALESCE(NULLIF(split_part(released, '-', 3), '')::int, 0)
   END
 )`
+  },
+  {
+    // 与 game_rating_stat_weighted_trg 的函数体逐字一致, 守护与换代同上
+    column: 'game_rating_stat.weighted',
+    sql: `
+SELECT COUNT(*)::int AS mismatched
+FROM "game_rating_stat"
+WHERE weighted IS DISTINCT FROM
+    CASE WHEN count > 0
+      THEN (count * avg_overall + 10 * 6.87) / (count + 10)
+      ELSE 0
+    END`
   }
 ]

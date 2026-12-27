@@ -63,7 +63,7 @@ interface GameCountsRow {
   favorite_count: number
   resource_count: number
   comment_count: number
-  rating_stat: { avg_overall: number; count: number } | null
+  rating_stat: { avg_overall: number; count: number; weighted: number } | null
 }
 
 const makeRow = (
@@ -76,7 +76,7 @@ const makeRow = (
   favorite_count: 2,
   resource_count: 1,
   comment_count: 3,
-  rating_stat: { avg_overall: 8, count: 4 },
+  rating_stat: { avg_overall: 8, count: 4, weighted: 7.2 },
   ...overrides
 })
 
@@ -88,7 +88,8 @@ const docOf = (row: GameCountsRow): GalgameSearchCountsDoc => ({
   resourceCount: row.resource_count,
   commentCount: row.comment_count,
   ratingCount: row.rating_stat?.count ?? 0,
-  avgRating: row.rating_stat?.avg_overall ?? 0
+  avgRating: row.rating_stat?.avg_overall ?? 0,
+  weightedRating: row.rating_stat?.weighted ?? 0
 })
 
 const fpOf = (row: GameCountsRow) => countsFingerprint(docOf(row))
@@ -254,14 +255,25 @@ describe('refreshSearchCounts 快照 diff', () => {
     expect(setKvHashFieldsMock).not.toHaveBeenCalled()
   })
 
-  it('指纹串与改造前逐个手写的格式相同，Redis 里已有的快照照常可用', () => {
-    expect(countsFingerprint(docOf(makeRow(1)))).toBe('10|5|2|1|3|4|8')
+  it('指纹串按 SEARCH_COUNT_FIELDS 的字段与顺序拼出', () => {
+    expect(countsFingerprint(docOf(makeRow(1)))).toBe('10|5|2|1|3|4|8|7.2')
+  })
+
+  // 新字段不进文档摘要, 对账不会把缺它的文档判为过时: 已有的文档只靠这一轮重推补上
+  it('快照还是加 weightedRating 之前的格式时, 没变的作品也重推一遍', async () => {
+    const row = makeRow(1)
+    getKvHashAllMock.mockResolvedValue({ '1': '10|5|2|1|3|4|8' })
+    mockRowsOnce([row])
+
+    await refreshSearchCounts(writer)
+
+    expect(pushedDocs(0)).toEqual([docOf(row)])
   })
 
   it('指纹覆盖 avgRating/ratingCount 等全部计数字段', async () => {
     const base = makeRow(1)
     const ratingChanged = makeRow(1, {
-      rating_stat: { avg_overall: 9, count: 4 }
+      rating_stat: { avg_overall: 9, count: 4, weighted: 7.2 }
     })
 
     expect(fpOf(ratingChanged)).not.toBe(fpOf(base))

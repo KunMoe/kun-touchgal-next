@@ -19,7 +19,7 @@ describe('buildGalgameOrderBy', () => {
       favorite_count: 'asc'
     })
     expect(buildGalgameOrderBy('rating', 'desc')[0]).toEqual({
-      rating_stat: { avg_overall: 'desc' }
+      rating_stat: { weighted: 'desc' }
     })
     expect(buildGalgameOrderBy('view', 'desc')[0]).toEqual({ view: 'desc' })
   })

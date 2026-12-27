@@ -25,7 +25,7 @@ import {
 //   pnpm db:verify --phase pre --expand
 //       还有 post 迁移待执行时用: 表结构此刻对不上是正常的 (post 负责的删列、加约束还没做),
 //       只确认 schema 里的表与列库里都已经有了
-//   pnpm db:verify --counts      另对 6 个派生列做全量对账 (全表聚合, 低峰执行)
+//   pnpm db:verify --counts      另对 7 个派生列做全量对账 (全表聚合, 低峰执行)
 
 kunRunCli(async () => {
   const { values } = parseArgs({

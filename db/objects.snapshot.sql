@@ -125,6 +125,21 @@ BEGIN
 END;
 $function$;
 
+-- function: game_rating_stat_weighted_trg()
+CREATE OR REPLACE FUNCTION public.game_rating_stat_weighted_trg()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+  NEW.weighted :=
+    CASE WHEN NEW.count > 0
+      THEN (NEW.count * NEW.avg_overall + 10 * 6.87) / (NEW.count + 10)
+      ELSE 0
+    END;
+  RETURN NEW;
+END;
+$function$;
+
 -- function: game_released_sort_trg()
 CREATE OR REPLACE FUNCTION public.game_released_sort_trg()
  RETURNS trigger
@@ -293,6 +308,9 @@ CREATE TRIGGER game_company_count_trg_ins AFTER INSERT ON public.game_company_re
 
 -- trigger: game_company_relation.game_company_count_trg_upd
 CREATE TRIGGER game_company_count_trg_upd AFTER UPDATE ON public.game_company_relation REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION public.game_company_count_trg_upd();
+
+-- trigger: game_rating_stat.game_rating_stat_weighted_trg
+CREATE TRIGGER game_rating_stat_weighted_trg BEFORE INSERT OR UPDATE OF avg_overall, count, weighted ON public.game_rating_stat FOR EACH ROW EXECUTE FUNCTION public.game_rating_stat_weighted_trg();
 
 -- trigger: game_resource.game_resource_count_trg
 CREATE TRIGGER game_resource_count_trg AFTER INSERT OR DELETE OR UPDATE OF game_id, status ON public.game_resource FOR EACH ROW EXECUTE FUNCTION public.game_resource_count_trg();

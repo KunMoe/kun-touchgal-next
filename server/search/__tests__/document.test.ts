@@ -167,7 +167,7 @@ const basePayload: GameSearchPayload = {
   alias: [{ name: '魔女的夜宴' }, { name: 'sanoba witch' }],
   tag: [tagLink(1, '恋爱'), tagLink(2, '魔女')],
   company: [companyLink(3, 'Yuzusoft')],
-  rating_stat: { avg_overall: 8.6, count: 87 }
+  rating_stat: { avg_overall: 8.6, count: 87, weighted: 8.42 }
 }
 
 describe('gameToSearchDoc', () => {
@@ -205,6 +205,7 @@ describe('gameToSearchDoc', () => {
       commentCount: 15,
       ratingCount: 87,
       avgRating: 8.6,
+      weightedRating: 8.42,
       docHash: expect.stringMatching(/^[0-9a-f]{40}$/)
     })
   })
@@ -245,6 +246,7 @@ describe('gameToSearchDoc', () => {
     expect(doc.companyIds).toEqual([])
     expect(doc.ratingCount).toBe(0)
     expect(doc.avgRating).toBe(0)
+    expect(doc.weightedRating).toBe(0)
     expect(doc.introduction).toBe('')
     expect(doc.releasedYear).toBe('unknown')
     expect(doc.releasedMonth).toBeNull()
@@ -265,7 +267,7 @@ describe('computeSearchDocHash 文档摘要', () => {
       favorite_count: 3,
       resource_count: 4,
       comment_count: 5,
-      rating_stat: { avg_overall: 1, count: 1 }
+      rating_stat: { avg_overall: 1, count: 1, weighted: 6.34 }
     })
     expect(counted).toBe(base)
   })

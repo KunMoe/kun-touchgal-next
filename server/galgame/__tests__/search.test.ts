@@ -257,7 +257,7 @@ describe('searchGalgames', () => {
         '(releasedYear IN ["future"] OR (releasedYear IN ["2024"] AND releasedMonth IN ["01", "02"])) AND ' +
         'ratingCount >= 5 AND contentLimit = "sfw" AND NOT tagIds IN [7, 8] AND ' +
         'companyIds = 9 AND NOT tagIds IN [6] AND NOT companyIds IN [11, 12, 13]',
-      sort: ['avgRating:asc', 'id:desc'],
+      sort: ['weightedRating:asc', 'avgRating:asc', 'id:desc'],
       page: 3,
       hitsPerPage: 24,
       attributesToSearchOn: [

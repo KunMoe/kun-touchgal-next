@@ -741,7 +741,8 @@ describe('withSearchWriter 的 applyCounts', () => {
     resourceCount: 1,
     commentCount: 1,
     ratingCount: 1,
-    avgRating: 1
+    avgRating: 1,
+    weightedRating: 1
   })
 
   it('与 drain 共用一把写锁', async () => {

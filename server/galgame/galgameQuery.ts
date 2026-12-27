@@ -118,7 +118,7 @@ type GalgameSortColumn = Extract<
 
 type GalgameOrderKey =
   | { favorite_count: GalgameSortOrder }
-  | { rating_stat: { avg_overall: GalgameSortOrder } }
+  | { rating_stat: { weighted: GalgameSortOrder } }
   | { released_sort: { sort: GalgameSortOrder; nulls: 'last' } }
   | { [K in GalgameSortColumn]?: GalgameSortOrder }
 
@@ -130,8 +130,9 @@ const buildGalgamePrimaryOrderBy = (
     return { favorite_count: sortOrder }
   }
 
+  // 按加权分排, 不按卡片上显示的算术平均: 否则一两票的满分作品占满前排
   if (sortField === 'rating') {
-    return { rating_stat: { avg_overall: sortOrder } }
+    return { rating_stat: { weighted: sortOrder } }
   }
 
   // 无法解析的发售日期 (unknown / TBA / 空) 为 NULL, 升降序都排末尾;

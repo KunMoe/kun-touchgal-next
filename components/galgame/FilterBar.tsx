@@ -16,6 +16,7 @@ import { ArrowDownAZ, ArrowUpAZ, ChevronDown, ChevronUp } from 'lucide-react'
 import {
   DEFAULT_GALGAME_MIN_RATING_COUNT,
   GALGAME_SORT_FIELDS,
+  GALGAME_SORT_FIELD_HINT,
   GALGAME_SORT_FIELD_LABEL,
   type GalgameSortField,
   type GalgameSortOrder
@@ -128,8 +129,18 @@ export const FilterBar = memo(function FilterBar({
                 className="min-w-[200px]"
               >
                 {GALGAME_SORT_FIELDS.map((field) => (
-                  <DropdownItem key={field} className="text-default-700">
+                  <DropdownItem
+                    key={field}
+                    textValue={GALGAME_SORT_FIELD_LABEL[field]}
+                    className="text-default-700"
+                  >
                     {GALGAME_SORT_FIELD_LABEL[field]}
+                    {GALGAME_SORT_FIELD_HINT[field] && (
+                      <span className="text-xs text-default-500">
+                        {' '}
+                        {GALGAME_SORT_FIELD_HINT[field]}
+                      </span>
+                    )}
                   </DropdownItem>
                 ))}
               </DropdownMenu>

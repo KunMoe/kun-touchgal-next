@@ -54,6 +54,9 @@ model game_rating_stat {
   // Average overall (1-10), one decimal is enough but use Float
   avg_overall Float @default(0)
   count       Int   @default(0)
+  // 按评分排序用的加权分 (票数少的向全站平均靠拢), 没有评分的为 0; 页面显示的仍是 avg_overall。
+  // 由触发器维护, 应用层不写, 算式见 db/migrations/0039_game_rating_stat_weighted.sql
+  weighted    Float @default(0)
 
   // Recommend counters
   rec_strong_no  Int @default(0)

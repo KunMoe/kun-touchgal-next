@@ -47,7 +47,9 @@ export const GAME_SEARCH_SELECT = kunModels.game.fragment((games) =>
           kunRequired(company.select('id', 'name'))
         )
     )
-    .include('rating_stat', (stat) => stat.select('avg_overall', 'count'))
+    .include('rating_stat', (stat) =>
+      stat.select('avg_overall', 'count', 'weighted')
+    )
 )
 
 export type GameSearchPayload = KunRowOf<typeof GAME_SEARCH_SELECT>
@@ -83,6 +85,8 @@ export interface GalgameSearchDoc {
   commentCount: number
   ratingCount: number
   avgRating: number
+  // 触发器维护的加权分 (game_rating_stat.weighted), 「评分」排序用它
+  weightedRating: number
   // 文档摘要 (computeSearchDocHash)，对账拿它判断索引里这份文档是否过时；不检索、不过滤、不排序
   docHash: string
 }
@@ -97,7 +101,8 @@ export const SEARCH_COUNT_FIELDS = [
   'resourceCount',
   'commentCount',
   'ratingCount',
-  'avgRating'
+  'avgRating',
+  'weightedRating'
 ] as const satisfies readonly (keyof GalgameSearchDoc)[]
 
 // 计数快照的 partial 文档，经 updateDocuments（PUT）定时刷入
@@ -194,7 +199,8 @@ export const gameToSearchDoc = async (
     resourceCount: game.resource_count,
     commentCount: game.comment_count,
     ratingCount: game.rating_stat?.count ?? 0,
-    avgRating: game.rating_stat?.avg_overall ?? 0
+    avgRating: game.rating_stat?.avg_overall ?? 0,
+    weightedRating: game.rating_stat?.weighted ?? 0
   }
   return { ...doc, docHash: computeSearchDocHash(doc) }
 }

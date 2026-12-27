@@ -28,6 +28,14 @@ export const GALGAME_SORT_FIELD_LABEL: Record<GalgameSortField, string> = {
   favorite: '收藏量'
 }
 
+// 排序菜单里跟在名称后面的说明, 只写光看名称会误解的。「评分」按加权分排
+// (game_rating_stat.weighted), 卡片显示的是平均分: 不写明的话, 9.5 分排在 9.1 分后面像是排错了
+export const GALGAME_SORT_FIELD_HINT: Partial<
+  Record<GalgameSortField, string>
+> = {
+  rating: '计入评分人数'
+}
+
 export const DEFAULT_GALGAME_SORT_FIELD: GalgameSortField =
   'resource_update_time'
 export const DEFAULT_GALGAME_SORT_ORDER: GalgameSortOrder = 'desc'

@@ -686,7 +686,7 @@ describe('/api/search POST Prisma 降级路径: 分页与排序', () => {
     },
     {
       sortField: 'rating',
-      primary: (o: string) => ({ rating_stat: { avg_overall: o } })
+      primary: (o: string) => ({ rating_stat: { weighted: o } })
     },
     // 按 released_sort 而不是 released 排, 空值升降序都在末尾
     {

@@ -40,7 +40,8 @@ export const LOCAL_V1_60_2_SETTINGS: Settings = {
     'id',
     'releasedSort',
     'resourceUpdateTime',
-    'view'
+    'view',
+    'weightedRating'
   ],
   rankingRules: [
     'words',

@@ -185,7 +185,9 @@ describe('buildGalgameSearchSort', () => {
       'favoriteCount:desc',
       'id:desc'
     ])
+    // 中间那个键是给还没有 weightedRating 的文档兜底的
     expect(buildGalgameSearchSort('rating', 'asc')).toEqual([
+      'weightedRating:asc',
       'avgRating:asc',
       'id:desc'
     ])
@@ -197,9 +199,11 @@ describe('buildGalgameSearchSort', () => {
 
   // 映射到不可排序的属性时 Meilisearch 回 400 invalid_search_sort, 类型检查看不出来
   it.each(GALGAME_SORT_FIELDS)('%s 映射到索引的可排序属性', (field) => {
-    const [primary] = buildGalgameSearchSort(field, 'asc')
-    expect(GALGAME_INDEX_SETTINGS.sortableAttributes).toContain(
-      primary.split(':')[0]
+    const attributes = buildGalgameSearchSort(field, 'asc').map(
+      (key) => key.split(':')[0]
+    )
+    expect(GALGAME_INDEX_SETTINGS.sortableAttributes).toEqual(
+      expect.arrayContaining(attributes)
     )
   })
 

@@ -672,4 +672,22 @@ describe('db/migrations 现有文件', () => {
 
     expect(checkSql).toContain(`CASE WHEN ${condition} THEN ${expression} END`)
   })
+
+  it('game_rating_stat.weighted 只读对账的算式与触发器函数体逐字一致', () => {
+    const normalize = (sql: string) =>
+      sql.replaceAll('NEW.', '').replace(/\s+/g, ' ')
+    const triggerSource = normalize(
+      files.findLast((migration) =>
+        /FUNCTION game_rating_stat_weighted_trg\(\) RETURNS/.test(migration.sql)
+      )!.sql
+    )
+    const expression = /weighted := (CASE .+? END);/.exec(triggerSource)![1]
+    const checkSql = normalize(
+      KUN_DERIVED_COLUMN_CHECKS.find(
+        (check) => check.column === 'game_rating_stat.weighted'
+      )!.sql
+    )
+
+    expect(checkSql).toContain(`IS DISTINCT FROM ${expression}`)
+  })
 })

@@ -16,7 +16,8 @@ const COUNTS_SNAPSHOT_KEY = 'search:counts:fp'
 const COUNTS_REFRESH_LOCK_WAIT_MS = 90_000
 
 // 指纹覆盖全部会刷入 Meili 的数值字段：任一变化都会触发该行重推。字段与顺序取自
-// SEARCH_COUNT_FIELDS，拼出的串与改造前逐个手写的相同，Redis 里已有的快照照常可用
+// SEARCH_COUNT_FIELDS：往那里加一个字段，已有的快照就全部对不上，下一轮把整库重推一遍，
+// 新字段由此进入已有的文档 (它不进文档摘要，对账发现不了缺它的文档)
 export const countsFingerprint = (doc: GalgameSearchCountsDoc) =>
   SEARCH_COUNT_FIELDS.map((field) => doc[field]).join('|')
 
@@ -48,7 +49,9 @@ export const refreshSearchCounts = async ({
         'resource_count',
         'comment_count'
       )
-      .include('rating_stat', (stat) => stat.select('avg_overall', 'count'))
+      .include('rating_stat', (stat) =>
+        stat.select('avg_overall', 'count', 'weighted')
+      )
       .orderBy((game) => game.id.asc())
       .limit(COUNTS_REFRESH_BATCH_SIZE)
       .all()
@@ -66,7 +69,8 @@ export const refreshSearchCounts = async ({
         resourceCount: row.resource_count,
         commentCount: row.comment_count,
         ratingCount: row.rating_stat?.count ?? 0,
-        avgRating: row.rating_stat?.avg_overall ?? 0
+        avgRating: row.rating_stat?.avg_overall ?? 0,
+        weightedRating: row.rating_stat?.weighted ?? 0
       }
       if (snapshot[String(row.id)] !== countsFingerprint(doc)) {
         changedDocs.push(doc)
