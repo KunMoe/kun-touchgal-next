@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createRewriteFormStore } from '~/store/rewriteStore'
+import {
+  createRewriteFormStore,
+  isRewriteFormChanged
+} from '~/store/rewriteStore'
 import type { GalgameRewriteInitial } from '~/types/api/edit'
 
 const createInitial = (
@@ -93,5 +96,46 @@ describe('createRewriteFormStore', () => {
     })
     expect(store.getState().existingTags).toHaveLength(2)
     expect(store.getState().baseFingerprint).toBe('a'.repeat(64))
+  })
+})
+
+describe('isRewriteFormChanged', () => {
+  const setup = () => {
+    const store = createRewriteFormStore(createInitial())
+    const saved = store.getState().data
+    return {
+      update: store.getState().update,
+      isChanged: () => isRewriteFormChanged(store.getState().data, saved)
+    }
+  }
+
+  it('刚打开时没有改动', () => {
+    expect(setup().isChanged()).toBe(false)
+  })
+
+  it.each([
+    ['文字字段', { introduction: '# 改过的介绍' }],
+    ['加了别名', { alias: ['别名一', '别名二', '别名三'] }],
+    ['换了别名的顺序', { alias: ['别名二', '别名一'] }],
+    ['标记移除现存标签', { removeTagIds: [11] }],
+    ['新增标签', { tag: ['新标签'] }],
+    ['抓取带回的标签', { vndbTags: ['ADV'] }]
+  ])('%s算改动', (_, changes) => {
+    const { update, isChanged } = setup()
+    update(changes)
+    expect(isChanged()).toBe(true)
+  })
+
+  it('改回原样就不算改动, 列表是新数组也一样', () => {
+    const { update, isChanged } = setup()
+    update({ name: '改过的名字', alias: ['别名一'], removeTagIds: [11] })
+    expect(isChanged()).toBe(true)
+
+    update({
+      name: '测试 Galgame',
+      alias: ['别名一', '别名二'],
+      removeTagIds: []
+    })
+    expect(isChanged()).toBe(false)
   })
 })

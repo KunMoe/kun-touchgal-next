@@ -177,7 +177,13 @@ export const CommentEdit = ({
         </DropdownMenu>
       </Dropdown>
 
-      <Modal isOpen={isOpenEdit} onClose={onCloseEdit} placement="center">
+      <Modal
+        isOpen={isOpenEdit}
+        onClose={onCloseEdit}
+        placement="center"
+        isDismissable={false}
+        isKeyboardDismissDisabled={true}
+      >
         <ModalContent>
           <ModalHeader className="flex flex-col gap-1">编辑评论</ModalHeader>
           <ModalBody>

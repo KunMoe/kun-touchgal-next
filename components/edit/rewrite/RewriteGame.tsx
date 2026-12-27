@@ -3,7 +3,11 @@
 import { useCallback, useState } from 'react'
 import { useStore } from 'zustand'
 import { Card, CardBody, CardHeader } from '~/components/ui/Card'
-import { createRewriteFormStore } from '~/store/rewriteStore'
+import {
+  createRewriteFormStore,
+  isRewriteFormChanged
+} from '~/store/rewriteStore'
+import { useKunBeforeUnload } from '~/hooks/useKunBeforeUnload'
 import { KunDualEditorProvider } from '~/components/kun/milkdown/DualEditorProvider'
 import toast from 'react-hot-toast'
 import { kunFetchPut } from '~/utils/kunFetch'
@@ -47,6 +51,10 @@ export const RewriteGame = ({ initial }: Props) => {
   const baseFingerprint = useStore(store, (state) => state.baseFingerprint)
   const [errors, setErrors] = useState<SubmitErrors>({})
 
+  // 表单只在内存里, 有没保存的修改时离开要先问一声
+  const [savedData, setSavedData] = useState(data)
+  useKunBeforeUnload(isRewriteFormChanged(data, savedData))
+
   const setIntroduction = useCallback(
     (introduction: string) => store.getState().update({ introduction }),
     [store]
@@ -83,6 +91,8 @@ export const RewriteGame = ({ initial }: Props) => {
     try {
       const res = await kunFetchPut('/edit', submitData)
       kunErrorHandler(res, () => {
+        // 记的是提交出去的那一份: 请求在途时又改了的仍算没保存
+        setSavedData(data)
         toast.success('重新编辑成功')
         router.push(`/${data.uniqueId}`)
       })

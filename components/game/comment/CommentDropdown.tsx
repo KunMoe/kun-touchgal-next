@@ -193,7 +193,13 @@ export const CommentDropdown = ({ comment, setComments, onDeleted }: Props) => {
         </DropdownMenu>
       </Dropdown>
 
-      <Modal isOpen={isOpenEdit} onClose={onCloseEdit} size="2xl">
+      <Modal
+        isOpen={isOpenEdit}
+        onClose={onCloseEdit}
+        size="2xl"
+        isDismissable={false}
+        isKeyboardDismissDisabled={true}
+      >
         <ModalContent>
           <ModalHeader className="flex flex-col gap-1">
             重新编辑评论

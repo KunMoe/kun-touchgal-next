@@ -59,3 +59,18 @@ export const createRewriteFormStore = (initial: GalgameRewriteInitial) =>
   }))
 
 export type RewriteFormStore = ReturnType<typeof createRewriteFormStore>
+
+// 表单与上次保存的那一份是否不同。按内容比, 改回原样就不算改过: 增删一项再撤销, 列表是新数组、
+// 内容与原来相同
+export const isRewriteFormChanged = (
+  data: RewriteGameData,
+  saved: RewriteGameData
+) =>
+  (Object.keys(data) as (keyof RewriteGameData)[]).some((key) => {
+    const current = data[key]
+    const before = saved[key]
+    return Array.isArray(current) && Array.isArray(before)
+      ? current.length !== before.length ||
+          current.some((item, index) => item !== before[index])
+      : current !== before
+  })

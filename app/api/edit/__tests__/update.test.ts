@@ -534,7 +534,9 @@ describe('updateGalgame 的编辑并发令牌', () => {
         1
       )
 
-      expect(res).toBe('该游戏在您打开编辑页之后已被修改, 请刷新后重试')
+      expect(res).toBe(
+        '该游戏在您打开编辑页之后已被修改, 请先复制您的修改, 再刷新页面'
+      )
       expect(lockGameRowMock).toHaveBeenCalledTimes(1)
       expectNothingWritten()
     }
@@ -565,7 +567,7 @@ describe('updateGalgame 的编辑并发令牌', () => {
     })
 
     expect(await updateGalgame(input, 1)).toBe(
-      '该游戏在您打开编辑页之后已被修改, 请刷新后重试'
+      '该游戏在您打开编辑页之后已被修改, 请先复制您的修改, 再刷新页面'
     )
     expectNothingWritten()
   })

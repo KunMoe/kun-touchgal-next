@@ -175,7 +175,13 @@ export const RatingEdit = ({ initialRating, onUpdated, onDeleted }: Props) => {
         </DropdownMenu>
       </Dropdown>
 
-      <Modal isOpen={isOpenEdit} onClose={onCloseEdit} placement="center">
+      <Modal
+        isOpen={isOpenEdit}
+        onClose={onCloseEdit}
+        placement="center"
+        isDismissable={false}
+        isKeyboardDismissDisabled={true}
+      >
         <ModalContent>
           <ModalHeader className="flex flex-col gap-1">编辑评价</ModalHeader>
           <ModalBody>

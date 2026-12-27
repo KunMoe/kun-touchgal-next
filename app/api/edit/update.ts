@@ -146,7 +146,9 @@ export const updateGalgame = async (
         current !== baseFingerprint &&
         current !== galgameEditFingerprint(next)
       ) {
-        return fail('该游戏在您打开编辑页之后已被修改, 请刷新后重试')
+        return fail(
+          '该游戏在您打开编辑页之后已被修改, 请先复制您的修改, 再刷新页面'
+        )
       }
 
       kunExisting(
