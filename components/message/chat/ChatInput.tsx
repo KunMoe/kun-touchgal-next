@@ -25,7 +25,7 @@ export const ChatInput = ({ conversationId, onMessageSent }: Props) => {
   const [sending, setSending] = useState(false)
 
   const handleSend = async () => {
-    // Enter 路径绕过按钮的 isLoading, 在途期间 content 未清空, 必须在这里防重入
+    // Enter 不经过按钮的 isPending, 在途期间接着打的下一条靠这里挡住
     if (sending) return
 
     const trimmedContent = content.trim()
@@ -39,23 +39,20 @@ export const ChatInput = ({ conversationId, onMessageSent }: Props) => {
     }
 
     setSending(true)
-    // kunFetch 非 2xx 会抛错, 没有 finally 复位 sending 的话上面的守卫会把 Enter 一起锁死
-    try {
-      const response = await kunFetchPost<
-        KunApiOut<'POST', '/message/conversation/[id]'>
-      >(`/message/conversation/${conversationId}`, { content: trimmedContent })
+    // 发出时就清空, 不等应答: 应答到达时框里已经是接着打的下一条, 那时再清会把它清掉, 留着原文则会
+    // 与下一条连在一起再发一遍。失败时放回原文, 已经打了下一条的接在它前面
+    setContent('')
+    const response = await kunFetchPost<
+      KunApiOut<'POST', '/message/conversation/[id]'>
+    >(`/message/conversation/${conversationId}`, { content: trimmedContent })
 
-      if (typeof response === 'string') {
-        toast.error(response)
-      } else {
-        setContent('')
-        onMessageSent(response)
-      }
-    } catch {
-      toast.error('发送消息失败, 请重试')
-    } finally {
-      setSending(false)
+    if (typeof response === 'string') {
+      toast.error(response)
+      setContent((current) => (current ? `${content}\n${current}` : content))
+    } else {
+      onMessageSent(response)
     }
+    setSending(false)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -101,7 +98,8 @@ export const ChatInput = ({ conversationId, onMessageSent }: Props) => {
         isIconOnly
         aria-label="发送"
         isPending={sending}
-        isDisabled={!content.trim()}
+        // 在途时框是空的, 但不算禁用: 原生 disabled 会让按钮丢掉焦点
+        isDisabled={!sending && !content.trim()}
         onPress={handleSend}
       >
         <Send className="size-4" />
