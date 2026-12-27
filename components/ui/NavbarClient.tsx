@@ -5,20 +5,21 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useRef,
   useState
 } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, KeyboardEvent, ReactNode, RefObject } from 'react'
 import {
   mergeProps,
   Overlay,
+  useButton,
   useFocusRing,
   useHover,
-  usePreventScroll,
-  useToggleButton
+  usePreventScroll
 } from 'react-aria'
-import { useToggleState } from 'react-stately'
+import { ariaHideOutside } from 'react-aria/private/overlays/ariaHideOutside'
 import { cn } from '~/utils/cn'
 import { kunPrefersReducedMotion } from '~/utils/kunMotion'
 import { v2Slots } from './v2/engine'
@@ -26,10 +27,17 @@ import { v2Navbar } from './v2/navbar.gen'
 
 // Navbar.tsx 里共用「菜单开没开」的三个: 根、菜单、开关。照 v2 (use-navbar.ts / navbar-menu.tsx /
 // navbar-menu-toggle.tsx) 的行为逐条搬过来, 动效不用 framer-motion, 改成 CSS 过渡 (见 NavbarMenuList)。
+// 键盘与读屏这一块不照 v2 (它不移动焦点、不隔离背景、Esc 关不掉), 是 APG 的导航展开模式: 开关带
+// aria-expanded / aria-controls; 打开时焦点到第一项, 顶栏以外的页面内容设 inert, 顶栏照常可用;
+// 焦点在顶栏或菜单里按 Esc 关闭, 关闭时焦点还给开关
 
 interface NavbarState {
   isMenuOpen: boolean
   setMenuOpen: (isOpen: boolean) => void
+  closeOnEscape: (event: KeyboardEvent<HTMLElement>) => void
+  menuId: string
+  navRef: RefObject<HTMLElement | null>
+  toggleRef: RefObject<HTMLButtonElement | null>
 }
 
 const NavbarContext = createContext<NavbarState | null>(null)
@@ -66,12 +74,25 @@ export const Navbar = ({
   children
 }: NavbarProps) => {
   const navRef = useRef<HTMLElement>(null)
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  const menuId = useId()
   const prevWidth = useRef(0)
 
   // 同 v2 的 useControlledState: 值没变就不通知
   const setMenuOpen = (isOpen: boolean) => {
     if (isOpen !== isMenuOpen) {
       onMenuOpenChange(isOpen)
+    }
+  }
+
+  // nav 与菜单各挂一份。顶栏里打开的弹窗、气泡也 portal 到 body, 按键事件仍沿 React 树冒泡上来:
+  // 只认真的发生在自己 DOM 里的, 在它们里面按 Esc 不顺带关掉菜单
+  const closeOnEscape = (event: KeyboardEvent<HTMLElement>) => {
+    if (
+      event.key === 'Escape' &&
+      event.currentTarget.contains(event.target as Node)
+    ) {
+      setMenuOpen(false)
     }
   }
 
@@ -106,12 +127,22 @@ export const Navbar = ({
 
   const slots = v2Slots(v2Navbar, { maxWidth })
   return (
-    <NavbarContext.Provider value={{ isMenuOpen, setMenuOpen }}>
+    <NavbarContext.Provider
+      value={{
+        isMenuOpen,
+        setMenuOpen,
+        closeOnEscape,
+        menuId,
+        navRef,
+        toggleRef
+      }}
+    >
       <nav
         ref={navRef}
         className={slots.base}
         data-menu-open={isMenuOpen || undefined}
         style={NAVBAR_HEIGHT}
+        onKeyDown={closeOnEscape}
       >
         <header
           className={cn(slots.wrapper, classNames?.wrapper)}
@@ -125,20 +156,23 @@ export const Navbar = ({
 }
 
 // 两道横线的图标是表里的纯 CSS (toggleIcon 的 before / after 跟着 data-open 转), 只要写对 data-open。
-// v2 用 aria-pressed (切换按钮), 没有 aria-expanded; 读屏文字 v2 是英文, 这里译成中文
+// 开没开由 aria-expanded 说 (v2 是 aria-pressed), 读屏文字因此固定不变, 不把状态念两遍。
+// 菜单关着时不在 DOM 里, aria-controls 只在开着时写
 export const NavbarMenuToggle = () => {
-  const { isMenuOpen, setMenuOpen } = useNavbarState()
-  const ref = useRef<HTMLButtonElement>(null)
-  const state = useToggleState({
-    isSelected: isMenuOpen,
-    onChange: setMenuOpen
-  })
-  const { buttonProps, isPressed } = useToggleButton({}, state, ref)
+  const { isMenuOpen, setMenuOpen, menuId, toggleRef } = useNavbarState()
+  const { buttonProps, isPressed } = useButton(
+    {
+      'aria-expanded': isMenuOpen,
+      'aria-controls': isMenuOpen ? menuId : undefined,
+      onPress: () => setMenuOpen(!isMenuOpen)
+    },
+    toggleRef
+  )
   const { focusProps, isFocusVisible } = useFocusRing()
   const { hoverProps, isHovered } = useHover({})
   return (
     <button
-      ref={ref}
+      ref={toggleRef}
       className={SLOTS.toggle}
       data-focus-visible={isFocusVisible || undefined}
       data-hover={isHovered || undefined}
@@ -146,9 +180,7 @@ export const NavbarMenuToggle = () => {
       data-pressed={isPressed || undefined}
       {...mergeProps(buttonProps, focusProps, hoverProps)}
     >
-      <span className={SLOTS.srOnly}>
-        {isMenuOpen ? '关闭导航菜单' : '打开导航菜单'}
-      </span>
+      <span className={SLOTS.srOnly}>导航菜单</span>
       <span className={SLOTS.toggleIcon} />
     </button>
   )
@@ -160,8 +192,9 @@ interface NavbarMenuProps {
 }
 
 // 关上之后要等退场动画放完才卸载 (v2 是 AnimatePresence), 所以「挂着」与「开着」是两个状态。
-// Overlay 照 v2: portal 到 body (nav 带 backdrop-filter, 会成为 fixed 后代的包含块), 外面一层
-// FocusScope 只管关闭后把焦点还回去 (不圈焦点、不自动聚焦), 也跟着退场动画一起卸载
+// Overlay 照 v2: portal 到 body (nav 带 backdrop-filter, 会成为 fixed 后代的包含块)。不用它自带的
+// FocusScope: 那一层等退场动画放完才还焦点, 还会接管出菜单的那一下 Tab (在第一项上按 Shift+Tab 时
+// 开关前面没有可聚焦的元素, 焦点就丢到 body)。焦点的去向由 NavbarMenuList 自己管
 export const NavbarMenu = ({ className, children }: NavbarMenuProps) => {
   const { isMenuOpen } = useNavbarState()
   const [isMounted, setIsMounted] = useState(isMenuOpen)
@@ -172,7 +205,7 @@ export const NavbarMenu = ({ className, children }: NavbarMenuProps) => {
     return null
   }
   return (
-    <Overlay>
+    <Overlay disableFocusManagement>
       <NavbarMenuList
         isOpen={isMenuOpen}
         onExited={() => setIsMounted(false)}
@@ -224,7 +257,34 @@ const NavbarMenuList = ({
   className,
   children
 }: NavbarMenuListProps) => {
+  const { closeOnEscape, menuId, navRef, toggleRef } = useNavbarState()
   const ref = useRef<HTMLUListElement>(null)
+
+  // 焦点的去与回都写在 effect 的主体里, 不写在清理函数里: 清理跑在 React 改 DOM 的阶段, 那之后 React
+  // 会把焦点放回提交之前的元素。preventScroll: 菜单刚挂上时高度是 0; 换页关菜单时不动新页面的滚动位置
+  useLayoutEffect(() => {
+    const menu = ref.current
+    const nav = navRef.current
+    if (!menu || !nav?.parentElement) {
+      return
+    }
+    if (!isOpen) {
+      // 焦点已经移到别处 (顶栏里的按钮) 就不抢; 在 body 上算丢了 (Safari 点按钮不聚焦按钮)
+      const active = document.activeElement
+      if (menu.contains(active) || active === document.body) {
+        toggleRef.current?.focus({ preventScroll: true })
+      }
+      return
+    }
+    menu.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true })
+    // 与 components/ui/Modal 同一个函数, 两边对同一个元素的隐藏一起计数, 叠着开关不会互相漏撤; toast
+    // 登记了 top-layer, 自动放过。范围限在顶栏所在的容器 (根布局的页面外壳): portal 到 body 的东西
+    // (顶栏里打开的弹窗、气泡, Next 的路由播报) 不归这里管
+    return ariaHideOutside([nav, menu], {
+      root: nav.parentElement,
+      shouldUseInert: true
+    })
+  }, [isOpen, navRef, toggleRef])
 
   // 写在行内、不经 React 的 style: 刚挂上时要先落一次 N = 0 并让样式生效, 改成 100 才有过渡。
   // 开关途中再按一次, 新的过渡从当前的 N 接着走; 收起的过渡放完才卸载
@@ -265,13 +325,17 @@ const NavbarMenuList = ({
     }
   }, [isOpen])
 
-  // data-open 照 v2 恒为 true: v2 退场期间渲染的是关之前那一份元素
+  // data-open 照 v2 恒为 true: v2 退场期间渲染的是关之前那一份元素。
+  // tabIndex -1: 点菜单的空白处时焦点留在菜单里, 接着按 Esc 仍关得掉
   return (
     <ul
       ref={ref}
+      id={menuId}
+      tabIndex={-1}
       className={cn(SLOTS.menu, className)}
       data-open="true"
       style={NAVBAR_HEIGHT}
+      onKeyDown={closeOnEscape}
     >
       {children}
     </ul>

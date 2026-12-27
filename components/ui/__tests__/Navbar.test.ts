@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs'
+import { join } from 'path'
 import { createElement } from 'react'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -68,30 +70,63 @@ describe('Navbar 根', () => {
 })
 
 describe('NavbarMenuToggle', () => {
-  it('关着: type=button 的切换按钮, aria-pressed false, 读屏文字是中文', () => {
+  it('关着: type=button, aria-expanded false; 菜单不在 DOM 里, 不写 aria-controls', () => {
     const markup = renderBar(false, createElement(NavbarMenuToggle))
     const button = markup.match(/<button[^>]*>/)![0]
     expect(button).toContain(`class="${SLOTS.toggle}"`)
     expect(button).toContain('type="button"')
-    expect(button).toContain('aria-pressed="false"')
+    expect(button).toContain('aria-expanded="false"')
+    expect(button).not.toContain('aria-controls')
+    expect(button).not.toContain('aria-pressed')
     expect(button).not.toContain('data-open')
     // 图标的类名里有 content-[''], 引号在标记里被转义
     const icon = SLOTS.toggleIcon.replaceAll("'", '&#x27;')
     expect(markup).toContain(
-      `<span class="${SLOTS.srOnly}">打开导航菜单</span><span class="${icon}"></span></button>`
+      `<span class="${SLOTS.srOnly}">导航菜单</span><span class="${icon}"></span></button>`
     )
   })
 
-  it('开着: aria-pressed true 与 data-open (两道横线转成叉靠它), 读屏文字换成「关闭」', () => {
+  it('开着: aria-expanded true、aria-controls 与 data-open (两道横线转成叉靠它), 读屏文字不变', () => {
     const markup = renderBar(true, createElement(NavbarMenuToggle))
-    expect(markup).toContain('aria-pressed="true"')
+    expect(markup).toContain('aria-expanded="true"')
+    expect(markup).toMatch(/<button[^>]* aria-controls="[^"]+"/)
     expect(markup).toMatch(/<button[^>]* data-open="true"/)
-    expect(markup).toContain('>关闭导航菜单</span>')
+    // 状态由 aria-expanded 说, 文字跟着变的话读屏会念两遍
+    expect(markup).toContain('>导航菜单</span>')
   })
 
   it('不在 Navbar 里用直接报错 (同 v2 的 strict context)', () => {
     expect(() => renderToStaticMarkup(createElement(NavbarMenuToggle))).toThrow(
       '只能放在 Navbar 里'
+    )
+  })
+})
+
+// 菜单打开时的背景隔离用 react-aria 没写进文档的 ariaHideOutside (NavbarClient.tsx)。没有 DOM 测试层,
+// 读产物源码钉住依赖的几点; 只有升级 react-aria 时才会变红, 那时对照新源码并在浏览器里重走菜单的冒烟
+describe('背景隔离依赖的 ariaHideOutside', () => {
+  const read = (file: string) =>
+    readFileSync(
+      join(process.cwd(), 'node_modules/react-aria/dist', file),
+      'utf8'
+    )
+  const source = read('private/overlays/ariaHideOutside.mjs')
+
+  it('与弹窗 (useModalOverlay) 用的是同一个模块: 隐藏计数共用一份', () => {
+    expect(read('exports/private/overlays/ariaHideOutside.mjs')).toContain(
+      'from "../../../private/overlays/ariaHideOutside.mjs"'
+    )
+    expect(read('private/overlays/useModalOverlay.mjs')).toMatch(
+      /ariaHideOutside as [^}]*\} from "\.\/ariaHideOutside\.mjs"/
+    )
+  })
+
+  it('收 root (只管顶栏所在的容器) 与 shouldUseInert, 放过登记了 top-layer 的 toast', () => {
+    expect(source).toContain('let root = opts?.root ?? document.body')
+    expect(source).toMatch(/observer\.observe\(root, \{/)
+    expect(source).toMatch(/shouldUseInert = opts\?\.shouldUseInert &&/)
+    expect(source).toMatch(
+      /querySelectorAll\('\[data-live-announcer\], \[data-react-aria-top-layer\]'\)\)\s*visibleNodes\.add/
     )
   })
 })
