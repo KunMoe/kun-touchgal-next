@@ -232,7 +232,7 @@ const waitNodeVersions = async (
   }
 }
 
-// 闸门过了之后再看 soakMs 才算上线: 金丝雀不开 cron, cron 的作业要等第一次触发 (审核 15 秒、出箱 1 分钟)
+// 闸门过了之后再看 soakMs 才算上线: 金丝雀不开 cron, cron 的作业要等第一次触发 (审核 5 秒、出箱 1 分钟)
 // 才开始跑, 在第一次触发时崩溃的 cron 过得了闸门。这段时间 web 已经在服务新发布, 不增加停机。期间每一轮
 // 沿用闸门的重启基线看进程列表, 结束时每个端口再查一次健康
 const soak = async (wait: GateWait, id: ReleaseId): Promise<string | null> => {
