@@ -14,10 +14,10 @@ export const bannerVariantUrl = (
     ? pointer.replace('banner.avif', 'banner-full.avif')
     : pointer.replace(/\.avif$/, `-${variant}.avif`)
 
-// 存量封面补齐卡片图之后才改成 true: 先在生产跑 migration/backfillGameBannerCard.ts, 预演报
-// 「待补 0」再改。不能提前: 图床对不存在的对象回 404 时带着一天的缓存, 访客与 CDN 取过一次, 补上之后
-// 还要一天才看得到
-const GAME_BANNER_CARD_READY: boolean = false
+// 存量封面的卡片图已在生产补齐 (migration/backfillGameBannerCard.ts, 2026-12-28 预演报「待补 0」), 之后的
+// 上传自带它。换到没补过图的桶时先改回 false 再补: 图床对不存在的对象回 404 时带着一天的缓存, 访客与 CDN
+// 取过一次, 补上之后还要一天才看得到
+const GAME_BANNER_CARD_READY: boolean = true
 
 // 卡片封面依次尝试的地址, 前一个加载失败就换下一个
 export const gameCardBannerSources = (
