@@ -196,12 +196,14 @@ export const ResourceTabs = ({
     {} as Record<ResourceSection, GameResource[]>
   )
 
-  // 整卡可点击进入资源详情页; 链接/按钮等交互元素的点击不触发导航
+  // 整卡可点击进入资源详情页; 链接/按钮等交互元素的点击不触发导航。操作菜单 portal 到 body, 里面的
+  // 点击 (内边距、置灰的项) 仍沿组件树冒泡到卡片, 不在卡片 DOM 里的一律不算
   // 修饰键点击交给卡内资源名链接的原生语义 (新标签页等), 不劫持当前页
   const isNavigationBlocked = (event: MouseEvent<HTMLDivElement>) =>
     event.metaKey ||
     event.ctrlKey ||
     event.shiftKey ||
+    !event.currentTarget.contains(event.target as Node) ||
     !!(event.target as HTMLElement).closest('a, button, [role="button"]')
 
   const handleResourceCardClick = (

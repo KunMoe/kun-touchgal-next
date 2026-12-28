@@ -22,7 +22,7 @@ import { kunTopLayerProps } from '~/components/kun/toast/topLayer'
 import { cn } from '~/utils/cn'
 import { v2Slots } from './v2/engine'
 import { v2Popover } from './v2/popover.gen'
-import type { ReactElement, ReactNode, Ref, RefObject } from 'react'
+import type { MouseEvent, ReactElement, ReactNode, Ref, RefObject } from 'react'
 import type { TooltipTriggerState } from 'react-stately'
 import type { V2PopoverSlot } from './v2/popover.gen'
 
@@ -248,6 +248,8 @@ const TooltipOverlay = ({
   const dataPlacement = arrowPlacement(axis, placement)
   const baseProps = {
     ...mergeProps(tooltipProps, overlayProps),
+    // 触发器可能在整张可点的卡片里 (通知、私信、资源)。提示里的点击沿组件树冒泡, 不拦下会触发跳转
+    onClick: (event: MouseEvent) => event.stopPropagation(),
     'data-slot': 'base',
     'data-open': 'true',
     'data-arrow': showArrow || undefined,

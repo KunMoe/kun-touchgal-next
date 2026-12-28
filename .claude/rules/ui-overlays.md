@@ -36,6 +36,7 @@ paths:
 - 交给 react-aria-components `Popover` 的 ref 每次渲染必须是同一个（`PositionedOverlay.tsx` 里记忆化的那个），否则浮层开着时每重渲染一次就重新定位一次，打开子菜单时父菜单会跳一下。
 - 触发器给子元素接属性只有 `KunOverlayTrigger` 一份：子元素是 `KunButton` 时经克隆交给它，按压由它自己处理，写在触发按钮上的 `onPress` 照常触发；别的元素（头像按钮、聊天气泡的 `div`）由它补上按压与 `tabIndex`。
 - 自己 portal 出去、弹窗打开时仍要可见可点的（`Tooltip.tsx`），给容器登记 `kunTopLayerProps`（见 `ui-toast.md`）。
+- 浮层 portal 到 body，里面的点击仍沿 React 组件树冒泡到触发器外层。`Tooltip.tsx` 自己拦下点击；下拉、气泡与弹窗不拦，放进整张可点的卡片时，由卡片的 `onClick` 用 `currentTarget.contains(target)` 排除（`components/game/resource/Tabs.tsx`）。
 - 提示的内容里不写弹窗：鼠标移向弹窗就算离开了提示，弹窗会随提示一起卸载。由提示外面的组件渲染弹窗，打开它的同时收起提示（提示的层级比弹窗高，会盖住弹窗里的按钮），做法见 `components/kun/floating-card/KunUserCardTooltip.tsx`。
 
 ## 下拉（`Select.tsx`）
@@ -69,6 +70,7 @@ paths:
   - 键盘 Enter 与空格都打得开；菜单关闭后焦点回到「购买」按钮。
   - 刷新后不悬停直接按、悬停一会儿再按、Tab 过去按 Enter：第一下都打得开。
   - 限速到分块没到时按下：按钮先显示在途，分块到了自己打开。
+- 整张可点的卡片（通知、私信、资源列表、作品页资源卡）里：点名片的空白处、「点击复制提取码」提示本身、「资源操作」菜单的内边距与置灰的项，都不跳转；点卡片本身照常跳转。
 - 气泡的触发按钮聚焦后按回车：只打开一次，焦点落进气泡的对话框；Esc 关闭后焦点回到触发按钮，看得见焦点环。
 
 ## 冒烟：顶栏的窄屏菜单（320 宽，开着与不开减少动态效果各一遍）
