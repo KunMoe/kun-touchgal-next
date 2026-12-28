@@ -81,10 +81,11 @@ export const GALGAME_INDEX_SETTINGS: Settings = {
 
   // 有关键词时排序控件的语义: 先按命中了哪个字段分档 (attributeRank, 先后即上面
   // searchableAttributes 的顺序), 档内严格按用户所选排序。sort 的末位恒有 id 兜底
-  // (buildGalgameSearchSort), 所以词在字段里的位置 (wordPosition) 与 exactness 只在不带 sort
-  // 的查询里起作用。合在一起的旧规则 attribute 把词位排在 sort 之前: 选了「发售时间」也是标题
-  // 以关键词开头的旧作排在前面 (X10-01)。两条新规则不能与 attribute 同列, 最低引擎版本见上面的
-  // MEILI_MIN_ENGINE_VERSION。v1.60.2 新建索引的默认值就是这一串
+  // (buildGalgameSearchSort), 所以 sort 之后的几条只在不带 sort 的查询里起作用, 也就是 /search
+  // 的「相关度」: 词在字段里的位置 (wordPosition)、exactness, 都相同时收藏多的在前, 最后由 id
+  // 定先后 (没有它, 翻页会重复或漏条)。合在一起的旧规则 attribute 把词位排在 sort 之前: 选了
+  // 「发售时间」也是标题以关键词开头的旧作排在前面 (X10-01)。两条新规则不能与 attribute 同列,
+  // 最低引擎版本见上面的 MEILI_MIN_ENGINE_VERSION。前七条就是 v1.60.2 新建索引的默认值
   rankingRules: [
     'words',
     'typo',
@@ -92,7 +93,9 @@ export const GALGAME_INDEX_SETTINGS: Settings = {
     'attributeRank',
     'sort',
     'wordPosition',
-    'exactness'
+    'exactness',
+    'favoriteCount:desc',
+    'id:desc'
   ],
 
   // 与 matchingStrategy:'all' 配套：仅剔除从不承载标题语义、jieba 下能干净切出的虚词/连词。

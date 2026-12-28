@@ -2,14 +2,11 @@ import * as z from 'zod'
 import { kunLimit, kunPage } from './primitives'
 import {
   DEFAULT_GALGAME_MIN_RATING_COUNT,
+  GALGAME_SEARCH_SORT_FIELDS,
   MAX_GALGAME_FILTER_VALUES
 } from '~/utils/galgameFilter'
 import { isWellFormedText } from '~/utils/text/unicode'
-import {
-  galgameSortFieldSchema,
-  galgameSortOrderSchema,
-  minRatingCountSchema
-} from './galgame'
+import { galgameSortOrderSchema, minRatingCountSchema } from './galgame'
 import { INT4_MAX } from '~/constants/db-limits'
 import type { SearchSuggestionType } from '~/types/api/search'
 
@@ -34,7 +31,9 @@ export const searchSchema = z.object({
   selectedType: filterText(z.string().min(1).max(107)),
   selectedLanguage: filterText(z.string().min(1).max(107)),
   selectedPlatform: filterText(z.string().min(1).max(107)),
-  sortField: galgameSortFieldSchema,
+  sortField: z.enum(GALGAME_SEARCH_SORT_FIELDS, {
+    message: '请选择我们支持的排序方式'
+  }),
   sortOrder: galgameSortOrderSchema,
   selectedYears: z
     .array(filterText(z.string().trim().min(1).max(50)))

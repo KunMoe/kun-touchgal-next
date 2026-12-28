@@ -161,6 +161,41 @@ describe('toKeywordSearchSpec', () => {
   })
 })
 
+// 「相关度」只有包含关键词时才有得比
+describe('toKeywordSearchSpec 的相关度排序', () => {
+  const sortOf = (...suggestions: SearchSuggestionType[]) =>
+    toKeywordSearchSpec(
+      { ...INPUT, sortField: 'relevance', sortOrder: 'asc' },
+      suggestions
+    ).sort
+
+  it('有包含关键词时是 relevance, 不带方向', () => {
+    expect(sortOf(keyword('kun'))).toBe('relevance')
+    expect(
+      sortOf(keyword('kun'), { type: 'tag', mode: 'include', name: '纯爱' })
+    ).toBe('relevance')
+  })
+
+  it.each<[string, SearchSuggestionType[]]>([
+    ['只选了标签', [{ type: 'tag', mode: 'include', id: 3, name: '纯爱' }]],
+    ['只选了会社', [{ type: 'company', mode: 'include', name: 'Key' }]],
+    ['只有排除词', [keyword('moe', 'exclude')]],
+    ['关键词全是空白', [keyword('   ')]]
+  ])('%s: 按资源更新时间从新到旧, 不理会请求里的方向', (_name, items) => {
+    expect(sortOf(...items)).toEqual({
+      field: 'resource_update_time',
+      order: 'desc'
+    })
+  })
+
+  it('选了别的排序时原样带上, 有没有关键词都一样', () => {
+    const input = { ...INPUT, sortField: 'view', sortOrder: 'asc' } as const
+    const expected = { field: 'view', order: 'asc' }
+    expect(toKeywordSearchSpec(input, []).sort).toEqual(expected)
+    expect(toKeywordSearchSpec(input, [keyword('kun')]).sort).toEqual(expected)
+  })
+})
+
 describe('searchGalgames', () => {
   const spec = (suggestions: SearchSuggestionType[] = [keyword('kun')]) =>
     toKeywordSearchSpec(INPUT, suggestions)
@@ -301,6 +336,37 @@ describe('searchGalgames', () => {
       )
     }
   )
+
+  // 索引的 rankingRules 里 sort 排在词位与 exactness 之前: 只要带了 sort, 后面几条就轮不到
+  it('按相关度时不带 sort, 先后交给索引的 rankingRules', async () => {
+    await searchGalgames(
+      toKeywordSearchSpec({ ...INPUT, sortField: 'relevance' }, [
+        keyword('kun')
+      ]),
+      SFW
+    )
+
+    const query = queryGalgameIdsMock.mock.calls[0][0]
+    expect(query.q).toBe('kun')
+    expect(query.sort).toBeUndefined()
+  })
+
+  it('按相关度而 basic 引擎接手时, 按收藏量从多到少', async () => {
+    isMeiliEnabledMock.mockReturnValue(false)
+
+    await searchGalgames(
+      toKeywordSearchSpec(
+        { ...INPUT, sortField: 'relevance', sortOrder: 'asc' },
+        [keyword('kun')]
+      ),
+      SFW
+    )
+
+    expect(gameFindManyMock.mock.calls[0][0].orderBy).toEqual([
+      { favorite_count: 'desc' },
+      { id: 'desc' }
+    ])
+  })
 
   it('外部 ID 关键词带着排除词时不走精确直查', async () => {
     await searchGalgames(

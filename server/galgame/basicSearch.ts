@@ -24,7 +24,7 @@ import type {
 // 关键词搜索的 basic 引擎: Meilisearch 未启用时的唯一实现, 启用时是它出故障后的降级。
 // 它与 Meilisearch 不等价, 也不打算做成等价 (响应里的 engine 字段标明用的是哪一个):
 // - 关键词是 ILIKE 子串匹配: 不分词、不容错、不处理停用词; 多个关键词取交集
-// - 严格按所选排序, 没有相关度, 也没有相关度阈值
+// - 严格按所选排序, 不会算相关度 (选了「相关度」时按收藏量从多到少), 也没有相关度阈值
 // - 关键词恒匹配标题与外部 ID, 简介 / 别名 / 标签名按检索选项; 不匹配会社名
 // - 外部 ID (vndb / dlsite) 是区分大小写的整串相等
 // - 简介匹配的是库里的 markdown 原文, 不是渲染后的文字
@@ -108,6 +108,11 @@ export const basicKeywordSearch = async (
 ): Promise<GalgameListResponse> => {
   const { include, exclude, searchIn, filter, sort } = spec
 
+  const orderBy =
+    sort === 'relevance'
+      ? buildGalgameOrderBy('favorite', 'desc')
+      : buildGalgameOrderBy(sort.field, sort.order)
+
   const matched = prisma.orm.public.game
     .where((game) =>
       and(
@@ -137,7 +142,7 @@ export const basicKeywordSearch = async (
   const [data, total] = await Promise.all([
     matched
       .with(GalgameCardSelectField)
-      .with(kunPageSlice(spec, buildGalgameOrderBy(sort.field, sort.order)))
+      .with(kunPageSlice(spec, orderBy))
       .all(),
     kunCount(matched)
   ])

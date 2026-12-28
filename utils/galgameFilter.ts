@@ -15,30 +15,44 @@ export const GALGAME_SORT_FIELDS = [
 ] as const
 export type GalgameSortField = (typeof GALGAME_SORT_FIELDS)[number]
 
+// 关键词搜索 (/search) 自己的取值表: 比上面多一项「相关度」, 也是它的默认值。不加进共用的那张表,
+// 作品列表、标签页与会社页没有关键词, 没有相关度可比
+export const GALGAME_SEARCH_SORT_FIELDS = [
+  'relevance',
+  ...GALGAME_SORT_FIELDS
+] as const
+export type GalgameSearchSortField = (typeof GALGAME_SEARCH_SORT_FIELDS)[number]
+
 export const GALGAME_SORT_ORDERS = ['asc', 'desc'] as const
 export type GalgameSortOrder = (typeof GALGAME_SORT_ORDERS)[number]
 
-export const GALGAME_SORT_FIELD_LABEL: Record<GalgameSortField, string> = {
-  resource_update_time: '资源更新时间',
-  created: '游戏创建时间',
-  released: '发售时间',
-  rating: '评分',
-  view: '浏览量',
-  download: '下载量',
-  favorite: '收藏量'
-}
+export const GALGAME_SORT_FIELD_LABEL: Record<GalgameSearchSortField, string> =
+  {
+    relevance: '相关度',
+    resource_update_time: '资源更新时间',
+    created: '游戏创建时间',
+    released: '发售时间',
+    rating: '评分',
+    view: '浏览量',
+    download: '下载量',
+    favorite: '收藏量'
+  }
 
 // 排序菜单里跟在名称后面的说明, 只写光看名称会误解的。「评分」按加权分排
-// (game_rating_stat.weighted), 卡片显示的是平均分: 不写明的话, 9.5 分排在 9.1 分后面像是排错了
+// (game_rating_stat.weighted), 卡片显示的是平均分: 不写明的话, 9.5 分排在 9.1 分后面像是排错了。
+// 「相关度」在只选了标签或会社时没有可比的东西, 服务端换成更新时间 (server/galgame/search.ts)
 export const GALGAME_SORT_FIELD_HINT: Partial<
-  Record<GalgameSortField, string>
+  Record<GalgameSearchSortField, string>
 > = {
+  relevance: '没有关键词时按更新时间',
   rating: '计入评分人数'
 }
 
 export const DEFAULT_GALGAME_SORT_FIELD: GalgameSortField =
   'resource_update_time'
 export const DEFAULT_GALGAME_SORT_ORDER: GalgameSortOrder = 'desc'
+export const DEFAULT_GALGAME_SEARCH_SORT_FIELD: GalgameSearchSortField =
+  'relevance'
 export const DEFAULT_GALGAME_FILTER_VALUE = 'all'
 export const DEFAULT_GALGAME_FILTER_SELECTION = ['all']
 export const DEFAULT_GALGAME_YEAR_STRING = JSON.stringify(
@@ -59,7 +73,7 @@ export const TAG_COMPANY_LIST_PAGE_SIZE = 100
 
 // 评分人数门槛只在按评分排序时生效, 其余排序一律不筛 (/api/galgame 恒生效, 不经这里)
 export const effectiveMinRatingCount = (
-  sortField: GalgameSortField,
+  sortField: GalgameSearchSortField,
   minRatingCount: number
 ) => (sortField === 'rating' ? minRatingCount : 0)
 

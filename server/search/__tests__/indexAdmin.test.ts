@@ -74,6 +74,27 @@ describe('rankingRules (X10-01)', () => {
     expect(rules).not.toContain('attribute')
   })
 
+  it('不带 sort 的查询 (「相关度」): 内置规则都分不出先后才看收藏量, 末位是 id', () => {
+    const rules = GALGAME_INDEX_SETTINGS.rankingRules ?? []
+
+    // 收藏量提前会压过相关度; 末位不唯一时翻页会重复或漏条
+    expect(rules.slice(-3)).toEqual([
+      'exactness',
+      'favoriteCount:desc',
+      'id:desc'
+    ])
+  })
+
+  it('还没有收藏量与 id 两条的索引: expand, pre 阶段下发', () => {
+    const actual = actualWith({
+      rankingRules: FRESH_V1_60_2_SETTINGS.rankingRules
+    })
+
+    expect(diffIndexSettings(GALGAME_INDEX_SETTINGS, actual)).toMatchObject([
+      { key: 'rankingRules', kind: 'expand' }
+    ])
+  })
+
   it('旧顺序 (attribute 在 sort 之前) 的索引: change, pre 阶段下发', () => {
     const actual = actualWith({
       rankingRules: [
@@ -291,7 +312,7 @@ describe('diffIndexSettings 只比较声明了的键', () => {
     ])
   })
 
-  it('新建的空索引: 默认值与代码一致的键 (rankingRules、synonyms) 不下发, 没有 contract', () => {
+  it('新建的空索引: 默认值与代码一致的键 (synonyms) 不下发, 没有 contract', () => {
     const diffs = diffIndexSettings(
       GALGAME_INDEX_SETTINGS,
       FRESH_V1_60_2_SETTINGS
@@ -303,6 +324,7 @@ describe('diffIndexSettings 只比较声明了的键', () => {
       searchableAttributes: 'change',
       filterableAttributes: 'expand',
       sortableAttributes: 'expand',
+      rankingRules: 'expand',
       stopWords: 'expand',
       typoTolerance: 'change',
       pagination: 'change',
@@ -436,6 +458,7 @@ describe('ensureSearchIndex', () => {
         'filterableAttributes',
         'localizedAttributes',
         'pagination',
+        'rankingRules',
         'searchableAttributes',
         'sortableAttributes',
         'stopWords',
@@ -583,7 +606,7 @@ describe('ensureSearchIndex', () => {
     const created = await ensureSearchIndex({ mode: 'apply', phase: 'post' })
 
     expect(created?.created).toBe(true)
-    expect(created?.diffs).toHaveLength(7)
+    expect(created?.diffs).toHaveLength(8)
     expect(created?.applied).toEqual(created?.diffs)
 
     getRawInfoMock.mockResolvedValue({ uid: 'galgame', primaryKey: null })
@@ -592,7 +615,7 @@ describe('ensureSearchIndex', () => {
 
     expect(repaired?.created).toBe(false)
     expect(repaired?.applied).toEqual(repaired?.diffs)
-    expect(repaired?.applied).toHaveLength(7)
+    expect(repaired?.applied).toHaveLength(8)
   })
 
   it('读索引时 Meilisearch 不可用: 原样抛出, 不当成索引不存在', async () => {

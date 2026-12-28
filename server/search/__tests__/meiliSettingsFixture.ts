@@ -50,7 +50,9 @@ export const LOCAL_V1_60_2_SETTINGS: Settings = {
     'attributeRank',
     'sort',
     'wordPosition',
-    'exactness'
+    'exactness',
+    'favoriteCount:desc',
+    'id:desc'
   ],
   stopWords: ['与', '之', '了', '及', '或', '的', '而', '與'],
   nonSeparatorTokens: [],

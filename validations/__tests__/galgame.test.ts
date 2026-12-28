@@ -7,6 +7,7 @@ import { searchSchema } from '~/validations/search'
 import {
   DEFAULT_GALGAME_MIN_RATING_COUNT,
   DEFAULT_TAG_COMPANY_MIN_RATING_COUNT,
+  GALGAME_SEARCH_SORT_FIELDS,
   GALGAME_SORT_FIELDS,
   GALGAME_SORT_ORDERS,
   MAX_GALGAME_FILTER_VALUES,
@@ -248,12 +249,18 @@ it.each([
   ).toBe(expected)
 })
 
-// 排序字段与方向只从 utils/galgameFilter.ts 的两个数组派生: 四处入口收的集合与排序下拉
+// 排序字段与方向只从 utils/galgameFilter.ts 的数组派生: 四处入口收的集合与各自的排序下拉
 // 一致 (原先 /search 的那份漏过 rating, 下拉里的「评分」被拒收 73 天), 坏值回中文文案
-describe('sortField / sortOrder 的取值只来自 GALGAME_SORT_FIELDS / GALGAME_SORT_ORDERS', () => {
-  it('galgame 与 search 两个 schema 的选项就是这两个数组', () => {
+describe('sortField / sortOrder 的取值只来自 utils/galgameFilter.ts 的数组', () => {
+  it('schema 的选项就是下拉用的数组, /search 只比共用的多一项「相关度」', () => {
     expect(galgameSchema.shape.sortField.options).toEqual(GALGAME_SORT_FIELDS)
-    expect(searchSchema.shape.sortField.options).toEqual(GALGAME_SORT_FIELDS)
+    expect(searchSchema.shape.sortField.options).toEqual(
+      GALGAME_SEARCH_SORT_FIELDS
+    )
+    expect(GALGAME_SEARCH_SORT_FIELDS).toEqual([
+      'relevance',
+      ...GALGAME_SORT_FIELDS
+    ])
     expect(galgameSchema.shape.sortOrder.options).toEqual(GALGAME_SORT_ORDERS)
     expect(searchSchema.shape.sortOrder.options).toEqual(GALGAME_SORT_ORDERS)
   })
@@ -265,6 +272,14 @@ describe('sortField / sortOrder 的取值只来自 GALGAME_SORT_FIELDS / GALGAME
       }
     }
   })
+
+  // 另外三处没有关键词, 收下它也没有相关度可排
+  it.each(listEntries)(
+    '%s 收不收「相关度」: 只有 /search 收',
+    (name, parse) => {
+      expect(parse({ sortField: 'relevance' }).success).toBe(name === '/search')
+    }
+  )
 
   it.each(listEntries)('%s 拒收数组之外的值, 文案是中文', (_, parse) => {
     expect(firstMessage(parse({ sortField: 'unknown' }))).toBe(

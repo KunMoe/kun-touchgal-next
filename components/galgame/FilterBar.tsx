@@ -18,6 +18,7 @@ import {
   GALGAME_SORT_FIELDS,
   GALGAME_SORT_FIELD_HINT,
   GALGAME_SORT_FIELD_LABEL,
+  type GalgameSearchSortField,
   type GalgameSortField,
   type GalgameSortOrder
 } from '~/utils/galgameFilter'
@@ -56,19 +57,33 @@ const AdvancedFilterPanelFallback = () => (
   </>
 )
 
-interface Props extends Omit<
+// 排序下拉的选项。/search 传自己的取值表 (多一项「相关度」), 其余几页不传, 用共用的那张
+type SortFieldProps =
+  | {
+      sortFields?: undefined
+      sortField: GalgameSortField
+      setSortField: (option: GalgameSortField) => void
+    }
+  | {
+      sortFields: readonly GalgameSearchSortField[]
+      sortField: GalgameSearchSortField
+      setSortField: (option: GalgameSearchSortField) => void
+    }
+
+type Props = Omit<
   AdvancedFilterPanelProps,
-  'defaultMinRatingCount'
-> {
-  setSortField: (option: GalgameSortField) => void
-  sortOrder: GalgameSortOrder
-  setSortOrder: (direction: GalgameSortOrder) => void
-  defaultMinRatingCount?: number
-}
+  'defaultMinRatingCount' | 'sortField'
+> &
+  SortFieldProps & {
+    sortOrder: GalgameSortOrder
+    setSortOrder: (direction: GalgameSortOrder) => void
+    defaultMinRatingCount?: number
+  }
 
 export const FilterBar = memo(function FilterBar({
   selectedType,
   setSelectedType,
+  sortFields = GALGAME_SORT_FIELDS,
   sortField,
   setSortField,
   sortOrder,
@@ -89,6 +104,10 @@ export const FilterBar = memo(function FilterBar({
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
   const ratingFilterActive =
     sortField === 'rating' && minRatingCount !== defaultMinRatingCount
+
+  // 相关度没有方向: 按钮禁用, 固定显示降序 (最相关的在前), 不管之前选的是哪个方向
+  const sortsByRelevance = sortField === 'relevance'
+  const shownSortOrder = sortsByRelevance ? 'desc' : sortOrder
 
   const hasActiveFilters =
     selectedType !== 'all' ||
@@ -128,7 +147,7 @@ export const FilterBar = memo(function FilterBar({
                 selectionMode="single"
                 className="min-w-[200px]"
               >
-                {GALGAME_SORT_FIELDS.map((field) => (
+                {sortFields.map((field) => (
                   <DropdownItem
                     key={field}
                     textValue={GALGAME_SORT_FIELD_LABEL[field]}
@@ -149,9 +168,10 @@ export const FilterBar = memo(function FilterBar({
             <KunButton
               variant="flat"
               className="text-sm shrink-0"
+              isDisabled={sortsByRelevance}
               onPress={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
               startContent={
-                sortOrder === 'asc' ? (
+                shownSortOrder === 'asc' ? (
                   <ArrowUpAZ className="size-4" />
                 ) : (
                   <ArrowDownAZ className="size-4" />
@@ -159,10 +179,10 @@ export const FilterBar = memo(function FilterBar({
               }
             >
               <span className="sm:hidden">
-                {sortOrder === 'asc' ? '升序' : '降序'}
+                {shownSortOrder === 'asc' ? '升序' : '降序'}
               </span>
               <span className="hidden sm:inline">
-                {sortOrder === 'asc' ? '升序' : '降序'}
+                {shownSortOrder === 'asc' ? '升序' : '降序'}
               </span>
             </KunButton>
           </div>

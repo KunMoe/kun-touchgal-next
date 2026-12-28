@@ -25,7 +25,8 @@ export const minRatingCountSchema = kunInt(
   `最低评分人数须为 0～${MAX_GALGAME_MIN_RATING_COUNT} 的整数`
 )
 
-// 排序字段与方向同样四处入口共用, 取值只来自 utils/galgameFilter.ts 的两个数组
+// 排序字段与方向的取值只来自 utils/galgameFilter.ts 的数组。方向四处入口共用; 字段 /search
+// 不用这一份, 它有自己的取值表 (多一项「相关度」, 见 ./search.ts)
 export const galgameSortFieldSchema = z.enum(GALGAME_SORT_FIELDS, {
   message: '请选择我们支持的排序方式'
 })

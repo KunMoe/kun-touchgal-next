@@ -31,10 +31,12 @@ import { useSettingStore } from '~/store/settingStore'
 import { cn } from '~/utils/cn'
 import {
   DEFAULT_GALGAME_MIN_RATING_COUNT,
+  DEFAULT_GALGAME_SEARCH_SORT_FIELD,
+  GALGAME_SEARCH_SORT_FIELDS,
   effectiveMinRatingCount,
   kunShouldResetEnginePage,
   kunShouldResetOverflowPage,
-  type GalgameSortField,
+  type GalgameSearchSortField,
   type GalgameSortOrder
 } from '~/utils/galgameFilter'
 import type { FocusEvent } from 'react'
@@ -74,8 +76,8 @@ export const SearchPage = ({ filterEndYear }: Props) => {
   const [selectedType, setSelectedType] = useState<string>('all')
   const [selectedLanguage, setSelectedLanguage] = useState<string>('all')
   const [selectedPlatform, setSelectedPlatform] = useState<string>('all')
-  const [sortField, setSortField] = useState<GalgameSortField>(
-    'resource_update_time'
+  const [sortField, setSortField] = useState<GalgameSearchSortField>(
+    DEFAULT_GALGAME_SEARCH_SORT_FIELD
   )
   const [sortOrder, setSortOrder] = useState<GalgameSortOrder>('desc')
   const [selectedYears, setSelectedYears] = useState<string[]>(['all'])
@@ -369,6 +371,7 @@ export const SearchPage = ({ filterEndYear }: Props) => {
       <FilterBar
         selectedType={selectedType}
         setSelectedType={withPageReset(setSelectedType)}
+        sortFields={GALGAME_SEARCH_SORT_FIELDS}
         sortField={sortField}
         setSortField={withPageReset(setSortField)}
         sortOrder={sortOrder}

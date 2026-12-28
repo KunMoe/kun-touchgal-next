@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_GALGAME_FILTER_SELECTION,
-  GALGAME_SORT_FIELDS,
+  GALGAME_SEARCH_SORT_FIELDS,
   MAX_GALGAME_FILTER_VALUES,
   MAX_GALGAME_MIN_RATING_COUNT,
   effectiveMinRatingCount,
@@ -137,7 +137,7 @@ describe('kunShouldResetEnginePage', () => {
 describe('effectiveMinRatingCount', () => {
   it('评分人数门槛只在按评分排序时生效, 其余排序一律为 0', () => {
     expect(effectiveMinRatingCount('rating', 5)).toBe(5)
-    for (const field of GALGAME_SORT_FIELDS) {
+    for (const field of GALGAME_SEARCH_SORT_FIELDS) {
       if (field !== 'rating') {
         expect(effectiveMinRatingCount(field, 5)).toBe(0)
       }

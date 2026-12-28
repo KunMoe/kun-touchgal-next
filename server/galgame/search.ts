@@ -23,7 +23,10 @@ import {
 import type { GalgameIndexQuery } from '~/server/search/query'
 import type { GalgameListResponse } from '~/app/api/utils/galgameListCache'
 import {
+  DEFAULT_GALGAME_SORT_FIELD,
+  DEFAULT_GALGAME_SORT_ORDER,
   effectiveMinRatingCount,
+  type GalgameSearchSortField,
   type GalgameSortField,
   type GalgameSortOrder
 } from '~/utils/galgameFilter'
@@ -44,6 +47,11 @@ interface GalgameSuggestionGroup {
   companies: GalgameSuggestionRef[]
 }
 
+// 'relevance' 没有方向: Meilisearch 不传 sort、由索引的 rankingRules 定先后, basic 引擎不会算
+// 相关度, 按收藏量从多到少
+type GalgameKeywordSort =
+  'relevance' | { field: GalgameSortField; order: GalgameSortOrder }
+
 // 一次关键词搜索要什么, 与用哪个引擎无关
 export interface GalgameKeywordSearchSpec {
   include: GalgameSuggestionGroup
@@ -57,13 +65,28 @@ export interface GalgameKeywordSearchSpec {
     months: string[]
     minRatingCount: number
   }
-  sort: { field: GalgameSortField; order: GalgameSortOrder }
+  sort: GalgameKeywordSort
   page: number
   limit: number
 }
 
 export interface GalgameSearchResponse extends GalgameListResponse {
   engine: GalgameSearchEngine
+}
+
+// 相关度比的是包含的关键词。只选了标签 / 会社 (或只有排除词) 时每部作品都一样相关, 换成作品列表的
+// 默认排序
+const toKeywordSort = (
+  field: GalgameSearchSortField,
+  order: GalgameSortOrder,
+  includedKeywords: string[]
+): GalgameKeywordSort => {
+  if (field !== 'relevance') {
+    return { field, order }
+  }
+  return includedKeywords.length > 0
+    ? 'relevance'
+    : { field: DEFAULT_GALGAME_SORT_FIELD, order: DEFAULT_GALGAME_SORT_ORDER }
 }
 
 export const toKeywordSearchSpec = (
@@ -82,8 +105,10 @@ export const toKeywordSearchSpec = (
     }
   }
 
+  const include = groupOf('include')
+
   return {
-    include: groupOf('include'),
+    include,
     exclude: groupOf('exclude'),
     searchIn: {
       introduction: input.searchOption.searchInIntroduction,
@@ -101,7 +126,7 @@ export const toKeywordSearchSpec = (
         input.minRatingCount
       )
     },
-    sort: { field: input.sortField, order: input.sortOrder },
+    sort: toKeywordSort(input.sortField, input.sortOrder, include.keywords),
     page: input.page,
     limit: input.limit
   }
@@ -167,7 +192,10 @@ const toIndexQuery = async (
   return {
     q: exactId ? '' : buildSearchQuery(include.keywords, exclude.keywords),
     filter: indexFilter,
-    sort: buildGalgameSearchSort(sort.field, sort.order),
+    sort:
+      sort === 'relevance'
+        ? undefined
+        : buildGalgameSearchSort(sort.field, sort.order),
     page: spec.page,
     hitsPerPage: spec.limit,
     attributesToSearchOn: buildAttributesToSearchOn({

@@ -17,7 +17,7 @@ import {
 import {
   MAX_GALGAME_MIN_RATING_COUNT,
   normalizeMinRatingCountInput,
-  type GalgameSortField
+  type GalgameSearchSortField
 } from '~/utils/galgameFilter'
 import { KunMultiSelect, KunSelect } from '~/components/ui/Select'
 import type { KunSelectOption } from '~/components/ui/Select'
@@ -25,7 +25,7 @@ import type { KunSelectOption } from '~/components/ui/Select'
 export interface AdvancedFilterPanelProps {
   selectedType: string
   setSelectedType: (types: string) => void
-  sortField: GalgameSortField
+  sortField: GalgameSearchSortField
   selectedLanguage: string
   setSelectedLanguage: (language: string) => void
   selectedPlatform: string
