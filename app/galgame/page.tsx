@@ -1,6 +1,5 @@
 import { CardContainer } from '~/components/galgame/Container'
 import { kunMetadata } from './metadata'
-import { Suspense } from 'react'
 import { kunGetActions } from './actions'
 import { ErrorComponent } from '~/components/error/ErrorComponent'
 import { getCurrentSiteYear } from '~/utils/time'
@@ -26,12 +25,10 @@ export default async function Kun() {
   }
 
   return (
-    <Suspense>
-      <CardContainer
-        initialGalgames={response.galgames}
-        initialTotal={response.total}
-        filterEndYear={getCurrentSiteYear()}
-      />
-    </Suspense>
+    <CardContainer
+      initialGalgames={response.galgames}
+      initialTotal={response.total}
+      filterEndYear={getCurrentSiteYear()}
+    />
   )
 }

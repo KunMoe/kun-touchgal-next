@@ -26,6 +26,7 @@ paths:
 - 默认保留 Server Component，只有 hooks、浏览器 API、Zustand 或交互式组件才加 `'use client'`。`app/layout.tsx` 与 `app/providers.tsx` 是根布局、会话水合与客户端 provider 栈。
 - `actions.ts` 与 `utils/actions/` 是只在服务端被 await 的页面读取器：首行写 `import 'server-only'`，不写 `'use server'`（`kun/inv-server-01`）。那个指令不是「仅服务端」标记，它把每个导出登记成可被直接 POST 的 Server Function。
 - 确实需要客户端调用的 Server Function 时，把文件加进那条规则的 `ignores`，并在函数内自行校验入参与鉴权。
+- 不要用没有 fallback 的 `<Suspense>` 包住整页：站内跳转时 React 先提交空内容，Next 找不到滚动目标，新页面停在上一页的滚动位置；脚本块失败一次，正文就一直空白。`/settings/user` 因为 `useSearchParams` 要过 `next build`，保留。
 
 ## 不存在与 404
 

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Suspense } from 'react'
 import {
   V,
   getRequest,
@@ -82,7 +81,7 @@ const tagQueries = (blockedTagIds: number[]) => {
 
 interface RenderedElement {
   type: unknown
-  props: Record<string, unknown> & { children?: unknown }
+  props: Record<string, unknown>
 }
 
 const viaRoute = (viewer: MatrixViewer) =>
@@ -93,12 +92,9 @@ const viaRoute = (viewer: MatrixViewer) =>
 const viaPage = (viewer: MatrixViewer) =>
   record(viewer, async () => (await TagPage()) as RenderedElement)
 
-// 页面结构: <Suspense><Container .../></Suspense>
 const containerProps = (element: RenderedElement) => {
-  expect(element.type).toBe(Suspense)
-  const child = element.props.children as RenderedElement
-  expect(child.type).toBe(Container)
-  return child.props
+  expect(element.type).toBe(Container)
+  return element.props
 }
 
 beforeEach(() => {

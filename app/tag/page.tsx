@@ -2,7 +2,6 @@ import { Container } from '~/components/tag/Container'
 import { kunMetadata } from './metadata'
 import { kunGetActions } from './actions'
 import { ErrorComponent } from '~/components/error/ErrorComponent'
-import { Suspense } from 'react'
 import { verifyHeaderCookie } from '~/utils/actions/verifyHeaderCookie'
 import type { Metadata } from 'next'
 
@@ -11,11 +10,7 @@ export const metadata: Metadata = kunMetadata
 export default async function Kun() {
   const payload = await verifyHeaderCookie()
   if (!payload) {
-    return (
-      <Suspense>
-        <Container initialTags={[]} initialTotal={0} />
-      </Suspense>
-    )
+    return <Container initialTags={[]} initialTotal={0} />
   }
 
   const response = await kunGetActions({
@@ -27,12 +22,10 @@ export default async function Kun() {
   }
 
   return (
-    <Suspense>
-      <Container
-        initialTags={response.tags}
-        initialTotal={response.total}
-        uid={payload.uid}
-      />
-    </Suspense>
+    <Container
+      initialTags={response.tags}
+      initialTotal={response.total}
+      uid={payload.uid}
+    />
   )
 }

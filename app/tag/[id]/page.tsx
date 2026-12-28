@@ -1,4 +1,3 @@
-import { Suspense } from 'react'
 import { TagDetailContainer } from '~/components/tag/detail/Container'
 import { generateKunMetadataTemplate } from './metadata'
 import { kunGetTagMetadataActions, kunGetTagPageDataActions } from './actions'
@@ -67,7 +66,7 @@ export default async function Kun({ params }: Props) {
   const { tag, response } = result
 
   return (
-    <Suspense>
+    <>
       <KunBreadcrumbTitle routeKey={`/tag/${tag.id}`} title={tag.name} />
       <TagDetailContainer
         initialTag={tag}
@@ -75,6 +74,6 @@ export default async function Kun({ params }: Props) {
         total={response.total}
         filterEndYear={getCurrentSiteYear()}
       />
-    </Suspense>
+    </>
   )
 }

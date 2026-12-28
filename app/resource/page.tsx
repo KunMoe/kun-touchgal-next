@@ -1,6 +1,5 @@
 import { CardContainer } from '~/components/resource/Container'
 import { kunMetadata } from './metadata'
-import { Suspense } from 'react'
 import { kunGetActions } from './actions'
 import { getSearchParamValue, toNumberParam } from '~/utils/galgameFilter'
 import { ErrorComponent } from '~/components/error/ErrorComponent'
@@ -27,11 +26,9 @@ export default async function Kun({ searchParams }: Props) {
   }
 
   return (
-    <Suspense>
-      <CardContainer
-        initialResources={response.resources}
-        initialTotal={response.total}
-      />
-    </Suspense>
+    <CardContainer
+      initialResources={response.resources}
+      initialTotal={response.total}
+    />
   )
 }
