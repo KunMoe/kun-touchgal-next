@@ -132,7 +132,8 @@ const TOOLBAR_ACTIONS: ToolbarAction[] = [
     icon: Minus,
     label: 'Horizontal Rule',
     title: '分割线',
-    prefix: '\n---\n',
+    // 前面要空一行: --- 紧跟在一段文字下面时, 发布端按 setext 标题解析, 把那一段变成二级标题
+    prefix: '\n\n---\n',
     suffix: '',
     placeholder: ''
   }
@@ -317,7 +318,7 @@ export const KunMarkdownEditor = ({
       const hasSelection = start !== end
       const content = hasSelection
         ? textarea.value.slice(start, end)
-        : action.placeholder || action.label
+        : (action.placeholder ?? action.label)
       const inserted = action.prefix + content + action.suffix
 
       kunReplaceTextRange(textarea, start, end, inserted, onChange)
