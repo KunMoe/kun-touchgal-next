@@ -111,12 +111,6 @@ export const Comments = ({ id, resourceId, targetCommentId }: Props) => {
         toast.error(res)
         setFailure({ message: res, locateCommentId })
       }
-    } catch {
-      if (requestId === requestIdRef.current) {
-        const message = '获取评论失败, 请稍后重试'
-        toast.error(message)
-        setFailure({ message, locateCommentId })
-      }
     } finally {
       if (requestId === requestIdRef.current) {
         // 失败也记为已定位: 深链只尝试一次, 不能劫持用户随后的手动翻页

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { kunFetchGet } from '~/utils/kunFetch'
-import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
+import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { KunPagination } from '~/components/kun/Pagination'
 import { KunLoading } from '~/components/kun/Loading'
 import { KunNull } from '~/components/kun/Null'
@@ -45,12 +45,6 @@ export const UserResource = ({ resources, total, uid }: Props) => {
         return
       }
       setGames(response.resources)
-    } catch (error) {
-      if (requestId !== latestFetchRequestIdRef.current) {
-        return
-      }
-      setError('获取资源失败, 请稍后重试')
-      errorReporter(error)
     } finally {
       if (requestId === latestFetchRequestIdRef.current) {
         setLoading(false)

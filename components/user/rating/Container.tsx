@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { kunFetchGet } from '~/utils/kunFetch'
-import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
+import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { KunPagination } from '~/components/kun/Pagination'
 import { KunNull } from '~/components/kun/Null'
 import { KunListError, KunListRegion } from '~/components/kun/ListError'
@@ -45,12 +45,6 @@ export const UserRating = ({ initRatings, total, uid }: Props) => {
         return
       }
       setRatings(response.ratings)
-    } catch (error) {
-      if (requestId !== latestFetchRequestIdRef.current) {
-        return
-      }
-      setError('获取评价失败, 请稍后重试')
-      errorReporter(error)
     } finally {
       if (requestId === latestFetchRequestIdRef.current) {
         setLoading(false)

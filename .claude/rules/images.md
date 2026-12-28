@@ -17,7 +17,7 @@ paths:
   - 'app/api/utils/imageQuota.ts'
   - 'config/image-optimizer.ts'
   - 'next.config.ts'
-  - 'migration/{backfillGameBannerCard,shrinkGameBanner}.ts'
+  - 'migration/backfillGameBannerCard.ts'
 ---
 
 # 图片：对象、封面版本、解码与优化端点
@@ -41,13 +41,12 @@ paths:
 - 当前版本只由 `game.banner` 指针裁决。每次写入一个随机版本目录 `patch/{id}/banner/{uuid}/`（`newGameBannerSet`），写进去之后不再改。不要原地覆盖固定 key，也不要靠 Cloudflare purge 让新图生效。
 - 建档（`app/api/edit/create.ts`）先从 `game` 的序列取好 id，在事务之外用 `writeGameBannerVersion` 上传，再带着这个 id 与指针一次建行。没提交时由 `kunTx` 选项的 `onRollback` 调 `recycleUncommittedGameBanner` 回收：撞外部 ID 的唯一索引也在上传之后才发现。
 - 换封面只走 `replaceGameBanner`。事务外写新版本，在 game 行锁（`FOR NO KEY UPDATE`）下换指针、入搜索出箱、报告 `{ kind: 'game' }` 变更，旧版本带宽限期 `IMAGE_VERSION_DELETION_GRACE_MS` 入删除写出箱。
-- 新图是从当前封面加工出来的调用方要带 `expectedPointer`：行锁下指针对不上就不换，否则会用旧图盖掉其间换上的新图。
 - 宽限期必须不短于 `config/cache.ts` 里内嵌封面地址的缓存 TTL（`imageObjects.test.ts` 核对）。调长那些 TTL 时一起看它。
 - 「立即删除旧图」（`discardOld`）不留宽限期，提交后先删源对象、再清 CDN，顺序不要反。旧指针认不出时退回本游戏的固定目录。
 - 删游戏与换封面的回收入队只走 `enqueueGameBannerDeletion`。
 - 回收端解析指针只认配置的图床前缀，认不出就只留孤儿；删除前的在用判定（`server/storage/references.ts` 的封面分支）不看主机。两边的宽严方向不要对调：认错的代价是删掉在用的图。
 - 存量指针是没有版本段的固定目录，下一次替换时自然迁走，不回填。
-- 上传的主图封顶 1280×720（`app/api/edit/_upload.ts`）。主图超过 1280 宽的老封面由一次性脚本 `migration/shrinkGameBanner.ts` 缩小（默认只预演、可重复跑），用法、备份与大图的处理在它的文件头。
+- 上传的主图封顶 1280×720（`app/api/edit/_upload.ts`）。浏览量靠前的老封面里超过 1280 宽的，2026-12-28 已在生产由一次性脚本缩小，其余存量没有处理。脚本已移出仓库，用法、备份与大图的处理在它的文件头：`git show 8ecdf572:migration/shrinkGameBanner.ts`；它依赖的 `replaceGameBanner` 选项 `expectedPointer` 也已删除，重跑要在那个版本的检出里。
 
 ## 解码与编码（`server/image/pipeline.ts`）
 

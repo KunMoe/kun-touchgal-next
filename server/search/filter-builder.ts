@@ -179,14 +179,6 @@ const SORT_FIELD_MAP: Record<GalgameSortField, string> = {
   released: 'releasedSort'
 }
 
-// 「评分」多带一个次要键 avgRating：weightedRating 是新加的字段，带着它的那一版上线之后，已有的
-// 文档要等第一轮计数刷新 (至多 30 分钟) 才有它。引擎把没有这个字段的文档都排在末尾、彼此不分
-// 先后，只剩 id 兜底就成了按 id 排；有次要键，这段时间照旧按平均分排。刷过一轮之后它只影响
-// 加权分恰好相等的几部 (basic 引擎对它们直接按 id 排)，下一版起可以删掉
-const SORT_FALLBACK_MAP: Partial<Record<GalgameSortField, string>> = {
-  rating: 'avgRating'
-}
-
 // id 恒作末位稳定 tiebreaker：并列值的相对顺序否则取决于索引内部序，
 // 全量重建前后可能翻动，导致翻页重复/漏条
 export const buildGalgameSearchSort = (
@@ -197,12 +189,7 @@ export const buildGalgameSearchSort = (
   if (!field) {
     return []
   }
-  const fallback = SORT_FALLBACK_MAP[sortField]
-  return [
-    `${field}:${sortOrder}`,
-    ...(fallback ? [`${fallback}:${sortOrder}`] : []),
-    'id:desc'
-  ]
+  return [`${field}:${sortOrder}`, 'id:desc']
 }
 
 interface GalgameSearchOption {

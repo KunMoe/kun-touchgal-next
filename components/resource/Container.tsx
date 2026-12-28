@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { kunFetchGet } from '~/utils/kunFetch'
-import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
+import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { ResourceCard } from './ResourceCard'
 import { FilterBar } from './FilterBar'
 import { KunLoading } from '~/components/kun/Loading'
@@ -79,12 +79,6 @@ export const CardContainer = ({ initialResources, initialTotal }: Props) => {
 
       setResources(response.resources)
       setTotal(response.total)
-    } catch (error) {
-      if (requestId !== latestFetchRequestIdRef.current) {
-        return
-      }
-      setError('获取补丁资源失败, 请稍后重试')
-      errorReporter(error)
     } finally {
       if (requestId === latestFetchRequestIdRef.current) {
         setLoading(false)

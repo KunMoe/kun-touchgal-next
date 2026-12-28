@@ -14,7 +14,6 @@ paths:
   - 'components/company/form/**'
   - 'components/game/introduction/{Tag,Company}.tsx'
   - 'components/game/introduction/term/**'
-  - 'migration/tagCleanup/**'
 ---
 
 # 标签与会社：词条身份、别名与关联编辑器

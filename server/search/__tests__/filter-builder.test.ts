@@ -219,10 +219,8 @@ describe('buildGalgameSearchSort', () => {
       'favoriteCount:desc',
       'id:desc'
     ])
-    // 中间那个键是给还没有 weightedRating 的文档兜底的
     expect(buildGalgameSearchSort('rating', 'asc')).toEqual([
       'weightedRating:asc',
-      'avgRating:asc',
       'id:desc'
     ])
     expect(buildGalgameSearchSort('released', 'desc')).toEqual([

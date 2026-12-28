@@ -141,12 +141,10 @@ const discardNow = async (keys: string[]) => {
 
 // discardOld: 换封面是为了撤下违规图片时, 旧版本不留宽限期、提交后立即删, 并清掉 CDN 上的旧地址。
 // 代价是缓存里还拿着旧地址的页面 (最多几分钟) 显示裂图
-// expectedPointer: 新图是从当前封面加工出来的 (migration/shrinkGameBanner.ts) 时, 带上加工前读到的
-// 指针。行锁下对不上就不换: 其间有人换过封面, 换下去会用旧图盖掉新图
 export const replaceGameBanner = async (
   gameId: number,
   encoded: EncodedGameBanner,
-  options: { discardOld?: boolean; expectedPointer?: string } = {}
+  options: { discardOld?: boolean } = {}
 ): Promise<{ banner: string } | string> => {
   const set = await writeGameBannerVersion(gameId, encoded)
 
@@ -166,12 +164,6 @@ export const replaceGameBanner = async (
         .first()
       if (!game) {
         return ctx.fail('这个 Galgame 不存在')
-      }
-      if (
-        options.expectedPointer !== undefined &&
-        game.banner !== options.expectedPointer
-      ) {
-        return ctx.fail('封面在处理期间被换过')
       }
 
       kunExisting(

@@ -76,6 +76,7 @@ export const GALGAME_INDEX_SETTINGS: Settings = {
     'view',
     'download',
     'favoriteCount',
+    // 查询已经不按它排; 8ecdf572 及更早的版本还按它排, 不再需要回滚到那里之后可以删
     'avgRating',
     'weightedRating',
     'releasedSort',

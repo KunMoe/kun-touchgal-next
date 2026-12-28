@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useKunPageReset } from '~/hooks/useKunPageReset'
 import { kunFetchGet } from '~/utils/kunFetch'
-import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
+import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import { GalgameCard } from './Card'
 import { FilterBar } from './FilterBar'
 import { KunHeader } from '../kun/Header'
@@ -84,13 +84,6 @@ export const CardContainer = ({
 
       setGalgames(response.galgames)
       setTotal(response.total)
-    } catch (error) {
-      if (requestId !== latestFetchRequestIdRef.current) {
-        return
-      }
-      setGalgames([])
-      setError('获取 Galgame 失败, 请稍后重试')
-      errorReporter(error)
     } finally {
       if (requestId === latestFetchRequestIdRef.current) {
         setLoading(false)

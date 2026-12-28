@@ -68,8 +68,6 @@ import type { KunTx } from '~/prisma/index'
 //      user NKU」(KS 与计数触发器 / batchTag / 删号置空的 NKU 均相容), deleteBlockedTag 只取
 //      本人 user NKU。删号收尾 (user FU → game_tag.user_id 置空 NKU) 与 deleteTag 只有在被删
 //      用户同时是该标签的创建者且屏蔽了该标签时才会在这一对行上反序, 两边均带 retry: 2。
-//      migration/tagCleanup/migrate.ts 的合并同向 (两条标签按 id 升序取 FU → 屏蔽了被并掉那条的
-//      user 行按 id 升序取 NKU), 也带 retry: 2 (一次性脚本, 归档后删掉这一句)
 //   A  通告锁: mailCampaign 与 favoriteFolderCreate 是事务的第一条语句 (后者只写收藏夹行,
 //      不碰内容行与 game 行); ratingStat 排在评价行之后 (写完评价再重算
 //      统计), 一批游戏按 id 升序。点赞与收藏不取通告锁 (481003 / 481004 已退役, 见下面的

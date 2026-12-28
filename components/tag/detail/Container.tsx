@@ -37,7 +37,7 @@ import {
   type GalgameSortField,
   type GalgameSortOrder
 } from '~/utils/galgameFilter'
-import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
+import { kunErrorHandler } from '~/utils/kunErrorHandler'
 import toast from 'react-hot-toast'
 import { KunButton } from '~/components/ui/Button'
 
@@ -187,13 +187,6 @@ export const TagDetailContainer = ({
 
       setGames(response.galgames)
       setTotalCount(response.total)
-    } catch (error) {
-      if (requestId !== latestFetchRequestIdRef.current) {
-        return
-      }
-
-      setError('获取 Galgame 失败, 请稍后重试')
-      errorReporter(error)
     } finally {
       if (requestId === latestFetchRequestIdRef.current) {
         setLoading(false)

@@ -41,7 +41,7 @@ import {
   type GalgameSortField,
   type GalgameSortOrder
 } from '~/utils/galgameFilter'
-import { errorReporter, kunErrorHandler } from '~/utils/kunErrorHandler'
+import { kunErrorHandler } from '~/utils/kunErrorHandler'
 
 // 只有管理员用得到, 静态导入会让每位访客首屏多下约 2.7KB gz
 const DeleteCompanyModal = kunLazy(
@@ -162,13 +162,6 @@ export const CompanyDetailContainer: FC<Props> = ({
 
       setGames(response.galgames)
       setTotalCount(response.total)
-    } catch (error) {
-      if (requestId !== latestFetchRequestIdRef.current) {
-        return
-      }
-
-      setError('获取 Galgame 失败, 请稍后重试')
-      errorReporter(error)
     } finally {
       if (requestId === latestFetchRequestIdRef.current) {
         setLoading(false)
