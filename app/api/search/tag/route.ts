@@ -4,13 +4,20 @@ import { kunRoute } from '~/app/api/utils/kunRoute'
 import { prisma } from '~/prisma/index'
 import { containsPattern } from '~/server/db/likePattern'
 import { termAliasFilter } from '~/server/term/match'
+import { viewerContextFromRequest } from '~/server/viewer/fromRequest'
 import { searchTagSchema } from '~/validations/search'
 
-const searchTag = async (input: z.infer<typeof searchTagSchema>) => {
+const searchTag = async (
+  input: z.infer<typeof searchTagSchema>,
+  blockedTagIds: readonly number[]
+) => {
   const { query } = input
 
   const [tags, companies] = await Promise.all([
     prisma.orm.public.game_tag
+      // 登录用户自己屏蔽的标签不进联想, 与标签页的列表、搜索一致 (decision-making/5.tag-blocking.md
+      // 决策 5): 选了它只会得到空结果。游客与没有屏蔽的用户条件恒真; 会社不受屏蔽影响
+      .where((tag) => tag.id.notIn([...blockedTagIds]))
       .where((tag) =>
         or(
           ...query.flatMap((q) => [
@@ -63,7 +70,10 @@ const searchTag = async (input: z.infer<typeof searchTagSchema>) => {
 }
 
 export const POST = kunRoute.post({
-  auth: 'public',
+  auth: 'optional',
   input: searchTagSchema,
-  handler: ({ input }) => searchTag(input)
+  handler: async ({ req, input }) => {
+    const { blockedTagIds } = await viewerContextFromRequest(req).visibility()
+    return searchTag(input, blockedTagIds)
+  }
 })

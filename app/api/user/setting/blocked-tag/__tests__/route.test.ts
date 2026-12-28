@@ -112,7 +112,7 @@ describe('POST /api/user/setting/blocked-tag', () => {
     expect(invalidateUserSessionMock).not.toHaveBeenCalled()
   })
 
-  // 上限缺席时 DB 数组可无界增长, 与镜像 cookie 的截断上限分叉
+  // 上限缺席时 DB 数组可无界增长: NOT IN 的宽度与鉴权缓存里 blocked_tag_ids 的体积都跟着涨
   it('屏蔽数已达上限时拒绝新标签且不写库', async () => {
     givenBlockedTagIds(range(MAX_BLOCKED_TAG_IDS))
 

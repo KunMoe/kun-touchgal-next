@@ -34,8 +34,8 @@ export const getTag = async (
     return { tags: data.map(toTermItem), total }
   }
 
-  // 带屏蔽标签的视角不参与共享缓存: 屏蔽标签取自客户端的镜像 cookie, 进了键就由客户端决定键的数量;
-  // 界面不会发的页码与每页条数同理
+  // 带屏蔽标签的视角不参与共享缓存: 屏蔽标签因人而异 (取自会话里的 blocked_tag_ids), 进了键就是
+  // 每种屏蔽组合各铸一个键; 界面不会发的页码与每页条数也不进 (键的数量不能由请求决定)
   if (blockedTagIds.length > 0 || !isSharedTagListQuery(input)) {
     return tagListCache.bypass(load)
   }

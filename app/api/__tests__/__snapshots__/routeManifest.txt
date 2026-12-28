@@ -139,7 +139,7 @@ POST /api/message                                        public
 GET /api/message/unread                                  user
 GET /api/resource                                        optional
 POST /api/search                                         optional
-POST /api/search/tag                                     public
+POST /api/search/tag                                     optional
 GET /api/shop/order                                      user
 POST /api/shop/order                                     user
 GET /api/site/config                                     public

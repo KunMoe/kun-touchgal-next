@@ -52,8 +52,9 @@ const commonEnv = {
 const mergedLogs = { merge_logs: true }
 // 时间前缀 (「2026-11-26T10:41:46.407+08:00: 」) 只给 cluster 模式的 web: 那里 pm2 按每次 write
 // 加一个前缀, 给 Next 自己打印的裸堆栈补上时间 (多行的只有首行带)。fork 模式的 cron 不加: pm2
-// 6.0.14 在那里按管道分块切行 (lib/God/ForkMode.js 的 prefixLogWithDate), 一块在行中间断开时
-// 尾巴被直接丢掉, 突发的日志 (出箱逐行失败) 会丢行
+// 在那里按管道分块切行 (lib/God/ForkMode.js 的 prefixLogWithDate), 一块在行中间断开时尾巴被
+// 直接丢掉, 突发的日志 (出箱逐行失败) 会丢行。最初在 6.0.14 上查到, 生产用的 7.0.1 源码相同,
+// 实测 2000 行 × 7 KB 丢 286 行 (不加前缀的 fork 与加了前缀的 cluster 都是 0)
 const webLogs = {
   ...mergedLogs,
   log_date_format: 'YYYY-MM-DDTHH:mm:ss.SSSZ'
