@@ -88,6 +88,8 @@ export interface AdminComment {
   content: string
   gameName: string
   gameId: number
+  // 资源评论所属的资源, 作品评论为 null。链接要看 status: 资源隐藏时它的评论区前台打不开
+  resource: { id: number; status: number } | null
   like: number
   created: KunIsoDate
   // 0 - 正常, 1 - 待审核, 2 - 隐藏 (/admin only)

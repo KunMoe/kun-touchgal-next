@@ -252,6 +252,8 @@ export const ModerationTaskCard = ({
                 <Link
                   className="text-primary-500"
                   href={`/${task.game.uniqueId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   prefetch={false}
                 >
                   {task.game.name}

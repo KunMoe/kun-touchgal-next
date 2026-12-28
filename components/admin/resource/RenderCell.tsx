@@ -4,7 +4,10 @@ import { Chip } from '~/components/ui/Chip'
 import Link from 'next/link'
 import { KunTimeAgo } from '~/components/kun/TimeAgo'
 import { ResourceEdit } from './ResourceEdit'
+import { AdminResourceName } from '../ResourceName'
 import { KunUser } from '~/components/kun/floating-card/KunUser'
+import { isKunEnterKey } from '~/utils/kunKeyboard'
+import type { KeyboardEvent, MouseEvent } from 'react'
 import type { AdminResource } from '~/types/api/admin'
 import type { GameResource } from '~/types/api/game'
 import { contentPhase, contentStatusLabel } from '~/constants/contentStatus'
@@ -20,6 +23,18 @@ const RESOURCE_PHASE_COLOR: Record<
   awaitingApproval: 'default'
 }
 
+// 这张表的行可以多选, 回车会切换勾选。链接在新标签页打开, 列表还留着: 不拦的话, 回车打开链接的
+// 同时把这一行也勾上, 会被之后的批量删除带走。两个事件都要拦: 只拦 keydown, react-aria 会把
+// 随后的 click 当成读屏的虚拟点击, 照样切换。鼠标与触屏点链接它自己会放过; 空格照旧只管勾选
+const ROW_LINK_PROPS = {
+  onKeyDown: (event: KeyboardEvent) => {
+    if (isKunEnterKey(event)) {
+      event.stopPropagation()
+    }
+  },
+  onClick: (event: MouseEvent) => event.stopPropagation()
+}
+
 interface RenderActions {
   onUpdated: (resource: GameResource) => void
   onDeleted: (resourceId: number) => void
@@ -32,7 +47,11 @@ export const RenderCell = (
 ) => {
   switch (columnKey) {
     case 'name':
-      return <span className="font-medium">{resource.name}</span>
+      return (
+        <span className="font-medium">
+          <AdminResourceName resource={resource} linkProps={ROW_LINK_PROPS} />
+        </span>
+      )
     case 'section': {
       const isPatch = resource.section === 'patch'
       return (
@@ -44,7 +63,10 @@ export const RenderCell = (
     case 'gameName':
       return (
         <Link
+          {...ROW_LINK_PROPS}
           href={`/${resource.uniqueId}`}
+          target="_blank"
+          rel="noopener noreferrer"
           prefetch={false}
           className="font-medium hover:text-primary-500"
         >

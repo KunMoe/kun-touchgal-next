@@ -6,6 +6,7 @@ import { ThumbsUp } from 'lucide-react'
 import { formatDate } from '~/utils/time'
 import Link from 'next/link'
 import { RatingEdit } from './RatingEdit'
+import { buildAdminRatingLink } from '../contentLink'
 import type { AdminRating } from '~/types/api/admin'
 import { RATING_STATUS } from '~/constants/contentStatus'
 
@@ -98,7 +99,9 @@ export const RatingCard = ({
                   评价在{' '}
                   <Link
                     className="text-primary-500"
-                    href={`/${rating.uniqueId}`}
+                    href={buildAdminRatingLink(rating)}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     prefetch={false}
                   >
                     {rating.gameName}

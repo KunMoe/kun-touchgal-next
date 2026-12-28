@@ -27,6 +27,7 @@ const commentRow = (html: string, version: number) => ({
   created: new Date('2026-01-01T00:00:00.000Z'),
   game: { unique_id: 'abcd1234', name: '游戏' },
   user: { id: 2, name: 'kun', avatar: '' },
+  resource: null as { id: number; status: number } | null,
   like_by: 0
 })
 
@@ -69,6 +70,23 @@ describe('后台评论列表的摘要', () => {
     expect(comments[0].content).toBe(
       '## New Arrivals **粗体** <https://a.example>'
     )
+  })
+})
+
+describe('后台评论列表的所属资源', () => {
+  it('资源评论带上资源的 id 与状态, 作品评论为 null', async () => {
+    const row = commentRow('<p>a</p>', COMMENT_HTML_VERSION)
+    findManyMock.mockResolvedValue([
+      { ...row, resource: { id: 12, status: 1 } },
+      row
+    ])
+
+    const { comments } = await getComment(input)
+
+    expect(comments.map((comment) => comment.resource)).toEqual([
+      { id: 12, status: 1 },
+      null
+    ])
   })
 })
 

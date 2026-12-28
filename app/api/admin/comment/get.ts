@@ -38,6 +38,7 @@ export const getComment = async (
       .include('user', (user) =>
         kunRequired(user.select('id', 'name', 'avatar'))
       )
+      .include('resource', (resource) => resource.select('id', 'status'))
       .include('like_by', (like) => like.count())
       // 只按主键排: created 没有单独的索引, 按它排每页都要排序整张 game_comment; id 自增, 与 created 同序
       .with(kunPageSlice(input, [{ id: 'desc' }]))
@@ -52,6 +53,7 @@ export const getComment = async (
     content: adminCommentExcerpt(comment),
     gameName: comment.game.name,
     gameId: comment.game_id,
+    resource: comment.resource,
     like: comment.like_by,
     status: comment.status,
     created: toKunIsoDate(comment.created)

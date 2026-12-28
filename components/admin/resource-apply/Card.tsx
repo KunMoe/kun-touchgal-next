@@ -7,6 +7,7 @@ import { KunUser } from '~/components/kun/floating-card/KunUser'
 import { SUPPORTED_RESOURCE_LINK_MAP } from '~/constants/resource'
 import type { AdminResource } from '~/types/api/admin'
 import { contentStatusLabel } from '~/constants/contentStatus'
+import { AdminResourceName } from '../ResourceName'
 
 interface Props {
   resource: AdminResource
@@ -45,16 +46,16 @@ export const AdminResourceApplyCard = ({ resource, actions }: Props) => {
         <div className="space-y-1">
           <Link
             href={`/${resource.uniqueId}`}
+            target="_blank"
+            rel="noopener noreferrer"
             prefetch={false}
             className="sm:text-lg text-base font-semibold hover:text-primary-500 transition-colors"
           >
             {resource.gameName}
           </Link>
-          {resource.name && (
-            <p className="text-sm text-default-600 break-all whitespace-pre-wrap">
-              {resource.name}
-            </p>
-          )}
+          <p className="text-sm text-default-600 break-all whitespace-pre-wrap">
+            <AdminResourceName resource={resource} />
+          </p>
         </div>
 
         <div className="flex flex-wrap gap-2">

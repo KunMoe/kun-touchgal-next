@@ -57,6 +57,8 @@ export const FeedbackCard = ({ feedback, onHandled }: Props) => {
                     color="primary"
                     variant="flat"
                     href={`/${feedback.game.uniqueId}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
                   >
                     前往游戏
                   </KunLinkButton>
@@ -66,6 +68,8 @@ export const FeedbackCard = ({ feedback, onHandled }: Props) => {
                   color="primary"
                   variant="flat"
                   href={`/user/${feedback.user.id}/comment`}
+                  target="_blank"
+                  rel="noopener noreferrer"
                 >
                   前往用户
                 </KunLinkButton>
