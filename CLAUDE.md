@@ -15,7 +15,7 @@ pnpm dev              # Turbopack 开发服务器 (127.0.0.1:3000)
 pnpm dev:webpack      # 切回 webpack dev server
 pnpm build            # 生产构建 (Next standalone)
 pnpm test             # Vitest 全量 (vitest run)
-pnpm test -- app/api/user/follow/__tests__/route.test.ts   # 运行单个测试文件
+pnpm test app/api/user/follow/__tests__/route.test.ts   # 运行单个测试文件 (路径前不加 --, 加了会跑全量)
 pnpm typecheck        # tsc --noEmit (tsc 是 TypeScript 7)
 pnpm typecheck:ts6    # 用 TypeScript 6 再查一遍 (拦只有 TypeScript 7 认识的 lib API)
 pnpm lint             # eslint . 全仓 (lint:fix 可自动修复)
