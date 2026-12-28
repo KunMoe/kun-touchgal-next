@@ -63,5 +63,7 @@ prisma/generated
 /PRODUCT.md
 /DESIGN.md
 .impeccable/
-.claude/
+# 只有分主题的规则入库, 本机设置与 worktree 不入库
+/.claude/*
+!/.claude/rules/
 /.playwright-mcp/

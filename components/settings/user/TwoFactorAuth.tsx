@@ -456,7 +456,7 @@ export const TwoFactorAuth = ({ onOthersSignedOut }: Props) => {
             />
             <button
               type="button"
-              className="relative inline-flex w-fit items-center text-sm text-primary no-underline transition-opacity outline-hidden tap-highlight-transparent hover:opacity-hover active:opacity-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
+              className="relative inline-flex w-fit items-center text-sm text-primary no-underline transition-opacity tap-highlight-transparent hover:opacity-hover active:opacity-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2"
               onClick={() => {
                 setIsUsingBackupCode((value) => !value)
                 setDisableToken('')

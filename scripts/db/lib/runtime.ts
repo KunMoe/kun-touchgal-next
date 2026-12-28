@@ -162,7 +162,7 @@ export const kunRefuseUnregisteredDatabase = async (
   )
   if (rows[0].tables > 0) {
     throw new Error(
-      `这个库的 public 下已有 ${rows[0].tables} 张表, 但基线迁移 ${baseline} 不在台账里: 它不是由 db:migrate 建起来的, 不能从头执行迁移。先跑 pnpm db:inspect --counts 盘点, 再用 pnpm db:migrate --mark-applied <版本> --reason <依据> 把库里已经具备的版本登记进台账 (见 AGENTS.md)`
+      `这个库的 public 下已有 ${rows[0].tables} 张表, 但基线迁移 ${baseline} 不在台账里: 它不是由 db:migrate 建起来的, 不能从头执行迁移。先跑 pnpm db:inspect --counts 盘点, 再用 pnpm db:migrate --mark-applied <版本> --reason <依据> 把库里已经具备的版本登记进台账 (见 .claude/rules/database-schema.md)`
     )
   }
 }
@@ -742,7 +742,7 @@ const assertScratchDatabase = async (client: pg.Client) => {
 export const kunConnectScratch = async () => {
   const client = await kunConnect(
     process.env.KUN_DB_SCRATCH_URL,
-    'KUN_DB_SCRATCH_URL (一个可以随时清空的回放库, 见 AGENTS.md)'
+    'KUN_DB_SCRATCH_URL (一个可以随时清空的回放库, 见 .claude/rules/database-schema.md)'
   )
   try {
     await assertScratchDatabase(client)

@@ -1537,13 +1537,11 @@ export const KUN_INVARIANTS = [
     reason:
       '同一批 9 个路由 4 个月里被点修 5 次, 每次只修一份副本。精确匹配找人或查重的口径 (lower(列) = lower(输入)、走 lower() 唯一索引、排除自身、按种类只查一列) 只写在 lookup 一处, 与库里的 lower() 唯一索引 (迁移 0018) 是同一个判定。路由里再写一条 where({ email }) 就是第三种口径: 改邮箱与管理端改号曾用大小写敏感的精确匹配, 放行别人邮箱的大小写变体。模糊搜索 (@ 提及、后台按名搜索) 与带着 id 的写入前置条件 (改邮箱以旧邮箱为条件的 CAS) 不在此列。认 where 实参里的行内写法; 先存进变量的条件、别的模型经关系过滤找人、原生 SQL 看不到',
     removeWhen: 'user 表不再以 name / email 作登录标识符',
-    // email-notice/disable 按退订令牌里存的原值回查, 不是用户输入; migrateReservedUsernames
-    // 是人工执行的一次性改名脚本, 按存量原值精确定位
+    // migrateReservedUsernames 是人工执行的一次性改名脚本, 按存量原值精确定位
     files: ['**/*.ts', '**/*.tsx'],
     ignores: [
       'server/identity/**',
       '**/__tests__/**',
-      'app/api/auth/email-notice/disable/route.ts',
       'scripts/migrateReservedUsernames.ts'
     ],
     enforce: {

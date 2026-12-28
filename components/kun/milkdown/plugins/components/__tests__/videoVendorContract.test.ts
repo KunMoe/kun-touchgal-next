@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 // (夹进英文、被正文规则排乱、品牌色失效、多出站外地址), 所以只能在这里拦。
 //
 // 升级 @videojs/react 之后这里变红: 逐条看是哪个前提变了, 改掉依赖它的那一处, 再来改这里的登记;
-// 然后照 AGENTS.md 的清单在浏览器里冒烟 (没有 DOM 测试层)
+// 然后照 .claude/rules/video-player.md 的清单在浏览器里冒烟 (没有 DOM 测试层)
 const root = process.cwd()
 const read = (path: string) => readFileSync(join(root, path), 'utf8')
 const require = createRequire(join(root, 'package.json'))

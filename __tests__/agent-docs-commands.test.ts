@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 // pnpm 把脚本名之后的 -- 原样传给 vitest, 它后面的路径不再起过滤作用: 想跑一个文件, 实际跑了全量。
-// 这两份规则文件里的命令会被照抄着执行, 所以拦住这种写法再写回去
+// 规则文件里的命令会被照抄着执行, 所以拦住这种写法再写回去
 
-const DOCS = ['AGENTS.md', 'CLAUDE.md']
+const DOCS = ['AGENTS.md', 'CLAUDE.md', ...globSync('.claude/rules/**/*.md')]
 const UNFILTERED_TEST_COMMAND = /\bpnpm (?:run )?test\s+--(?=\s|$)/
 
 describe('规则文件里跑单个测试的命令', () => {

@@ -166,7 +166,7 @@ export const ShopContainer = ({ data }: Props) => {
     dispatchDialog({ type: 'settle', outcome })
   }
 
-  // 标签页按子元素的类型认子项, 整段留在这个客户端模块里 (AGENTS.md「服务端图」一条)。
+  // 标签页按子元素的类型认子项, 整段留在这个客户端模块里 (见 .claude/rules/ui-usage.md)。
   // 「我的物品」只给已登录的访客: 会话判定之前与游客只有「商店」
   const tabs: ReactElement<KunTabProps>[] = [
     <Tab key="shop" title="商店">

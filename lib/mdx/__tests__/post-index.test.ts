@@ -103,7 +103,7 @@ describe('buildKunPostIndex: 日期', () => {
   })
 
   // 已知限制: 补零的写法由 YAML 先解析成 Date, 不存在的日子在那里就被进位了, 到 schema 时认不出来。
-  // 这一条变红说明 YAML 解析器不再进位: 回来把限制的说明 (postIndex.ts、AGENTS.md) 一起改掉
+  // 这一条变红说明 YAML 解析器不再进位: 回来把限制的说明 (postIndex.ts、.claude/rules/posts.md) 一起改掉
   it('补零却不存在的日子被 YAML 进位成另一天, 拦不住', () => {
     expect(dateOf({ date: '2025-02-30' })).toBe('2025-03-02T00:00:00.000Z')
   })

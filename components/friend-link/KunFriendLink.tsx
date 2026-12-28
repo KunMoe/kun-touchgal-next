@@ -3,12 +3,13 @@ import { kunMoyuMoe } from '~/config/moyu-moe'
 import { kunFriends } from '~/config/friend'
 
 // 类名逐字取自 HeroUI Card(isPressable, isHoverable) 与 Link 的 SSR 输出,
-// data-[hover|focus-visible|pressed=true] 换成对应伪类, 整页保持零客户端 JS
+// data-[hover|focus-visible|pressed=true] 换成对应伪类, 整页保持零客户端 JS。去掉了其中的
+// outline-hidden: 它把轮廓线型置成 none, 焦点环画不出来
 const FRIEND_CARD_CLASS_NAME =
-  'flex flex-col relative overflow-hidden text-foreground box-border bg-content1 outline-hidden focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 shadow-medium rounded-large hover:bg-content2 dark:hover:bg-content2 cursor-pointer transition-transform-background motion-reduce:transition-none active:scale-[0.97] tap-highlight-transparent w-full h-full border border-default-200'
+  'flex flex-col relative overflow-hidden text-foreground box-border bg-content1 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 shadow-medium rounded-large hover:bg-content2 dark:hover:bg-content2 cursor-pointer transition-transform-background motion-reduce:transition-none active:scale-[0.97] tap-highlight-transparent w-full h-full border border-default-200'
 
 const EXTERNAL_LINK_CLASS_NAME =
-  'relative inline-flex items-center tap-highlight-transparent outline-hidden focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 text-base text-primary no-underline hover:opacity-hover active:opacity-50 transition-opacity'
+  'relative inline-flex items-center tap-highlight-transparent focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 text-base text-primary no-underline hover:opacity-hover active:opacity-50 transition-opacity'
 
 export const KunFriendLink = () => {
   return (

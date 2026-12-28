@@ -47,7 +47,7 @@ const isSearchResult = (value: unknown): value is IdSearchResult =>
 // filter 里的分级 / 屏蔽标签只是召回预筛: 索引陈旧时 total 会把 PG 已不认的条目也算进去。
 // 总数直接取这一次查询的 totalHits: 设了相关性阈值时它也是阈值之上的精确数, 不随页码变 (v1.60.2
 // 实测, 深页、末页与越界页都一样)。这依赖引擎版本: v1.15 在浅页给的是过阈之前的候选数 (偏大), 页数
-// 会随翻页缩水。换版本时要复测这一条, 见 AGENTS.md「换 Meilisearch 版本」
+// 会随翻页缩水。换版本时要复测这一条, 见 .claude/rules/search-engine-upgrade.md
 export const queryGalgameIds = async (
   query: GalgameIndexQuery
 ): Promise<{ ids: number[]; total: number }> => {

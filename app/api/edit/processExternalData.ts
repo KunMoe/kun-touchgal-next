@@ -188,7 +188,7 @@ export const processSubmittedExternalData = async (
   })
 
   // 写完之后入搜索出箱归这里, 不归调用方: 调用方各自补的时候, 有整套漏掉的, 也有排在调用
-  // 之前的 (drain 恰在两者之间消费, 之后写入的标签与会社就进不了索引, 对账只比 updated)。
+  // 之前的 (drain 恰在两者之间消费, 之后写入的标签与会社要等每日对账才进索引)。
   // 无条件入队, 顺带收尾调用方在此之前写的别名与字段; 调用方返回之后只需 kick 一次消费。
   // 与上面同理不上抛, 失败留痕
   await enqueueSearchOutbox(prisma, gameId).catch((error: unknown) => {

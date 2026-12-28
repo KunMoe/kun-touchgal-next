@@ -2,7 +2,7 @@
 
 // 对照页自己的 Provider 栈: 照抄 app/providers.tsx, 嵌套顺序与属性相同。
 // 不直接导入 ~/app/providers: app/ 之外的模块不得值导入 app/** (lint 的 kun/inv-layer-01),
-// 而那个文件的位置又被守护测试与 AGENTS.md 钉住, 不为一个工具搬家。
+// 而那个文件的位置又被守护测试与 .claude/rules/ui-motion.md 钉住, 不为一个工具搬家。
 // app/providers.tsx 一改, 这里要在同一个提交里跟着改, 否则对照页量的不是站点上的样子。
 // KunRouterProvider 不能省: components/ui/Dropdown 打开的菜单从它取 router (菜单项的 href 走站内跳转),
 // 没有它菜单一打开就抛错; 它读的进度条路由又要 ProgressProvider (进度条只在导航时出现, 对照页不导航)

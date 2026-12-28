@@ -548,7 +548,7 @@ describe('processSubmittedExternalData aliases', () => {
 })
 
 // 写完之后入搜索出箱归入库函数自己: 调用方各自补的时候, 有整套漏掉的, 也有排在写入之前的
-// (drain 恰在两者之间消费, 之后写入的标签与会社就进不了索引, 对账只比 updated 修不回来)
+// (drain 恰在两者之间消费, 之后写入的标签与会社要等每日对账才进索引)
 describe('processSubmittedExternalData search outbox', () => {
   it('enqueues the game once, after every write has settled', async () => {
     tagFindManyMock

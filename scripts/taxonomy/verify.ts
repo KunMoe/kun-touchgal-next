@@ -12,7 +12,7 @@ import {
 //   pnpm taxonomy:verify          按类给行数与取值分布, 并逐行列出这一类的全部行 (id、深链、带着的值)
 //   pnpm taxonomy:verify --ids    另外给去重后的拦收尾的资源 id 与作品 id, 逗号分隔
 // 以 0 退出 = 没有任何一行带着词表外的值: 这是宣布迁移完成、删除过渡代码的唯一判据
-// (流程见 AGENTS.md「资源词表变更」)。非 0 = 还有残留, 或者没查成, 输出里写明是哪一种。
+// (流程见 .claude/rules/resource-taxonomy.md)。非 0 = 还有残留, 或者没查成, 输出里写明是哪一种。
 // 连接是只读会话, 写语句在库端就被拒绝, 可以直接对生产库跑
 
 kunRunCli(async () => {

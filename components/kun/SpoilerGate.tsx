@@ -45,7 +45,7 @@ export const KunSpoilerGate = ({
         aria-expanded={isRevealed}
         aria-controls={bodyId}
         onClick={() => onRevealedChange(!isRevealed)}
-        className="relative block w-full cursor-pointer rounded-lg border border-warning-200 bg-warning-50 p-2 text-left transition-colors outline-hidden hover:bg-warning-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dark:border-warning-500/20 dark:bg-warning-100/10 dark:hover:bg-warning-100/20"
+        className="relative block w-full cursor-pointer rounded-lg border border-warning-200 bg-warning-50 p-2 text-left transition-colors hover:bg-warning-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus dark:border-warning-500/20 dark:bg-warning-100/10 dark:hover:bg-warning-100/20"
       >
         <span className="flex items-center gap-1.5 text-warning-600 dark:text-warning-500">
           <Icon aria-hidden="true" className="size-3.5 shrink-0" />

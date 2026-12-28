@@ -95,7 +95,6 @@ const BARE_PATCH: Record<string, string[]> = {
   ],
   '说明改名本身, 或同时提到上面几种意思': [
     'AGENTS.md',
-    'CLAUDE.md',
     'lint/kunInvariants.mjs'
   ],
   '版本号的 patch 位, 或依赖补丁': [

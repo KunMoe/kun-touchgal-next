@@ -201,7 +201,7 @@ const assertSupportedEngine = async (client: Meilisearch) => {
   const { pkgVersion } = await client.getVersion()
   if (!isSupportedEngineVersion(pkgVersion)) {
     throw new Error(
-      `Meilisearch 引擎是 ${pkgVersion}, 索引定义要求 v${MEILI_MIN_ENGINE_VERSION} 以上 (rankingRules 的 attributeRank / wordPosition): 按 AGENTS.md「换 Meilisearch 版本」换引擎并重建索引`
+      `Meilisearch 引擎是 ${pkgVersion}, 索引定义要求 v${MEILI_MIN_ENGINE_VERSION} 以上 (rankingRules 的 attributeRank / wordPosition): 按 .claude/rules/search-engine-upgrade.md 换引擎并重建索引`
     )
   }
 }

@@ -1,7 +1,7 @@
 import { execSync } from 'child_process'
 
 // 构建的类型检查 (package.json 的 build 在 next build 之前跑它)。next build 自带的那一遍按 typescript
-// 这个包名找命令行, 两份并存时拿到的是 TypeScript 6 的 tsc6 (见 AGENTS.md「Runtime/Tooling Preferences」),
+// 这个包名找命令行, 两份并存时拿到的是 TypeScript 6 的 tsc6 (见 .claude/rules/tooling.md),
 // next.config.ts 把它关了, 改由这里用 tsc (TypeScript 7) 做: 少了这一步, 构建就不做任何类型检查。
 // KUN_DEPLOY_BUILD_SKIP_CHECKS=true 跳过 (本地 A/B 用, 部署链不注入)
 if (process.env.KUN_DEPLOY_BUILD_SKIP_CHECKS !== 'true') {

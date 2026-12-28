@@ -6,7 +6,7 @@
 #
 # 镜像钉精确版本，卷名带同一个版本号（server/search/__tests__/engineVersion.test.ts 核对）：
 # 引擎拒绝打开别的版本写下的数据目录（patch 版本不同也一样，启动即退出），所以换版本就是换一个
-# 空卷、从 PG 重建索引，旧卷原样留着用于回滚。步骤见 AGENTS.md「换 Meilisearch 版本」。
+# 空卷、从 PG 重建索引，旧卷原样留着用于回滚。步骤见 .claude/rules/search-engine-upgrade.md。
 # 索引定义要求的最低版本在 server/search/indexAdmin.ts，相关性阈值按这里的版本校准（server/search/query.ts）
 services:
   meilisearch:
