@@ -75,15 +75,24 @@ export const RenderCell = (
       )
     case 'user':
       return (
-        <KunUser
-          user={resource.user}
-          userProps={{
-            name: resource.user.name,
-            avatarProps: {
-              src: resource.user.avatar
-            }
-          }}
-        />
+        // 点到的是链接里的头像或名字, 不是 <a> 本身: react-aria 只看被点的元素自己能不能 Tab 到, 认不出
+        // 这是链接, 鼠标一按下就勾选, 所以这一列连 pointerdown 也拦。w-fit: 链接右边的空白照旧能勾选
+        <div
+          role="presentation"
+          className="w-fit"
+          onPointerDown={(event) => event.stopPropagation()}
+          {...ROW_LINK_PROPS}
+        >
+          <KunUser
+            user={resource.user}
+            userProps={{
+              name: resource.user.name,
+              avatarProps: {
+                src: resource.user.avatar
+              }
+            }}
+          />
+        </div>
       )
     case 'created':
       return (
