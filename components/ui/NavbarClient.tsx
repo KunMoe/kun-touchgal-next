@@ -85,8 +85,9 @@ export const Navbar = ({
     }
   }
 
-  // nav 与菜单各挂一份。顶栏里打开的弹窗、气泡也 portal 到 body, 按键事件仍沿 React 树冒泡上来:
-  // 只认真的发生在自己 DOM 里的, 在它们里面按 Esc 不顺带关掉菜单
+  // nav 与菜单各挂一份。顶栏里打开的弹窗、气泡也 portal 到 body, 按键事件仍沿 React 树经过 nav:
+  // 只认真的发生在自己 DOM 里的, 在它们里面按 Esc 不顺带关掉菜单。
+  // nav 上挂在捕获阶段: 外面套着提示的按钮 (搜索、随机一部游戏、主题、消息) 被 react-aria 拦下了按键的冒泡
   const closeOnEscape = (event: KeyboardEvent<HTMLElement>) => {
     if (
       event.key === 'Escape' &&
@@ -142,7 +143,7 @@ export const Navbar = ({
         className={slots.base}
         data-menu-open={isMenuOpen || undefined}
         style={NAVBAR_HEIGHT}
-        onKeyDown={closeOnEscape}
+        onKeyDownCapture={closeOnEscape}
       >
         <header
           className={cn(slots.wrapper, classNames?.wrapper)}
