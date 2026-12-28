@@ -65,10 +65,18 @@ const webLogs = {
 const backoffRestart = { exp_backoff_restart_delay: 100 }
 
 // web 进程的 V8 堆上限 (老生代, MB)。不设时 Node 26 给到约 4 GB, V8 不急着回收, 过载时垃圾先把内存堆过
-// max_memory_restart 的 1G, PM2 就换掉正忙的进程、在途请求断开。不高于那条线, 让 V8 先回收, 重启只用来兜
-// 泄漏 (堆外内存另算, 不是硬保证)。只能写成 node_args: cluster 模式下 PM2 在进程起来之后才写入 env,
-// 放在 env 里的 NODE_OPTIONS 不生效
+// 下面的重启线, PM2 就换掉正忙的进程。低于那条线, 让 V8 先回收。只能写成 node_args: cluster 模式下 PM2 在
+// 进程起来之后才写入 env, 放在 env 里的 NODE_OPTIONS 不生效
 const WEB_HEAP_LIMIT_MB = 1024
+// web 进程的内存重启线, 比堆上限多留 1 GB 给堆外内存: 图片编码用的都在堆外, 堆上限管不到。实测 (sharp
+// 0.35.6) 编一次 4K 封面多占 400–660 MB, 编完 glibc 也不全还给系统, 反复编码能攒到 1.4 GB。原来是 1G:
+// 12-28 生产上平时就占 700 多 MB 的进程编封面时越过它, 被换掉, 建档请求回 502。16 个进程都到线是 32 GB,
+// 主机 64 GB
+const WEB_MEMORY_RESTART = '2G'
+// 停 web 进程 (越过重启线、部署) 时等在途请求做完的上限, 到点才 SIGKILL。PM2 默认只等 1.6 秒, 编码封面、
+// 上传一类的请求会被切断、回 502。没有慢请求时进程收到 SIGINT 不到一秒就退出, 不拖长部署的停机; 有的话
+// PM2 一次停两个进程, 几批都碰上慢请求时等待会累加
+const WEB_KILL_TIMEOUT_MS = 30_000
 
 // —— 库连接预算 ——
 // 一个进程只有一个连接池 (prisma/index.ts), 最多开 KUN_DB_POOL_MAX 条库连接, 所以本站最多占用的库
@@ -126,7 +134,8 @@ module.exports = {
       autorestart: true,
       ...backoffRestart,
       watch: false,
-      max_memory_restart: '1G',
+      max_memory_restart: WEB_MEMORY_RESTART,
+      kill_timeout: WEB_KILL_TIMEOUT_MS,
       node_args: `--max-old-space-size=${WEB_HEAP_LIMIT_MB}`,
       script: standaloneServer,
       ...webLogs,

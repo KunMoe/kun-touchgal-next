@@ -4,6 +4,7 @@ import path from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { kunReleaseLayout } from '../layout.cjs'
 import { kunCanaryEnv } from '../canaryInputs'
+import { QUEUE_TIMEOUT_MS } from '~/server/image/encodeLimit'
 import { kunServerEnvSchemas } from '~/validations/env-schema'
 
 const require = createRequire(import.meta.url)
@@ -20,6 +21,7 @@ interface App {
   max_restarts?: number
   min_uptime?: number
   max_memory_restart: string
+  kill_timeout?: number
   node_args?: string
   env: Record<string, unknown>
 }
@@ -110,7 +112,7 @@ describe('起不来时的退避重启', () => {
   })
 })
 
-describe('web 进程的 V8 堆上限', () => {
+describe('web 进程的内存上限与停止', () => {
   // 整串都要认得: 金丝雀不带 node_args, 写错的参数要到切换之后才让进程起不来, 自动换回上一版用的
   // 也是这份配置
   const heapLimitMb = (app: App) =>
@@ -118,12 +120,22 @@ describe('web 进程的 V8 堆上限', () => {
   const restartLineMb = (app: App) =>
     Number(/^(\d+)G$/.exec(app.max_memory_restart)?.[1]) * 1024
 
-  // 高于重启线等于没设: V8 还没开始使劲回收, PM2 已经把进程换掉了
-  it('写在 node_args 里, 不高于 PM2 的内存重启线', () => {
+  // 图片编码的内存在 V8 堆外, 实测编一次 4K 封面多占 400–660 MB: 两条线贴在一起的话, 堆还没到上限,
+  // 一次编码就能让 PM2 把进程换掉
+  it('堆上限写在 node_args 里, 与 PM2 的内存重启线之间留出编码封面的堆外内存', () => {
     stubCurrent('present')
     const web = loadApps().find((app) => app.env.KUN_ENABLE_CRON === 'false')!
     expect(heapLimitMb(web)).toBeGreaterThan(0)
-    expect(heapLimitMb(web)).toBeLessThanOrEqual(restartLineMb(web))
+    expect(restartLineMb(web) - heapLimitMb(web)).toBeGreaterThanOrEqual(700)
+  })
+
+  // 不写就是 PM2 默认的 1.6 秒: 越过重启线或部署时, 排队等编码的上传会被 SIGKILL 切断、回 502
+  it('停 web 进程时等得到排队中的图片编码做完', () => {
+    stubCurrent('present')
+    const web = loadApps().find((app) => app.env.KUN_ENABLE_CRON === 'false')!
+    expect(web.kill_timeout ?? 1600).toBeGreaterThanOrEqual(
+      QUEUE_TIMEOUT_MS + 15_000
+    )
   })
 
   // cluster 模式下 PM2 在进程起来之后才写入 env, 写在那里看着设了、实际没有生效
