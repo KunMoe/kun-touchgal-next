@@ -58,7 +58,7 @@ describe('sendKunEmail', () => {
     expect(init.signal).toBeInstanceOf(AbortSignal)
   })
 
-  it('posts to the relay under the configured base with the configured account, sender and key', async () => {
+  it('posts to the relay under the configured base with the site name in From and the configured key', async () => {
     vi.stubEnv('KUN_VISUAL_NOVEL_EMAIL_HOST', 'https://relay.example.test')
     vi.stubEnv('KUN_VISUAL_NOVEL_EMAIL_PASSWORD', 'relay-key')
     vi.stubEnv('KUN_VISUAL_NOVEL_EMAIL_ACCOUNT', 'auth@example.test')
@@ -79,12 +79,45 @@ describe('sendKunEmail', () => {
       'X-Server-API-Key': 'relay-key',
       Authorization: 'Bearer relay-key'
     })
+    // 站名只在 From 里; 请求体不带 sender (toEqual 对多出来的键也报)
     expect(JSON.parse(init.body)).toEqual({
-      from: 'auth@example.test',
-      sender: '鲲<auth@example.test>',
+      from: '"鲲" <auth@example.test>',
       ...payload
     })
   })
+
+  // 中继拿到的 from 要能被它的邮件库解析成一个地址: 实测 (Postal 所用的 mail gem 2.9.1) 不加引号时
+  // 逗号把名字拆成两个地址, 引号里留着引号或反斜杠、或给已带显示名的地址再套一层时整个头原样发出
+  it.each([
+    [
+      '鲲 Galgame 补丁',
+      'auth@example.test',
+      '"鲲 Galgame 补丁" <auth@example.test>'
+    ],
+    ['TouchGal, 鲲', 'auth@example.test', '"TouchGal, 鲲" <auth@example.test>'],
+    ['a "b" \\ c', 'auth@example.test', '"a b c" <auth@example.test>'],
+    ['  多行\n站名  ', 'auth@example.test', '"多行 站名" <auth@example.test>'],
+    ['', 'auth@example.test', 'auth@example.test'],
+    [' "" ', 'auth@example.test', 'auth@example.test'],
+    ['鲲', 'TouchGal <auth@example.test>', 'TouchGal <auth@example.test>']
+  ])(
+    'writes From for site name %j and account %j as %j',
+    async (name, account, from) => {
+      vi.stubEnv('KUN_VISUAL_NOVEL_EMAIL_FROM', name)
+      vi.stubEnv('KUN_VISUAL_NOVEL_EMAIL_ACCOUNT', account)
+      fetchMock.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: 'success' })
+      })
+
+      await sendKunEmail(payload)
+
+      const body = JSON.parse(fetchMock.mock.calls[0][1].body)
+      expect(body.from).toBe(from)
+      expect(body).not.toHaveProperty('sender')
+    }
+  )
 
   // 配置在 try 里读: 缺键与发不出去同样收场, 回固定文案、记一条, 不发请求
   it('returns a fixed message and logs when the email config is incomplete', async () => {
