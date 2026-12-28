@@ -80,10 +80,9 @@ describe('POST /api/edit/bangumi', () => {
     expect(result.name).toBe('Summer Pockets')
     expect(result.nameCn).toBe('夏日口袋')
     expect(result.released).toBe('2018-06-29')
-    // PC、游戏、汉化、神作、Android、iOS 在 lib/bgmDirtyTag.ts 里, 被剔除
+    // Galgame、PC、游戏、汉化、神作、Android、iOS 在 lib/bgmDirtyTag.ts 里, 被剔除
     expect(result.tags).toEqual([
       'key',
-      'Galgame',
       '麻枝准',
       '全年龄',
       '新島夕',
@@ -129,7 +128,7 @@ describe('POST /api/edit/bangumi', () => {
     )
     expect(result.tags).not.toContain('PC')
     expect(result.tags).not.toContain('PSP')
-    expect(result.tags).toHaveLength(26)
+    expect(result.tags).toHaveLength(25)
   })
 
   it('数组形的 infobox 值逐项取 v', async () => {

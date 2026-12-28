@@ -317,7 +317,7 @@ describe('processSubmittedExternalData company dedup', () => {
   })
 })
 
-// 名字解析走 server/term: 会社名字优先、再按别名归并; 外部标签只认名字 (dlsite 的裁定)
+// 名字解析走 server/term: 外部来源的会社与标签都是名字优先、再按别名归并
 describe('processSubmittedExternalData term identity', () => {
   it('links a source name that is an existing company alias instead of creating a duplicate', async () => {
     companyFindManyMock.mockResolvedValueOnce([
@@ -392,20 +392,27 @@ describe('processSubmittedExternalData term identity', () => {
     })
   })
 
-  it('matches external tags by name only, never by alias', async () => {
+  // PROD-6: 只差大小写的写法并进别名之后, 来源再给出它时不能又建一条
+  it('links an external tag that is an existing tag alias instead of recreating it', async () => {
+    tagFindManyMock.mockResolvedValueOnce([
+      { id: 5, name: '多P', alias: ['多p'] }
+    ])
+
     await processSubmittedExternalData(
       1,
-      { ...EMPTY_DATA, vndbTags: ['NTR'] },
+      { ...EMPTY_DATA, bangumiTags: ['多p'] },
       NO_TAG_CHANGE,
       7
     )
 
     expect(tagFindManyMock.mock.calls[0][0].where).toEqual({
-      name: { in: ['NTR'] }
+      OR: [{ name: { in: ['多p'] } }, { alias: { hasSome: ['多p'] } }]
     })
-    expect(tagCreateManyMock.mock.calls[0][0].data).toEqual([
-      { name: 'NTR', user_id: 7, source: 'vndb' }
-    ])
+    expect(tagCreateManyMock).not.toHaveBeenCalled()
+    expect(tagRelationCreateManyMock).toHaveBeenCalledWith({
+      data: [{ game_id: 1, tag_id: 5 }],
+      onConflict: 'skip'
+    })
   })
 })
 

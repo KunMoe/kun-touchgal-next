@@ -32,9 +32,7 @@ export const applyManualTagChange = async (
 
   // 输入串解析到规范标签 (名字优先, 再按别名, 规则在 server/term/identity.ts): 输入别名时
   // 只关联规范标签而不新建重复标签
-  const resolved = await resolveExistingTerms(tx, tagTerms, addNames, {
-    matchAlias: true
-  })
+  const resolved = await resolveExistingTerms(tx, tagTerms, addNames)
   const resolvedTagIds = new Set(resolved.values())
   const namesToCreate = addNames.filter((name) => !resolved.has(name))
 

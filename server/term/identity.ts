@@ -112,15 +112,14 @@ export const companyTerms: TermStore<KunCreate<'game_company'>> = {
       .all()
 }
 
-// 一个输入串解析到哪个词条。名字精确匹配优先 (同一串可能既是 A 的别名又是 B 的名字);
-// matchAlias 时再按别名找, 大小写规则随 aliasLookupForms, 多条命中取 id 最小的一条
+// 一个输入串解析到哪个词条。名字精确匹配优先 (同一串可能既是 A 的别名又是 B 的名字), 再按别名
+// 找: 大小写规则随 aliasLookupForms, 多条命中取 id 最小的一条
 export const pickTermForName = (
   input: string,
-  candidates: readonly TermRef[],
-  { matchAlias }: { matchAlias: boolean }
+  candidates: readonly TermRef[]
 ): TermRef | undefined => {
   const byName = candidates.find((term) => term.name === input)
-  if (byName || !matchAlias) {
+  if (byName) {
     return byName
   }
   const forms = aliasLookupForms(input)
@@ -136,13 +135,12 @@ export const pickTermForName = (
   return picked
 }
 
-// 输入串 -> 已存在词条的 id; 没解析到的输入不在结果里, 由调用方决定是否新建。
-// 外部来源的标签不按别名归并 (dlsite-tags-external-source 的裁定), 传 matchAlias: false
+// 输入串 -> 已存在词条的 id; 没解析到的输入不在结果里, 由调用方决定是否新建。手动标签、外部来源
+// 的标签与会社是同一条规则: 外部标签若只认名字, 并进别名的写法下次导入又会各建一条 (PROD-6)
 export const resolveExistingTerms = async <Row extends { name: string }>(
   db: Db,
   store: TermStore<Row>,
-  inputs: readonly string[],
-  { matchAlias }: { matchAlias: boolean }
+  inputs: readonly string[]
 ): Promise<Map<string, number>> => {
   const resolved = new Map<string, number>()
   if (!inputs.length) {
@@ -150,10 +148,10 @@ export const resolveExistingTerms = async <Row extends { name: string }>(
   }
   const candidates = await store.findMany(db, {
     names: inputs,
-    aliasForms: matchAlias ? aliasLookupFormsOf(inputs) : []
+    aliasForms: aliasLookupFormsOf(inputs)
   })
   for (const input of inputs) {
-    const term = pickTermForName(input, candidates, { matchAlias })
+    const term = pickTermForName(input, candidates)
     if (term) {
       resolved.set(input, term.id)
     }

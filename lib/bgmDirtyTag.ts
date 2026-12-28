@@ -244,5 +244,9 @@ export const lowQualityTags = [
   '未补票',
   '资源难找',
   '打通',
-  '18+'
+  '18+',
+  'Galgame',
+  'galgame',
+  'IOS',
+  'mac'
 ]

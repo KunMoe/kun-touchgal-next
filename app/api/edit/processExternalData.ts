@@ -44,10 +44,9 @@ const ensureTagsWithSources = async (
   const validTags = [...tagSourceByName.keys()].filter((n) => n.length <= 107)
   if (!validTags.length) return false
 
-  // 外部来源的标签只按名字精确匹配、不按别名归并 (dlsite-tags-external-source 的裁定)
-  const existing = await resolveExistingTerms(prisma, tagTerms, validTags, {
-    matchAlias: false
-  })
+  // 来源给的写法可能已并进别的标签的别名 (galgame 这类只差大小写的): 名字优先、再按别名,
+  // 命中就只关联, 不再建一条重复的
+  const existing = await resolveExistingTerms(prisma, tagTerms, validTags)
   const tagsToCreate = validTags.filter((n) => !existing.has(n))
   if (tagsToCreate.length) {
     await createTerms(prisma, tagTerms, tagsToCreate, (name) => ({
@@ -97,12 +96,7 @@ export const ensureCompanies = async (
 
   // 来源给的名字可能是存量会社的别名 (例如 Bangumi 的原文名): 名字优先、再按别名归并,
   // 命中就只关联、不新建重复会社。母品牌是检索的召回语义, 这里不认
-  const existing = await resolveExistingTerms(
-    prisma,
-    companyTerms,
-    validNames,
-    { matchAlias: true }
-  )
+  const existing = await resolveExistingTerms(prisma, companyTerms, validNames)
   const toCreate = validNames.filter((n) => !existing.has(n))
   // 同名行由 game_company_name_key 唯一索引兜底并发创建 (createTerms 跳过已存在的)
   const createdCount = await createTerms(

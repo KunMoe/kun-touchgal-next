@@ -20,41 +20,23 @@ const term = (id: number, name: string, alias: string[] = []): TermRef => ({
 describe('pickTermForName', () => {
   it('名字精确匹配优先于别名, 即使别名那条 id 更小', () => {
     const candidates = [term(1, 'other', ['x']), term(9, 'x')]
-    expect(pickTermForName('x', candidates, { matchAlias: true })?.id).toBe(9)
+    expect(pickTermForName('x', candidates)?.id).toBe(9)
   })
 
   it('名字区分大小写: 只差大小写的名字不算名字命中', () => {
-    expect(
-      pickTermForName('key', [term(1, 'Key')], { matchAlias: true })
-    ).toBeUndefined()
+    expect(pickTermForName('key', [term(1, 'Key')])).toBeUndefined()
   })
 
   it('带大写的输入只按规范形比别名: 命中小写别名, 不命中没规范化的写法', () => {
+    expect(pickTermForName(' NTR ', [term(3, '寝取られ', ['ntr'])])?.id).toBe(3)
     expect(
-      pickTermForName(' NTR ', [term(3, '寝取られ', ['ntr'])], {
-        matchAlias: true
-      })?.id
-    ).toBe(3)
-    expect(
-      pickTermForName('NTR', [term(4, '寝取られ', ['NTR'])], {
-        matchAlias: true
-      })
+      pickTermForName('NTR', [term(4, '寝取られ', ['NTR'])])
     ).toBeUndefined()
   })
 
   it('多条按别名命中时取 id 最小的一条, 与候选的顺序无关', () => {
     const candidates = [term(40, 'b', ['dup']), term(12, 'a', ['dup'])]
-    expect(pickTermForName('dup', candidates, { matchAlias: true })?.id).toBe(
-      12
-    )
-  })
-
-  it('matchAlias: false 时只认名字', () => {
-    expect(
-      pickTermForName('ntr', [term(3, '寝取られ', ['ntr'])], {
-        matchAlias: false
-      })
-    ).toBeUndefined()
+    expect(pickTermForName('dup', candidates)?.id).toBe(12)
   })
 })
 
@@ -85,17 +67,18 @@ const fakeDb = () => {
 describe('resolveExistingTerms / createTerms / readTermIds', () => {
   it('空输入不发语句', async () => {
     const { tx, calls } = fakeDb()
-    await resolveExistingTerms(tx, tagTerms, [], { matchAlias: true })
+    await resolveExistingTerms(tx, tagTerms, [])
     await createTerms(tx, tagTerms, [], (name) => ({ name, user_id: 1 }))
     await readTermIds(tx, tagTerms, [])
     expect(calls).toEqual([])
   })
 
-  it('不按别名找时条件里没有别名子句', async () => {
+  it('一条语句同时按名字与别名的规范形找', async () => {
     const { tx, calls } = fakeDb()
-    await resolveExistingTerms(tx, tagTerms, ['A'], { matchAlias: false })
+    await resolveExistingTerms(tx, tagTerms, ['A'])
+    expect(calls).toHaveLength(1)
     expect(calls[0].args).toEqual({
-      where: { name: { in: ['A'] } },
+      where: { OR: [{ name: { in: ['A'] } }, { alias: { hasSome: ['a'] } }] },
       select: { id: true, name: true, alias: true },
       orderBy: [{ id: 'asc' }]
     })
