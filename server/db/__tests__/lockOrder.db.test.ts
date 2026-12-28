@@ -132,7 +132,7 @@ describe.skipIf(!dbContractUrl)('lock order on real PostgreSQL', () => {
       if (rows.length > 0) {
         return rows
       }
-      // 上限要低于用例的超时 (默认 5 秒), 否则先到的是超时, 这条带现场的错误出不来
+      // 上限要低于用例的超时, 否则先到的是超时, 这条带现场的错误出不来
       if (i > 150) {
         throw new Error(`等了 3 秒没有会话排在后端 ${blocker} 的锁上`)
       }

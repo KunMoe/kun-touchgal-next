@@ -111,5 +111,5 @@ describe.skipIf(!dbContractUrl)('PGOPTIONS on real PostgreSQL', () => {
       await holder.query('ROLLBACK')
       await prisma.orm.public.user.where({ id }).deleteAndCount()
     }
-  }, 10_000)
+  })
 })

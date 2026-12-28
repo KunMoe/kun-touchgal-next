@@ -17,6 +17,10 @@ export default defineConfig({
   },
   test: {
     include: ['**/__tests__/**/*.test.ts'],
+    // 默认是用例 5 秒、钩子 10 秒: 全量并行或机器忙时, 渲染、密码哈希这类用例会偶尔超过而误报,
+    // 单独重跑又通过。超时只用来兜住卡死的用例, 不当耗时断言; 用例要更久才自己写
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     // 单测连不上任何真 Redis: lib/redis.ts 在加载时读这两个变量, 这里的值盖过 shell 里导出的,
     // prisma/index.ts 的 dotenv/config 又不覆盖已有的值, 所以与导入顺序无关。不这样做的话,
     // 环境里带着 REDIS_* 或 dotenv 先于 lib/redis 加载时, 没 mock 的用例会把缓存键写进那个

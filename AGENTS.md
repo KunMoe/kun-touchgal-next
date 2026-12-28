@@ -299,7 +299,7 @@ pnpm prisma:generate
 
 ## Testing & QA
 
-- 测试框架为 Vitest；`vitest.config.ts` 只发现 `**/__tests__/**/*.test.ts`，别把测试放成 `.spec.ts` 或仓库外测试目录。
+- 测试框架为 Vitest；`vitest.config.ts` 只发现 `**/__tests__/**/*.test.ts`，别把测试放成 `.spec.ts` 或仓库外测试目录。用例与钩子的超时在这里统一为 30 秒，新用例不必各自写；超时只兜卡死，要守耗时就写断言。
 - 测试与实现同域放置，例如 `server/search/__tests__/filter-builder.test.ts`、`app/api/user/follow/__tests__/route.test.ts`、`app/api/game/rating/__tests__/write-stat-transaction.test.ts`。
 - 现有模式使用 `describe`/`it`/`expect`、`vi.hoisted` + `vi.mock` 隔离 Prisma、Next、认证、缓存、S3 与搜索；fixture 通常内联，`beforeEach` 重置并设置确定性返回值。
 - 事务测试应验证可观察结果以及 lock/commit/rollback/retry 顺序；API 测试覆盖成功路径和业务错误字符串，不测试源码文本或实现细节。`server/content` 的命令测试用 `server/db/__tests__/recordingTransaction.ts`：它记录每次尝试的语句（含带行锁的读）与提交 / 回滚，读取必须先配置，没配就抛错。入口测试要么同样用它端到端跑，要么在命令层 mock。

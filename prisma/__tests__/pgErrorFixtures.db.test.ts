@@ -197,7 +197,7 @@ describe.skipIf(!dbContractUrl)('pg error fixtures on real PostgreSQL', () => {
       if (rows[0]?.wait_event_type === 'Lock') {
         break
       }
-      // 上限要低于用例的超时 (默认 5 秒, 其中死锁检测还要占 1 秒)
+      // 上限要低于用例的超时 (死锁检测还要占 1 秒), 否则先到的是超时, 这条错误出不来
       if (i > 100) {
         throw new Error('等了 2 秒, 第一个事务没有进入锁等待')
       }

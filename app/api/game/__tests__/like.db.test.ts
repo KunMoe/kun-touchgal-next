@@ -258,7 +258,7 @@ describe.skipIf(!dbContractUrl)('likes on real PostgreSQL', () => {
       if (rows[0].waiting + returned() === expected) {
         return
       }
-      // 上限要低于用例的超时 (默认 5 秒), 否则先到的是超时, 这条带现场的错误出不来
+      // 上限要低于用例的超时, 否则先到的是超时, 这条带现场的错误出不来
       if (i > 100) {
         throw new Error(
           `等了 2 秒: ${rows[0].waiting} 个排在锁上、${returned()} 个已返回, 应为 ${expected} 个`
