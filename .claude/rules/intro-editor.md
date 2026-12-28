@@ -7,7 +7,6 @@ paths:
   - 'components/edit/create/CreateGame.tsx'
   - 'components/edit/create/GameIntroduction.tsx'
   - 'components/edit/rewrite/RewriteGame.tsx'
-  - 'patches/@milkdown__plugin-automd*'
 ---
 
 # 简介编辑器（代码编辑与可视化编辑）
@@ -55,7 +54,7 @@ paths:
 
 - `pnpm-workspace.yaml` 的 overrides 里 `mdast-util-to-markdown` 与 `mdast-util-gfm-strikethrough` 两条不要删，否则贴着正文的中文标点加粗会发布成字面星号（理由在那里的注释）。
 - 正确写回的样子是 `**注意：**&#x5148;看说明`，紧挨着标记的那个字写成字符引用。代码编辑里看得到这种写法，是预期的，不要当乱码清掉。
-- `@milkdown/plugin-automd` 带着本站补丁（`patches/`）：重读段落时只把 mailto 链接与紧跟的文字合并，上游对任何链接都合并，会把链接后面的文字吞进链接。由 `automdLinkBoundary.test.ts` 守护，升级 milkdown 时先看它红不红，再决定补丁的去留。
+- automd 重读段落时只把 mailto 链接与紧跟的文字合并：7.28.0 之前上游对任何链接都合并，会把链接后面的文字吞进链接，本站当时用 `patches/` 里的补丁收窄，上游修掉之后（milkdown#2802）补丁已删。由 `automdLinkBoundary.test.ts` 守护，升级 milkdown 时先看它红不红。
 - `plugins/components/inlineSync.ts` 的 `configureKunInlineSync` 让 automd 在加粗打了一半（`**重点*`）时跳过一次重读，否则加粗变成斜体。判据比的是重读之后的文字，不要改成只看光标前面像不像打了一半（`*2**3*`、`**a*b**` 的末尾也像）。由 `typedStrong.test.ts` 守护，它把输入规则与 automd 一起跑。
 
 ## 版式

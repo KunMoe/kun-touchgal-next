@@ -84,6 +84,3 @@ trustPolicyExclude:
   # 3.x 维护分支, 手工发布; 先发布的 4.x 已带 provenance, 所以算降级。与 3.10.0 逐文件比过, 只差代码格式与
   # 两个依赖的下限。由 eslint-config-next 引入 (声明 ^3.5.2), 它不再要 3.x 之后删掉这一条
   - eslint-import-resolver-typescript@3.10.1
-
-patchedDependencies:
-  '@milkdown/plugin-automd@7.26.1': patches/@milkdown__plugin-automd@7.26.1.patch
