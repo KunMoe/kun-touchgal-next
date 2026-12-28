@@ -8,6 +8,7 @@ import { Chip } from '~/components/ui/Chip'
 import { House, Key, Tag } from 'lucide-react'
 import { KunLoading } from '~/components/kun/Loading'
 import { cn } from '~/utils/cn'
+import { KUN_MAX_SEARCH_TERMS } from '~/utils/term/parseSearchTerms'
 import { stepSearchPopupIndex } from './popup'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { SearchSuggestionType } from '~/types/api/search'
@@ -71,12 +72,14 @@ export const SearchSuggestion = ({
     .map((item) => item.trim())
     .filter(Boolean)
 
-  // 键是防抖后的词组以单个空格相连: 只差空白的输入不重取, 旧键的慢应答不会盖掉新键 (P29-03)
+  // 键是防抖后的词组以单个空格相连: 只差空白的输入不重取, 旧键的慢应答不会盖掉新键 (P29-03)。
+  // 联想接口最多收 10 个词, 多出的词不参与联想: 搜索接口没有这个上限, 不为此报错
   const suggestionKey = debouncedQuery
     .trim()
     .split(/\s+/)
     .map((term) => term.trim())
     .filter(Boolean)
+    .slice(0, KUN_MAX_SEARCH_TERMS)
     .join(' ')
   const suggestionQuery = useKunKeyedQuery({
     key: suggestionKey,
