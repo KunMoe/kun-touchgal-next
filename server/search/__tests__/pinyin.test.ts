@@ -167,10 +167,9 @@ describe('toPhoneticQueryKeys', () => {
 
   it.each([
     ['tianminvyou', '甜蜜女友'],
-    ['Tian Mi Nv You', '甜蜜女友'],
+    ['TianMiNvYou', '甜蜜女友'],
     ['ｑｉａｎｌｉａｎｗａｎｈｕａ', '千恋＊万花'],
-    ['xiarikoudai', '夏日口袋 -REFLECTION BLUE-'],
-    ['9nine jiuci', '9-nine-九次九日九重色']
+    ['xiarikoudai', '夏日口袋 -REFLECTION BLUE-']
   ])('直接打拼音「%s」对得上《%s》的键', (typed, title) => {
     expect(toPinyinKeys([title])).toContain(queryKey(typed))
   })
@@ -185,7 +184,33 @@ describe('toPhoneticQueryKeys', () => {
     expect(toPinyinKeys([title])).not.toContain(queryKey(typed))
   })
 
-  it('每个包含的关键词一个键, 相同的只留一份', () => {
+  // 搜索框按空格把输入拆成几个关键词
+  it.each([
+    ['tian mi nv you', '甜蜜女友'],
+    ['qianlian wanhua', '千恋＊万花'],
+    ['9nine jiuci', '9-nine-九次九日九重色'],
+    ['甜密女友 2', '甜蜜女友2+'],
+    ['鸣运石之门 0', '命运石之门 0'],
+    ['白色象簿 2 Mini', '白色相簿2 Mini Afterstory'],
+    ['千恋 万华', '千恋＊万花'],
+    ['万华 千恋', '千恋＊万花']
+  ])('带空格的「%s」对得上《%s》的键', (typed, title) => {
+    const keys = toPhoneticQueryKeys(typed.split(' '), [])
+
+    expect(keys).not.toBeNull()
+    expect(toPinyinKeys([title])).toEqual(expect.arrayContaining(keys ?? []))
+  })
+
+  it('有的词不带汉字: 全部词按次序连成一个键', () => {
+    expect(toPhoneticQueryKeys(['甜密', '女友', '2'], [])).toEqual([
+      'tianminvyou2'
+    ])
+    expect(toPhoneticQueryKeys(['tian', 'mi', 'nv', 'you'], [])).toEqual([
+      'tianminvyou'
+    ])
+  })
+
+  it('每个词都带汉字: 一个词一个键, 相同的只留一份', () => {
     expect(toPhoneticQueryKeys(['千恋', '万华', '万花'], [])).toEqual([
       'qianlian',
       'wanhua'
@@ -195,6 +220,11 @@ describe('toPhoneticQueryKeys', () => {
   it('只有符号的关键词略过', () => {
     expect(toPhoneticQueryKeys(['千恋万华', '☆'], [])).toEqual([
       'qianlianwanhua'
+    ])
+    // 不算「不带汉字的词」, 其余的词照样一个词一个键
+    expect(toPhoneticQueryKeys(['万华', '☆', '千恋'], [])).toEqual([
+      'wanhua',
+      'qianlian'
     ])
   })
 

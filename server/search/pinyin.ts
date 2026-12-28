@@ -83,8 +83,12 @@ export const toPinyinKeys = (names: readonly string[]): string[] => {
   return [...keys]
 }
 
-// 主查询没有结果时按读音再查一次用的键: 每个包含的关键词一个, 作品要每个都对得上。返回 null
-// 表示这次搜索没有可比的读音, 不重查:
+// 主查询没有结果时按读音再查一次用的键, 作品要每个都对得上。搜索框按空格把输入拆成几个关键词:
+// - 每个词都带汉字: 一个词一个键, 不论先后
+// - 有的词不带汉字 (「甜密女友 2」「tian mi nv you」): 全部词按输入的次序连成一个键。文档那一侧
+//   不给「2」「tian」这样的短段单独出键, 一个词一个键就对不上。代价是拼音要照标题的次序连着打,
+//   「wanhua qianlian」找不到《千恋＊万花》
+// 返回 null 表示这次搜索没有可比的读音, 不重查:
 // - 有排除的关键词: 排除的是那串字, 读音键里没有字可排除
 // - 关键词带假名或谚文: 访客打的是日文或韩文
 // - 关键词只有符号
@@ -98,8 +102,16 @@ export const toPhoneticQueryKeys = (
   ) {
     return null
   }
-  const keys = includedKeywords
-    .map((keyword) => toKey(toUnits(toSegments(keyword))))
-    .filter(Boolean)
-  return keys.length > 0 ? [...new Set(keys)] : null
+  const words = includedKeywords
+    .map(toSegments)
+    .filter((segments) => segments.length > 0)
+  if (words.length === 0) {
+    return null
+  }
+  const groups = words.every((segments) =>
+    segments.some((segment) => HAN.test(segment))
+  )
+    ? words
+    : [words.flat()]
+  return [...new Set(groups.map((segments) => toKey(toUnits(segments))))]
 }

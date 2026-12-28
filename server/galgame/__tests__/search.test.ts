@@ -603,10 +603,14 @@ describe('searchGalgames 按读音重查', () => {
     })
   })
 
-  it('直接打拼音走的是同一条路', async () => {
+  // 搜索框把「tian mi nv you」拆成四个关键词
+  it('直接打拼音走的是同一条路, 拆开的几个词连成一个键', async () => {
     primaryEmptyThen({ ids: [1180], total: 1 })
 
-    await searchGalgames(spec([keyword('tian mi nv you')]), SFW)
+    await searchGalgames(
+      spec(['tian', 'mi', 'nv', 'you'].map((name) => keyword(name))),
+      SFW
+    )
 
     expect(queryGalgameIdsMock.mock.calls[1][0].filter).toBe(
       'namePinyin = "tianminvyou" AND contentLimit = "sfw"'

@@ -58,7 +58,7 @@ paths:
 ## 按读音重查
 
 - 主查询一条都没有时按读音再查一次（`server/galgame/search.ts` 的 `queryIndex`，只有 Meilisearch 引擎做），筛选与可见性不变。有排除的关键词、关键词带假名或谚文、外部 ID 直查时不重查。检索选项开了「别名」才认 `aliasPinyin`。
-- 键的写法只在 `server/search/pinyin.ts`（pinyin-pro 只许它导入，`kun/inv-search-05`）：文档侧 `toPinyinKeys` 把每个前缀都写成键，查询侧 `toPhoneticQueryKeys` 出一个键，按整键相等过滤。
+- 键的写法只在 `server/search/pinyin.ts`（pinyin-pro 只许它导入，`kun/inv-search-05`）：文档侧 `toPinyinKeys` 把每个前缀都写成键，查询侧 `toPhoneticQueryKeys` 每个关键词出一个键，有的词不带汉字时把全部词连成一个键，按整键相等过滤。
 - 不要把读音键挪进 `searchableAttributes`：检索字段每多一个，全部查询的相关度分数跟着变，阈值要重新校准。也不要换成引擎的前缀匹配或错拼容错（实测「原神」会带出「眼神…」「远程…」）。
 - 重查看主查询的 `total`（不随页码变），所以翻页不带标记，不要改成只在第 1 页重查。
 - 应答的 `phonetic` 标出这一页是按读音找的。搜索页不为它另写提示，这是裁定，不要加回「已显示读音相近的结果」一类的字样。
