@@ -17,11 +17,13 @@ const skipToMain = (event: MouseEvent<HTMLAnchorElement>) => {
 }
 
 // 页面上第一个可聚焦的元素, 平时看不见, 键盘聚焦时浮在顶栏 (z-40) 之上。目标是 app/layout.tsx 的 main
+// top-0 left-0 不能省: sr-only 是绝对定位, 不写位置就停在根容器 (flex 居中) 的正中, 又被浏览器选作
+// 滚动锚点, 内容把页面撑高多少, 滚动位置就跟着多走一半 (作品页切标签后跳走)
 export const KunSkipLink = () => (
   <a
     href="#kun-main"
     onClick={skipToMain}
-    className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:text-primary-foreground"
+    className="sr-only top-0 left-0 focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:text-primary-foreground"
   >
     跳到正文
   </a>
