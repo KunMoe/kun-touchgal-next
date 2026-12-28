@@ -31,6 +31,9 @@ export interface GalgameSearchFilterParams {
   excludeCompanyIds?: number[]
   // 命中外部 ID 精确直查时的匹配结果，替代全文匹配（见 matchExactIdQuery）
   exactId?: ExactIdMatch
+  // 按读音重查（见 pinyin.ts）：每个键一条 AND 条件，作品名的读音键里要有它；inAlias 对应检索
+  // 选项的「别名」，打开时别名的读音键里有它也算
+  phonetic?: { keys: string[]; inAlias: boolean }
 }
 
 const quote = (value: string) =>
@@ -84,6 +87,14 @@ export const buildGalgameSearchFilter = (
       kind === 'vndb'
         ? `(vndbId = ${quote(value)} OR vndbRelationId = ${quote(value)})`
         : `dlsiteCode = ${quote(value)}`
+    )
+  }
+
+  for (const key of params.phonetic?.keys ?? []) {
+    clauses.push(
+      params.phonetic?.inAlias
+        ? `(namePinyin = ${quote(key)} OR aliasPinyin = ${quote(key)})`
+        : `namePinyin = ${quote(key)}`
     )
   }
 

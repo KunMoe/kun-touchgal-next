@@ -3,6 +3,7 @@ import { kunModels, kunRequired } from '~/prisma/builder'
 import { kunList } from '~/server/db/lists'
 import { renderKunMarkdown } from '~/server/render/renderKunMarkdown'
 import { kunExcerpt, kunHtmlToText, kunRawText } from '~/server/content/text'
+import { toPinyinKeys } from './pinyin'
 import { toSearchText } from './text'
 import type { KunRowOf } from '~/prisma/builder'
 
@@ -68,6 +69,9 @@ export interface GalgameSearchDoc {
   dlsiteCode: string | null
   tagIds: number[]
   companyIds: number[]
+  // 作品名与别名的读音键 (pinyin.ts), 只用来过滤: 主查询 0 条时按读音再找一次
+  namePinyin: string[]
+  aliasPinyin: string[]
   type: string[]
   language: string[]
   platform: string[]
@@ -202,6 +206,9 @@ export const gameToSearchDoc = async (
     dlsiteCode: game.dlsite_code,
     tagIds: game.tag.map((t) => t.tag.id),
     companyIds: game.company.map((c) => c.company.id),
+    // 读音键取原文: 它有自己的规整, 过了 toSearchText 的假名被逐字隔开, 分不出哪一段是日文
+    namePinyin: toPinyinKeys([game.name]),
+    aliasPinyin: toPinyinKeys(game.alias.map((a) => a.name)),
     type: kunList(game.type),
     language: kunList(game.language),
     platform: kunList(game.platform),

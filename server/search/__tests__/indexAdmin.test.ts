@@ -158,6 +158,21 @@ describe('diffIndexSettings 只比较声明了的键', () => {
     ])
   })
 
+  // 带来读音键的那一版: 切换之前就要下发, 否则零结果的搜索按读音重查时引擎拒收过滤条件
+  it('还没有读音键两个过滤字段的索引: expand, pre 阶段下发', () => {
+    const actual = actualWith({
+      filterableAttributes: (
+        LOCAL_V1_60_2_SETTINGS.filterableAttributes ?? []
+      ).filter(
+        (attribute) => attribute !== 'namePinyin' && attribute !== 'aliasPinyin'
+      )
+    })
+
+    expect(diffIndexSettings(GALGAME_INDEX_SETTINGS, actual)).toMatchObject([
+      { key: 'filterableAttributes', kind: 'expand' }
+    ])
+  })
+
   it('线上多出代码已删除的字段: contract', () => {
     const actual = actualWith({
       filterableAttributes: [

@@ -174,7 +174,11 @@ describe('/api/search POST 视角矩阵 (Meilisearch 关闭)', () => {
       redis: [],
       meili: []
     })
-    expect(recording.result).toEqual({ ...EMPTY_LIST, engine: 'basic' })
+    expect(recording.result).toEqual({
+      ...EMPTY_LIST,
+      engine: 'basic',
+      phonetic: false
+    })
   })
 })
 
@@ -183,15 +187,27 @@ describe('/api/search POST 视角矩阵 (Meilisearch 开启)', () => {
     matrixState.meiliEnabled = true
   })
 
+  // 主查询 0 条, 按读音再查一次: 第二次查询套的是同一个视角的分级与屏蔽标签
   it.each(rows)('route: $viewer.name', async (row) => {
     const recording = await viaRoute(row.viewer)
 
     expect(interactions(recording)).toEqual({
       prisma: [],
       redis: [],
-      meili: [{ filter: row.filter }]
+      meili: [
+        { filter: row.filter },
+        {
+          filter: ['namePinyin = "kun"', row.filter]
+            .filter(Boolean)
+            .join(' AND ')
+        }
+      ]
     })
-    expect(recording.result).toEqual({ ...EMPTY_LIST, engine: 'meili' })
+    expect(recording.result).toEqual({
+      ...EMPTY_LIST,
+      engine: 'meili',
+      phonetic: false
+    })
   })
 
   // 索引只给 id: 卡片回 PG 取, 套的是同一个视角的可见性

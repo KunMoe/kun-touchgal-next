@@ -63,7 +63,11 @@ export const GALGAME_INDEX_SETTINGS: Settings = {
     'companyIds',
     'releasedYear',
     'releasedMonth',
-    'ratingCount'
+    'ratingCount',
+    // 读音键 (pinyin.ts), 主查询 0 条时按它整键相等再找一次。它们不进 searchableAttributes:
+    // 加一个检索字段会改变全部查询的相关度分数, query.ts 的阈值要重新校准
+    'namePinyin',
+    'aliasPinyin'
   ],
 
   sortableAttributes: [

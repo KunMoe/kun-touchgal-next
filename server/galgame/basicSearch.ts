@@ -27,6 +27,7 @@ import type {
 // - 严格按所选排序, 不会算相关度 (选了「相关度」时按收藏量从多到少), 也没有相关度阈值
 // - 关键词恒匹配标题与外部 ID, 简介 / 别名 / 标签名按检索选项; 不匹配会社名
 // - 外部 ID (vndb / dlsite) 是区分大小写的整串相等
+// - 一条都没搜到时不按读音重查 (读音键只在索引里, 见 server/search/pinyin.ts)
 // - 简介匹配的是库里的 markdown 原文, 不是渲染后的文字
 
 type GameFields = KunFields<'game'>

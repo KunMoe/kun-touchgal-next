@@ -30,7 +30,9 @@ export const LOCAL_V1_60_2_SETTINGS: Settings = {
     'companyIds',
     'releasedYear',
     'releasedMonth',
-    'ratingCount'
+    'ratingCount',
+    'namePinyin',
+    'aliasPinyin'
   ],
   sortableAttributes: [
     'avgRating',

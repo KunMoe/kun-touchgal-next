@@ -191,6 +191,8 @@ describe('gameToSearchDoc', () => {
       dlsiteCode: null,
       tagIds: [1, 2],
       companyIds: [3],
+      namePinyin: [],
+      aliasPinyin: ['monv', 'monvde', 'monvdeye', 'monvdeyeyan'],
       type: ['pc'],
       language: ['zh-Hans', 'ja'],
       platform: ['windows'],
@@ -232,6 +234,42 @@ describe('gameToSearchDoc', () => {
       expect(texts, field).not.toEqual([])
       expect(texts, field).toEqual(texts.map((t) => toSearchText(String(t))))
     }
+  })
+
+  // 读音键有自己的规整 (pinyin.ts): 交给它的是原文, 不是 toSearchText 之后逐字隔开的假名
+  it('读音键分别取作品名与别名的原文', async () => {
+    const doc = await gameToSearchDoc({
+      ...basePayload,
+      name: '千恋＊万花',
+      alias: [{ name: '千恋＊万花 ～せんれんばんか～' }, { name: '缘之空' }]
+    })
+
+    expect(doc.namePinyin).toEqual([
+      'qianlian',
+      'qianlianwan',
+      'qianlianwanhua',
+      'wanhua'
+    ])
+    expect(doc.aliasPinyin).toEqual([
+      'qianlian',
+      'qianlianwan',
+      'qianlianwanhua',
+      'wanhua',
+      'yuanzhi',
+      'yuanzhikong'
+    ])
+  })
+
+  // 加一个检索字段会改变全部查询的相关度分数 (attributeRank 按字段总数折算)
+  it('读音键是过滤字段, 不是检索字段', () => {
+    const { searchableAttributes, filterableAttributes } =
+      GALGAME_INDEX_SETTINGS
+
+    expect(filterableAttributes).toEqual(
+      expect.arrayContaining(['namePinyin', 'aliasPinyin'])
+    )
+    expect(searchableAttributes).not.toContain('namePinyin')
+    expect(searchableAttributes).not.toContain('aliasPinyin')
   })
 
   // 正式名多是罗马字, 访客搜的是俗名: 「柚子社」只写在会社的别名里

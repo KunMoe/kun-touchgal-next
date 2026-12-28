@@ -240,6 +240,7 @@ describe('searchGalgames', () => {
     expect(response.galgames.map((card) => card.id)).toEqual([5, 2])
     expect(response.total).toBe(40)
     expect(response.engine).toBe('meili')
+    expect(response.phonetic).toBe(false)
   })
 
   // 上一例全是默认值。这一例每个字段都取非默认值, 整体断言交给索引的查询:
@@ -436,7 +437,12 @@ describe('searchGalgames', () => {
       SFW
     )
 
-    expect(response).toEqual({ galgames: [], total: 0, engine: 'meili' })
+    expect(response).toEqual({
+      galgames: [],
+      total: 0,
+      engine: 'meili',
+      phonetic: false
+    })
     expect(queryGalgameIdsMock).not.toHaveBeenCalled()
     expect(gameFindManyMock).not.toHaveBeenCalled()
   })
@@ -447,7 +453,12 @@ describe('searchGalgames', () => {
       SFW
     )
 
-    expect(response).toEqual({ galgames: [], total: 0, engine: 'meili' })
+    expect(response).toEqual({
+      galgames: [],
+      total: 0,
+      engine: 'meili',
+      phonetic: false
+    })
     expect(queryGalgameIdsMock).not.toHaveBeenCalled()
   })
 
@@ -533,5 +544,219 @@ describe('searchGalgames', () => {
     await expect(searchGalgames(spec(), SFW)).rejects.toBe(pgDown)
     expect(gameFindManyMock).toHaveBeenCalledTimes(1)
     expect(gameCountMock).not.toHaveBeenCalled()
+  })
+})
+
+// 主查询一条都没有时按读音再查一次 (server/search/pinyin.ts)。读音键是过滤字段:
+// 第二次查询不带 q, 「关键词命中」换成「读音键相等」, 其余筛选与可见性不变
+describe('searchGalgames 按读音重查', () => {
+  const spec = (
+    suggestions: SearchSuggestionType[],
+    input: Partial<z.infer<typeof searchSchema>> = {}
+  ) => toKeywordSearchSpec({ ...INPUT, ...input }, suggestions)
+
+  // 第一次 (主查询) 0 条, 第二次 (按读音) 给出 hits
+  const primaryEmptyThen = (hits: { ids: number[]; total: number }) =>
+    queryGalgameIdsMock
+      .mockResolvedValueOnce({ ids: [], total: 0 })
+      .mockResolvedValueOnce(hits)
+
+  beforeEach(() => {
+    vi.resetAllMocks()
+    isMeiliEnabledMock.mockReturnValue(true)
+    resolveTagIdsMock.mockResolvedValue(new Map())
+    resolveCompanyIdsMock.mockResolvedValue(new Map())
+    queryGalgameIdsMock.mockResolvedValue({ ids: [], total: 0 })
+    gameFindManyMock.mockResolvedValue([])
+    gameCountMock.mockResolvedValue(0)
+  })
+
+  it('同音错字: 第二次查询按读音键过滤, 结果标明 phonetic', async () => {
+    primaryEmptyThen({ ids: [637], total: 1 })
+    gameFindManyMock.mockResolvedValue([cardRow(637)])
+
+    const response = await searchGalgames(
+      spec([keyword('千恋万华')]),
+      SFW_BLOCK
+    )
+
+    expect(queryGalgameIdsMock).toHaveBeenCalledTimes(2)
+    expect(queryGalgameIdsMock.mock.calls[0][0].q).toBe('千恋万华')
+    expect(queryGalgameIdsMock.mock.calls[1][0]).toEqual({
+      q: '',
+      filter:
+        'namePinyin = "qianlianwanhua" AND contentLimit = "sfw" AND NOT tagIds IN [7, 8]',
+      sort: ['resourceUpdateTime:desc', 'id:desc'],
+      page: 1,
+      hitsPerPage: 12
+    })
+    // 卡片照旧回 PG 取, 套同一个视角
+    expect(gameFindManyMock).toHaveBeenCalledWith({
+      where: { id: { in: [637] }, ...SFW_BLOCK_WHERE },
+      ...shapeOf(kunModels.game.with(GalgameCardSelectField))
+    })
+    expect(response).toMatchObject({
+      galgames: [{ id: 637 }],
+      total: 1,
+      engine: 'meili',
+      phonetic: true
+    })
+  })
+
+  it('直接打拼音走的是同一条路', async () => {
+    primaryEmptyThen({ ids: [1180], total: 1 })
+
+    await searchGalgames(spec([keyword('tian mi nv you')]), SFW)
+
+    expect(queryGalgameIdsMock.mock.calls[1][0].filter).toBe(
+      'namePinyin = "tianminvyou" AND contentLimit = "sfw"'
+    )
+  })
+
+  it('重查也没有: 照旧是 0 条, 不标 phonetic', async () => {
+    const response = await searchGalgames(spec([keyword('天气预报')]), SFW)
+
+    expect(queryGalgameIdsMock).toHaveBeenCalledTimes(2)
+    expect(response).toEqual({
+      galgames: [],
+      total: 0,
+      engine: 'meili',
+      phonetic: false
+    })
+  })
+
+  it('检索选项开了「别名」: 别名的读音键对得上也算', async () => {
+    await searchGalgames(
+      spec([keyword('缘之恐')], {
+        searchOption: {
+          searchInIntroduction: true,
+          searchInAlias: true,
+          searchInTag: true
+        }
+      }),
+      SFW
+    )
+
+    expect(queryGalgameIdsMock.mock.calls[1][0].filter).toBe(
+      '(namePinyin = "yuanzhikong" OR aliasPinyin = "yuanzhikong") AND contentLimit = "sfw"'
+    )
+  })
+
+  it('几个关键词各出一条条件, 其余筛选原样带上', async () => {
+    await searchGalgames(
+      spec(
+        [
+          keyword('千恋'),
+          keyword('万华'),
+          { type: 'tag', mode: 'include', id: 3, name: '纯爱' },
+          { type: 'company', mode: 'exclude', id: 9, name: 'Key' }
+        ],
+        { selectedType: 'pc', selectedYears: ['2016'] }
+      ),
+      SFW
+    )
+
+    expect(queryGalgameIdsMock.mock.calls[1][0].filter).toBe(
+      'namePinyin = "qianlian" AND namePinyin = "wanhua" AND type = "pc" AND releasedYear IN ["2016"] AND contentLimit = "sfw" AND tagIds = 3 AND NOT companyIds IN [9]'
+    )
+  })
+
+  // 读音键是过滤条件, 没有相关度可排
+  it('选了「相关度」: 重查按收藏量从多到少', async () => {
+    await searchGalgames(
+      spec([keyword('千恋万华')], { sortField: 'relevance' }),
+      SFW
+    )
+
+    expect(queryGalgameIdsMock.mock.calls[0][0].sort).toBeUndefined()
+    expect(queryGalgameIdsMock.mock.calls[1][0].sort).toEqual([
+      'favoriteCount:desc',
+      'id:desc'
+    ])
+  })
+
+  // total 不随页码变: 读音结果的第 2 页, 主查询仍是 0 条
+  it('翻页: 主查询 0 条时重查带同一个页码', async () => {
+    primaryEmptyThen({ ids: [20, 21], total: 14 })
+    gameFindManyMock.mockResolvedValue([cardRow(20), cardRow(21)])
+
+    const response = await searchGalgames(
+      spec([keyword('恋爱')], { page: 2 }),
+      SFW
+    )
+
+    expect(queryGalgameIdsMock.mock.calls[1][0]).toMatchObject({
+      page: 2,
+      hitsPerPage: 12
+    })
+    expect(response).toMatchObject({ total: 14, phonetic: true })
+  })
+
+  it('主查询越界页 (这一页没有条目, 但总数不是 0): 不重查', async () => {
+    queryGalgameIdsMock.mockResolvedValue({ ids: [], total: 30 })
+
+    const response = await searchGalgames(
+      spec([keyword('恋爱')], { page: 9 }),
+      SFW
+    )
+
+    expect(queryGalgameIdsMock).toHaveBeenCalledTimes(1)
+    expect(response).toMatchObject({ total: 30, phonetic: false })
+  })
+
+  it.each([
+    ['有排除的关键词', [keyword('千恋万华'), keyword('体验版', 'exclude')]],
+    ['关键词带假名', [keyword('サクラノ詩')]],
+    ['关键词带谚文', [keyword('천련 만화')]],
+    ['外部 ID 直查', [keyword('RJ01234567')]],
+    [
+      '只选了标签, 没有关键词',
+      [{ type: 'tag', mode: 'include', id: 3, name: '纯爱' }]
+    ]
+  ] satisfies [string, SearchSuggestionType[]][])(
+    '%s: 没有可比的读音, 不重查',
+    async (_, suggestions) => {
+      const response = await searchGalgames(spec(suggestions), SFW)
+
+      expect(queryGalgameIdsMock).toHaveBeenCalledTimes(1)
+      expect(response.phonetic).toBe(false)
+    }
+  )
+
+  // 两次查询在同一个 withMeiliEngine 里: 重查时引擎出故障与主查询出故障同样处理
+  it('重查时 Meilisearch 不可用: 换到 basic, 不标 phonetic', async () => {
+    queryGalgameIdsMock
+      .mockResolvedValueOnce({ ids: [], total: 0 })
+      .mockRejectedValueOnce(meiliDown())
+
+    const response = await searchGalgames(spec([keyword('千恋万华')]), SFW)
+
+    expect(gameCountMock).toHaveBeenCalledTimes(1)
+    expect(response).toMatchObject({ engine: 'basic', phonetic: false })
+  })
+
+  // 线上的索引定义落后于代码 (读音键还没登记成过滤字段): 记 error 并降级, 不报「格式错误」
+  it('读音键还不是过滤字段: 按没配好处理, 换到 basic', async () => {
+    queryGalgameIdsMock
+      .mockResolvedValueOnce({ ids: [], total: 0 })
+      .mockRejectedValueOnce(meiliApiError(400, 'invalid_search_filter'))
+
+    const response = await searchGalgames(spec([keyword('千恋万华')]), SFW)
+
+    expect(response).toMatchObject({ engine: 'basic', phonetic: false })
+  })
+
+  it('basic 引擎不重查', async () => {
+    isMeiliEnabledMock.mockReturnValue(false)
+
+    const response = await searchGalgames(spec([keyword('千恋万华')]), SFW)
+
+    expect(queryGalgameIdsMock).not.toHaveBeenCalled()
+    expect(response).toEqual({
+      galgames: [],
+      total: 0,
+      engine: 'basic',
+      phonetic: false
+    })
   })
 })

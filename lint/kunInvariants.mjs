@@ -1374,6 +1374,24 @@ export const KUN_INVARIANTS = [
     }
   },
   {
+    id: 'inv-search-05',
+    statement:
+      'pinyin-pro 只许 server/search/pinyin.ts 导入, 读音键一律经它的 toPinyinKeys / toPhoneticQueryKeys 取',
+    reason:
+      '索引文档里的读音键与查询的键要出自同一套规整与同一份词典才对得上 (去符号连写、ü 写成 v、按词定多音字), 别处自己调 pinyin() 取到的键与文档里的不一定相同, 搜不到也不报错。这个包带着整份字典 (近 1 MB), 也不该被客户端组件导入',
+    removeWhen: '搜索不再按读音重查, pinyin-pro 被移除',
+    ignores: ['server/search/pinyin.ts'],
+    enforce: { kind: 'import', sources: ['pinyin-pro'] },
+    examples: {
+      file: 'app/api/kunInvariantExample.ts',
+      bad: [
+        "import { pinyin } from 'pinyin-pro'",
+        "import * as pinyinPro from 'pinyin-pro'"
+      ],
+      good: ["import { toPinyinKeys } from '~/server/search/pinyin'"]
+    }
+  },
+  {
     id: 'inv-cache-01',
     aliases: ['T15'],
     statement:

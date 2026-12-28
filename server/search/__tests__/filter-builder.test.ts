@@ -144,6 +144,40 @@ describe('buildGalgameSearchFilter', () => {
     )
   })
 
+  it('按读音重查: 每个键一条条件, 默认只认作品名的读音键', () => {
+    expect(
+      buildGalgameSearchFilter({
+        phonetic: { keys: ['qianlianwanhua'], inAlias: false }
+      })
+    ).toBe('namePinyin = "qianlianwanhua"')
+    expect(
+      buildGalgameSearchFilter({
+        phonetic: { keys: ['qianlian', 'wanhua'], inAlias: false },
+        contentLimit: 'sfw'
+      })
+    ).toBe(
+      'namePinyin = "qianlian" AND namePinyin = "wanhua" AND contentLimit = "sfw"'
+    )
+  })
+
+  it('按读音重查: 检索选项开了别名时, 别名的读音键对得上也算', () => {
+    expect(
+      buildGalgameSearchFilter({
+        phonetic: { keys: ['qianlian', 'wanhua'], inAlias: true },
+        blockedTagIds: [2]
+      })
+    ).toBe(
+      '(namePinyin = "qianlian" OR aliasPinyin = "qianlian") AND ' +
+        '(namePinyin = "wanhua" OR aliasPinyin = "wanhua") AND NOT tagIds IN [2]'
+    )
+  })
+
+  it('按读音重查: 没有键时不加条件', () => {
+    expect(
+      buildGalgameSearchFilter({ phonetic: { keys: [], inAlias: true } })
+    ).toBe('')
+  })
+
   it('组合条件按 AND 连接', () => {
     expect(
       buildGalgameSearchFilter({
