@@ -105,13 +105,14 @@ interface KunJsonNode {
 
 describe('出参从 handler 推导', () => {
   it('只有登记过的几个端点推不出来 (由 tsc 检查)', () => {
-    // 两个 HTML 页面 (邮箱变更的撤销链接) 与两个只回字符串的停用桩。
+    // 两个 HTML 页面 (邮箱变更的撤销链接)、一个重定向 (一键退订地址的 GET) 与两个只回字符串的停用桩。
     // 新冒出来的一条多半是 kunRoute 的返回类型或某个 handler 的返回注解把出参抹掉了
     expectTypeOf<
       OpaqueOf<'GET'> | OpaqueOf<'POST'> | OpaqueOf<'PUT'> | OpaqueOf<'DELETE'>
     >().toEqualTypeOf<
       | 'GET /user/setting/email/revert'
       | 'POST /user/setting/email/revert'
+      | 'GET /auth/email-notice/one-click'
       | 'POST /message'
       | 'POST /upload/resource'
     >()

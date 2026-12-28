@@ -3,9 +3,15 @@ import type { NextRequest } from 'next/server'
 
 const STATE_CHANGING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
-// 这些端点使用一次性令牌（来自邮件链接）作为凭证, 不依赖会话 cookie,
-// 因此本身已具备防伪造能力, 也无法附加 X-Requested-With 头 (原生 form 提交)。
-const CSRF_EXEMPT_PATHS = new Set(['/api/user/setting/email/revert'])
+// 这些端点以邮件里带出去的令牌为凭证, 不读会话 cookie, 因此本身已具备防伪造能力;
+// 来的请求也附加不了 X-Requested-With 头:
+// - 撤销邮箱变更: 确认页里的原生 form 提交, 令牌是一次性的
+// - 一键退订: 邮箱服务商的服务器代收件人发来 (RFC 8058), 令牌是对 uid 的签名, 只能关掉
+//   这个人的邮件通知
+const CSRF_EXEMPT_PATHS = new Set([
+  '/api/user/setting/email/revert',
+  '/api/auth/email-notice/one-click'
+])
 
 export const KUN_CSRF_HEADER = 'x-requested-with'
 export const KUN_CSRF_HEADER_VALUE = 'kun-fetch'

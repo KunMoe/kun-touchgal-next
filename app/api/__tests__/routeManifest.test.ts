@@ -200,6 +200,10 @@ const GUEST_ACCESS: Record<string, string> = {
   'POST /api/auth/captcha/redeem': '人机验证兑换, 登录前使用',
   'GET /api/auth/check-temp-token': '认的是 2FA 临时令牌, 登录第二步使用',
   'POST /api/auth/email-notice/disable': '凭邮件里的退订令牌退订',
+  'GET /api/auth/email-notice/one-click':
+    '邮件头里的一键退订地址被当成普通链接打开时, 转到退订页',
+  'POST /api/auth/email-notice/one-click':
+    '邮箱服务商代收件人一键退订, 凭地址里的退订令牌',
   'POST /api/auth/login': '登录',
   'POST /api/auth/register': '注册',
   'POST /api/auth/send-register-code': '注册验证码',

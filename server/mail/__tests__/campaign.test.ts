@@ -32,7 +32,10 @@ import {
   runCampaignStep,
   transitionCampaign
 } from '~/server/mail/campaign'
-import { verifyUnsubscribeToken } from '~/server/mail/unsubscribeToken'
+import {
+  createUnsubscribeHeaders,
+  verifyUnsubscribeToken
+} from '~/server/mail/unsubscribeToken'
 
 const SITE_ORIGIN = 'https://www.example.com'
 
@@ -312,7 +315,7 @@ describe('runCampaignStep 推进', () => {
     expect(campaigns[0]).toMatchObject({ cursor_user_id: 6, sent: 6 })
   })
 
-  it('每封邮件用的是任务行里的模板、标题与正文, 退订链接是收件人自己的', async () => {
+  it('每封邮件用的是任务行里的模板、标题与正文, 退订链接与一键退订头是收件人自己的', async () => {
     campaigns = [campaignRow({ template_id: 'announcement' })]
     users = userRows([5, 6])
 
@@ -331,6 +334,7 @@ describe('runCampaignStep 推进', () => {
       expect(
         verifyUnsubscribeToken(uid, link.searchParams.get('t') ?? '')
       ).toBe(true)
+      expect(payload.headers).toEqual(createUnsubscribeHeaders(uid))
     }
   })
 

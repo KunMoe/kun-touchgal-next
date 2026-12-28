@@ -17,7 +17,10 @@ import {
 } from '~/constants/admin'
 import { sliceCodePoints } from '~/utils/text/unicode'
 import { toKunIsoDate, toKunIsoDateOrNull } from '~/utils/isoDate'
-import { createUnsubscribeUrl } from './unsubscribeToken'
+import {
+  createUnsubscribeHeaders,
+  createUnsubscribeUrl
+} from './unsubscribeToken'
 import type { CampaignTemplateId } from '~/constants/email/campaign'
 import type { KunActor } from '~/constants/role'
 import type { AdminMailCampaign } from '~/types/api/admin'
@@ -199,7 +202,8 @@ const sendToRecipient = async (
     subject,
     tag: campaign.template_id,
     html_body: html,
-    plain_body: '请在支持 HTML 的邮件客户端中查看此邮件'
+    plain_body: '请在支持 HTML 的邮件客户端中查看此邮件',
+    headers: createUnsubscribeHeaders(recipient.id)
   })
   if (error) {
     throw new Error(error)

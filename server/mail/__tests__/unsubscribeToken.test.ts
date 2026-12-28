@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  createUnsubscribeHeaders,
   createUnsubscribeUrl,
   signUnsubscribeToken,
   verifyUnsubscribeToken
@@ -90,5 +91,15 @@ describe('退订令牌', () => {
     expect(verifyUnsubscribeToken(42, url.searchParams.get('t') ?? '')).toBe(
       true
     )
+  })
+
+  // 形状由 RFC 8058 定: 一个尖括号括起来的 HTTPS 地址, 加一对固定的键值
+  it('一键退订头指向接口而不是落地页, 参数与正文里的链接相同', () => {
+    const headers = createUnsubscribeHeaders(42)
+
+    expect(headers).toEqual({
+      'List-Unsubscribe': `<https://www.example.com/api/auth/email-notice/one-click${new URL(createUnsubscribeUrl(42)).search}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+    })
   })
 })

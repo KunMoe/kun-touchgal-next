@@ -43,13 +43,21 @@ describe('verifyKunCsrf', () => {
     expect(verifyKunCsrf(makeReq({ method: 'HEAD', headers: {} }))).toBeNull()
   })
 
-  it('放行豁免路径的写请求, 即使缺少 CSRF 头', () => {
-    const req = makeReq({
-      method: 'POST',
-      pathname: '/api/user/setting/email/revert',
-      headers: {}
-    })
-    expect(verifyKunCsrf(req)).toBeNull()
+  it.each([
+    '/api/user/setting/email/revert',
+    '/api/auth/email-notice/one-click'
+  ])('放行豁免路径 %s 的写请求, 即使缺少 CSRF 头', (pathname) => {
+    expect(
+      verifyKunCsrf(makeReq({ method: 'POST', pathname, headers: {} }))
+    ).toBeNull()
+  })
+
+  it('豁免按整条路径认, 旁边的退订接口照常拒绝', () => {
+    expect(
+      verifyKunCsrf(
+        makeReq({ pathname: '/api/auth/email-notice/disable', headers: {} })
+      )
+    ).toBe('非法请求来源')
   })
 
   it('缺少 x-requested-with 头时拒绝写请求', () => {

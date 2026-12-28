@@ -69,6 +69,8 @@ POST /api/auth/captcha/challenge                         public
 POST /api/auth/captcha/redeem                            public
 GET /api/auth/check-temp-token                           public
 POST /api/auth/email-notice/disable                      public
+POST /api/auth/email-notice/one-click                    public
+GET /api/auth/email-notice/one-click                     public
 POST /api/auth/login                                     public
 POST /api/auth/register                                  public
 POST /api/auth/send-register-code                        public

@@ -49,6 +49,7 @@ import type * as r_auth_captcha_challenge from '~/app/api/auth/captcha/challenge
 import type * as r_auth_captcha_redeem from '~/app/api/auth/captcha/redeem/route'
 import type * as r_auth_check_temp_token from '~/app/api/auth/check-temp-token/route'
 import type * as r_auth_email_notice_disable from '~/app/api/auth/email-notice/disable/route'
+import type * as r_auth_email_notice_one_click from '~/app/api/auth/email-notice/one-click/route'
 import type * as r_auth_login from '~/app/api/auth/login/route'
 import type * as r_auth_register from '~/app/api/auth/register/route'
 import type * as r_auth_send_register_code from '~/app/api/auth/send-register-code/route'
@@ -191,6 +192,7 @@ export interface KunApiRouteModules {
   '/auth/captcha/redeem': typeof r_auth_captcha_redeem
   '/auth/check-temp-token': typeof r_auth_check_temp_token
   '/auth/email-notice/disable': typeof r_auth_email_notice_disable
+  '/auth/email-notice/one-click': typeof r_auth_email_notice_one_click
   '/auth/login': typeof r_auth_login
   '/auth/register': typeof r_auth_register
   '/auth/send-register-code': typeof r_auth_send_register_code

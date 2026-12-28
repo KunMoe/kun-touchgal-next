@@ -11,6 +11,8 @@ interface KunEmailPayload {
   tag: string
   html_body: string
   plain_body: string
+  // 另加的邮件头, 中继原样写进邮件。目前只有群发用它带一键退订头; 验证码等事务邮件不带
+  headers?: Record<string, string>
 }
 
 // From 头的值: "站名" <地址>。站名只写在 From 里, 不另带 Sender: 收件箱的发件人一栏显示的是
