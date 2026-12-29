@@ -288,10 +288,7 @@ const withoutFootnoteScope = (html: string) =>
 // 语料里编辑器写回后被门禁判为有损的条目
 const KNOWN_LOSSY = new Set([
   // 发布结果确实变了: 见上面的 KNOWN_DIVERGENCE
-  'directive-restored-in-tight-list',
-  // 编辑器丢掉了围栏上语言后面的那段 (`js {1-3}` 的 `{1-3}`)。发布端眼下不读它,
-  // 发布结果没变; 但那是作者写下的内容, 宁可多问一句
-  'gfm-code-fence'
+  'directive-restored-in-tight-list'
 ])
 
 describe.each(

@@ -19,11 +19,12 @@ import type { Plugin, Transaction } from '@milkdown/prose/state'
 // 换回去 (下一帧)。@milkdown/plugin-automd 7.23 重读时会把「链接 + 紧跟着的普通文字」并成
 // 一个链接 (为了让邮箱自动链接跟着输入变长, 却没有限定在邮箱上): 在含链接的段落里改一个字,
 // 链接后面的文字就进了链接, 写回表单、发布出去的内容随之改变。
-// patches/@milkdown__plugin-automd@7.26.1.patch 把合并限定在 mailto 链接上。
+// 上游在 7.28.0 修掉了 (milkdown#2802): 只把邮箱自动链接后面的文字并回链接。之前本站用
+// pnpm 的依赖补丁把合并限定在 mailto 链接上, 升级后补丁已删。
 //
 // 这里用编辑器真实的 schema、解析器、序列化器与 automd 插件，以 enableView(false) 启动
 // 无视图实例；automd 只向视图要 hasFocus / editable / state / dispatch，给它一个顶替的
-// 即可，「下一帧」由下面的 flushFrames 代跑。升级 milkdown 时删补丁之前先看这里红不红
+// 即可，「下一帧」由下面的 flushFrames 代跑。升级 milkdown 之后先看这里红不红
 
 let editor: Editor
 let ctx: Ctx
@@ -156,7 +157,7 @@ describe('automd 重读含链接的段落', () => {
   })
 })
 
-// 补丁是收窄不是删除: 上游合并「链接 + 后续文字」是为了让邮箱地址后面落在链接外的字并回
+// 上游的修法是收窄不是删除: 合并「链接 + 后续文字」是为了让邮箱地址后面落在链接外的字并回
 // 地址里再整个重判, 这一条对 mailto 链接照旧 (第一条: 整段不合并的话结果是 <a@b.co>m)。
 // 其余几条眼下不靠合并也成立 (链接的 mark 是 inclusive 的, 接着打的字本来就在链接里),
 // 留着是为了升级: 上游 7.24.0 把链接改成了 inclusive: false, 那之后它们全靠这次合并
