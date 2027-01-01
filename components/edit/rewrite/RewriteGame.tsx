@@ -2,7 +2,17 @@
 
 import { useCallback, useState } from 'react'
 import { useStore } from 'zustand'
-import { Card, CardBody, CardHeader } from '~/components/ui/Card'
+import {
+  BookOpenText,
+  Clapperboard,
+  Database,
+  FileText,
+  Image as ImageIcon,
+  Tags
+} from 'lucide-react'
+import { Chip } from '~/components/ui/Chip'
+import { Divider } from '~/components/ui/Divider'
+import { KunButton } from '~/components/ui/Button'
 import {
   createRewriteFormStore,
   isRewriteFormChanged
@@ -16,6 +26,7 @@ import { gameUpdateSchema } from '~/validations/edit'
 import { useRouter } from '@bprogress/next/app'
 import { normalizeStringArray } from '~/utils/normalizeStringArray'
 import { removeGameNameFromAlias } from '~/utils/removeGameNameFromAlias'
+import { markdownToText } from '~/utils/markdownToText'
 import { GameNameInput } from './GameNameInput'
 import { AliasManager } from './AliasManager'
 import { ContentLimit } from './ContentLimit'
@@ -29,6 +40,8 @@ import {
   applyRewriteScreenshotChanges,
   countRewriteScreenshotChanges
 } from './screenshotChanges'
+import { EditPageLayout } from '../components/EditPageLayout'
+import { EditSectionCard } from '../components/EditSectionCard'
 import { TagField } from '../components/TagField'
 import { ReleaseDateInput } from '../components/ReleaseDateInput'
 import { OfficialLinkInput } from '../components/OfficialLinkInput'
@@ -42,7 +55,7 @@ import { DLSiteInput } from '../create/DLSiteInput'
 import type * as z from 'zod'
 import type { GalgameRewriteInitial } from '~/types/api/edit'
 import type { RewriteBannerChange } from './bannerChange'
-import { KunButton } from '~/components/ui/Button'
+import type { EditNavSection } from '../components/EditPageLayout'
 
 type SubmitErrors = Partial<
   Record<keyof z.infer<typeof gameUpdateSchema>, string>
@@ -77,12 +90,16 @@ export const RewriteGame = ({ initial, canEditBanner }: Props) => {
 
   // 表单只在内存里, 有没保存的修改时离开要先问一声
   const [savedData, setSavedData] = useState(data)
-  useKunBeforeUnload(
-    isRewriteFormChanged(data, savedData) ||
-      (banner !== null && banner !== sentBanner) ||
-      (screenshots.changes !== sentScreenshotChanges &&
-        countRewriteScreenshotChanges(screenshots.changes) > 0)
+  const formChanged = isRewriteFormChanged(data, savedData)
+  const bannerPending = banner !== null && banner !== sentBanner
+  const screenshotChangeCount = countRewriteScreenshotChanges(
+    screenshots.changes
   )
+  const screenshotsPending =
+    screenshots.changes !== sentScreenshotChanges && screenshotChangeCount > 0
+  const hasUnsavedChanges = formChanged || bannerPending || screenshotsPending
+
+  useKunBeforeUnload(hasUnsavedChanges)
 
   const setIntroduction = useCallback(
     (introduction: string) => store.getState().update({ introduction }),
@@ -163,21 +180,86 @@ export const RewriteGame = ({ initial, canEditBanner }: Props) => {
     }
   }
 
+  const introWordCount = markdownToText(data.introduction).length
+
+  const sections: EditNavSection[] = [
+    {
+      id: 'section-sources',
+      label: '外部数据源',
+      icon: <Database className="size-4" />,
+      hasError: Boolean(
+        errors.vndbId ||
+        errors.vndbRelationId ||
+        errors.bangumiId ||
+        errors.steamId ||
+        errors.dlsiteCode ||
+        errors.officialLink
+      )
+    },
+    {
+      id: 'section-basic',
+      label: '基本信息',
+      icon: <FileText className="size-4" />,
+      hasError: Boolean(
+        errors.name || errors.released || errors.contentLimit || errors.alias
+      )
+    },
+    ...(canEditBanner
+      ? [
+          {
+            id: 'section-banner',
+            label: '封面图片',
+            icon: <ImageIcon className="size-4" />
+          }
+        ]
+      : []),
+    {
+      id: 'section-intro',
+      label: '游戏介绍',
+      icon: <BookOpenText className="size-4" />,
+      hasError: Boolean(errors.introduction)
+    },
+    {
+      id: 'section-media',
+      label: '图片与视频',
+      icon: <Clapperboard className="size-4" />,
+      hasError: Boolean(errors.pvLink)
+    },
+    {
+      id: 'section-taxonomy',
+      label: '标签与会社',
+      icon: <Tags className="size-4" />,
+      hasError: Boolean(errors.addTagNames || errors.removeTagIds)
+    }
+  ]
+
+  const sidebarFooter = (
+    <KunButton
+      color="primary"
+      fullWidth
+      onPress={handleSubmit}
+      isPending={rewriting}
+    >
+      保存修改
+    </KunButton>
+  )
+
   return (
-    <div className="flex-1 w-full p-4 mx-auto">
-      {/* 这张卡片与 CardBody 都不能是滚动容器: 简介编辑器的工具栏 (milkdown/plugins/Menu.tsx)
-          与代码编辑的搜索面板靠 position: sticky 贴住视口, sticky 只认最近的带 overflow 的祖先。
-          HeroUI 默认的 overflow-hidden 换成 overflow-clip (照样按圆角裁剪, 但不成为滚动容器),
-          CardBody 默认的 overflow-y-auto 换成 overflow-visible (这里的卡片高度随内容, 本来也不滚)。
-          比卡片宽的内容因此不能靠 CardBody 横向滚动, 由编辑器自己折行或滚动 (codemirror/theme.ts
-          的 .cm-line, styles/editor.css 的 .ProseMirror) */}
-      <Card className="w-full overflow-clip">
-        <CardHeader className="flex gap-3">
-          <div className="flex flex-col">
-            <h1 className="text-2xl">编辑游戏信息</h1>
-          </div>
-        </CardHeader>
-        <CardBody className="mt-4 space-y-12 overflow-visible">
+    <EditPageLayout
+      title="编辑游戏信息"
+      subtitle={<span className="truncate block">{initial.name}</span>}
+      badge={
+        hasUnsavedChanges ? (
+          <Chip size="sm" variant="flat" color="warning">
+            有未保存修改
+          </Chip>
+        ) : undefined
+      }
+      sections={sections}
+      sidebarFooter={sidebarFooter}
+    >
+      <EditSectionCard id="section-sources">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <VNDBInput data={data} update={update} errors={errors.vndbId} />
           <VNDBRelationInput
             data={data}
@@ -208,51 +290,17 @@ export const RewriteGame = ({ initial, canEditBanner }: Props) => {
             onChange={(officialLink) => update({ officialLink })}
             errors={errors.officialLink}
           />
+        </div>
+      </EditSectionCard>
 
-          <GameNameInput
-            name={data.name}
-            onChange={(name) => update({ name })}
-            error={errors.name}
-          />
+      <EditSectionCard id="section-basic">
+        <GameNameInput
+          name={data.name}
+          onChange={(name) => update({ name })}
+          error={errors.name}
+        />
 
-          {canEditBanner && (
-            <RewriteGameBanner
-              current={initial.banner}
-              change={banner}
-              onChange={setBanner}
-            />
-          )}
-
-          <div className="space-y-2">
-            <h2 className="text-xl">游戏介绍 (必须)</h2>
-            {errors.introduction && (
-              <p className="text-xs text-danger-500">{errors.introduction}</p>
-            )}
-            <KunDualEditorProvider
-              value={data.introduction}
-              onChange={setIntroduction}
-            />
-          </div>
-
-          <RewriteGameScreenshots
-            existing={initial.screenshots}
-            controller={screenshots}
-          />
-
-          <PvLinkInput
-            value={data.pvLink}
-            onChange={(pvLink) => update({ pvLink })}
-            errors={errors.pvLink}
-          />
-
-          <CompanySummary data={data} update={update} />
-
-          <AliasManager
-            aliasList={data.alias}
-            onChange={(alias) => update({ alias })}
-            errors={errors.alias}
-          />
-
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <ReleaseDateInput
             date={data.released}
             setDate={(date) => {
@@ -260,39 +308,93 @@ export const RewriteGame = ({ initial, canEditBanner }: Props) => {
             }}
             errors={errors.released}
           />
-
-          <TagField
-            data={data}
-            update={update}
-            errors={errors.addTagNames ?? errors.removeTagIds}
-            existing={{
-              tags: existingTags,
-              removeTagIds: data.removeTagIds,
-              onToggleRemove: (id) =>
-                update((prev) => ({
-                  removeTagIds: prev.removeTagIds.includes(id)
-                    ? prev.removeTagIds.filter((item) => item !== id)
-                    : [...prev.removeTagIds, id]
-                }))
-            }}
-          />
-
           <ContentLimit
             contentLimit={data.contentLimit}
             onChange={(contentLimit) => update({ contentLimit })}
             errors={errors.contentLimit}
           />
+        </div>
 
-          <KunButton
-            color="primary"
-            className="w-full mt-4"
-            onPress={handleSubmit}
-            isPending={rewriting}
-          >
-            提交
-          </KunButton>
-        </CardBody>
-      </Card>
-    </div>
+        <Divider />
+
+        <AliasManager
+          aliasList={data.alias}
+          onChange={(alias) => update({ alias })}
+          errors={errors.alias}
+        />
+      </EditSectionCard>
+
+      {canEditBanner && (
+        <EditSectionCard id="section-banner">
+          <RewriteGameBanner
+            current={initial.banner}
+            change={banner}
+            onChange={setBanner}
+          />
+        </EditSectionCard>
+      )}
+
+      {/* EditSectionCard 使用 overflow-clip + CardBody overflow-visible, 避免成为滚动容器,
+          让简介编辑器的工具栏 (milkdown/plugins/Menu.tsx) 与代码模式搜索面板可以 position: sticky 贴住视口 */}
+      <EditSectionCard id="section-intro">
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-semibold text-foreground">
+                游戏介绍
+              </h2>
+              <Chip size="sm" variant="flat" color="danger">
+                必填
+              </Chip>
+            </div>
+            <span className="text-xs text-default-500">
+              字数: {introWordCount}
+            </span>
+          </div>
+          {errors.introduction && (
+            <p className="text-xs text-danger-500">{errors.introduction}</p>
+          )}
+          <KunDualEditorProvider
+            value={data.introduction}
+            onChange={setIntroduction}
+          />
+        </div>
+      </EditSectionCard>
+
+      <EditSectionCard id="section-media">
+        <RewriteGameScreenshots
+          existing={initial.screenshots}
+          controller={screenshots}
+        />
+
+        <Divider />
+
+        <PvLinkInput
+          value={data.pvLink}
+          onChange={(pvLink) => update({ pvLink })}
+          errors={errors.pvLink}
+        />
+      </EditSectionCard>
+
+      <EditSectionCard id="section-taxonomy">
+        <CompanySummary data={data} update={update} />
+
+        <TagField
+          data={data}
+          update={update}
+          errors={errors.addTagNames ?? errors.removeTagIds}
+          existing={{
+            tags: existingTags,
+            removeTagIds: data.removeTagIds,
+            onToggleRemove: (id) =>
+              update((prev) => ({
+                removeTagIds: prev.removeTagIds.includes(id)
+                  ? prev.removeTagIds.filter((item) => item !== id)
+                  : [...prev.removeTagIds, id]
+              }))
+          }}
+        />
+      </EditSectionCard>
+    </EditPageLayout>
   )
 }

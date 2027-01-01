@@ -19,14 +19,11 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { CreateGameRequestData } from '~/store/editStore'
 import { KunButton } from '~/components/ui/Button'
 
-interface Props {
-  setErrors: Dispatch<
-    SetStateAction<Partial<Record<keyof CreateGameRequestData, string>>>
-  >
-  className?: string
-}
+type SetCreateErrors = Dispatch<
+  SetStateAction<Partial<Record<keyof CreateGameRequestData, string>>>
+>
 
-export const PublishButton = ({ setErrors, className }: Props) => {
+export const useCreateGamePublish = (setErrors: SetCreateErrors) => {
   const router = useRouter()
   const { data, resetData } = useCreateGameStore(
     useShallow((state) => ({ data: state.data, resetData: state.resetData }))
@@ -184,14 +181,30 @@ export const PublishButton = ({ setErrors, className }: Props) => {
     }
   }
 
+  return { creating, handleSubmit }
+}
+
+interface Props {
+  onPress: () => void
+  isPending: boolean
+  className?: string
+  children?: string
+}
+
+export const PublishButton = ({
+  onPress,
+  isPending,
+  className,
+  children = '发布游戏'
+}: Props) => {
   return (
     <KunButton
       color="primary"
-      onPress={handleSubmit}
-      className={cn('w-full mt-4', className)}
-      isPending={creating}
+      onPress={onPress}
+      className={cn('w-full', className)}
+      isPending={isPending}
     >
-      提交
+      {children}
     </KunButton>
   )
 }

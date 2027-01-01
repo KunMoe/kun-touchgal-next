@@ -105,20 +105,21 @@ export const KunImageUploader = ({ onImageSelect }: ImageUploaderProps) => {
         ref={zoneRef}
         type="button"
         className={cn(
-          'mb-4 flex w-full cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-4 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
+          'flex w-full cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-6 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
           isDragging
             ? 'border-primary bg-primary/10'
-            : 'border-default-300 hover:border-primary'
+            : 'border-default-300 bg-default-50/40 hover:border-primary hover:bg-primary/5 dark:bg-default-100/20'
         )}
         onClick={() => inputRef.current?.click()}
         onDrop={handleDrop}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
       >
-        <Upload className="w-12 h-12 mb-4 text-default-400" />
-        <span>点击此处选择图片, 或把图片拖放到此处</span>
-        <span className="mt-1 text-sm text-default-500">
-          鼠标停在此处时, 也可以按 Ctrl + V 粘贴
+        <span className="mb-2 flex size-9 items-center justify-center rounded-full bg-default-100 text-default-500">
+          <Upload className="size-4" aria-hidden="true" />
+        </span>
+        <span className="text-sm font-medium text-foreground">
+          选择、拖放或悬停 Ctrl + V 粘贴图片
         </span>
       </button>
       <input

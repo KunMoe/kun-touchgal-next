@@ -21,6 +21,8 @@ const colors = {
   backgroundAlpha: 'hsl(var(--heroui-background-100) / 0.7)',
   overlay: 'hsl(var(--heroui-overlay-200))',
   overlayLight: 'hsl(var(--heroui-overlay-100))',
+  border: 'hsl(var(--heroui-default-200))',
+  focusRing: 'hsl(var(--heroui-primary-200))',
   divider: 'hsl(var(--heroui-divider))',
   content1: 'hsl(var(--heroui-content1))',
   content2: 'hsl(var(--heroui-content2))',
@@ -32,14 +34,18 @@ export const kunCMTheme = () => {
   return EditorView.theme({
     '&': {
       backgroundColor: colors.backgroundAlpha,
-      borderRadius: '0.75rem',
+      border: `1px solid ${colors.border}`,
+      borderRadius: '0.5rem',
       lineHeight: '1.5',
       scrollbarWidth: 'none',
-      minHeight: '256px'
+      minHeight: '300px',
+      transition: 'border-color 150ms, box-shadow 150ms'
     },
 
     '&.cm-focused': {
-      outline: 'none'
+      outline: 'none',
+      borderColor: colors.primary,
+      boxShadow: `0 0 0 2px ${colors.focusRing}`
     },
 
     '.cm-scroller': {
@@ -47,13 +53,23 @@ export const kunCMTheme = () => {
       // 与站内 code / font-mono 同一个等宽字体栈, 盖掉基础主题只写的 monospace
       fontFamily: 'var(--font-mono)',
       lineHeight: '1.5',
-      padding: '1rem 0.5rem',
+      minHeight: '300px',
+      padding: '0',
+      cursor: 'text',
       maxWidth: '100%',
       scrollbarWidth: 'none',
       overflow: 'visible !important',
       '&>.div': {
         maxWidth: '100%'
       }
+    },
+
+    // 让整个最小高度区域都落在 .cm-content (contenteditable) 内, 内容为空时点击任意空白处
+    // 都能直接命中 CodeMirror 的 mousedown 并聚焦开始输入
+    '.cm-content': {
+      minHeight: '300px',
+      padding: '1rem',
+      cursor: 'text'
     },
 
     '.cm-line': {
@@ -79,6 +95,7 @@ export const kunCMTheme = () => {
       // colors.background 算出来是透明的)。取宿主卡片的底色, 留在原位时看上去不变
       backgroundColor: colors.content1,
       color: colors.foreground,
+      cursor: 'default',
       borderRadius: '0.5rem',
       margin: '0.5rem'
     },

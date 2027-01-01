@@ -2,7 +2,16 @@
 
 import { useShallow } from 'zustand/react/shallow'
 import { useEffect, useState } from 'react'
-import { Card, CardBody, CardHeader } from '~/components/ui/Card'
+import {
+  BookOpenText,
+  Clapperboard,
+  Database,
+  FileText,
+  Image as ImageIcon,
+  Tags
+} from 'lucide-react'
+import { Chip } from '~/components/ui/Chip'
+import { Divider } from '~/components/ui/Divider'
 import { Input } from '~/components/ui/Input'
 import { useCreateGameStore } from '~/store/editStore'
 import { VNDBInput } from './VNDBInput'
@@ -12,11 +21,13 @@ import { SteamInput } from './SteamInput'
 import { DLSiteInput } from './DLSiteInput'
 import { AliasInput } from './AliasInput'
 import { BannerImage } from './BannerImage'
-import { PublishButton } from './PublishButton'
+import { PublishButton, useCreateGamePublish } from './PublishButton'
 import { GameIntroduction } from './GameIntroduction'
 import { GameScreenshots } from './GameScreenshots'
 import { ContentLimit } from './ContentLimit'
 import { DuplicateCheckButton } from './DuplicateCheckButton'
+import { EditPageLayout } from '../components/EditPageLayout'
+import { EditSectionCard } from '../components/EditSectionCard'
 import { TagField } from '../components/TagField'
 import { ReleaseDateInput } from '../components/ReleaseDateInput'
 import { OfficialLinkInput } from '../components/OfficialLinkInput'
@@ -24,6 +35,7 @@ import { PvLinkInput } from '../components/PvLinkInput'
 import { CompanySummary } from '../components/CompanySummary'
 import { KunLoading } from '~/components/kun/Loading'
 import type { CreateGameRequestData } from '~/store/editStore'
+import type { EditNavSection } from '../components/EditPageLayout'
 
 export const CreateGame = () => {
   const { data, update } = useCreateGameStore(
@@ -33,6 +45,7 @@ export const CreateGame = () => {
   const [errors, setErrors] = useState<
     Partial<Record<keyof CreateGameRequestData, string>>
   >({})
+  const { creating, handleSubmit } = useCreateGamePublish(setErrors)
 
   useEffect(() => {
     const persist = useCreateGameStore.persist
@@ -60,29 +73,67 @@ export const CreateGame = () => {
     return <KunLoading className="min-h-96" hint="正在读取本地草稿" />
   }
 
-  return (
-    <div className="w-full max-w-5xl py-4 mx-auto">
-      {/* 这张卡片与 CardBody 都不能是滚动容器: 简介编辑器的工具栏 (milkdown/plugins/Menu.tsx)
-          与代码编辑的搜索面板靠 position: sticky 贴住视口, sticky 只认最近的带 overflow 的祖先。
-          HeroUI 默认的 overflow-hidden 换成 overflow-clip (照样按圆角裁剪, 但不成为滚动容器),
-          CardBody 默认的 overflow-y-auto 换成 overflow-visible (这里的卡片高度随内容, 本来也不滚)。
-          比卡片宽的内容因此不能靠 CardBody 横向滚动, 由编辑器自己折行或滚动 (codemirror/theme.ts
-          的 .cm-line, styles/editor.css 的 .ProseMirror) */}
-      <Card className="w-full overflow-clip">
-        <CardHeader className="flex gap-3">
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-2xl shrink-0">创建新游戏</h1>
-              <DuplicateCheckButton />
-            </div>
+  const sections: EditNavSection[] = [
+    {
+      id: 'section-sources',
+      label: '外部数据源',
+      icon: <Database className="size-4" />,
+      hasError: Boolean(
+        errors.vndbId ||
+        errors.vndbRelationId ||
+        errors.bangumiId ||
+        errors.steamId ||
+        errors.dlsiteCode ||
+        errors.officialLink
+      )
+    },
+    {
+      id: 'section-basic',
+      label: '基本信息',
+      icon: <FileText className="size-4" />,
+      hasError: Boolean(
+        errors.name || errors.released || errors.contentLimit || errors.alias
+      )
+    },
+    {
+      id: 'section-banner',
+      label: '封面图片',
+      icon: <ImageIcon className="size-4" />,
+      hasError: Boolean(errors.banner)
+    },
+    {
+      id: 'section-intro',
+      label: '游戏介绍',
+      icon: <BookOpenText className="size-4" />,
+      hasError: Boolean(errors.introduction)
+    },
+    {
+      id: 'section-media',
+      label: '图片与视频',
+      icon: <Clapperboard className="size-4" />,
+      hasError: Boolean(errors.pvLink)
+    },
+    {
+      id: 'section-taxonomy',
+      label: '标签与会社',
+      icon: <Tags className="size-4" />,
+      hasError: Boolean(errors.tag)
+    }
+  ]
 
-            <p className="mt-2">
-              游戏查重会使用 VNDB ID, VNDB Relation ID, DLsite Code
-              以及游戏标题和别名进行查重
-            </p>
-          </div>
-        </CardHeader>
-        <CardBody className="mt-4 space-y-12 overflow-visible">
+  const sidebarFooter = (
+    <PublishButton onPress={handleSubmit} isPending={creating} />
+  )
+
+  return (
+    <EditPageLayout
+      title="创建新游戏"
+      headerActions={<DuplicateCheckButton />}
+      sections={sections}
+      sidebarFooter={sidebarFooter}
+    >
+      <EditSectionCard id="section-sources">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <VNDBInput data={data} update={update} errors={errors.vndbId} />
           <VNDBRelationInput
             data={data}
@@ -97,36 +148,29 @@ export const CreateGame = () => {
             onChange={(officialLink) => update({ officialLink })}
             errors={errors.officialLink}
           />
+        </div>
+      </EditSectionCard>
 
-          <div className="space-y-2">
-            <h2 className="text-xl">游戏名称 (必须)</h2>
-            <Input
-              isRequired
-              variant="underlined"
-              placeholder="输入游戏名称, 这会作为游戏的标题"
-              value={data.name}
-              onChange={(e) => update({ name: e.target.value })}
-              isInvalid={!!errors.name}
-              errorMessage={errors.name}
-            />
+      <EditSectionCard id="section-basic">
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-medium text-foreground">游戏名称</h2>
+            <Chip size="sm" variant="flat" color="danger">
+              必填
+            </Chip>
           </div>
-
-          <BannerImage errors={errors.banner} />
-
-          <GameIntroduction errors={errors.introduction} />
-
-          <GameScreenshots />
-
-          <PvLinkInput
-            value={data.pvLink}
-            onChange={(pvLink) => update({ pvLink })}
-            errors={errors.pvLink}
+          <Input
+            aria-label="游戏名称"
+            isRequired
+            placeholder="输入游戏名称"
+            value={data.name}
+            onChange={(e) => update({ name: e.target.value })}
+            isInvalid={!!errors.name}
+            errorMessage={errors.name}
           />
+        </div>
 
-          <AliasInput errors={errors.alias} />
-
-          <CompanySummary data={data} update={update} />
-
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <ReleaseDateInput
             date={data.released}
             setDate={(date) => {
@@ -134,14 +178,38 @@ export const CreateGame = () => {
             }}
             errors={errors.released}
           />
-
-          <TagField data={data} update={update} errors={errors.tag} />
-
           <ContentLimit errors={errors.contentLimit} />
+        </div>
 
-          <PublishButton setErrors={setErrors} />
-        </CardBody>
-      </Card>
-    </div>
+        <Divider />
+
+        <AliasInput errors={errors.alias} />
+      </EditSectionCard>
+
+      <EditSectionCard id="section-banner">
+        <BannerImage errors={errors.banner} />
+      </EditSectionCard>
+
+      {/* EditSectionCard 使用 overflow-clip + CardBody overflow-visible, 避免成为滚动容器,
+          让简介编辑器的工具栏 (milkdown/plugins/Menu.tsx) 与代码模式搜索面板可以 position: sticky 贴住视口 */}
+      <EditSectionCard id="section-intro">
+        <GameIntroduction errors={errors.introduction} />
+      </EditSectionCard>
+
+      <EditSectionCard id="section-media">
+        <GameScreenshots />
+        <Divider />
+        <PvLinkInput
+          value={data.pvLink}
+          onChange={(pvLink) => update({ pvLink })}
+          errors={errors.pvLink}
+        />
+      </EditSectionCard>
+
+      <EditSectionCard id="section-taxonomy">
+        <CompanySummary data={data} update={update} />
+        <TagField data={data} update={update} errors={errors.tag} />
+      </EditSectionCard>
+    </EditPageLayout>
   )
 }

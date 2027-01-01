@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { KunButton } from '~/components/ui/Button'
-import { Card, CardBody } from '~/components/ui/Card'
 import { useDisclosure } from '~/components/ui/useDisclosure'
 import { KunImage } from '~/components/ui/Image'
 import { KunImageUploader } from './KunImageUploader'
@@ -88,31 +87,29 @@ export const KunImageCropper = ({
   }
 
   return (
-    <div className="gap-6 size-full">
+    <div className="w-full space-y-4">
       <KunImageUploader
         onImageSelect={(dataUrl: string) => void handleImageSelect(dataUrl)}
       />
 
       {previewUrl && (
-        <Card className="w-full max-w-md mx-auto">
-          <CardBody>
-            <KunImage
-              src={previewUrl}
-              alt="Cropped image"
-              className="object-contain w-full h-auto"
-            />
+        <div className="relative aspect-video w-full max-w-md overflow-hidden rounded-xl border border-default-200 bg-default-100">
+          <KunImage
+            src={previewUrl}
+            alt="Cropped image"
+            className="object-contain size-full"
+          />
 
-            <KunButton
-              color="danger"
-              variant="bordered"
-              size="sm"
-              className="absolute z-10 right-2 top-2"
-              onPress={onRemove}
-            >
-              移除
-            </KunButton>
-          </CardBody>
-        </Card>
+          <KunButton
+            color="danger"
+            variant="solid"
+            size="sm"
+            className="absolute z-10 right-2 top-2"
+            onPress={onRemove}
+          >
+            移除
+          </KunButton>
+        </div>
       )}
 
       {source && (

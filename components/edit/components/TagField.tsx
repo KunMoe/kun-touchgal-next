@@ -53,22 +53,28 @@ export const TagField = ({ data, update, errors, existing }: Props) => {
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
-        <h2 className="text-xl">游戏标签 (可选)</h2>
+      <div className="space-y-1">
+        <div className="flex items-center gap-2">
+          <h2 className="text-base font-semibold text-foreground">游戏标签</h2>
+          <span className="text-xs text-default-500">可选</span>
+        </div>
         {errors && <p className="text-xs text-danger-500">{errors}</p>}
       </div>
 
       {existing && existing.tags.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-sm text-default-500">
-            游戏现有的标签, 点击标记移除, 再次点击撤销
-            {removedIds.size > 0 &&
-              ` (已标记移除 ${removedIds.size} 个, 提交后生效)`}
+        <div className="space-y-2.5 rounded-xl border border-default-200/80 bg-default-50/40 p-3.5 dark:bg-default-100/20">
+          <p className="text-xs text-default-500">
+            现有标签 ({existing.tags.length})
+            {removedIds.size > 0 && (
+              <span className="ml-1.5 font-medium text-danger-500">
+                已标记移除 {removedIds.size}
+              </span>
+            )}
           </p>
           {/* 存量最多的游戏有 165 个标签, 限高滚动 */}
           <ul
             role="list"
-            className="flex flex-wrap gap-2 overflow-y-auto max-h-48"
+            className="flex flex-wrap gap-2 overflow-y-auto max-h-48 pr-1"
           >
             {existing.tags.map((tag) => {
               const removed = removedIds.has(tag.id)
@@ -80,11 +86,11 @@ export const TagField = ({ data, update, errors, existing }: Props) => {
                     aria-label={`移除标签 ${tag.name}`}
                     onClick={() => existing.onToggleRemove(tag.id)}
                     className={cn(
-                      'inline-flex min-h-7 items-center gap-1 rounded-full border px-2.5 text-xs',
+                      'inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs transition-colors',
                       'outline-offset-2 focus-visible:outline-2 focus-visible:outline-focus',
                       removed
-                        ? 'border-default-300 text-default-400'
-                        : 'border-transparent bg-default/40 text-default-700'
+                        ? 'border-danger-300 bg-danger-50/60 text-danger-500 dark:border-danger-500/40 dark:bg-danger-500/10'
+                        : 'border-transparent bg-default/40 text-default-700 hover:bg-default/60'
                     )}
                   >
                     <span className={cn(removed && 'line-through')}>
@@ -104,9 +110,9 @@ export const TagField = ({ data, update, errors, existing }: Props) => {
       )}
 
       {externalTags.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-sm text-default-500">
-            以下标签来自外部数据源，将在提交时自动关联
+        <div className="space-y-2.5 rounded-xl border border-default-200/80 bg-default-50/40 p-3.5 dark:bg-default-100/20">
+          <p className="text-xs text-default-500">
+            外部数据源标签 ({externalTags.length})
           </p>
           <div className="flex flex-wrap gap-2">
             {externalTags.map((entry) => (
@@ -120,7 +126,7 @@ export const TagField = ({ data, update, errors, existing }: Props) => {
                 }
               >
                 {entry.name}
-                <span className="ml-1 opacity-60">
+                <span className="ml-1 opacity-75">
                   ({EXTERNAL_SOURCE_META[entry.source].label})
                 </span>
               </Chip>
@@ -130,10 +136,10 @@ export const TagField = ({ data, update, errors, existing }: Props) => {
       )}
 
       <div className="space-y-2">
-        <p className="text-sm text-default-500">手动添加标签</p>
+        <p className="text-sm font-medium text-foreground">手动添加标签</p>
         <Textarea
           aria-label="手动添加标签"
-          placeholder="批量添加标签, 每个标签需要使用英语逗号 ( , ) 分隔"
+          placeholder="使用英语逗号 ( , ) 分隔多个标签"
           value={manualTagInput}
           onChange={(e) => {
             const input = e.target.value
@@ -143,11 +149,6 @@ export const TagField = ({ data, update, errors, existing }: Props) => {
           className="w-full"
           minRows={3}
         />
-        <p className="text-sm text-default-500">
-          {existing
-            ? '这里只填写要新增的标签, 无该标签时将会自动创建标签'
-            : '无该标签时将会自动创建标签'}
-        </p>
       </div>
     </div>
   )

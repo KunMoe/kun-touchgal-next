@@ -38,7 +38,7 @@ const ScreenshotPreview = ({
       {url && (
         <img
           src={url}
-          alt={`游戏截图 ${index + 1}`}
+          alt={`游戏图片 ${index + 1}`}
           className="object-contain size-full"
         />
       )}
@@ -134,29 +134,27 @@ export const GameScreenshots = () => {
   }
 
   return (
-    <div className="space-y-2">
-      <h2 className="text-xl">游戏截图 (可选)</h2>
-      <p className="text-sm text-default-500">
-        一次添加一张, 至多 {GAME_SCREENSHOT_LIMIT} 张, 图片整张保存、不裁剪
-        (长边超过 3840 的会等比缩小);
-        按添加的先后显示在游戏页面的「游戏截图」里, 页面上显示小图、点开看大图;
-        在游戏创建之后自动上传, 不必再写进游戏介绍
-      </p>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h2 className="text-base font-semibold text-foreground">游戏图片</h2>
+          <span className="text-xs text-default-500">可选</span>
+        </div>
+        <span className="text-xs font-medium text-default-500">
+          {items.length} / {GAME_SCREENSHOT_LIMIT}
+        </span>
+      </div>
 
       {/* 选图入口排在列表上面: 列表往下长, 入口不动。排在下面的话每添一行它就被顶下去,
           鼠标不再停在它上面, 接着按的 Ctrl + V 没有人收 */}
-      {items.length < GAME_SCREENSHOT_LIMIT ? (
+      {items.length < GAME_SCREENSHOT_LIMIT && (
         <KunImageUploader
           onImageSelect={(dataUrl) => void handleAdd(dataUrl)}
         />
-      ) : (
-        <p className="text-sm text-default-500">
-          已经添加了 {GAME_SCREENSHOT_LIMIT} 张截图, 移除几张之后才能继续添加
-        </p>
       )}
 
       {(items.length > 0 || adding > 0) && (
-        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((item, index) => (
             <ScreenshotPreview
               key={item.key}

@@ -1,13 +1,12 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { KunButton } from '~/components/ui/Button'
-import { Input } from '~/components/ui/Input'
 import toast from 'react-hot-toast'
 import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { fetchVNDBDetails } from '~/utils/vndb'
 import { normalizeExternalId } from '~/utils/normalizeExternalId'
 import { FetchPreview } from '~/components/edit/components/FetchPreview'
+import { ExternalSourceField } from '~/components/edit/components/ExternalSourceField'
 import {
   applyFetchMerge,
   buildDuplicateCheckQuery,
@@ -38,6 +37,7 @@ export const VNDBRelationInput = ({
 }: Props) => {
   const [fetched, setFetched] =
     useState<KunFetchedFor<VndbRelationFetchResult> | null>(null)
+  const [fetching, setFetching] = useState(false)
   // 只认最后一次发起的抓取, 较早的应答晚到时丢弃
   const tokenRef = useRef(0)
   const preview = fetchedForCurrentId(
@@ -60,6 +60,7 @@ export const VNDBRelationInput = ({
 
     const token = ++tokenRef.current
     const isStale = () => token !== tokenRef.current
+    setFetching(true)
 
     try {
       toast('正在获取 Release 数据...')
@@ -121,59 +122,47 @@ export const VNDBRelationInput = ({
       setFetched({ forId: requestedId, data: result })
 
       toast.success('已获取 Release 数据! 并完成 VNDB 同步')
-    } catch (error) {
+    } catch {
       if (isStale()) {
         return
       }
       setFetched(null)
       toast.error('获取 Release 数据失败, 请稍后重试')
+    } finally {
+      if (!isStale()) {
+        setFetching(false)
+      }
     }
   }
 
   return (
-    <div className="w-full space-y-2">
-      <h2 className="text-xl">VNDB Relation ID (可选)</h2>
-      <Input
-        variant="underlined"
-        placeholder="请输入 Release ID, 例如 r5879"
-        value={data.vndbRelationId}
-        onChange={(e) => update({ vndbRelationId: e.target.value })}
-        isInvalid={!!errors}
-        errorMessage={errors}
-      />
-      <p className="text-sm text-default-500">
-        Relation ID 可用于发布特定版本 (如移植、合集等)
-        的信息，我们会自动读取关联 VN 的数据并保留当前版本的标题与发售日期
-      </p>
-      <div className="flex items-center text-sm">
-        {data.vndbRelationId && (
-          <KunButton
-            className="mr-4"
-            color="primary"
-            size="sm"
-            onPress={handleFetchRelation}
-          >
-            获取 Release 数据
-          </KunButton>
-        )}
-      </div>
-      {preview && (
-        <FetchPreview
-          fields={[
-            { label: '关联 VNDB ID', value: preview.vndbId },
-            {
-              label: '别名',
-              value: preview.titles.filter((title) => title !== data.name)
-            },
-            { label: '标签', value: preview.tags },
-            {
-              label: '开发商',
-              value: preview.developers.map((d) => d.name)
-            },
-            { label: '发售日期', value: preview.released }
-          ]}
-        />
-      )}
-    </div>
+    <ExternalSourceField
+      label="VNDB Relation ID"
+      placeholder="例如 r5879"
+      value={data.vndbRelationId}
+      onChange={(vndbRelationId) => update({ vndbRelationId })}
+      onFetch={handleFetchRelation}
+      fetching={fetching}
+      error={errors}
+      preview={
+        preview && (
+          <FetchPreview
+            fields={[
+              { label: '关联 VNDB ID', value: preview.vndbId },
+              {
+                label: '别名',
+                value: preview.titles.filter((title) => title !== data.name)
+              },
+              { label: '标签', value: preview.tags },
+              {
+                label: '开发商',
+                value: preview.developers.map((d) => d.name)
+              },
+              { label: '发售日期', value: preview.released }
+            ]}
+          />
+        )
+      }
+    />
   )
 }

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { ExternalLink, Search, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import localforage from 'localforage'
 import { createGameEditStoreKey, useCreateGameStore } from '~/store/editStore'
@@ -72,10 +73,12 @@ export const DuplicateCheckButton = () => {
   }
 
   return (
-    <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
+    <div className="flex flex-wrap items-center gap-2">
       <KunButton
         color="secondary"
+        variant="flat"
         size="sm"
+        startContent={!checking ? <Search className="size-3.5" /> : null}
         onPress={handleCheckDuplicate}
         isPending={checking}
       >
@@ -86,6 +89,7 @@ export const DuplicateCheckButton = () => {
         color="danger"
         variant="flat"
         size="sm"
+        startContent={<Trash2 className="size-3.5" />}
         onPress={handleClearDraft}
       >
         清除本地草稿
@@ -93,13 +97,14 @@ export const DuplicateCheckButton = () => {
 
       {duplicateUniqueId && (
         <KunLinkButton
-          color="primary"
+          color="warning"
           target="_blank"
           href={`/${duplicateUniqueId}`}
           variant="flat"
           size="sm"
+          endContent={<ExternalLink className="size-3.5" />}
         >
-          跳转到重复游戏
+          查看重复游戏
         </KunLinkButton>
       )}
     </div>

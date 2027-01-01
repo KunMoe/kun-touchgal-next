@@ -18,18 +18,14 @@ interface Props {
 }
 
 const ITEM_CLASS =
-  'relative overflow-hidden rounded-lg bg-default-100 aspect-video'
+  'relative overflow-hidden rounded-xl border border-default-200 bg-default-100 aspect-video'
 
 // 重写页的封面图片, 已有游戏换封面的唯一入口 (作品页只展示)。裁剪好的新封面只是记下来, 点「提交」之后
 // 才换上; 在那之前现在的封面留在原位、标出来, 新封面可以移除
 export const RewriteGameBanner = ({ current, change, onChange }: Props) => {
   return (
-    <div className="space-y-2">
-      <h2 className="text-xl">封面图片</h2>
-      <p className="text-sm text-default-500">
-        选一张新图并裁剪即可更换封面,
-        不选就保留现在的封面。新封面在点「提交」之后才生效
-      </p>
+    <div className="space-y-3">
+      <h2 className="text-base font-semibold text-foreground">封面图片</h2>
 
       <KunImageCropper
         aspect={{ x: 16, y: 9 }}
@@ -39,7 +35,7 @@ export const RewriteGameBanner = ({ current, change, onChange }: Props) => {
         }
       />
 
-      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <li className={ITEM_CLASS}>
           <img
             src={current}
@@ -84,7 +80,7 @@ export const RewriteGameBanner = ({ current, change, onChange }: Props) => {
           isSelected={change.discardOld}
           onValueChange={(discardOld) => onChange({ ...change, discardOld })}
         >
-          换上后立即删除旧封面 (撤下违规图片时勾选, 否则旧封面保留 24 小时)
+          换上后立即删除旧封面
         </Checkbox>
       )}
     </div>

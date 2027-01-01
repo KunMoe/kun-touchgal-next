@@ -1,13 +1,11 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { KunButton } from '~/components/ui/Button'
-import { KunLinkButton } from '~/components/ui/LinkButton'
-import { Input } from '~/components/ui/Input'
 import toast from 'react-hot-toast'
 import { kunFetchGet, kunFetchPost } from '~/utils/kunFetch'
 import { normalizeExternalId } from '~/utils/normalizeExternalId'
 import { FetchPreview } from '~/components/edit/components/FetchPreview'
+import { ExternalSourceField } from '~/components/edit/components/ExternalSourceField'
 import {
   applyFetchMerge,
   buildDuplicateCheckQuery,
@@ -30,6 +28,7 @@ export const BangumiInput = ({ errors, data, update, excludeId }: Props) => {
     null
   )
   const [duplicate, setDuplicate] = useState<KunFetchedFor<string> | null>(null)
+  const [fetching, setFetching] = useState(false)
   // 只认最后一次发起的抓取, 较早的应答晚到时丢弃
   const tokenRef = useRef(0)
   const preview = fetchedForCurrentId(fetched, 'bangumi', data.bangumiId)
@@ -53,23 +52,24 @@ export const BangumiInput = ({ errors, data, update, excludeId }: Props) => {
 
     const token = ++tokenRef.current
     const isStale = () => token !== tokenRef.current
-
-    const duplicateResult = await kunFetchGet(
-      '/edit/duplicate',
-      buildDuplicateCheckQuery('bangumi', requestedId, { excludeId })
-    )
-    if (isStale()) {
-      return
-    }
-
-    if (typeof duplicateResult !== 'string' && duplicateResult?.uniqueId) {
-      setDuplicate({ forId: requestedId, data: duplicateResult.uniqueId })
-      toast.error('发现重复游戏条目, 请勿重复提交')
-      return
-    }
-    setDuplicate(null)
+    setFetching(true)
 
     try {
+      const duplicateResult = await kunFetchGet(
+        '/edit/duplicate',
+        buildDuplicateCheckQuery('bangumi', requestedId, { excludeId })
+      )
+      if (isStale()) {
+        return
+      }
+
+      if (typeof duplicateResult !== 'string' && duplicateResult?.uniqueId) {
+        setDuplicate({ forId: requestedId, data: duplicateResult.uniqueId })
+        toast.error('发现重复游戏条目, 请勿重复提交')
+        return
+      }
+      setDuplicate(null)
+
       toast('正在从 Bangumi 获取数据...')
       const result = await kunFetchPost('/edit/bangumi', {
         bangumiId: requestedId
@@ -98,58 +98,45 @@ export const BangumiInput = ({ errors, data, update, excludeId }: Props) => {
       setFetched({ forId: requestedId, data: result })
 
       toast.success(`确认: ${displayName}`)
-    } catch (error) {
+    } catch {
       if (isStale()) {
         return
       }
       setFetched(null)
       toast.error('Bangumi API 请求失败, 请稍后重试')
+    } finally {
+      if (!isStale()) {
+        setFetching(false)
+      }
     }
   }
 
   return (
-    <div className="w-full space-y-2">
-      <h2 className="text-xl">Bangumi ID (可选)</h2>
-      <Input
-        variant="underlined"
-        placeholder="请输入 Bangumi 条目 ID, 例如 172612"
-        value={data.bangumiId}
-        onChange={(e) => update({ bangumiId: e.target.value })}
-        isInvalid={!!errors}
-        errorMessage={errors}
-      />
-      <div className="flex items-center gap-2 text-sm">
-        {data.bangumiId && (
-          <KunButton color="primary" size="sm" onPress={handleFetch}>
-            获取 Bangumi 数据
-          </KunButton>
-        )}
-        {duplicateUniqueId && (
-          <KunLinkButton
-            color="primary"
-            target="_blank"
-            href={`/${duplicateUniqueId}`}
-            variant="flat"
-            size="sm"
-          >
-            跳转到重复游戏
-          </KunLinkButton>
-        )}
-      </div>
-      {preview && (
-        <FetchPreview
-          fields={[
-            { label: '名称', value: preview.name },
-            { label: '中文名', value: preview.nameCn },
-            { label: '发售日期', value: preview.released },
-            { label: '标签', value: preview.tags },
-            {
-              label: '开发商',
-              value: preview.developers.map((d) => d.name)
-            }
-          ]}
-        />
-      )}
-    </div>
+    <ExternalSourceField
+      label="Bangumi ID"
+      placeholder="例如 172612"
+      value={data.bangumiId}
+      onChange={(bangumiId) => update({ bangumiId })}
+      onFetch={handleFetch}
+      fetching={fetching}
+      error={errors}
+      duplicateUniqueId={duplicateUniqueId}
+      preview={
+        preview && (
+          <FetchPreview
+            fields={[
+              { label: '名称', value: preview.name },
+              { label: '中文名', value: preview.nameCn },
+              { label: '发售日期', value: preview.released },
+              { label: '标签', value: preview.tags },
+              {
+                label: '开发商',
+                value: preview.developers.map((d) => d.name)
+              }
+            ]}
+          />
+        )
+      }
+    />
   )
 }

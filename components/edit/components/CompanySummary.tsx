@@ -21,11 +21,8 @@ export const CompanySummary = ({ data, update }: Props) => {
   if (!companies.length) return null
 
   return (
-    <div className="w-full space-y-2">
-      <h2 className="text-xl">游戏会社 (自动获取)</h2>
-      <p className="text-sm text-default-500">
-        以下会社信息来自各外部数据源，将在提交时自动关联
-      </p>
+    <div className="w-full space-y-2.5 rounded-xl border border-default-200/80 bg-default-50/40 p-3.5 dark:bg-default-100/20">
+      <h2 className="text-sm font-semibold text-foreground">游戏会社</h2>
       <div className="flex flex-wrap gap-2">
         {companies.map((entry) => (
           <Chip
@@ -37,7 +34,7 @@ export const CompanySummary = ({ data, update }: Props) => {
             }
           >
             {entry.name}
-            <span className="ml-1 text-default-400">
+            <span className="ml-1 text-default-500">
               ({EXTERNAL_SOURCE_META[entry.source].label})
             </span>
           </Chip>

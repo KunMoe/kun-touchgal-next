@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import localforage from 'localforage'
+import { Chip } from '~/components/ui/Chip'
 import { KunImageCropper } from '~/components/kun/cropper/KunImageCropper'
 import type { KunImageEditResult } from '~/components/kun/cropper/render'
 
@@ -60,8 +61,13 @@ export const BannerImage = ({ errors }: Props) => {
   }
 
   return (
-    <div className="space-y-2">
-      <h2 className="text-xl">封面图片 (必须)</h2>
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <h2 className="text-base font-semibold text-foreground">封面图片</h2>
+        <Chip size="sm" variant="flat" color="danger">
+          必填
+        </Chip>
+      </div>
       {errors && <p className="text-xs text-danger-500">{errors}</p>}
 
       <KunImageCropper

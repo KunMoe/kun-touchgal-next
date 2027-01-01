@@ -106,7 +106,7 @@ const reportFailure = (error: unknown) =>
   toast.error(error instanceof Error ? error.message : '操作失败, 请重试')
 
 const ITEM_CLASS =
-  'relative overflow-hidden rounded-lg bg-default-100 aspect-video'
+  'relative overflow-hidden rounded-xl border border-default-200 bg-default-100 aspect-video'
 
 // 重写页的游戏截图, 已有游戏改截图的唯一入口 (作品页只展示)。这里的添加与删除都只是记下来,
 // 点「提交」之后才生效: 要删的留在原位、标出来, 可以撤销; 新添的排在现有的后面
@@ -129,35 +129,30 @@ export const RewriteGameScreenshots = ({ existing, controller }: Props) => {
   const total = countRewriteScreenshots(existing.length, changes)
 
   return (
-    <div className="space-y-2">
-      <h2 className="text-xl">游戏截图</h2>
-      <p className="text-sm text-default-500">
-        一次添加一张, 至多 {GAME_SCREENSHOT_LIMIT} 张, 图片整张保存、不裁剪
-        (长边超过 3840 的会等比缩小);
-        按添加的先后显示在游戏页面的「游戏截图」里,
-        页面上显示小图、点开看大图。这里的添加与删除在点「提交」之后才生效
-      </p>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-semibold text-foreground">游戏图片</h2>
+        <span className="text-xs font-medium text-default-500">
+          {total} / {GAME_SCREENSHOT_LIMIT}
+        </span>
+      </div>
 
       {/* 选图入口排在列表上面, 理由同建档页 (components/edit/create/GameScreenshots.tsx) */}
-      {total < GAME_SCREENSHOT_LIMIT ? (
+      {total < GAME_SCREENSHOT_LIMIT && (
         <KunImageUploader
           onImageSelect={(dataUrl) => void handleAdd(dataUrl)}
         />
-      ) : (
-        <p className="text-sm text-default-500">
-          已经有 {GAME_SCREENSHOT_LIMIT} 张截图, 删除几张之后才能继续添加
-        </p>
       )}
 
       {(existing.length > 0 || changes.added.length > 0 || adding > 0) && (
-        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {existing.map((screenshot, index) => {
             const isRemoved = changes.removeIds.includes(screenshot.id)
             return (
               <li key={screenshot.id} className={ITEM_CLASS}>
                 <img
                   src={gameScreenshotThumbUrl(screenshot.url)}
-                  alt={`游戏截图 ${index + 1}`}
+                  alt={`游戏图片 ${index + 1}`}
                   loading="lazy"
                   decoding="async"
                   className={cn(
@@ -205,7 +200,7 @@ export const RewriteGameScreenshots = ({ existing, controller }: Props) => {
             <li key={`new-${item.key}`} className={ITEM_CLASS}>
               <NewImagePreview
                 image={item.image}
-                alt={`新添加的游戏截图 ${index + 1}`}
+                alt={`新添加的游戏图片 ${index + 1}`}
               />
               <Chip
                 color="success"

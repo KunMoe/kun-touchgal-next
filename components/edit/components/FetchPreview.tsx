@@ -19,7 +19,7 @@ export const FetchPreview = ({ fields }: Props) => {
   if (!visibleFields.length) return null
 
   return (
-    <div className="rounded-lg border border-default-200 bg-default-50 dark:bg-default-100/50 p-3 space-y-2">
+    <div className="rounded-lg border border-default-200/80 bg-content1 p-2.5 space-y-1.5">
       {visibleFields.map((field) => (
         <div key={field.label} className="flex flex-wrap items-start gap-1.5">
           <span className="text-xs text-default-500 shrink-0 leading-6">
@@ -34,7 +34,7 @@ export const FetchPreview = ({ fields }: Props) => {
               ))}
             </div>
           ) : (
-            <span className="text-sm text-default-700 dark:text-default-300 leading-6">
+            <span className="text-xs text-default-700 dark:text-default-300 leading-6">
               {field.value}
             </span>
           )}

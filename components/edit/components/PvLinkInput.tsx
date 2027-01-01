@@ -11,15 +11,17 @@ interface Props {
 export const PvLinkInput = ({ value, onChange, errors }: Props) => {
   return (
     <div className="w-full space-y-2">
-      <h2 className="text-xl">PV鉴赏 (可选)</h2>
+      <div className="flex items-center gap-2">
+        <h2 className="text-base font-semibold text-foreground">游戏视频</h2>
+        <span className="text-xs text-default-500">可选</span>
+      </div>
       <Input
-        variant="underlined"
-        placeholder="PV 视频文件的链接, 例如 https://example.com/pv.mp4"
+        aria-label="游戏视频链接"
+        placeholder="例如 https://example.com/pv.mp4"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         isInvalid={!!errors}
         errorMessage={errors}
-        description="填视频文件本身的地址 (mp4 / webm), 游戏页面的「PV鉴赏」会直接播放它; 不必再写进游戏介绍"
       />
     </div>
   )
