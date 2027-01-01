@@ -28,6 +28,7 @@ const createInitial = (
     { id: 11, name: '纯爱' },
     { id: 12, name: '治愈，催泪' }
   ],
+  screenshots: [{ id: 31, url: 'https://example.com/a.avif' }],
   baseFingerprint: 'a'.repeat(64),
   ...overrides
 })

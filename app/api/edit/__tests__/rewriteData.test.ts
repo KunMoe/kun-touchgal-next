@@ -34,6 +34,10 @@ const makeRow = () => ({
   tag: [
     { tag: { id: 12, name: '治愈，催泪' } },
     { tag: { id: 3, name: '纯爱' } }
+  ],
+  screenshot: [
+    { id: 31, url: 'https://example.com/a.avif' },
+    { id: 32, url: 'https://example.com/b.avif' }
   ]
 })
 
@@ -67,14 +71,18 @@ describe('getGalgameForRewrite', () => {
         { id: 12, name: '治愈，催泪' },
         { id: 3, name: '纯爱' }
       ],
+      screenshots: [
+        { id: 31, url: 'https://example.com/a.avif' },
+        { id: 32, url: 'https://example.com/b.avif' }
+      ],
       baseFingerprint: galgameEditFingerprint(
         galgameEditFieldsFromRow(makeRow())
       )
     })
   })
 
-  // 别名的顺序进指纹, 标签按关联的先后展示: 两处都要显式排序, 不能靠库的默认顺序
-  it('按 unique_id 直接读库, 别名与标签关联都按 id 升序', async () => {
+  // 别名的顺序进指纹, 标签按关联的先后、截图按上传的先后展示: 三处都要显式排序, 不能靠库的默认顺序
+  it('按 unique_id 直接读库, 别名、标签关联与截图都按 id 升序', async () => {
     gameFindUniqueMock.mockResolvedValue(makeRow())
 
     await getGalgameForRewrite('abcd1234')
@@ -92,9 +100,13 @@ describe('getGalgameForRewrite', () => {
       select: { id: true, tag: { select: { id: true, name: true } } },
       orderBy: [{ id: 'asc' }]
     })
+    expect(args.select.screenshot).toEqual({
+      select: { id: true, url: true },
+      orderBy: [{ id: 'asc' }]
+    })
   })
 
-  it('没有外部 ID、官方链接、别名与标签的条目映射成空串与空数组', async () => {
+  it('没有外部 ID、官方链接、别名、标签与截图的条目映射成空串与空数组', async () => {
     gameFindUniqueMock.mockResolvedValue({
       ...makeRow(),
       vndb_id: null,
@@ -103,7 +115,8 @@ describe('getGalgameForRewrite', () => {
       official_link: null,
       pv_link: null,
       alias: [],
-      tag: []
+      tag: [],
+      screenshot: []
     })
 
     const initial = await getGalgameForRewrite('abcd1234')
@@ -119,6 +132,7 @@ describe('getGalgameForRewrite', () => {
     expect(initial?.pvLink).toBe('')
     expect(initial?.alias).toEqual([])
     expect(initial?.tags).toEqual([])
+    expect(initial?.screenshots).toEqual([])
   })
 
   it('条目不存在时返回 null', async () => {

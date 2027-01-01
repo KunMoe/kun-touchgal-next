@@ -143,7 +143,7 @@ export const PublishButton = ({ setErrors, className }: Props) => {
       patchKunUser({ moemoepointDelta: POINT_RULES.galgamePublish.credit })
 
       // 截图逐张传到新游戏名下 (建档请求带着封面与原图, 装不下它们)。传不上去的不拦跳转:
-      // 游戏已经在了, 缺的截图到游戏页面的「游戏截图」里补
+      // 游戏已经在了, 缺的截图到重写页的「游戏截图」里补
       let failedScreenshots = 0
       if (screenshots.length) {
         toast(`游戏已创建, 正在上传 ${screenshots.length} 张游戏截图 ...`)
@@ -166,7 +166,7 @@ export const PublishButton = ({ setErrors, className }: Props) => {
       // 用户停在原页无任何反馈, 再点一次即重复创建
       if (failedScreenshots) {
         toast.error(
-          `发布完成, 但有 ${failedScreenshots} 张游戏截图没有传上去, 可以在游戏页面的「游戏截图」里补传`
+          `发布完成, 但有 ${failedScreenshots} 张游戏截图没有传上去, 可以在游戏的编辑页面里补传`
         )
       } else {
         toast.success('发布完成, 正在为您跳转到资源介绍页面')

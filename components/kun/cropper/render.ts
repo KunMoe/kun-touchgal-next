@@ -180,8 +180,8 @@ export const renderEditResult = async (
   return { cropped, original }
 }
 
-// 不开裁剪弹窗, 把整张图直接编码 (建档页的游戏截图): 产物与弹窗里不动「不限比例」的选框得到的 cropped
-// 相同, 同一个尺寸上限、同一条编码阶梯。不画成对的原图: 调用方只要这一张, 原图的体积预算也不该让它失败
+// 不开裁剪弹窗, 把整张图直接编码 (建档页与重写页的游戏截图): 与封面的 cropped 同一个尺寸上限、
+// 同一条编码阶梯, 只是不裁。不画成对的原图: 调用方只要这一张, 原图的体积预算也不该让它失败
 export const renderWholeImage = async (
   url: string,
   limits: KunBannerEditLimits

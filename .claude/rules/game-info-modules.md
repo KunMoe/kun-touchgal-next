@@ -1,9 +1,11 @@
 ---
 paths:
-  - 'components/game/introduction/{IntroductionTab,Screenshots,ScreenshotManager,Pv,LazyVideoPlayer}.tsx'
+  - 'components/game/introduction/{IntroductionTab,Screenshots,Pv,LazyVideoPlayer}.tsx'
   - 'components/edit/create/{GameScreenshots,PublishButton}.tsx'
   - 'components/edit/create/screenshotDraft.ts'
-  - 'components/edit/components/{ScreenshotPicker,PvLinkInput}.tsx'
+  - 'components/edit/rewrite/RewriteGameScreenshots.tsx'
+  - 'components/edit/rewrite/screenshotChanges.ts'
+  - 'components/edit/components/PvLinkInput.tsx'
   - 'components/kun/image-viewer/AutoImageViewer.tsx'
   - 'app/api/game/screenshot/**'
   - 'app/api/game/_content.ts'
@@ -41,15 +43,19 @@ paths:
 
 - 建档页（`components/edit/create/GameScreenshots.tsx`）：选好的截图存在 localforage（`screenshotDraft.ts`），游戏建成之后由 `PublishButton.tsx` 逐张传到新游戏名下，传不上去的只提示、不拦跳转。
 - `PublishButton.tsx` 从发出建档请求到跳转，全程留在同一个 `try` 里、按钮保持在途：上传截图要几秒，中途解禁按钮，再点一次就是重复建档。截图草稿在发请求之前读好，游戏建成之后到跳转之前不再碰 localforage。
-- 已有的游戏在作品页改：「游戏截图」模块的「管理截图」弹窗（`ScreenshotManager.tsx`，`kunLazy` 加载），增删立即生效，与换封面同一种方式。重写页只有一句指路的说明，不放截图表单。
-- 建档页添加截图不开裁剪 / 打码弹窗（裁定）：`GameScreenshots.tsx` 直接接 `KunImageUploader`，选好即经 `renderWholeImage` 整张编码加入（见 `cropper.md`）。没有弹窗挡着，上一张没处理完就能再来一张，所以增删排成一条队列、以已写进本地的那一份为基础，张数上限也在队列里数；不要改回以渲染时的列表为基础。选图入口排在截图列表上面：排在下面时每添一行它就被顶下去，鼠标不再停在上面，接着粘贴的没有人收。
-- 作品页的管理弹窗仍用 `components/edit/components/ScreenshotPicker.tsx`（封面的裁剪 / 打码弹窗，不限比例）。
+- 已有的游戏只在重写页改，作品页只展示、没有管理入口；两个页面的增删都是点「提交」才生效（都是裁定）。
+- 重写页的截图区（`components/edit/rewrite/RewriteGameScreenshots.tsx`）：现有截图取页面读库的基线（`GalgameRewriteInitial.screenshots`）。改动（要删的 id、新添的图）只在内存里，由 `RewriteGame.tsx` 持有，没提交的改动与表单一样挂离开提醒；要删的留在原位标出来、可以撤销。
+- 重写页提交时先 PUT `/api/edit`，成功之后才由 `screenshotChanges.ts` 的 `applyRewriteScreenshotChanges` 逐个调上面的写入口，改动不在 PUT 的请求体里、不进指纹：
+  - 表单没被收下（校验、冲突、外部 ID 重复）时一张都不动，不要把截图挪到 PUT 前面。
+  - 先删后加（反过来满员的游戏「删一张、添一张」会撞上限），一次只发一个请求（新图建行的先后就是显示顺序）。
+  - 没成的逐条提示、照常跳转，与建档页同一种处理：留在原页的话截图区还按旧基线显示，再提交会把已经成了的重发一遍。
+- 建档页与重写页添加截图都不开裁剪 / 打码弹窗（裁定）：直接接 `KunImageUploader`，选好即经 `renderWholeImage` 整张编码加入（见 `cropper.md`）。没有弹窗挡着，上一张没处理完就能再来一张，所以增删排成一条队列、以队列里最新的那一份为基础（建档页是已写进本地的那一份），张数上限也在队列里数；不要改回以渲染时的列表为基础。重写页提交时先等队列走完再取改动。
+- 选图入口排在截图列表上面：排在下面时每添一行它就被顶下去，鼠标不再停在上面，接着粘贴的没有人收。
 - PV 链接是建档与重写表单里的一个输入框（`PvLinkInput.tsx`），随表单提交，进重写的指纹（只在有值时追加，见 `edit-game-form.md`）。
 
 作品页（`components/game/introduction/`）：
 
-- 截图列表的状态由 `components/game/header/Tabs.tsx` 持有，`IntroductionTab` 与 `Screenshots.tsx` 受控。不要挪进简介页签里：它切走即卸载，切回来会退回页面下发的旧列表，刚删掉的截图以裂图出现。
-- 没有截图时访客看不到这个模块，有 `galgame.rewrite` 的仍看得到入口；没有 PV 时「PV鉴赏」不出现。
+- 截图与 PV 在作品页只展示，直接取页面下发的 `intro.screenshots` 与 `intro.pvLink`；没有截图时「游戏截图」不出现，没有 PV 时「PV鉴赏」不出现，对谁都一样。
 - 截图的 `<ul>` 带 `data-kun-lightbox`：页面级灯箱（`KunAutoImageViewer`）只认领 `kun-prose-compact` 与带这个属性的容器里的图片。
 - PV 的点击占位（`Pv.tsx`）与简介里 `::kun-video` 的占位画同一枚播放键，图形取 `constants/video.ts`。那份常量同时是简介渲染产物的一部分，改它要递增 introduction profile 的版本。
 - 占位的外壳是带 `role="button"` 的 `div`，不要换成 `<button>` 再整个替换：换上播放器前后必须是同一个元素，焦点才交接得过去（理由在文件头与 `video-player.md`）。
@@ -71,7 +77,7 @@ paths:
 没有 DOM 测试层。改这几处之后走一遍：
 
 - 建档：加两张截图（点选、拖放、悬停粘贴各一种，都不弹裁剪弹窗，连着粘贴几张一张不少）、填 PV 链接，刷新页面截图草稿还在；提交之后跳到游戏页面，三个模块都在，提交按钮在截图传完之前一直在途。
-- 作品页：点截图开灯箱，左右能翻到另一张；管理弹窗里添加（裁剪、打码各试一次）、删除，关掉弹窗后列表已更新，切到别的页签再切回来仍是新列表。
+- 作品页：点截图开灯箱，左右能翻到另一张；管理员也看不到管理入口，没有截图的游戏看不到这个模块。
 - PV：点占位即起播；Tab 到占位有焦点环，回车激活后焦点环在播放器上，按空格暂停而页面不滚。
 - 重写页：改 PV 链接提交、清空后提交，都生效；只看一眼就提交不报冲突。
-- 游客与普通用户看不到「管理截图」，没有截图的游戏看不到这个模块。
+- 重写页的截图：添加（点选、拖放、悬停粘贴，都不弹裁剪弹窗，连着粘贴几张一张不少）、移除、删除、撤销都只是记下来，不点提交就离开，游戏页面不变；提交之后按钮在截图处理完之前一直在途，跳到的游戏页面是新列表；表单被拒（外部 ID 与别的游戏重复）时截图一张不动。

@@ -19,6 +19,14 @@ import { removeGameNameFromAlias } from '~/utils/removeGameNameFromAlias'
 import { GameNameInput } from './GameNameInput'
 import { AliasManager } from './AliasManager'
 import { ContentLimit } from './ContentLimit'
+import {
+  RewriteGameScreenshots,
+  useRewriteScreenshotChanges
+} from './RewriteGameScreenshots'
+import {
+  applyRewriteScreenshotChanges,
+  countRewriteScreenshotChanges
+} from './screenshotChanges'
 import { TagField } from '../components/TagField'
 import { ReleaseDateInput } from '../components/ReleaseDateInput'
 import { OfficialLinkInput } from '../components/OfficialLinkInput'
@@ -44,7 +52,7 @@ interface Props {
 export const RewriteGame = ({ initial }: Props) => {
   const router = useRouter()
   // 表单 store 用页面读到的基线建一次, 随本组件存活。只在这里读 initial: 之后页面
-  // 再下发新的基线, 也不拿它去配已经填了一半的表单
+  // 再下发新的基线, 也不拿它去配已经填了一半的表单 (现有截图例外: 它只展示, 改动记的是 id)
   const [store] = useState(() => createRewriteFormStore(initial))
   const data = useStore(store, (state) => state.data)
   const update = useStore(store, (state) => state.update)
@@ -52,9 +60,19 @@ export const RewriteGame = ({ initial }: Props) => {
   const baseFingerprint = useStore(store, (state) => state.baseFingerprint)
   const [errors, setErrors] = useState<SubmitErrors>({})
 
+  // 还没提交的截图改动: 不在表单 store 里 (它不进 PUT 的请求体与指纹), 提交时排在 PUT 之后发出去
+  const screenshots = useRewriteScreenshotChanges(initial.screenshots.length)
+  const [sentScreenshotChanges, setSentScreenshotChanges] = useState(
+    screenshots.changes
+  )
+
   // 表单只在内存里, 有没保存的修改时离开要先问一声
   const [savedData, setSavedData] = useState(data)
-  useKunBeforeUnload(isRewriteFormChanged(data, savedData))
+  useKunBeforeUnload(
+    isRewriteFormChanged(data, savedData) ||
+      (screenshots.changes !== sentScreenshotChanges &&
+        countRewriteScreenshotChanges(screenshots.changes) > 0)
+  )
 
   const setIntroduction = useCallback(
     (introduction: string) => store.getState().update({ introduction }),
@@ -90,13 +108,38 @@ export const RewriteGame = ({ initial }: Props) => {
     setRewriting(true)
 
     try {
+      // 刚选的图可能还在编码, 等它进了改动再取
+      const screenshotChanges = await screenshots.settle()
+
       const res = await kunFetchPut('/edit', submitData)
-      kunErrorHandler(res, () => {
-        // 记的是提交出去的那一份: 请求在途时又改了的仍算没保存
-        setSavedData(data)
+      if (typeof res === 'string') {
+        kunErrorHandler(res, () => undefined)
+        return
+      }
+      // 记的是提交出去的那一份: 请求在途时又改了的仍算没保存
+      setSavedData(data)
+
+      // 截图的改动排在 PUT 之后: 表单没被收下 (校验、冲突) 时一张都不动。图片一次只能传一张,
+      // 所以这里逐个发, 按钮保持在途。有没成的也照常跳转 (与建档页同一种处理): 留在这里的话截图区
+      // 还按旧的基线显示, 再点提交会把已经成了的那几处重发一遍。回到编辑页面读到的是新的基线
+      const changeCount = countRewriteScreenshotChanges(screenshotChanges)
+      if (changeCount) {
+        toast(`游戏信息已保存, 正在处理 ${changeCount} 处游戏截图的改动 ...`)
+      }
+      const failures = await applyRewriteScreenshotChanges(
+        data.id,
+        screenshotChanges
+      )
+      setSentScreenshotChanges(screenshotChanges)
+      failures.forEach((failure) => toast.error(failure))
+      if (failures.length) {
+        toast.error(
+          `重新编辑完成, 但有 ${failures.length} 处游戏截图的改动没有生效, 可以回到编辑页面重试`
+        )
+      } else {
         toast.success('重新编辑成功')
-        router.push(`/${data.uniqueId}`)
-      })
+      }
+      router.push(`/${data.uniqueId}`)
     } catch (error) {
       errorReporter(error)
     } finally {
@@ -167,13 +210,10 @@ export const RewriteGame = ({ initial }: Props) => {
             />
           </div>
 
-          <div className="space-y-2">
-            <h2 className="text-xl">游戏截图</h2>
-            <p className="text-sm text-default-500">
-              游戏截图与封面一样在游戏页面上直接更改
-              (「游戏截图」旁的「管理截图」), 增删立即生效, 不随这里的提交
-            </p>
-          </div>
+          <RewriteGameScreenshots
+            existing={initial.screenshots}
+            controller={screenshots}
+          />
 
           <PvLinkInput
             value={data.pvLink}

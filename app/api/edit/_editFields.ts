@@ -97,7 +97,8 @@ export const GALGAME_EDIT_SELECT = kunModels.game.fragment((games) =>
   games.select(...EDIT_COLUMNS).include('alias', aliasNamesInOrder)
 )
 
-// 重新编辑表单的初值: 参与指纹的字段之外, 再带上两个 id 与现存的标签
+// 重新编辑表单的初值: 参与指纹的字段之外, 再带上两个 id、现存的标签与现有的截图。
+// 截图与 server/storage/gameScreenshot.ts 的 listGameScreenshots 同一份字段与顺序, 不进指纹
 export const GALGAME_REWRITE_SELECT = kunModels.game.fragment((games) =>
   games
     .select('id', 'unique_id', ...EDIT_COLUMNS)
@@ -107,6 +108,11 @@ export const GALGAME_REWRITE_SELECT = kunModels.game.fragment((games) =>
         .select('id')
         .include('tag', (tag) => kunRequired(tag.select('id', 'name')))
         .orderBy((link) => link.id.asc())
+    )
+    .include('screenshot', (screenshots) =>
+      screenshots
+        .select('id', 'url')
+        .orderBy((screenshot) => screenshot.id.asc())
     )
 )
 

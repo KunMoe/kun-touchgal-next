@@ -12,7 +12,7 @@ import { KunLazyVideoPlayer } from './LazyVideoPlayer'
 import { SAFE_MEDIA_PROTOCOLS, sanitizeUserUrl } from '~/utils/safeUrl'
 import { isKunActivationKey } from '~/utils/kunKeyboard'
 import { KunRichText } from '~/components/kun/rich-text/KunRichText'
-import type { GameIntroduction, GameScreenshot } from '~/types/api/game'
+import type { GameIntroduction } from '~/types/api/game'
 
 const getClosestVideoPlayer = (target: EventTarget | null) => {
   if (!(target instanceof Element)) {
@@ -33,19 +33,15 @@ interface Props {
   intro: GameIntroduction
   gameId: number
   uid?: number
-  // 截图列表由标签栏持有 (Tabs.tsx): 这个页签切走即卸载, 管理弹窗里的增删要活过它
-  screenshots: GameScreenshot[]
-  onScreenshotsChange: (screenshots: GameScreenshot[]) => void
 }
 
 // 「游戏信息」页签: 游戏介绍、游戏截图、PV鉴赏三个模块, 之后是标签、会社与条目信息。
-// 三个模块各有各的数据 (简介正文、game_screenshot、game.pv_link), 不再是简介里的三个小节
+// 三个模块各有各的数据 (简介正文、game_screenshot、game.pv_link), 不再是简介里的三个小节。
+// 截图与 PV 在这里只展示, 都在重写页改; 没有数据的模块不出现
 export const IntroductionTab = memo(function IntroductionTab({
   intro,
   gameId,
-  uid,
-  screenshots,
-  onScreenshotsChange
+  uid
 }: Props) {
   const contentRef = useRef<HTMLDivElement>(null)
 
@@ -129,11 +125,9 @@ export const IntroductionTab = memo(function IntroductionTab({
           />
         </div>
 
-        <GameScreenshots
-          gameId={gameId}
-          screenshots={screenshots}
-          onChange={onScreenshotsChange}
-        />
+        {intro.screenshots.length > 0 && (
+          <GameScreenshots screenshots={intro.screenshots} />
+        )}
 
         {intro.pvLink && <GamePv src={intro.pvLink} />}
 

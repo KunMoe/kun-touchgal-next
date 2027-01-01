@@ -15,13 +15,13 @@ import { KunCropControls } from './KunCropControls'
 import { BANNER_EDIT_LIMITS, centerAspectCrop } from './geometry'
 import { renderEditResult } from './render'
 import type { KunEditSource, KunImageEditResult } from './render'
-import type { KunCropAspect } from './types'
+import type { KunAspect } from './types'
 import 'react-image-crop/dist/ReactCrop.css'
 
 interface Props {
   isOpen: boolean
   source: KunEditSource
-  initialAspect?: KunCropAspect
+  initialAspect?: KunAspect
   description?: string
   onComplete: (result: KunImageEditResult) => Promise<void> | void
   onOpenMosaic: () => void
@@ -38,14 +38,10 @@ export const KunImageCropperModal = ({
   onOpenMosaic,
   onClose
 }: Props) => {
-  // 不限比例时 ReactCrop 不收 aspect, 选框从整张图起: 不动它就是不裁
-  const aspect =
-    initialAspect === 'free' ? undefined : initialAspect.x / initialAspect.y
+  const aspect = initialAspect.x / initialAspect.y
   // 选框只有这一份百分比状态, 从 natural 初始化, 不等 <img> 的 onLoad
   const [crop, setCrop] = useState<PercentCrop>(() =>
-    aspect === undefined
-      ? { unit: '%', x: 0, y: 0, width: 100, height: 100 }
-      : centerAspectCrop(source.natural.width, source.natural.height, aspect)
+    centerAspectCrop(source.natural.width, source.natural.height, aspect)
   )
   const [scale, setScale] = useState(1)
   const [rotate, setRotate] = useState(0)
