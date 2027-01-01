@@ -1,5 +1,10 @@
 import { GAME_OBJECT_DIR } from './gameObjectDir'
-import { isGameBannerPointerIn, parseGameBannerKey } from './imageObjects'
+import {
+  isGameBannerPointerIn,
+  isGameScreenshotUrlOf,
+  parseGameBannerKey,
+  parseGameScreenshotKey
+} from './imageObjects'
 import type { KunTx } from '~/prisma/index'
 
 type RefDb = Pick<KunTx, 'orm'>
@@ -27,6 +32,10 @@ type RefDb = Pick<KunTx, 'orm'>
 // 目录带随机段 (newGameBannerSet), 存量的固定目录不会再被写回指针, 所以同样只有「非空 → 空」。
 // 换封面在 game 行锁下换指针、旧版本延迟入队, 删游戏随行删除入队, 这一支只是第二道守卫: commit 结果
 // 不确定时回收了新版本, 或者以后有谁把在用的版本入了队
+//
+// 游戏截图 (patch/{id}/screenshot/{uuid}.avif) 的持有者是 game_screenshot.url: 这个游戏有一行指向它就算
+// 在用。key 带随机段, 行只增删、不改指向, 同样只有「非空 → 空」。删截图与删游戏随行删除入队; 这一支
+// 接住的是上传之后事务 commit 结果不确定时的回收 (server/storage/gameScreenshot.ts)
 export const isS3ObjectReferenced = async (
   db: RefDb,
   key: string
@@ -38,6 +47,16 @@ export const isS3ObjectReferenced = async (
       .select('banner')
       .first()
     return game ? isGameBannerPointerIn(game.banner, banner.dir) : false
+  }
+
+  const screenshot = parseGameScreenshotKey(key)
+  if (screenshot) {
+    // 一个游戏的截图至多几十行, 走 game_screenshot_game_id_idx 取回来再比
+    const rows = await db.orm.public.game_screenshot
+      .where({ game_id: screenshot.gameId })
+      .select('url')
+      .all()
+    return rows.some((row) => isGameScreenshotUrlOf(row.url, key))
   }
 
   const link = await db.orm.public.game_resource_link

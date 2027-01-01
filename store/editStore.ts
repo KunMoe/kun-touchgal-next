@@ -11,6 +11,7 @@ export interface CreateGameData {
   steamId: string
   dlsiteCode: string
   officialLink: string
+  pvLink: string
   dlsiteCircleName: string
   dlsiteCircleLink: string
   vndbTags: string[]
@@ -47,6 +48,7 @@ const initialState: CreateGameData = {
   steamId: '',
   dlsiteCode: '',
   officialLink: '',
+  pvLink: '',
   dlsiteCircleName: '',
   dlsiteCircleLink: '',
   vndbTags: [],

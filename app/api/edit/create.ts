@@ -16,7 +16,8 @@ import { postToIndexNow } from './_postToIndexNow'
 import { processSubmittedExternalData } from './processExternalData'
 import {
   normalizeGalgameExternalIds,
-  normalizeOfficialLink
+  normalizeOfficialLink,
+  normalizePvLink
 } from './_editFields'
 import { invalidateUserSession } from '~/server/auth/sessionCache'
 import {
@@ -64,7 +65,8 @@ export const createGalgame = async (input: CreateGalgameInput, uid: number) => {
     introduction,
     released,
     contentLimit,
-    officialLink
+    officialLink,
+    pvLink
   } = input
 
   const galgameUniqueId = crypto.randomBytes(4).toString('hex')
@@ -155,6 +157,7 @@ export const createGalgame = async (input: CreateGalgameInput, uid: number) => {
         steam_id: normalizedSteamId,
         dlsite_code: normalizedDlsiteCode ? normalizedDlsiteCode : null,
         official_link: normalizeOfficialLink(officialLink),
+        pv_link: normalizePvLink(pvLink),
         introduction,
         user_id: uid,
         banner: bannerSet.pointer,
@@ -227,5 +230,6 @@ export const createGalgame = async (input: CreateGalgameInput, uid: number) => {
     })
   }
 
-  return { uniqueId: galgameUniqueId }
+  // id: 建档页拿它把本地选好的截图逐张传到 POST /api/game/screenshot
+  return { id: newId, uniqueId: galgameUniqueId }
 }

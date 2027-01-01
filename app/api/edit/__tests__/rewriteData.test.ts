@@ -29,6 +29,7 @@ const makeRow = () => ({
   steam_id: null as number | null,
   dlsite_code: 'RJ123456' as string | null,
   official_link: 'https://example.com/game' as string | null,
+  pv_link: 'https://example.com/pv.mp4' as string | null,
   alias: [{ name: 'ルーパーズ' }, { name: 'LOOPERS' }],
   tag: [
     { tag: { id: 12, name: '治愈，催泪' } },
@@ -60,6 +61,7 @@ describe('getGalgameForRewrite', () => {
         dlsiteCode: 'RJ123456'
       },
       officialLink: 'https://example.com/game',
+      pvLink: 'https://example.com/pv.mp4',
       // 现存标签带 id, 名字原样 (含逗号的不拆)
       tags: [
         { id: 12, name: '治愈，催泪' },
@@ -81,6 +83,7 @@ describe('getGalgameForRewrite', () => {
     const args = gameFindUniqueMock.mock.calls[0][0]
     expect(args.where).toEqual({ unique_id: 'abcd1234' })
     expect(args.select.official_link).toBe(true)
+    expect(args.select.pv_link).toBe(true)
     expect(args.select.alias).toEqual({
       select: { name: true },
       orderBy: [{ id: 'asc' }]
@@ -98,6 +101,7 @@ describe('getGalgameForRewrite', () => {
       bangumi_id: null,
       dlsite_code: null,
       official_link: null,
+      pv_link: null,
       alias: [],
       tag: []
     })
@@ -112,6 +116,7 @@ describe('getGalgameForRewrite', () => {
       dlsiteCode: ''
     })
     expect(initial?.officialLink).toBe('')
+    expect(initial?.pvLink).toBe('')
     expect(initial?.alias).toEqual([])
     expect(initial?.tags).toEqual([])
   })

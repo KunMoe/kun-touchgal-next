@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   officialLinkSchema,
+  pvLinkSchema,
   gameCreateSchema,
   gameUpdateSchema
 } from '~/validations/edit'
@@ -351,5 +352,59 @@ describe('steamAliases 不再是提交字段', () => {
     })
     expect(parsed).not.toHaveProperty('steamAliases')
     expect(parsed.alias).toEqual(['保留的别名'])
+  })
+})
+
+// game.pv_link 是 VarChar(1007), 作品页「PV鉴赏」的播放器把它当视频文件直接取
+describe('pvLink 字段', () => {
+  const MESSAGE = 'PV 视频链接须为 http(s) 开头的完整网址'
+  const messageOf = (value: string) =>
+    pvLinkSchema.safeParse(value).error?.issues[0]?.message
+
+  it('空串通过: 即没有 PV', () => {
+    expect(pvLinkSchema.parse('')).toBe('')
+  })
+
+  it.each([
+    'https://example.com/pv.mp4',
+    'http://example.com/2023/09/pv.webm',
+    // 存量里有端口留空的写法
+    'https://example.com:/uploads/pv.mp4'
+  ])('接受 http(s) 地址 %s', (value) => {
+    expect(pvLinkSchema.parse(value)).toBe(value)
+  })
+
+  it.each([
+    ['没有协议头', 'example.com/pv.mp4'],
+    ['协议相对', '//example.com/pv.mp4'],
+    ['别的协议', 'ftp://example.com/pv.mp4'],
+    ['脚本伪协议', 'javascript:alert(1)'],
+    ['整行短代码', '::kun-video{src="https://example.com/pv.mp4"}']
+  ])('拒绝%s', (_, value) => {
+    expect(messageOf(value)).toBe(MESSAGE)
+  })
+
+  it('接受 1007 个字符的边界值, 拒绝 1008 个', () => {
+    const prefix = 'https://example.com/'
+
+    expect(
+      pvLinkSchema.safeParse(prefix + 'a'.repeat(1007 - prefix.length)).success
+    ).toBe(true)
+    expect(messageOf(prefix + 'a'.repeat(1008 - prefix.length))).toBe(
+      'PV 视频链接最多 1007 个字符'
+    )
+  })
+
+  it('先去掉首尾空白再校验, 只有空白的等于没填', () => {
+    expect(pvLinkSchema.parse('  https://example.com/pv.mp4\n')).toBe(
+      'https://example.com/pv.mp4'
+    )
+    expect(pvLinkSchema.parse('   ')).toBe('')
+  })
+
+  // 发布之前打开的页面不带这个字段: 建档当成没填, 重写则是「不动」(update.ts 拿库里的值补)
+  it('create 缺省回落为空串, update 缺省保持 undefined', () => {
+    expect(gameCreateSchema.shape.pvLink.parse(undefined)).toBe('')
+    expect(gameUpdateSchema.shape.pvLink.parse(undefined)).toBe(undefined)
   })
 })

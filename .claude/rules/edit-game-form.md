@@ -12,7 +12,7 @@ paths:
 
 # Galgame 的建档与重写表单
 
-简介编辑器见 `intro-editor.md`，封面编辑见 `cropper.md`，外部来源的适配器与导入优先级见 `integrations.md`，标签 / 会社的名字怎样解析见 `terms.md`。
+简介编辑器见 `intro-editor.md`，封面编辑见 `cropper.md`，游戏截图与 PV 链接见 `game-info-modules.md`，外部来源的适配器与导入优先级见 `integrations.md`，标签 / 会社的名字怎样解析见 `terms.md`。
 
 ## 重写页的基线
 
@@ -39,7 +39,8 @@ paths:
 - 外部 ID 的写法规范化（去空白、VNDB 小写、DLsite 大写）共用 `utils/normalizeExternalId.ts`：表单的抓取与查重、`/api/edit` 的预检与入库都经它。`/api/edit/duplicate` 与 VNDB 抓取路由仍各自转大小写。
 - 重写提交带 `baseFingerprint`：读基线时名称、介绍、分级、发售日期、五个外部 ID、别名与官方购买链接的指纹。标签差量可交换，不进指纹。
 - 官方购买链接只在有值时追加在指纹数组的末尾，不要改成无条件追加：没有它的行指纹会变，跨着发布开着的重写页会被判成冲突，而表单不持久化，判冲突就是丢稿。
-- 请求体里 `officialLink` 与 `released` 缺省即不动，不能当成清空。
+- PV 链接是再后来加的，同样只在有值时追加，包成 `{ pvLink }` 对象以便与前面可有可无的官方链接分得开。再加可选字段照此办理。截图不随表单提交，不进指纹。
+- 请求体里 `officialLink`、`pvLink` 与 `released` 缺省即不动，不能当成清空。
 
 ## 写入（`updateGalgame`）
 

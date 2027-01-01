@@ -6,10 +6,10 @@ import { useMounted } from '~/hooks/useMounted'
 import { isKunActivationKey } from '~/utils/kunKeyboard'
 
 // 只接管用户内容里的图片 (简介 / 评论 / 资源备注 / 评论预览, 均为 kun-prose-compact
-// 容器), 头像、游戏卡片等界面图片不接管
+// 容器) 与写明 data-kun-lightbox 的容器 (作品页的游戏截图), 头像、游戏卡片等界面图片不接管
 const shouldSkipLightbox = (img: HTMLImageElement) => {
   return (
-    !img.closest('.kun-prose-compact') ||
+    !img.closest('.kun-prose-compact, [data-kun-lightbox]') ||
     Boolean(img.closest('[data-no-lightbox], .yarl__portal'))
   )
 }

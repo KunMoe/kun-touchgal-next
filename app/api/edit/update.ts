@@ -135,7 +135,8 @@ export const updateGalgame = async (
         // released 缺省即不动, 以库里的值参与比较
         released: input.released ?? storedFields.released,
         // officialLink 同理: 不认识这个字段的旧页面提交的请求体里没有它, 不能当成「清空」
-        officialLink: input.officialLink ?? storedFields.officialLink ?? ''
+        officialLink: input.officialLink ?? storedFields.officialLink ?? '',
+        pvLink: input.pvLink ?? storedFields.pvLink ?? ''
       })
       // 库里的值既不是表单打开时读到的那一份, 也不是这次要写的那一份: 期间被改过, 照写
       // 会把那次修改悄悄盖掉。文案不说「被他人」: 改它的也可能是提交者自己 (另一个页签、
@@ -160,6 +161,7 @@ export const updateGalgame = async (
           steam_id: next.steamId,
           dlsite_code: next.dlsiteCode,
           official_link: next.officialLink,
+          pv_link: next.pvLink,
           introduction: next.introduction,
           content_limit: next.contentLimit,
           released: next.released

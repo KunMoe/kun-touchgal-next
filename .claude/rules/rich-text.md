@@ -19,7 +19,7 @@ paths:
 ## 用法
 
 - 写成 `<KunRichText html={…} className=… style=… ref=… />`。`html` 收 `KunSafeHtml`（`types/content.ts`），承载 HTML 的 DTO 字段都带这个品牌；没有内容时用 `KUN_EMPTY_SAFE_HTML`（`server/render/renderKunMarkdown.ts`）。
-- 它固定写出 `kun-prose kun-prose-compact`（页面级灯箱按这个类名认领图片），`className` 追加在后面。
+- 它固定写出 `kun-prose kun-prose-compact`（页面级灯箱按这个类名认领图片；不是富文本的图片容器要进灯箱就写 `data-kun-lightbox`，现在只有作品页的游戏截图），`className` 追加在后面。
 - `ref` 给宿主量高度，或在内容上挂自己的交互（简介的视频）。
 - 别处不注入 HTML（`kun/inv-richtext-01`：`dangerouslySetInnerHTML`、`srcDoc`、`innerHTML` 一类；例外登记在 lint 里）。
 - 不在 React 树之外另起 root：`react-dom/client` 只许 `components/game/introduction/IntroductionTab.tsx` 导入（`kun/inv-richtext-02`），那里点了才挂载的视频持有并卸载自己的 root。

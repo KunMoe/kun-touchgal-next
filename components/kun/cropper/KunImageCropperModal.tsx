@@ -15,13 +15,13 @@ import { KunCropControls } from './KunCropControls'
 import { BANNER_EDIT_LIMITS, centerAspectCrop } from './geometry'
 import { renderEditResult } from './render'
 import type { KunEditSource, KunImageEditResult } from './render'
-import type { KunAspect } from './types'
+import type { KunCropAspect } from './types'
 import 'react-image-crop/dist/ReactCrop.css'
 
 interface Props {
   isOpen: boolean
   source: KunEditSource
-  initialAspect?: KunAspect
+  initialAspect?: KunCropAspect
   description?: string
   onComplete: (result: KunImageEditResult) => Promise<void> | void
   onOpenMosaic: () => void
@@ -38,10 +38,14 @@ export const KunImageCropperModal = ({
   onOpenMosaic,
   onClose
 }: Props) => {
-  const aspect = initialAspect.x / initialAspect.y
+  // 不限比例时 ReactCrop 不收 aspect, 选框从整张图起: 不动它就是不裁
+  const aspect =
+    initialAspect === 'free' ? undefined : initialAspect.x / initialAspect.y
   // 选框只有这一份百分比状态, 从 natural 初始化, 不等 <img> 的 onLoad
   const [crop, setCrop] = useState<PercentCrop>(() =>
-    centerAspectCrop(source.natural.width, source.natural.height, aspect)
+    aspect === undefined
+      ? { unit: '%', x: 0, y: 0, width: 100, height: 100 }
+      : centerAspectCrop(source.natural.width, source.natural.height, aspect)
   )
   const [scale, setScale] = useState(1)
   const [rotate, setRotate] = useState(0)
@@ -89,18 +93,22 @@ export const KunImageCropperModal = ({
         </ModalHeader>
         <ModalBody>
           <div className="flex flex-col items-center gap-4">
+            {/* 限高写在 ReactCrop 的根上: 包里的样式表让里面的 <img> 继承这个值 (max-height: inherit),
+                它没有分层, 直接写在 <img> 上的工具类压不过它, 竖图会按整个弹窗的宽度撑开、选框的把手
+                落到视口外面 */}
             <ReactCrop
               crop={crop}
               onChange={(_, percentCrop) => setCrop(percentCrop)}
               aspect={aspect}
               minHeight={100}
               disabled={pending}
+              className="max-h-[60vh]"
             >
               <img
                 alt="Crop me"
                 src={source.url}
                 style={{ transform: `scale(${scale}) rotate(${rotate}deg)` }}
-                className="max-h-[60vh] object-contain"
+                className="object-contain"
               />
             </ReactCrop>
 

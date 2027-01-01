@@ -260,6 +260,11 @@ export const KUN_LOG_EVENTS = {
     level: 'error',
     fields: ['gameId', 'keys']
   },
+  // 截图对象上传失败之后的回收没入上队: 对象可能留在桶里没人引用
+  'screenshot.recycle_enqueue_failed': {
+    level: 'error',
+    fields: ['gameId', 'key']
+  },
   'upload.promoted_meta_mismatch': {
     level: 'error',
     fields: [

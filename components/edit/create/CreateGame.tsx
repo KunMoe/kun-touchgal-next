@@ -14,11 +14,13 @@ import { AliasInput } from './AliasInput'
 import { BannerImage } from './BannerImage'
 import { PublishButton } from './PublishButton'
 import { GameIntroduction } from './GameIntroduction'
+import { GameScreenshots } from './GameScreenshots'
 import { ContentLimit } from './ContentLimit'
 import { DuplicateCheckButton } from './DuplicateCheckButton'
 import { TagField } from '../components/TagField'
 import { ReleaseDateInput } from '../components/ReleaseDateInput'
 import { OfficialLinkInput } from '../components/OfficialLinkInput'
+import { PvLinkInput } from '../components/PvLinkInput'
 import { CompanySummary } from '../components/CompanySummary'
 import { KunLoading } from '~/components/kun/Loading'
 import type { CreateGameRequestData } from '~/store/editStore'
@@ -112,6 +114,14 @@ export const CreateGame = () => {
           <BannerImage errors={errors.banner} />
 
           <GameIntroduction errors={errors.introduction} />
+
+          <GameScreenshots />
+
+          <PvLinkInput
+            value={data.pvLink}
+            onChange={(pvLink) => update({ pvLink })}
+            errors={errors.pvLink}
+          />
 
           <AliasInput errors={errors.alias} />
 

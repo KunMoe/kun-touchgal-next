@@ -67,6 +67,8 @@ const createGame = (): Game => ({
 const createIntro = (): GameIntroduction => ({
   vndbId: 'v1',
   introduction: '<h1>kun</h1><p>简介原文</p>' as KunSafeHtml,
+  screenshots: [{ id: 21, url: 'https://example.com/screenshot.avif' }],
+  pvLink: 'https://example.com/pv.mp4',
   released: '2026-01-01',
   alias: ['别名'],
   tag: [

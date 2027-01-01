@@ -3,30 +3,16 @@
 import { memo, useEffect, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Card, CardBody } from '~/components/ui/Card'
-import dynamic from 'next/dynamic'
 import { Info } from './Info'
 import { GameTag } from './Tag'
 import { GameCompany } from './Company'
+import { GameScreenshots } from './Screenshots'
+import { GamePv } from './Pv'
+import { KunLazyVideoPlayer } from './LazyVideoPlayer'
 import { SAFE_MEDIA_PROTOCOLS, sanitizeUserUrl } from '~/utils/safeUrl'
 import { isKunActivationKey } from '~/utils/kunKeyboard'
 import { KunRichText } from '~/components/kun/rich-text/KunRichText'
-import type { GameIntroduction } from '~/types/api/game'
-
-// 黑底由点击占位的外壳给, 这里只画转圈
-const VideoLoadingPlaceholder = () => (
-  <div className="absolute inset-0 flex items-center justify-center">
-    <div className="size-10 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-  </div>
-)
-
-// 播放器的分块取回来之前显示占位; 之后的缓冲、出错、被浏览器拦下的自动播放都由播放器自己的界面表示
-const KunVideoPlayer = dynamic(
-  () =>
-    import('~/components/kun/milkdown/plugins/components/video/KunVideoPlayer').then(
-      (mod) => mod.KunVideoPlayer
-    ),
-  { ssr: false, loading: VideoLoadingPlaceholder }
-)
+import type { GameIntroduction, GameScreenshot } from '~/types/api/game'
 
 const getClosestVideoPlayer = (target: EventTarget | null) => {
   if (!(target instanceof Element)) {
@@ -47,12 +33,19 @@ interface Props {
   intro: GameIntroduction
   gameId: number
   uid?: number
+  // 截图列表由标签栏持有 (Tabs.tsx): 这个页签切走即卸载, 管理弹窗里的增删要活过它
+  screenshots: GameScreenshot[]
+  onScreenshotsChange: (screenshots: GameScreenshot[]) => void
 }
 
+// 「游戏信息」页签: 游戏介绍、游戏截图、PV鉴赏三个模块, 之后是标签、会社与条目信息。
+// 三个模块各有各的数据 (简介正文、game_screenshot、game.pv_link), 不再是简介里的三个小节
 export const IntroductionTab = memo(function IntroductionTab({
   intro,
   gameId,
-  uid
+  uid,
+  screenshots,
+  onScreenshotsChange
 }: Props) {
   const contentRef = useRef<HTMLDivElement>(null)
 
@@ -89,7 +82,7 @@ export const IntroductionTab = memo(function IntroductionTab({
 
       const root = createRoot(rootElement)
       videoRoots.set(element, root)
-      root.render(<KunVideoPlayer src={safeSrc} autoPlay />)
+      root.render(<KunLazyVideoPlayer src={safeSrc} autoPlay />)
     }
 
     const handleVideoClick = (event: MouseEvent) => {
@@ -127,15 +120,22 @@ export const IntroductionTab = memo(function IntroductionTab({
   return (
     <Card className="p-1 sm:p-8">
       <CardBody className="p-4 space-y-6">
-        <KunRichText
-          ref={contentRef}
-          html={intro.introduction}
-          className="max-w-none"
+        <div className="space-y-4">
+          <h2 className="text-2xl">游戏介绍</h2>
+          <KunRichText
+            ref={contentRef}
+            html={intro.introduction}
+            className="max-w-none"
+          />
+        </div>
+
+        <GameScreenshots
+          gameId={gameId}
+          screenshots={screenshots}
+          onChange={onScreenshotsChange}
         />
 
-        {/* <div className="mt-4">
-          <h3 className="mb-4 text-xl font-medium">游戏制作商</h3>
-        </div> */}
+        {intro.pvLink && <GamePv src={intro.pvLink} />}
 
         {uid && <GameTag gameId={gameId} initialTags={intro.tag} />}
 

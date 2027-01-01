@@ -121,6 +121,7 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
     steamId,
     dlsiteCode: '',
     officialLink: '',
+    pvLink: '',
     dlsiteCircleName: '',
     dlsiteCircleLink: '',
     vndbTags: [],
@@ -145,11 +146,16 @@ describe.skipIf(!dbContractUrl)('galgame create on real PostgreSQL', () => {
   it('行用预取的 id 建, 指针指向上传的主图; 之后按默认值建的行不会撞号', async () => {
     const res = await createGalgame(input(), userId)
 
-    expect(res).toEqual({ uniqueId: expect.any(String) })
+    expect(res).toEqual({
+      id: expect.any(Number),
+      uniqueId: expect.any(String)
+    })
     const game = await prisma.orm.public.game
       .where({ unique_id: (res as { uniqueId: string }).uniqueId })
       .select('id', 'banner')
       .firstOrThrow()
+    // 建档页拿应答里的 id 上传截图: 它就是建出来的那一行
+    expect((res as { id: number }).id).toBe(game.id)
     const [mainKey] = uploadedKeys()
     expect(gameIdOfKey(mainKey)).toBe(game.id)
     expect(game.banner).toBe(

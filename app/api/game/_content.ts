@@ -133,6 +133,8 @@ export const buildGameIntroduction = async (
   dlsiteCode: game.dlsite_code,
   introduction: (await renderKunMarkdown('introduction', game.introduction))
     .html,
+  screenshots: game.screenshot,
+  pvLink: game.pv_link,
   released: game.released,
   alias: game.alias.map((a) => a.name),
   tag: game.tag.map((link) => toTermItem(link.tag)),
@@ -192,8 +194,20 @@ export const getCachedGameIntroduction = async (
     return { response: null, canWrite: false }
   }
 
+  if (!cached) {
+    return { response: null, canWrite: true }
+  }
+
+  const parsed = JSON.parse(cached) as GameIntroduction
+  // 键里的版本段是简介的渲染策略版本, 截图与 PV 拆成独立字段时没有动它: 上一个构建写下的条目
+  // (最多活 GAME_INTRODUCTION_CACHE_DURATION, 300 秒) 里没有这两个键, 读回来是 undefined。
+  // 按「没有截图、没有 PV」补上
   return {
-    response: cached ? (JSON.parse(cached) as GameIntroduction) : null,
+    response: {
+      ...parsed,
+      screenshots: parsed.screenshots ?? [],
+      pvLink: parsed.pvLink ?? null
+    },
     canWrite: true
   }
 }

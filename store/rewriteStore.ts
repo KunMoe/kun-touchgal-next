@@ -7,6 +7,7 @@ export interface RewriteGameData extends GameFormDataShape {
   uniqueId: string
   introduction: string
   officialLink: string
+  pvLink: string
   contentLimit: string
   // 现存标签里本次要移除的 id。tag 只放本次新增的标签名, 现存标签不经文本往返
   removeTagIds: number[]
@@ -32,6 +33,7 @@ export const createRewriteFormStore = (initial: GalgameRewriteInitial) =>
       introduction: initial.introduction,
       ...initial.externalIds,
       officialLink: initial.officialLink,
+      pvLink: initial.pvLink,
       dlsiteCircleName: '',
       dlsiteCircleLink: '',
       vndbTags: [],

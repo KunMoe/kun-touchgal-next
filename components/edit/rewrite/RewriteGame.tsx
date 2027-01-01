@@ -22,6 +22,7 @@ import { ContentLimit } from './ContentLimit'
 import { TagField } from '../components/TagField'
 import { ReleaseDateInput } from '../components/ReleaseDateInput'
 import { OfficialLinkInput } from '../components/OfficialLinkInput'
+import { PvLinkInput } from '../components/PvLinkInput'
 import { CompanySummary } from '../components/CompanySummary'
 import { VNDBInput } from '../create/VNDBInput'
 import { VNDBRelationInput } from '../create/VNDBRelationInput'
@@ -165,6 +166,20 @@ export const RewriteGame = ({ initial }: Props) => {
               onChange={setIntroduction}
             />
           </div>
+
+          <div className="space-y-2">
+            <h2 className="text-xl">游戏截图</h2>
+            <p className="text-sm text-default-500">
+              游戏截图与封面一样在游戏页面上直接更改
+              (「游戏截图」旁的「管理截图」), 增删立即生效, 不随这里的提交
+            </p>
+          </div>
+
+          <PvLinkInput
+            value={data.pvLink}
+            onChange={(pvLink) => update({ pvLink })}
+            errors={errors.pvLink}
+          />
 
           <CompanySummary data={data} update={update} />
 

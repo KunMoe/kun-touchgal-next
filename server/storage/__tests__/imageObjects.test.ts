@@ -6,11 +6,15 @@ import {
   getUserAvatarModerationArchiveKey,
   getUserAvatarPendingKeys,
   isGameBannerPointerIn,
+  isGameScreenshotUrlOf,
   isUserAvatarPendingKey,
   newContentImageKey,
   newGameBannerSet,
+  newGameScreenshotObject,
   parseGameBannerKey,
-  gameBannerKeysFromPointer
+  parseGameScreenshotKey,
+  gameBannerKeysFromPointer,
+  gameScreenshotKeyFromUrl
 } from '~/server/storage/imageObjects'
 
 const BED = 'https://img.example.test'
@@ -272,6 +276,82 @@ describe('newGameBannerSet', () => {
 // 换下来的封面版本要等共享读缓存里内嵌的旧地址全部过期才删。这里按 config/cache.ts 里全部 *_DURATION
 // 核对 (秒): 有的缓存并不内嵌封面或头像地址, 宁严勿漏; 以后加了更长的、确实不内嵌图片地址的缓存,
 // 在这里写明理由再排除
+describe('游戏截图的对象', () => {
+  const UUID = '0f8c8a8e-3a3b-4c5d-9e6f-1a2b3c4d5e6f'
+  const KEY = `patch/10/screenshot/${UUID}.avif`
+
+  it('newGameScreenshotObject: 每次一个带随机段的新 key, 地址在配置的图床下', () => {
+    vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', BED)
+    const first = newGameScreenshotObject(10)
+    const second = newGameScreenshotObject(10)
+
+    expect(first.key).toMatch(/^patch\/10\/screenshot\/[0-9a-f-]{36}\.avif$/)
+    expect(first.url).toBe(`${BED}/${first.key}`)
+    expect(second.key).not.toBe(first.key)
+    // 新 key 认得回来: 建行存的地址之后要能推出同一个 key
+    expect(gameScreenshotKeyFromUrl(10, first.url)).toBe(first.key)
+    expect(parseGameScreenshotKey(first.key)).toEqual({ gameId: 10 })
+  })
+
+  it('gameScreenshotKeyFromUrl: 本游戏的截图地址推出对象 key', () => {
+    vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', BED)
+    expect(gameScreenshotKeyFromUrl(10, `${BED}/${KEY}`)).toBe(KEY)
+  })
+
+  // 认错的代价是删掉别人的对象: 下面这些一律不认
+  it.each([
+    ['别的游戏 (patch/1 不得匹配 patch/10)', 1, `${BED}/${KEY}`],
+    ['从简介搬来的更早的图床目录', 10, `${BED}/uploads/20250425165854085.avif`],
+    ['编辑器图床的对象', 10, `${BED}/user/image/10/10-1-abcd.avif`],
+    ['外站主机', 10, `https://evil.example.test/${KEY}`],
+    ['前缀只是主机名的前缀', 10, `${BED}.evil.test/${KEY}`],
+    ['外站地址把图床写在路径里', 10, `https://evil.example.test/${BED}/${KEY}`],
+    ['.. 路径', 10, `${BED}/patch/10/screenshot/../banner/banner.avif`],
+    ['封面对象', 10, `${BED}/patch/10/banner/${UUID}/banner.avif`],
+    ['资源对象', 10, `${BED}/patch/10/resource/${UUID}.avif`],
+    ['文件名不是 UUID', 10, `${BED}/patch/10/screenshot/a.avif`],
+    ['带查询串', 10, `${BED}/${KEY}?v=2`],
+    ['空串', 10, '']
+  ])('gameScreenshotKeyFromUrl 不认: %s', (_, gameId, url) => {
+    vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', BED)
+    expect(gameScreenshotKeyFromUrl(gameId, url)).toBeNull()
+  })
+
+  it('没配图床时什么都不认', () => {
+    vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', '')
+    expect(gameScreenshotKeyFromUrl(10, `/${KEY}`)).toBeNull()
+  })
+
+  it('parseGameScreenshotKey: 只认截图对象的 key', () => {
+    expect(parseGameScreenshotKey(KEY)).toEqual({ gameId: 10 })
+    expect(parseGameScreenshotKey(`x/${KEY}`)).toBeNull()
+    expect(parseGameScreenshotKey(`${KEY}.bak`)).toBeNull()
+    expect(
+      parseGameScreenshotKey(`patch/10/banner/${UUID}/banner.avif`)
+    ).toBeNull()
+    expect(parseGameScreenshotKey('patch/10/resource/abc/f.zip')).toBeNull()
+  })
+
+  // 判「仍在使用」的一侧宁宽勿严
+  it('isGameScreenshotUrlOf: 不看主机, 去掉查询串与片段', () => {
+    expect(isGameScreenshotUrlOf(`${BED}/${KEY}`, KEY)).toBe(true)
+    expect(
+      isGameScreenshotUrlOf(`https://old-domain.example.test/${KEY}`, KEY)
+    ).toBe(true)
+    expect(isGameScreenshotUrlOf(`${BED}/${KEY}?v=2#top`, KEY)).toBe(true)
+    expect(
+      isGameScreenshotUrlOf(
+        `${BED}/patch/10/screenshot/1a2b3c4d-5e6f-4a8b-9c0d-0f8c8a8e3a3b.avif`,
+        KEY
+      )
+    ).toBe(false)
+    // patch/110 不得冒充 patch/10
+    expect(
+      isGameScreenshotUrlOf(`${BED}/patch/110/screenshot/${UUID}.avif`, KEY)
+    ).toBe(false)
+  })
+})
+
 describe('IMAGE_VERSION_DELETION_GRACE_MS', () => {
   it('不短于任何一个缓存 TTL', () => {
     const durations = Object.entries(cacheConfig).filter(([name]) =>

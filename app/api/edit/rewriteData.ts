@@ -37,6 +37,7 @@ export const getGalgameForRewrite = async (
       dlsiteCode: fields.dlsiteCode ?? ''
     },
     officialLink: fields.officialLink ?? '',
+    pvLink: fields.pvLink ?? '',
     tags: game.tag.map((relation) => relation.tag),
     baseFingerprint: galgameEditFingerprint(fields)
   }

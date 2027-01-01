@@ -50,3 +50,6 @@ export const KUN_GALGAME_RATING_PLAY_STATUS_MAP: Record<string, string> = {
   finished_all: '全线通关',
   dropped: '弃坑'
 }
+
+// 一个游戏最多几张截图。建档页的本地选图与 POST /api/game/screenshot 在 game 行锁下的复检同取这个数
+export const GAME_SCREENSHOT_LIMIT = 20

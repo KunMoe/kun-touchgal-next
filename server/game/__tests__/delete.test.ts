@@ -9,6 +9,7 @@ const {
   lockGameMock,
   findCommentsMock,
   findRatingsMock,
+  findScreenshotsMock,
   resourceDeleteMock,
   gameDeleteMock,
   deleteTasksMock,
@@ -29,6 +30,7 @@ const {
   lockGameMock: vi.fn(),
   findCommentsMock: vi.fn(),
   findRatingsMock: vi.fn(),
+  findScreenshotsMock: vi.fn(),
   resourceDeleteMock: vi.fn(),
   gameDeleteMock: vi.fn(),
   deleteTasksMock: vi.fn(),
@@ -46,6 +48,7 @@ const {
 const transactionClient = {
   game_comment: { all: findCommentsMock },
   game_rating: { all: findRatingsMock },
+  game_screenshot: { all: findScreenshotsMock },
   game_resource: {
     forUpdate: lockResourcesMock,
     // 读资源挂在事务客户端上: links 与清理 id 集在行锁下重读, 不用事务外快照
@@ -142,6 +145,7 @@ beforeEach(() => {
   ])
   findCommentsMock.mockResolvedValue([{ id: 11 }])
   findRatingsMock.mockResolvedValue([{ id: 21 }])
+  findScreenshotsMock.mockResolvedValue([])
   vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', BED)
   gameDeleteMock.mockResolvedValue({
     id: 7,
@@ -281,6 +285,30 @@ describe('deleteGameById', () => {
       ],
       {}
     )
+  })
+
+  // 截图行随 game 级联删除, 对象要趁行还在时入队; 从简介搬来的存量地址认不出 key, 不回收
+  it('enqueues the screenshot objects read under the game row lock, before the delete', async () => {
+    findScreenshotsMock.mockResolvedValue([
+      { id: 1, url: `${BED}/patch/7/screenshot/${UUID}.avif` },
+      { id: 2, url: `${BED}/uploads/20250425165854085.avif` }
+    ])
+
+    await expect(deleteGameById({ gameId: 7 }, admin)).resolves.toEqual({})
+
+    expect(findScreenshotsMock).toHaveBeenCalledWith({
+      where: { game_id: 7 },
+      select: { id: true, url: true },
+      orderBy: [{ id: 'asc' }]
+    })
+    expect(enqueueS3DeletionMock).toHaveBeenCalledWith(
+      kunTxDouble(transactionClient),
+      [`patch/7/screenshot/${UUID}.avif`]
+    )
+    const orderOf = (mock: typeof lockGameMock) =>
+      mock.mock.invocationCallOrder[0]
+    expect(orderOf(lockGameMock)).toBeLessThan(orderOf(findScreenshotsMock))
+    expect(orderOf(findScreenshotsMock)).toBeLessThan(orderOf(gameDeleteMock))
   })
 
   it('does not enqueue anything for a pointer outside the configured image bed', async () => {

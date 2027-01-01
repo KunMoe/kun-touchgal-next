@@ -3,12 +3,13 @@ paths:
   - 'components/kun/cropper/**'
   - 'components/edit/create/BannerImage.tsx'
   - 'components/edit/rewrite/RewriteGameBanner.tsx'
+  - 'components/edit/components/ScreenshotPicker.tsx'
   - 'app/api/edit/_upload.ts'
 ---
 
 # 封面编辑：裁剪与打码
 
-调用方是建档的 `components/edit/create/BannerImage.tsx` 与换封面的 `components/edit/rewrite/RewriteGameBanner.tsx`。封面在服务端怎样编码、存放与回收见 `images.md`；用户头像的裁剪是另一套（`components/settings/user/AvatarCropModal.tsx`），不归这里管。
+调用方是建档的 `components/edit/create/BannerImage.tsx`、换封面的 `components/edit/rewrite/RewriteGameBanner.tsx`，以及添加游戏截图的 `components/edit/components/ScreenshotPicker.tsx`（见 `game-info-modules.md`）。封面在服务端怎样编码、存放与回收见 `images.md`；用户头像的裁剪是另一套（`components/settings/user/AvatarCropModal.tsx`），不归这里管。
 
 ## 只有一个提交出口
 
@@ -16,6 +17,9 @@ paths:
 - 调用方成对写入：
   - `BannerImage` 有两个 localforage 键，写了一半就两个都删、抛错，弹窗提示并留着。
   - `RewriteGameBanner` 只持有一份 `KunImageEditResult`，请求恒带 `imageOriginal`。
+  - `ScreenshotPicker` 只取 `cropped`，成对给出的原图不用。
+- 选框的比例由 `aspect` 定：封面固定 16:9；截图传 `'free'`，不限比例，选框从整张图起，不动它就是不裁。导出尺寸仍由同一份 `BANNER_EDIT_LIMITS` 封顶。
+- 建档页的游戏截图不经弹窗：`components/edit/create/GameScreenshots.tsx` 把 `KunImageUploader` 选到的图交给 `render.ts` 的 `renderWholeImage`，产物与弹窗里不动「不限比例」的选框得到的 `cropped` 相同（同一个尺寸上限与编码阶梯），不画原图。
 - 打码弹窗的「完成」只把工作画布回灌为会话的新源（id 不变），不通知调用方。不要再给它加向外提交的回调：中间步骤就提交，封面与原图会不成对。
 - 裁剪在途时选框、缩放、旋转与打码入口都锁住。
 

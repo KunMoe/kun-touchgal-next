@@ -119,6 +119,7 @@ const makeInput = (banner: ArrayBuffer) => ({
   steamId: '',
   dlsiteCode: '',
   officialLink: '',
+  pvLink: '',
   dlsiteCircleName: '',
   dlsiteCircleLink: '',
   vndbTags: [],
@@ -348,8 +349,9 @@ describe('createGalgame', () => {
     expect(reserved).toBeLessThan(Math.min(...uploads))
     expect(Math.max(...uploads)).toBeLessThan(began)
     expect(gameCreateMock).toHaveBeenCalledTimes(1)
-    // 没填官方链接: 可空列存 NULL, 不存空串
+    // 没填官方链接与 PV 链接: 可空列存 NULL, 不存空串
     expect(gameCreateMock.mock.calls[0][0].data.official_link).toBeNull()
+    expect(gameCreateMock.mock.calls[0][0].data.pv_link).toBeNull()
     expect(uploadImageToS3Mock).toHaveBeenCalledTimes(3)
     expect(bannerDir()).toMatch(VERSION_DIR)
     expect(uploadImageToS3Mock.mock.calls.map(([key]) => key)).toEqual(
@@ -414,6 +416,19 @@ describe('createGalgame', () => {
 
     expect(gameCreateMock.mock.calls[0][0].data.official_link).toBe(
       'https://example.com/game'
+    )
+  }, 30000)
+
+  it('PV 视频链接去掉首尾空白后写进 game 行', async () => {
+    const image = await createPng(400, 300)
+
+    await createGalgame(
+      { ...makeInput(image), pvLink: ' https://example.com/pv.mp4 ' },
+      1
+    )
+
+    expect(gameCreateMock.mock.calls[0][0].data.pv_link).toBe(
+      'https://example.com/pv.mp4'
     )
   }, 30000)
 

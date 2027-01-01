@@ -14,6 +14,7 @@ import { useRouter } from '@bprogress/next/app'
 import { cn } from '~/utils/cn'
 import { normalizeStringArray } from '~/utils/normalizeStringArray'
 import { removeGameNameFromAlias } from '~/utils/removeGameNameFromAlias'
+import { clearScreenshotDraft, readScreenshotDraft } from './screenshotDraft'
 import type { Dispatch, SetStateAction } from 'react'
 import type { CreateGameRequestData } from '~/store/editStore'
 import { KunButton } from '~/components/ui/Button'
@@ -55,6 +56,8 @@ export const PublishButton = ({ setErrors, className }: Props) => {
         toast.error('未检测到预览图片')
         return
       }
+      // 截图草稿也在发请求之前读好: 游戏建成到跳转之间不再碰 localforage, 理由见下面的清理
+      const screenshots = await readScreenshotDraft()
 
       const sanitizedAlias = removeGameNameFromAlias(
         normalizeStringArray(data.alias),
@@ -102,6 +105,7 @@ export const PublishButton = ({ setErrors, className }: Props) => {
       formDataToSend.append('steamId', data.steamId)
       formDataToSend.append('dlsiteCode', data.dlsiteCode)
       formDataToSend.append('officialLink', data.officialLink)
+      formDataToSend.append('pvLink', data.pvLink)
       formDataToSend.append('dlsiteCircleName', data.dlsiteCircleName)
       formDataToSend.append('dlsiteCircleLink', data.dlsiteCircleLink)
       formDataToSend.append('vndbTags', JSON.stringify(data.vndbTags))
@@ -129,18 +133,49 @@ export const PublishButton = ({ setErrors, className }: Props) => {
       toast('正在发布中 ... 这可能需要 10s 左右的时间, 这取决于您的网络环境')
 
       const res = await kunFetchFormData('/edit', formDataToSend)
-      kunErrorHandler(res, async (value) => {
-        // kunErrorHandler 的回调签名是同步的 (res: T) => void, 不会被 await, 外层
-        // finally 会先于 await 之后的语句解禁按钮. 提示与跳转必须排在清理之前 ——
-        // 否则 localforage 失败(如 Safari 无痕)会让两者双双跳过, 用户停在原页无任何
-        // 反馈, 再点一次即重复创建
-        patchKunUser({ moemoepointDelta: POINT_RULES.galgamePublish.credit })
+      if (typeof res === 'string') {
+        kunErrorHandler(res, () => undefined)
+        return
+      }
+
+      // 游戏已经建成, 下面的每一步都留在 try 里、按钮保持在途: 截图要传几秒, 这期间解禁按钮,
+      // 再点一次就是重复创建
+      patchKunUser({ moemoepointDelta: POINT_RULES.galgamePublish.credit })
+
+      // 截图逐张传到新游戏名下 (建档请求带着封面与原图, 装不下它们)。传不上去的不拦跳转:
+      // 游戏已经在了, 缺的截图到游戏页面的「游戏截图」里补
+      let failedScreenshots = 0
+      if (screenshots.length) {
+        toast(`游戏已创建, 正在上传 ${screenshots.length} 张游戏截图 ...`)
+      }
+      for (const [index, image] of screenshots.entries()) {
+        const screenshotForm = new FormData()
+        screenshotForm.append('gameId', String(res.id))
+        screenshotForm.append('image', image)
+        const uploaded = await kunFetchFormData(
+          '/game/screenshot',
+          screenshotForm
+        )
+        if (typeof uploaded === 'string') {
+          failedScreenshots += 1
+          toast.error(`第 ${index + 1} 张游戏截图上传失败: ${uploaded}`)
+        }
+      }
+
+      // 提示与跳转必须排在清理之前 —— 否则 localforage 失败(如 Safari 无痕)会让两者双双跳过,
+      // 用户停在原页无任何反馈, 再点一次即重复创建
+      if (failedScreenshots) {
+        toast.error(
+          `发布完成, 但有 ${failedScreenshots} 张游戏截图没有传上去, 可以在游戏页面的「游戏截图」里补传`
+        )
+      } else {
         toast.success('发布完成, 正在为您跳转到资源介绍页面')
-        router.push(`/${value.uniqueId}`)
-        resetData()
-        await localforage.removeItem('kun-touchgal-banner')
-        await localforage.removeItem('kun-touchgal-banner-original')
-      })
+      }
+      router.push(`/${res.uniqueId}`)
+      resetData()
+      await localforage.removeItem('kun-touchgal-banner')
+      await localforage.removeItem('kun-touchgal-banner-original')
+      await clearScreenshotDraft()
     } catch (error) {
       errorReporter(error)
     } finally {

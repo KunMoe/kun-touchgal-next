@@ -107,6 +107,7 @@ const gameRow = {
   steam_id: null,
   dlsite_code: null,
   official_link: null as string | null,
+  pv_link: null as string | null,
   name: '测试游戏',
   introduction: '# intro',
   banner: 'https://example.com/banner.avif',
@@ -124,6 +125,7 @@ const gameRow = {
   rating_stat: null,
   user: { id: 1, name: 'kun', avatar: '' },
   alias: [{ name: 'alias-1' }],
+  screenshot: [] as { id: number; url: string }[],
   tag: [{ tag: { id: 1, name: 'tag-1', count: 1, alias: [] } }],
   company: [{ company: { id: 2, name: 'company-1', count: 1, alias: [] } }],
   favorite_count: 3,
@@ -470,6 +472,52 @@ describe('详情的 officialLink', () => {
 
     expect(fromSummary).toHaveProperty('officialLink', null)
     expect(fromPage?.game).toHaveProperty('officialLink', null)
+  })
+})
+
+describe('简介的截图与 PV', () => {
+  const screenshots = [
+    { id: 3, url: 'https://example.com/patch/7/screenshot/a.avif' },
+    { id: 5, url: 'https://example.com/uploads/b.avif' }
+  ]
+  const pvLink = 'https://example.com/pv.mp4'
+
+  it('取自 game_screenshot 的行与 pv_link 列, 回源与命中缓存一致', async () => {
+    findUniqueMock.mockResolvedValue({
+      ...gameRow,
+      screenshot: screenshots,
+      pv_link: pvLink
+    })
+
+    const miss = await getGamePageData(input, null)
+    const hit = await getGamePageData(input, null)
+
+    expect(findUniqueMock).toHaveBeenCalledTimes(1)
+    expect(miss?.intro).toMatchObject({ screenshots, pvLink })
+    expect(hit?.intro).toMatchObject({ screenshots, pvLink })
+  })
+
+  it('没有截图与 PV 的条目是空数组与 null', async () => {
+    const result = await getGamePageData(input, null)
+
+    expect(result?.intro).toMatchObject({ screenshots: [], pvLink: null })
+  })
+
+  // 简介键的版本段是渲染策略版本, 这次没有动: 发布之后的 300 秒里, 新构建会读到上一个构建
+  // 写下的条目
+  it('上一个构建写下的条目没有这两个键: 命中缓存时补成空数组与 null', async () => {
+    await getGamePageData(input, null)
+    const key = getGameIntroductionCacheKey(uniqueId)
+    const legacy = JSON.parse(kvStore.get(key)!) as Record<string, unknown>
+    delete legacy.screenshots
+    delete legacy.pvLink
+    kvStore.set(key, JSON.stringify(legacy))
+    findUniqueMock.mockClear()
+
+    const result = await getGamePageData(input, null)
+
+    expect(findUniqueMock).not.toHaveBeenCalled()
+    expect(result?.intro).toMatchObject({ screenshots: [], pvLink: null })
   })
 })
 

@@ -18,6 +18,7 @@ export interface GalgameEditFields {
   steamId: number | null
   dlsiteCode: string | null
   officialLink: string | null
+  pvLink: string | null
   // 顺序有含义 (第一个别名进详情页的 SEO 信息): 按 game_alias.id 升序, 即写入时的顺序
   alias: string[]
 }
@@ -36,6 +37,7 @@ interface GalgameEditInput extends GalgameExternalIdInput {
   contentLimit: string
   released: string
   officialLink: string
+  pvLink: string
   alias: readonly string[]
 }
 
@@ -54,6 +56,9 @@ export const normalizeGalgameExternalIds = (input: GalgameExternalIdInput) => ({
 // official_link 是可空列: 空串 (含只有空白的) 存 NULL
 export const normalizeOfficialLink = (value: string) => value.trim() || null
 
+// pv_link 同上
+export const normalizePvLink = (value: string) => value.trim() || null
+
 export const normalizeGalgameEditInput = (
   input: GalgameEditInput
 ): GalgameEditFields => ({
@@ -63,6 +68,7 @@ export const normalizeGalgameEditInput = (
   released: input.released,
   ...normalizeGalgameExternalIds(input),
   officialLink: normalizeOfficialLink(input.officialLink),
+  pvLink: normalizePvLink(input.pvLink),
   // game_alias 无 (game_id, name) 唯一约束, 库层挡不住批内重复, 在这里去重
   alias: normalizeStringArray(input.alias)
 })
@@ -79,7 +85,8 @@ const EDIT_COLUMNS = [
   'bangumi_id',
   'steam_id',
   'dlsite_code',
-  'official_link'
+  'official_link',
+  'pv_link'
 ] as const
 
 const aliasNamesInOrder = kunModels.game_alias.fragment((aliases) =>
@@ -120,6 +127,7 @@ export const galgameEditFieldsFromRow = (
   steamId: row.steam_id,
   dlsiteCode: row.dlsite_code,
   officialLink: row.official_link,
+  pvLink: row.pv_link,
   alias: row.alias.map((alias) => alias.name)
 })
 
@@ -127,7 +135,9 @@ export const galgameEditFieldsFromRow = (
 // 不用 game.updated: 它是 @updatedAt, 下载计数等无关写入也会推进。
 // officialLink 是后加的字段, 只在有值时追加在末尾: 没有官方链接的行, 指纹与加这一列之前的 10 元
 // 数组逐字节相同, 跨着那次发布开着的编辑页按旧指纹提交不会被判成冲突 (表单 store 不持久化,
-// 判冲突就是让人刷新、丢掉填了一半的内容)。多一个元素的数组与 10 元数组的 JSON 不会相同
+// 判冲突就是让人刷新、丢掉填了一半的内容)。多一个元素的数组与 10 元数组的 JSON 不会相同。
+// pvLink 是再后来加的, 同样只在有值时追加; 包成对象, 与它前面那个可有可无的 officialLink (裸字符串)
+// 分得开: 只有其中一个有值的两种行, 指纹不会相同
 export const galgameEditFingerprint = (fields: GalgameEditFields): string =>
   createHash('sha256')
     .update(
@@ -142,7 +152,8 @@ export const galgameEditFingerprint = (fields: GalgameEditFields): string =>
         fields.steamId,
         fields.dlsiteCode,
         fields.alias,
-        ...(fields.officialLink === null ? [] : [fields.officialLink])
+        ...(fields.officialLink === null ? [] : [fields.officialLink]),
+        ...(fields.pvLink === null ? [] : [{ pvLink: fields.pvLink }])
       ])
     )
     .digest('hex')

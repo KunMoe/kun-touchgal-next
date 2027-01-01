@@ -11,10 +11,10 @@ import { KunImageCropperModal } from './KunImageCropperModal'
 import { KunImageMosaicModal } from './KunImageMosaicModal'
 import { loadEditSource, releaseKunCanvas } from './render'
 import type { KunEditSource, KunImageEditResult } from './render'
-import type { KunAspect } from './types'
+import type { KunCropAspect } from './types'
 
 interface Props {
-  aspect?: KunAspect
+  aspect?: KunCropAspect
   description?: string
   // 预览由调用方受控: 它持有提交出去的那一份结果
   previewUrl?: string

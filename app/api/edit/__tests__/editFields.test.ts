@@ -19,6 +19,7 @@ const makeInput = () => ({
   steamId: '654321',
   dlsiteCode: 'RJ123456',
   officialLink: '',
+  pvLink: '',
   alias: ['别名一', '别名二']
 })
 
@@ -58,6 +59,7 @@ const rowAfterSaving = (input: ReturnType<typeof makeInput>) => {
     steam_id: saved.steamId,
     dlsite_code: saved.dlsiteCode,
     official_link: saved.officialLink,
+    pv_link: saved.pvLink,
     alias: saved.alias.map((name) => ({ name }))
   }
 }
@@ -116,6 +118,17 @@ describe('normalizeGalgameEditInput', () => {
     expect(linkOf('')).toBeNull()
     expect(linkOf('   ')).toBeNull()
   })
+
+  it('PV 视频链接去掉首尾空白, 空串与只有空白的存 NULL', () => {
+    const linkOf = (pvLink: string) =>
+      normalizeGalgameEditInput({ ...makeInput(), pvLink }).pvLink
+
+    expect(linkOf(' https://example.com/pv.mp4 ')).toBe(
+      'https://example.com/pv.mp4'
+    )
+    expect(linkOf('')).toBeNull()
+    expect(linkOf('   ')).toBeNull()
+  })
 })
 
 describe('galgameEditFingerprint', () => {
@@ -137,6 +150,7 @@ describe('galgameEditFingerprint', () => {
     ['steamId', { steamId: '' }],
     ['dlsiteCode', { dlsiteCode: 'VJ012345' }],
     ['officialLink', { officialLink: 'https://example.com/game' }],
+    ['pvLink', { pvLink: 'https://example.com/pv.mp4' }],
     ['alias', { alias: ['别名一'] }]
   ])('%s 变了指纹就变', (_, changed) => {
     expect(fingerprintOfInput({ ...makeInput(), ...changed })).not.toBe(
@@ -217,6 +231,58 @@ describe('加 official_link 之后的指纹', () => {
   })
 })
 
+// pvLink 是再后来加的字段, 与 officialLink 同样只在有值时进指纹
+describe('加 pv_link 之后的指纹', () => {
+  const fingerprintWith = (links: { officialLink?: string; pvLink?: string }) =>
+    fingerprintOfInput({ ...makeInput(), ...links })
+
+  it('没有 PV 链接的条目, 指纹与加这一列之前逐字节相同', () => {
+    const fields = normalizeGalgameEditInput({
+      ...makeInput(),
+      officialLink: 'https://example.com/game'
+    })
+
+    expect(fields.pvLink).toBeNull()
+    // 加 pv_link 之前的算法: 10 个字段, 有官方链接时追加在末尾
+    expect(galgameEditFingerprint(fields)).toBe(
+      createHash('sha256')
+        .update(
+          JSON.stringify([
+            fields.name,
+            fields.introduction,
+            fields.contentLimit,
+            fields.released,
+            fields.vndbId,
+            fields.vndbRelationId,
+            fields.bangumiId,
+            fields.steamId,
+            fields.dlsiteCode,
+            fields.alias,
+            fields.officialLink
+          ])
+        )
+        .digest('hex')
+    )
+    expect(fingerprintWith({})).toBe(
+      fingerprintBeforeOfficialLink(normalizeGalgameEditInput(makeInput()))
+    )
+  })
+
+  it('PV 链接不同指纹也不同', () => {
+    expect(fingerprintWith({ pvLink: 'https://example.com/a.mp4' })).not.toBe(
+      fingerprintWith({ pvLink: 'https://example.com/b.mp4' })
+    )
+  })
+
+  it('同一个地址填在官方链接里与填在 PV 链接里, 指纹不同', () => {
+    const link = 'https://example.com/same'
+
+    expect(fingerprintWith({ officialLink: link })).not.toBe(
+      fingerprintWith({ pvLink: link })
+    )
+  })
+})
+
 // 重试放行靠的是这条: 一次保存落库之后, 库里读出来的值与那次提交的规范化结果指纹相同
 describe('库里的行与提交值的指纹', () => {
   it('保存之后回读的行与那次提交的指纹相同', () => {
@@ -226,6 +292,7 @@ describe('库里的行与提交值的指纹', () => {
       vndbId: 'V19658',
       steamId: '',
       officialLink: ' https://example.com/game ',
+      pvLink: ' https://example.com/pv.mp4 ',
       alias: ['别名一', '别名一', ' 别名二']
     }
 

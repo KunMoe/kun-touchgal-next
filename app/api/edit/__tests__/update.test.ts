@@ -83,6 +83,7 @@ const makeStoredRow = () => ({
   steam_id: null as number | null,
   dlsite_code: null as string | null,
   official_link: null as string | null,
+  pv_link: null as string | null,
   alias: [{ name: '旧别名' }]
 })
 
@@ -98,6 +99,7 @@ const makeInput = () => ({
   steamId: '',
   dlsiteCode: '',
   officialLink: '' as string | undefined,
+  pvLink: '' as string | undefined,
   dlsiteCircleName: '',
   dlsiteCircleLink: '',
   vndbTags: [],
@@ -125,6 +127,7 @@ const storedRowAfter = (input: ReturnType<typeof makeInput>) => ({
   content_limit: input.contentLimit,
   released: input.released ?? makeStoredRow().released,
   official_link: input.officialLink || makeStoredRow().official_link,
+  pv_link: input.pvLink || makeStoredRow().pv_link,
   alias: input.alias.map((name) => ({ name }))
 })
 
@@ -421,7 +424,8 @@ describe('updateGalgame', () => {
         vndbId: ' V19658 ',
         dlsiteCode: 'rj123456',
         bangumiId: '123456',
-        officialLink: ' https://example.com/game '
+        officialLink: ' https://example.com/game ',
+        pvLink: ' https://example.com/pv.mp4 '
       },
       1
     )
@@ -436,6 +440,7 @@ describe('updateGalgame', () => {
         steam_id: null,
         dlsite_code: 'RJ123456',
         official_link: 'https://example.com/game',
+        pv_link: 'https://example.com/pv.mp4',
         introduction: '这是一段足够长的游戏介绍文本',
         content_limit: 'sfw',
         released: '2026-01-01'
@@ -492,6 +497,49 @@ describe('updateGalgame', () => {
     expect(res).toEqual({})
     expect(gameUpdateMock.mock.calls[0][0].data.official_link).toBeNull()
   })
+
+  // 与 officialLink 同一条规则: 旧页面的请求体里没有 pvLink
+  it('pvLink 缺省时不动库里的值, 也不因此被判成冲突', async () => {
+    const stored = {
+      ...makeStoredRow(),
+      pv_link: 'https://example.com/pv.mp4'
+    }
+    storedGameFindUniqueMock.mockResolvedValue(stored)
+
+    const res = await updateGalgame(
+      {
+        ...makeInput(),
+        pvLink: undefined,
+        baseFingerprint: fingerprintOf(stored)
+      },
+      1
+    )
+
+    expect(res).toEqual({})
+    expect(gameUpdateMock.mock.calls[0][0].data.pv_link).toBe(
+      'https://example.com/pv.mp4'
+    )
+  })
+
+  it('pvLink 提交空串即清空: 库里写 NULL', async () => {
+    const stored = {
+      ...makeStoredRow(),
+      pv_link: 'https://example.com/pv.mp4'
+    }
+    storedGameFindUniqueMock.mockResolvedValue(stored)
+
+    const res = await updateGalgame(
+      {
+        ...makeInput(),
+        pvLink: '',
+        baseFingerprint: fingerprintOf(stored)
+      },
+      1
+    )
+
+    expect(res).toEqual({})
+    expect(gameUpdateMock.mock.calls[0][0].data.pv_link).toBeNull()
+  })
 })
 
 describe('updateGalgame 的编辑并发令牌', () => {
@@ -519,6 +567,7 @@ describe('updateGalgame 的编辑并发令牌', () => {
     ['发售日期', { released: '2024-01-01' }],
     ['外部 ID', { steam_id: 654321 }],
     ['官方链接', { official_link: 'https://example.com/game' }],
+    ['PV 链接', { pv_link: 'https://example.com/pv.mp4' }],
     ['别名', { alias: [{ name: '别名甲' }] }],
     ['别名顺序', { alias: [{ name: '别名乙' }, { name: '别名甲' }] }]
   ])(

@@ -2,8 +2,9 @@
 paths:
   - 'components/kun/milkdown/plugins/components/video/**'
   - 'components/kun/milkdown/plugins/components/__tests__/videoVendorContract.test.ts'
-  - 'components/game/introduction/IntroductionTab.tsx'
+  - 'components/game/introduction/{IntroductionTab,Pv,LazyVideoPlayer}.tsx'
   - 'server/render/remarkKunVideo.ts'
+  - 'constants/video.ts'
   - 'store/videoPlayerStore.ts'
   - 'styles/video-player.css'
   - 'styles/prose.css'
@@ -11,7 +12,7 @@ paths:
   - 'styles/__tests__/video-player-reset.test.ts'
 ---
 
-# 视频播放器（简介里的 `::kun-video`）
+# 视频播放器（简介里的 `::kun-video` 与作品页的「PV鉴赏」）
 
 只有一个组件：`components/kun/milkdown/plugins/components/video/KunVideoPlayer.tsx`，发布页与简介编辑器共用，底下是 Video.js 10（`@videojs/react`）的 Neutral 皮肤。
 
@@ -38,6 +39,7 @@ paths:
 - 外壳的 `tabindex` 改成 -1，不要删掉：删掉焦点会落回 body，再接时浏览器当成键盘聚焦、画出焦点环。
 - 播放器接手后，外壳的 `cursor` 与 `overflow` 由 `styles/video-player.css` 交还；编辑器节点的外壳也不写 `overflow-hidden`（会把画在外面的焦点环裁掉）。
 - 分块取回来之前显示转圈。之后的缓冲、出错、被浏览器拦下的自动播放都由皮肤自己表示，不要再包一层「就绪」状态。
+- 「PV鉴赏」模块（`components/game/introduction/Pv.tsx`，数据是 `game.pv_link`）是同一套做法的 React 版：占位的外壳在换上播放器前后是同一个 `div`，点开之后只把 `tabindex` 改成 -1，不要换成另一个元素。播放键的图形两处都取 `constants/video.ts`；作品页上的 `dynamic()` 只在 `LazyVideoPlayer.tsx` 一处。
 
 ## 加载、卸载与音量
 
@@ -55,7 +57,7 @@ paths:
 
 没有 DOM 测试层。升级 `@videojs/react` 或改上面这几处之后，在 `next dev` 与生产构建上各走一遍：
 
-- 简介页点占位即起播，控件是中文。
+- 简介页点占位即起播，控件是中文；「PV鉴赏」的占位同样走一遍下面三项。
 - 按空格暂停而页面不滚，方向键调音量。
 - Tab 到占位有焦点环，回车激活后焦点环在播放器上。
 - 刷新后音量与静音沿用。

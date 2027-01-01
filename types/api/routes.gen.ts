@@ -86,6 +86,7 @@ import type * as r_game_resource_download from '~/app/api/game/resource/download
 import type * as r_game_resource_like from '~/app/api/game/resource/like/route'
 import type * as r_game_resource from '~/app/api/game/resource/route'
 import type * as r_game from '~/app/api/game/route'
+import type * as r_game_screenshot from '~/app/api/game/screenshot/route'
 import type * as r_health from '~/app/api/health/route'
 import type * as r_home_random from '~/app/api/home/random/route'
 import type * as r_home from '~/app/api/home/route'
@@ -229,6 +230,7 @@ export interface KunApiRouteModules {
   '/game/resource/like': typeof r_game_resource_like
   '/game/resource': typeof r_game_resource
   '/game': typeof r_game
+  '/game/screenshot': typeof r_game_screenshot
   '/health': typeof r_health
   '/home/random': typeof r_home_random
   '/home': typeof r_home

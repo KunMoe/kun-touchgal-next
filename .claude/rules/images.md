@@ -1,7 +1,7 @@
 ---
 paths:
   - 'server/image/**'
-  - 'server/storage/{imageObjects,gameBanner,references}.ts'
+  - 'server/storage/{imageObjects,gameBanner,gameScreenshot,references}.ts'
   - 'server/storage/__tests__/{imageObjects,gameBanner}.test.ts'
   - 'utils/imageVariant.ts'
   - 'validations/file.ts'
@@ -11,6 +11,7 @@ paths:
   - 'components/game/resource-detail/GalgameSummaryCard.tsx'
   - 'app/api/edit/{_upload,create}.ts'
   - 'app/api/game/banner/**'
+  - 'app/api/game/screenshot/**'
   - 'app/api/user/image/**'
   - 'app/api/user/setting/_upload.ts'
   - 'app/api/user/setting/avatar/**'
@@ -26,9 +27,11 @@ paths:
 
 ## key 与地址
 
-- 图片对象（头像、封面、编辑器图床）的 S3 key 与公开地址只在 `server/storage/imageObjects.ts` 拼。页面上的变体地址（列表的卡片图与小图、灯箱大图、个人主页大头像）只经 `utils/imageVariant.ts` 推。
+- 图片对象（头像、封面、游戏截图、编辑器图床）的 S3 key 与公开地址只在 `server/storage/imageObjects.ts` 拼。页面上的变体地址（列表的卡片图与小图、灯箱大图、个人主页大头像）只经 `utils/imageVariant.ts` 推。
 - 版本放在路径段，不要挪进查询串：变体地址按文件名结尾替换得出。
 - 给封面加新变体要同时改 `imageObjects.ts` 的 `gameBannerKeysIn` 与 `GAME_BANNER_KEY`，漏了就是没人回收的对象。
+
+- 游戏截图一张图一个对象 `patch/{id}/screenshot/{uuid}.avif`，`game_screenshot.url` 存它的公开地址，没有变体。回收端只认配置的图床下、路径严格是本游戏截图的地址（`gameScreenshotKeyFromUrl`）；从简介搬来的存量是更早的图床目录或外站地址，认不出、不回收。删除前的在用判定在 `references.ts` 的截图分支，同样不看主机。增删的流程见 `game-info-modules.md`。
 
 ## 卡片与列表上的封面
 

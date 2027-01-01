@@ -123,6 +123,8 @@ PUT /api/game/resource                                   user
 DELETE /api/game/resource                                user
 GET /api/game                                            optional
 DELETE /api/game                                         user capability=galgame.delete audit=game.delete
+POST /api/game/screenshot                                user capability=galgame.rewrite form maxBytes=KUN_BODY_BUDGET.image
+DELETE /api/game/screenshot                              user capability=galgame.rewrite
 GET /api/health                                          public
 GET /api/home/random                                     optional
 GET /api/home                                            optional

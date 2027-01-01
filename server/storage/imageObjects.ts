@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'crypto'
 import { kunServerEnv } from '~/config/env.server'
 import { GAME_OBJECT_DIR } from '~/server/storage/gameObjectDir'
 
-// 图片对象 (头像、封面、编辑器图床) 的 S3 key 布局只在这里定义。资源文件不归这里: 它的 key 落在
+// 图片对象 (头像、封面、游戏截图、编辑器图床) 的 S3 key 布局只在这里定义。资源文件不归这里: 它的 key 落在
 // game_resource_link.s3_key, 由 server/storage/stagedUpload.ts 生成
 
 // 头像正式 S3 key 的唯一定义处 (发布位置, 每用户固定); 审核暂存 key 见
@@ -125,3 +125,41 @@ export const parseGameBannerKey = (key: string) => {
 // 算在用), 去掉查询串与片段
 export const isGameBannerPointerIn = (pointer: string, dir: string) =>
   pointer.split(/[?#]/)[0].endsWith(`/${dir}/banner.avif`)
+
+// 游戏截图: 一张图一个对象, game_screenshot.url 存它的公开地址。key 带随机段, 每次上传都是没人引用过、
+// 也没人入过删除队列的新 key (server/storage/references.ts 的写入不变量); 行只增删、不改指向
+const GAME_SCREENSHOT_KEY = new RegExp(
+  `^${GAME_OBJECT_DIR}/(\\d+)/screenshot/${UUID}\\.avif$`
+)
+
+export const newGameScreenshotObject = (gameId: number) => {
+  const key = `${GAME_OBJECT_DIR}/${gameId}/screenshot/${randomUUID()}.avif`
+  return { key, url: imageUrlOfKey(key) }
+}
+
+export type GameScreenshotObject = ReturnType<typeof newGameScreenshotObject>
+
+// 出箱里的 key 是不是某张截图的对象: 返回游戏 id, 供删除前的引用判定点查它的截图行
+export const parseGameScreenshotKey = (key: string) => {
+  const match = GAME_SCREENSHOT_KEY.exec(key)
+  return match ? { gameId: Number(match[1]) } : null
+}
+
+// 截图地址所指的对象 key, 用来回收。与封面指针同样从严: 只认「配置的图床前缀 + /」开头、路径严格是
+// 本游戏截图的地址。从简介搬来的存量 (更早的图床目录 uploads/、外站地址) 返回 null: 那些对象
+// 不是按游戏存的, 可能还被别处引用, 不回收
+export const gameScreenshotKeyFromUrl = (
+  gameId: number,
+  url: string
+): string | null => {
+  const bed = imageBedUrl()
+  if (!bed || !url.startsWith(`${bed}/`)) {
+    return null
+  }
+  const key = url.slice(bed.length + 1)
+  return parseGameScreenshotKey(key)?.gameId === gameId ? key : null
+}
+
+// 截图行的地址是否指向这个对象。判「仍在使用」的一侧, 与封面同样宁宽勿严: 不看主机, 去掉查询串与片段
+export const isGameScreenshotUrlOf = (url: string, key: string) =>
+  url.split(/[?#]/)[0].endsWith(`/${key}`)

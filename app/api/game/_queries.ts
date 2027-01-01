@@ -10,6 +10,11 @@ const gameAliasSelect = kunModels.game_alias.fragment((aliases) =>
   aliases.select('name')
 )
 
+// 与 server/storage/gameScreenshot.ts 的 listGameScreenshots 同一份字段与顺序
+const gameScreenshotSelect = kunModels.game_screenshot.fragment((screenshots) =>
+  screenshots.select('id', 'url').orderBy((screenshot) => screenshot.id.asc())
+)
+
 const gameTagNameSelect = kunModels.game_tag_relation.fragment((links) =>
   links.select('id').include('tag', (tag) => kunRequired(tag.select('name')))
 )
@@ -56,6 +61,7 @@ export const getGamePageContentByUniqueId = async (uniqueId: string) =>
     .include('tag', gameTagDetailSelect)
     .include('company', gameCompanyDetailSelect)
     .include('alias', gameAliasSelect)
+    .include('screenshot', gameScreenshotSelect)
     .include('rating_stat')
     .first()
 

@@ -65,6 +65,16 @@ export const officialLinkSchema = z
     message: '官方购买链接须为 http(s) 开头的完整网址'
   })
 
+// game.pv_link 是 VarChar(1007)。空串即没有; 填了就必须是带主机的 http(s) 地址: 作品页「PV鉴赏」的
+// 播放器把它当视频文件直接取。一次性脚本 migration/introSections 也拿它判简介里的视频地址存不存得进这一列
+export const pvLinkSchema = z
+  .string()
+  .trim()
+  .max(1007, { message: 'PV 视频链接最多 1007 个字符' })
+  .refine((value) => !value || kunWebUrlSchema.safeParse(value).success, {
+    message: 'PV 视频链接须为 http(s) 开头的完整网址'
+  })
+
 const optionalCircleField = z.string().max(500).optional().default('')
 
 const optionalStringArray = z
@@ -98,6 +108,8 @@ export const gameCreateSchema = z.object({
   dlsiteCode: optionalDlsiteCode,
   // 发布前打开的建档页不带这个字段
   officialLink: officialLinkSchema.optional().default(''),
+  // 同上
+  pvLink: pvLinkSchema.optional().default(''),
   dlsiteCircleName: optionalCircleField,
   dlsiteCircleLink: optionalCircleField,
   vndbTags: optionalStringArray,
@@ -141,6 +153,8 @@ export const gameUpdateSchema = z.object({
   dlsiteCode: optionalDlsiteCode,
   // 缺省即不动 (同 released): 发布前打开的编辑页不带这个字段, 不能因此把已存的链接清掉
   officialLink: officialLinkSchema.optional(),
+  // 同上: 缺省即不动
+  pvLink: pvLinkSchema.optional(),
   dlsiteCircleName: optionalCircleField,
   dlsiteCircleLink: optionalCircleField,
   vndbTags: z.array(z.string()).optional().default([]),

@@ -81,6 +81,9 @@ export const GameHeaderTabs = ({ id, vndbId, uid, intro }: GameHeaderProps) => {
     () => new Set([selected])
   )
   const [targets, setTargets] = useState(() => readGameTabTargets(searchParams))
+  // 截图列表放在这里而不是简介页签里: 简介切走即卸载, 管理弹窗里增删的结果要留到切回来。
+  // setScreenshots 的引用稳定, 不击穿简介页签的 memo
+  const [screenshots, setScreenshots] = useState(intro.screenshots)
   // 首次渲染就落在资源 tab 时, 面板还只是 256px 的懒加载占位: 此时滚动会因页面
   // 不够长停在半路, 之后「占位 → spinner → 列表」又会推动已滚进视口的页脚.
   // 改为列表渲染完成后再滚; 带 resourceId 时 ResourceTabs 随后会改滚到对应卡片
@@ -208,7 +211,13 @@ export const GameHeaderTabs = ({ id, vndbId, uid, intro }: GameHeaderProps) => {
       >
         <Tab key="introduction" title="游戏信息" className="p-0 min-w-20">
           {selected === 'introduction' && (
-            <IntroductionTab intro={intro} gameId={Number(id)} uid={uid} />
+            <IntroductionTab
+              intro={intro}
+              gameId={Number(id)}
+              uid={uid}
+              screenshots={screenshots}
+              onScreenshotsChange={setScreenshots}
+            />
           )}
         </Tab>
 

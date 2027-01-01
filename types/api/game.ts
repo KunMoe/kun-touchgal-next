@@ -53,13 +53,23 @@ export interface GameRatingSummary {
   }
 }
 
+// 作品页「游戏截图」模块的一张图: url 是公开地址, 按 id 升序显示
+export interface GameScreenshot {
+  id: number
+  url: string
+}
+
 export interface GameIntroduction {
   vndbId: string | null
   vndbRelationId?: string | null
   bangumiId?: number | null
   steamId?: number | null
   dlsiteCode?: string | null
+  // 只有「游戏介绍」正文; 截图与 PV 是下面两个字段, 各自一个模块
   introduction: KunSafeHtml
+  screenshots: GameScreenshot[]
+  // PV 视频文件的地址, 没有时为 null
+  pvLink: string | null
   released: string
   alias: string[]
   tag: Tag[]

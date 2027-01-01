@@ -163,7 +163,7 @@ export const renderEditResult = async (
       ctx.setTransform(...cropTransform(region, natural, scale, rotate))
       ctx.drawImage(drawable, 0, 0, natural.width, natural.height)
     },
-    (canvas) => encodeWithinBudget(canvas, limits.croppedMaxBytes, '封面')
+    (canvas) => encodeWithinBudget(canvas, limits.croppedMaxBytes, '图片')
   )
 
   const originalSize = fitWithin(natural, {
@@ -178,4 +178,25 @@ export const renderEditResult = async (
   )
 
   return { cropped, original }
+}
+
+// 不开裁剪弹窗, 把整张图直接编码 (建档页的游戏截图): 产物与弹窗里不动「不限比例」的选框得到的 cropped
+// 相同, 同一个尺寸上限、同一条编码阶梯。不画成对的原图: 调用方只要这一张, 原图的体积预算也不该让它失败
+export const renderWholeImage = async (
+  url: string,
+  limits: KunBannerEditLimits
+): Promise<Blob> => {
+  // 不是编辑会话, id 用不上
+  const { drawable, natural } = await loadEditSource(url, 0)
+  const size = resolveCropRegion(
+    { unit: '%', x: 0, y: 0, width: 100, height: 100 },
+    natural,
+    limits.cropped
+  )
+
+  return drawAndEncode(
+    size,
+    (ctx) => ctx.drawImage(drawable, 0, 0, size.width, size.height),
+    (canvas) => encodeWithinBudget(canvas, limits.croppedMaxBytes, '图片')
+  )
 }

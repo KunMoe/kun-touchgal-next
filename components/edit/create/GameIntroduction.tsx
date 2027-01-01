@@ -19,7 +19,9 @@ export const GameIntroduction = ({ errors }: Props) => {
     <div className="space-y-2">
       <h2 className="text-xl">游戏介绍 (必须)</h2>
       <p className="text-sm text-default-500">
-        游戏介绍涉及页面的 SEO, 建议填写 100 字以上
+        游戏介绍涉及页面的 SEO, 建议填写 100 字以上。这里只写介绍正文,
+        不必再写「游戏介绍」「游戏截图」「PV鉴赏」这几个标题: 截图与 PV
+        在下面单独填写
       </p>
       {errors && <p className="text-xs text-danger-500">{errors}</p>}
 

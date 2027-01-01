@@ -9,6 +9,7 @@ import { purgeContentDerivatives } from '~/server/content/derivatives'
 import { queueSearchRemove, enqueueSearchOutbox } from '~/server/search/sync'
 import { kickS3DeletionDrain } from '~/server/storage/s3Outbox'
 import { enqueueGameBannerDeletion } from '~/server/storage/gameBanner'
+import { enqueueGameScreenshotDeletions } from '~/server/storage/gameScreenshot'
 import { recordAdminAudit } from '~/server/audit/adminAudit'
 import type { KunActor } from '~/constants/role'
 import type { ResourceStatus } from '~/constants/contentStatus'
@@ -81,6 +82,10 @@ export const deleteGameById = async (
           .select('id')
           .all()
       ])
+
+      // 截图行随 game 级联删除, 对象要趁行还在时入删除写出箱。排在 game 行的 FOR UPDATE 之后:
+      // 加截图要先拿 game 行锁, 此刻读到的就是全部
+      await enqueueGameScreenshotDeletions(prisma, gameId)
 
       // delete 是单条 DELETE … RETURNING: 返回的 banner 就是删除那一刻的指针 (换封面在同一行锁下
       // 改它, 不会漏掉并发换上的新版本)

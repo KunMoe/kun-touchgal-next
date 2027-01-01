@@ -47,6 +47,7 @@ TouchGal（`kun-touchgal-next`）是一个基于 Next.js 16 App Router 的 Galga
   - [resource-taxonomy.md](.claude/rules/resource-taxonomy.md)：给资源类型、语言、平台加删值
   - [game-links.md](.claude/rules/game-links.md)：拼或解析作品页深链、站内信链接
   - [purchase-links.md](.claude/rules/purchase-links.md)：改「购买」菜单或 DLsite 推广设置
+  - [game-info-modules.md](.claude/rules/game-info-modules.md)：改作品页的游戏介绍 / 游戏截图 / PV鉴赏三个模块，截图的上传与删除
 - 前端
   - [ui-usage.md](.claude/rules/ui-usage.md)：写或改任何组件、页面的调用点
   - [api-contract.md](.claude/rules/api-contract.md)：前端调内部 API，或改出入参推导

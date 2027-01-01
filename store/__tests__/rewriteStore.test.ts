@@ -23,6 +23,7 @@ const createInitial = (
     dlsiteCode: 'RJ01405813'
   },
   officialLink: 'https://example.com/game',
+  pvLink: 'https://example.com/pv.mp4',
   tags: [
     { id: 11, name: '纯爱' },
     { id: 12, name: '治愈，催泪' }
@@ -49,7 +50,8 @@ describe('createRewriteFormStore', () => {
       bangumiId: '172612',
       steamId: '',
       dlsiteCode: 'RJ01405813',
-      officialLink: 'https://example.com/game'
+      officialLink: 'https://example.com/game',
+      pvLink: 'https://example.com/pv.mp4'
     })
   })
 
