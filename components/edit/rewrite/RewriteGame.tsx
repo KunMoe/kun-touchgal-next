@@ -209,7 +209,8 @@ export const RewriteGame = ({ initial, canEditBanner }: Props) => {
           {
             id: 'section-banner',
             label: '封面图片',
-            icon: <ImageIcon className="size-4" />
+            icon: <ImageIcon className="size-4" />,
+            badge: bannerPending ? '待替换' : undefined
           }
         ]
       : []),
@@ -223,7 +224,8 @@ export const RewriteGame = ({ initial, canEditBanner }: Props) => {
       id: 'section-media',
       label: '图片与视频',
       icon: <Clapperboard className="size-4" />,
-      hasError: Boolean(errors.pvLink)
+      hasError: Boolean(errors.pvLink),
+      badge: screenshotsPending ? `${screenshotChangeCount} 改动` : undefined
     },
     {
       id: 'section-taxonomy',
