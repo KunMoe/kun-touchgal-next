@@ -7,15 +7,19 @@ import { lockGameRows } from '~/server/db/locks'
 import { recordKunChanges } from '~/server/cache/publish'
 import { GAME_SCREENSHOT_LIMIT } from '~/constants/galgame'
 import { enqueueS3Deletion, kickS3DeletionDrain } from './s3Outbox'
-import {
-  gameScreenshotKeyFromUrl,
-  newGameScreenshotObject
-} from './imageObjects'
-import type { GameScreenshotObject } from './imageObjects'
+import { gameScreenshotKeysFromUrl, newGameScreenshotSet } from './imageObjects'
+import type { GameScreenshotSet } from './imageObjects'
 import type { GameScreenshot } from '~/types/api/game'
 
-// 游戏截图的增删。一张截图是 game_screenshot 的一行加 (本站上传的) 一个 S3 对象, 行只增删、不改指向。
+// 游戏截图的增删。一张截图是 game_screenshot 的一行加 (本站上传的) 一组 S3 对象: 点开灯箱看的大图与
+// 页面上截图格子里显示的小图, 行的 url 指大图 (key 见 server/storage/imageObjects.ts)。行只增删、不改指向。
 // 与换封面同一个次序: 事务之外先把对象写好, 事务里只建行; 没有提交的对象经删除写出箱回收
+
+// app/api/game/screenshot/_upload.ts 编好的两份 AVIF
+export interface EncodedGameScreenshot {
+  screenshot: Buffer
+  miniScreenshot: Buffer
+}
 
 // 作品页与写接口的应答读同一份: 按 id 升序, 即上传的先后
 export const listGameScreenshots = async (
@@ -30,15 +34,31 @@ export const listGameScreenshots = async (
 
 // 经出箱而不是直接删: drain 删之前按 game_screenshot 再判一次在不在用 (references.ts), commit 结果不确定、
 // 行其实已经落库时不会删错
-const recycleObject = async (object: GameScreenshotObject) => {
-  await enqueueS3Deletion(prisma, [object.key])
+const recycleSet = async (set: GameScreenshotSet) => {
+  await enqueueS3Deletion(prisma, Object.values(set.keys))
   kickS3DeletionDrain()
 }
 
-// image: app/api/game/screenshot/_upload.ts 编好的 AVIF。成功时返回这个游戏现在的全部截图
+// 等两个对象都写完 (成功或失败) 才返回: 一个失败就立刻抛的话, 另一个还在路上的写入可能落在调用方的
+// 回收之后, 留下没人回收的对象
+const putGameScreenshotSet = async (
+  encoded: EncodedGameScreenshot,
+  set: GameScreenshotSet
+) => {
+  const results = await Promise.allSettled([
+    uploadImageToS3(set.keys.full, encoded.screenshot, 'image/avif'),
+    uploadImageToS3(set.keys.mini, encoded.miniScreenshot, 'image/avif')
+  ])
+  const failed = results.find((result) => result.status === 'rejected')
+  if (failed) {
+    throw failed.reason
+  }
+}
+
+// 成功时返回这个游戏现在的全部截图
 export const addGameScreenshot = async (
   gameId: number,
-  image: Buffer
+  encoded: EncodedGameScreenshot
 ): Promise<{ screenshots: GameScreenshot[] } | string> => {
   const game = await prisma.orm.public.game
     .where({ id: gameId })
@@ -48,15 +68,15 @@ export const addGameScreenshot = async (
     return '这个 Galgame 不存在'
   }
 
-  const object = newGameScreenshotObject(gameId)
+  const set = newGameScreenshotSet(gameId)
   try {
-    await uploadImageToS3(object.key, image, 'image/avif')
+    await putGameScreenshotSet(encoded, set)
   } catch (error) {
-    // 应答丢了的 PUT 可能其实写成了。这里还没有事务替它清理, 就地回收再抛
-    await recycleObject(object).catch((cleanupError) =>
+    // 另一个对象可能已经写成, 应答丢了的 PUT 也可能其实写成了。这里还没有事务替它清理, 整组就地回收再抛
+    await recycleSet(set).catch((cleanupError) =>
       kunLog(
         'screenshot.recycle_enqueue_failed',
-        { gameId, key: object.key },
+        { gameId, keys: Object.values(set.keys).join(',') },
         cleanupError
       )
     )
@@ -77,7 +97,7 @@ export const addGameScreenshot = async (
 
       const created = await tx.orm.public.game_screenshot.create({
         game_id: gameId,
-        url: object.url
+        url: set.url
       })
       recordKunChanges(ctx, [
         { kind: 'game', gameId, uniqueId: game.unique_id }
@@ -87,15 +107,15 @@ export const addGameScreenshot = async (
       }
     },
     {
-      // 对象在事务开始之前就已上传: 没有提交 (张数已满、游戏被删、连事务没开起来) 时回收
-      onRollback: () => recycleObject(object),
+      // 两个对象在事务开始之前就已上传: 没有提交 (张数已满、游戏被删、连事务没开起来) 时回收
+      onRollback: () => recycleSet(set),
       violations: { foreignKey: '这个 Galgame 不存在' }
     }
   )
 }
 
-// 删掉一张截图, 对象随行删除入删除写出箱、提交后立即回收 (不留宽限期: 删截图常常是撤下不合适的图)。
-// 从简介搬来的存量地址认不出 key, 只删行。成功时返回这个游戏剩下的全部截图
+// 删掉一张截图, 它的对象 (大图与小图) 随行删除入删除写出箱、提交后立即回收 (不留宽限期: 删截图常常是
+// 撤下不合适的图)。从简介搬来的存量地址认不出 key, 只删行。成功时返回这个游戏剩下的全部截图
 export const removeGameScreenshot = async (
   gameId: number,
   screenshotId: number
@@ -122,9 +142,9 @@ export const removeGameScreenshot = async (
       return ctx.fail('这张截图不存在, 可能已经被删除')
     }
 
-    const key = gameScreenshotKeyFromUrl(gameId, deleted.url)
-    if (key) {
-      await enqueueS3Deletion(tx, [key])
+    const keys = gameScreenshotKeysFromUrl(gameId, deleted.url)
+    if (keys.length) {
+      await enqueueS3Deletion(tx, keys)
       ctx.afterCommit('s3Kick', () => kickS3DeletionDrain())
     }
     recordKunChanges(ctx, [{ kind: 'game', gameId, uniqueId: game.unique_id }])
@@ -138,8 +158,8 @@ export const enqueueGameScreenshotDeletions = async (
   gameId: number
 ) => {
   const screenshots = await listGameScreenshots(tx, gameId)
-  const keys = screenshots.flatMap(
-    (screenshot) => gameScreenshotKeyFromUrl(gameId, screenshot.url) ?? []
+  const keys = screenshots.flatMap((screenshot) =>
+    gameScreenshotKeysFromUrl(gameId, screenshot.url)
   )
   if (keys.length) {
     await enqueueS3Deletion(tx, keys)

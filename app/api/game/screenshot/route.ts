@@ -25,7 +25,8 @@ const uploadGameScreenshot = async (gameId: number, image: ArrayBuffer) => {
   return addGameScreenshot(gameId, encoded)
 }
 
-// 截图是条目内容的一部分, 与重写同一个能力。一次一张: 建档页与重写页的截图区都逐张传
+// 截图是条目内容的一部分, 与重写同一个能力。一次一张: 建档页与重写页的截图区都逐张传。
+// 收一张图, 存成灯箱大图与页面小图两个对象 (_upload.ts)
 export const POST = kunRoute.post({
   auth: 'user',
   capability: 'galgame.rewrite',

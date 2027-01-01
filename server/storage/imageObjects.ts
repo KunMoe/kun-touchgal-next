@@ -126,40 +126,64 @@ export const parseGameBannerKey = (key: string) => {
 export const isGameBannerPointerIn = (pointer: string, dir: string) =>
   pointer.split(/[?#]/)[0].endsWith(`/${dir}/banner.avif`)
 
-// 游戏截图: 一张图一个对象, game_screenshot.url 存它的公开地址。key 带随机段, 每次上传都是没人引用过、
-// 也没人入过删除队列的新 key (server/storage/references.ts 的写入不变量); 行只增删、不改指向
+// 游戏截图: 一张截图是同一个随机目录下的两个对象, 点开灯箱看的大图 screenshot.avif 与页面上截图格子里
+// 显示的小图 screenshot-mini.avif (规格在 app/api/game/screenshot/_upload.ts)。game_screenshot.url 存大图的
+// 公开地址, 小图的地址由页面按文件名推 (utils/imageVariant.ts 的 gameScreenshotThumbUrl)。目录带随机段,
+// 每次上传都是没人引用过、也没人入过删除队列的新 key (server/storage/references.ts 的写入不变量);
+// 行只增删、不改指向。
+// 只存一个对象的时期 (7b205573 到分成两份之前) 留下的是 patch/{id}/screenshot/{uuid}.avif, 没有小图:
+// 这里照样认得出、照样回收, 页面上格子里直接用它
+const GAME_SCREENSHOT_DIR = `${GAME_OBJECT_DIR}/(\\d+)/screenshot/${UUID}`
 const GAME_SCREENSHOT_KEY = new RegExp(
-  `^${GAME_OBJECT_DIR}/(\\d+)/screenshot/${UUID}\\.avif$`
+  `^(${GAME_SCREENSHOT_DIR})(\\.avif|/screenshot(?:-mini)?\\.avif)$`
 )
 
-export const newGameScreenshotObject = (gameId: number) => {
-  const key = `${GAME_OBJECT_DIR}/${gameId}/screenshot/${randomUUID()}.avif`
-  return { key, url: imageUrlOfKey(key) }
+// 加新变体要同时改这里与上面的 GAME_SCREENSHOT_KEY, 漏了就是没人回收的对象。第一个是 url 指的大图
+const gameScreenshotKeysIn = (dir: string) => [
+  `${dir}/screenshot.avif`,
+  `${dir}/screenshot-mini.avif`
+]
+
+export const newGameScreenshotSet = (gameId: number) => {
+  const [full, mini] = gameScreenshotKeysIn(
+    `${GAME_OBJECT_DIR}/${gameId}/screenshot/${randomUUID()}`
+  )
+  return { keys: { full, mini }, url: imageUrlOfKey(full) }
 }
 
-export type GameScreenshotObject = ReturnType<typeof newGameScreenshotObject>
+export type GameScreenshotSet = ReturnType<typeof newGameScreenshotSet>
 
-// 出箱里的 key 是不是某张截图的对象: 返回游戏 id, 供删除前的引用判定点查它的截图行
+// 出箱里的 key 是不是某张截图的对象: 返回游戏 id、这张截图的全部对象, 与其中截图行的 url 所指的那一个
+// (大图; 只存一个对象的存量就是它自己), 供删除前的引用判定点查它的截图行
 export const parseGameScreenshotKey = (key: string) => {
   const match = GAME_SCREENSHOT_KEY.exec(key)
-  return match ? { gameId: Number(match[1]) } : null
-}
-
-// 截图地址所指的对象 key, 用来回收。与封面指针同样从严: 只认「配置的图床前缀 + /」开头、路径严格是
-// 本游戏截图的地址。从简介搬来的存量 (更早的图床目录 uploads/、外站地址) 返回 null: 那些对象
-// 不是按游戏存的, 可能还被别处引用, 不回收
-export const gameScreenshotKeyFromUrl = (
-  gameId: number,
-  url: string
-): string | null => {
-  const bed = imageBedUrl()
-  if (!bed || !url.startsWith(`${bed}/`)) {
+  if (!match) {
     return null
   }
-  const key = url.slice(bed.length + 1)
-  return parseGameScreenshotKey(key)?.gameId === gameId ? key : null
+  const [, dir, gameId, file] = match
+  const keys = file === '.avif' ? [key] : gameScreenshotKeysIn(dir)
+  return { gameId: Number(gameId), pointerKey: keys[0], keys }
 }
 
-// 截图行的地址是否指向这个对象。判「仍在使用」的一侧, 与封面同样宁宽勿严: 不看主机, 去掉查询串与片段
+// 截图地址所指那张截图的全部对象 key, 用来回收。与封面指针同样从严: 只认「配置的图床前缀 + /」开头、
+// 路径严格是本游戏截图大图 (或只存一个对象时期的那一个) 的地址, 其余一律返回 []。从简介搬来的存量
+// (更早的图床目录 uploads/、外站地址) 也在其中: 那些对象不是按游戏存的, 可能还被别处引用, 不回收
+export const gameScreenshotKeysFromUrl = (
+  gameId: number,
+  url: string
+): string[] => {
+  const bed = imageBedUrl()
+  if (!bed || !url.startsWith(`${bed}/`)) {
+    return []
+  }
+  const key = url.slice(bed.length + 1)
+  const parsed = parseGameScreenshotKey(key)
+  return parsed?.gameId === gameId && parsed.pointerKey === key
+    ? parsed.keys
+    : []
+}
+
+// 截图行的地址是否指向这个对象 (传 parseGameScreenshotKey 的 pointerKey)。判「仍在使用」的一侧,
+// 与封面同样宁宽勿严: 不看主机, 去掉查询串与片段
 export const isGameScreenshotUrlOf = (url: string, key: string) =>
   url.split(/[?#]/)[0].endsWith(`/${key}`)

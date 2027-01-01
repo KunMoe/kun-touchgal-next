@@ -14,6 +14,20 @@ const shouldSkipLightbox = (img: HTMLImageElement) => {
   )
 }
 
+// 页面上显示的是小图、另有大图的图片 (作品页的游戏截图), 在 <img> 上用 data-kun-lightbox-src 写明大图的
+// 地址。用户内容写不出这个属性 (server/render/sanitizeSchema.ts 是白名单)
+const lightboxSlideOf = (img: HTMLImageElement) => {
+  const full = img.dataset.kunLightboxSrc
+  // 另有大图时不带尺寸: 量到的是小图的, 带上的话灯箱按它封顶, 大图就显示成小图那么大
+  return full
+    ? { src: full }
+    : {
+        src: img.currentSrc || img.src,
+        width: img.naturalWidth,
+        height: img.naturalHeight
+      }
+}
+
 const KunImageLightbox = dynamic(
   () =>
     import('~/components/kun/image-viewer/ImageLightbox').then(
@@ -24,7 +38,7 @@ const KunImageLightbox = dynamic(
 
 export const KunAutoImageViewer = () => {
   const [lightbox, setLightbox] = useState<{
-    slides: { src: string; width: number; height: number }[]
+    slides: ReturnType<typeof lightboxSlideOf>[]
     index: number
   } | null>(null)
   const isMounted = useMounted()
@@ -46,11 +60,7 @@ export const KunAutoImageViewer = () => {
         (img) => processedImages.has(img) && img.getClientRects().length > 0
       )
       setLightbox({
-        slides: targets.map((img) => ({
-          src: img.currentSrc || img.src,
-          width: img.naturalWidth,
-          height: img.naturalHeight
-        })),
+        slides: targets.map(lightboxSlideOf),
         index: targets.indexOf(current)
       })
     }
@@ -89,8 +99,12 @@ export const KunAutoImageViewer = () => {
         return
       }
 
-      // 按原图尺寸筛掉表情等小图; 渲染尺寸随视口缩放, 手机上 16:9 截图高度不足 200
-      if (img.naturalWidth >= 200 && img.naturalHeight >= 200) {
+      // 按原图尺寸筛掉表情等小图; 渲染尺寸随视口缩放, 手机上 16:9 截图高度不足 200。
+      // 写明了大图的不筛: 量到的是小图, 横幅比例的截图缩成小图之后高度不到 200
+      if (
+        img.dataset.kunLightboxSrc ||
+        (img.naturalWidth >= 200 && img.naturalHeight >= 200)
+      ) {
         if (!processedImages.has(img)) {
           claimImage(img)
         }

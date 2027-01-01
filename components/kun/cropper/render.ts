@@ -180,23 +180,23 @@ export const renderEditResult = async (
   return { cropped, original }
 }
 
-// 不开裁剪弹窗, 把整张图直接编码 (建档页与重写页的游戏截图): 与封面的 cropped 同一个尺寸上限、
-// 同一条编码阶梯, 只是不裁。不画成对的原图: 调用方只要这一张, 原图的体积预算也不该让它失败
+// 不开裁剪弹窗, 把整张图直接编码 (建档页与重写页的游戏截图): 与封面的原图同一个尺寸上限 (长边 3840)、
+// 同一份体积预算与编码阶梯, 只画这一张。服务端从它缩出灯箱大图与页面小图
+// (app/api/game/screenshot/_upload.ts), 所以不在这里先缩到页面显示的大小
 export const renderWholeImage = async (
   url: string,
   limits: KunBannerEditLimits
 ): Promise<Blob> => {
   // 不是编辑会话, id 用不上
   const { drawable, natural } = await loadEditSource(url, 0)
-  const size = resolveCropRegion(
-    { unit: '%', x: 0, y: 0, width: 100, height: 100 },
-    natural,
-    limits.cropped
-  )
+  const size = fitWithin(natural, {
+    maxEdge: limits.originalMaxEdge,
+    maxArea: Infinity
+  })
 
   return drawAndEncode(
     size,
     (ctx) => ctx.drawImage(drawable, 0, 0, size.width, size.height),
-    (canvas) => encodeWithinBudget(canvas, limits.croppedMaxBytes, '图片')
+    (canvas) => encodeWithinBudget(canvas, limits.originalMaxBytes, '图片')
   )
 }

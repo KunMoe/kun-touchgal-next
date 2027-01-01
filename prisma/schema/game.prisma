@@ -84,9 +84,9 @@ model game_alias {
 }
 
 // 作品页「游戏截图」模块的一张图, 按 id 升序显示 (即上传的先后)。
-// url 是图片的公开地址: 本站上传的在 patch/{game_id}/screenshot/ 下 (key 见
-// server/storage/imageObjects.ts, 删行时对象随之入删除写出箱); 从简介的「游戏截图」小节迁来的
-// 存量是当时填的图床或外站地址, 认不出 key 的不回收
+// url 是图片的公开地址: 本站上传的在 patch/{game_id}/screenshot/ 下, 指点开灯箱看的大图, 页面上显示的
+// 小图是同一目录下的另一个对象 (key 见 server/storage/imageObjects.ts, 删行时对象随之入删除写出箱);
+// 从简介的「游戏截图」小节迁来的存量是当时填的图床或外站地址, 认不出 key 的不回收
 model game_screenshot {
   id      Int    @id @default(autoincrement())
   url     String @db.VarChar(1007)

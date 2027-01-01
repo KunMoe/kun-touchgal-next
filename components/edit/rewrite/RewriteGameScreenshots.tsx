@@ -10,6 +10,7 @@ import { BANNER_EDIT_LIMITS } from '~/components/kun/cropper/geometry'
 import { renderWholeImage } from '~/components/kun/cropper/render'
 import { GAME_SCREENSHOT_LIMIT } from '~/constants/galgame'
 import { cn } from '~/utils/cn'
+import { gameScreenshotThumbUrl } from '~/utils/imageVariant'
 import { NewImagePreview } from './NewImagePreview'
 import {
   NO_REWRITE_SCREENSHOT_CHANGES,
@@ -132,8 +133,9 @@ export const RewriteGameScreenshots = ({ existing, controller }: Props) => {
       <h2 className="text-xl">游戏截图</h2>
       <p className="text-sm text-default-500">
         一次添加一张, 至多 {GAME_SCREENSHOT_LIMIT} 张, 图片整张保存、不裁剪
-        (超过 1920 × 1080 的会等比缩小);
-        按添加的先后显示在游戏页面的「游戏截图」里。这里的添加与删除在点「提交」之后才生效
+        (长边超过 3840 的会等比缩小);
+        按添加的先后显示在游戏页面的「游戏截图」里,
+        页面上显示小图、点开看大图。这里的添加与删除在点「提交」之后才生效
       </p>
 
       {/* 选图入口排在列表上面, 理由同建档页 (components/edit/create/GameScreenshots.tsx) */}
@@ -154,7 +156,7 @@ export const RewriteGameScreenshots = ({ existing, controller }: Props) => {
             return (
               <li key={screenshot.id} className={ITEM_CLASS}>
                 <img
-                  src={screenshot.url}
+                  src={gameScreenshotThumbUrl(screenshot.url)}
                   alt={`游戏截图 ${index + 1}`}
                   loading="lazy"
                   decoding="async"

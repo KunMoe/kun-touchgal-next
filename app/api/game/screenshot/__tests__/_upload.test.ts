@@ -22,33 +22,63 @@ const createPng = async (width: number, height: number) =>
       .toBuffer()
   )
 
-const sizeOf = async (encoded: Buffer | string) => {
-  if (typeof encoded === 'string') {
-    throw new Error(encoded)
-  }
-  const { format, compression, width, height } = await sharp(encoded).metadata()
+type Encoded = Awaited<ReturnType<typeof encodeGameScreenshot>>
+
+const metaOf = async (image: Buffer) => {
+  const { format, compression, width, height } = await sharp(image).metadata()
   return { format, compression, width, height }
 }
 
+// 大图与小图各自的格式与尺寸
+const sizesOf = async (encoded: Encoded) => {
+  if (typeof encoded === 'string') {
+    throw new Error(encoded)
+  }
+  return {
+    screenshot: await metaOf(encoded.screenshot),
+    miniScreenshot: await metaOf(encoded.miniScreenshot)
+  }
+}
+
+const AVIF = { format: 'heif', compression: 'av1' }
+
 // 准入的各种拒绝在 server/image/__tests__/pipeline.test.ts; 这里只核对截图自己的规格
 describe('encodeGameScreenshot', () => {
-  it('编成 AVIF, 等比缩进 1920×1080', async () => {
+  it('一张图编成两份 AVIF: 大图长边不超过 3840, 小图等比缩进 960×540', async () => {
     expect(
-      await sizeOf(await encodeGameScreenshot(await createPng(3840, 2160)))
-    ).toEqual({ format: 'heif', compression: 'av1', width: 1920, height: 1080 })
-  }, 30000)
+      await sizesOf(await encodeGameScreenshot(await createPng(5120, 2880)))
+    ).toEqual({
+      screenshot: { ...AVIF, width: 3840, height: 2160 },
+      miniScreenshot: { ...AVIF, width: 960, height: 540 }
+    })
+  })
+
+  it('3840 以内的图大图不缩', async () => {
+    expect(
+      await sizesOf(await encodeGameScreenshot(await createPng(1920, 1080)))
+    ).toMatchObject({
+      screenshot: { width: 1920, height: 1080 },
+      miniScreenshot: { width: 960, height: 540 }
+    })
+  })
 
   it('竖图按高缩, 不裁切', async () => {
     expect(
-      await sizeOf(await encodeGameScreenshot(await createPng(1200, 2400)))
-    ).toMatchObject({ width: 540, height: 1080 })
-  }, 30000)
+      await sizesOf(await encodeGameScreenshot(await createPng(2400, 4800)))
+    ).toMatchObject({
+      screenshot: { width: 1920, height: 3840 },
+      miniScreenshot: { width: 270, height: 540 }
+    })
+  })
 
-  it('装得进框的图不放大', async () => {
+  it('装得进小图框的图两份都不放大', async () => {
     expect(
-      await sizeOf(await encodeGameScreenshot(await createPng(800, 600)))
-    ).toMatchObject({ width: 800, height: 600 })
-  }, 30000)
+      await sizesOf(await encodeGameScreenshot(await createPng(640, 480)))
+    ).toMatchObject({
+      screenshot: { width: 640, height: 480 },
+      miniScreenshot: { width: 640, height: 480 }
+    })
+  })
 
   it('准入不过时返回文案, 不编码', async () => {
     expect(await encodeGameScreenshot(new ArrayBuffer(0))).toBe(

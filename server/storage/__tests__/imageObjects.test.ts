@@ -10,11 +10,11 @@ import {
   isUserAvatarPendingKey,
   newContentImageKey,
   newGameBannerSet,
-  newGameScreenshotObject,
+  newGameScreenshotSet,
   parseGameBannerKey,
   parseGameScreenshotKey,
   gameBannerKeysFromPointer,
-  gameScreenshotKeyFromUrl
+  gameScreenshotKeysFromUrl
 } from '~/server/storage/imageObjects'
 
 const BED = 'https://img.example.test'
@@ -278,54 +278,101 @@ describe('newGameBannerSet', () => {
 // 在这里写明理由再排除
 describe('游戏截图的对象', () => {
   const UUID = '0f8c8a8e-3a3b-4c5d-9e6f-1a2b3c4d5e6f'
-  const KEY = `patch/10/screenshot/${UUID}.avif`
+  const DIR = `patch/10/screenshot/${UUID}`
+  const FULL = `${DIR}/screenshot.avif`
+  const MINI = `${DIR}/screenshot-mini.avif`
+  // 只存一个对象的时期留下的 key: 没有小图
+  const SINGLE = `${DIR}.avif`
 
-  it('newGameScreenshotObject: 每次一个带随机段的新 key, 地址在配置的图床下', () => {
+  it('newGameScreenshotSet: 每次一个带随机段的新目录, 大图与小图各一个对象, url 指大图', () => {
     vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', BED)
-    const first = newGameScreenshotObject(10)
-    const second = newGameScreenshotObject(10)
+    const first = newGameScreenshotSet(10)
+    const second = newGameScreenshotSet(10)
 
-    expect(first.key).toMatch(/^patch\/10\/screenshot\/[0-9a-f-]{36}\.avif$/)
-    expect(first.url).toBe(`${BED}/${first.key}`)
-    expect(second.key).not.toBe(first.key)
-    // 新 key 认得回来: 建行存的地址之后要能推出同一个 key
-    expect(gameScreenshotKeyFromUrl(10, first.url)).toBe(first.key)
-    expect(parseGameScreenshotKey(first.key)).toEqual({ gameId: 10 })
+    expect(first.keys.full).toMatch(
+      /^patch\/10\/screenshot\/[0-9a-f-]{36}\/screenshot\.avif$/
+    )
+    expect(first.keys.mini).toBe(
+      first.keys.full.replace(/\.avif$/, '-mini.avif')
+    )
+    expect(first.url).toBe(`${BED}/${first.keys.full}`)
+    expect(second.keys.full).not.toBe(first.keys.full)
+    // 建行存的地址之后要能推出这一组的全部对象, 出箱里的每个 key 也要认得回这一行
+    expect(gameScreenshotKeysFromUrl(10, first.url)).toEqual(
+      Object.values(first.keys)
+    )
+    for (const key of Object.values(first.keys)) {
+      expect(parseGameScreenshotKey(key)).toMatchObject({
+        gameId: 10,
+        pointerKey: first.keys.full
+      })
+    }
   })
 
-  it('gameScreenshotKeyFromUrl: 本游戏的截图地址推出对象 key', () => {
+  it('gameScreenshotKeysFromUrl: 大图的地址推出大图与小图', () => {
     vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', BED)
-    expect(gameScreenshotKeyFromUrl(10, `${BED}/${KEY}`)).toBe(KEY)
+    expect(gameScreenshotKeysFromUrl(10, `${BED}/${FULL}`)).toEqual([
+      FULL,
+      MINI
+    ])
+  })
+
+  it('gameScreenshotKeysFromUrl: 只存一个对象的存量只有它自己', () => {
+    vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', BED)
+    expect(gameScreenshotKeysFromUrl(10, `${BED}/${SINGLE}`)).toEqual([SINGLE])
   })
 
   // 认错的代价是删掉别人的对象: 下面这些一律不认
   it.each([
-    ['别的游戏 (patch/1 不得匹配 patch/10)', 1, `${BED}/${KEY}`],
+    ['别的游戏 (patch/1 不得匹配 patch/10)', 1, `${BED}/${FULL}`],
+    ['别的游戏的存量对象', 1, `${BED}/${SINGLE}`],
+    ['小图的地址 (行只会指大图)', 10, `${BED}/${MINI}`],
     ['从简介搬来的更早的图床目录', 10, `${BED}/uploads/20250425165854085.avif`],
     ['编辑器图床的对象', 10, `${BED}/user/image/10/10-1-abcd.avif`],
-    ['外站主机', 10, `https://evil.example.test/${KEY}`],
-    ['前缀只是主机名的前缀', 10, `${BED}.evil.test/${KEY}`],
-    ['外站地址把图床写在路径里', 10, `https://evil.example.test/${BED}/${KEY}`],
+    ['外站主机', 10, `https://evil.example.test/${FULL}`],
+    ['前缀只是主机名的前缀', 10, `${BED}.evil.test/${FULL}`],
+    [
+      '外站地址把图床写在路径里',
+      10,
+      `https://evil.example.test/${BED}/${FULL}`
+    ],
     ['.. 路径', 10, `${BED}/patch/10/screenshot/../banner/banner.avif`],
     ['封面对象', 10, `${BED}/patch/10/banner/${UUID}/banner.avif`],
     ['资源对象', 10, `${BED}/patch/10/resource/${UUID}.avif`],
+    ['目录名不是 UUID', 10, `${BED}/patch/10/screenshot/a/screenshot.avif`],
     ['文件名不是 UUID', 10, `${BED}/patch/10/screenshot/a.avif`],
-    ['带查询串', 10, `${BED}/${KEY}?v=2`],
+    ['目录下别的文件', 10, `${BED}/${DIR}/screenshot-full.avif`],
+    ['带查询串', 10, `${BED}/${FULL}?v=2`],
     ['空串', 10, '']
-  ])('gameScreenshotKeyFromUrl 不认: %s', (_, gameId, url) => {
+  ])('gameScreenshotKeysFromUrl 不认: %s', (_, gameId, url) => {
     vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', BED)
-    expect(gameScreenshotKeyFromUrl(gameId, url)).toBeNull()
+    expect(gameScreenshotKeysFromUrl(gameId, url)).toEqual([])
   })
 
   it('没配图床时什么都不认', () => {
     vi.stubEnv('KUN_VISUAL_NOVEL_IMAGE_BED_URL', '')
-    expect(gameScreenshotKeyFromUrl(10, `/${KEY}`)).toBeNull()
+    expect(gameScreenshotKeysFromUrl(10, `/${FULL}`)).toEqual([])
+  })
+
+  it('parseGameScreenshotKey: 大图与小图都归到大图那一行', () => {
+    const set = { gameId: 10, pointerKey: FULL, keys: [FULL, MINI] }
+    expect(parseGameScreenshotKey(FULL)).toEqual(set)
+    expect(parseGameScreenshotKey(MINI)).toEqual(set)
+  })
+
+  it('parseGameScreenshotKey: 只存一个对象的存量归到它自己', () => {
+    expect(parseGameScreenshotKey(SINGLE)).toEqual({
+      gameId: 10,
+      pointerKey: SINGLE,
+      keys: [SINGLE]
+    })
   })
 
   it('parseGameScreenshotKey: 只认截图对象的 key', () => {
-    expect(parseGameScreenshotKey(KEY)).toEqual({ gameId: 10 })
-    expect(parseGameScreenshotKey(`x/${KEY}`)).toBeNull()
-    expect(parseGameScreenshotKey(`${KEY}.bak`)).toBeNull()
+    expect(parseGameScreenshotKey(`x/${FULL}`)).toBeNull()
+    expect(parseGameScreenshotKey(`${FULL}.bak`)).toBeNull()
+    expect(parseGameScreenshotKey(`${SINGLE}.bak`)).toBeNull()
+    expect(parseGameScreenshotKey(`${DIR}/screenshot-full.avif`)).toBeNull()
     expect(
       parseGameScreenshotKey(`patch/10/banner/${UUID}/banner.avif`)
     ).toBeNull()
@@ -334,20 +381,24 @@ describe('游戏截图的对象', () => {
 
   // 判「仍在使用」的一侧宁宽勿严
   it('isGameScreenshotUrlOf: 不看主机, 去掉查询串与片段', () => {
-    expect(isGameScreenshotUrlOf(`${BED}/${KEY}`, KEY)).toBe(true)
+    expect(isGameScreenshotUrlOf(`${BED}/${FULL}`, FULL)).toBe(true)
     expect(
-      isGameScreenshotUrlOf(`https://old-domain.example.test/${KEY}`, KEY)
+      isGameScreenshotUrlOf(`https://old-domain.example.test/${FULL}`, FULL)
     ).toBe(true)
-    expect(isGameScreenshotUrlOf(`${BED}/${KEY}?v=2#top`, KEY)).toBe(true)
+    expect(isGameScreenshotUrlOf(`${BED}/${FULL}?v=2#top`, FULL)).toBe(true)
+    expect(isGameScreenshotUrlOf(`${BED}/${SINGLE}`, SINGLE)).toBe(true)
     expect(
       isGameScreenshotUrlOf(
-        `${BED}/patch/10/screenshot/1a2b3c4d-5e6f-4a8b-9c0d-0f8c8a8e3a3b.avif`,
-        KEY
+        `${BED}/patch/10/screenshot/1a2b3c4d-5e6f-4a8b-9c0d-0f8c8a8e3a3b/screenshot.avif`,
+        FULL
       )
     ).toBe(false)
     // patch/110 不得冒充 patch/10
     expect(
-      isGameScreenshotUrlOf(`${BED}/patch/110/screenshot/${UUID}.avif`, KEY)
+      isGameScreenshotUrlOf(
+        `${BED}/patch/110/screenshot/${UUID}/screenshot.avif`,
+        FULL
+      )
     ).toBe(false)
   })
 })

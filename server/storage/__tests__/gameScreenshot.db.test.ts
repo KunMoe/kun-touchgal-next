@@ -19,7 +19,8 @@ import { GAME_SCREENSHOT_LIMIT } from '~/constants/galgame'
 import { kunTestActor } from '~/app/api/utils/__tests__/kunTestActor'
 
 // 游戏截图的增删在真实 PostgreSQL 上的行为 (运行方式见 server/db/__tests__/dbContract.ts): 张数上限由
-// game 行锁下的读裁决、没提交的对象经出箱回收而在用的对象删不掉、删游戏时对象随级联入队。这几件事
+// game 行锁下的读裁决、没提交的对象经出箱回收而在用的对象删不掉、删游戏时对象随级联入队。一张截图是
+// 大图与小图两个对象, 行的 url 指大图, 出箱里两个 key 都要认得回这一行。这几件事
 // mock 都测不出来。库外副作用 (S3、Redis、搜索引擎) 换成假实现, 出箱照常写库
 
 const redis = await vi.hoisted(async () =>
@@ -62,7 +63,10 @@ vi.mock('~/server/jobs/lease', () => ({
 }))
 
 const BED = 'https://img.example.test'
-const image = Buffer.from('avif')
+const image = {
+  screenshot: Buffer.from('avif'),
+  miniScreenshot: Buffer.from('avif mini')
+}
 
 describe.skipIf(!dbContractUrl)('game screenshots on real PostgreSQL', () => {
   let prisma: Awaited<ReturnType<typeof openDbContract>>
@@ -72,7 +76,11 @@ describe.skipIf(!dbContractUrl)('game screenshots on real PostgreSQL', () => {
   let userId: number
   let gameId: number
 
-  const keyOf = (url: string) => url.slice(BED.length + 1)
+  // 一张截图的两个对象 (大图、小图), 按出箱比较时的字典序
+  const keysOf = (url: string) => {
+    const full = url.slice(BED.length + 1)
+    return [full, full.replace(/\.avif$/, '-mini.avif')].sort()
+  }
   const urlsInDb = async () =>
     (
       await prisma.orm.public.game_screenshot
@@ -82,13 +90,14 @@ describe.skipIf(!dbContractUrl)('game screenshots on real PostgreSQL', () => {
         .all()
     ).map((row) => row.url)
   const enqueuedKeys = async () =>
-    (await prisma.orm.public.s3_deletion_outbox.select('s3_key').all()).map(
-      (row) => row.s3_key
-    )
-  const deletedKeys = () => [
-    ...s3.deleteFileFromS3.mock.calls.map(([key]) => key as string),
-    ...s3.deleteFilesFromS3.mock.calls.flatMap(([keys]) => keys as string[])
-  ]
+    (await prisma.orm.public.s3_deletion_outbox.select('s3_key').all())
+      .map((row) => row.s3_key)
+      .sort()
+  const deletedKeys = () =>
+    [
+      ...s3.deleteFileFromS3.mock.calls.map(([key]) => key as string),
+      ...s3.deleteFilesFromS3.mock.calls.flatMap(([keys]) => keys as string[])
+    ].sort()
   const drain = async () => {
     lease.open = true
     await outbox.drainS3DeletionOutbox()
@@ -157,12 +166,19 @@ describe.skipIf(!dbContractUrl)('game screenshots on real PostgreSQL', () => {
 
     expect(list.map((item) => item.url)).toEqual(await urlsInDb())
     expect(list[0]).toEqual(first)
-    const firstKey = keyOf(first.url)
-    expect(s3.uploadImageToS3.mock.calls[0][0]).toBe(firstKey)
-    expect(await references.isS3ObjectReferenced(prisma, firstKey)).toBe(true)
+    const firstKeys = keysOf(first.url)
+    expect(
+      s3.uploadImageToS3.mock.calls
+        .slice(0, 2)
+        .map(([key]) => key as string)
+        .sort()
+    ).toEqual(firstKeys)
+    for (const key of firstKeys) {
+      expect(await references.isS3ObjectReferenced(prisma, key)).toBe(true)
+    }
 
-    // commit 结果不确定时回收的就是这样一个其实在用的 key: 出箱只删行, 不删对象
-    await outbox.enqueueS3Deletion(prisma, [firstKey])
+    // commit 结果不确定时回收的就是这样一组其实在用的 key: 出箱只删行, 不删对象
+    await outbox.enqueueS3Deletion(prisma, firstKeys)
     await drain()
     expect(deletedKeys()).toEqual([])
     expect(await enqueuedKeys()).toEqual([])
@@ -170,10 +186,12 @@ describe.skipIf(!dbContractUrl)('game screenshots on real PostgreSQL', () => {
     const rest = await screenshots.removeGameScreenshot(gameId, first.id)
     expect(rest).toEqual({ screenshots: [list[1]] })
     expect(await urlsInDb()).toEqual([list[1].url])
-    expect(await enqueuedKeys()).toEqual([firstKey])
-    expect(await references.isS3ObjectReferenced(prisma, firstKey)).toBe(false)
+    expect(await enqueuedKeys()).toEqual(firstKeys)
+    for (const key of firstKeys) {
+      expect(await references.isS3ObjectReferenced(prisma, key)).toBe(false)
+    }
     await drain()
-    expect(deletedKeys()).toEqual([firstKey])
+    expect(deletedKeys()).toEqual(firstKeys)
   })
 
   it('只差一张放满时并发加两张: 恰好一张成功, 落败的对象入队回收', async () => {
@@ -195,10 +213,11 @@ describe.skipIf(!dbContractUrl)('game screenshots on real PostgreSQL', () => {
     const urls = await urlsInDb()
     expect(urls).toHaveLength(GAME_SCREENSHOT_LIMIT)
     const uploaded = s3.uploadImageToS3.mock.calls.map(([key]) => key as string)
-    const winner = keyOf(urls.at(-1)!)
-    expect(uploaded).toContain(winner)
+    const winner = keysOf(urls.at(-1)!)
+    expect(uploaded).toHaveLength(4)
+    expect(uploaded).toEqual(expect.arrayContaining(winner))
     expect(await enqueuedKeys()).toEqual(
-      uploaded.filter((key) => key !== winner)
+      uploaded.filter((key) => !winner.includes(key)).sort()
     )
   })
 
@@ -265,7 +284,7 @@ describe.skipIf(!dbContractUrl)('game screenshots on real PostgreSQL', () => {
       } else {
         expect(removed).toEqual({ screenshots: [] })
       }
-      expect(await enqueuedKeys()).toEqual([keyOf(shot.url)])
+      expect(await enqueuedKeys()).toEqual(keysOf(shot.url))
       await prisma.orm.public.s3_deletion_outbox.where(all()).deleteAndCount()
       await prisma.orm.public.search_outbox
         .where({ game_id: game.id })
@@ -289,6 +308,6 @@ describe.skipIf(!dbContractUrl)('game screenshots on real PostgreSQL', () => {
     ).toEqual({})
 
     expect(await urlsInDb()).toEqual([])
-    expect(await enqueuedKeys()).toEqual([keyOf(uploaded.url)])
+    expect(await enqueuedKeys()).toEqual(keysOf(uploaded.url))
   })
 })

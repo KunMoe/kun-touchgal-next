@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   avatarLargeUrl,
   bannerVariantUrl,
-  gameCardBannerSources
+  gameCardBannerSources,
+  gameScreenshotThumbUrl
 } from '~/utils/imageVariant'
 
 // 对照组是收进 helper 之前各组件里手写的表达式 (卡片 5 处 mini、详情灯箱 1 处 full、
@@ -80,5 +81,27 @@ describe('gameCardBannerSources', () => {
 describe('avatarLargeUrl', () => {
   it.each(avatars)('与原个人主页表达式一致: %s', (avatar) => {
     expect(avatarLargeUrl(avatar)).toBe(legacyAvatarLarge(avatar))
+  })
+})
+
+describe('gameScreenshotThumbUrl', () => {
+  it('两份一起存的截图: 大图的地址推出同一目录下的小图', () => {
+    expect(
+      gameScreenshotThumbUrl(
+        `${BED}/patch/10/screenshot/${UUID}/screenshot.avif`
+      )
+    ).toBe(`${BED}/patch/10/screenshot/${UUID}/screenshot-mini.avif`)
+  })
+
+  // 没有小图的: 格子里直接用这一张, 不去取一个不存在的地址
+  it.each([
+    ['只存了一个对象的截图', `${BED}/patch/10/screenshot/${UUID}.avif`],
+    ['从简介搬来的更早的图床目录', `${BED}/uploads/20250425165854085.avif`],
+    ['外站地址', 'https://other.example.test/screenshot/a/screenshot.avif'],
+    ['带查询串', `${BED}/patch/10/screenshot/${UUID}/screenshot.avif?v=2`],
+    ['封面', `${BED}/patch/10/banner/${UUID}/banner.avif`],
+    ['空串', '']
+  ])('原样返回: %s', (_, url) => {
+    expect(gameScreenshotThumbUrl(url)).toBe(url)
   })
 })

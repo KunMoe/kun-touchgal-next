@@ -33,9 +33,11 @@ type RefDb = Pick<KunTx, 'orm'>
 // 换封面在 game 行锁下换指针、旧版本延迟入队, 删游戏随行删除入队, 这一支只是第二道守卫: commit 结果
 // 不确定时回收了新版本, 或者以后有谁把在用的版本入了队
 //
-// 游戏截图 (patch/{id}/screenshot/{uuid}.avif) 的持有者是 game_screenshot.url: 这个游戏有一行指向它就算
-// 在用。key 带随机段, 行只增删、不改指向, 同样只有「非空 → 空」。删截图与删游戏随行删除入队; 这一支
-// 接住的是上传之后事务 commit 结果不确定时的回收 (server/storage/gameScreenshot.ts)
+// 游戏截图 (patch/{id}/screenshot/{uuid}/ 下的大图与小图, 以及只存一个对象时期的
+// patch/{id}/screenshot/{uuid}.avif) 的持有者是 game_screenshot.url: 它指的是大图, 这个游戏有一行指向
+// 这张截图的大图, 它的两个对象就都算在用。目录带随机段, 行只增删、不改指向, 同样只有「非空 → 空」。
+// 删截图与删游戏随行删除入队; 这一支接住的是上传之后事务 commit 结果不确定时的回收
+// (server/storage/gameScreenshot.ts)
 export const isS3ObjectReferenced = async (
   db: RefDb,
   key: string
@@ -56,7 +58,9 @@ export const isS3ObjectReferenced = async (
       .where({ game_id: screenshot.gameId })
       .select('url')
       .all()
-    return rows.some((row) => isGameScreenshotUrlOf(row.url, key))
+    return rows.some((row) =>
+      isGameScreenshotUrlOf(row.url, screenshot.pointerKey)
+    )
   }
 
   const link = await db.orm.public.game_resource_link

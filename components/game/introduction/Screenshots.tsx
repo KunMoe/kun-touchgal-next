@@ -1,3 +1,4 @@
+import { gameScreenshotThumbUrl } from '~/utils/imageVariant'
 import type { GameScreenshot } from '~/types/api/game'
 
 interface Props {
@@ -13,7 +14,8 @@ export const GameScreenshots = ({ screenshots }: Props) => {
         游戏截图
       </h2>
 
-      {/* data-kun-lightbox: 页面级灯箱 (KunAutoImageViewer) 认领这里面的图片 */}
+      {/* data-kun-lightbox: 页面级灯箱 (KunAutoImageViewer) 认领这里面的图片。格子里显示小图,
+          点开看 url 指的大图, 由图片上的 data-kun-lightbox-src 告诉灯箱 */}
       <ul
         data-kun-lightbox=""
         className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3"
@@ -24,7 +26,8 @@ export const GameScreenshots = ({ screenshots }: Props) => {
             className="overflow-hidden rounded-lg bg-default-100 aspect-video"
           >
             <img
-              src={screenshot.url}
+              src={gameScreenshotThumbUrl(screenshot.url)}
+              data-kun-lightbox-src={screenshot.url}
               alt={`游戏截图 ${index + 1}`}
               loading="lazy"
               decoding="async"

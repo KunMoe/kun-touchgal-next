@@ -40,9 +40,15 @@ import { DELETE, POST } from '~/app/api/game/screenshot/route'
 
 const GAME_ID = 42
 const SCREENSHOTS = [
-  { id: 3, url: 'https://img.example.com/patch/42/screenshot/a.avif' }
+  {
+    id: 3,
+    url: 'https://img.example.com/patch/42/screenshot/a/screenshot.avif'
+  }
 ]
-const ENCODED = Buffer.from('avif')
+const ENCODED = {
+  screenshot: Buffer.from('avif'),
+  miniScreenshot: Buffer.from('avif mini')
+}
 const IMAGE_BYTES = [1, 2, 3]
 
 const imageFile = (bytes: number[]) =>

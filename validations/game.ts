@@ -250,7 +250,8 @@ export const updateGameBannerSchema = z.object({
   discardOld: z.enum(['true', 'false']).optional()
 })
 
-// 一次传一张。图片在浏览器里先编好 (至多 1920×1080、4 MB: 建档页整张编码, 作品页经裁剪弹窗), 服务端再转成 AVIF
+// 一次传一张。图片在浏览器里先整张编好 (长边至多 3840、4 MB, 建档页与重写页都不裁剪), 服务端再转成
+// AVIF 的大图与小图
 export const createGameScreenshotSchema = z.object({
   gameId: kunId('游戏 ID'),
   image: nonEmptyFileSchema

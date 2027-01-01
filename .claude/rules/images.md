@@ -27,11 +27,17 @@ paths:
 
 ## key 与地址
 
-- 图片对象（头像、封面、游戏截图、编辑器图床）的 S3 key 与公开地址只在 `server/storage/imageObjects.ts` 拼。页面上的变体地址（列表的卡片图与小图、灯箱大图、个人主页大头像）只经 `utils/imageVariant.ts` 推。
+- 图片对象（头像、封面、游戏截图、编辑器图床）的 S3 key 与公开地址只在 `server/storage/imageObjects.ts` 拼。页面上的变体地址（列表的卡片图与小图、灯箱大图、截图格子的小图、个人主页大头像）只经 `utils/imageVariant.ts` 推。
 - 版本放在路径段，不要挪进查询串：变体地址按文件名结尾替换得出。
 - 给封面加新变体要同时改 `imageObjects.ts` 的 `gameBannerKeysIn` 与 `GAME_BANNER_KEY`，漏了就是没人回收的对象。
 
-- 游戏截图一张图一个对象 `patch/{id}/screenshot/{uuid}.avif`，`game_screenshot.url` 存它的公开地址，没有变体。回收端只认配置的图床下、路径严格是本游戏截图的地址（`gameScreenshotKeyFromUrl`）；从简介搬来的存量是更早的图床目录或外站地址，认不出、不回收。删除前的在用判定在 `references.ts` 的截图分支，同样不看主机。增删的流程见 `game-info-modules.md`。
+## 游戏截图的两份
+
+- 一张截图是同一个随机目录 `patch/{id}/screenshot/{uuid}/` 下的两个对象：点开灯箱看的大图 `screenshot.avif`（长边至多 3840）与页面上截图格子显示的小图 `screenshot-mini.avif`（960×540 以内）。规格在 `app/api/game/screenshot/_upload.ts`，两份都从页面送来的那一张整图缩，不像封面那样收两张。
+- `game_screenshot.url` 存大图的公开地址，小图由 `gameScreenshotThumbUrl` 按文件名推。加新变体要同时改 `imageObjects.ts` 的 `gameScreenshotKeysIn` 与 `GAME_SCREENSHOT_KEY`。
+- 没有小图的有两种：只存一个对象时期的 `patch/{id}/screenshot/{uuid}.avif`，与从简介搬来的存量（更早的图床目录或外站地址）。`gameScreenshotThumbUrl` 对它们原样返回，格子里直接用那一张；不要改成无条件替换文件名再靠加载失败回落。
+- 回收端（`gameScreenshotKeysFromUrl`，返回整组对象）只认配置的图床下、路径严格是本游戏截图大图或那种单个对象的地址；从简介搬来的存量认不出、不回收。
+- 删除前的在用判定在 `references.ts` 的截图分支：出箱里的大图、小图都归到指着大图的那一行，同样不看主机。增删的流程见 `game-info-modules.md`。
 
 ## 卡片与列表上的封面
 

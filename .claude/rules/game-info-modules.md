@@ -33,8 +33,9 @@ paths:
 - `POST`（multipart，一次一张）与 `DELETE`，能力是 `galgame.rewrite`，应答都是这个游戏写入之后的全部截图。
 - 一次只收一张是有意的：命中 proxy 的写请求被截断在 10 MiB（见 `api-routes.md`），建档请求已经带着封面与原图，装不下截图。
 - 写入只经 `server/storage/gameScreenshot.ts`：
-  - `addGameScreenshot`：事务之外先把对象写好，事务里 `lockGameRows` → 数张数（上限 `constants/galgame.ts` 的 `GAME_SCREENSHOT_LIMIT`）→ 建行。没提交的对象由 `onRollback` 入删除写出箱。
-  - `removeGameScreenshot`：同样先 `lockGameRows`，再单条 `DELETE … RETURNING`，对象随行删除入队、不留宽限期。从简介搬来的存量地址认不出 key，只删行。
+  - 一张截图存大图与小图两个对象，行的 `url` 指大图（key 与规格见 `images.md`）。
+  - `addGameScreenshot`：事务之外先把两个对象写好（等两个都有了结果，一个没写成就整组回收），事务里 `lockGameRows` → 数张数（上限 `constants/galgame.ts` 的 `GAME_SCREENSHOT_LIMIT`）→ 建行。没提交的对象由 `onRollback` 入删除写出箱。
+  - `removeGameScreenshot`：同样先 `lockGameRows`，再单条 `DELETE … RETURNING`，两个对象随行删除入队、不留宽限期。从简介搬来的存量地址认不出 key，只删行。
   - 两个写入口的取锁顺序都是「game 行 → 截图行 → 出箱行」，与删游戏同向，不要把 game 行锁去掉或挪后。
   - 删游戏时由 `enqueueGameScreenshotDeletions` 在 game 行的 `FOR UPDATE` 之后、删行之前入队（行随级联消失）。
 - 两个写入口都经 `recordKunChanges` 报 `{ kind: 'game' }`，由规划器失效详情缓存。截图不进搜索文档，不入搜索出箱。
@@ -57,6 +58,7 @@ paths:
 
 - 截图与 PV 在作品页只展示，直接取页面下发的 `intro.screenshots` 与 `intro.pvLink`；没有截图时「游戏截图」不出现，没有 PV 时「PV鉴赏」不出现，对谁都一样。
 - 截图的 `<ul>` 带 `data-kun-lightbox`：页面级灯箱（`KunAutoImageViewer`）只认领 `kun-prose-compact` 与带这个属性的容器里的图片。
+- 格子里的 `<img>` 显示小图（`utils/imageVariant.ts` 的 `gameScreenshotThumbUrl`），大图的地址写在它的 `data-kun-lightbox-src`。灯箱对带这个属性的图片取大图、不带尺寸（量到的是小图的，带上就按它封顶），也不按 200 像素的下限筛。重写页的现有截图同样显示小图。
 - PV 的点击占位（`Pv.tsx`）与简介里 `::kun-video` 的占位画同一枚播放键，图形取 `constants/video.ts`。那份常量同时是简介渲染产物的一部分，改它要递增 introduction profile 的版本。
 - 占位的外壳是带 `role="button"` 的 `div`，不要换成 `<button>` 再整个替换：换上播放器前后必须是同一个元素，焦点才交接得过去（理由在文件头与 `video-player.md`）。
 - 作品页上点了才挂载的播放器只有 `LazyVideoPlayer.tsx` 一处 `dynamic()`，简介里的视频与 PV 模块共用。
@@ -77,7 +79,7 @@ paths:
 没有 DOM 测试层。改这几处之后走一遍：
 
 - 建档：加两张截图（点选、拖放、悬停粘贴各一种，都不弹裁剪弹窗，连着粘贴几张一张不少）、填 PV 链接，刷新页面截图草稿还在；提交之后跳到游戏页面，三个模块都在，提交按钮在截图传完之前一直在途。
-- 作品页：点截图开灯箱，左右能翻到另一张；管理员也看不到管理入口，没有截图的游戏看不到这个模块。
+- 作品页：格子里请求的是 `screenshot-mini.avif`，点截图开灯箱请求的是 `screenshot.avif`、按大图的尺寸显示，左右能翻到另一张；管理员也看不到管理入口，没有截图的游戏看不到这个模块。
 - PV：点占位即起播；Tab 到占位有焦点环，回车激活后焦点环在播放器上，按空格暂停而页面不滚。
 - 重写页：改 PV 链接提交、清空后提交，都生效；只看一眼就提交不报冲突。
 - 重写页的截图：添加（点选、拖放、悬停粘贴，都不弹裁剪弹窗，连着粘贴几张一张不少）、移除、删除、撤销都只是记下来，不点提交就离开，游戏页面不变；提交之后按钮在截图处理完之前一直在途，跳到的游戏页面是新列表；表单被拒（外部 ID 与别的游戏重复）时截图一张不动。

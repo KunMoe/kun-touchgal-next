@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// 游戏截图的增删: 对象在事务外写好 → game 行锁下数张数、建行; 删行时对象随行入删除写出箱。
+// 游戏截图的增删: 大图与小图两个对象在事务外写好 → game 行锁下数张数、建行; 删行时两个对象随行入删除写出箱。
 // 语句顺序与提交 / 回滚由录制型 prisma 假对象记下; 出箱删之前的引用判定在 references.test.ts
 
 const rec = await vi.hoisted(async () =>
@@ -42,16 +42,26 @@ const BED = 'https://img.example.test'
 const GAME_ID = 42
 const LOCK = 'game.all FOR NO KEY UPDATE'
 const OBJECT_URL = new RegExp(
-  `^${BED}/patch/${GAME_ID}/screenshot/[0-9a-f-]{36}\\.avif$`
+  `^${BED}/patch/${GAME_ID}/screenshot/[0-9a-f-]{36}/screenshot\\.avif$`
 )
-const image = Buffer.from('avif')
+const encoded = {
+  screenshot: Buffer.from('avif'),
+  miniScreenshot: Buffer.from('avif mini')
+}
 
-const uploadedAt = (uuid: string) => ({
-  key: `patch/${GAME_ID}/screenshot/${uuid}.avif`,
-  url: `${BED}/patch/${GAME_ID}/screenshot/${uuid}.avif`
-})
+// 一张截图的两个对象, url 指大图
+const uploadedAt = (uuid: string) => {
+  const dir = `patch/${GAME_ID}/screenshot/${uuid}`
+  return {
+    keys: [`${dir}/screenshot.avif`, `${dir}/screenshot-mini.avif`],
+    url: `${BED}/${dir}/screenshot.avif`
+  }
+}
 const first = uploadedAt('0f8c8a8e-3a3b-4c5d-9e6f-1a2b3c4d5e6f')
 const second = uploadedAt('1a2b3c4d-5e6f-4a8b-9c0d-0f8c8a8e3a3b')
+// 只存一个对象的时期留下的: 没有小图
+const singleKey = `patch/${GAME_ID}/screenshot/2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e.avif`
+const singleUrl = `${BED}/${singleKey}`
 // 从简介搬来的存量: 更早的图床目录, 不是按游戏存的
 const legacyUrl = `${BED}/uploads/20250425165854085.avif`
 
@@ -62,11 +72,9 @@ const markOn = async (client: KunTx) => {
   await client.execute(s3Mark)
 }
 
-// 事务外写入的那个 key
-const uploadedKey = () => {
-  const [key] = mocks.uploadImageToS3.mock.calls[0] as [string]
-  return key
-}
+// 事务外写入的两个 key: 大图在前
+const uploadedKeys = () =>
+  mocks.uploadImageToS3.mock.calls.map(([key]) => key as string)
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -91,10 +99,10 @@ afterEach(() => {
 })
 
 describe('addGameScreenshot', () => {
-  it('先把对象写好, 再在 game 行锁下数张数、建行; 返回全部截图并报告详情变更', async () => {
+  it('先把大图与小图写好, 再在 game 行锁下数张数、建行; 返回全部截图并报告详情变更', async () => {
     rec.on('game_screenshot.all', [{ id: 3, url: first.url }])
 
-    const res = await addGameScreenshot(GAME_ID, image)
+    const res = await addGameScreenshot(GAME_ID, encoded)
 
     expect(res).toEqual({
       screenshots: [
@@ -103,13 +111,13 @@ describe('addGameScreenshot', () => {
       ]
     })
     const created = (res as { screenshots: { url: string }[] }).screenshots[1]
-    // 建行用的地址就是事务外写进去的那个对象
-    expect(uploadedKey()).toBe(created.url.slice(BED.length + 1))
-    expect(mocks.uploadImageToS3).toHaveBeenCalledWith(
-      uploadedKey(),
-      image,
-      'image/avif'
-    )
+    // 建行用的地址就是事务外写进去的大图, 小图在同一个目录下
+    const full = created.url.slice(BED.length + 1)
+    const mini = full.replace(/\.avif$/, '-mini.avif')
+    expect(mocks.uploadImageToS3.mock.calls).toEqual([
+      [full, encoded.screenshot, 'image/avif'],
+      [mini, encoded.miniScreenshot, 'image/avif']
+    ])
 
     const [attempt] = rec.attempts
     expect(attempt.committed).toBe(true)
@@ -133,12 +141,14 @@ describe('addGameScreenshot', () => {
   it('游戏不存在时不上传', async () => {
     rec.on('game.first', null)
 
-    expect(await addGameScreenshot(GAME_ID, image)).toBe('这个 Galgame 不存在')
+    expect(await addGameScreenshot(GAME_ID, encoded)).toBe(
+      '这个 Galgame 不存在'
+    )
     expect(mocks.uploadImageToS3).not.toHaveBeenCalled()
     expect(rec.attempts).toHaveLength(0)
   })
 
-  it('行锁下数到已经放满: 回滚, 已上传的对象入队回收', async () => {
+  it('行锁下数到已经放满: 回滚, 已上传的两个对象入队回收', async () => {
     rec.on(
       'game_screenshot.all',
       Array.from({ length: GAME_SCREENSHOT_LIMIT }, (_, index) => ({
@@ -147,16 +157,18 @@ describe('addGameScreenshot', () => {
       }))
     )
 
-    const res = await addGameScreenshot(GAME_ID, image)
+    const res = await addGameScreenshot(GAME_ID, encoded)
 
     expect(res).toBe(`一个游戏最多 ${GAME_SCREENSHOT_LIMIT} 张截图`)
     expect(rec.attempts[0].rolledBack).toBe(true)
     expect(rec.labels()).not.toContain('game_screenshot.create')
     // 回收经事务外的客户端入队, 再踢一次消费
     expect(mocks.enqueueS3Deletion).toHaveBeenCalledTimes(1)
-    expect(mocks.enqueueS3Deletion).toHaveBeenCalledWith(expect.anything(), [
-      uploadedKey()
-    ])
+    expect(uploadedKeys()).toHaveLength(2)
+    expect(mocks.enqueueS3Deletion).toHaveBeenCalledWith(
+      expect.anything(),
+      uploadedKeys()
+    )
     expect(rec.outside.map((statement) => statement.label)).toContain(
       'execute: -- enqueueS3Deletion'
     )
@@ -167,43 +179,70 @@ describe('addGameScreenshot', () => {
   it('commit 抛错 (结果不确定) 时照样入队回收: 行若其实落库了, 出箱删之前的引用判定会放过它', async () => {
     rec.failNextCommit(new Error('connection lost'))
 
-    await expect(addGameScreenshot(GAME_ID, image)).rejects.toThrow(
+    await expect(addGameScreenshot(GAME_ID, encoded)).rejects.toThrow(
       'connection lost'
     )
-    expect(mocks.enqueueS3Deletion).toHaveBeenCalledWith(expect.anything(), [
-      uploadedKey()
-    ])
+    expect(mocks.enqueueS3Deletion).toHaveBeenCalledWith(
+      expect.anything(),
+      uploadedKeys()
+    )
   })
 
   it('事务没开起来时也回收已上传的对象', async () => {
     rec.failNextBegin(new Error('pool timeout'))
 
-    await expect(addGameScreenshot(GAME_ID, image)).rejects.toThrow(
+    await expect(addGameScreenshot(GAME_ID, encoded)).rejects.toThrow(
       'pool timeout'
     )
-    expect(mocks.enqueueS3Deletion).toHaveBeenCalledWith(expect.anything(), [
-      uploadedKey()
-    ])
+    expect(mocks.enqueueS3Deletion).toHaveBeenCalledWith(
+      expect.anything(),
+      uploadedKeys()
+    )
   })
 
   it('上传失败: 不开事务, 就地回收后原样抛出', async () => {
     mocks.uploadImageToS3.mockRejectedValue(new Error('S3 down'))
 
-    await expect(addGameScreenshot(GAME_ID, image)).rejects.toThrow('S3 down')
+    await expect(addGameScreenshot(GAME_ID, encoded)).rejects.toThrow('S3 down')
     expect(rec.attempts).toHaveLength(0)
-    expect(mocks.enqueueS3Deletion).toHaveBeenCalledWith(expect.anything(), [
-      uploadedKey()
-    ])
+    expect(mocks.enqueueS3Deletion).toHaveBeenCalledWith(
+      expect.anything(),
+      uploadedKeys()
+    )
+  })
+
+  it('只有小图没写成: 等大图也写完再回收, 两个对象一起入队', async () => {
+    let fullWritten = false
+    mocks.uploadImageToS3.mockImplementation(async (key: string) => {
+      if (key.endsWith('-mini.avif')) {
+        throw new Error('mini failed')
+      }
+      // 大图晚一拍才写完: 回收不能抢在它前面
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      fullWritten = true
+    })
+    mocks.enqueueS3Deletion.mockImplementation(async () => {
+      expect(fullWritten).toBe(true)
+    })
+
+    await expect(addGameScreenshot(GAME_ID, encoded)).rejects.toThrow(
+      'mini failed'
+    )
+    expect(rec.attempts).toHaveLength(0)
+    expect(mocks.enqueueS3Deletion).toHaveBeenCalledWith(
+      expect.anything(),
+      uploadedKeys()
+    )
   })
 
   it('上传失败之后回收也没入上队: 记一条日志, 抛出的仍是上传的错误', async () => {
     mocks.uploadImageToS3.mockRejectedValue(new Error('S3 down'))
     mocks.enqueueS3Deletion.mockRejectedValue(new Error('db down'))
 
-    await expect(addGameScreenshot(GAME_ID, image)).rejects.toThrow('S3 down')
+    await expect(addGameScreenshot(GAME_ID, encoded)).rejects.toThrow('S3 down')
     expect(kunLog).toHaveBeenCalledWith(
       'screenshot.recycle_enqueue_failed',
-      { gameId: GAME_ID, key: uploadedKey() },
+      { gameId: GAME_ID, keys: uploadedKeys().join(',') },
       expect.any(Error)
     )
   })
@@ -215,7 +254,7 @@ describe('removeGameScreenshot', () => {
     rec.on('game_screenshot.all', [{ id: 5, url: second.url }])
   })
 
-  it('删行与对象入队在同一个事务里, 提交后踢一次消费; 返回剩下的截图', async () => {
+  it('删行与大图、小图入队在同一个事务里, 提交后踢一次消费; 返回剩下的截图', async () => {
     const res = await removeGameScreenshot(GAME_ID, 3)
 
     expect(res).toEqual({ screenshots: [{ id: 5, url: second.url }] })
@@ -233,12 +272,23 @@ describe('removeGameScreenshot', () => {
       { where: { id: 3, game_id: GAME_ID } }
     ])
     // 不留宽限期
-    expect(mocks.enqueueS3Deletion).toHaveBeenCalledWith(expect.anything(), [
-      first.key
-    ])
+    expect(mocks.enqueueS3Deletion).toHaveBeenCalledWith(
+      expect.anything(),
+      first.keys
+    )
     expect(mocks.kickS3DeletionDrain).toHaveBeenCalledTimes(1)
     expect(mocks.recordKunChanges).toHaveBeenCalledWith(expect.anything(), [
       { kind: 'game', gameId: GAME_ID, uniqueId: 'u42' }
+    ])
+  })
+
+  it('只存一个对象的存量: 入队的只有它自己', async () => {
+    rec.on('game_screenshot.deleteFirst', { id: 3, url: singleUrl })
+
+    await removeGameScreenshot(GAME_ID, 3)
+
+    expect(mocks.enqueueS3Deletion).toHaveBeenCalledWith(expect.anything(), [
+      singleKey
     ])
   })
 
@@ -247,9 +297,9 @@ describe('removeGameScreenshot', () => {
     ['外站地址', 'https://other.example.test/a.png'],
     [
       '别的游戏的截图对象',
-      `${BED}/patch/43/screenshot/0f8c8a8e-3a3b-4c5d-9e6f-1a2b3c4d5e6f.avif`
+      `${BED}/patch/43/screenshot/0f8c8a8e-3a3b-4c5d-9e6f-1a2b3c4d5e6f/screenshot.avif`
     ]
-  ])('从简介搬来的存量只删行, 不回收对象: %s', async (_, url) => {
+  ])('认不出 key 的地址只删行, 不回收对象: %s', async (_, url) => {
     rec.on('game_screenshot.deleteFirst', { id: 3, url })
 
     const res = await removeGameScreenshot(GAME_ID, 3)
@@ -284,7 +334,8 @@ describe('enqueueGameScreenshotDeletions', () => {
     rec.on('game_screenshot.all', [
       { id: 1, url: first.url },
       { id: 2, url: legacyUrl },
-      { id: 3, url: second.url }
+      { id: 3, url: singleUrl },
+      { id: 4, url: second.url }
     ])
 
     await rec.module.prisma.transaction(async (tx) => {
@@ -292,8 +343,9 @@ describe('enqueueGameScreenshotDeletions', () => {
     })
 
     expect(mocks.enqueueS3Deletion).toHaveBeenCalledWith(expect.anything(), [
-      first.key,
-      second.key
+      ...first.keys,
+      singleKey,
+      ...second.keys
     ])
     expect(rec.labels()).toEqual([
       'game_screenshot.all',
