@@ -2,7 +2,6 @@
 
 import toast from 'react-hot-toast'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { KunButton } from '~/components/ui/Button'
 import { Upload } from 'lucide-react'
 import { cn } from '~/utils/cn'
 
@@ -19,7 +18,7 @@ const isEditableTarget = (target: EventTarget | null) =>
 
 export const KunImageUploader = ({ onImageSelect }: ImageUploaderProps) => {
   const [isDragging, setIsDragging] = useState(false)
-  const zoneRef = useRef<HTMLDivElement>(null)
+  const zoneRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const handleFileSelect = (file: File) => {
@@ -98,38 +97,37 @@ export const KunImageUploader = ({ onImageSelect }: ImageUploaderProps) => {
     setIsDragging(false)
   }
 
+  // 虚线框整个是一个原生 <button>: 点它 (键盘是 Enter / 空格) 代不可见的文件输入框打开选择框, 拖放与
+  // 悬停粘贴也落在它身上。输入框是它的兄弟节点, 按钮里不能再放交互内容
   return (
-    <div
-      ref={zoneRef}
-      className={cn(
-        'border-2 border-dashed rounded-lg p-4 text-center transition-colors  mb-4',
-        isDragging
-          ? 'border-primary bg-primary/10'
-          : 'border-default-300 hover:border-primary'
-      )}
-      onDrop={handleDrop}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-    >
-      <div className="flex flex-col items-center justify-center">
+    <>
+      <button
+        ref={zoneRef}
+        type="button"
+        className={cn(
+          'mb-4 flex w-full cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-4 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
+          isDragging
+            ? 'border-primary bg-primary/10'
+            : 'border-default-300 hover:border-primary'
+        )}
+        onClick={() => inputRef.current?.click()}
+        onDrop={handleDrop}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+      >
         <Upload className="w-12 h-12 mb-4 text-default-400" />
-        <p className="mb-2">拖放图片到此处, 或鼠标停在此处时按 Ctrl + V 粘贴</p>
-        {/* 文件输入框不可见, 由真按钮代为打开选择框: 键盘 (Enter / 空格) 与鼠标都能选文件 */}
-        <KunButton
-          color="primary"
-          variant="flat"
-          onPress={() => inputRef.current?.click()}
-        >
-          选择文件
-        </KunButton>
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/*"
-          onChange={handleFileChange}
-          className="hidden"
-        />
-      </div>
-    </div>
+        <span>点击此处选择图片, 或把图片拖放到此处</span>
+        <span className="mt-1 text-sm text-default-500">
+          鼠标停在此处时, 也可以按 Ctrl + V 粘贴
+        </span>
+      </button>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleFileChange}
+        className="hidden"
+      />
+    </>
   )
 }
