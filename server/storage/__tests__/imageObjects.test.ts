@@ -279,8 +279,8 @@ describe('newGameBannerSet', () => {
 describe('游戏截图的对象', () => {
   const UUID = '0f8c8a8e-3a3b-4c5d-9e6f-1a2b3c4d5e6f'
   const DIR = `patch/10/screenshot/${UUID}`
-  const FULL = `${DIR}/screenshot.avif`
-  const MINI = `${DIR}/screenshot-mini.avif`
+  const FULL = `${DIR}/game-image.avif`
+  const MINI = `${DIR}/game-image-mini.avif`
   // 只存一个对象的时期留下的 key: 没有小图
   const SINGLE = `${DIR}.avif`
 
@@ -290,7 +290,7 @@ describe('游戏截图的对象', () => {
     const second = newGameScreenshotSet(10)
 
     expect(first.keys.full).toMatch(
-      /^patch\/10\/screenshot\/[0-9a-f-]{36}\/screenshot\.avif$/
+      /^patch\/10\/screenshot\/[0-9a-f-]{36}\/game-image\.avif$/
     )
     expect(first.keys.mini).toBe(
       first.keys.full.replace(/\.avif$/, '-mini.avif')
@@ -339,9 +339,9 @@ describe('游戏截图的对象', () => {
     ['.. 路径', 10, `${BED}/patch/10/screenshot/../banner/banner.avif`],
     ['封面对象', 10, `${BED}/patch/10/banner/${UUID}/banner.avif`],
     ['资源对象', 10, `${BED}/patch/10/resource/${UUID}.avif`],
-    ['目录名不是 UUID', 10, `${BED}/patch/10/screenshot/a/screenshot.avif`],
+    ['目录名不是 UUID', 10, `${BED}/patch/10/screenshot/a/game-image.avif`],
     ['文件名不是 UUID', 10, `${BED}/patch/10/screenshot/a.avif`],
-    ['目录下别的文件', 10, `${BED}/${DIR}/screenshot-full.avif`],
+    ['目录下别的文件', 10, `${BED}/${DIR}/game-image-full.avif`],
     ['带查询串', 10, `${BED}/${FULL}?v=2`],
     ['空串', 10, '']
   ])('gameScreenshotKeysFromUrl 不认: %s', (_, gameId, url) => {
@@ -372,7 +372,7 @@ describe('游戏截图的对象', () => {
     expect(parseGameScreenshotKey(`x/${FULL}`)).toBeNull()
     expect(parseGameScreenshotKey(`${FULL}.bak`)).toBeNull()
     expect(parseGameScreenshotKey(`${SINGLE}.bak`)).toBeNull()
-    expect(parseGameScreenshotKey(`${DIR}/screenshot-full.avif`)).toBeNull()
+    expect(parseGameScreenshotKey(`${DIR}/game-image-full.avif`)).toBeNull()
     expect(
       parseGameScreenshotKey(`patch/10/banner/${UUID}/banner.avif`)
     ).toBeNull()
@@ -389,14 +389,14 @@ describe('游戏截图的对象', () => {
     expect(isGameScreenshotUrlOf(`${BED}/${SINGLE}`, SINGLE)).toBe(true)
     expect(
       isGameScreenshotUrlOf(
-        `${BED}/patch/10/screenshot/1a2b3c4d-5e6f-4a8b-9c0d-0f8c8a8e3a3b/screenshot.avif`,
+        `${BED}/patch/10/screenshot/1a2b3c4d-5e6f-4a8b-9c0d-0f8c8a8e3a3b/game-image.avif`,
         FULL
       )
     ).toBe(false)
     // patch/110 不得冒充 patch/10
     expect(
       isGameScreenshotUrlOf(
-        `${BED}/patch/110/screenshot/${UUID}/screenshot.avif`,
+        `${BED}/patch/110/screenshot/${UUID}/game-image.avif`,
         FULL
       )
     ).toBe(false)

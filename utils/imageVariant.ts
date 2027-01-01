@@ -34,9 +34,9 @@ export const avatarLargeUrl = (pointer: string) => pointer.replace('-mini', '')
 
 // 游戏截图: game_screenshot.url 是点开灯箱看的大图, 页面上的截图格子显示同一目录下的小图 (服务端写入见
 // server/storage/imageObjects.ts 的 newGameScreenshotSet)。只有两份一起存的截图才有小图, 它的地址以
-// /screenshot/{uuid}/screenshot.avif 结尾; 只存了一个对象的 (/screenshot/{uuid}.avif) 与从简介搬来的
+// /screenshot/{uuid}/game-image.avif 结尾; 只存了一个对象的 (/screenshot/{uuid}.avif) 与从简介搬来的
 // 存量地址原样返回, 格子里直接用那一张
-const GAME_SCREENSHOT_FULL = /\/screenshot\/[0-9a-f-]{36}\/screenshot\.avif$/
+const GAME_SCREENSHOT_FULL = /\/screenshot\/[0-9a-f-]{36}\/game-image\.avif$/
 
 export const gameScreenshotThumbUrl = (url: string) =>
   GAME_SCREENSHOT_FULL.test(url) ? url.replace(/\.avif$/, '-mini.avif') : url

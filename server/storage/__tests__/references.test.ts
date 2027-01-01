@@ -9,12 +9,12 @@ import {
 // s3Outbox.db.test.ts 的真库上测
 describe('isS3ObjectReferenced: 游戏截图', () => {
   const DIR = 'patch/42/screenshot/0f8c8a8e-3a3b-4c5d-9e6f-1a2b3c4d5e6f'
-  const FULL = `${DIR}/screenshot.avif`
-  const MINI = `${DIR}/screenshot-mini.avif`
+  const FULL = `${DIR}/game-image.avif`
+  const MINI = `${DIR}/game-image-mini.avif`
   // 只存一个对象的时期留下的 key
   const SINGLE = `${DIR}.avif`
   const OTHER =
-    'https://img.example.test/patch/42/screenshot/1a2b3c4d-5e6f-4a8b-9c0d-0f8c8a8e3a3b/screenshot.avif'
+    'https://img.example.test/patch/42/screenshot/1a2b3c4d-5e6f-4a8b-9c0d-0f8c8a8e3a3b/game-image.avif'
   const screenshotAll = vi.fn()
   const linkFirst = vi.fn()
   const { prisma } = prismaModule({

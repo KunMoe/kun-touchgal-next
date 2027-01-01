@@ -126,8 +126,8 @@ export const parseGameBannerKey = (key: string) => {
 export const isGameBannerPointerIn = (pointer: string, dir: string) =>
   pointer.split(/[?#]/)[0].endsWith(`/${dir}/banner.avif`)
 
-// 游戏截图: 一张截图是同一个随机目录下的两个对象, 点开灯箱看的大图 screenshot.avif 与页面上截图格子里
-// 显示的小图 screenshot-mini.avif (规格在 app/api/game/screenshot/_upload.ts)。game_screenshot.url 存大图的
+// 游戏截图: 一张截图是同一个随机目录下的两个对象, 点开灯箱看的大图 game-image.avif 与页面上截图格子里
+// 显示的小图 game-image-mini.avif (规格在 app/api/game/screenshot/_upload.ts)。game_screenshot.url 存大图的
 // 公开地址, 小图的地址由页面按文件名推 (utils/imageVariant.ts 的 gameScreenshotThumbUrl)。目录带随机段,
 // 每次上传都是没人引用过、也没人入过删除队列的新 key (server/storage/references.ts 的写入不变量);
 // 行只增删、不改指向。
@@ -135,13 +135,13 @@ export const isGameBannerPointerIn = (pointer: string, dir: string) =>
 // 这里照样认得出、照样回收, 页面上格子里直接用它
 const GAME_SCREENSHOT_DIR = `${GAME_OBJECT_DIR}/(\\d+)/screenshot/${UUID}`
 const GAME_SCREENSHOT_KEY = new RegExp(
-  `^(${GAME_SCREENSHOT_DIR})(\\.avif|/screenshot(?:-mini)?\\.avif)$`
+  `^(${GAME_SCREENSHOT_DIR})(\\.avif|/game-image(?:-mini)?\\.avif)$`
 )
 
 // 加新变体要同时改这里与上面的 GAME_SCREENSHOT_KEY, 漏了就是没人回收的对象。第一个是 url 指的大图
 const gameScreenshotKeysIn = (dir: string) => [
-  `${dir}/screenshot.avif`,
-  `${dir}/screenshot-mini.avif`
+  `${dir}/game-image.avif`,
+  `${dir}/game-image-mini.avif`
 ]
 
 export const newGameScreenshotSet = (gameId: number) => {

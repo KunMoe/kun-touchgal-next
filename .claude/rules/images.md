@@ -33,7 +33,7 @@ paths:
 
 ## 游戏截图的两份
 
-- 一张截图是同一个随机目录 `patch/{id}/screenshot/{uuid}/` 下的两个对象：点开灯箱看的大图 `screenshot.avif`（长边至多 3840）与页面上截图格子显示的小图 `screenshot-mini.avif`（960×540 以内）。规格在 `app/api/game/screenshot/_upload.ts`，两份都从页面送来的那一张整图缩，不像封面那样收两张。
+- 一张截图是同一个随机目录 `patch/{id}/screenshot/{uuid}/` 下的两个对象：点开灯箱看的大图 `game-image.avif`（长边至多 3840）与页面上截图格子显示的小图 `game-image-mini.avif`（960×540 以内）。规格在 `app/api/game/screenshot/_upload.ts`，两份都从页面送来的那一张整图缩，不像封面那样收两张。
 - `game_screenshot.url` 存大图的公开地址，小图由 `gameScreenshotThumbUrl` 按文件名推。加新变体要同时改 `imageObjects.ts` 的 `gameScreenshotKeysIn` 与 `GAME_SCREENSHOT_KEY`。
 - 没有小图的有两种：只存一个对象时期的 `patch/{id}/screenshot/{uuid}.avif`，与从简介搬来的存量（更早的图床目录或外站地址）。`gameScreenshotThumbUrl` 对它们原样返回，格子里直接用那一张；不要改成无条件替换文件名再靠加载失败回落。
 - 回收端（`gameScreenshotKeysFromUrl`，返回整组对象）只认配置的图床下、路径严格是本游戏截图大图或那种单个对象的地址；从简介搬来的存量认不出、不回收。

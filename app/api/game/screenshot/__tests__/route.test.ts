@@ -42,7 +42,7 @@ const GAME_ID = 42
 const SCREENSHOTS = [
   {
     id: 3,
-    url: 'https://img.example.com/patch/42/screenshot/a/screenshot.avif'
+    url: 'https://img.example.com/patch/42/screenshot/a/game-image.avif'
   }
 ]
 const ENCODED = {

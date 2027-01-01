@@ -42,7 +42,7 @@ const BED = 'https://img.example.test'
 const GAME_ID = 42
 const LOCK = 'game.all FOR NO KEY UPDATE'
 const OBJECT_URL = new RegExp(
-  `^${BED}/patch/${GAME_ID}/screenshot/[0-9a-f-]{36}/screenshot\\.avif$`
+  `^${BED}/patch/${GAME_ID}/screenshot/[0-9a-f-]{36}/game-image\\.avif$`
 )
 const encoded = {
   screenshot: Buffer.from('avif'),
@@ -53,8 +53,8 @@ const encoded = {
 const uploadedAt = (uuid: string) => {
   const dir = `patch/${GAME_ID}/screenshot/${uuid}`
   return {
-    keys: [`${dir}/screenshot.avif`, `${dir}/screenshot-mini.avif`],
-    url: `${BED}/${dir}/screenshot.avif`
+    keys: [`${dir}/game-image.avif`, `${dir}/game-image-mini.avif`],
+    url: `${BED}/${dir}/game-image.avif`
   }
 }
 const first = uploadedAt('0f8c8a8e-3a3b-4c5d-9e6f-1a2b3c4d5e6f')
@@ -297,7 +297,7 @@ describe('removeGameScreenshot', () => {
     ['外站地址', 'https://other.example.test/a.png'],
     [
       '别的游戏的截图对象',
-      `${BED}/patch/43/screenshot/0f8c8a8e-3a3b-4c5d-9e6f-1a2b3c4d5e6f/screenshot.avif`
+      `${BED}/patch/43/screenshot/0f8c8a8e-3a3b-4c5d-9e6f-1a2b3c4d5e6f/game-image.avif`
     ]
   ])('认不出 key 的地址只删行, 不回收对象: %s', async (_, url) => {
     rec.on('game_screenshot.deleteFirst', { id: 3, url })

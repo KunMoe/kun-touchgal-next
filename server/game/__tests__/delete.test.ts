@@ -290,7 +290,7 @@ describe('deleteGameById', () => {
   // 截图行随 game 级联删除, 对象要趁行还在时入队; 从简介搬来的存量地址认不出 key, 不回收
   it('enqueues the screenshot objects read under the game row lock, before the delete', async () => {
     findScreenshotsMock.mockResolvedValue([
-      { id: 1, url: `${BED}/patch/7/screenshot/${UUID}/screenshot.avif` },
+      { id: 1, url: `${BED}/patch/7/screenshot/${UUID}/game-image.avif` },
       { id: 2, url: `${BED}/uploads/20250425165854085.avif` }
     ])
 
@@ -304,8 +304,8 @@ describe('deleteGameById', () => {
     expect(enqueueS3DeletionMock).toHaveBeenCalledWith(
       kunTxDouble(transactionClient),
       [
-        `patch/7/screenshot/${UUID}/screenshot.avif`,
-        `patch/7/screenshot/${UUID}/screenshot-mini.avif`
+        `patch/7/screenshot/${UUID}/game-image.avif`,
+        `patch/7/screenshot/${UUID}/game-image-mini.avif`
       ]
     )
     const orderOf = (mock: typeof lockGameMock) =>
