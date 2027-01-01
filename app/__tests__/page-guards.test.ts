@@ -163,6 +163,8 @@ describe('app/edit/rewrite/[uniqueId]/page 守卫 (galgame.rewrite)', () => {
     const form = element.props.children as RenderedElement
     expect(form.type).toBe(RewriteGame)
     expect(form.props.initial).toBe(initial)
+    // 换封面是另一项能力, 由页面按同一份会话判定后交给表单
+    expect(form.props.canEditBanner).toBe(true)
     // 表单 store 随组件实例存活: 同一路由段里换一个游戏时必须重建, 靠 key 区分
     expect(form.key).toBe('abcd1234')
   })

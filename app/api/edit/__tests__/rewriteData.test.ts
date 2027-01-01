@@ -19,6 +19,7 @@ import {
 const makeRow = () => ({
   id: 5,
   unique_id: 'abcd1234',
+  banner: 'https://example.com/patch/5/banner/banner.avif',
   name: '测试 Galgame',
   introduction: '# 标题\n\n这是一段足够长的游戏介绍文本',
   content_limit: 'nsfw',
@@ -52,6 +53,7 @@ describe('getGalgameForRewrite', () => {
     expect(await getGalgameForRewrite('abcd1234')).toEqual({
       id: 5,
       uniqueId: 'abcd1234',
+      banner: 'https://example.com/patch/5/banner/banner.avif',
       name: '测试 Galgame',
       introduction: '# 标题\n\n这是一段足够长的游戏介绍文本',
       released: '2026-01-01',
@@ -90,6 +92,7 @@ describe('getGalgameForRewrite', () => {
     expect(gameFindUniqueMock).toHaveBeenCalledTimes(1)
     const args = gameFindUniqueMock.mock.calls[0][0]
     expect(args.where).toEqual({ unique_id: 'abcd1234' })
+    expect(args.select.banner).toBe(true)
     expect(args.select.official_link).toBe(true)
     expect(args.select.pv_link).toBe(true)
     expect(args.select.alias).toEqual({

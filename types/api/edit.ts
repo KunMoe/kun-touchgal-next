@@ -4,6 +4,9 @@ import type { GameScreenshot } from './game'
 export interface GalgameRewriteInitial {
   id: number
   uniqueId: string
+  // 现在的封面地址 (game.banner)。重写页的封面区拿它展示; 换封面在提交时另发给 /api/game/banner,
+  // 不在 PUT /api/edit 的请求体里, 也不进指纹
+  banner: string
   name: string
   introduction: string
   released: string

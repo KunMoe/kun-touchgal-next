@@ -19,6 +19,8 @@ import { removeGameNameFromAlias } from '~/utils/removeGameNameFromAlias'
 import { GameNameInput } from './GameNameInput'
 import { AliasManager } from './AliasManager'
 import { ContentLimit } from './ContentLimit'
+import { RewriteGameBanner } from './RewriteGameBanner'
+import { applyRewriteBannerChange } from './bannerChange'
 import {
   RewriteGameScreenshots,
   useRewriteScreenshotChanges
@@ -39,6 +41,7 @@ import { SteamInput } from '../create/SteamInput'
 import { DLSiteInput } from '../create/DLSiteInput'
 import type * as z from 'zod'
 import type { GalgameRewriteInitial } from '~/types/api/edit'
+import type { RewriteBannerChange } from './bannerChange'
 import { KunButton } from '~/components/ui/Button'
 
 type SubmitErrors = Partial<
@@ -47,12 +50,15 @@ type SubmitErrors = Partial<
 
 interface Props {
   initial: GalgameRewriteInitial
+  // 换封面是另一项能力 (banner.edit), 由页面按会话判定; 没有它就不出封面区
+  canEditBanner: boolean
 }
 
-export const RewriteGame = ({ initial }: Props) => {
+export const RewriteGame = ({ initial, canEditBanner }: Props) => {
   const router = useRouter()
   // 表单 store 用页面读到的基线建一次, 随本组件存活。只在这里读 initial: 之后页面
-  // 再下发新的基线, 也不拿它去配已经填了一半的表单 (现有截图例外: 它只展示, 改动记的是 id)
+  // 再下发新的基线, 也不拿它去配已经填了一半的表单 (现在的封面与现有截图例外: 它们只展示,
+  // 改动另记)
   const [store] = useState(() => createRewriteFormStore(initial))
   const data = useStore(store, (state) => state.data)
   const update = useStore(store, (state) => state.update)
@@ -60,7 +66,10 @@ export const RewriteGame = ({ initial }: Props) => {
   const baseFingerprint = useStore(store, (state) => state.baseFingerprint)
   const [errors, setErrors] = useState<SubmitErrors>({})
 
-  // 还没提交的截图改动: 不在表单 store 里 (它不进 PUT 的请求体与指纹), 提交时排在 PUT 之后发出去
+  // 还没提交的新封面与截图改动: 不在表单 store 里 (它们不进 PUT 的请求体与指纹), 提交时排在 PUT
+  // 之后发出去
+  const [banner, setBanner] = useState<RewriteBannerChange | null>(null)
+  const [sentBanner, setSentBanner] = useState(banner)
   const screenshots = useRewriteScreenshotChanges(initial.screenshots.length)
   const [sentScreenshotChanges, setSentScreenshotChanges] = useState(
     screenshots.changes
@@ -70,6 +79,7 @@ export const RewriteGame = ({ initial }: Props) => {
   const [savedData, setSavedData] = useState(data)
   useKunBeforeUnload(
     isRewriteFormChanged(data, savedData) ||
+      (banner !== null && banner !== sentBanner) ||
       (screenshots.changes !== sentScreenshotChanges &&
         countRewriteScreenshotChanges(screenshots.changes) > 0)
   )
@@ -119,22 +129,28 @@ export const RewriteGame = ({ initial }: Props) => {
       // 记的是提交出去的那一份: 请求在途时又改了的仍算没保存
       setSavedData(data)
 
-      // 截图的改动排在 PUT 之后: 表单没被收下 (校验、冲突) 时一张都不动。图片一次只能传一张,
-      // 所以这里逐个发, 按钮保持在途。有没成的也照常跳转 (与建档页同一种处理): 留在这里的话截图区
-      // 还按旧的基线显示, 再点提交会把已经成了的那几处重发一遍。回到编辑页面读到的是新的基线
+      // 新封面与截图的改动排在 PUT 之后: 表单没被收下 (校验、冲突) 时一张都不动。图片一次只能传
+      // 一张, 所以这里逐个发 (先封面、再截图), 按钮保持在途。有没成的也照常跳转 (与建档页同一种
+      // 处理): 留在这里的话截图区还按旧的基线显示, 再点提交会把已经成了的那几处重发一遍。回到
+      // 编辑页面读到的是新的基线
       const changeCount = countRewriteScreenshotChanges(screenshotChanges)
-      if (changeCount) {
-        toast(`游戏信息已保存, 正在处理 ${changeCount} 处游戏截图的改动 ...`)
+      const steps = [
+        ...(banner ? ['更换封面图片'] : []),
+        ...(changeCount ? [`处理 ${changeCount} 处游戏截图的改动`] : [])
+      ]
+      if (steps.length) {
+        toast(`游戏信息已保存, 正在${steps.join('、')} ...`)
       }
-      const failures = await applyRewriteScreenshotChanges(
-        data.id,
-        screenshotChanges
-      )
+      const failures = [
+        ...(await applyRewriteBannerChange(data.id, banner)),
+        ...(await applyRewriteScreenshotChanges(data.id, screenshotChanges))
+      ]
+      setSentBanner(banner)
       setSentScreenshotChanges(screenshotChanges)
       failures.forEach((failure) => toast.error(failure))
       if (failures.length) {
         toast.error(
-          `重新编辑完成, 但有 ${failures.length} 处游戏截图的改动没有生效, 可以回到编辑页面重试`
+          `重新编辑完成, 但有 ${failures.length} 处封面或游戏截图的改动没有生效, 可以回到编辑页面重试`
         )
       } else {
         toast.success('重新编辑成功')
@@ -198,6 +214,14 @@ export const RewriteGame = ({ initial }: Props) => {
             onChange={(name) => update({ name })}
             error={errors.name}
           />
+
+          {canEditBanner && (
+            <RewriteGameBanner
+              current={initial.banner}
+              change={banner}
+              onChange={setBanner}
+            />
+          )}
 
           <div className="space-y-2">
             <h2 className="text-xl">游戏介绍 (必须)</h2>

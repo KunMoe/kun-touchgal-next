@@ -8,14 +8,14 @@ paths:
 
 # 封面编辑：裁剪与打码
 
-调用方是建档的 `components/edit/create/BannerImage.tsx` 与换封面的 `components/edit/rewrite/RewriteGameBanner.tsx`。封面在服务端怎样编码、存放与回收见 `images.md`；用户头像的裁剪是另一套（`components/settings/user/AvatarCropModal.tsx`），不归这里管。
+调用方是建档的 `components/edit/create/BannerImage.tsx` 与重写页换封面的 `components/edit/rewrite/RewriteGameBanner.tsx`。封面在服务端怎样编码、存放与回收见 `images.md`；用户头像的裁剪是另一套（`components/settings/user/AvatarCropModal.tsx`），不归这里管。
 
 ## 只有一个提交出口
 
 - 裁剪弹窗的「裁剪图片」调 `onComplete({ cropped, original })`，两个字段都必填，由 `render.ts` 的 `renderEditResult` 从同一个 `source.drawable` 画出。
 - 调用方成对写入：
   - `BannerImage` 有两个 localforage 键，写了一半就两个都删、抛错，弹窗提示并留着。
-  - `RewriteGameBanner` 只持有一份 `KunImageEditResult`，请求恒带 `imageOriginal`。
+  - `RewriteGameBanner` 把整份 `KunImageEditResult` 交给表单，提交时的请求（同目录 `bannerChange.ts`）恒带 `imageOriginal`。
 - 游戏截图不经弹窗（见 `game-info-modules.md`）：建档页的 `components/edit/create/GameScreenshots.tsx` 与重写页的 `components/edit/rewrite/RewriteGameScreenshots.tsx` 把 `KunImageUploader` 选到的图交给 `render.ts` 的 `renderWholeImage`，整张编码、不裁，与封面的 `cropped` 同一个尺寸上限与编码阶梯，不画原图。
 - 打码弹窗的「完成」只把工作画布回灌为会话的新源（id 不变），不通知调用方。不要再给它加向外提交的回调：中间步骤就提交，封面与原图会不成对。
 - 裁剪在途时选框、缩放、旋转与打码入口都锁住。

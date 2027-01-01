@@ -675,27 +675,6 @@ const layout: GalleryCase[] = [
     </KunButton>
   ),
   button(
-    'shadow-on-image',
-    // 封面上的「更改图片」: 底下垫一块固定的渐变, 看得出 backdrop-blur 与半透明底色
-    <div
-      className="relative overflow-hidden rounded-lg"
-      style={{
-        height: '7rem',
-        backgroundImage: 'linear-gradient(135deg, #f9a8d4, #93c5fd)'
-      }}
-    >
-      <KunButton
-        className="absolute z-10 bottom-3 left-3 backdrop-blur-sm bg-background/40"
-        color="default"
-        size="sm"
-        variant="shadow"
-      >
-        更改图片
-      </KunButton>
-    </div>,
-    320
-  ),
-  button(
     'captcha',
     // 人机验证按钮的外观 (components/kun/auth/CaptchaModal.tsx), 左侧的进度环换成一个静态圆圈
     <KunButton

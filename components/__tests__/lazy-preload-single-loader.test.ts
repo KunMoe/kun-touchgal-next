@@ -171,18 +171,16 @@ describe('按需加载的模块预热与渲染共用同一处 import()', () => {
     expect(count('suspense')).toBeGreaterThan(10)
     expect(count('kunLazy')).toBeGreaterThan(0)
     expect(count('bare')).toBeGreaterThan(5)
-    expect(
-      byModule.get('components/edit/rewrite/RewriteGameBanner.tsx')
-    ).toEqual([
+    expect(byModule.get('components/tag/CreateTagModal.tsx')).toEqual([
       {
-        file: 'components/game/header/EditBanner.tsx',
-        module: 'components/edit/rewrite/RewriteGameBanner.tsx',
+        file: 'components/tag/TagHeader.tsx',
+        module: 'components/tag/CreateTagModal.tsx',
         context: 'kunLazy'
       }
     ])
-    const statics = staticImports.get('components/game/header/EditBanner.tsx')
+    const statics = staticImports.get('components/tag/TagHeader.tsx')
     expect(statics).toContain('components/kun/lazy/kunLazy.tsx')
-    expect(statics).not.toContain('types/api/game.ts')
+    expect(statics).not.toContain('types/api/tag.ts')
   })
 
   it('R1: 没有新的「dynamic / lazy 实参里一处、实参外再一处」', () => {

@@ -10,6 +10,7 @@ const createInitial = (
 ): GalgameRewriteInitial => ({
   id: 5,
   uniqueId: 'abcd1234',
+  banner: 'https://example.com/patch/5/banner/banner.avif',
   name: '测试 Galgame',
   introduction: '# 介绍原文',
   released: '2019-10-07',

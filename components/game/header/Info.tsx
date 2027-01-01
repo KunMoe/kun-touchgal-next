@@ -11,7 +11,6 @@ import {
 } from '~/constants/galgame'
 import { GameHeaderActions } from './Actions'
 import { Tags } from './Tags'
-import { EditBanner } from './EditBanner'
 import { BannerImage } from './BannerImage'
 import { GameRatingSummaryBadge } from './RatingSummaryBadge'
 import type { Game } from '~/types/api/game'
@@ -67,8 +66,6 @@ export const GameHeaderInfo = ({
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           <div className="relative w-full h-full overflow-hidden md:col-span-1 aspect-video rounded-t-xl md:rounded-l-xl md:rounded-tr-none">
             <BannerImage banner={game.banner} name={game.name} />
-
-            <EditBanner game={game} />
           </div>
 
           <div className="flex flex-col gap-4 p-6 md:col-span-2">

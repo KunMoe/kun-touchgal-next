@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { KunButton } from '~/components/ui/Button'
 import { Chip } from '~/components/ui/Chip'
@@ -10,6 +10,7 @@ import { BANNER_EDIT_LIMITS } from '~/components/kun/cropper/geometry'
 import { renderWholeImage } from '~/components/kun/cropper/render'
 import { GAME_SCREENSHOT_LIMIT } from '~/constants/galgame'
 import { cn } from '~/utils/cn'
+import { NewImagePreview } from './NewImagePreview'
 import {
   NO_REWRITE_SCREENSHOT_CHANGES,
   countRewriteScreenshots
@@ -102,20 +103,6 @@ interface Props {
 
 const reportFailure = (error: unknown) =>
   toast.error(error instanceof Error ? error.message : '操作失败, 请重试')
-
-const NewScreenshotImage = ({ image, alt }: { image: Blob; alt: string }) => {
-  const [url, setUrl] = useState('')
-
-  useEffect(() => {
-    const objectUrl = URL.createObjectURL(image)
-    setUrl(objectUrl)
-    return () => URL.revokeObjectURL(objectUrl)
-  }, [image])
-
-  return url ? (
-    <img src={url} alt={alt} className="object-contain size-full" />
-  ) : null
-}
 
 const ITEM_CLASS =
   'relative overflow-hidden rounded-lg bg-default-100 aspect-video'
@@ -214,7 +201,7 @@ export const RewriteGameScreenshots = ({ existing, controller }: Props) => {
           })}
           {changes.added.map((item, index) => (
             <li key={`new-${item.key}`} className={ITEM_CLASS}>
-              <NewScreenshotImage
+              <NewImagePreview
                 image={item.image}
                 alt={`新添加的游戏截图 ${index + 1}`}
               />

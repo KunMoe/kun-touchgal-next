@@ -19,7 +19,7 @@ paths:
 - 会被原样写回数据库的表单，基线必须是权威数据，提交的必须是显式意图。重写页 `/edit/rewrite/[uniqueId]` 自己经 `getGalgameForRewrite`（`app/api/edit/rewriteData.ts`）读库，`force-dynamic`、不经 Redis。详情页的共享读缓存只用于展示，不要拿它或任何跨页面的全局 store 给写表单预填。
 - 表单 store 是用这份基线初始化的页内实例（`store/rewriteStore.ts` 的 `createRewriteFormStore(initial)`），基线指纹与现存标签跟表单存在同一个实例里。
 - 两个编辑器只在初始化时读一次介绍原文，store 必须在首帧就带着它，不能挂载之后再用 effect 灌值。
-- 表单与上次保存的那一份不同（`isRewriteFormChanged`，按内容比）或有还没提交的截图改动期间，由 `hooks/useKunBeforeUnload.ts` 挂 `beforeunload` 提醒，提交成功或改回原样就摘掉。它拦不住站内的软导航，这一点是接受的。
+- 表单与上次保存的那一份不同（`isRewriteFormChanged`，按内容比）或有还没提交的新封面、截图改动期间，由 `hooks/useKunBeforeUnload.ts` 挂 `beforeunload` 提醒，提交成功或改回原样就摘掉。它拦不住站内的软导航，这一点是接受的。
 
 ## 表单 store 的写接口
 
@@ -39,8 +39,18 @@ paths:
 - 外部 ID 的写法规范化（去空白、VNDB 小写、DLsite 大写）共用 `utils/normalizeExternalId.ts`：表单的抓取与查重、`/api/edit` 的预检与入库都经它。`/api/edit/duplicate` 与 VNDB 抓取路由仍各自转大小写。
 - 重写提交带 `baseFingerprint`：读基线时名称、介绍、分级、发售日期、五个外部 ID、别名与官方购买链接的指纹。标签差量可交换，不进指纹。
 - 官方购买链接只在有值时追加在指纹数组的末尾，不要改成无条件追加：没有它的行指纹会变，跨着发布开着的重写页会被判成冲突，而表单不持久化，判冲突就是丢稿。
-- PV 链接是再后来加的，同样只在有值时追加，包成 `{ pvLink }` 对象以便与前面可有可无的官方链接分得开。再加可选字段照此办理。截图的改动不在 PUT 的请求体里、不进指纹，提交时排在 PUT 成功之后另发（见 `game-info-modules.md`）。
+- PV 链接是再后来加的，同样只在有值时追加，包成 `{ pvLink }` 对象以便与前面可有可无的官方链接分得开。再加可选字段照此办理。新封面与截图的改动不在 PUT 的请求体里、不进指纹，提交时排在 PUT 成功之后另发（见下面「重写页的封面」与 `game-info-modules.md`）。
 - 请求体里 `officialLink`、`pvLink` 与 `released` 缺省即不动，不能当成清空。
+
+## 重写页的封面
+
+- 已有的游戏只在重写页换封面，作品页只展示、没有入口（裁定）。封面区是 `components/edit/rewrite/RewriteGameBanner.tsx`，现在的封面取页面读库的基线（`GalgameRewriteInitial.banner`）。
+- 换封面是另一项能力 `banner.edit`：页面按会话算出 `canEditBanner` 交给表单，没有它就不出封面区。
+- 与截图同一种处理，点「提交」才生效：
+  - 裁剪好的新封面（连同「立即删除旧封面」的勾选）只在内存里，由 `RewriteGame.tsx` 持有，没提交期间与表单一样挂离开提醒；现在的封面留在原位标出来，新封面可以移除。
+  - 提交时 PUT `/api/edit` 成功之后，才由 `bannerChange.ts` 的 `applyRewriteBannerChange` 发给 `POST /api/game/banner`，排在截图的改动前面。表单没被收下时封面不动，不要挪到 PUT 前面。
+  - 没换成只提示、照常跳转：PUT 改过字段之后表单带着的基线指纹已经过期，留在原页再改再提交会被判成冲突。
+- 浏览器冒烟：选图裁剪后新旧两张并排，不点提交就离开，游戏页面不变；移除后恢复原样；提交之后跳到的游戏页面是新封面；表单被拒（外部 ID 与别的游戏重复）时封面不动；作品页对管理员也没有「更改图片」。
 
 ## 写入（`updateGalgame`）
 

@@ -10,7 +10,7 @@ import type { GalleryCase, GalleryGroup, GalleryState } from '../_gallery/Cells'
 const DISABLED_STATES: readonly GalleryState[] = ['hover']
 
 // 调用点都是受控的 (isSelected / value + onValueChange), 格子照写, 回调是空函数: 截图时按下松开也不会
-// 改状态。只有换封面里那个禁用的 (components/game/header/EditBanner.tsx) 调用点本来就只写了 isDisabled
+// 改状态
 const noop = () => {}
 
 // 后台列表卡片上的多选框 (components/admin/*/Card.tsx、ReportCard.tsx): 只有 aria-label。
@@ -113,17 +113,7 @@ const labelled: GalleryCase[] = [
     width: 340,
     node: (
       <Checkbox isSelected={false} onValueChange={noop}>
-        立即删除旧图片 (撤下违规图片时勾选, 否则旧图片保留 24 小时)
-      </Checkbox>
-    )
-  },
-  {
-    id: 'long-text-disabled',
-    width: 340,
-    states: DISABLED_STATES,
-    node: (
-      <Checkbox isDisabled>
-        立即删除旧图片 (撤下违规图片时勾选, 否则旧图片保留 24 小时)
+        换上后立即删除旧封面 (撤下违规图片时勾选, 否则旧封面保留 24 小时)
       </Checkbox>
     )
   },

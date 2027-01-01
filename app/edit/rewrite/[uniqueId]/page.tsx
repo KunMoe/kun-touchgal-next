@@ -30,7 +30,11 @@ export default async function Kun({ params }: Props) {
   return (
     <div className="flex items-center justify-center flex-1 max-w-5xl mx-auto w-96">
       {/* key: 换一个游戏就重建表单, 否则沿用上一个游戏的 store */}
-      <RewriteGame key={initial.uniqueId} initial={initial} />
+      <RewriteGame
+        key={initial.uniqueId}
+        initial={initial}
+        canEditBanner={can(payload, 'banner.edit')}
+      />
     </div>
   )
 }

@@ -7,7 +7,7 @@ paths:
   - 'validations/file.ts'
   - 'components/galgame/{Card,CardBanner}.tsx'
   - 'components/user/{favorite,resource}/Card.tsx'
-  - 'components/game/header/{BannerImage,EditBanner}.tsx'
+  - 'components/game/header/BannerImage.tsx'
   - 'components/game/resource-detail/GalgameSummaryCard.tsx'
   - 'app/api/edit/{_upload,create}.ts'
   - 'app/api/game/banner/**'
@@ -43,7 +43,7 @@ paths:
 
 - 当前版本只由 `game.banner` 指针裁决。每次写入一个随机版本目录 `patch/{id}/banner/{uuid}/`（`newGameBannerSet`），写进去之后不再改。不要原地覆盖固定 key，也不要靠 Cloudflare purge 让新图生效。
 - 建档（`app/api/edit/create.ts`）先从 `game` 的序列取好 id，在事务之外用 `writeGameBannerVersion` 上传，再带着这个 id 与指针一次建行。没提交时由 `kunTx` 选项的 `onRollback` 调 `recycleUncommittedGameBanner` 回收：撞外部 ID 的唯一索引也在上传之后才发现。
-- 换封面只走 `replaceGameBanner`。事务外写新版本，在 game 行锁（`FOR NO KEY UPDATE`）下换指针、入搜索出箱、报告 `{ kind: 'game' }` 变更，旧版本带宽限期 `IMAGE_VERSION_DELETION_GRACE_MS` 入删除写出箱。
+- 换封面的入口只有 `POST /api/game/banner`（能力 `banner.edit`），界面只在重写页（见 `edit-game-form.md`）；写入只走 `replaceGameBanner`。事务外写新版本，在 game 行锁（`FOR NO KEY UPDATE`）下换指针、入搜索出箱、报告 `{ kind: 'game' }` 变更，旧版本带宽限期 `IMAGE_VERSION_DELETION_GRACE_MS` 入删除写出箱。
 - 宽限期必须不短于 `config/cache.ts` 里内嵌封面地址的缓存 TTL（`imageObjects.test.ts` 核对）。调长那些 TTL 时一起看它。
 - 「立即删除旧图」（`discardOld`）不留宽限期，提交后先删源对象、再清 CDN，顺序不要反。旧指针认不出时退回本游戏的固定目录。
 - 删游戏与换封面的回收入队只走 `enqueueGameBannerDeletion`。

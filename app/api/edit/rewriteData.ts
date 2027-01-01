@@ -24,6 +24,7 @@ export const getGalgameForRewrite = async (
   return {
     id: game.id,
     uniqueId: game.unique_id,
+    banner: game.banner,
     name: fields.name,
     introduction: fields.introduction,
     released: fields.released,
