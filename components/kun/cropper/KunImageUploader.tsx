@@ -16,6 +16,8 @@ interface ImageUploaderProps {
   dragTitle?: string
   isInvalid?: boolean
   isLoading?: boolean
+  // 停用: 点击、拖放、粘贴都不收。调用方的表单正在提交时用, 这时选的图进不了这一次提交
+  isDisabled?: boolean
   className?: string
 }
 
@@ -46,11 +48,18 @@ export const KunImageUploader = ({
   dragTitle = '松开鼠标以导入图片',
   isInvalid = false,
   isLoading = false,
+  isDisabled = false,
   className
 }: ImageUploaderProps) => {
   const [isDragging, setIsDragging] = useState(false)
   const zoneRef = useRef<HTMLButtonElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  // 读文件是异步的, 读完时看的是这一份而不是选图那一刻的 isDisabled: 选完图紧接着点了提交,
+  // 读完时已经停用, 这一批同样不交出
+  const disabledRef = useRef(isDisabled)
+  useEffect(() => {
+    disabledRef.current = isDisabled
+  }, [isDisabled])
 
   const deliverDataUrls = (dataUrls: string[]) => {
     if (!dataUrls.length) {
@@ -67,6 +76,10 @@ export const KunImageUploader = ({
 
   // 点击、拖放、粘贴三条路汇到这一个入口, 按选定顺序读取后交出
   const handleFileSelect = (files: readonly File[]) => {
+    if (isDisabled) {
+      return
+    }
+
     if (!files.length) {
       toast.error('未检测到图片文件输入')
       return
@@ -85,6 +98,9 @@ export const KunImageUploader = ({
     }
 
     void Promise.all(selected.map(readFileAsDataUrl)).then((results) => {
+      if (disabledRef.current) {
+        return
+      }
       const dataUrls = results.filter((url): url is string => url !== null)
       deliverDataUrls(dataUrls)
     })
@@ -139,7 +155,7 @@ export const KunImageUploader = ({
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault()
-    if (!isDragging) {
+    if (!isDragging && !isDisabled) {
       setIsDragging(true)
     }
   }
@@ -156,28 +172,35 @@ export const KunImageUploader = ({
     setIsDragging(false)
   }
 
-  const stateClass = isDragging
-    ? 'border-primary bg-primary/10 ring-2 ring-primary/20'
-    : isInvalid
-      ? 'border-danger-300 bg-danger-50/40 hover:border-danger hover:bg-danger-50/70 dark:border-danger-500/50 dark:bg-danger-500/10'
-      : 'border-default-300 bg-default-50/40 hover:border-primary/70 hover:bg-primary/5 dark:bg-default-100/20 dark:hover:bg-primary/10'
+  const stateClass = isDisabled
+    ? 'cursor-not-allowed border-default-300 bg-default-50/40 opacity-60 dark:bg-default-100/20'
+    : isDragging
+      ? 'cursor-pointer border-primary bg-primary/10 ring-2 ring-primary/20'
+      : isInvalid
+        ? 'cursor-pointer border-danger-300 bg-danger-50/40 hover:border-danger hover:bg-danger-50/70 dark:border-danger-500/50 dark:bg-danger-500/10'
+        : 'cursor-pointer border-default-300 bg-default-50/40 hover:border-primary/70 hover:bg-primary/5 dark:bg-default-100/20 dark:hover:bg-primary/10'
 
-  const iconBadgeClass = isDragging
-    ? 'bg-primary text-primary-foreground'
-    : isInvalid
-      ? 'bg-danger/15 text-danger-600 dark:text-danger-500'
-      : 'bg-default-100 text-default-600 group-hover:bg-primary/15 group-hover:text-primary'
+  const iconBadgeClass = isDisabled
+    ? 'bg-default-100 text-default-600'
+    : isDragging
+      ? 'bg-primary text-primary-foreground'
+      : isInvalid
+        ? 'bg-danger/15 text-danger-600 dark:text-danger-500'
+        : 'bg-default-100 text-default-600 group-hover:bg-primary/15 group-hover:text-primary'
 
   // 虚线框整个是一个原生 <button>: 点它 (键盘是 Enter / 空格) 代不可见的文件输入框打开选择框, 拖放与
-  // 悬停粘贴也落在它身上。输入框是它的兄弟节点, 按钮里不能再放交互内容
+  // 悬停粘贴也落在它身上。输入框是它的兄弟节点, 按钮里不能再放交互内容。
+  // 停用时写 aria-disabled、不写原生 disabled: 拖到它上面的文件仍由它接住再丢掉, 不依赖浏览器给不给
+  // 禁用的控件发拖放事件 (没人接的话, 文件会被浏览器当成导航打开)
   return (
     <>
       <button
         ref={zoneRef}
         type="button"
         aria-busy={isLoading || undefined}
+        aria-disabled={isDisabled || undefined}
         className={cn(
-          'group flex w-full cursor-pointer rounded-xl border-2 border-dashed transition-colors',
+          'group flex w-full rounded-xl border-2 border-dashed transition-colors',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
           compact
             ? 'flex-row items-center justify-between gap-3 px-4 py-3.5 text-left'
@@ -185,7 +208,11 @@ export const KunImageUploader = ({
           stateClass,
           className
         )}
-        onClick={() => inputRef.current?.click()}
+        onClick={() => {
+          if (!isDisabled) {
+            inputRef.current?.click()
+          }
+        }}
         onDrop={handleDrop}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}

@@ -112,6 +112,8 @@ interface Props {
   // 页面读库得到的现有截图, 按 id 升序
   existing: GameScreenshot[]
   controller: Controller
+  // 提交在途: 改动已经取走去发, 这期间再添再删的进不了这一次提交
+  isLocked: boolean
 }
 
 const reportFailure = (error: unknown) =>
@@ -119,7 +121,11 @@ const reportFailure = (error: unknown) =>
 
 // 重写页的游戏截图, 已有游戏改截图的唯一入口 (作品页只展示)。这里的添加与删除都只是记下来,
 // 点「提交」之后才生效: 要删的留在原位、标出来, 可以撤销; 新添的排在现有的后面
-export const RewriteGameScreenshots = ({ existing, controller }: Props) => {
+export const RewriteGameScreenshots = ({
+  existing,
+  controller,
+  isLocked
+}: Props) => {
   const { changes } = controller
   // 在途的添加数, 用于显示占位与批量选图的名额预估
   const [adding, setAdding] = useState(0)
@@ -212,6 +218,7 @@ export const RewriteGameScreenshots = ({ existing, controller }: Props) => {
         <KunImageUploader
           multiple
           compact
+          isDisabled={isLocked}
           onImagesSelect={handleAddBatch}
           title="选择、拖放或悬停 Ctrl + V 粘贴游戏图片"
           subtitle={`支持一次选择或拖入多张 · 还可添加 ${remaining} 张`}
@@ -271,6 +278,7 @@ export const RewriteGameScreenshots = ({ existing, controller }: Props) => {
                         startContent={
                           <Undo2 className="size-3.5" aria-hidden="true" />
                         }
+                        isDisabled={isLocked}
                         onPress={() =>
                           void controller
                             .restore(screenshot.id)
@@ -287,6 +295,7 @@ export const RewriteGameScreenshots = ({ existing, controller }: Props) => {
                         startContent={
                           <Trash2 className="size-3.5" aria-hidden="true" />
                         }
+                        isDisabled={isLocked}
                         onPress={() =>
                           void controller.markRemoved(screenshot.id)
                         }
@@ -327,6 +336,7 @@ export const RewriteGameScreenshots = ({ existing, controller }: Props) => {
                       startContent={
                         <Trash2 className="size-3.5" aria-hidden="true" />
                       }
+                      isDisabled={isLocked}
                       onPress={() => {
                         setLightboxIndex(null)
                         void controller.dropAdded(item.key)

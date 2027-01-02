@@ -14,7 +14,7 @@ import { useRouter } from '@bprogress/next/app'
 import { cn } from '~/utils/cn'
 import { normalizeStringArray } from '~/utils/normalizeStringArray'
 import { removeGameNameFromAlias } from '~/utils/removeGameNameFromAlias'
-import { clearScreenshotDraft, readScreenshotDraft } from './screenshotDraft'
+import { clearScreenshotDraft, settleScreenshotDraft } from './screenshotDraft'
 import type { Dispatch, SetStateAction } from 'react'
 import type { CreateGameRequestData } from '~/store/editStore'
 import { KunButton } from '~/components/ui/Button'
@@ -42,6 +42,9 @@ export const useCreateGamePublish = (setErrors: SetCreateErrors) => {
     creatingRef.current = true
     setCreating(true)
 
+    // 只有没发布成才解禁。发布成了就一直在途到离开本页: 跳转要一会儿, 这期间表单还在屏幕上, 封面区与
+    // 截图区也凭这个状态停用 (CreateGame.tsx)
+    let published = false
     try {
       const localeBannerBlob: Blob | null = await localforage.getItem(
         'kun-touchgal-banner'
@@ -53,8 +56,9 @@ export const useCreateGamePublish = (setErrors: SetCreateErrors) => {
         toast.error('未检测到预览图片')
         return
       }
-      // 截图草稿也在发请求之前读好: 游戏建成到跳转之间不再碰 localforage, 理由见下面的清理
-      const screenshots = await readScreenshotDraft()
+      // 截图草稿也在发请求之前取好, 并且等还在编码的那几张写进去 (screenshotDraft.ts 的队列): 一次拖进
+      // 十几张、没处理完就点了发布, 直接读只读得到处理完的那几张
+      const screenshots = await settleScreenshotDraft()
 
       const sanitizedAlias = removeGameNameFromAlias(
         normalizeStringArray(data.alias),
@@ -137,7 +141,22 @@ export const useCreateGamePublish = (setErrors: SetCreateErrors) => {
 
       // 游戏已经建成, 下面的每一步都留在 try 里、按钮保持在途: 截图要传几秒, 这期间解禁按钮,
       // 再点一次就是重复创建
+      published = true
       patchKunUser({ moemoepointDelta: POINT_RULES.galgamePublish.credit })
+
+      // 本地的草稿 (表单、封面、截图) 在这一刻就作废, 不等截图传完: 传到一半刷新或关掉页面, 回到建档页
+      // 看到的要是空表单, 否则原样的草稿再点一次发布就是重复创建。表单只清存下来的那一份, 屏幕上的
+      // 留到跳转之后; 要传的截图已经在内存里。清不掉 (如 Safari 无痕) 只提示, 不能拦住下面的上传与跳转
+      useCreateGameStore.persist.clearStorage()
+      try {
+        await Promise.all([
+          localforage.removeItem('kun-touchgal-banner'),
+          localforage.removeItem('kun-touchgal-banner-original'),
+          clearScreenshotDraft()
+        ])
+      } catch (error) {
+        errorReporter(error)
+      }
 
       // 截图逐张传到新游戏名下 (建档请求带着封面与原图, 装不下它们)。传不上去的不拦跳转:
       // 游戏已经在了, 缺的截图到重写页的「游戏截图」里补
@@ -159,8 +178,6 @@ export const useCreateGamePublish = (setErrors: SetCreateErrors) => {
         }
       }
 
-      // 提示与跳转必须排在清理之前 —— 否则 localforage 失败(如 Safari 无痕)会让两者双双跳过,
-      // 用户停在原页无任何反馈, 再点一次即重复创建
       if (failedScreenshots) {
         toast.error(
           `发布完成, 但有 ${failedScreenshots} 张游戏截图没有传上去, 可以在游戏的编辑页面里补传`
@@ -170,14 +187,13 @@ export const useCreateGamePublish = (setErrors: SetCreateErrors) => {
       }
       router.push(`/${res.uniqueId}`)
       resetData()
-      await localforage.removeItem('kun-touchgal-banner')
-      await localforage.removeItem('kun-touchgal-banner-original')
-      await clearScreenshotDraft()
     } catch (error) {
       errorReporter(error)
     } finally {
-      creatingRef.current = false
-      setCreating(false)
+      if (!published) {
+        creatingRef.current = false
+        setCreating(false)
+      }
     }
   }
 

@@ -20,11 +20,18 @@ interface Props {
   // 并在 PUT /api/edit 成功之后把新封面发出去 (bannerChange.ts 的 applyRewriteBannerChange)
   change: RewriteBannerChange | null
   onChange: (change: RewriteBannerChange | null) => void
+  // 提交在途: 新封面已经取走去发, 这期间再换再删的进不了这一次提交
+  isLocked: boolean
 }
 
 // 重写页的封面图片, 已有游戏换封面的唯一入口 (作品页只展示)。裁剪好的新封面只是记下来, 点「提交」之后
 // 才换上; 在那之前现在的封面留在原位、标出来, 新封面可以移除
-export const RewriteGameBanner = ({ current, change, onChange }: Props) => {
+export const RewriteGameBanner = ({
+  current,
+  change,
+  onChange,
+  isLocked
+}: Props) => {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
   const newPreviewUrl = useBlobObjectUrl(change?.image.cropped)
 
@@ -59,6 +66,7 @@ export const RewriteGameBanner = ({ current, change, onChange }: Props) => {
                 compact
                 onImageSelect={onImageSelect}
                 isLoading={isLoadingSource}
+                isDisabled={isLocked}
                 title="重新选择封面图片"
                 subtitle="点击、拖放或悬停 Ctrl + V 粘贴以替换下方新封面"
                 dragTitle="松开鼠标即可裁剪新封面"
@@ -126,6 +134,7 @@ export const RewriteGameBanner = ({ current, change, onChange }: Props) => {
                         startContent={
                           <Trash2 className="size-3.5" aria-hidden="true" />
                         }
+                        isDisabled={isLocked}
                         onPress={() => {
                           setLightboxIndex(null)
                           onChange(null)
@@ -141,6 +150,7 @@ export const RewriteGameBanner = ({ current, change, onChange }: Props) => {
               <div className="rounded-xl border border-default-200/80 bg-default-50/40 px-3.5 py-3 dark:bg-default-100/20">
                 <Checkbox
                   isSelected={change.discardOld}
+                  isDisabled={isLocked}
                   onValueChange={(discardOld) =>
                     onChange({ ...change, discardOld })
                   }
@@ -166,6 +176,7 @@ export const RewriteGameBanner = ({ current, change, onChange }: Props) => {
               <KunImageUploader
                 onImageSelect={onImageSelect}
                 isLoading={isLoadingSource}
+                isDisabled={isLocked}
                 title="更换封面图片"
                 subtitle="点击、拖放或悬停 Ctrl + V 粘贴新图"
                 dragTitle="松开鼠标即可裁剪新封面"

@@ -187,7 +187,7 @@ export const CreateGame = () => {
       </EditSectionCard>
 
       <EditSectionCard id="section-banner">
-        <BannerImage errors={errors.banner} />
+        <BannerImage errors={errors.banner} isLocked={creating} />
       </EditSectionCard>
 
       {/* EditSectionCard 使用 overflow-clip + CardBody overflow-visible, 避免成为滚动容器,
@@ -197,7 +197,7 @@ export const CreateGame = () => {
       </EditSectionCard>
 
       <EditSectionCard id="section-media">
-        <GameScreenshots />
+        <GameScreenshots isLocked={creating} />
         <Divider />
         <PvLinkInput
           value={data.pvLink}

@@ -15,9 +15,12 @@ import type { KunImageEditResult } from '~/components/kun/cropper/render'
 
 interface Props {
   errors: string | undefined
+  // 发布在途 (PublishButton.tsx): 封面已经取走去提交, 游戏建成时本地的封面草稿随即清掉,
+  // 这期间再换再删只会给下一个游戏留下一张
+  isLocked: boolean
 }
 
-export const BannerImage = ({ errors }: Props) => {
+export const BannerImage = ({ errors, isLocked }: Props) => {
   const [bannerBlob, setBannerBlob] = useState<Blob | null>(null)
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
   const previewUrl = useBlobObjectUrl(bannerBlob)
@@ -138,6 +141,7 @@ export const BannerImage = ({ errors }: Props) => {
                     startContent={
                       <Trash2 className="size-3.5" aria-hidden="true" />
                     }
+                    isDisabled={isLocked}
                     onPress={() => void removeBanner()}
                   >
                     移除
@@ -148,6 +152,7 @@ export const BannerImage = ({ errors }: Props) => {
               <KunImageUploader
                 onImageSelect={onImageSelect}
                 isLoading={isLoadingSource}
+                isDisabled={isLocked}
                 title="更换封面图片"
                 subtitle="点击、拖放或悬停 Ctrl + V 重新选图裁剪"
                 dragTitle="松开鼠标即可裁剪新封面"
@@ -158,6 +163,7 @@ export const BannerImage = ({ errors }: Props) => {
             <KunImageUploader
               onImageSelect={onImageSelect}
               isLoading={isLoadingSource}
+              isDisabled={isLocked}
               isInvalid={Boolean(errors)}
               title="选择、拖放或悬停 Ctrl + V 粘贴封面图片"
               subtitle="支持 JPG / PNG / WebP / AVIF，选图后自动进入裁剪与打码"

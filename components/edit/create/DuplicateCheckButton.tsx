@@ -6,13 +6,16 @@ import toast from 'react-hot-toast'
 import localforage from 'localforage'
 import { createGameEditStoreKey, useCreateGameStore } from '~/store/editStore'
 import { kunFetchGet } from '~/utils/kunFetch'
+import { errorReporter } from '~/utils/kunErrorHandler'
 import { normalizeExternalId } from '~/utils/normalizeExternalId'
 import { KunButton } from '~/components/ui/Button'
 import { KunLinkButton } from '~/components/ui/LinkButton'
+import { clearScreenshotDraft } from './screenshotDraft'
 
 export const DuplicateCheckButton = () => {
   const data = useCreateGameStore((state) => state.data)
   const [checking, setChecking] = useState(false)
+  const [clearing, setClearing] = useState(false)
   const [duplicateUniqueId, setDuplicateUniqueId] = useState<string | null>(
     null
   )
@@ -66,10 +69,19 @@ export const DuplicateCheckButton = () => {
   }
 
   const handleClearDraft = async () => {
-    localStorage.removeItem(createGameEditStoreKey)
-    await localforage.removeItem('kun-touchgal-banner')
-    await localforage.removeItem('kun-touchgal-banner-original')
-    window.location.reload()
+    setClearing(true)
+    try {
+      // 截图草稿排在最前: 它要等还在编码的那几张走完才清得干净 (screenshotDraft.ts 的队列),
+      // 一次拖进十几张时要几秒, 按钮这期间在途
+      await clearScreenshotDraft()
+      await localforage.removeItem('kun-touchgal-banner')
+      await localforage.removeItem('kun-touchgal-banner-original')
+      localStorage.removeItem(createGameEditStoreKey)
+      window.location.reload()
+    } catch (error) {
+      errorReporter(error)
+      setClearing(false)
+    }
   }
 
   return (
@@ -89,8 +101,9 @@ export const DuplicateCheckButton = () => {
         color="danger"
         variant="flat"
         size="sm"
-        startContent={<Trash2 className="size-3.5" />}
+        startContent={!clearing ? <Trash2 className="size-3.5" /> : null}
         onPress={handleClearDraft}
+        isPending={clearing}
       >
         清除本地草稿
       </KunButton>

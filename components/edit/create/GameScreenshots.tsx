@@ -20,7 +20,11 @@ import {
   planScreenshotBatch
 } from '../components/editMediaUtils'
 import { useBlobObjectUrls } from '../components/useBlobObjectUrls'
-import { readScreenshotDraft, writeScreenshotDraft } from './screenshotDraft'
+import {
+  queueScreenshotDraftStep,
+  readScreenshotDraft,
+  writeScreenshotDraft
+} from './screenshotDraft'
 
 interface DraftItem {
   // 只给 React 当 key: 草稿里的图片没有别的身份
@@ -28,20 +32,25 @@ interface DraftItem {
   image: Blob
 }
 
+interface Props {
+  // 发布在途 (PublishButton.tsx): 草稿已经取走去上传, 这期间不收增删, 收了也进不了这个游戏
+  isLocked: boolean
+}
+
 // 建档页的游戏截图: 选好的图片先存在本地, 游戏建成之后才逐张上传 (PublishButton.tsx)。
 // 不随建档请求一起发: 那个请求已经带着封面与原图, proxy 把请求体截断在 10 MiB。
 // 这里不开裁剪 / 打码弹窗: 选好即整张加入, 只在浏览器里编码一次 (render.ts 的 renderWholeImage)
-export const GameScreenshots = () => {
+export const GameScreenshots = ({ isLocked }: Props) => {
   const [items, setItems] = useState<DraftItem[]>([])
   // 在途的添加数, 用于显示占位与批量选图的名额预估
   const [adding, setAdding] = useState(0)
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null)
   const addingRef = useRef(0)
   const nextKeyRef = useRef(0)
-  // 已经写进本地的那一份。增删排成一条队列, 各自以它为基础, 不以渲染时的 items 为基础: 没有弹窗挡着,
-  // 上一张还在编码时就能再拖进下一张 (按住 Ctrl + V 是连着粘贴), 各算各的会互相覆盖, 也数不准张数
+  // 已经写进本地的那一份。增删排成一条队列 (screenshotDraft.ts, 提交与清草稿也排在上面), 各自以它为
+  // 基础, 不以渲染时的 items 为基础: 没有弹窗挡着, 上一张还在编码时就能再拖进下一张 (按住 Ctrl + V 是
+  // 连着粘贴), 各算各的会互相覆盖, 也数不准张数
   const savedRef = useRef<DraftItem[]>([])
-  const queueRef = useRef<Promise<unknown>>(Promise.resolve())
 
   const blobs = useMemo(() => items.map((item) => item.image), [items])
   const blobUrls = useBlobObjectUrls(blobs)
@@ -76,8 +85,8 @@ export const GameScreenshots = () => {
   // 先写本地再改界面: 没写进去的不显示, 否则提交时读到的草稿里没有它
   const enqueue = (
     change: (current: DraftItem[]) => Promise<DraftItem[]> | DraftItem[]
-  ) => {
-    const step = queueRef.current.then(async () => {
+  ) =>
+    queueScreenshotDraftStep(async () => {
       const next = await change(savedRef.current)
       try {
         await writeScreenshotDraft(next.map((item) => item.image))
@@ -87,10 +96,6 @@ export const GameScreenshots = () => {
       savedRef.current = next
       setItems(next)
     })
-    // 失败的一步由发起它的那一处提示, 不连累排在后面的
-    queueRef.current = step.catch(() => undefined)
-    return step
-  }
 
   const handleAddOne = async (dataUrl: string) => {
     addingRef.current += 1
@@ -176,6 +181,7 @@ export const GameScreenshots = () => {
         <KunImageUploader
           multiple
           compact
+          isDisabled={isLocked}
           onImagesSelect={handleAddBatch}
           title="选择、拖放或悬停 Ctrl + V 粘贴游戏图片"
           subtitle={`支持一次选择或拖入多张 · 还可添加 ${remaining} 张`}
@@ -218,6 +224,7 @@ export const GameScreenshots = () => {
                       startContent={
                         <Trash2 className="size-3.5" aria-hidden="true" />
                       }
+                      isDisabled={isLocked}
                       onPress={() => void handleRemove(item.key)}
                     >
                       移除

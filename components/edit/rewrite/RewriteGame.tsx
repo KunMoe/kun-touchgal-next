@@ -134,6 +134,10 @@ export const RewriteGame = ({ initial, canEditBanner }: Props) => {
 
     setRewriting(true)
 
+    // 只有没保存成才解禁。保存成了就一直在途到离开本页: 跳转要一会儿, 这期间再点一次, PUT 会被当成
+    // 重试放行, 封面与截图的改动就各发两遍。封面区与截图区也凭这个状态停用: 改动在下面取走之后
+    // 再添再删的进不了这一次提交, 跳转一走就丢了
+    let saved = false
     try {
       // 刚选的图可能还在编码, 等它进了改动再取
       const screenshotChanges = await screenshots.settle()
@@ -143,6 +147,7 @@ export const RewriteGame = ({ initial, canEditBanner }: Props) => {
         kunErrorHandler(res, () => undefined)
         return
       }
+      saved = true
       // 记的是提交出去的那一份: 请求在途时又改了的仍算没保存
       setSavedData(data)
 
@@ -176,7 +181,9 @@ export const RewriteGame = ({ initial, canEditBanner }: Props) => {
     } catch (error) {
       errorReporter(error)
     } finally {
-      setRewriting(false)
+      if (!saved) {
+        setRewriting(false)
+      }
     }
   }
 
@@ -332,6 +339,7 @@ export const RewriteGame = ({ initial, canEditBanner }: Props) => {
             current={initial.banner}
             change={banner}
             onChange={setBanner}
+            isLocked={rewriting}
           />
         </EditSectionCard>
       )}
@@ -367,6 +375,7 @@ export const RewriteGame = ({ initial, canEditBanner }: Props) => {
         <RewriteGameScreenshots
           existing={initial.screenshots}
           controller={screenshots}
+          isLocked={rewriting}
         />
 
         <Divider />
