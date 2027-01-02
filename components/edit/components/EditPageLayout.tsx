@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import { ListTree } from 'lucide-react'
 import { Card, CardBody } from '~/components/ui/Card'
 import { cn } from '~/utils/cn'
-import { kunScrollBehavior } from '~/utils/kunMotion'
 import type { ReactNode } from 'react'
 
 export interface EditNavSection {
@@ -25,13 +24,15 @@ interface Props {
   children: ReactNode
 }
 
+// 裁定: 点目录 (桌面端右侧与移动端横向两处) 直接跳到分区, 不做平滑滚动,
+// 所以这里写 'instant' 而不取 kunScrollBehavior(); 不要改回去
 const scrollToSection = (id: string) => {
   const element = document.getElementById(id)
   if (!element) {
     return
   }
   element.scrollIntoView({
-    behavior: kunScrollBehavior(),
+    behavior: 'instant',
     block: 'start'
   })
 }
